@@ -1,29 +1,44 @@
 import { Test } from "@nestjs/testing"
 import { healthResponseSchema } from "@meujogo/shared"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+import { DatabaseHealthIndicator } from "../db/database-health.indicator.js"
 import { HealthController } from "./health.controller.js"
 
+async function controllerWith(ping: () => Promise<boolean>) {
+  const moduleRef = await Test.createTestingModule({
+    controllers: [HealthController],
+    providers: [{ provide: DatabaseHealthIndicator, useValue: { ping } }],
+  }).compile()
+
+  return moduleRef.get(HealthController)
+}
+
 describe("HealthController", () => {
-  let controller: HealthController
+  it("reports the database as up", async () => {
+    const controller = await controllerWith(async () => true)
 
-  beforeEach(async () => {
-    const moduleRef = await Test.createTestingModule({
-      controllers: [HealthController],
-    }).compile()
-
-    controller = moduleRef.get(HealthController)
+    await expect(controller.check()).resolves.toEqual({
+      status: "ok",
+      db: "up",
+    })
   })
 
-  it("reports the API as ok", () => {
-    expect(controller.check()).toEqual({ status: "ok" })
+  it("reports the database as down without throwing", async () => {
+    const controller = await controllerWith(async () => false)
+
+    await expect(controller.check()).resolves.toEqual({
+      status: "ok",
+      db: "down",
+    })
   })
 
-  it("validates the response with the shared schema", () => {
+  it("validates the response with the shared schema", async () => {
     const parse = vi.spyOn(healthResponseSchema, "parse")
+    const controller = await controllerWith(async () => true)
 
-    controller.check()
+    await controller.check()
 
-    expect(parse).toHaveBeenCalledWith({ status: "ok" })
+    expect(parse).toHaveBeenCalledWith({ status: "ok", db: "up" })
     parse.mockRestore()
   })
 })

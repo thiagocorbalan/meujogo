@@ -1,12 +1,15 @@
 import { NestFactory } from "@nestjs/core"
+import { ConfigService } from "@nestjs/config"
 import { AppModule } from "./app.module.js"
+import type { Env } from "./config/env.js"
 
 const DEFAULT_PORT = 5000
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule)
   app.enableShutdownHooks()
-  await app.listen(process.env.PORT ?? DEFAULT_PORT)
+  const config = app.get<ConfigService<Env, true>>(ConfigService)
+  await app.listen(config.get("PORT", { infer: true }) ?? DEFAULT_PORT)
 }
 
 await bootstrap()

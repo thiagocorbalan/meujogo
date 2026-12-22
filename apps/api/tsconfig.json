@@ -15,5 +15,5 @@
     // Nest constructor injection relies on parameter properties, which are not erasable syntax.
     "erasableSyntaxOnly": false
   },
-  "include": ["src", "vitest.config.ts"]
+  "include": ["src", "vitest.config.ts", "drizzle.config.ts"]
 }

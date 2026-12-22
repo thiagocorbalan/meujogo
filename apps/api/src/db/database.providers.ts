@@ -3,7 +3,12 @@ import { ConfigService } from "@nestjs/config"
 import { drizzle } from "drizzle-orm/node-postgres"
 import { Pool } from "pg"
 import type { Env } from "../config/env.js"
-import { DATABASE, DATABASE_POOL, type Database } from "./database.js"
+import {
+  DATABASE,
+  DATABASE_CASING,
+  DATABASE_POOL,
+  type Database,
+} from "./database.js"
 import * as schema from "./schema/index.js"
 
 const CONNECTION_TIMEOUT_MS = 5000
@@ -33,6 +38,6 @@ export const databaseProviders: Provider[] = [
     provide: DATABASE,
     inject: [DATABASE_POOL],
     useFactory: (pool: Pool): Database =>
-      drizzle({ client: pool, schema, casing: "snake_case" }),
+      drizzle({ client: pool, schema, casing: DATABASE_CASING }),
   },
 ]

@@ -4,12 +4,12 @@ import { validateEnv } from "./env.js"
 const DATABASE_URL = "postgres://meujogo:meujogo@localhost:5433/meujogo"
 
 describe("validateEnv", () => {
-  it("accepts a postgres DATABASE_URL and an optional PORT", () => {
+  it("accepts a postgres DATABASE_URL and defaults PORT to 5000", () => {
     expect(validateEnv({ DATABASE_URL, PORT: "5000" })).toEqual({
       DATABASE_URL,
       PORT: 5000,
     })
-    expect(validateEnv({ DATABASE_URL })).toEqual({ DATABASE_URL })
+    expect(validateEnv({ DATABASE_URL })).toEqual({ DATABASE_URL, PORT: 5000 })
   })
 
   it("accepts the postgresql scheme", () => {

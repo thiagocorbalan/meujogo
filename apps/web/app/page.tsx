@@ -2,7 +2,7 @@ import { sumGoals } from "@meujogo/engines"
 import { healthResponseSchema } from "@meujogo/shared"
 
 export default function Page() {
-  const contract = healthResponseSchema.parse({ status: "ok" })
+  const contract = healthResponseSchema.parse({ status: "ok", db: "up" })
   const goals = sumGoals([2, 1])
 
   return (

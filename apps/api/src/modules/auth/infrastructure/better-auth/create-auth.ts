@@ -1,0 +1,105 @@
+import { drizzleAdapter } from "@better-auth/drizzle-adapter"
+import { betterAuth, type BetterAuthOptions } from "better-auth"
+import { APIError } from "better-auth/api"
+import { emailOTP } from "better-auth/plugins/email-otp"
+import type { Env } from "../../../../config/env.js"
+import type { Database } from "../../../../db/database.js"
+import * as schema from "../../../../db/schema/index.js"
+import type { DeliverSignInCode } from "../../application/deliver-sign-in-code.js"
+import { DomainError } from "../../domain/auth-errors.js"
+import {
+  SIGN_IN_CODE_ALLOWED_ATTEMPTS,
+  SIGN_IN_CODE_LENGTH,
+  SIGN_IN_CODE_TTL_MINUTES,
+} from "../../domain/sign-in-code.js"
+import { toDomainErrorResponse } from "../../presentation/domain-error-response.js"
+
+export interface RateLimitRule {
+  window: number
+  max: number
+}
+
+export const IP_RATE_LIMITS = {
+  "/email-otp/send-verification-otp": { window: 60, max: 3 },
+  "/sign-in/email-otp": { window: 600, max: 10 },
+} satisfies Record<string, RateLimitRule>
+
+// Better Auth prunes rate_limit rows idle longer than its longest window, so this one must fit inside it.
+export const SIGN_IN_CODE_EMAIL_RATE_LIMIT: RateLimitRule = {
+  window: 600,
+  max: 5,
+}
+
+export interface AuthDependencies {
+  db: Database
+  env: Env
+  deliverSignInCode: Pick<DeliverSignInCode, "execute">
+}
+
+export function createAuth({ db, env, deliverSignInCode }: AuthDependencies) {
+  return betterAuth({
+    appName: "Meu Jogo",
+    baseURL: env.BETTER_AUTH_URL,
+    secret: env.BETTER_AUTH_SECRET,
+    trustedOrigins: [env.WEB_ORIGIN],
+    database: drizzleAdapter(db, { provider: "pg", schema }),
+    emailAndPassword: { enabled: false },
+    socialProviders: socialProviders(env),
+    account: { encryptOAuthTokens: true },
+    rateLimit: {
+      enabled: true,
+      storage: "database",
+      customRules: IP_RATE_LIMITS,
+    },
+    advanced: cookieOptions(env),
+    plugins: [
+      emailOTP({
+        otpLength: SIGN_IN_CODE_LENGTH,
+        expiresIn: SIGN_IN_CODE_TTL_MINUTES * 60,
+        allowedAttempts: SIGN_IN_CODE_ALLOWED_ATTEMPTS,
+        disableSignUp: false,
+        storeOTP: "hashed",
+        sendVerificationOTP: ({ email, otp }) =>
+          deliverOrReject(deliverSignInCode, email, otp),
+      }),
+    ],
+  })
+}
+
+export type Auth = ReturnType<typeof createAuth>
+
+function socialProviders(env: Env): BetterAuthOptions["socialProviders"] {
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return {}
+  return {
+    google: {
+      clientId: env.GOOGLE_CLIENT_ID,
+      clientSecret: env.GOOGLE_CLIENT_SECRET,
+    },
+  }
+}
+
+function cookieOptions(env: Env): BetterAuthOptions["advanced"] {
+  return {
+    useSecureCookies: env.NODE_ENV !== "development",
+    crossSubDomainCookies: env.AUTH_COOKIE_DOMAIN
+      ? { enabled: true, domain: env.AUTH_COOKIE_DOMAIN }
+      : undefined,
+  }
+}
+
+async function deliverOrReject(
+  deliverSignInCode: AuthDependencies["deliverSignInCode"],
+  email: string,
+  code: string
+): Promise<void> {
+  try {
+    await deliverSignInCode.execute({ email, code })
+  } catch (error) {
+    if (!(error instanceof DomainError)) throw error
+    const { status, body } = toDomainErrorResponse(error)
+    throw new APIError(
+      status as ConstructorParameters<typeof APIError>[0],
+      body
+    )
+  }
+}

@@ -1,0 +1,31 @@
+import type { SessionReader } from "../application/ports/session-reader.js"
+import type { AuthenticatedUser } from "../domain/authenticated-user.js"
+
+export interface SessionUser {
+  id: string
+  name: string
+  email: string
+  image?: string | null
+}
+
+export interface SessionApi {
+  getSession(input: { headers: Headers }): Promise<{ user: SessionUser } | null>
+}
+
+export class BetterAuthSessionReader implements SessionReader {
+  constructor(private readonly api: SessionApi) {}
+
+  async read(headers: Headers): Promise<AuthenticatedUser | null> {
+    const session = await this.api.getSession({ headers })
+    return session ? toAuthenticatedUser(session.user) : null
+  }
+}
+
+function toAuthenticatedUser(user: SessionUser): AuthenticatedUser {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    image: user.image ?? null,
+  }
+}

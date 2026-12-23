@@ -6,7 +6,7 @@ import type { Env } from "./config/env.js"
 import { configureHttp } from "./configure-http.js"
 import { BETTER_AUTH } from "./modules/auth/auth.module.js"
 import type { Auth } from "./modules/auth/infrastructure/better-auth/create-auth.js"
-import { withRateLimitedBody } from "./modules/auth/presentation/rate-limited-response.js"
+import { withApiErrorBody } from "./modules/auth/presentation/auth-error-response.js"
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -17,7 +17,7 @@ async function bootstrap() {
 
   configureHttp(app, {
     webOrigin: config.get("WEB_ORIGIN", { infer: true }),
-    authHandler: withRateLimitedBody(app.get<Auth>(BETTER_AUTH).handler),
+    authHandler: withApiErrorBody(app.get<Auth>(BETTER_AUTH).handler),
   })
 
   await app.listen(config.get("PORT", { infer: true }))

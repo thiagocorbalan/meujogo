@@ -31,3 +31,21 @@ describe("apiErrorSchema", () => {
     )
   })
 })
+
+describe("apiErrorSchema details", () => {
+  it("accepts optional details", () => {
+    const error = {
+      code: "rate_limited",
+      message: "Espere.",
+      details: { retryAfterSeconds: 60 },
+    }
+    expect(apiErrorSchema.parse(error)).toEqual(error)
+  })
+
+  it("rejects details that are not an object", () => {
+    expect(
+      apiErrorSchema.safeParse({ code: "x", message: "y", details: "z" })
+        .success
+    ).toBe(false)
+  })
+})

@@ -43,8 +43,10 @@ export function createSignInCodeMailer(env: Env): SignInCodeMailer {
       env.EMAIL_FROM
     )
   }
-  if (env.NODE_ENV === "production") {
-    throw new Error("RESEND_API_KEY and EMAIL_FROM are required in production")
+  if (env.NODE_ENV !== "development") {
+    throw new Error(
+      "RESEND_API_KEY and EMAIL_FROM are required outside development"
+    )
   }
   return new LogSignInCodeMailer(new Logger("SignInCode"))
 }

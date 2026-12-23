@@ -33,9 +33,12 @@ describe("createSignInCodeMailer", () => {
     ).toBeInstanceOf(ResendSignInCodeMailer)
   })
 
-  it("never falls back to the log in production", () => {
-    expect(() =>
-      createSignInCodeMailer({ ...devEnv, NODE_ENV: "production" })
-    ).toThrow(/RESEND_API_KEY/)
-  })
+  it.each(["production", "test"] as const)(
+    "never falls back to the log in %s",
+    (NODE_ENV) => {
+      expect(() => createSignInCodeMailer({ ...devEnv, NODE_ENV })).toThrow(
+        /RESEND_API_KEY/
+      )
+    }
+  )
 })

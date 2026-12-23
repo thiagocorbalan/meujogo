@@ -4,7 +4,7 @@ import { healthResponseSchema } from "./health.ts"
 describe("healthResponseSchema", () => {
   it.each(["up", "down"] as const)("accepts db %s", (db) => {
     expect(healthResponseSchema.parse({ status: "ok", db })).toEqual({
-      status: "ok",
+      status: "broken",
       db,
     })
   })

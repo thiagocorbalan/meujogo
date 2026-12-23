@@ -30,6 +30,8 @@ const PRODUCTION_REQUIRED = [
   "AUTH_IP_ADDRESS_HEADERS",
 ] as const
 
+const HTTPS_IN_PRODUCTION = ["BETTER_AUTH_URL", "WEB_ORIGIN"] as const
+
 export const envShape = z.object({
   NODE_ENV: z
     .enum(["development", "production", "test"])
@@ -50,6 +52,11 @@ export const envShape = z.object({
 export const envSchema = envShape
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== "production") return
+    for (const name of HTTPS_IN_PRODUCTION) {
+      if (!env[name].startsWith("https://")) {
+        ctx.addIssue({ code: "custom", path: [name], message: "https" })
+      }
+    }
     for (const name of PRODUCTION_REQUIRED) {
       if (!env[name]?.length) {
         ctx.addIssue({ code: "custom", path: [name], message: "required" })

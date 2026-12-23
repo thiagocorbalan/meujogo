@@ -132,6 +132,15 @@ describe("validateEnv", () => {
     ).toEqual(["x-forwarded-for"])
   })
 
+  it.each(["BETTER_AUTH_URL", "WEB_ORIGIN"] as const)(
+    "fails in production when %s is not https",
+    (name) => {
+      expect(() =>
+        validateEnv({ ...productionEnv, [name]: "http://meujogo.app" })
+      ).toThrow(new RegExp(name))
+    }
+  )
+
   it("accepts a complete production env", () => {
     expect(validateEnv(productionEnv).NODE_ENV).toBe("production")
   })

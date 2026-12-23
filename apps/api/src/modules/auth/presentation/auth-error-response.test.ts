@@ -34,6 +34,21 @@ describe("withApiErrorBody", () => {
     expect(body.message).not.toBe(message)
   })
 
+  it.each(["UNAUTHORIZED", "unauthorized"])(
+    "treats %s as unauthenticated, like the domain",
+    async (code) => {
+      const handler = betterAuthError(401, { code, message: "Unauthorized" })
+
+      const response = await handler(request)
+
+      expect(response.status).toBe(401)
+      expect(await response.json()).toEqual({
+        code: "unauthenticated",
+        message: "Entre na sua conta para continuar.",
+      })
+    }
+  )
+
   it("turns an unmapped code into lowercase snake_case with a generic message", async () => {
     const handler = betterAuthError(400, {
       code: "FAILED_TO_CREATE_VERIFICATION",

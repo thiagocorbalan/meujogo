@@ -1,11 +1,14 @@
 import type { ApiError } from "@meujogo/shared"
 import { apiErrorForStatus } from "../../../http-error.js"
+import { UnauthenticatedError } from "../domain/auth-errors.js"
+import { toDomainErrorResponse } from "./domain-error-response.js"
 
 export type FetchHandler = (request: Request) => Promise<Response>
 
 const API_CODE = /^[a-z]+(_[a-z]+)*$/
 
 const BETTER_AUTH_ERRORS: Record<string, ApiError> = {
+  UNAUTHORIZED: toDomainErrorResponse(new UnauthenticatedError()).body,
   INVALID_OTP: {
     code: "invalid_sign_in_code",
     message: "Código incorreto. Confira e tente de novo.",
@@ -34,13 +37,13 @@ export function withApiErrorBody(handler: FetchHandler): FetchHandler {
 function translate(status: number, body: unknown): ApiError | null {
   const code = codeOf(body)
   if (code === null) return apiErrorForStatus(status)
+  const known = BETTER_AUTH_ERRORS[code.toUpperCase()]
+  if (known) return known
   if (API_CODE.test(code)) return null
-  return (
-    BETTER_AUTH_ERRORS[code] ?? {
-      code: toSnakeCase(code),
-      message: GENERIC_MESSAGE,
-    }
-  )
+  return {
+    code: toSnakeCase(code),
+    message: GENERIC_MESSAGE,
+  }
 }
 
 function codeOf(body: unknown): string | null {

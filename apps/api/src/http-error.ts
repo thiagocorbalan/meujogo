@@ -1,6 +1,10 @@
 import { HttpStatus } from "@nestjs/common"
 import type { ApiError } from "@meujogo/shared"
 
+export interface JsonResponse {
+  status(code: number): { json(body: unknown): void }
+}
+
 const BY_STATUS: Partial<Record<HttpStatus, ApiError>> = {
   [HttpStatus.BAD_REQUEST]: {
     code: "bad_request",

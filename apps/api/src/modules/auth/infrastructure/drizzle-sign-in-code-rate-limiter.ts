@@ -4,7 +4,7 @@ import type { Database } from "../../../db/database.js"
 import { rateLimit } from "../../../db/schema/index.js"
 import type { SignInCodeRateLimiter } from "../application/ports/sign-in-code-rate-limiter.js"
 import type { EmailAddress } from "../domain/email-address.js"
-import type { RateLimitRule } from "./better-auth/create-auth.js"
+import type { RateLimitRule } from "../domain/sign-in-code.js"
 
 export class DrizzleSignInCodeRateLimiter implements SignInCodeRateLimiter {
   constructor(

@@ -7,11 +7,11 @@ import {
   type ExceptionFilter,
 } from "@nestjs/common"
 import type { ApiError } from "@meujogo/shared"
-import { INTERNAL_ERROR, apiErrorForStatus } from "./http-error.js"
-
-interface JsonResponse {
-  status(code: number): { json(body: unknown): void }
-}
+import {
+  INTERNAL_ERROR,
+  apiErrorForStatus,
+  type JsonResponse,
+} from "./http-error.js"
 
 @Catch()
 export class UnexpectedErrorFilter implements ExceptionFilter {

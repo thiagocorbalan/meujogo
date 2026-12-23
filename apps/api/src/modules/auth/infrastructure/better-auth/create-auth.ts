@@ -13,13 +13,9 @@ import {
   SIGN_IN_CODE_ALLOWED_ATTEMPTS,
   SIGN_IN_CODE_LENGTH,
   SIGN_IN_CODE_TTL_MINUTES,
+  type RateLimitRule,
 } from "../../domain/sign-in-code.js"
 import { createRedactingLogger } from "./redacting-logger.js"
-
-export interface RateLimitRule {
-  window: number
-  max: number
-}
 
 const SEND_SIGN_IN_CODE_PATH = "/email-otp/send-verification-otp"
 
@@ -31,17 +27,12 @@ const UNUSED_PLUGIN_PATHS = [
 
 const CODE_ATTEMPTS_PER_IP: RateLimitRule = { window: 600, max: 10 }
 
+// Better Auth prunes rate_limit rows idle longer than its longest window, which must cover SIGN_IN_CODE_EMAIL_RATE_LIMIT.
 export const IP_RATE_LIMITS = {
   [SEND_SIGN_IN_CODE_PATH]: { window: 60, max: 3 },
   "/sign-in/email-otp": CODE_ATTEMPTS_PER_IP,
   "/email-otp/check-verification-otp": CODE_ATTEMPTS_PER_IP,
 } satisfies Record<string, RateLimitRule>
-
-// Better Auth prunes rate_limit rows idle longer than its longest window, so this one must fit inside it.
-export const SIGN_IN_CODE_EMAIL_RATE_LIMIT: RateLimitRule = {
-  window: 600,
-  max: 5,
-}
 
 export interface TranslatedDomainError {
   status: number
@@ -82,7 +73,10 @@ export function createAuth({
       storage: "database",
       customRules: IP_RATE_LIMITS,
     },
-    advanced: cookieOptions(env),
+    advanced: {
+      ...cookieOptions(env),
+      ipAddress: { ipAddressHeaders: env.AUTH_IP_ADDRESS_HEADERS },
+    },
     hooks: {
       // The plugin stores the new code before sending it, so the quota is checked before the endpoint runs.
       before: createAuthMiddleware(async (ctx) => {
@@ -120,7 +114,6 @@ function socialProviders(env: Env): BetterAuthOptions["socialProviders"] {
 
 function cookieOptions(env: Env): BetterAuthOptions["advanced"] {
   return {
-    ipAddress: { ipAddressHeaders: env.AUTH_IP_ADDRESS_HEADERS },
     useSecureCookies: env.NODE_ENV !== "development",
     crossSubDomainCookies: env.AUTH_COOKIE_DOMAIN
       ? { enabled: true, domain: env.AUTH_COOKIE_DOMAIN }

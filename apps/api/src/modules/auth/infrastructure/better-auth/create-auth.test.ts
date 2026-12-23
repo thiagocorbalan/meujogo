@@ -5,11 +5,8 @@ import { DATABASE_CASING } from "../../../../db/database.js"
 import * as schema from "../../../../db/schema/index.js"
 import type { SignInCodeRequest } from "../../application/deliver-sign-in-code.js"
 import { SignInCodeRateLimitedError } from "../../domain/auth-errors.js"
-import {
-  IP_RATE_LIMITS,
-  SIGN_IN_CODE_EMAIL_RATE_LIMIT,
-  createAuth,
-} from "./create-auth.js"
+import { SIGN_IN_CODE_EMAIL_RATE_LIMIT } from "../../domain/sign-in-code.js"
+import { IP_RATE_LIMITS, createAuth } from "./create-auth.js"
 
 const devEnv: Env = {
   NODE_ENV: "development",

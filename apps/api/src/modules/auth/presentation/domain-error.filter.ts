@@ -1,10 +1,7 @@
 import { Catch, type ArgumentsHost, type ExceptionFilter } from "@nestjs/common"
+import type { JsonResponse } from "../../../http-error.js"
 import { DomainError } from "../domain/auth-errors.js"
 import { toDomainErrorResponse } from "./domain-error-response.js"
-
-interface JsonResponse {
-  status(code: number): { json(body: unknown): void }
-}
 
 @Catch(DomainError)
 export class DomainErrorFilter implements ExceptionFilter<DomainError> {

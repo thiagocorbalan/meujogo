@@ -25,8 +25,8 @@ import {
   type SignInCodeRateLimiter,
 } from "./application/ports/sign-in-code-rate-limiter.js"
 import { BetterAuthSessionReader } from "./infrastructure/better-auth-session-reader.js"
+import { SIGN_IN_CODE_EMAIL_RATE_LIMIT } from "./domain/sign-in-code.js"
 import {
-  SIGN_IN_CODE_EMAIL_RATE_LIMIT,
   createAuth,
   type Auth,
 } from "./infrastructure/better-auth/create-auth.js"

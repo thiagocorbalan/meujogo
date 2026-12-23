@@ -1,0 +1,104 @@
+import { Logger, Module, type Provider } from "@nestjs/common"
+import { ConfigService } from "@nestjs/config"
+import { APP_FILTER } from "@nestjs/core"
+import { Resend } from "resend"
+import { envSchema, type Env } from "../../config/env.js"
+import { DATABASE, type Database } from "../../db/database.js"
+import { DeliverSignInCode } from "./application/deliver-sign-in-code.js"
+import { GetCurrentUser } from "./application/get-current-user.js"
+import {
+  SESSION_READER,
+  type SessionReader,
+} from "./application/ports/session-reader.js"
+import {
+  SIGN_IN_CODE_MAILER,
+  type SignInCodeMailer,
+} from "./application/ports/sign-in-code-mailer.js"
+import {
+  SIGN_IN_CODE_RATE_LIMITER,
+  type SignInCodeRateLimiter,
+} from "./application/ports/sign-in-code-rate-limiter.js"
+import { BetterAuthSessionReader } from "./infrastructure/better-auth-session-reader.js"
+import {
+  SIGN_IN_CODE_EMAIL_RATE_LIMIT,
+  createAuth,
+  type Auth,
+} from "./infrastructure/better-auth/create-auth.js"
+import { DrizzleSignInCodeRateLimiter } from "./infrastructure/drizzle-sign-in-code-rate-limiter.js"
+import { LogSignInCodeMailer } from "./infrastructure/log-sign-in-code-mailer.js"
+import { ResendSignInCodeMailer } from "./infrastructure/resend-sign-in-code-mailer.js"
+import { DomainErrorFilter } from "./presentation/domain-error.filter.js"
+import { MeController } from "./presentation/me.controller.js"
+import { SessionGuard } from "./presentation/session.guard.js"
+
+export const BETTER_AUTH = Symbol("BetterAuth")
+const ENV = Symbol("Env")
+
+export function createSignInCodeMailer(env: Env): SignInCodeMailer {
+  if (env.RESEND_API_KEY && env.EMAIL_FROM) {
+    return new ResendSignInCodeMailer(
+      new Resend(env.RESEND_API_KEY).emails,
+      env.EMAIL_FROM
+    )
+  }
+  if (env.NODE_ENV === "production") {
+    throw new Error("RESEND_API_KEY and EMAIL_FROM are required in production")
+  }
+  return new LogSignInCodeMailer(new Logger("SignInCode"))
+}
+
+function envFrom(config: ConfigService<Env, true>): Env {
+  const names = envSchema.keyof().options
+  return envSchema.parse(
+    Object.fromEntries(names.map((name) => [name, config.get(name)]))
+  )
+}
+
+const providers: Provider[] = [
+  { provide: ENV, inject: [ConfigService], useFactory: envFrom },
+  {
+    provide: SIGN_IN_CODE_MAILER,
+    inject: [ENV],
+    useFactory: createSignInCodeMailer,
+  },
+  {
+    provide: SIGN_IN_CODE_RATE_LIMITER,
+    inject: [DATABASE],
+    useFactory: (db: Database) =>
+      new DrizzleSignInCodeRateLimiter(db, SIGN_IN_CODE_EMAIL_RATE_LIMIT),
+  },
+  {
+    provide: DeliverSignInCode,
+    inject: [SIGN_IN_CODE_RATE_LIMITER, SIGN_IN_CODE_MAILER],
+    useFactory: (limiter: SignInCodeRateLimiter, mailer: SignInCodeMailer) =>
+      new DeliverSignInCode(limiter, mailer),
+  },
+  {
+    provide: BETTER_AUTH,
+    inject: [DATABASE, ENV, DeliverSignInCode],
+    useFactory: (
+      db: Database,
+      env: Env,
+      deliverSignInCode: DeliverSignInCode
+    ) => createAuth({ db, env, deliverSignInCode }),
+  },
+  {
+    provide: SESSION_READER,
+    inject: [BETTER_AUTH],
+    useFactory: (auth: Auth) => new BetterAuthSessionReader(auth.api),
+  },
+  {
+    provide: GetCurrentUser,
+    inject: [SESSION_READER],
+    useFactory: (sessions: SessionReader) => new GetCurrentUser(sessions),
+  },
+  SessionGuard,
+  { provide: APP_FILTER, useClass: DomainErrorFilter },
+]
+
+@Module({
+  controllers: [MeController],
+  providers,
+  exports: [BETTER_AUTH, GetCurrentUser, SessionGuard],
+})
+export class AuthModule {}

@@ -64,6 +64,15 @@ describe("GET /me", () => {
     expect(received).toBe("session=abc")
   })
 
+  it("answers a user without a name", async () => {
+    const url = await serve({ read: async () => ({ ...user, name: null }) })
+
+    const response = await fetch(`${url}/me`)
+
+    expect(response.status).toBe(200)
+    expect(meSchema.parse(await response.json()).name).toBeNull()
+  })
+
   it("returns only id, name, email and image", async () => {
     const url = await serve({
       read: async () =>

@@ -32,6 +32,14 @@ describe("meSchema", () => {
     )
   })
 
+  it("accepts a user without a name", () => {
+    expect(meSchema.parse({ ...me, name: null }).name).toBeNull()
+  })
+
+  it("rejects an empty name", () => {
+    expect(meSchema.safeParse({ ...me, name: "" }).success).toBe(false)
+  })
+
   it("rejects a missing name", () => {
     expect(meSchema.safeParse({ ...me, name: undefined }).success).toBe(false)
   })

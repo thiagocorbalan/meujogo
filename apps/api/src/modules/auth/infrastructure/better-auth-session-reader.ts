@@ -24,7 +24,7 @@ export class BetterAuthSessionReader implements SessionReader {
 function toAuthenticatedUser(user: SessionUser): AuthenticatedUser {
   return {
     id: user.id,
-    name: user.name,
+    name: user.name || null,
     email: user.email,
     image: user.image ?? null,
   }

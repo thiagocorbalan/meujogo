@@ -50,6 +50,16 @@ describe("BetterAuthSessionReader", () => {
     expect(user?.image).toBeNull()
   })
 
+  it("gives a null name when the user signed up without one", async () => {
+    const { api } = apiReturning({
+      user: { id: "u", name: "", email: "n@example.com" },
+    })
+
+    const user = await new BetterAuthSessionReader(api).read(new Headers())
+
+    expect(user?.name).toBeNull()
+  })
+
   it("returns null without a session", async () => {
     const { api } = apiReturning(null)
 

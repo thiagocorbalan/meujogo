@@ -17,16 +17,22 @@ flowchart LR
 | `domain/` | Entidades, value objects e erros de domínio, em TypeScript puro | só o próprio `domain` |
 | `application/` | Um caso de uso por arquivo (`get-current-user.ts`) e, em `application/ports/`, as interfaces que ele precisa | `domain` |
 | `infrastructure/` | Adapters de saída que implementam os ports, mais a config das libs | `application`, `domain`, libs, `src/db` |
-| `presentation/` | Adapters de entrada: controller, guard, decorator e o filtro de erros | `application`, `domain`, `@nestjs/*`, `@meujogo/shared` |
+| `presentation/` | Adapters de entrada: controller, guard, decorator e o filtro de erros | `application`, `domain`, `@nestjs/*`, `@meujogo/shared`, o compartilhado de `src/` |
 | `<domínio>.module.ts` | **Composition root:** liga cada port ao adapter por token de injeção | todas |
 
 - **Ports** levam o nome do que o caso de uso precisa (`SessionReader`, `SignInCodeMailer`). **Adapters** levam a tecnologia na frente (`BetterAuthSessionReader`, `ResendSignInCodeMailer`). Um port com dois adapters (Resend e log) é escolhido na composition root, pelo ambiente.
 - **Regra de negócio calculável** (sorteio, ELO, classificação) mora em `packages/engines`, como função pura. O caso de uso chama a engine. O domínio do módulo fica com o que é do agregado: invariantes, validação, estados.
 - **Erros** são classes de domínio com um `code` estável em `snake_case`. O filtro da `presentation` é o único lugar que os traduz para HTTP `{ code, message }`, com a `message` em pt-BR.
 - **Entrada e saída** de toda rota passam por um schema Zod de `@meujogo/shared`, na `presentation`. O caso de uso recebe dados já validados.
-- **Fora dos módulos** ficam `src/db` (conexão e schema Drizzle), `src/config` (ambiente) e `src/health`, como infraestrutura compartilhada.
+- **Fora dos módulos**, como infraestrutura compartilhada:
+  - `src/db`: conexão e schema Drizzle;
+  - `src/config`: ambiente;
+  - `src/health`;
+  - `src/http-error.ts`: tabela de status para `{ code, message }`;
+  - `src/unexpected-error.filter.ts`: o 500 e as `HttpException` do Nest;
+  - `src/configure-http.ts`: CORS, body parser e o handler HTTP que cada módulo expõe pela própria composition root.
 
-O ESLint fiscaliza a regra de dependência (`no-restricted-imports` em `eslint.config.js`): import proibido em `domain/` ou `application/` derruba o gate.
+A regra local `eslint-rules/layers.js` fiscaliza a dependência. Ela resolve o caminho de cada import e confere a camada de destino, e o `src/lint/layer-rule.test.ts` traz os casos. Import fora do permitido, ou para outro módulo, derruba o gate.
 
 ## Testes
 

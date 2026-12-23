@@ -21,9 +21,18 @@ export interface RateLimitRule {
 
 const SEND_SIGN_IN_CODE_PATH = "/email-otp/send-verification-otp"
 
+const UNUSED_PLUGIN_PATHS = [
+  "/email-otp/request-password-reset",
+  "/forget-password/email-otp",
+  "/email-otp/reset-password",
+]
+
+const CODE_ATTEMPTS_PER_IP: RateLimitRule = { window: 600, max: 10 }
+
 export const IP_RATE_LIMITS = {
   [SEND_SIGN_IN_CODE_PATH]: { window: 60, max: 3 },
-  "/sign-in/email-otp": { window: 600, max: 10 },
+  "/sign-in/email-otp": CODE_ATTEMPTS_PER_IP,
+  "/email-otp/check-verification-otp": CODE_ATTEMPTS_PER_IP,
 } satisfies Record<string, RateLimitRule>
 
 // Better Auth prunes rate_limit rows idle longer than its longest window, so this one must fit inside it.
@@ -62,6 +71,7 @@ export function createAuth({
     trustedOrigins: [env.WEB_ORIGIN],
     database: drizzleAdapter(db, { provider: "pg", schema }),
     emailAndPassword: { enabled: false },
+    disabledPaths: UNUSED_PLUGIN_PATHS,
     socialProviders: socialProviders(env),
     account: { encryptOAuthTokens: true },
     rateLimit: {

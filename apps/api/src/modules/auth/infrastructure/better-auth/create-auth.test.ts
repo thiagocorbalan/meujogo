@@ -157,6 +157,31 @@ describe("createAuth", () => {
     ).toMatchObject({ clientId: "id" })
   })
 
+  it("closes the password endpoints of the code plugin", async () => {
+    const auth = authWith()
+
+    for (const path of [
+      "/email-otp/request-password-reset",
+      "/forget-password/email-otp",
+      "/email-otp/reset-password",
+    ]) {
+      const response = await auth.handler(
+        new Request(`http://localhost:5000/api/auth${path}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        })
+      )
+      expect(response.status, path).toBe(404)
+    }
+  })
+
+  it("limits checking a code per IP like signing in with it", () => {
+    expect(IP_RATE_LIMITS["/email-otp/check-verification-otp"]).toEqual(
+      IP_RATE_LIMITS["/sign-in/email-otp"]
+    )
+  })
+
   it("reads the client IP from the configured headers", () => {
     expect(
       authWith({ AUTH_IP_ADDRESS_HEADERS: ["cf-connecting-ip"] }).options

@@ -1,14 +1,10 @@
 import type { ApiError } from "@meujogo/shared"
+import { apiErrorForStatus } from "../../../http-error.js"
 
 type FetchHandler = (request: Request) => Promise<Response>
 
 const TOO_MANY_REQUESTS = 429
 const API_CODE = /^[a-z]+(_[a-z]+)*$/
-
-const RATE_LIMITED: ApiError = {
-  code: "rate_limited",
-  message: "Muitas tentativas seguidas. Espere um pouco e tente de novo.",
-}
 
 const BETTER_AUTH_ERRORS: Record<string, ApiError> = {
   INVALID_OTP: {
@@ -38,7 +34,8 @@ export function withApiErrorBody(handler: FetchHandler): FetchHandler {
 
 function translate(status: number, body: unknown): ApiError | null {
   const code = codeOf(body)
-  if (code === null) return status === TOO_MANY_REQUESTS ? RATE_LIMITED : null
+  if (code === null)
+    return status === TOO_MANY_REQUESTS ? apiErrorForStatus(status) : null
   if (API_CODE.test(code)) return null
   return (
     BETTER_AUTH_ERRORS[code] ?? {

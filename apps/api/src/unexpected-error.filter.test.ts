@@ -2,6 +2,8 @@ import {
   Controller,
   Get,
   Module,
+  BadRequestException,
+  ForbiddenException,
   NotFoundException,
   type INestApplication,
 } from "@nestjs/common"
@@ -30,6 +32,16 @@ class BoomController {
   @Get("missing")
   missing() {
     throw new NotFoundException()
+  }
+
+  @Get("invalid")
+  invalid() {
+    throw new BadRequestException("Validation failed: email")
+  }
+
+  @Get("forbidden")
+  forbidden() {
+    throw new ForbiddenException()
   }
 }
 
@@ -96,9 +108,17 @@ describe("UnexpectedErrorFilter", () => {
     )
   })
 
-  it("keeps the status of HTTP exceptions", async () => {
-    const response = await fetch(`${url}/boom/missing`)
+  it.each([
+    ["/boom/missing", 404, "not_found"],
+    ["/no/such/route", 404, "not_found"],
+    ["/boom/invalid", 400, "bad_request"],
+    ["/boom/forbidden", 403, "forbidden"],
+  ])("answers %s with %i and %s", async (path, status, code) => {
+    const response = await fetch(`${url}${path}`)
 
-    expect(response.status).toBe(404)
+    expect(response.status).toBe(status)
+    const body = apiErrorSchema.parse(await response.json())
+    expect(body.code).toBe(code)
+    expect(body.message).not.toMatch(/Validation failed|Not Found|Cannot GET/)
   })
 })

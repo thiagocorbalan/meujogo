@@ -9,7 +9,8 @@ import { APP_FILTER } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
 import { apiErrorSchema } from "@meujogo/shared"
 import type { AddressInfo } from "node:net"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { Logger } from "@nestjs/common"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { UnauthenticatedError } from "./modules/auth/domain/auth-errors.js"
 import { DomainErrorFilter } from "./modules/auth/presentation/domain-error.filter.js"
 import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
@@ -18,7 +19,7 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
 class BoomController {
   @Get("crash")
   crash() {
-    throw new Error("connect postgres://admin:s3cr3t@db failed")
+    throw new Error("Failed query: select 1\nparams: s3cr3t-token")
   }
 
   @Get("domain")
@@ -68,7 +69,22 @@ describe("UnexpectedErrorFilter", () => {
     expect(response.status).toBe(500)
     expect(apiErrorSchema.parse(JSON.parse(text)).code).toBe("internal_error")
     expect(text).not.toContain("s3cr3t")
+    expect(text).not.toContain("params")
     expect(text).not.toContain("at ")
+  })
+
+  it("logs the error name and frames, never its message", async () => {
+    const error = vi
+      .spyOn(Logger.prototype, "error")
+      .mockImplementation(() => {})
+
+    await fetch(`${url}/boom/crash`)
+
+    const logged = error.mock.calls.flat().map(String).join("\n")
+    expect(logged).toContain("Error")
+    expect(logged).not.toContain("s3cr3t")
+    expect(logged).not.toContain("params")
+    error.mockRestore()
   })
 
   it("leaves domain errors to their own filter", async () => {

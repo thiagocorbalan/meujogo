@@ -23,11 +23,20 @@ export class UnexpectedErrorFilter extends BaseExceptionFilter {
 
   catch(error: unknown, host: ArgumentsHost): void {
     if (error instanceof HttpException) return super.catch(error, host)
-    this.logger.error(error instanceof Error ? error.stack : String(error))
+    this.logger.error(describeWithoutMessage(error))
     host
       .switchToHttp()
       .getResponse<JsonResponse>()
       .status(HttpStatus.INTERNAL_SERVER_ERROR)
       .json(INTERNAL_ERROR)
   }
+}
+
+// Driver errors put query params (tokens, emails) in the message, so only the name and frames are logged.
+function describeWithoutMessage(error: unknown): string {
+  if (!(error instanceof Error)) return typeof error
+  const frames = (error.stack ?? "")
+    .split("\n")
+    .filter((line) => /^\s+at /.test(line))
+  return [error.name, ...frames].join("\n")
 }

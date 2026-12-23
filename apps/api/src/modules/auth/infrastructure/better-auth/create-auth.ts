@@ -2,6 +2,7 @@ import { drizzleAdapter } from "@better-auth/drizzle-adapter"
 import { betterAuth, type BetterAuthOptions } from "better-auth"
 import { APIError, createAuthMiddleware } from "better-auth/api"
 import { emailOTP } from "better-auth/plugins/email-otp"
+import { Logger } from "@nestjs/common"
 import type { Env } from "../../../../config/env.js"
 import type { Database } from "../../../../db/database.js"
 import * as schema from "../../../../db/schema/index.js"
@@ -13,6 +14,7 @@ import {
   SIGN_IN_CODE_LENGTH,
   SIGN_IN_CODE_TTL_MINUTES,
 } from "../../domain/sign-in-code.js"
+import { createRedactingLogger } from "./redacting-logger.js"
 
 export interface RateLimitRule {
   window: number
@@ -66,6 +68,7 @@ export function createAuth({
   const rejectingDomainErrors = domainErrorRejecter(translateDomainError)
   return betterAuth({
     appName: "Meu Jogo",
+    logger: createRedactingLogger(new Logger("BetterAuth")),
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: [env.WEB_ORIGIN],

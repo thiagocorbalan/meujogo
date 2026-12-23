@@ -3,7 +3,6 @@ import { apiErrorForStatus } from "../../../http-error.js"
 
 export type FetchHandler = (request: Request) => Promise<Response>
 
-const TOO_MANY_REQUESTS = 429
 const API_CODE = /^[a-z]+(_[a-z]+)*$/
 
 const BETTER_AUTH_ERRORS: Record<string, ApiError> = {
@@ -34,8 +33,7 @@ export function withApiErrorBody(handler: FetchHandler): FetchHandler {
 
 function translate(status: number, body: unknown): ApiError | null {
   const code = codeOf(body)
-  if (code === null)
-    return status === TOO_MANY_REQUESTS ? apiErrorForStatus(status) : null
+  if (code === null) return apiErrorForStatus(status)
   if (API_CODE.test(code)) return null
   return (
     BETTER_AUTH_ERRORS[code] ?? {

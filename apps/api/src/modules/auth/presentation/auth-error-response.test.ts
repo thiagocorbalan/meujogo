@@ -74,6 +74,30 @@ describe("withApiErrorBody", () => {
     await expect((await handler(request)).json()).resolves.toEqual(body)
   })
 
+  it.each([
+    ["an empty 404", new Response(null, { status: 404 }), 404, "not_found"],
+    [
+      "a plain text 404",
+      new Response("Not Found", { status: 404 }),
+      404,
+      "not_found",
+    ],
+    [
+      "a JSON 500 without code",
+      Response.json({ message: "boom" }, { status: 500 }),
+      500,
+      "internal_error",
+    ],
+  ])(
+    "gives %s the code of its status",
+    async (_name, original, status, code) => {
+      const response = await answering(original)(request)
+
+      expect(response.status).toBe(status)
+      expect(apiErrorSchema.parse(await response.json()).code).toBe(code)
+    }
+  )
+
   it("passes any other response through", async () => {
     const original = new Response("{}", { status: 200 })
 

@@ -6,6 +6,7 @@ import { AppModule } from "./app.module.js"
 import type { Env } from "./config/env.js"
 import { BETTER_AUTH } from "./modules/auth/auth.module.js"
 import type { Auth } from "./modules/auth/infrastructure/better-auth/create-auth.js"
+import { withRateLimitedBody } from "./modules/auth/presentation/rate-limited-response.js"
 
 async function bootstrap() {
   // Better Auth reads the raw body itself, so the JSON parser is mounted only after its handler.
@@ -22,7 +23,10 @@ async function bootstrap() {
   app
     .getHttpAdapter()
     .getInstance()
-    .all("/api/auth/{*path}", toNodeHandler(app.get<Auth>(BETTER_AUTH)))
+    .all(
+      "/api/auth/{*path}",
+      toNodeHandler(withRateLimitedBody(app.get<Auth>(BETTER_AUTH).handler))
+    )
   app.useBodyParser("json")
 
   await app.listen(config.get("PORT", { infer: true }))

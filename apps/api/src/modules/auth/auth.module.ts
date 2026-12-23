@@ -27,6 +27,7 @@ import {
 import { DrizzleSignInCodeRateLimiter } from "./infrastructure/drizzle-sign-in-code-rate-limiter.js"
 import { LogSignInCodeMailer } from "./infrastructure/log-sign-in-code-mailer.js"
 import { ResendSignInCodeMailer } from "./infrastructure/resend-sign-in-code-mailer.js"
+import { toDomainErrorResponse } from "./presentation/domain-error-response.js"
 import { DomainErrorFilter } from "./presentation/domain-error.filter.js"
 import { MeController } from "./presentation/me.controller.js"
 import { SessionGuard } from "./presentation/session.guard.js"
@@ -80,7 +81,13 @@ const providers: Provider[] = [
       db: Database,
       env: Env,
       deliverSignInCode: DeliverSignInCode
-    ) => createAuth({ db, env, deliverSignInCode }),
+    ) =>
+      createAuth({
+        db,
+        env,
+        deliverSignInCode,
+        translateDomainError: toDomainErrorResponse,
+      }),
   },
   {
     provide: SESSION_READER,

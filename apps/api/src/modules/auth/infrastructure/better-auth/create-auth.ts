@@ -12,7 +12,6 @@ import {
   SIGN_IN_CODE_LENGTH,
   SIGN_IN_CODE_TTL_MINUTES,
 } from "../../domain/sign-in-code.js"
-import { toDomainErrorResponse } from "../../presentation/domain-error-response.js"
 
 export interface RateLimitRule {
   window: number
@@ -30,13 +29,26 @@ export const SIGN_IN_CODE_EMAIL_RATE_LIMIT: RateLimitRule = {
   max: 5,
 }
 
+export interface TranslatedDomainError {
+  status: number
+  body: { code: string; message: string }
+}
+
+export type TranslateDomainError = (error: DomainError) => TranslatedDomainError
+
 export interface AuthDependencies {
   db: Database
   env: Env
   deliverSignInCode: Pick<DeliverSignInCode, "execute">
+  translateDomainError: TranslateDomainError
 }
 
-export function createAuth({ db, env, deliverSignInCode }: AuthDependencies) {
+export function createAuth({
+  db,
+  env,
+  deliverSignInCode,
+  translateDomainError,
+}: AuthDependencies) {
   return betterAuth({
     appName: "Meu Jogo",
     baseURL: env.BETTER_AUTH_URL,
@@ -60,7 +72,7 @@ export function createAuth({ db, env, deliverSignInCode }: AuthDependencies) {
         disableSignUp: false,
         storeOTP: "hashed",
         sendVerificationOTP: ({ email, otp }) =>
-          deliverOrReject(deliverSignInCode, email, otp),
+          deliverOrReject(deliverSignInCode, translateDomainError, email, otp),
       }),
     ],
   })
@@ -89,6 +101,7 @@ function cookieOptions(env: Env): BetterAuthOptions["advanced"] {
 
 async function deliverOrReject(
   deliverSignInCode: AuthDependencies["deliverSignInCode"],
+  translateDomainError: TranslateDomainError,
   email: string,
   code: string
 ): Promise<void> {
@@ -96,7 +109,7 @@ async function deliverOrReject(
     await deliverSignInCode.execute({ email, code })
   } catch (error) {
     if (!(error instanceof DomainError)) throw error
-    const { status, body } = toDomainErrorResponse(error)
+    const { status, body } = translateDomainError(error)
     throw new APIError(
       status as ConstructorParameters<typeof APIError>[0],
       body

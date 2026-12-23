@@ -55,6 +55,22 @@ describe("layer rule", () => {
     expect(errors).toEqual([])
   })
 
+  it("forbids infrastructure from importing presentation", async () => {
+    const errors = await restrictedImports(
+      "src/modules/auth/infrastructure/better-auth/example.ts",
+      'import { x } from "../../presentation/domain-error-response.js"'
+    )
+    expect(errors).toHaveLength(1)
+  })
+
+  it("forbids presentation from importing infrastructure", async () => {
+    const errors = await restrictedImports(
+      "src/modules/auth/presentation/example.ts",
+      'import { x } from "../infrastructure/better-auth/create-auth.js"'
+    )
+    expect(errors).toHaveLength(1)
+  })
+
   it("lets infrastructure import the libraries", async () => {
     const errors = await restrictedImports(
       "src/modules/auth/infrastructure/example.ts",

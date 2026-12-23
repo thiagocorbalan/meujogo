@@ -15,4 +15,8 @@ export const auth = createAuth({
     WEB_ORIGIN: "http://localhost:8080",
   },
   deliverSignInCode: { execute: async () => {} },
+  translateDomainError: (error) => ({
+    status: 400,
+    body: { code: error.code, message: error.message },
+  }),
 })

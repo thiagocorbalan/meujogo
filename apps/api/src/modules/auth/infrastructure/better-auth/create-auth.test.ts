@@ -27,6 +27,10 @@ function authWith(env: Partial<Env> = {}, execute: Execute = async () => {}) {
     db: drizzle.mock({ schema, casing: DATABASE_CASING }),
     env: { ...devEnv, ...env },
     deliverSignInCode: { execute },
+    translateDomainError: (error) => ({
+      status: 429,
+      body: { code: error.code, message: "Espere." },
+    }),
   })
 }
 

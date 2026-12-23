@@ -26,8 +26,30 @@ const outerLayers = [
   },
 ]
 
+function forbid(group, message) {
+  return ["error", { patterns: [{ group, message }] }]
+}
+
 export default defineConfig([
   node,
+  {
+    files: ["src/modules/*/infrastructure/**/*.ts"],
+    rules: {
+      "no-restricted-imports": forbid(
+        ["**/presentation/**"],
+        "Only <domain>.module.ts wires presentation to infrastructure."
+      ),
+    },
+  },
+  {
+    files: ["src/modules/*/presentation/**/*.ts"],
+    rules: {
+      "no-restricted-imports": forbid(
+        ["**/infrastructure/**"],
+        "Only <domain>.module.ts wires presentation to infrastructure."
+      ),
+    },
+  },
   {
     files: ["src/modules/*/application/**/*.ts"],
     rules: {

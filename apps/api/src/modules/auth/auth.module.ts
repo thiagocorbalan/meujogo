@@ -4,6 +4,7 @@ import { APP_FILTER } from "@nestjs/core"
 import { Resend } from "resend"
 import { envSchema, type Env } from "../../config/env.js"
 import { DATABASE, type Database } from "../../db/database.js"
+import { ConsumeSignInCodeQuota } from "./application/consume-sign-in-code-quota.js"
 import { DeliverSignInCode } from "./application/deliver-sign-in-code.js"
 import { GetCurrentUser } from "./application/get-current-user.js"
 import {
@@ -69,22 +70,29 @@ const providers: Provider[] = [
       new DrizzleSignInCodeRateLimiter(db, SIGN_IN_CODE_EMAIL_RATE_LIMIT),
   },
   {
+    provide: ConsumeSignInCodeQuota,
+    inject: [SIGN_IN_CODE_RATE_LIMITER],
+    useFactory: (limiter: SignInCodeRateLimiter) =>
+      new ConsumeSignInCodeQuota(limiter),
+  },
+  {
     provide: DeliverSignInCode,
-    inject: [SIGN_IN_CODE_RATE_LIMITER, SIGN_IN_CODE_MAILER],
-    useFactory: (limiter: SignInCodeRateLimiter, mailer: SignInCodeMailer) =>
-      new DeliverSignInCode(limiter, mailer),
+    inject: [SIGN_IN_CODE_MAILER],
+    useFactory: (mailer: SignInCodeMailer) => new DeliverSignInCode(mailer),
   },
   {
     provide: BETTER_AUTH,
-    inject: [DATABASE, ENV, DeliverSignInCode],
+    inject: [DATABASE, ENV, ConsumeSignInCodeQuota, DeliverSignInCode],
     useFactory: (
       db: Database,
       env: Env,
+      consumeSignInCodeQuota: ConsumeSignInCodeQuota,
       deliverSignInCode: DeliverSignInCode
     ) =>
       createAuth({
         db,
         env,
+        consumeSignInCodeQuota,
         deliverSignInCode,
         translateDomainError: toDomainErrorResponse,
       }),

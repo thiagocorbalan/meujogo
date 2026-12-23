@@ -1,10 +1,11 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter"
 import { betterAuth, type BetterAuthOptions } from "better-auth"
-import { APIError } from "better-auth/api"
+import { APIError, createAuthMiddleware } from "better-auth/api"
 import { emailOTP } from "better-auth/plugins/email-otp"
 import type { Env } from "../../../../config/env.js"
 import type { Database } from "../../../../db/database.js"
 import * as schema from "../../../../db/schema/index.js"
+import type { ConsumeSignInCodeQuota } from "../../application/consume-sign-in-code-quota.js"
 import type { DeliverSignInCode } from "../../application/deliver-sign-in-code.js"
 import { DomainError } from "../../domain/auth-errors.js"
 import {
@@ -18,8 +19,10 @@ export interface RateLimitRule {
   max: number
 }
 
+const SEND_SIGN_IN_CODE_PATH = "/email-otp/send-verification-otp"
+
 export const IP_RATE_LIMITS = {
-  "/email-otp/send-verification-otp": { window: 60, max: 3 },
+  [SEND_SIGN_IN_CODE_PATH]: { window: 60, max: 3 },
   "/sign-in/email-otp": { window: 600, max: 10 },
 } satisfies Record<string, RateLimitRule>
 
@@ -39,6 +42,7 @@ export type TranslateDomainError = (error: DomainError) => TranslatedDomainError
 export interface AuthDependencies {
   db: Database
   env: Env
+  consumeSignInCodeQuota: Pick<ConsumeSignInCodeQuota, "execute">
   deliverSignInCode: Pick<DeliverSignInCode, "execute">
   translateDomainError: TranslateDomainError
 }
@@ -46,9 +50,11 @@ export interface AuthDependencies {
 export function createAuth({
   db,
   env,
+  consumeSignInCodeQuota,
   deliverSignInCode,
   translateDomainError,
 }: AuthDependencies) {
+  const rejectingDomainErrors = domainErrorRejecter(translateDomainError)
   return betterAuth({
     appName: "Meu Jogo",
     baseURL: env.BETTER_AUTH_URL,
@@ -64,6 +70,15 @@ export function createAuth({
       customRules: IP_RATE_LIMITS,
     },
     advanced: cookieOptions(env),
+    hooks: {
+      // The plugin stores the new code before sending it, so the quota is checked before the endpoint runs.
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== SEND_SIGN_IN_CODE_PATH) return
+        await rejectingDomainErrors(() =>
+          consumeSignInCodeQuota.execute(String(ctx.body?.email ?? ""))
+        )
+      }),
+    },
     plugins: [
       emailOTP({
         otpLength: SIGN_IN_CODE_LENGTH,
@@ -72,7 +87,7 @@ export function createAuth({
         disableSignUp: false,
         storeOTP: "hashed",
         sendVerificationOTP: ({ email, otp }) =>
-          deliverOrReject(deliverSignInCode, translateDomainError, email, otp),
+          deliverSignInCode.execute({ email, code: otp }),
       }),
     ],
   })
@@ -99,20 +114,17 @@ function cookieOptions(env: Env): BetterAuthOptions["advanced"] {
   }
 }
 
-async function deliverOrReject(
-  deliverSignInCode: AuthDependencies["deliverSignInCode"],
-  translateDomainError: TranslateDomainError,
-  email: string,
-  code: string
-): Promise<void> {
-  try {
-    await deliverSignInCode.execute({ email, code })
-  } catch (error) {
-    if (!(error instanceof DomainError)) throw error
-    const { status, body } = translateDomainError(error)
-    throw new APIError(
-      status as ConstructorParameters<typeof APIError>[0],
-      body
-    )
+function domainErrorRejecter(translateDomainError: TranslateDomainError) {
+  return async (run: () => Promise<void>): Promise<void> => {
+    try {
+      await run()
+    } catch (error) {
+      if (!(error instanceof DomainError)) throw error
+      const { status, body } = translateDomainError(error)
+      throw new APIError(
+        status as ConstructorParameters<typeof APIError>[0],
+        body
+      )
+    }
   }
 }

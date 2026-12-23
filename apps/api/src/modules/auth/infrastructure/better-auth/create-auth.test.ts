@@ -21,12 +21,18 @@ const devEnv: Env = {
 }
 
 type Execute = (request: SignInCodeRequest) => Promise<void>
+type ConsumeQuota = (email: string) => Promise<void>
 
-function authWith(env: Partial<Env> = {}, execute: Execute = async () => {}) {
+function authWith(
+  env: Partial<Env> = {},
+  execute: Execute = async () => {},
+  consumeQuota: ConsumeQuota = async () => {}
+) {
   return createAuth({
     db: drizzle.mock({ schema, casing: DATABASE_CASING }),
     env: { ...devEnv, ...env },
     deliverSignInCode: { execute },
+    consumeSignInCodeQuota: { execute: consumeQuota },
     translateDomainError: (error) => ({
       status: 429,
       body: { code: error.code, message: "Espere." },
@@ -62,24 +68,62 @@ describe("createAuth", () => {
     expect(delivered).toEqual([{ email: "thiago@example.com", code: "482913" }])
   })
 
-  it("answers 429 with a stable code when the address hit its limit", async () => {
-    const send = sendVerificationOTP(async () => {
-      throw new SignInCodeRateLimitedError()
-    })
+  it("refuses with 429 and a stable code before issuing a code over the limit", async () => {
+    const delivered: SignInCodeRequest[] = []
+    const auth = authWith(
+      {},
+      async (request) => {
+        delivered.push(request)
+      },
+      async () => {
+        throw new SignInCodeRateLimitedError()
+      }
+    )
 
-    await expect(send("thiago@example.com", "482913")).rejects.toMatchObject({
+    await expect(
+      auth.api.sendVerificationOTP({
+        body: { email: "thiago@example.com", type: "sign-in" },
+      })
+    ).rejects.toMatchObject({
       statusCode: 429,
       body: { code: "sign_in_code_rate_limited" },
     })
+    expect(delivered).toEqual([])
   })
 
-  it("lets unexpected failures through untouched", async () => {
-    const failure = new Error("smtp down")
-    const send = sendVerificationOTP(async () => {
-      throw failure
-    })
+  it("counts the quota with the requested address", async () => {
+    const counted: string[] = []
+    const auth = authWith(
+      {},
+      async () => {},
+      async (email) => {
+        counted.push(email)
+        throw new SignInCodeRateLimitedError()
+      }
+    )
 
-    await expect(send("thiago@example.com", "482913")).rejects.toBe(failure)
+    await auth.api
+      .sendVerificationOTP({
+        body: { email: "thiago@example.com", type: "sign-in" },
+      })
+      .catch(() => {})
+
+    expect(counted).toEqual(["thiago@example.com"])
+  })
+
+  it("leaves the other endpoints out of the quota", async () => {
+    const counted: string[] = []
+    const auth = authWith(
+      {},
+      async () => {},
+      async (email) => {
+        counted.push(email)
+      }
+    )
+
+    await auth.api.ok()
+
+    expect(counted).toEqual([])
   })
 
   it("keeps the per-address window inside the windows Better Auth retains", () => {

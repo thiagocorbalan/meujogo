@@ -14,6 +14,7 @@ export const auth = createAuth({
     BETTER_AUTH_URL: "http://localhost:5000",
     WEB_ORIGIN: "http://localhost:8080",
   },
+  consumeSignInCodeQuota: { execute: async () => {} },
   deliverSignInCode: { execute: async () => {} },
   translateDomainError: (error) => ({
     status: 400,

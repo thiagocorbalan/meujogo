@@ -1,4 +1,9 @@
-import { Logger, Module, type Provider } from "@nestjs/common"
+import {
+  Logger,
+  Module,
+  type INestApplicationContext,
+  type Provider,
+} from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
 import { APP_FILTER } from "@nestjs/core"
 import { Resend } from "resend"
@@ -29,11 +34,16 @@ import { DrizzleSignInCodeRateLimiter } from "./infrastructure/drizzle-sign-in-c
 import { LogSignInCodeMailer } from "./infrastructure/log-sign-in-code-mailer.js"
 import { ResendSignInCodeMailer } from "./infrastructure/resend-sign-in-code-mailer.js"
 import { toDomainErrorResponse } from "./presentation/domain-error-response.js"
+import {
+  withApiErrorBody,
+  type FetchHandler,
+} from "./presentation/auth-error-response.js"
 import { DomainErrorFilter } from "./presentation/domain-error.filter.js"
 import { MeController } from "./presentation/me.controller.js"
 import { SessionGuard } from "./presentation/session.guard.js"
 
-export const BETTER_AUTH = Symbol("BetterAuth")
+const BETTER_AUTH = Symbol("BetterAuth")
+export const AUTH_HTTP_HANDLER = Symbol("AuthHttpHandler")
 const ENV = Symbol("Env")
 
 export function createSignInCodeMailer(env: Env): SignInCodeMailer {
@@ -109,6 +119,11 @@ const providers: Provider[] = [
     inject: [SESSION_READER],
     useFactory: (sessions: SessionReader) => new GetCurrentUser(sessions),
   },
+  {
+    provide: AUTH_HTTP_HANDLER,
+    inject: [BETTER_AUTH],
+    useFactory: (auth: Auth): FetchHandler => withApiErrorBody(auth.handler),
+  },
   SessionGuard,
   { provide: APP_FILTER, useClass: DomainErrorFilter },
 ]
@@ -116,6 +131,10 @@ const providers: Provider[] = [
 @Module({
   controllers: [MeController],
   providers,
-  exports: [BETTER_AUTH, GetCurrentUser, SessionGuard],
+  exports: [GetCurrentUser, SessionGuard],
 })
-export class AuthModule {}
+export class AuthModule {
+  static httpHandler(app: INestApplicationContext): FetchHandler {
+    return app.get<FetchHandler>(AUTH_HTTP_HANDLER, { strict: false })
+  }
+}

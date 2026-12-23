@@ -1,7 +1,7 @@
 import type { ApiError } from "@meujogo/shared"
 import { apiErrorForStatus } from "../../../http-error.js"
 
-type FetchHandler = (request: Request) => Promise<Response>
+export type FetchHandler = (request: Request) => Promise<Response>
 
 const TOO_MANY_REQUESTS = 429
 const API_CODE = /^[a-z]+(_[a-z]+)*$/

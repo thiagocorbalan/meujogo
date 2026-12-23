@@ -1,9 +1,11 @@
 import { Body, Controller, Get, Module, Post } from "@nestjs/common"
+import { ConfigModule } from "@nestjs/config"
 import { NestFactory } from "@nestjs/core"
 import type { NestExpressApplication } from "@nestjs/platform-express"
 import type { AddressInfo } from "node:net"
 import { afterEach, describe, expect, it } from "vitest"
 import { configureHttp } from "./configure-http.js"
+import { AUTH_HTTP_HANDLER } from "./modules/auth/auth.module.js"
 
 @Controller("echo")
 class EchoController {
@@ -18,7 +20,22 @@ class EchoController {
   }
 }
 
-@Module({ controllers: [EchoController] })
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      ignoreEnvFile: true,
+      load: [() => ({ WEB_ORIGIN: "http://localhost:8080" })],
+    }),
+  ],
+  controllers: [EchoController],
+  providers: [
+    {
+      provide: AUTH_HTTP_HANDLER,
+      useValue: async (request: Request) =>
+        Response.json({ path: new URL(request.url).pathname }),
+    },
+  ],
+})
 class EchoModule {}
 
 let app: NestExpressApplication | undefined
@@ -28,11 +45,7 @@ async function serve(): Promise<string> {
     bodyParser: false,
     logger: false,
   })
-  configureHttp(app, {
-    webOrigin: "http://localhost:8080",
-    authHandler: async (request) =>
-      Response.json({ path: new URL(request.url).pathname }),
-  })
+  configureHttp(app)
   await app.listen(0, "127.0.0.1")
   const { port } = app.getHttpServer().address() as AddressInfo
   return `http://127.0.0.1:${port}`

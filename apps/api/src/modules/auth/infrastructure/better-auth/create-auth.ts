@@ -107,6 +107,7 @@ function socialProviders(env: Env): BetterAuthOptions["socialProviders"] {
 
 function cookieOptions(env: Env): BetterAuthOptions["advanced"] {
   return {
+    ipAddress: { ipAddressHeaders: env.AUTH_IP_ADDRESS_HEADERS },
     useSecureCookies: env.NODE_ENV !== "development",
     crossSubDomainCookies: env.AUTH_COOKIE_DOMAIN
       ? { enabled: true, domain: env.AUTH_COOKIE_DOMAIN }

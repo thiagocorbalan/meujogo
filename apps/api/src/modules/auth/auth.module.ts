@@ -2,7 +2,7 @@ import { Logger, Module, type Provider } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
 import { APP_FILTER } from "@nestjs/core"
 import { Resend } from "resend"
-import { envSchema, type Env } from "../../config/env.js"
+import { envShape, type Env } from "../../config/env.js"
 import { DATABASE, type Database } from "../../db/database.js"
 import { ConsumeSignInCodeQuota } from "./application/consume-sign-in-code-quota.js"
 import { DeliverSignInCode } from "./application/deliver-sign-in-code.js"
@@ -50,10 +50,10 @@ export function createSignInCodeMailer(env: Env): SignInCodeMailer {
 }
 
 function envFrom(config: ConfigService<Env, true>): Env {
-  const names = envSchema.keyof().options
-  return envSchema.parse(
-    Object.fromEntries(names.map((name) => [name, config.get(name)]))
-  )
+  const names = envShape.keyof().options
+  return Object.fromEntries(
+    names.map((name) => [name, config.get(name)])
+  ) as Env
 }
 
 const providers: Provider[] = [

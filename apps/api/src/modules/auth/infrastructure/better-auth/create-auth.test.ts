@@ -18,6 +18,7 @@ const devEnv: Env = {
   BETTER_AUTH_SECRET: "x".repeat(32),
   BETTER_AUTH_URL: "http://localhost:5000",
   WEB_ORIGIN: "http://localhost:8080",
+  AUTH_IP_ADDRESS_HEADERS: ["x-forwarded-for"],
 }
 
 type Execute = (request: SignInCodeRequest) => Promise<void>
@@ -154,6 +155,13 @@ describe("createAuth", () => {
       authWith({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" })
         .options.socialProviders?.google
     ).toMatchObject({ clientId: "id" })
+  })
+
+  it("reads the client IP from the configured headers", () => {
+    expect(
+      authWith({ AUTH_IP_ADDRESS_HEADERS: ["cf-connecting-ip"] }).options
+        .advanced?.ipAddress?.ipAddressHeaders
+    ).toEqual(["cf-connecting-ip"])
   })
 
   it("keeps the cookie host-only and insecure only in development", () => {

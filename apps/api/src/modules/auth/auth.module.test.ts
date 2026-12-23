@@ -11,6 +11,7 @@ const devEnv: Env = {
   BETTER_AUTH_SECRET: "x".repeat(32),
   BETTER_AUTH_URL: "http://localhost:5000",
   WEB_ORIGIN: "http://localhost:8080",
+  AUTH_IP_ADDRESS_HEADERS: ["x-forwarded-for"],
 }
 
 const resend = {

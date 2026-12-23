@@ -5,6 +5,21 @@ const optionalText = z.preprocess(
   z.string().min(1).optional()
 )
 
+const headerList = z.preprocess(
+  (value) => (typeof value === "string" ? splitHeaders(value) : value),
+  z.array(z.string().min(1)).min(1).optional()
+)
+
+function splitHeaders(value: string): string[] | undefined {
+  const headers = value
+    .split(",")
+    .map((header) => header.trim().toLowerCase())
+    .filter(Boolean)
+  return headers.length > 0 ? headers : undefined
+}
+
+const DEFAULT_IP_ADDRESS_HEADERS = ["x-forwarded-for"]
+
 const httpUrl = z.url({ protocol: /^https?$/ })
 
 const PRODUCTION_REQUIRED = [
@@ -12,34 +27,42 @@ const PRODUCTION_REQUIRED = [
   "GOOGLE_CLIENT_SECRET",
   "RESEND_API_KEY",
   "EMAIL_FROM",
+  "AUTH_IP_ADDRESS_HEADERS",
 ] as const
 
-export const envSchema = z
-  .object({
-    NODE_ENV: z
-      .enum(["development", "production", "test"])
-      .default("development"),
-    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-    PORT: z.coerce.number().int().min(1).max(65535).default(5000),
-    BETTER_AUTH_SECRET: z.string().min(32),
-    BETTER_AUTH_URL: httpUrl,
-    WEB_ORIGIN: httpUrl,
-    AUTH_COOKIE_DOMAIN: optionalText,
-    GOOGLE_CLIENT_ID: optionalText,
-    GOOGLE_CLIENT_SECRET: optionalText,
-    RESEND_API_KEY: optionalText,
-    EMAIL_FROM: optionalText,
-  })
+export const envShape = z.object({
+  NODE_ENV: z
+    .enum(["development", "production", "test"])
+    .default("development"),
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  PORT: z.coerce.number().int().min(1).max(65535).default(5000),
+  BETTER_AUTH_SECRET: z.string().min(32),
+  BETTER_AUTH_URL: httpUrl,
+  WEB_ORIGIN: httpUrl,
+  AUTH_COOKIE_DOMAIN: optionalText,
+  GOOGLE_CLIENT_ID: optionalText,
+  GOOGLE_CLIENT_SECRET: optionalText,
+  RESEND_API_KEY: optionalText,
+  EMAIL_FROM: optionalText,
+  AUTH_IP_ADDRESS_HEADERS: headerList,
+})
+
+export const envSchema = envShape
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== "production") return
     for (const name of PRODUCTION_REQUIRED) {
-      if (!env[name]) {
+      if (!env[name]?.length) {
         ctx.addIssue({ code: "custom", path: [name], message: "required" })
       }
     }
   })
+  .transform((env) => ({
+    ...env,
+    AUTH_IP_ADDRESS_HEADERS:
+      env.AUTH_IP_ADDRESS_HEADERS ?? DEFAULT_IP_ADDRESS_HEADERS,
+  }))
 
-export type Env = z.infer<typeof envSchema>
+export type Env = z.output<typeof envSchema>
 
 export function validateEnv(config: Record<string, unknown>): Env {
   const result = envSchema.safeParse(config)

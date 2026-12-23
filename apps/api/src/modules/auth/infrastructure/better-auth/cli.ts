@@ -13,6 +13,7 @@ export const auth = createAuth({
     BETTER_AUTH_SECRET: "cli-placeholder-secret-cli-placeholder",
     BETTER_AUTH_URL: "http://localhost:5000",
     WEB_ORIGIN: "http://localhost:8080",
+    AUTH_IP_ADDRESS_HEADERS: ["x-forwarded-for"],
   },
   consumeSignInCodeQuota: { execute: async () => {} },
   deliverSignInCode: { execute: async () => {} },

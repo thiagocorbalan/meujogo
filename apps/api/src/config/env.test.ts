@@ -20,6 +20,7 @@ const productionEnv = {
   GOOGLE_CLIENT_SECRET: "google-secret",
   RESEND_API_KEY: "re_key",
   EMAIL_FROM: "Meu Jogo <codigo@meujogo.app>",
+  AUTH_IP_ADDRESS_HEADERS: "cf-connecting-ip",
 }
 
 function without(env: Record<string, string>, name: string) {
@@ -41,6 +42,7 @@ describe("validateEnv", () => {
       ...devEnv,
       NODE_ENV: "development",
       PORT: 5000,
+      AUTH_IP_ADDRESS_HEADERS: ["x-forwarded-for"],
     })
   })
 
@@ -114,6 +116,22 @@ describe("validateEnv", () => {
     expect(env.AUTH_COOKIE_DOMAIN).toBeUndefined()
   })
 
+  it("reads the IP headers as a comma-separated list", () => {
+    expect(
+      validateEnv({
+        ...devEnv,
+        AUTH_IP_ADDRESS_HEADERS: " cf-connecting-ip , x-real-ip ",
+      }).AUTH_IP_ADDRESS_HEADERS
+    ).toEqual(["cf-connecting-ip", "x-real-ip"])
+  })
+
+  it("defaults the IP header to x-forwarded-for when empty", () => {
+    expect(
+      validateEnv({ ...devEnv, AUTH_IP_ADDRESS_HEADERS: "" })
+        .AUTH_IP_ADDRESS_HEADERS
+    ).toEqual(["x-forwarded-for"])
+  })
+
   it("accepts a complete production env", () => {
     expect(validateEnv(productionEnv).NODE_ENV).toBe("production")
   })
@@ -123,6 +141,7 @@ describe("validateEnv", () => {
     "GOOGLE_CLIENT_SECRET",
     "RESEND_API_KEY",
     "EMAIL_FROM",
+    "AUTH_IP_ADDRESS_HEADERS",
   ] as const)("fails in production without %s", (name) => {
     expect(() => validateEnv(without(productionEnv, name))).toThrow(
       new RegExp(name)

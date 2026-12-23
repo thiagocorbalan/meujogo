@@ -27,7 +27,7 @@ const UNUSED_PLUGIN_PATHS = [
 
 const CODE_ATTEMPTS_PER_IP: RateLimitRule = { window: 600, max: 10 }
 
-// Better Auth prunes rate_limit rows idle longer than its longest window, which must cover SIGN_IN_CODE_EMAIL_RATE_LIMIT.
+// Better Auth prunes rate_limit rows idle longer than its longest window, the per-address rows included.
 export const IP_RATE_LIMITS = {
   [SEND_SIGN_IN_CODE_PATH]: { window: 60, max: 3 },
   "/sign-in/email-otp": CODE_ATTEMPTS_PER_IP,

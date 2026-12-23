@@ -25,6 +25,10 @@ const OUTER_IMPORTS = [
   'import { x } from "../infrastructure/resend-sign-in-code-mailer.js"',
   'import { x } from "../presentation/me.controller.js"',
   'import { x } from "../../../db/database.js"',
+  'import { AuthModule } from "../auth.module.js"',
+  'import express from "express"',
+  'import { Kysely } from "kysely"',
+  'import { readFile } from "node:fs/promises"',
 ]
 
 describe("layer rule", () => {
@@ -45,6 +49,45 @@ describe("layer rule", () => {
       source
     )
     expect(errors).toHaveLength(1)
+  })
+
+  it("lets application import its own files and the shared contracts", async () => {
+    const errors = await restrictedImports(
+      "src/modules/auth/application/example.ts",
+      [
+        'import { x } from "./ports/session-reader.js"',
+        'import { meSchema } from "@meujogo/shared"',
+      ].join("\n")
+    )
+    expect(errors).toEqual([])
+  })
+
+  it("lets a port import the domain and its siblings", async () => {
+    const errors = await restrictedImports(
+      "src/modules/auth/application/ports/example.ts",
+      [
+        'import { EmailAddress } from "../../domain/email-address.js"',
+        'import { x } from "../get-current-user.js"',
+        'import { y } from "./session-reader.js"',
+      ].join("\n")
+    )
+    expect(errors).toEqual([])
+  })
+
+  it("forbids a port from reaching outside the module layers", async () => {
+    const errors = await restrictedImports(
+      "src/modules/auth/application/ports/example.ts",
+      'import { x } from "../../infrastructure/log-sign-in-code-mailer.js"'
+    )
+    expect(errors).toHaveLength(1)
+  })
+
+  it("lets tests in the inner layers use vitest", async () => {
+    const errors = await restrictedImports(
+      "src/modules/auth/domain/example.test.ts",
+      'import { it } from "vitest"'
+    )
+    expect(errors).toEqual([])
   })
 
   it("lets application import the domain", async () => {

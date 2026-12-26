@@ -143,6 +143,17 @@ describe("createAuth", () => {
     expect(options.trustedOrigins).toEqual(["http://localhost:8080"])
   })
 
+  it.each(["create", "update"] as const)(
+    "discards the provider ID token on account %s",
+    async (operation) => {
+      const { before } = authWith().options.databaseHooks.account[operation]
+
+      const result = await before()
+
+      expect(result).toEqual({ data: { idToken: null } })
+    }
+  )
+
   it("enables Google only when both credentials are set", () => {
     expect(authWith().options.socialProviders).toEqual({})
     expect(

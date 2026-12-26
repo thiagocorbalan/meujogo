@@ -68,6 +68,12 @@ export function createAuth({
     disabledPaths: UNUSED_PLUGIN_PATHS,
     socialProviders: socialProviders(env),
     account: { encryptOAuthTokens: true },
+    databaseHooks: {
+      account: {
+        create: { before: discardIdToken },
+        update: { before: discardIdToken },
+      },
+    },
     rateLimit: {
       enabled: true,
       storage: "database",
@@ -101,6 +107,11 @@ export function createAuth({
 }
 
 export type Auth = ReturnType<typeof createAuth>
+
+// encryptOAuthTokens leaves the ID token in plain text, and nothing reads it after sign-in.
+async function discardIdToken() {
+  return { data: { idToken: null } }
+}
 
 function socialProviders(env: Env): BetterAuthOptions["socialProviders"] {
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return {}

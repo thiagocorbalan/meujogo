@@ -1,14 +1,16 @@
 import {
+  Global,
   Logger,
   Module,
   type INestApplicationContext,
   type Provider,
 } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
-import { APP_FILTER } from "@nestjs/core"
 import { Resend } from "resend"
 import { envShape, type Env } from "../../config/env.js"
 import { DATABASE, type Database } from "../../db/database.js"
+import { toDomainErrorResponse } from "../../http/domain-error-response.js"
+import { AUTHENTICATE_REQUEST } from "../../kernel/authenticate-request.js"
 import { ConsumeSignInCodeQuota } from "./application/consume-sign-in-code-quota.js"
 import { DeliverSignInCode } from "./application/deliver-sign-in-code.js"
 import { GetCurrentUser } from "./application/get-current-user.js"
@@ -33,14 +35,12 @@ import {
 import { DrizzleSignInCodeRateLimiter } from "./infrastructure/drizzle-sign-in-code-rate-limiter.js"
 import { LogSignInCodeMailer } from "./infrastructure/log-sign-in-code-mailer.js"
 import { ResendSignInCodeMailer } from "./infrastructure/resend-sign-in-code-mailer.js"
-import { toDomainErrorResponse } from "./presentation/domain-error-response.js"
 import {
   withApiErrorBody,
   type FetchHandler,
 } from "./presentation/auth-error-response.js"
-import { DomainErrorFilter } from "./presentation/domain-error.filter.js"
 import { MeController } from "./presentation/me.controller.js"
-import { SessionGuard } from "./presentation/session.guard.js"
+import { SIGN_IN_ERROR_RESPONSES } from "./presentation/sign-in-error-responses.js"
 
 const BETTER_AUTH = Symbol("BetterAuth")
 export const AUTH_HTTP_HANDLER = Symbol("AuthHttpHandler")
@@ -106,7 +106,8 @@ const providers: Provider[] = [
         env,
         consumeSignInCodeQuota,
         deliverSignInCode,
-        translateDomainError: toDomainErrorResponse,
+        translateDomainError: (error) =>
+          toDomainErrorResponse(error, SIGN_IN_ERROR_RESPONSES),
       }),
   },
   {
@@ -124,14 +125,14 @@ const providers: Provider[] = [
     inject: [BETTER_AUTH],
     useFactory: (auth: Auth): FetchHandler => withApiErrorBody(auth.handler),
   },
-  SessionGuard,
-  { provide: APP_FILTER, useClass: DomainErrorFilter },
+  { provide: AUTHENTICATE_REQUEST, useExisting: GetCurrentUser },
 ]
 
+@Global()
 @Module({
   controllers: [MeController],
   providers,
-  exports: [GetCurrentUser, SessionGuard],
+  exports: [AUTHENTICATE_REQUEST],
 })
 export class AuthModule {
   static httpHandler(app: INestApplicationContext): FetchHandler {

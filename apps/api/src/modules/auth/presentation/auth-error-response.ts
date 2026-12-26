@@ -1,7 +1,7 @@
 import type { ApiError } from "@meujogo/shared"
 import { apiErrorForStatus } from "../../../http-error.js"
-import { UnauthenticatedError } from "../domain/auth-errors.js"
-import { toDomainErrorResponse } from "./domain-error-response.js"
+import { UnauthenticatedError } from "../../../kernel/domain-error.js"
+import { toDomainErrorResponse } from "../../../http/domain-error-response.js"
 
 export type FetchHandler = (request: Request) => Promise<Response>
 

@@ -13,8 +13,8 @@ import { apiErrorSchema } from "@meujogo/shared"
 import type { AddressInfo } from "node:net"
 import { Logger } from "@nestjs/common"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
-import { UnauthenticatedError } from "./modules/auth/domain/auth-errors.js"
-import { DomainErrorFilter } from "./modules/auth/presentation/domain-error.filter.js"
+import { UnauthenticatedError } from "./kernel/domain-error.js"
+import { DomainErrorFilter } from "./http/domain-error.filter.js"
 import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
 
 @Controller("boom")
@@ -47,13 +47,10 @@ class BoomController {
 
 @Module({
   controllers: [BoomController],
-  providers: [{ provide: APP_FILTER, useClass: DomainErrorFilter }],
-})
-class FeatureModule {}
-
-@Module({
-  imports: [FeatureModule],
-  providers: [{ provide: APP_FILTER, useClass: UnexpectedErrorFilter }],
+  providers: [
+    { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
+    { provide: APP_FILTER, useFactory: () => new DomainErrorFilter() },
+  ],
 })
 class RootModule {}
 

@@ -1,5 +1,5 @@
-import { UnauthenticatedError } from "../domain/auth-errors.js"
-import type { AuthenticatedUser } from "../domain/authenticated-user.js"
+import { UnauthenticatedError } from "../../../kernel/domain-error.js"
+import type { AuthenticatedUser } from "../../../kernel/authenticated-user.js"
 import type { SessionReader } from "./ports/session-reader.js"
 
 export class GetCurrentUser {

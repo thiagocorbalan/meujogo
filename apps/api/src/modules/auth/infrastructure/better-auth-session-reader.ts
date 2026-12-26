@@ -1,5 +1,5 @@
 import type { SessionReader } from "../application/ports/session-reader.js"
-import type { AuthenticatedUser } from "../domain/authenticated-user.js"
+import type { AuthenticatedUser } from "../../../kernel/authenticated-user.js"
 
 export interface SessionUser {
   id: string

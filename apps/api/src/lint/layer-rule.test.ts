@@ -46,6 +46,7 @@ const PORT = "src/modules/auth/application/ports/example.ts"
 const DOMAIN = "src/modules/auth/domain/example.ts"
 const INFRASTRUCTURE = "src/modules/auth/infrastructure/better-auth/example.ts"
 const PRESENTATION = "src/modules/auth/presentation/example.ts"
+const KERNEL = "src/kernel/example.ts"
 
 describe("layer rule", () => {
   describe("application", () => {
@@ -163,6 +164,57 @@ describe("layer rule", () => {
         'import { meSchema } from "@meujogo/shared"',
       ].join("\n")
       expect(await layerErrors(PRESENTATION, source)).toEqual([])
+    })
+  })
+
+  describe("other modules", () => {
+    it.each([
+      ["domain", DOMAIN, "../../groups/domain/group.js"],
+      ["application", APPLICATION, "../../groups/application/get-group.js"],
+      ["infrastructure", INFRASTRUCTURE, "../../../groups/domain/group.js"],
+      ["infrastructure", INFRASTRUCTURE, "../../../groups/groups.module.js"],
+      ["presentation", PRESENTATION, "../../groups/presentation/x.js"],
+      ["presentation", PRESENTATION, "../../groups/groups.module.js"],
+    ])("are out of reach of %s", async (_layer, file, target) => {
+      expect(
+        await layerErrors(file, `import { x } from "${target}"`)
+      ).toHaveLength(1)
+    })
+  })
+
+  describe("kernel", () => {
+    it.each([
+      ["domain", DOMAIN, "../../../kernel/domain-error.js"],
+      ["application", APPLICATION, "../../../kernel/domain-error.js"],
+      ["infrastructure", INFRASTRUCTURE, "../../../../kernel/domain-error.js"],
+      ["presentation", PRESENTATION, "../../../kernel/domain-error.js"],
+      ["kernel", KERNEL, "./domain-error.js"],
+    ])("is open to %s", async (_layer, file, target) => {
+      expect(await layerErrors(file, `import { x } from "${target}"`)).toEqual(
+        []
+      )
+    })
+
+    it.each([
+      ...LIBRARIES,
+      'import type { Me } from "@meujogo/shared"',
+      'import { it } from "vitest"',
+      'import { x } from "../http/session.guard.js"',
+      'import { x } from "../db/database.js"',
+      'import { x } from "../http-error.js"',
+      'import { x } from "../modules/auth/domain/auth-errors.js"',
+      'import { AuthModule } from "../modules/auth/auth.module.js"',
+    ])("forbids %s", async (source) => {
+      expect(await layerErrors(KERNEL, source)).toHaveLength(1)
+    })
+
+    it("lets its tests use vitest", async () => {
+      expect(
+        await layerErrors(
+          "src/kernel/example.test.ts",
+          'import { it } from "vitest"'
+        )
+      ).toEqual([])
     })
   })
 

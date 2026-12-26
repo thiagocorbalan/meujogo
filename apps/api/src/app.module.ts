@@ -4,7 +4,9 @@ import { APP_FILTER } from "@nestjs/core"
 import { validateEnv } from "./config/env.js"
 import { DbModule } from "./db/db.module.js"
 import { HealthModule } from "./health/health.module.js"
+import { DomainErrorFilter } from "./http/domain-error.filter.js"
 import { AuthModule } from "./modules/auth/auth.module.js"
+import { SIGN_IN_ERROR_RESPONSES } from "./modules/auth/presentation/sign-in-error-responses.js"
 import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
 
 @Module({
@@ -19,6 +21,13 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
     HealthModule,
     AuthModule,
   ],
-  providers: [{ provide: APP_FILTER, useClass: UnexpectedErrorFilter }],
+  providers: [
+    // Nest tries the last declared filter first, so the catch-all comes before the specific one.
+    { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
+    {
+      provide: APP_FILTER,
+      useFactory: () => new DomainErrorFilter(SIGN_IN_ERROR_RESPONSES),
+    },
+  ],
 })
 export class AppModule {}

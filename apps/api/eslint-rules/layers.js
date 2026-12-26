@@ -1,15 +1,25 @@
 import path from "node:path"
 
+const SOURCE_ROOT = path.resolve(import.meta.dirname, "../src")
+
 const LAYERS = ["domain", "application", "infrastructure", "presentation"]
 
 const ALLOWED_LAYERS = {
-  domain: ["domain"],
-  application: ["domain", "application"],
-  infrastructure: ["domain", "application", "infrastructure", "outside"],
-  presentation: ["domain", "application", "presentation", "outside"],
+  kernel: ["kernel"],
+  domain: ["kernel", "domain"],
+  application: ["kernel", "domain", "application"],
+  infrastructure: [
+    "kernel",
+    "domain",
+    "application",
+    "infrastructure",
+    "outside",
+  ],
+  presentation: ["kernel", "domain", "application", "presentation", "outside"],
 }
 
 const ALLOWED_PACKAGES = {
+  kernel: [],
   domain: [],
   application: ["@meujogo/shared"],
 }
@@ -17,20 +27,20 @@ const ALLOWED_PACKAGES = {
 const TEST_PACKAGES = ["vitest"]
 
 function locate(file) {
-  const parts = path.normalize(file).split(path.sep)
-  const index = parts.lastIndexOf("modules")
-  if (index < 1 || parts[index - 1] !== "src") return null
-  const moduleDir = parts.slice(0, index + 2).join(path.sep)
-  const layer = parts[index + 2]
-  if (!moduleDir || !layer) return null
-  return { moduleDir, layer: LAYERS.includes(layer) ? layer : "module-root" }
+  const [area, moduleName, layer, ...rest] = path
+    .relative(SOURCE_ROOT, file)
+    .split(path.sep)
+  if (area === "kernel") return { layer: "kernel" }
+  if (area !== "modules" || !moduleName) return { layer: "outside" }
+  const isInLayer = LAYERS.includes(layer) && rest.length > 0
+  return { moduleName, layer: isInLayer ? layer : "module-root" }
 }
 
 function targetLayer(from, resolved) {
-  const relative = path.relative(from.moduleDir, resolved)
-  if (relative.startsWith("..") || path.isAbsolute(relative)) return "outside"
-  const [first, ...rest] = relative.split(path.sep)
-  return LAYERS.includes(first) && rest.length > 0 ? first : "module-root"
+  const target = locate(resolved)
+  const isAnotherModule =
+    target.moduleName && target.moduleName !== from.moduleName
+  return isAnotherModule ? "another module" : target.layer
 }
 
 function packageName(source) {
@@ -58,7 +68,7 @@ const dependencyDirection = {
   },
   create(context) {
     const from = locate(context.filename)
-    if (!from || from.layer === "module-root") return {}
+    if (!ALLOWED_LAYERS[from.layer]) return {}
     const isTest = /\.test\.ts$/.test(context.filename)
     const directory = path.dirname(context.filename)
 

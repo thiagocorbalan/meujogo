@@ -216,6 +216,9 @@ describe("DrizzleGroupRepository.listByMember (RN-002)", () => {
     await expect(groups.listByMember("user_1")).resolves.toEqual([])
 
     expect(queries[0]?.text).toContain(
+      `from "group_member" inner join "group" on "group_member"."group_id" = "group"."id"`
+    )
+    expect(queries[0]?.text).toContain(
       `where ("group_member"."user_id" = $1 and "group_member"."status" = $2) ` +
         `order by "group_member"."created_at" asc, "group"."id" asc`
     )
@@ -238,6 +241,9 @@ describe("DrizzleGroupRepository.findDetail", () => {
       accentColor: null,
       season: { id: "season_1", name: "2026", startsOn: "2026-12-26" },
     })
+    expect(queries[0]?.text).toContain(
+      `from "group" inner join "season" on "season"."group_id" = "group"."id"`
+    )
     expect(queries[0]?.text).toContain(
       `where ("group"."id" = $1 and "season"."status" = $2)`
     )

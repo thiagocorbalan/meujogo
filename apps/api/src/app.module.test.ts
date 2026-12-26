@@ -1,0 +1,64 @@
+import type { INestApplication } from "@nestjs/common"
+import { Test } from "@nestjs/testing"
+import type { AddressInfo } from "node:net"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { AUTHENTICATE_REQUEST } from "./kernel/authenticate-request.js"
+import { UnauthenticatedError } from "./kernel/domain-error.js"
+import {
+  InvalidEmailAddressError,
+  SignInCodeRateLimitedError,
+} from "./modules/auth/domain/auth-errors.js"
+
+const ENV = {
+  NODE_ENV: "development",
+  DATABASE_URL: "postgres://test:test@127.0.0.1:1/test",
+  BETTER_AUTH_SECRET: "test-only-secret-0123456789-abcdefghij",
+  BETTER_AUTH_URL: "http://localhost:5000",
+  WEB_ORIGIN: "http://localhost:8080",
+}
+
+let failure: Error
+let app: INestApplication
+let url: string
+
+beforeAll(async () => {
+  for (const [name, value] of Object.entries(ENV)) vi.stubEnv(name, value)
+  // The module validates the environment while it is being imported.
+  const { AppModule } = await import("./app.module.js")
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(AUTHENTICATE_REQUEST)
+    .useValue({ execute: () => Promise.reject(failure) })
+    .compile()
+  app = moduleRef.createNestApplication({ logger: false })
+  await app.listen(0, "127.0.0.1")
+  url = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}/me`
+})
+
+afterAll(async () => {
+  await app?.close()
+  vi.unstubAllEnvs()
+})
+
+describe("AppModule error filters", () => {
+  it.each([
+    [new UnauthenticatedError(), 401, "unauthenticated"],
+    [new SignInCodeRateLimitedError(), 429, "sign_in_code_rate_limited"],
+    [new InvalidEmailAddressError(), 400, "invalid_email"],
+    [new Error("boom"), 500, "internal_error"],
+  ])("answer %o with %i and %s", async (error, status, code) => {
+    failure = error
+
+    const response = await fetch(url)
+
+    expect(response.status).toBe(status)
+    expect(await response.json()).toMatchObject({ code })
+  })
+
+  it("use the texts of the sign-in", async () => {
+    failure = new InvalidEmailAddressError()
+
+    expect(await (await fetch(url)).json()).toMatchObject({
+      message: "Informe um e-mail válido.",
+    })
+  })
+})

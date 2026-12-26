@@ -14,6 +14,7 @@ import { saveLastGroup } from "../access/last-group"
 import type { Account } from "../access/resolve-redirect"
 import { groupQuery } from "./group-queries"
 import { GroupSwitcherSheet } from "./group-switcher-sheet"
+import { seasonTitle } from "./season-title"
 import { locate, tabPath, type TabId } from "./tabs"
 import { UnavailableGroup } from "./unavailable-group"
 import { useCurrentGroup } from "./use-current-group"
@@ -88,7 +89,7 @@ function SeasonName({ slug }: { slug: string }) {
   const { data, isPending } = useQuery(groupQuery(slug))
   if (isPending) return <Skeleton role="status" aria-label="Carregando a temporada" className="h-5 w-32" />
   // A line of its own even when the season is missing, so the content below never jumps.
-  return <p className="min-h-5">{data?.season.name}</p>
+  return <p className="min-h-5">{data ? seasonTitle(data.season.name) : null}</p>
 }
 
 function useHasScrolled(): boolean {

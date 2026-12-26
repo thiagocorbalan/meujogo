@@ -94,7 +94,8 @@ Read first, and follow them over this file when they disagree:
   don't run `pnpm dev`.
 - TDD: failing test, minimal code, refactor.
 - Each dev subagent leaves the gate green: `corepack pnpm lint && corepack pnpm typecheck &&
-  corepack pnpm test && corepack pnpm build`.
+  corepack pnpm test && corepack pnpm build`. In a worktree or clone, `export
+  ASDF_NODEJS_VERSION=24.14.0` first: `.tool-versions` isn't versioned.
 - Review the branches yourself against the acceptance criteria before QA.
 
 ## 4. QA

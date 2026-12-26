@@ -110,7 +110,7 @@ confirmation from Thiago: the wave plan already authorizes it.
 3. **Pending approval or V2:** stop here. Leave `waiting_approval` or `waiting_v2`, remind Thiago of
    what is missing and wait. Once he answers and the status is `running` again, the hook fires if the
    context is still over the limit.
-4. **Count progress.** If this session closed no step and merged no issue since it took over, add 1 to
+4. **Count progress.** If no issue reached `main` since this session took over, add 1 to
    `sessions_without_progress`; otherwise set it to 0. An approved wave document and
    the finished issue specs count as progress at step 0.
 5. **At 2 or more, stop.** Save the count, set `status: "stopped"` and `owner_session: null`, tell Thiago what is

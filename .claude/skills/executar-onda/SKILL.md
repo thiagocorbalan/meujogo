@@ -76,6 +76,7 @@ jq --arg id "$CLAUDE_CODE_SESSION_ID" --arg now "$(date -Is)" \
 Ao abrir uma onda nova (arquivo ausente, ou a onda anterior encerrada), escreva o arquivo inteiro:
 
 ```bash
+RUN="<SPEC_ROOT>/wave-run.json"
 jq -n --argjson wave "<N>" --arg id "$CLAUDE_CODE_SESSION_ID" --arg now "$(date -Is)" \
   '{wave:$wave, step:0, status:"running", owner_session:$id, limit_pct:30, sessions_without_progress:0, updated_at:$now}' > "$RUN"
 ```
@@ -147,12 +148,13 @@ Devolva: PRs e estado, achados abertos, dúvidas para o Thiago, o que mudou no h
 ### 4. V2 da onda
 
 1. Um `wave-coordinator` fecha o `delivery.md`, sobe o app local e publica a lista única de testes como artifact privado, montada a partir do `delivery.md`. O app sobe do checkout principal, que é onde está o `apps/api/.env`:
+   - Num reteste, encerre antes os processos anotados no `delivery.md`, com os filhos (`kill -- -<PGID>`), e confirme que as portas 5000 e 8080 ficaram livres. Processo que não está anotado não se encerra: relate.
    - Em `/home/thiago/dev/meujogo`, na `main` e sem alteração em arquivo versionado: `git pull --ff-only`. Se não estiver assim, pare e relate.
    - Os comandos são os da seção 5 da `meujogo-workflow`, rodados ali e não numa worktree. A API lê o `.env` sozinha; ninguém o abre. Faltando variável, a API diz o nome: peça ao Thiago.
-   - Suba a API e o web soltos da sessão (`setsid nohup ... > <log> 2>&1 < /dev/null &`), porque uma sessão parada derruba os processos dela. Anote os PIDs e os logs no `delivery.md` e confira que as duas portas respondem.
+   - Suba a API e o web soltos da sessão (`setsid nohup ... > <log> 2>&1 < /dev/null &`), porque uma sessão parada derruba os processos dela. Confira que as duas portas respondem e anote no `delivery.md` os logs e o PGID de cada uma (`ps -o pgid= -p "$(lsof -t -iTCP:<porta> -sTCP:LISTEN)"`).
 2. Ponha `waiting_v2`, entregue o link e **pare**.
 3. O que falhou vira PR de correção, por um coordenador novo com `running`; depois volte ao item 1.
-4. Com o ok do Thiago, um coordenador move as issues para Done com comentário curto. Rode `session-handoff` e ponha `status: "stopped"`. A próxima onda recomeça no documento dela, com o Thiago.
+4. Com o ok do Thiago, um coordenador encerra a API e o web do mesmo jeito e move as issues para Done com comentário curto. Rode `session-handoff` e ponha `status: "stopped"`. A próxima onda recomeça no documento dela, com o Thiago.
 
 ## Arquivos de acompanhamento
 

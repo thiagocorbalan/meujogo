@@ -14,10 +14,11 @@ import { Input } from "@meujogo/ui/components/ui/input"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@meujogo/ui/components/ui/sheet"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
+import { initialsOf } from "@meujogo/ui/lib/initials"
 import { ApiError, errorText } from "../../lib/api-client"
 import { ErrorMessage } from "./error-message"
 import { PlayerExit } from "./player-exit"
-import { displayName, initialsOf } from "./player-names"
+import { displayName } from "./player-names"
 import {
   createPlayer,
   mayHaveBeenWritten,

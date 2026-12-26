@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { iconPath } from "@meujogo/ui/icons"
 import { GroupSwitcher } from "./group-switcher.tsx"
 
 afterEach(cleanup)
@@ -17,6 +18,12 @@ describe("GroupSwitcher", () => {
       "RBRacha do BolinhaDono",
       "PQPelada de quintaJogador",
     ])
+  })
+
+  it("shows the group icon in place of the emblem when the name has no letter or number", () => {
+    render(<GroupSwitcher groups={[{ id: "fogo", name: "🔥", role: "Dono" }]} onSelect={() => {}} />)
+
+    expect(screen.getByRole("button").querySelector("svg path")?.getAttribute("d")).toBe(iconPath("group"))
   })
 
   it("marks the current group in words, not only by color", () => {

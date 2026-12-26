@@ -15,10 +15,11 @@ import { Field, FieldDescription, FieldLabel } from "@meujogo/ui/components/ui/f
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { Textarea } from "@meujogo/ui/components/ui/textarea"
 import { iconPath } from "@meujogo/ui/icons"
+import { initialsOf } from "@meujogo/ui/lib/initials"
 import { errorText } from "../../lib/api-client"
 import { ErrorMessage } from "./error-message"
 import { canManagePlayers } from "./group-screen"
-import { initialsOf, plain, repeatedNames } from "./player-names"
+import { plain, repeatedNames } from "./player-names"
 import { countActivePlayers, createPlayersBatch, mayHaveBeenWritten, usePlayersMutation } from "./player-queries"
 import { SaveButton } from "./save-button"
 

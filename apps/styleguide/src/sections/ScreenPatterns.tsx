@@ -25,7 +25,6 @@ import { AttributeRating, type AttributeValues } from "@meujogo/ui/components/mj
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { FilterPills } from "@meujogo/ui/components/mj/filter-pills"
 import { ImageUpload } from "@meujogo/ui/components/mj/image-upload"
-import { Button } from "@meujogo/ui/components/ui/button"
 import { Section, Block, Demo, Code } from "./_shared"
 
 /* ------------------------------------------------------------------ */
@@ -687,6 +686,12 @@ export function ScreenPatterns() {
                 title="Bruno Sapo"
                 meta={<>ELO <Num>1063</Num></>}
                 end={<StatusChip dot="absent">Não vai</StatusChip>}
+              />
+              <ListRow
+                height="tall"
+                start={<PlayerAvatar initials="" />}
+                title="..."
+                meta={<>Nome sem letra nem número · ELO <Num>1200</Num></>}
               />
             </ListGroup>
           </div>

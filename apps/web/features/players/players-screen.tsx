@@ -14,12 +14,13 @@ import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@meujo
 import { Input } from "@meujogo/ui/components/ui/input"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { iconPath } from "@meujogo/ui/icons"
+import { initialsOf } from "@meujogo/ui/lib/initials"
 import { useQuery } from "@tanstack/react-query"
 import { ApiError, CONNECTION_ERROR_TEXT } from "../../lib/api-client"
 import { useAccess } from "../access/access-query"
 import { canManagePlayers, GroupUnavailable } from "./group-screen"
 import { PlayerEditor } from "./player-editor"
-import { displayName, initialsOf, matchesSearch } from "./player-names"
+import { displayName, matchesSearch } from "./player-names"
 import { playersQuery } from "./player-queries"
 
 const FILTERS: readonly { value: PlayerStatus; label: string; empty: string }[] = [

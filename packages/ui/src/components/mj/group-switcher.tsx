@@ -32,7 +32,7 @@ function GroupSwitcher({ groups, current, onSelect, className }: GroupSwitcherPr
             key={group.id}
             height="tall"
             self={isCurrent}
-            start={<PlayerAvatar initials={initialsOf(group.name)} photo={group.emblem} />}
+            start={<PlayerAvatar initials={initialsOf(group.name)} icon={iconPath("group")} photo={group.emblem} />}
             title={group.name}
             meta={group.role}
             end={isCurrent ? <Icon path={iconPath("check")} title="Grupo atual" className="size-5 text-ink" /> : null}

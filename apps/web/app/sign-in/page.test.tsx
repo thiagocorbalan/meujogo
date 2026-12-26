@@ -40,7 +40,11 @@ test.each([
   ["/welcome?a=1", "/welcome?a=1"],
   ["https://mal.com", "/welcome"],
 ])("RN-150: a signed-in person with next=%s goes to %s", async (next, destination) => {
-  await renderPage({ next }, { status: "signed_in", groups: [] })
+  await renderPage({ next }, {
+    status: "signed_in",
+    account: { name: "Rodrigo", email: "rodrigo@email.com", image: null },
+    groups: [],
+  })
 
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith(destination))
 })

@@ -1,7 +1,12 @@
 import type { GroupSummary } from "@meujogo/shared"
 import { safeNextPath, withNext } from "./safe-next-path"
 
-export type SettledAccess = { status: "signed_out" } | { status: "signed_in"; groups: GroupSummary[] }
+/** `name` is empty for who signs in by e-mail code. */
+export type Account = { name: string; email: string; image: string | null }
+
+export type SettledAccess =
+  | { status: "signed_out" }
+  | { status: "signed_in"; account: Account; groups: GroupSummary[] }
 
 export type Access = { status: "loading" } | { status: "error" } | SettledAccess
 

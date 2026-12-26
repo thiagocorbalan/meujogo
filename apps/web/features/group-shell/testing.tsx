@@ -1,0 +1,68 @@
+import { groupListSchema, groupRoleSchema, type GroupRole } from "@meujogo/shared"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { render } from "@testing-library/react"
+import type { ReactNode } from "react"
+import { vi } from "vitest"
+
+const API_URL = "http://localhost:5000"
+
+export const RACHA = "racha-do-bolinha"
+export const PELADA = "pelada-de-quinta"
+export const ROLES = groupRoleSchema.options
+
+/** Two groups of the same person, with a different role in each. */
+export function groupsAs(role: GroupRole) {
+  return groupListSchema.parse({
+    groups: [
+      {
+        id: "0b8f6a52-6a0e-4c0e-9d53-0d7a3a1f5b11",
+        slug: RACHA,
+        name: "Racha do Bolinha",
+        role,
+        emblemUrl: null,
+        accentColor: null,
+      },
+      {
+        id: "5d2c9a34-1f7b-4e58-8a46-7f0e2b9c6d22",
+        slug: PELADA,
+        name: "Pelada de quinta",
+        role: "player",
+        emblemUrl: null,
+        accentColor: null,
+      },
+    ],
+  }).groups
+}
+
+export function groupDetail(slug: string, seasonName: string) {
+  const group = groupsAs("owner").find((candidate) => candidate.slug === slug)
+  return { ...group, season: { id: "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f", name: seasonName, startsOn: "2026-01-06" } }
+}
+
+export function renderSignedIn(children: ReactNode, { role = "owner" }: { role?: GroupRole } = {}) {
+  const queryClient = new QueryClient()
+  queryClient.setQueryData(["access"], {
+    status: "signed_in",
+    account: { name: "Rodrigo Ferraz", email: "rodrigo@email.com", image: null },
+    groups: groupsAs(role),
+  })
+  const inApp = (content: ReactNode) => <QueryClientProvider client={queryClient}>{content}</QueryClientProvider>
+  const view = render(inApp(children))
+  return { ...view, queryClient, rerender: (content: ReactNode) => view.rerender(inApp(content)) }
+}
+
+export type StubbedAnswer = () => Response | Promise<Response>
+
+/** Answers by path and query; any other address is a 404 of the API. */
+export function stubApi(answers: Record<string, StubbedAnswer>) {
+  const fetch = vi.fn(async (input: RequestInfo | URL) => {
+    const answer = answers[String(input).replace(API_URL, "")]
+    return answer ? answer() : apiFailure(404, "not_found", "Não encontramos.")
+  })
+  vi.stubGlobal("fetch", fetch)
+  return fetch
+}
+
+export function apiFailure(status: number, code: string, message: string): Response {
+  return Response.json({ code, message }, { status })
+}

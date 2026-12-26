@@ -29,7 +29,7 @@ function readAccess() {
 
 beforeEach(() => {
   vi.stubGlobal("fetch", fetch)
-  getSession.mockResolvedValue({ data: { user: { id: "u1" } }, error: null })
+  getSession.mockResolvedValue({ data: { user: { id: "u1", name: "", email: "rodrigo@email.com" } }, error: null })
 })
 
 afterEach(() => {
@@ -45,10 +45,14 @@ describe("accessQuery", () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  test("is signed in with the validated groups", async () => {
+  test("is signed in with the account and the validated groups", async () => {
     fetch.mockResolvedValue(Response.json(list))
 
-    await expect(readAccess()).resolves.toEqual({ status: "signed_in", groups: list.groups })
+    await expect(readAccess()).resolves.toEqual({
+      status: "signed_in",
+      account: { name: "", email: "rodrigo@email.com", image: null },
+      groups: list.groups,
+    })
   })
 
   test("is signed out when the groups answer 401", async () => {

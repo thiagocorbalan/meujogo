@@ -72,6 +72,7 @@ function useRestoredPageCheck(isSignedIn: boolean): boolean {
       if (!event.persisted) return
       if (!isSignedIn) return void queryClient.refetchQueries({ queryKey })
       flushSync(() => setIsHidden(true))
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== queryKey[0] })
       await queryClient.resetQueries({ queryKey })
       setIsHidden(false)
     }

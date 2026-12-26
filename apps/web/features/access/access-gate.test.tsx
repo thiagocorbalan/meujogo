@@ -155,6 +155,17 @@ describe("AccessGate", () => {
   })
 
   describe("restored by the browser from its page cache", () => {
+    test("drops the group data of whoever had left", async () => {
+      await openAccount()
+      queryClient.setQueryData(["groups", "racha-do-bolinha"], { name: "Racha do Bolinha" })
+
+      go("pagehide")
+      go("pageshow")
+
+      await screen.findByText("conteúdo")
+      expect(queryClient.getQueryData(["groups", "racha-do-bolinha"])).toBeUndefined()
+    })
+
     const go = (type: "pagehide" | "pageshow", persisted = true) =>
       act(() => void window.dispatchEvent(new PageTransitionEvent(type, { persisted })))
 

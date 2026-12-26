@@ -13,17 +13,17 @@ type NavItem = {
   href?: string
 }
 
-const NAV_ITEMS: NavItem[] = [
+const NAV_ITEMS = [
   { id: "home", label: "Início", icon: iconPath("home"), inactiveIcon: iconPath("home-outline") },
   { id: "game", label: "Jogo", icon: iconPath("court"), inactiveIcon: iconPath("court") },
   { id: "ranking", label: "Ranking", icon: iconPath("trophy"), inactiveIcon: iconPath("trophy-outline") },
   { id: "group", label: "Grupo", icon: iconPath("group"), inactiveIcon: iconPath("group-outline") },
   { id: "profile", label: "Perfil", icon: iconPath("account"), inactiveIcon: iconPath("account-outline") },
-]
+] as const satisfies readonly NavItem[]
 
 type BottomNavProps = Omit<React.ComponentProps<"nav">, "children" | "onSelect"> & {
   active: string
-  items?: NavItem[]
+  items?: readonly NavItem[]
   onSelect?: (id: string) => void
   /** Link do roteador do app, para trocar de aba sem recarregar a página. */
   linkComponent?: React.ElementType

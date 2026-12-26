@@ -6,3 +6,8 @@ export const ROLE_LABELS: Record<GroupRole, string> = {
   moderator: "Moderador",
   player: "Jogador",
 }
+
+/** Only chooses what to show: the API decides who can write. */
+export function isAdminRole(role: GroupRole): boolean {
+  return role === "owner" || role === "admin"
+}

@@ -10,8 +10,9 @@ import {
   type UpdatePlayerRequest,
 } from "@meujogo/shared"
 import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
-import { apiDelete, ApiError, apiGet, apiUpload, apiWrite, NetworkError } from "../../lib/api-client"
-import { accessQuery } from "../access/access-query"
+import { apiDelete, ApiError, apiGet, apiUpload, apiWrite } from "../../lib/api-client"
+import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
+import { isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
 
 const playersPath = (slug: string) => `/groups/${slug}/players`
 const playersKey = (slug: string) => ["groups", slug, "players"] as const
@@ -20,12 +21,15 @@ const playersKey = (slug: string) => ["groups", slug, "players"] as const
 export function playersQuery(slug: string, canManage: boolean) {
   return queryOptions({
     queryKey: [...playersKey(slug), canManage ? "with-attributes" : "all"],
-    queryFn: (): Promise<{ players: (Player | PlayerWithAttributes)[] }> =>
-      canManage
-        ? apiGet(playersPath(slug), playerWithAttributesListSchema)
-        : apiGet(playersPath(slug), playerListSchema),
-    networkMode: "always",
-    retry: (failures, error) => failures < 1 && isTemporary(error),
+    queryFn: async ({ client }): Promise<{ players: (Player | PlayerWithAttributes)[] }> => {
+      try {
+        return await apiGet(playersPath(slug), canManage ? playerWithAttributesListSchema : playerListSchema)
+      } catch (error) {
+        if (isNotFound(error)) await markGroupUnavailable(client, slug)
+        throw error
+      }
+    },
+    ...apiQueryDefaults,
   })
 }
 
@@ -43,7 +47,7 @@ export function usePlayersMutation<Input, Output>(slug: string, write: (input: I
     networkMode: "always",
     onSettled: (_output, error) => {
       void queryClient.invalidateQueries({ queryKey: playersKey(slug) })
-      if (isAccessRefused(error)) void queryClient.invalidateQueries({ queryKey: accessQuery.queryKey })
+      if (isAccessRefused(error)) void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
     },
   })
 }
@@ -85,10 +89,6 @@ export async function uploadPlayerPhoto(slug: string, id: string, photo: File): 
 /** Without an answer from the API itself, what was sent may have been written: repeating it could duplicate it. */
 export function mayHaveBeenWritten(error: Error): boolean {
   return !(error instanceof ApiError && error.code !== null)
-}
-
-function isTemporary(error: Error): boolean {
-  return error instanceof NetworkError || (error instanceof ApiError && error.status >= 500)
 }
 
 function isAccessRefused(error: Error | null): boolean {

@@ -1,4 +1,4 @@
-import { groupDetailSchema, playerListSchema } from "@meujogo/shared"
+import { groupDetailSchema } from "@meujogo/shared"
 import { queryOptions, type QueryClient } from "@tanstack/react-query"
 import { ApiError, apiGet } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
@@ -23,23 +23,12 @@ export function groupQuery(slug: string) {
   })
 }
 
-/** The schema drops the playing attributes that the API adds for an admin. */
-export function activePlayersQuery(slug: string) {
-  return queryOptions({
-    queryKey: ["groups", slug, "players", { status: "active" }],
-    queryFn: async ({ client }) => {
-      try {
-        return (await apiGet(`/groups/${slug}/players?status=active`, playerListSchema)).players
-      } catch (error) {
-        if (isNotFound(error)) {
-          client.setQueryData(groupQuery(slug).queryKey, null)
-          reloadGroupList(client)
-        }
-        throw error
-      }
-    },
-    ...apiQueryDefaults,
-  })
+export async function markGroupUnavailable(client: QueryClient, slug: string): Promise<void> {
+  const { queryKey } = groupQuery(slug)
+  // An answer from before the group was gone could still arrive and bring it back.
+  await client.cancelQueries({ queryKey, exact: true })
+  client.setQueryData(queryKey, null)
+  reloadGroupList(client)
 }
 
 /** The cached list still offers the group that is gone. */
@@ -47,6 +36,6 @@ function reloadGroupList(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
 }
 
-function isNotFound(error: unknown): boolean {
+export function isNotFound(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404
 }

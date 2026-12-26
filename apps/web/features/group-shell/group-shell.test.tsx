@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { readLastGroup } from "../access/last-group"
+import { playersQuery } from "../players/player-queries"
 import { GroupShell } from "./group-shell"
-import { activePlayersQuery } from "./group-queries"
 import {
   apiFailure,
   groupDetail,
@@ -264,7 +264,7 @@ describe("an unavailable group", () => {
     const { queryClient } = renderSignedIn(SHELL)
     await screen.findByText("Temporada 2026")
 
-    await act(() => queryClient.fetchQuery({ ...activePlayersQuery(RACHA), retry: false }).catch(() => null))
+    await act(() => queryClient.fetchQuery({ ...playersQuery(RACHA, true), retry: false }).catch(() => null))
 
     expect(await screen.findByRole("heading", { name: "Este grupo está indisponível." })).toBeDefined()
     expect(screen.queryByText("conteúdo")).toBeNull()

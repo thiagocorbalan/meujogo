@@ -44,7 +44,6 @@ test.each([
 const SECTIONS: [string, string, () => Promise<ReactNode>][] = [
   ...(
     [
-      ["players", "Jogadores"],
       ["members", "Membros"],
       ["settings", "Configuração"],
       ["identity", "Identidade"],
@@ -84,7 +83,7 @@ describe.each(SECTIONS)("%s", (_, title, Page) => {
   })
 })
 
-test.each(["payments", "constructor", ""])("the section %j does not exist", async (section) => {
+test.each(["players", "payments", "constructor", ""])("the section %j does not exist", async (section) => {
   stubApi({})
   await expect(SectionPage(params({ section }))).rejects.toThrow("404")
 })

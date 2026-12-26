@@ -13,8 +13,10 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { iconPath } from "@meujogo/ui/icons"
 import { LoadingSpinner } from "../access/loading-spinner"
+import { playersQuery } from "../players/player-queries"
 import { groupMenu } from "./group-menu"
-import { activePlayersQuery, groupQuery } from "./group-queries"
+import { groupQuery } from "./group-queries"
+import { isAdminRole } from "./roles"
 import { useCurrentGroup } from "./use-current-group"
 
 /** The Grupo tab. */
@@ -27,7 +29,8 @@ export function GroupHome() {
 function GroupOverview({ slug, role }: { slug: string; role: GroupRole }) {
   const [isInviting, setIsInviting] = useState(false)
   const season = useQuery(groupQuery(slug))
-  const players = useQuery(activePlayersQuery(slug))
+  const players = useQuery(playersQuery(slug, isAdminRole(role)))
+  const activePlayers = players.data?.players.filter(({ status }) => status === "active")
   const failed = [season, players].filter(hasNothingToShow)
   const isPlayersMissing = hasNothingToShow(players)
   const { shortcuts, canInvite } = groupMenu(slug, role)
@@ -52,10 +55,10 @@ function GroupOverview({ slug, role }: { slug: string; role: GroupRole }) {
         ) : null
       ) : (
         <Hero action={canInvite ? <HeroAction onClick={invite}>Convidar para o grupo</HeroAction> : null}>
-          {players.data ? (
+          {activePlayers ? (
             <PlayersCount
-              total={players.data.length}
-              withAccount={players.data.filter((player) => player.hasAccount).length}
+              total={activePlayers.length}
+              withAccount={activePlayers.filter((player) => player.hasAccount).length}
             />
           ) : (
             <div role="status" aria-label="Carregando os jogadores">
@@ -72,7 +75,7 @@ function GroupOverview({ slug, role }: { slug: string; role: GroupRole }) {
             key={id}
             start={<Icon path={iconPath(icon)} className="size-5 text-ink" />}
             title={title}
-            end={id === "players" ? <PlayersTotal total={players.data?.length} isPending={players.isPending && !isPlayersMissing} /> : null}
+            end={id === "players" ? <PlayersTotal total={activePlayers?.length} isPending={players.isPending && !isPlayersMissing} /> : null}
             chevron
             href={path}
             linkComponent={Link}

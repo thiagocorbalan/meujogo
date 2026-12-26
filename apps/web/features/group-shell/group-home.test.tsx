@@ -1,6 +1,8 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react"
 import type { PlayerWithAttributes } from "@meujogo/shared"
+import { QueryClientProvider, useQuery } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
+import { playersQuery, usePlayersMutation } from "../players/player-queries"
 import { GroupHome } from "./group-home"
 import { apiFailure, groupDetail, PELADA, RACHA, renderSignedIn, ROLES, stubApi } from "./testing"
 
@@ -8,9 +10,9 @@ const route = vi.hoisted(() => ({ slug: "" }))
 
 vi.mock("next/navigation", () => ({ useParams: () => ({ slug: route.slug }) }))
 
-const activePlayersOf = (slug: string) => `/groups/${slug}/players?status=active`
+const playersOf = (slug: string) => `/groups/${slug}/players`
 
-/** As the API answers an admin: with the attributes that this screen must not keep. */
+/** As the API answers an admin: with the playing attributes. */
 function players(count: number, withAccount: number): PlayerWithAttributes[] {
   return Array.from({ length: count }, (_, index) => ({
     id: `0b8f6a52-6a0e-4c0e-9d53-${String(index).padStart(12, "0")}`,
@@ -42,8 +44,8 @@ beforeEach(() => {
   route.slug = RACHA
   stubApi({
     ...SEASONS,
-    [activePlayersOf(RACHA)]: answerWith(players(19, 14)),
-    [activePlayersOf(PELADA)]: answerWith(players(8, 3)),
+    [playersOf(RACHA)]: answerWith(players(19, 14)),
+    [playersOf(PELADA)]: answerWith(players(8, 3)),
   })
 })
 
@@ -65,14 +67,41 @@ describe("the players of the group", () => {
   })
 
   test("agrees with a single player", async () => {
-    stubApi({ ...SEASONS, [activePlayersOf(RACHA)]: answerWith(players(1, 1)) })
+    stubApi({ ...SEASONS, [playersOf(RACHA)]: answerWith(players(1, 1)) })
     renderSignedIn(<GroupHome />)
 
     await waitFor(() => expect(hero()?.textContent).toMatch(/^1jogador1 com conta/))
   })
 
-  test("RN-216: keeps no playing attribute that the API sends to an admin", async () => {
+  test("leaves out who is injured or inactive", async () => {
+    const [injured, inactive, ...active] = players(5, 5)
+    const list = [{ ...injured, status: "injured" as const }, { ...inactive, status: "inactive" as const }, ...active]
+    stubApi({ ...SEASONS, [playersOf(RACHA)]: answerWith(list) })
+    renderSignedIn(<GroupHome />)
+
+    await waitFor(() => expect(hero()?.textContent).toMatch(/^3jogadores3 com conta/))
+    expect(screen.getByRole("link", { name: /Jogadores.*3/ })).toBeDefined()
+  })
+
+  test("shares the list with the players screen, so a write there changes the count here", async () => {
+    const list = players(19, 14)
+    const fetch = stubApi({ ...SEASONS, [playersOf(RACHA)]: () => Response.json({ players: list }) })
     const { queryClient } = renderSignedIn(<GroupHome />)
+    await waitFor(() => expect(hero()?.textContent).toContain("19jogadores"))
+    const { result } = renderHook(
+      () => ({ list: useQuery(playersQuery(RACHA, true)), creation: usePlayersMutation(RACHA, async () => list.push(...players(1, 0))) }),
+      { wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider> }
+    )
+    expect(result.current.list.data?.players).toHaveLength(19)
+    expect(fetch.mock.calls.filter(([url]) => String(url).includes("/players"))).toHaveLength(1)
+
+    act(() => result.current.creation.mutate(undefined))
+
+    await waitFor(() => expect(hero()?.textContent).toContain("20jogadores"))
+  })
+
+  test.each(["moderator", "player"] as const)("RN-216: keeps no playing attribute for the role %s", async (role) => {
+    const { queryClient } = renderSignedIn(<GroupHome />, { role })
     await waitFor(() => expect(hero()?.textContent).toContain("19"))
 
     const cached = JSON.stringify(queryClient.getQueriesData({ queryKey: ["groups", RACHA] }))
@@ -95,7 +124,7 @@ describe("the players of the group", () => {
 
 describe("while the players load", () => {
   test("shows the placeholders with the shortcuts already usable", () => {
-    stubApi({ ...SEASONS, [activePlayersOf(RACHA)]: () => new Promise(() => {}) })
+    stubApi({ ...SEASONS, [playersOf(RACHA)]: () => new Promise(() => {}) })
     renderSignedIn(<GroupHome />)
 
     expect(screen.getByRole("status", { name: "Carregando os jogadores" })).toBeDefined()
@@ -107,7 +136,7 @@ describe("while the players load", () => {
 describe("when the players cannot be read", () => {
   test("says so, keeps the shortcuts and the invite, and reads again on request", async () => {
     const answers = [failure(), Response.json({ players: players(19, 14) })]
-    stubApi({ ...SEASONS, [activePlayersOf(RACHA)]: () => answers.shift() ?? Response.error() })
+    stubApi({ ...SEASONS, [playersOf(RACHA)]: () => answers.shift() ?? Response.error() })
     renderSignedIn(<GroupHome />)
 
     const alert = await screen.findByRole("alert")
@@ -124,7 +153,7 @@ describe("when the players cannot be read", () => {
 
   test("shows that the new try is running, without losing the focus", async () => {
     const answers = [failure()]
-    stubApi({ ...SEASONS, [activePlayersOf(RACHA)]: () => answers.shift() ?? new Promise<Response>(() => {}) })
+    stubApi({ ...SEASONS, [playersOf(RACHA)]: () => answers.shift() ?? new Promise<Response>(() => {}) })
     renderSignedIn(<GroupHome />)
     const retry = await screen.findByRole("button", { name: "Tentar de novo" })
 
@@ -142,7 +171,7 @@ describe("when the season cannot be read", () => {
     const seasons = [failure(), Response.json(groupDetail(RACHA, "Temporada 2026"))]
     const fetch = stubApi({
       [`/groups/${RACHA}`]: () => seasons.shift() ?? Response.error(),
-      [activePlayersOf(RACHA)]: answerWith(players(19, 14)),
+      [playersOf(RACHA)]: answerWith(players(19, 14)),
     })
     renderSignedIn(<GroupHome />)
 
@@ -160,7 +189,7 @@ describe("when the season cannot be read", () => {
     const lists = [failure(), Response.json({ players: players(19, 14) })]
     stubApi({
       [`/groups/${RACHA}`]: () => seasons.shift() ?? Response.error(),
-      [activePlayersOf(RACHA)]: () => lists.shift() ?? Response.error(),
+      [playersOf(RACHA)]: () => lists.shift() ?? Response.error(),
     })
     renderSignedIn(<GroupHome />)
 

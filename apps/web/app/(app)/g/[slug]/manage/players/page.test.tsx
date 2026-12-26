@@ -2,12 +2,17 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import type { GroupRole, PlayerWithAttributes } from "@meujogo/shared"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { toast } from "@meujogo/ui/components/ui/sonner"
+import { iconPath } from "@meujogo/ui/icons"
 import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
 import Page from "./page"
 
-const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn() }))
+const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
 
-vi.mock("next/navigation", () => ({ useParams: () => ({ slug: navigation.slug }), useRouter: () => navigation }))
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ slug: navigation.slug }),
+  useRouter: () => navigation,
+  useSelectedLayoutSegments: () => ["manage", "players"],
+}))
 vi.mock("../../../../../../lib/auth-client", () => ({ authClient: { getSession: vi.fn() } }))
 
 const LIST = `GET ${PLAYERS_PATH}`
@@ -30,7 +35,7 @@ afterEach(() => {
   toast.dismiss()
   cleanup()
   vi.unstubAllGlobals()
-  navigation.push.mockReset()
+  vi.clearAllMocks()
 })
 
 /** The API with a list that the writes of the test can change. */
@@ -130,14 +135,28 @@ describe("the list", () => {
 
   test("says the group is unavailable when it is not the person's, and when the API stops finding it", async () => {
     openList("owner", everyone, { [LIST]: () => refusal(404, "not_found", "Não encontramos o que você procurou.") })
-    expect(await screen.findByRole("heading", { level: 1, name: "Este grupo está indisponível." })).toBeDefined()
+    expect(await screen.findByRole("heading", { name: "Este grupo está indisponível." })).toBeDefined()
     cleanup()
 
     navigation.slug = "de-outra-pessoa"
     const { api } = openList("owner")
-    expect(screen.getByRole("heading", { level: 1, name: "Este grupo está indisponível." })).toBeDefined()
-    expect(screen.getByRole("link", { name: "Ver meus grupos" }).getAttribute("href")).toBe("/")
+    expect(screen.getByRole("heading", { name: "Este grupo está indisponível." })).toBeDefined()
+    expect(screen.getByRole("button", { name: "Ver meus grupos" })).toBeDefined()
     expect(api.reads()).toEqual([])
+  })
+
+  test("shows a person in place of the initials when the name has none", async () => {
+    openList("owner", [playerOf({ name: "🔥" })])
+
+    const row = (await screen.findByText("🔥")).closest("li")
+    expect(row?.querySelector("svg path")?.getAttribute("d")).toBe(iconPath("account"))
+  })
+
+  test("has no bottom navigation over it", async () => {
+    openList("owner")
+    await screen.findByText("Marcão")
+
+    expect(screen.queryByRole("navigation")).toBeNull()
   })
 
   test("goes back to the group management", async () => {
@@ -146,7 +165,7 @@ describe("the list", () => {
 
     click("Voltar")
 
-    expect(navigation.push).toHaveBeenCalledWith(`/g/${SLUG}/manage`)
+    expect(navigation.replace).toHaveBeenCalledWith(`/g/${SLUG}/manage`)
   })
 
   test.each(["moderator", "player"] as const)("CA4: the %s reads the list without actions and without attributes", async (role) => {

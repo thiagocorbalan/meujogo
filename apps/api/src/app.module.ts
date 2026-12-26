@@ -8,6 +8,8 @@ import { DomainErrorFilter } from "./http/domain-error.filter.js"
 import { AuthModule } from "./modules/auth/auth.module.js"
 import { SIGN_IN_ERROR_RESPONSES } from "./modules/auth/presentation/sign-in-error-responses.js"
 import { GroupsModule } from "./modules/groups/groups.module.js"
+import { ImagesModule } from "./modules/images/images.module.js"
+import { IMAGE_ERROR_RESPONSES } from "./modules/images/presentation/image-error-responses.js"
 import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
 
 @Module({
@@ -22,13 +24,18 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
     HealthModule,
     AuthModule,
     GroupsModule,
+    ImagesModule,
   ],
   providers: [
     // Nest tries the last declared filter first, so the catch-all comes before the specific one.
     { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
     {
       provide: APP_FILTER,
-      useFactory: () => new DomainErrorFilter(SIGN_IN_ERROR_RESPONSES),
+      useFactory: () =>
+        new DomainErrorFilter({
+          ...SIGN_IN_ERROR_RESPONSES,
+          ...IMAGE_ERROR_RESPONSES,
+        }),
     },
   ],
 })

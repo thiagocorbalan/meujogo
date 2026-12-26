@@ -5,6 +5,8 @@ const optionalText = z.preprocess(
   z.string().min(1).optional()
 )
 
+const DEFAULT_UPLOADS_DIR = "uploads"
+
 const headerList = z.preprocess(
   (value) => (typeof value === "string" ? splitHeaders(value) : value),
   z.array(z.string().min(1)).min(1).optional()
@@ -47,6 +49,7 @@ export const envShape = z.object({
   RESEND_API_KEY: optionalText,
   EMAIL_FROM: optionalText,
   AUTH_IP_ADDRESS_HEADERS: headerList,
+  UPLOADS_DIR: optionalText,
 })
 
 export const envSchema = envShape
@@ -67,6 +70,7 @@ export const envSchema = envShape
     ...env,
     AUTH_IP_ADDRESS_HEADERS:
       env.AUTH_IP_ADDRESS_HEADERS ?? DEFAULT_IP_ADDRESS_HEADERS,
+    UPLOADS_DIR: env.UPLOADS_DIR ?? DEFAULT_UPLOADS_DIR,
   }))
 
 export type Env = z.output<typeof envSchema>

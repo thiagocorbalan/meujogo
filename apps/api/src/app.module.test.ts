@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { AUTHENTICATE_REQUEST } from "./kernel/authenticate-request.js"
 import { UnauthenticatedError } from "./kernel/domain-error.js"
+import { ImageTooLargeError, InvalidImageError } from "./kernel/image-errors.js"
 import {
   InvalidEmailAddressError,
   SignInCodeRateLimitedError,
@@ -39,11 +40,23 @@ afterAll(async () => {
   vi.unstubAllEnvs()
 })
 
+describe("AppModule images", () => {
+  it("serves /uploads without asking for a session (RN-240)", async () => {
+    failure = new UnauthenticatedError()
+
+    const response = await fetch(new URL("/uploads/missing.webp", url))
+
+    expect(response.status).toBe(404)
+  })
+})
+
 describe("AppModule error filters", () => {
   it.each([
     [new UnauthenticatedError(), 401, "unauthenticated"],
     [new SignInCodeRateLimitedError(), 429, "sign_in_code_rate_limited"],
     [new InvalidEmailAddressError(), 400, "invalid_email"],
+    [new InvalidImageError(), 400, "invalid_image"],
+    [new ImageTooLargeError(), 413, "image_too_large"],
     [new Error("boom"), 500, "internal_error"],
   ])("answer %o with %i and %s", async (error, status, code) => {
     failure = error
@@ -54,11 +67,13 @@ describe("AppModule error filters", () => {
     expect(await response.json()).toMatchObject({ code })
   })
 
-  it("use the texts of the sign-in", async () => {
-    failure = new InvalidEmailAddressError()
+  it.each([
+    [new InvalidEmailAddressError(), "Informe um e-mail válido."],
+    [new InvalidImageError(), "Só imagem, até 5 MB."],
+    [new ImageTooLargeError(), "Só imagem, até 5 MB."],
+  ])("use the text of %o", async (error, message) => {
+    failure = error
 
-    expect(await (await fetch(url)).json()).toMatchObject({
-      message: "Informe um e-mail válido.",
-    })
+    expect(await (await fetch(url)).json()).toMatchObject({ message })
   })
 })

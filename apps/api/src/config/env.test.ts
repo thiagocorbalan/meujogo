@@ -43,7 +43,16 @@ describe("validateEnv", () => {
       NODE_ENV: "development",
       PORT: 5000,
       AUTH_IP_ADDRESS_HEADERS: ["x-forwarded-for"],
+      UPLOADS_DIR: "uploads",
     })
+  })
+
+  it("reads UPLOADS_DIR and falls back to the default when empty", () => {
+    const read = (UPLOADS_DIR: string) =>
+      validateEnv({ ...devEnv, UPLOADS_DIR }).UPLOADS_DIR
+
+    expect(read("/var/lib/meujogo/uploads")).toBe("/var/lib/meujogo/uploads")
+    expect(read("")).toBe("uploads")
   })
 
   it("parses PORT as a number", () => {

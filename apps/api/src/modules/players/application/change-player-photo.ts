@@ -1,20 +1,11 @@
 import { ForbiddenError, NotFoundError } from "../../../kernel/domain-error.js"
 import { hasMinimumRole, type GroupRole } from "../../../kernel/group-role.js"
 import type { ImageStore } from "../../../kernel/image-store.js"
-import type { Player } from "../domain/player.js"
-import type { PlayerRef } from "./ports/player-repository.js"
-
-interface PlayerPhotos {
-  find(ref: PlayerRef): Promise<Pick<Player, "userId"> | null>
-  replaceAvatar(
-    ref: PlayerRef,
-    avatarKey: string
-  ): Promise<{ previousKey: string | null } | null>
-}
+import type { PlayerRef, PlayerRepository } from "./ports/player-repository.js"
 
 export class ChangePlayerPhoto {
   constructor(
-    private readonly players: PlayerPhotos,
+    private readonly players: Pick<PlayerRepository, "find" | "replaceAvatar">,
     private readonly images: ImageStore
   ) {}
 

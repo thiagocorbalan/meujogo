@@ -2,10 +2,17 @@ import { describe, expect, it } from "vitest"
 import { ForbiddenError, NotFoundError } from "../../../kernel/domain-error.js"
 import type { GroupRole } from "../../../kernel/group-role.js"
 import { InvalidImageError } from "../../../kernel/image-errors.js"
+import { newPlayer, type Player } from "../domain/player.js"
 import { ChangePlayerPhoto } from "./change-player-photo.js"
 import type { PlayerRef } from "./ports/player-repository.js"
 
 const player = { groupId: "group_1", playerId: "player_1" }
+const ana: Player = {
+  ...newPlayer({ name: "Ana" }, { initialElo: 1200, now: new Date() }),
+  id: "player_1",
+  userId: "ana",
+  avatarKey: "old.webp",
+}
 const content = new Uint8Array([1])
 
 class FakeImages {
@@ -33,7 +40,7 @@ class FakePlayers {
   async find(ref: PlayerRef) {
     const isPlayer =
       ref.groupId === player.groupId && ref.playerId === player.playerId
-    return isPlayer ? { userId: "ana" } : null
+    return isPlayer ? ana : null
   }
 
   async replaceAvatar(_ref: PlayerRef, avatarKey: string) {

@@ -2,10 +2,7 @@ import type { ImageStore } from "../../../kernel/image-store.js"
 import { newImageKey } from "../domain/image-key.js"
 import type { ImageFiles } from "./ports/image-files.js"
 import type { ImageProcessor } from "./ports/image-processor.js"
-
-export interface WarningLog {
-  warn(message: string): void
-}
+import type { WarningLog } from "./ports/warning-log.js"
 
 export class StoredImages implements ImageStore {
   constructor(

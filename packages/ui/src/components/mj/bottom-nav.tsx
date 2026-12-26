@@ -25,11 +25,13 @@ type BottomNavProps = Omit<React.ComponentProps<"nav">, "children" | "onSelect">
   active: string
   items?: NavItem[]
   onSelect?: (id: string) => void
+  /** Link do roteador do app, para trocar de aba sem recarregar a página. */
+  linkComponent?: React.ElementType
   /** Presa ao rodapé da janela. Sem isso, fica no fluxo (útil em prévias). */
   fixed?: boolean
 }
 
-function BottomNav({ active, items = NAV_ITEMS, onSelect, fixed = false, className, ...props }: BottomNavProps) {
+function BottomNav({ active, items = NAV_ITEMS, onSelect, linkComponent: Link = "a", fixed = false, className, ...props }: BottomNavProps) {
   return (
     <nav
       aria-label="Navegação principal"
@@ -64,14 +66,14 @@ function BottomNav({ active, items = NAV_ITEMS, onSelect, fixed = false, classNa
           return (
             <li key={item.id} className="flex h-full flex-1 justify-center">
               {item.href ? (
-                <a
+                <Link
                   href={item.href}
                   aria-current={current ? "page" : undefined}
                   onClick={onSelect ? () => onSelect(item.id) : undefined}
                   className={cn(itemClass, "w-full")}
                 >
                   {content}
-                </a>
+                </Link>
               ) : (
                 <button
                   type="button"

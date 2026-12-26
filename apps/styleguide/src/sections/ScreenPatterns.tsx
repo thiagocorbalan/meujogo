@@ -11,6 +11,9 @@ import { Vest, VEST_NAMES, type VestColor } from "@meujogo/ui/components/mj/vest
 import { Scoreboard } from "@meujogo/ui/components/mj/scoreboard"
 import { MatchTimer } from "@meujogo/ui/components/mj/match-timer"
 import { BottomNav } from "@meujogo/ui/components/mj/bottom-nav"
+import { GroupSwitcher } from "@meujogo/ui/components/mj/group-switcher"
+import { Button } from "@meujogo/ui/components/ui/button"
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@meujogo/ui/components/ui/sheet"
 import { StatusChip, ListRow, ListGroup, SectionTitle } from "@meujogo/ui/components/mj/list"
 import { OperatorActions, PlayerRow, TeamPanel } from "@meujogo/ui/components/mj/operator"
 import { Stat, StatGroup } from "@meujogo/ui/components/mj/stat"
@@ -125,6 +128,36 @@ function LiveMatchTimer({ start = 438, initiallyPaused = false, className }: { s
 /* Composições                                                         */
 /* ------------------------------------------------------------------ */
 
+const MY_GROUPS = [
+  { id: "racha-do-bolinha", name: "Racha do Bolinha", role: "Dono" },
+  { id: "pelada-de-quinta", name: "Pelada de quinta", role: "Jogador" },
+  { id: "society-da-firma", name: "Society da firma e dos amigos do Tadeu", role: "Moderador" },
+]
+
+function GroupSwitcherSheet() {
+  const [current, setCurrent] = React.useState("racha-do-bolinha")
+  const [open, setOpen] = React.useState(false)
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger render={<Button variant="secondary" />}>Abrir a troca de grupo</SheetTrigger>
+      <SheetContent side="bottom">
+        <SheetHeader>
+          <SheetTitle>Seus grupos</SheetTitle>
+        </SheetHeader>
+        <GroupSwitcher
+          className="mb-4"
+          groups={MY_GROUPS}
+          current={current}
+          onSelect={(id) => {
+            setCurrent(id)
+            setOpen(false)
+          }}
+        />
+      </SheetContent>
+    </Sheet>
+  )
+}
+
 function PerformanceCard() {
   return (
     <div className="flex flex-col gap-3">
@@ -201,6 +234,7 @@ function DashboardTop() {
         brand="primary"
         group="Racha do Bolinha"
         notifications={3}
+        onNotifications={() => {}}
         avatar={<PlayerAvatar initials="RF" size={32} />}
         onProfile={() => {}}
         title="Fala, Rodrigo"
@@ -414,12 +448,13 @@ export function ScreenPatterns() {
         </div>
       </Block>
 
-      <Block title="Topo raiz" note={<>Nas cinco abas. <Code>brand="primary"</Code> só no Início. Recolhido na rolagem: o título sai e a linha ganha hairline.</>}>
+      <Block title="Topo raiz" note={<>Nas cinco abas. <Code>brand="primary"</Code> só no Início. Recolhido na rolagem: o título sai e a linha ganha hairline. O sino só existe com <Code>onNotifications</Code>; na página, <Code>sticky</Code> prende a linha de cima e deixa o título rolar.</>}>
         <Demo>
           <Phone>
             <RootHeader
               group="Racha do Bolinha"
               notifications={3}
+              onNotifications={() => {}}
               avatar={<PlayerAvatar initials="RF" size={32} />}
               onProfile={() => {}}
               title="Próximo jogo"
@@ -440,10 +475,33 @@ export function ScreenPatterns() {
               brand="primary"
               group="Racha do Bolinha"
               notifications={12}
+              onNotifications={() => {}}
               avatar={<PlayerAvatar initials="RF" size={32} />}
               collapsed
             />
           </Phone>
+          <Phone>
+            <RootHeader
+              group="Racha do Bolinha"
+              avatar={<PlayerAvatar initials="RF" size={32} />}
+              onProfile={() => {}}
+              title="Grupo"
+              meta="Temporada 2026"
+            />
+            <div className="h-4" />
+          </Phone>
+        </Demo>
+      </Block>
+
+      <Block title="Troca de grupo" note="Os grupos da conta com escudo ou iniciais e o papel em cada um. O grupo aberto fica em roxo 6% com o check. Na tela, dentro do Sheet aberto pelo topo raiz.">
+        <Demo>
+          <Phone className="rounded-xl">
+            <GroupSwitcher groups={MY_GROUPS} current="racha-do-bolinha" onSelect={() => {}} />
+          </Phone>
+          <Phone className="rounded-xl">
+            <GroupSwitcher groups={MY_GROUPS.slice(0, 1)} current="racha-do-bolinha" onSelect={() => {}} />
+          </Phone>
+          <GroupSwitcherSheet />
         </Demo>
       </Block>
 
@@ -570,7 +628,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Navegação inferior" note="Branca, hairline em cima, cinco itens. Ativo com ícone cheio sobre pílula roxo 10%; inativo em contorno.">
+      <Block title="Navegação inferior" note="Branca, hairline em cima, cinco itens. Ativo com ícone cheio sobre pílula roxo 10%; inativo em contorno. No app, linkComponent recebe o link do roteador.">
         <Demo>
           <Phone className="rounded-xl">
             <BottomNav active="home" />

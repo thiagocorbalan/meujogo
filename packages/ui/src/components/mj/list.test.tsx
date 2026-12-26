@@ -1,6 +1,7 @@
+import type * as React from "react"
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
-import { StatusChip } from "./list.tsx"
+import { ListRow, StatusChip } from "./list.tsx"
 
 afterEach(cleanup)
 
@@ -21,5 +22,16 @@ describe("StatusChip", () => {
     render(<StatusChip dot="confirmed">Confirmado</StatusChip>)
 
     expect(dotOf("Confirmado")?.classList.contains("bg-success")).toBe(true)
+  })
+})
+
+describe("ListRow", () => {
+  it("uses the given link component, so the app can change the screen without a reload", () => {
+    const RouterLink = (props: React.ComponentProps<"a">) => <a data-router-link {...props} />
+    render(<ListRow title="Regras" href="/g/racha/rules" linkComponent={RouterLink} />)
+
+    const link = screen.getByRole("link", { name: "Regras" })
+    expect(link.getAttribute("href")).toBe("/g/racha/rules")
+    expect(link.hasAttribute("data-router-link")).toBe(true)
   })
 })

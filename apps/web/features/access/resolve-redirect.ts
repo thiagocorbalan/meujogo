@@ -1,5 +1,5 @@
 import type { GroupSummary } from "@meujogo/shared"
-import { safeNextPath } from "./safe-next-path"
+import { safeNextPath, withNext } from "./safe-next-path"
 
 export type SettledAccess = { status: "signed_out" } | { status: "signed_in"; groups: GroupSummary[] }
 
@@ -22,7 +22,7 @@ export function resolveRedirect({
   const isSignInRoute = SIGN_IN_ROUTES.includes(pathname)
   if (access.status === "signed_out") {
     if (isSignInRoute) return null
-    return pathname === "/" ? "/sign-in" : `/sign-in?next=${encodeURIComponent(pathname)}`
+    return withNext("/sign-in", pathname === "/" ? null : pathname)
   }
 
   const [firstGroup] = access.groups

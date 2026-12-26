@@ -13,6 +13,11 @@ export function safeNextPath(value: unknown): string | null {
   return url.pathname + url.search
 }
 
+/** Carries the destination along the sign-in routes. */
+export function withNext(route: string, next: string | null): string {
+  return next ? `${route}?next=${encodeURIComponent(next)}` : route
+}
+
 function hasControlCharacter(value: string): boolean {
   return [...value].some((character) => character < " " || character === "\u007f")
 }

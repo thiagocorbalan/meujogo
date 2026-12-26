@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
-import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
 import Page from "./page"
 
@@ -213,6 +214,59 @@ test("keeps the action at the foot of the screen, with no bottom navigation over
   expect(bar).not.toBeNull()
   expect(bar?.closest("main")).toBeNull()
   expect(screen.queryByRole("navigation")).toBeNull()
+})
+
+/** The history of the tab, with the batch as the last screen. */
+function arriveFrom(previousPath: string) {
+  const urlOf = (path: string) => ({ url: new URL(path, window.location.origin).href })
+  const entries = [urlOf(previousPath), urlOf(`/g/${SLUG}/manage/players/new?batch`)]
+  vi.stubGlobal("navigation", { canGoBack: true, currentEntry: { index: 1 }, entries: () => entries })
+}
+
+describe("on the way out to the list", () => {
+  const LIST_PATH = `/g/${SLUG}/manage/players`
+
+  async function create() {
+    const players = [playerOf({ name: "Guga" })]
+    stubApi({ [BATCH]: () => Response.json({ players }, { status: 201 }), [LIST]: () => Response.json({ players }) })
+    renderInGroup(<Page />, "admin")
+    write("Guga")
+    add("Adicionar 1 jogador")
+    await screen.findByText("1 jogador no grupo. Agora é mandar o convite.")
+  }
+
+  async function loseTheAnswer() {
+    stubApi({ [BATCH]: () => Promise.reject(new TypeError("Failed to fetch")) })
+    // Outside a build of Next, its link only navigates with this router.
+    const page = (
+      <RouterContext.Provider value={navigation as never}>
+        <Page />
+      </RouterContext.Provider>
+    )
+    renderInGroup(page, "admin")
+    write("Guga")
+    add("Adicionar 1 jogador")
+    fireEvent.click(await screen.findByRole("link", { name: "Ver a lista" }))
+  }
+
+  test.each([
+    ["creating", create],
+    ["losing the answer", loseTheAnswer],
+  ])("goes back to the list it came from after %s, instead of opening a second one", async (_, leave) => {
+    arriveFrom(LIST_PATH)
+    await leave()
+
+    expect(navigation.back).toHaveBeenCalledTimes(1)
+    expect(navigation.replace).not.toHaveBeenCalled()
+  })
+
+  test.each([`/g/${SLUG}/manage`, "/g/outro/manage/players"])("takes the place of the form when it came from %s", async (path) => {
+    arriveFrom(path)
+    await create()
+
+    expect(navigation.replace).toHaveBeenCalledExactlyOnceWith(LIST_PATH)
+    expect(navigation.back).not.toHaveBeenCalled()
+  })
 })
 
 test("goes back to the group management", () => {

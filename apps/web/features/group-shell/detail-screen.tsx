@@ -3,6 +3,7 @@
 import type { ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { DetailHeader } from "@meujogo/ui/components/mj/header"
+import { hasPreviousScreen } from "./screen-history"
 
 type DetailScreenProps = {
   title: string
@@ -38,9 +39,4 @@ export function DetailScreen({ title, subtitle, action, parentPath, children, fo
       {footer}
     </div>
   )
-}
-
-/** Unlike `history.length`, the Navigation API does not count pages of other sites. Older browsers lack it. */
-function hasPreviousScreen(): boolean {
-  return "navigation" in window && window.navigation.canGoBack
 }

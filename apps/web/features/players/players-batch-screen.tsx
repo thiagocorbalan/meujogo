@@ -18,6 +18,7 @@ import { initialsOf } from "@meujogo/ui/lib/initials"
 import { errorText } from "../../lib/api-client"
 import { DetailScreen } from "../group-shell/detail-screen"
 import { isAdminRole } from "../group-shell/roles"
+import { isPreviousScreen } from "../group-shell/screen-history"
 import { tabPath } from "../group-shell/tabs"
 import { useCurrentGroup } from "../group-shell/use-current-group"
 import { ErrorMessage } from "./error-message"
@@ -69,6 +70,12 @@ function BatchForm({ slug }: { slug: string }) {
     toast.success(`${news} Agora é mandar o convite.`)
   }
 
+  /** Leaves a single list in the history, and no way back to the form that was sent. */
+  function leaveToList() {
+    if (isPreviousScreen(listPath)) router.back()
+    else router.replace(listPath)
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault()
     if (isLocked) return
@@ -79,8 +86,7 @@ function BatchForm({ slug }: { slug: string }) {
     }
     creation.mutate(names, {
       onSuccess: (players) => {
-        // Going back from the list must not land on the form that was just sent.
-        router.replace(listPath)
+        leaveToList()
         void announce(players.length)
       },
     })
@@ -96,7 +102,14 @@ function BatchForm({ slug }: { slug: string }) {
         </ErrorMessage>
       ) : null}
       {isUnsure ? (
-        <Link href={listPath} replace className={buttonVariants({ variant: "secondary" })}>
+        <Link
+          href={listPath}
+          onNavigate={(event) => {
+            event.preventDefault()
+            leaveToList()
+          }}
+          className={buttonVariants({ variant: "secondary" })}
+        >
           Ver a lista
         </Link>
       ) : null}

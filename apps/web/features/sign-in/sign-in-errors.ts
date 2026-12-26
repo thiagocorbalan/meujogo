@@ -37,11 +37,11 @@ export function googleFailure(error: unknown): SignInFailure {
   return gotNoAnswer(error) ? NO_CONNECTION : GOOGLE_FAILED
 }
 
-/** Reads the `error` parameter that the return from Google brings; its value is never shown. */
-export function failureFromUrl(value: string | string[] | undefined): SignInFailure | null {
-  if (value === undefined) return null
-  const code = typeof value === "string" ? value.toLowerCase() : ""
-  return code === "banned" || code === "banned_user" ? BANNED : GOOGLE_FAILED
+/** Reads the `error` parameter that the return from Google adds to the query; its value is never shown. */
+export function failureFromUrl(search: string): SignInFailure | null {
+  const code = new URLSearchParams(search).get("error")
+  if (code === null) return null
+  return FAILURES_BY_CODE.get(code.toLowerCase()) === BANNED ? BANNED : GOOGLE_FAILED
 }
 
 /** The API answers with a plain object; an `Error` means the call broke before that. */

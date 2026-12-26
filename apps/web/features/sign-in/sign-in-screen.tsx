@@ -11,21 +11,18 @@ import { LoadingSpinner } from "../access/loading-spinner"
 import { withNext } from "../access/safe-next-path"
 import { parseEmail } from "./email"
 import { readPendingCode, savePendingCode } from "./pending-code"
-import { googleFailure, INVALID_EMAIL, signInFailure, type SignInFailure } from "./sign-in-errors"
+import { failureFromUrl, googleFailure, INVALID_EMAIL, signInFailure, type SignInFailure } from "./sign-in-errors"
+import { useHasLeft } from "./use-has-left"
 
 type Method = "google" | "email"
 
-type SignInScreenProps = {
-  next: string | null
-  initialFailure?: SignInFailure | null
-}
-
-export function SignInScreen({ next, initialFailure = null }: SignInScreenProps) {
+export function SignInScreen({ next }: { next: string | null }) {
   const router = useRouter()
+  const hasLeft = useHasLeft()
   const emailRef = useRef<HTMLInputElement>(null)
   const [email, setEmail] = useState(() => readPendingCode()?.email ?? "")
   const [sending, setSending] = useState<Method | null>(null)
-  const [failure, setFailure] = useState(initialFailure)
+  const [failure, setFailure] = useState(() => failureFromUrl(window.location.search))
   const [lastMethod, setLastMethod] = useState<Method>("email")
 
   useEffect(() => {
@@ -53,7 +50,13 @@ export function SignInScreen({ next, initialFailure = null }: SignInScreenProps)
     setSending(null)
   }
 
+  /** Otherwise a reload would bring back the failure of the previous try. */
+  function dropFailureFromUrl() {
+    window.history.replaceState(null, "", withNext("/sign-in", next))
+  }
+
   async function enterWithGoogle() {
+    dropFailureFromUrl()
     start("google")
     const returnUrl = window.location.origin + withNext("/sign-in", next)
     try {
@@ -70,12 +73,14 @@ export function SignInScreen({ next, initialFailure = null }: SignInScreenProps)
 
   async function requestCode() {
     if (sending) return
+    dropFailureFromUrl()
     const address = parseEmail(email)
     if (!address) return fail(INVALID_EMAIL)
 
     start("email")
     try {
       const { error } = await authClient.emailOtp.sendVerificationOtp({ email: address, type: "sign-in" })
+      if (hasLeft.current) return
       if (error) return fail(signInFailure(error))
       savePendingCode({ email: address, requestedAt: Date.now() })
       router.push(withNext("/sign-in/code", next))
@@ -95,7 +100,7 @@ export function SignInScreen({ next, initialFailure = null }: SignInScreenProps)
   return (
     <LoginBackground>
       <main className="mx-auto flex w-full max-w-[390px] flex-col px-4 pt-14 pb-10">
-        <BrandMark variant="primary" className="h-11 self-center text-white" />
+        <BrandMark variant="primary" className="h-12 self-center text-white" />
         <div className="mt-10 text-center">
           <h1 className="text-[28px] leading-tight font-semibold text-white">Entre para jogar</h1>
           <p className="mx-auto mt-2 max-w-[300px] text-[15px] leading-relaxed text-white/70">
@@ -157,7 +162,7 @@ export function SignInLoading() {
   return (
     <LoginBackground>
       <main className="mx-auto flex w-full max-w-[390px] flex-col items-center gap-10 px-4 pt-14 pb-10">
-        <BrandMark variant="primary" className="h-11 text-white" />
+        <BrandMark variant="primary" className="h-12 text-white" />
         <LoadingSpinner className="size-8 text-white" />
       </main>
     </LoginBackground>

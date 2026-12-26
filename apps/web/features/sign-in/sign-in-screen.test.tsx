@@ -2,7 +2,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { authClient } from "../../lib/auth-client"
 import { readPendingCode, savePendingCode } from "./pending-code"
-import { failureFromUrl } from "./sign-in-errors"
 import { SignInScreen } from "./sign-in-screen"
 
 const router = vi.hoisted(() => ({ push: vi.fn() }))
@@ -32,7 +31,10 @@ function isBefore(first: Element, second: Element) {
   return Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
 }
 
+const openAt = (url: string) => window.history.replaceState(null, "", url)
+
 beforeEach(() => {
+  openAt("/sign-in")
   social.mockResolvedValue({ data: { url: "https://accounts.google.com", redirect: true }, error: null })
   sendCode.mockResolvedValue(OK)
 })
@@ -153,6 +155,33 @@ describe("RN-150: code by e-mail", () => {
   })
 })
 
+describe("a failure that came in the URL", () => {
+  test.each(["Entrar com Google", "Receber código"])("leaves the URL on a new try with %s, which keeps the next path", (name) => {
+    openAt("/sign-in?next=%2Fg%2Fracha&error=access_denied")
+    const { unmount } = render(<SignInScreen next="/g/racha" />)
+
+    fireEvent.click(button(name))
+
+    expect(window.location.pathname + window.location.search).toBe("/sign-in?next=%2Fg%2Fracha")
+    unmount()
+    render(<SignInScreen next="/g/racha" />)
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+})
+
+test("an answer that arrives after the person left opens nothing", async () => {
+  let answer: (result: unknown) => void = () => {}
+  sendCode.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  const { unmount } = render(<SignInScreen next={null} />)
+  askForCode("rodrigo@email.com")
+
+  unmount()
+  await act(async () => answer(OK))
+
+  expect(router.push).not.toHaveBeenCalled()
+  expect(readPendingCode()).toBeNull()
+})
+
 describe("RN-150: Google", () => {
   test("returns to the absolute sign-in URL with the next path, on success and on failure", async () => {
     render(<SignInScreen next="/g/racha" />)
@@ -212,7 +241,8 @@ describe("RN-150: Google", () => {
 
   test("shows the failure that came in the URL and drops it on the next try", () => {
     sendCode.mockImplementation(never)
-    render(<SignInScreen next={null} initialFailure={failureFromUrl("access_denied")} />)
+    openAt("/sign-in?error=access_denied")
+    render(<SignInScreen next={null} />)
 
     const alert = screen.getByRole("alert")
     expect(alert.textContent).toBe("Não deu para entrar com o Google. Tenta de novo.")
@@ -224,7 +254,8 @@ describe("RN-150: Google", () => {
 })
 
 test("RN-210: shows a banned account below the buttons, with nothing to retry", () => {
-  render(<SignInScreen next={null} initialFailure={failureFromUrl("banned")} />)
+  openAt("/sign-in?error=banned")
+  render(<SignInScreen next={null} />)
 
   const alert = screen.getByRole("alert")
   expect(alert.textContent).toBe("Esta conta não pode entrar no Meu Jogo.")

@@ -8,7 +8,8 @@ const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }))
 vi.mock("next/navigation", () => ({ usePathname: () => "/sign-in", useRouter: () => router }))
 vi.mock("../../lib/auth-client", () => ({ authClient: { getSession: () => new Promise(() => {}) } }))
 
-async function renderPage(query: Record<string, string | string[]>, access?: object) {
+async function renderPage(query: Record<string, string>, access?: object) {
+  window.history.replaceState(null, "", `/sign-in?${new URLSearchParams(query)}`)
   const queryClient = new QueryClient()
   if (access) queryClient.setQueryData(["access"], access)
   const page = await Page({ params: Promise.resolve({}), searchParams: Promise.resolve(query) })

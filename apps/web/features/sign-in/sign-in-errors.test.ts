@@ -51,14 +51,15 @@ describe("googleFailure", () => {
 
 describe("failureFromUrl", () => {
   test("is empty without the parameter", () => {
-    expect(failureFromUrl(undefined)).toBeNull()
+    expect(failureFromUrl("")).toBeNull()
+    expect(failureFromUrl("?next=%2Fg%2Fracha")).toBeNull()
   })
 
-  test.each(["access_denied", "<b>oi</b>", "", ["a", "b"]])("reads %j as a Google failure", (value) => {
+  test.each(["?error=access_denied", "?error=%3Cb%3Eoi", "?error=", "?error=invalid_email", "?next=%2Fg&error=a"])("reads %j as a Google failure", (value) => {
     expect(failureFromUrl(value)).toEqual({ kind: "google", text: GOOGLE })
   })
 
-  test.each(["banned", "BANNED_USER"])("RN-210: reads %s as a banned account", (value) => {
+  test.each(["?error=banned", "?error=BANNED_USER"])("RN-210: reads %s as a banned account", (value) => {
     expect(failureFromUrl(value)).toEqual({ kind: "banned", text: BANNED })
   })
 })

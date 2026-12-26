@@ -302,7 +302,7 @@ function Login() {
       <LoginBackground className="min-h-0">
         <div className="flex flex-col px-4 pt-14 pb-10">
           <div className="flex justify-center">
-            <BrandMark variant="primary" className="h-11 text-white" />
+            <BrandMark variant="primary" className="h-12 text-white" />
           </div>
           <div className="mt-10 text-center">
             <h1 className="font-display text-[28px] leading-tight font-semibold text-white">Entre para jogar</h1>

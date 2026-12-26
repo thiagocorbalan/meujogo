@@ -1,8 +1,19 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { readLastGroup } from "../access/last-group"
 import { GroupShell } from "./group-shell"
-import { apiFailure, groupDetail, PELADA, RACHA, renderSignedIn, stubApi } from "./testing"
+import { activePlayersQuery } from "./group-queries"
+import {
+  apiFailure,
+  groupDetail,
+  groupsAs,
+  PELADA,
+  RACHA,
+  renderSignedIn,
+  SESSION,
+  stubApi,
+  type StubbedAnswer,
+} from "./testing"
 
 const route = vi.hoisted(() => ({ slug: "", segments: [] as string[] }))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -188,6 +199,82 @@ describe("an unavailable group", () => {
 
     expect(await screen.findByRole("heading", { name: "Este grupo está indisponível." })).toBeDefined()
     expect(screen.queryByText("conteúdo")).toBeNull()
+  })
+
+  test("stays, with the list of groups open, until the API serves the group again", async () => {
+    let answer: StubbedAnswer = () => apiFailure(404, "not_found", "Não encontramos.")
+    stubApi({ [`/groups/${RACHA}`]: () => answer() })
+    const { queryClient } = renderSignedIn(SHELL)
+    const refresh = () => act(() => void queryClient.invalidateQueries({ queryKey: ["groups", RACHA] }))
+    fireEvent.click(await screen.findByRole("button", { name: "Ver meus grupos" }))
+    await screen.findByRole("dialog", { name: "Seus grupos" })
+
+    answer = () => new Promise(() => {})
+    await refresh()
+    expect(screen.getByRole("dialog", { name: "Seus grupos" })).toBeDefined()
+    expect(screen.queryByText("conteúdo")).toBeNull()
+
+    answer = () => apiFailure(400, "validation_failed", "Confira os campos.")
+    await refresh()
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    expect(screen.getByRole("dialog", { name: "Seus grupos" })).toBeDefined()
+
+    answer = () => Response.json(groupDetail(RACHA, "Temporada 2026"))
+    await refresh()
+    expect(await screen.findByText("conteúdo")).toBeDefined()
+  })
+
+  test("leaves the list of groups, even while it is open", async () => {
+    let answerList: (response: Response) => void = () => {}
+    stubApi({
+      "/api/auth/get-session": () => Response.json(SESSION),
+      "/groups": () => new Promise((resolve) => (answerList = resolve)),
+    })
+    renderSignedIn(SHELL)
+    fireEvent.click(await screen.findByRole("button", { name: "Ver meus grupos" }))
+    const dialog = within(await screen.findByRole("dialog", { name: "Seus grupos" }))
+    expect(dialog.getByRole("button", { name: /Racha do Bolinha/ })).toBeDefined()
+
+    await act(async () => answerList(Response.json({ groups: groupsAs("owner").slice(1) })))
+
+    await waitFor(() => expect(dialog.queryByRole("button", { name: /Racha do Bolinha/ })).toBeNull())
+    expect(dialog.getByRole("button", { name: /Pelada de quinta/ })).toBeDefined()
+  })
+
+  test("asks for the list only once when it still brings the group", async () => {
+    const fetch = stubApi({
+      "/api/auth/get-session": () => Response.json(SESSION),
+      "/groups": () => Response.json({ groups: groupsAs("owner") }),
+    })
+    const { queryClient } = renderSignedIn(SHELL)
+    await screen.findByRole("heading", { name: "Este grupo está indisponível." })
+    const requestsTo = (path: string) => fetch.mock.calls.filter(([url]) => String(url).endsWith(`5000${path}`)).length
+    await waitFor(() => expect(requestsTo("/groups")).toBe(1))
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+
+    expect(queryClient.isFetching()).toBe(0)
+    expect(requestsTo("/groups")).toBe(1)
+    expect(requestsTo(`/groups/${RACHA}`)).toBe(1)
+  })
+
+  test("also shows when only the players of a cached group are gone", async () => {
+    open(RACHA, "manage")
+    stubApi({ [`/groups/${RACHA}`]: () => Response.json(groupDetail(RACHA, "Temporada 2026")) })
+    const { queryClient } = renderSignedIn(SHELL)
+    await screen.findByText("Temporada 2026")
+
+    await act(() => queryClient.fetchQuery({ ...activePlayersQuery(RACHA), retry: false }).catch(() => null))
+
+    expect(await screen.findByRole("heading", { name: "Este grupo está indisponível." })).toBeDefined()
+    expect(screen.queryByText("conteúdo")).toBeNull()
+  })
+
+  test("has the faded symbol of the empty screens", () => {
+    open("de-outra-pessoa")
+    renderSignedIn(SHELL)
+
+    expect(document.querySelector('[data-slot="brand-mark"]')).not.toBeNull()
   })
 
   test.each(["Ver meus grupos", "Voltar"])("%s opens the list to pick another one", async (label) => {

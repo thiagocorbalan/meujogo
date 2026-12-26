@@ -11,11 +11,13 @@ import {
 
 type EmptyScreenProps = {
   title: string
+  /** `h1` on a page without a header. */
+  level?: "h1" | "h2"
   description?: string
   action?: ReactNode
 }
 
-export function EmptyScreen({ title, description, action }: EmptyScreenProps) {
+export function EmptyScreen({ title, level: Heading = "h2", description, action }: EmptyScreenProps) {
   return (
     <Empty className="bg-transparent">
       <EmptyHeader>
@@ -23,7 +25,7 @@ export function EmptyScreen({ title, description, action }: EmptyScreenProps) {
           <BrandMark variant="symbol" label="" className="h-16 text-ink opacity-20" />
         </EmptyMedia>
         <EmptyTitle>
-          <h2>{title}</h2>
+          <Heading>{title}</Heading>
         </EmptyTitle>
         {description ? <EmptyDescription>{description}</EmptyDescription> : null}
       </EmptyHeader>

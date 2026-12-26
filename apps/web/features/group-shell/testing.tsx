@@ -3,12 +3,19 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { vi } from "vitest"
+import { ACCESS_QUERY_KEY } from "../../lib/query-client"
 
 const API_URL = "http://localhost:5000"
 
 export const RACHA = "racha-do-bolinha"
 export const PELADA = "pelada-de-quinta"
 export const ROLES = groupRoleSchema.options
+
+/** What the sign-in service answers for the person of `renderSignedIn`. */
+export const SESSION = {
+  session: { id: "s1" },
+  user: { id: "u1", name: "Rodrigo Ferraz", email: "rodrigo@email.com", image: null },
+}
 
 /** Two groups of the same person, with a different role in each. */
 export function groupsAs(role: GroupRole) {
@@ -41,7 +48,7 @@ export function groupDetail(slug: string, seasonName: string) {
 
 export function renderSignedIn(children: ReactNode, { role = "owner" }: { role?: GroupRole } = {}) {
   const queryClient = new QueryClient()
-  queryClient.setQueryData(["access"], {
+  queryClient.setQueryData(ACCESS_QUERY_KEY, {
     status: "signed_in",
     account: { name: "Rodrigo Ferraz", email: "rodrigo@email.com", image: null },
     groups: groupsAs(role),

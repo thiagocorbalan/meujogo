@@ -1,10 +1,9 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useState } from "react"
 import type { GroupRole } from "@meujogo/shared"
 import { useQuery } from "@tanstack/react-query"
 import Link from "next/link"
-import { useParams } from "next/navigation"
 import { Icon } from "@meujogo/ui/components/icon"
 import { Hero, HeroAction, HeroNumber } from "@meujogo/ui/components/mj/hero"
 import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
@@ -13,38 +12,44 @@ import { Button } from "@meujogo/ui/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@meujogo/ui/components/ui/sheet"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { iconPath } from "@meujogo/ui/icons"
-import { useAccess } from "../access/access-query"
 import { LoadingSpinner } from "../access/loading-spinner"
 import { groupMenu } from "./group-menu"
-import { activePlayersQuery } from "./group-queries"
+import { activePlayersQuery, groupQuery } from "./group-queries"
+import { useCurrentGroup } from "./use-current-group"
 
 /** The Grupo tab. */
 export function GroupHome() {
-  const { slug } = useParams<{ slug: string }>()
-  const { access } = useAccess()
-  const group = access.status === "signed_in" ? access.groups.find((candidate) => candidate.slug === slug) : undefined
+  const { slug, group } = useCurrentGroup()
 
   return group ? <GroupOverview slug={slug} role={group.role} /> : null
 }
 
 function GroupOverview({ slug, role }: { slug: string; role: GroupRole }) {
   const [isInviting, setIsInviting] = useState(false)
+  const season = useQuery(groupQuery(slug))
   const players = useQuery(activePlayersQuery(slug))
-  // A new try puts the query back to pending; the error stays on screen until it is over.
-  const hasFailed = !players.data && players.errorUpdateCount > 0
+  const failed = [season, players].filter(hasNothingToShow)
+  const isPlayersMissing = hasNothingToShow(players)
   const { shortcuts, canInvite } = groupMenu(slug, role)
   const invite = () => setIsInviting(true)
 
   return (
     <div className="flex flex-col gap-6">
-      {hasFailed ? (
-        <PlayersError isRetrying={players.isFetching} onRetry={() => void players.refetch()}>
-          {canInvite ? (
-            <Button variant="secondary" onClick={invite}>
-              Convidar para o grupo
-            </Button>
-          ) : null}
-        </PlayersError>
+      {failed.length > 0 ? (
+        <LoadError
+          title={loadErrorTitle({ season: hasNothingToShow(season), players: isPlayersMissing })}
+          // Next to the hero, the only primary action is the invite.
+          isPrimary={isPlayersMissing}
+          isRetrying={failed.some((query) => query.isFetching)}
+          onRetry={() => failed.forEach((query) => void query.refetch())}
+        />
+      ) : null}
+      {isPlayersMissing ? (
+        canInvite ? (
+          <Button variant="secondary" onClick={invite}>
+            Convidar para o grupo
+          </Button>
+        ) : null
       ) : (
         <Hero action={canInvite ? <HeroAction onClick={invite}>Convidar para o grupo</HeroAction> : null}>
           {players.data ? (
@@ -67,7 +72,7 @@ function GroupOverview({ slug, role }: { slug: string; role: GroupRole }) {
             key={id}
             start={<Icon path={iconPath(icon)} className="size-5 text-ink" />}
             title={title}
-            end={id === "players" ? <PlayersTotal total={players.data?.length} isPending={players.isPending && !hasFailed} /> : null}
+            end={id === "players" ? <PlayersTotal total={players.data?.length} isPending={players.isPending && !isPlayersMissing} /> : null}
             chevron
             href={path}
             linkComponent={Link}
@@ -96,27 +101,42 @@ function PlayersTotal({ total, isPending }: { total: number | undefined; isPendi
   return <span className="font-num text-base font-semibold text-muted-foreground">{total}</span>
 }
 
-type PlayersErrorProps = {
-  isRetrying: boolean
-  onRetry: () => void
-  /** The invite, which has no hero to live in while the number is missing. */
-  children: ReactNode
+/** A new try puts the query back to pending; the error stays on screen until that try is over. */
+function hasNothingToShow({ data, errorUpdateCount }: { data: unknown; errorUpdateCount: number }): boolean {
+  return data === undefined && errorUpdateCount > 0
 }
 
-function PlayersError({ isRetrying, onRetry, children }: PlayersErrorProps) {
+function loadErrorTitle({ season, players }: { season: boolean; players: boolean }): string {
+  if (season && players) return "Não deu para carregar a temporada e os jogadores."
+  return season ? "Não deu para carregar a temporada." : "Não deu para carregar os jogadores."
+}
+
+type LoadErrorProps = {
+  title: string
+  isPrimary: boolean
+  isRetrying: boolean
+  onRetry: () => void
+}
+
+function LoadError({ title, isPrimary, isRetrying, onRetry }: LoadErrorProps) {
   return (
     <div className="flex flex-col gap-3">
       <Alert>
         <Icon path={iconPath("error")} className="text-error-ink!" />
-        <AlertTitle>Não deu para carregar os jogadores.</AlertTitle>
+        <AlertTitle>{title}</AlertTitle>
         <AlertDescription>Tenta de novo em instantes.</AlertDescription>
       </Alert>
       {/* Focusable while it runs, so whoever uses the keyboard does not lose the place. */}
-      <Button disabled={isRetrying} focusableWhenDisabled className="aria-disabled:opacity-45" onClick={onRetry}>
+      <Button
+        variant={isPrimary ? "default" : "secondary"}
+        disabled={isRetrying}
+        focusableWhenDisabled
+        className="aria-disabled:opacity-45"
+        onClick={onRetry}
+      >
         {isRetrying ? <LoadingSpinner /> : null}
         Tentar de novo
       </Button>
-      {children}
     </div>
   )
 }

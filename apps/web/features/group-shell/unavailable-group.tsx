@@ -4,7 +4,7 @@ import { useState } from "react"
 import type { GroupSummary } from "@meujogo/shared"
 import { DetailHeader } from "@meujogo/ui/components/mj/header"
 import { Button } from "@meujogo/ui/components/ui/button"
-import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@meujogo/ui/components/ui/empty"
+import { EmptyScreen } from "./empty-screen"
 import { GroupSwitcherSheet } from "./group-switcher-sheet"
 import type { TabId } from "./tabs"
 
@@ -17,16 +17,10 @@ export function UnavailableGroup({ groups, tab }: { groups: GroupSummary[]; tab:
     <div className="mx-auto flex min-h-svh w-full max-w-2xl flex-col">
       <DetailHeader title="Grupo" onBack={openSwitcher} />
       <main className="flex flex-1 flex-col p-4">
-        <Empty className="bg-transparent">
-          <EmptyHeader>
-            <EmptyTitle>
-              <h2>Este grupo está indisponível.</h2>
-            </EmptyTitle>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button onClick={openSwitcher}>Ver meus grupos</Button>
-          </EmptyContent>
-        </Empty>
+        <EmptyScreen
+          title="Este grupo está indisponível."
+          action={<Button onClick={openSwitcher}>Ver meus grupos</Button>}
+        />
       </main>
       <GroupSwitcherSheet groups={groups} tab={tab} open={isSwitching} onOpenChange={setIsSwitching} />
     </div>

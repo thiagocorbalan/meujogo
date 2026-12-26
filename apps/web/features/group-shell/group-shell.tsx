@@ -4,62 +4,52 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import type { GroupSummary } from "@meujogo/shared"
 import { useQuery } from "@tanstack/react-query"
 import Link from "next/link"
-import { useParams, useRouter, useSelectedLayoutSegments } from "next/navigation"
+import { useRouter, useSelectedLayoutSegments } from "next/navigation"
 import { BottomNav, NAV_ITEMS } from "@meujogo/ui/components/mj/bottom-nav"
 import { RootHeader } from "@meujogo/ui/components/mj/header"
 import { PlayerAvatar } from "@meujogo/ui/components/mj/player-avatar"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { initialsOf } from "@meujogo/ui/lib/initials"
-import { ApiError } from "../../lib/api-client"
-import { useAccess } from "../access/access-query"
 import { saveLastGroup } from "../access/last-group"
 import type { Account } from "../access/resolve-redirect"
 import { groupQuery } from "./group-queries"
 import { GroupSwitcherSheet } from "./group-switcher-sheet"
 import { locate, tabPath, type TabId } from "./tabs"
 import { UnavailableGroup } from "./unavailable-group"
+import { useCurrentGroup } from "./use-current-group"
 
 /** Everything below `/g/[slug]`. It only picks what to show: the API decides who reads the group. */
 export function GroupShell({ children }: { children: ReactNode }) {
-  const { slug } = useParams<{ slug: string }>()
   const { tab, isRoot } = locate(useSelectedLayoutSegments())
-  const { access } = useAccess()
-  if (access.status !== "signed_in") return null
-
-  const group = access.groups.find((candidate) => candidate.slug === slug)
-  if (!group) return <UnavailableGroup groups={access.groups} tab={tab} />
-  return (
-    <OpenGroup group={group} groups={access.groups} account={access.account} tab={tab} isRoot={isRoot}>
-      {children}
-    </OpenGroup>
-  )
-}
-
-type OpenGroupProps = {
-  group: GroupSummary
-  groups: GroupSummary[]
-  account: Account
-  tab: TabId
-  isRoot: boolean
-  children: ReactNode
-}
-
-function OpenGroup({ group, groups, account, tab, isRoot, children }: OpenGroupProps) {
-  const { error } = useQuery(groupQuery(group.slug))
-
-  useEffect(() => saveLastGroup(group.slug), [group.slug])
-
+  const { slug, group, signedIn } = useCurrentGroup()
+  const { data: detail } = useQuery({ ...groupQuery(slug), enabled: group !== undefined })
   // The list can be older than a suspension or a removal.
-  if (error instanceof ApiError && error.status === 404) return <UnavailableGroup groups={groups} tab={tab} />
+  const openGroup = detail === null ? undefined : group
+  const openSlug = openGroup?.slug
+
+  useEffect(() => {
+    if (openSlug) saveLastGroup(openSlug)
+  }, [openSlug])
+
+  if (!signedIn) return null
+  if (!openGroup) return <UnavailableGroup groups={signedIn.groups} tab={tab} />
   if (!isRoot) return children
   return (
-    <TabFrame group={group} groups={groups} account={account} tab={tab}>
+    <TabFrame group={openGroup} groups={signedIn.groups} account={signedIn.account} tab={tab}>
       {children}
     </TabFrame>
   )
 }
 
-function TabFrame({ group, groups, account, tab, children }: Omit<OpenGroupProps, "isRoot">) {
+type TabFrameProps = {
+  group: GroupSummary
+  groups: GroupSummary[]
+  account: Account
+  tab: TabId
+  children: ReactNode
+}
+
+function TabFrame({ group, groups, account, tab, children }: TabFrameProps) {
   const router = useRouter()
   const hasScrolled = useHasScrolled()
   const [isSwitching, setIsSwitching] = useState(false)

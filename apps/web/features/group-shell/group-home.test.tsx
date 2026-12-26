@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import type { PlayerWithAttributes } from "@meujogo/shared"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { GroupHome } from "./group-home"
-import { apiFailure, PELADA, RACHA, renderSignedIn, ROLES, stubApi } from "./testing"
+import { apiFailure, groupDetail, PELADA, RACHA, renderSignedIn, ROLES, stubApi } from "./testing"
 
 const route = vi.hoisted(() => ({ slug: "" }))
 
@@ -30,11 +30,18 @@ function players(count: number, withAccount: number): PlayerWithAttributes[] {
   }))
 }
 
+const SEASONS = Object.fromEntries(
+  [RACHA, PELADA].map((slug) => [`/groups/${slug}`, () => Response.json(groupDetail(slug, "Temporada 2026"))])
+)
+
+const failure = () => apiFailure(400, "validation_failed", "Confira os campos.")
+
 const answerWith = (list: PlayerWithAttributes[]) => () => Response.json({ players: list })
 
 beforeEach(() => {
   route.slug = RACHA
   stubApi({
+    ...SEASONS,
     [activePlayersOf(RACHA)]: answerWith(players(19, 14)),
     [activePlayersOf(PELADA)]: answerWith(players(8, 3)),
   })
@@ -58,7 +65,7 @@ describe("the players of the group", () => {
   })
 
   test("agrees with a single player", async () => {
-    stubApi({ [activePlayersOf(RACHA)]: answerWith(players(1, 1)) })
+    stubApi({ ...SEASONS, [activePlayersOf(RACHA)]: answerWith(players(1, 1)) })
     renderSignedIn(<GroupHome />)
 
     await waitFor(() => expect(hero()?.textContent).toMatch(/^1jogador1 com conta/))
@@ -88,7 +95,7 @@ describe("the players of the group", () => {
 
 describe("while the players load", () => {
   test("shows the placeholders with the shortcuts already usable", () => {
-    stubApi({ [activePlayersOf(RACHA)]: () => new Promise(() => {}) })
+    stubApi({ ...SEASONS, [activePlayersOf(RACHA)]: () => new Promise(() => {}) })
     renderSignedIn(<GroupHome />)
 
     expect(screen.getByRole("status", { name: "Carregando os jogadores" })).toBeDefined()
@@ -99,8 +106,8 @@ describe("while the players load", () => {
 
 describe("when the players cannot be read", () => {
   test("says so, keeps the shortcuts and the invite, and reads again on request", async () => {
-    const answers = [apiFailure(400, "validation_failed", "Confira os campos."), Response.json({ players: players(19, 14) })]
-    stubApi({ [activePlayersOf(RACHA)]: () => answers.shift() ?? Response.error() })
+    const answers = [failure(), Response.json({ players: players(19, 14) })]
+    stubApi({ ...SEASONS, [activePlayersOf(RACHA)]: () => answers.shift() ?? Response.error() })
     renderSignedIn(<GroupHome />)
 
     const alert = await screen.findByRole("alert")
@@ -116,8 +123,8 @@ describe("when the players cannot be read", () => {
   })
 
   test("shows that the new try is running, without losing the focus", async () => {
-    const answers = [apiFailure(400, "validation_failed", "Confira os campos.")]
-    stubApi({ [activePlayersOf(RACHA)]: () => answers.shift() ?? new Promise<Response>(() => {}) })
+    const answers = [failure()]
+    stubApi({ ...SEASONS, [activePlayersOf(RACHA)]: () => answers.shift() ?? new Promise<Response>(() => {}) })
     renderSignedIn(<GroupHome />)
     const retry = await screen.findByRole("button", { name: "Tentar de novo" })
 
@@ -127,6 +134,42 @@ describe("when the players cannot be read", () => {
     expect(await screen.findByRole("status", { name: "Carregando" })).toBeDefined()
     expect(retry.getAttribute("aria-disabled")).toBe("true")
     expect(document.activeElement).toBe(retry)
+  })
+})
+
+describe("when the season cannot be read", () => {
+  test("says so next to the players, and reads only the season again", async () => {
+    const seasons = [failure(), Response.json(groupDetail(RACHA, "Temporada 2026"))]
+    const fetch = stubApi({
+      [`/groups/${RACHA}`]: () => seasons.shift() ?? Response.error(),
+      [activePlayersOf(RACHA)]: answerWith(players(19, 14)),
+    })
+    renderSignedIn(<GroupHome />)
+
+    expect((await screen.findByRole("alert")).textContent).toContain("Não deu para carregar a temporada.")
+    await waitFor(() => expect(hero()?.textContent).toContain("19jogadores"))
+    fetch.mockClear()
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }))
+
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([`http://localhost:5000/groups/${RACHA}`])
+  })
+
+  test("shares a single alert with the players, whose button reads both again", async () => {
+    const seasons = [failure(), Response.json(groupDetail(RACHA, "Temporada 2026"))]
+    const lists = [failure(), Response.json({ players: players(19, 14) })]
+    stubApi({
+      [`/groups/${RACHA}`]: () => seasons.shift() ?? Response.error(),
+      [activePlayersOf(RACHA)]: () => lists.shift() ?? Response.error(),
+    })
+    renderSignedIn(<GroupHome />)
+
+    expect(await screen.findByText("Não deu para carregar a temporada e os jogadores.")).toBeDefined()
+    expect(screen.getAllByRole("alert")).toHaveLength(1)
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }))
+
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
+    expect(hero()?.textContent).toContain("19jogadores")
   })
 })
 

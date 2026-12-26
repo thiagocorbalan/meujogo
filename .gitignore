@@ -17,9 +17,12 @@ next-env.d.ts
 
 # ferramentas locais e o hub de docs (symlink)
 .claude/*
+!.claude/agents/
+!.claude/hooks/
 !.claude/skills/
 .claude/skills/*
 !.claude/skills/executar-issue/
+!.claude/skills/executar-onda/
 !.claude/skills/meujogo-workflow/
 !.claude/skills/session-handoff/
 .agents

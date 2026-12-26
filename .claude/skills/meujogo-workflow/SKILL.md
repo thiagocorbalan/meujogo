@@ -1,6 +1,6 @@
 ---
 name: meujogo-workflow
-description: Use when planning or delivering Meu Jogo v2 work end to end — a new feature or rule from Thiago, a Linear wave (MJ · NN), or a set of COR issues in ~/dev/meujogo (pnpm + Turbo monorepo; Next web, NestJS + Drizzle API, engines). Covers taking the work into the hub spec and Linear, the plan, dev and QA subagents in worktrees, running locally, the test list for Thiago, PRs, merge and closing. Triggers on "vamos planejar X", "tenho uma feature nova", "toca a onda MJ · 02", "sobe o app local", "pode mergear". For a single ready issue, the per-issue recipe is the executar-issue skill.
+description: Use when planning or delivering Meu Jogo v2 work end to end — a new feature or rule from Thiago, a Linear wave (MJ · NN), or a set of COR issues in ~/dev/meujogo (pnpm + Turbo monorepo; Next web, NestJS + Drizzle API, engines). Covers taking the work into the hub spec and Linear, the plan, dev and QA subagents in worktrees, running locally, the test list for Thiago, PRs, merge and closing. Triggers on "vamos planejar X", "tenho uma feature nova", "toca a onda MJ · 02", "sobe o app local", "pode mergear". For a single ready issue, the per-issue recipe is the executar-issue skill; to run an approved wave with subagents only, use executar-onda.
 ---
 
 # Meu Jogo workflow (request → spec → Linear → merged PR)
@@ -8,6 +8,11 @@ description: Use when planning or delivering Meu Jogo v2 work end to end — a n
 The user is Thiago, solo founder. He tests every delivery on screen before it merges (V2), approves
 the plan of Urgent or V1-flagged issues, and decides each step that leaves the machine: push, PR and
 merge. There is no deploy yet: infra (COR-7/8/9/21) comes after the product.
+
+**Inside a wave** (`executar-onda` skill, wave document approved on the dashboard) three things change:
+the approval of the wave document is the V1 of every issue in it, PRs merge automatically once CI, QA
+and code review are green, and there is one V2 per wave, after the last merge. Issues stay in In
+Review until that V2. Outside a wave, everything below holds as written.
 
 Read first, and follow them over this file when they disagree:
 - `CLAUDE.md` of the repo (monorepo, UI rules, stack).
@@ -50,8 +55,7 @@ Read first, and follow them over this file when they disagree:
 - **Personal data:** the Base44 backup, the 2026 seed, the attributes CSV and the champion photos
   hold real names and photos (one of a child). They stay in the hub; never in git, a PR, a log or an
   external service. The backup is static: never modify it.
-- **Commits** end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; PR bodies end with
-  `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+- **Commits and PR bodies** end with the attribution lines given in the system prompt.
 
 ## 1. Take the work
 - **A new feature or rule** from Thiago goes into the hub before any code:
@@ -138,13 +142,15 @@ corepack pnpm --filter @meujogo/styleguide dev        # when the delivery touche
 - Remove the worktree as soon as the PR is pushed. A later change gets a new worktree.
 
 ## 7. Merge (only when he says so)
+- Inside a wave the approved document is his word: merge when every condition of "Merge automático" in
+  `executar-onda` holds, and leave the issue in In Review.
 - If `main` moved, rebase, resolve, rerun the gate, warn, `--force-with-lease`.
 - `gh pr merge --squash --delete-branch`.
 - No deploy step until the infra issues land. When they do, deploy is its own step and only on his
   word, like the merge.
 
 ## 8. Close
-- Issue to Done with a short comment of what went in. Update the MJ · NN project description when
+- Issue to Done with a short comment of what went in (inside a wave, only after the wave's V2). Update the MJ · NN project description when
   the wave's breakdown changes.
 - If the delivery changed a rule, contract or convention, update the hub doc (spec, arquitetura,
   mapa de telas) with `atualizado` bumped.

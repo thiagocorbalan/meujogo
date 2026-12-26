@@ -17,6 +17,12 @@ import { Stat, StatGroup } from "@meujogo/ui/components/mj/stat"
 import { BarChart, LineChart } from "@meujogo/ui/components/mj/chart"
 import { InviteCard, LoginBackground, LoginButton, LoginCodeInput, LoginField } from "@meujogo/ui/components/mj/login"
 import { BrandMark } from "@meujogo/ui/components/mj/brand-mark"
+import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
+import { AttributeRating, type AttributeValues } from "@meujogo/ui/components/mj/attribute-rating"
+import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
+import { FilterPills } from "@meujogo/ui/components/mj/filter-pills"
+import { ImageUpload } from "@meujogo/ui/components/mj/image-upload"
+import { Button } from "@meujogo/ui/components/ui/button"
 import { Section, Block, Demo, Code } from "./_shared"
 
 /* ------------------------------------------------------------------ */
@@ -67,27 +73,11 @@ function Phone({ children, className }: { children: React.ReactNode; className?:
   )
 }
 
-function Pills({ items, active, onChange }: { items: string[]; active: number; onChange?: (i: number) => void }) {
-  return (
-    <div role="tablist" className="flex items-center gap-2">
-      {items.map((item, i) => (
-        <button
-          key={item}
-          type="button"
-          role="tab"
-          aria-selected={i === active}
-          onClick={() => onChange?.(i)}
-          className={cn(
-            "inline-flex h-9 items-center rounded-full px-4 text-[13px] leading-none font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring",
-            i === active ? "bg-purple text-white dark:bg-white dark:text-purple" : "bg-tint-10 text-ink"
-          )}
-        >
-          {item}
-        </button>
-      ))}
-    </div>
-  )
-}
+const LIVE_TABS = [
+  { value: "score", label: "Marcar" },
+  { value: "timeline", label: "Linha do tempo" },
+  { value: "standings", label: "Tabela" },
+]
 
 function Snackbar({ children, action }: { children: React.ReactNode; action: string }) {
   return (
@@ -237,7 +227,7 @@ function DashboardTop() {
 function LiveMatch() {
   const [goals, setGoals] = React.useState<Record<string, number>>(INITIAL_GOALS)
   const [history, setHistory] = React.useState<string[]>(["du"])
-  const [tab, setTab] = React.useState(0)
+  const [tab, setTab] = React.useState("score")
   const score = (id: string) => {
     setGoals((g) => ({ ...g, [id]: (g[id] ?? 0) + 1 }))
     setHistory((u) => [...u, id])
@@ -270,7 +260,7 @@ function LiveMatch() {
         <LiveMatchTimer className="mt-4" />
       </ImmersiveBlock>
       <ImmersiveSheet>
-        <Pills items={["Marcar", "Linha do tempo", "Tabela"]} active={tab} onChange={setTab} />
+        <FilterPills label="Visão da partida" options={LIVE_TABS} value={tab} onChange={setTab} />
         <p className="text-[13px] leading-tight font-medium text-muted-foreground">Toque no jogador para marcar o gol</p>
         <div className="grid grid-cols-2 gap-3">
           {(["red", "yellow"] as const).map((side) => (
@@ -369,6 +359,37 @@ function LoginStates() {
   )
 }
 
+const PLAYER_FILTERS = [
+  { value: "active", label: "Ativos", count: 19 },
+  { value: "injured", label: "Lesionados", count: 1 },
+  { value: "inactive", label: "Inativos", count: 3 },
+]
+
+function PlayerFilters() {
+  const [filter, setFilter] = React.useState("active")
+  return <FilterPills label="Filtrar jogadores" options={PLAYER_FILTERS} value={filter} onChange={setFilter} />
+}
+
+const POSITIONS = [
+  { value: "outfield", label: "Linha" },
+  { value: "goalkeeper", label: "Goleiro" },
+]
+
+function PositionChoice() {
+  const [position, setPosition] = React.useState("outfield")
+  return <ChoiceField label="Posição" options={POSITIONS} value={position} onChange={setPosition} />
+}
+
+function Rating({ initialValue, optional }: { initialValue: Partial<AttributeValues>; optional?: boolean }) {
+  const [value, setValue] = React.useState(initialValue)
+  return <AttributeRating label="Atributos de jogo" value={value} onChange={setValue} optional={optional} />
+}
+
+function Upload(props: Pick<React.ComponentProps<typeof ImageUpload>, "label" | "initials" | "shape" | "error" | "disabled">) {
+  const [file, setFile] = React.useState<File | null>(null)
+  return <ImageUpload {...props} file={file} onFileChange={setFile} />
+}
+
 /* ------------------------------------------------------------------ */
 /* Seção                                                               */
 /* ------------------------------------------------------------------ */
@@ -451,7 +472,7 @@ export function ScreenPatterns() {
               />
             </ImmersiveBlock>
             <ImmersiveSheet>
-              <Pills items={["Marcar", "Linha do tempo", "Tabela"]} active={0} />
+              <FilterPills label="Visão da partida" options={LIVE_TABS} value="score" onChange={() => {}} />
             </ImmersiveSheet>
           </Phone>
         </Demo>
@@ -646,6 +667,47 @@ export function ScreenPatterns() {
               <ListRow start={<Icon path={iconPath("invite")} className="size-5 text-ink" />} title="Convidar para o grupo" chevron href="#screen-patterns" />
             </ListGroup>
           </div>
+        </Demo>
+      </Block>
+
+      <Block title="Filtros" note="Pílulas com a contagem em Rajdhani; sempre uma escolhida, em roxo cheio. Quando não cabem, a fila rola de lado. As setas do teclado andam entre elas.">
+        <Demo>
+          <PlayerFilters />
+        </Demo>
+      </Block>
+
+      <Block title="Escolha e atributos de jogo" note="Uma entre poucas opções curtas, em pílulas da mesma largura. Os atributos são três escolhas de três níveis; com optional, tocar de novo desmarca.">
+        <Demo>
+          <div className="flex flex-col gap-6 rounded-xl bg-surface p-4">
+            <PositionChoice />
+            <Rating initialValue={{ skill: "medium", fieldPosition: "midfield", pace: "medium" }} />
+          </div>
+          <div className="rounded-xl bg-surface p-4">
+            <Rating initialValue={{}} optional />
+          </div>
+        </Demo>
+      </Block>
+
+      <Block title="Envio de imagem" note="A prévia usa o corte quadrado e central que o servidor faz: redonda para jogador, quadrada para emblema. Aceita JPEG, PNG e WebP de até 5 MB; o erro fica ligado ao campo.">
+        <Demo>
+          <div className="flex flex-col gap-6 rounded-xl bg-surface p-4">
+            <Upload label="Foto" initials="DU" />
+            <Upload label="Emblema" initials="RB" shape="square" />
+            <Upload label="Foto" initials="LU" error="Só imagem, até 5 MB." />
+            <Upload label="Foto" initials="GU" disabled />
+          </div>
+        </Demo>
+      </Block>
+
+      <Block title="Barra de ação" note="A ação principal fixa no rodapé enquanto o conteúdo rola. Além do dialog, é o único lugar com sombra.">
+        <Demo>
+          <Phone className="rounded-xl">
+            <div className="h-24" />
+            <ActionBar>
+              <Button>Adicionar 18 jogadores</Button>
+              <Button variant="ghost">Pular</Button>
+            </ActionBar>
+          </Phone>
         </Demo>
       </Block>
 

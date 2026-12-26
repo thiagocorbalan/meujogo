@@ -109,6 +109,7 @@
     --mj-info-ink: #0E7490;
     --mj-chart-grid: #EEEAF2;
     --mj-shadow-dialog: 0 24px 48px -12px rgb(28 20 38 / 0.35);
+    --mj-shadow-action-bar: 0 -8px 24px -12px rgb(28 20 38 / 0.2);
 
     --background: var(--mj-bg);
     --foreground: var(--mj-fg);
@@ -166,6 +167,7 @@
     --mj-chart-2: rgb(201 182 238 / 0.45);
     --mj-chart-3: rgb(201 182 238 / 0.15);
     --mj-shadow-dialog: 0 24px 48px -12px rgb(0 0 0 / 0.6);
+    --mj-shadow-action-bar: 0 -8px 24px -12px rgb(0 0 0 / 0.5);
 
     --background: var(--mj-bg);
     --foreground: var(--mj-fg);
@@ -206,6 +208,7 @@
     --mj-info-ink: #0E7490;
     --mj-chart-grid: #EEEAF2;
     --mj-shadow-dialog: 0 24px 48px -12px rgb(28 20 38 / 0.35);
+    --mj-shadow-action-bar: 0 -8px 24px -12px rgb(28 20 38 / 0.2);
 
     --background: var(--mj-bg);
     --foreground: var(--mj-fg);
@@ -280,6 +283,7 @@
     --spacing-row: var(--mj-h-row);
     --spacing-chip: var(--mj-h-chip);
     --shadow-dialog: var(--mj-shadow-dialog);
+    --shadow-action-bar: var(--mj-shadow-action-bar);
     --ease-out: cubic-bezier(0, 0, 0.2, 1);
     --ease-in: cubic-bezier(0.4, 0, 1, 1);
     --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);

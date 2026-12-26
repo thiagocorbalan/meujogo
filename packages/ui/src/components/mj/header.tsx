@@ -154,7 +154,7 @@ function RootHeader({
       </header>
       {title && (sticky || !collapsed) ? (
         <div className="px-4 pt-3">
-          <h1 className="font-display text-[26px] leading-tight font-semibold text-foreground">{title}</h1>
+          <h1 tabIndex={-1} className={cn("w-fit max-w-full rounded-sm font-display text-[26px] leading-tight font-semibold text-foreground", focusRing)}>{title}</h1>
           {meta ? <div className="mt-0.5 text-sm font-medium text-muted-foreground">{meta}</div> : null}
         </div>
       ) : null}
@@ -189,7 +189,14 @@ function CenteredHeader({
     <header className={cn("flex h-topbar items-center justify-between gap-3", className)}>
       <HeaderButton tone={immersive ? "immersive" : "light"} icon={iconPath("back")} label={backLabel} onClick={onBack} />
       <div className="flex min-w-0 flex-col items-center text-center">
-        <h1 className={cn("truncate font-display text-[17px] leading-tight font-semibold", immersive ? "text-white" : "text-foreground")}>
+        <h1
+          tabIndex={-1}
+          className={cn(
+            "max-w-full truncate rounded-sm font-display text-[17px] leading-tight font-semibold",
+            immersive ? "text-white" : "text-foreground",
+            focusRing
+          )}
+        >
           {title}
         </h1>
         {subtitle ? (

@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { RACHA, renderSignedIn, ROLES, stubApi } from "../../../../features/group-shell/testing"
 import GamePage from "./game/page"
-import SectionPage from "./manage/[section]/page"
+import SectionPage, { generateMetadata } from "./manage/[section]/page"
 import ProfilePage from "./me/page"
 import HomePage from "./page"
 import RankingPage from "./ranking/page"
@@ -86,4 +86,12 @@ describe.each(SECTIONS)("%s", (_, title, Page) => {
 test.each(["players", "payments", "constructor", ""])("the section %j does not exist", async (section) => {
   stubApi({})
   await expect(SectionPage(params({ section }))).rejects.toThrow("404")
+})
+
+test.each([
+  ["members", { title: "Membros" }],
+  ["courts", { title: "Quadras" }],
+  ["payments", {}],
+])("the section %j gives the document %j", async (section, metadata) => {
+  expect(await generateMetadata(params({ section }))).toStrictEqual(metadata)
 })

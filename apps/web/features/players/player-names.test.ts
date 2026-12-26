@@ -6,6 +6,11 @@ test.each([
   ["Rodrigo Ferraz", "RF"],
   ["ana maria braga", "AB"],
   ["  Zé   Roberto ", "ZR"],
+  ["🇧🇷 Brasa", "B"],
+  ["👨‍👩‍👧 Zé 🔥 Lima", "ZL"],
+  ["(Beto) 10", "B1"],
+  ["E\u0301lcio", "E\u0301"],
+  ["🔥", ""],
 ])("takes the initials of %j", (name, initials) => {
   expect(initialsOf(name)).toBe(initials)
 })

@@ -1,13 +1,16 @@
 "use client"
 
-import { useEffect, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { flushSync } from "react-dom"
 import { usePathname, useRouter } from "next/navigation"
 import { iconPath } from "@meujogo/ui/icons"
 import { Icon } from "@meujogo/ui/components/icon"
 import { Button } from "@meujogo/ui/components/ui/button"
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@meujogo/ui/components/ui/empty"
 import { CONNECTION_ERROR_TEXT } from "../../lib/api-client"
-import { useAccess } from "./access-query"
+import { clearPendingCode } from "../sign-in/pending-code"
+import { accessQuery, useAccess } from "./access-query"
 import { LoadingSpinner } from "./loading-spinner"
 import { resolveRedirect } from "./resolve-redirect"
 
@@ -26,18 +29,58 @@ export function AccessGate({ next = null, fallback = <AccessLoading />, contentO
   const pathname = usePathname()
   const router = useRouter()
   const { access, hasFailed, reload } = useAccess()
+  const isSignedIn = access.status === "signed_in"
+  const isHidden = useRestoredPageCheck(isSignedIn)
   const destination = resolveRedirect({ access, pathname, next })
 
   useEffect(() => {
     if (destination) router.replace(destination)
   }, [destination, router])
 
-  if (destination) return fallback
+  useEffect(() => {
+    if (isSignedIn) clearPendingCode()
+  }, [isSignedIn])
+
+  if (isHidden || destination) return fallback
   // Once a failure put the content on screen, a refresh must not take it away.
   if (contentOnError && hasFailed) return children
   if (access.status === "loading") return fallback
   if (access.status === "error") return <AccessError onRetry={reload} />
   return children
+}
+
+/**
+ * The browser can store this document on the way out and restore it as it was, account included, after
+ * a sign-out. The account is hidden before the page is stored and stays so until the access is read again.
+ */
+function useRestoredPageCheck(isSignedIn: boolean): boolean {
+  const queryClient = useQueryClient()
+  const [isHidden, setIsHidden] = useState(false)
+
+  useEffect(() => {
+    const { queryKey } = accessQuery
+
+    function hide(event: PageTransitionEvent) {
+      if (event.persisted && isSignedIn) flushSync(() => setIsHidden(true))
+    }
+    async function check(event: PageTransitionEvent) {
+      if (!event.persisted) return
+      if (!isSignedIn) return void queryClient.refetchQueries({ queryKey })
+      flushSync(() => setIsHidden(true))
+      await queryClient.resetQueries({ queryKey })
+      setIsHidden(false)
+    }
+    const checkRestored = (event: PageTransitionEvent) => void check(event)
+
+    window.addEventListener("pagehide", hide)
+    window.addEventListener("pageshow", checkRestored)
+    return () => {
+      window.removeEventListener("pagehide", hide)
+      window.removeEventListener("pageshow", checkRestored)
+    }
+  }, [isSignedIn, queryClient])
+
+  return isHidden
 }
 
 function AccessLoading() {

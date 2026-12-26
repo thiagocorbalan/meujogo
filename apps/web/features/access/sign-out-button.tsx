@@ -5,6 +5,7 @@ import { Button } from "@meujogo/ui/components/ui/button"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { CONNECTION_ERROR_TEXT } from "../../lib/api-client"
 import { authClient } from "../../lib/auth-client"
+import { clearPendingCode } from "../sign-in/pending-code"
 import { leaveApp } from "./leave-app"
 
 export function SignOutButton() {
@@ -13,7 +14,10 @@ export function SignOutButton() {
   async function signOut() {
     setIsLeaving(true)
     const failure = await endSession()
-    if (failure === null) return leaveApp()
+    if (failure === null) {
+      clearPendingCode()
+      return leaveApp()
+    }
     toast.error(failure)
     setIsLeaving(false)
   }

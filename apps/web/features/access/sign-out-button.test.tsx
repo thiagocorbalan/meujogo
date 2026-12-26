@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { afterEach, expect, test, vi } from "vitest"
 import { authClient } from "../../lib/auth-client"
+import { readPendingCode, savePendingCode } from "../sign-in/pending-code"
 import { leaveApp } from "./leave-app"
 import { SignOutButton } from "./sign-out-button"
 
@@ -16,16 +17,18 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
-test("ends the session and only then leaves the app", async () => {
+test("ends the session, forgets the code request and only then leaves the app", async () => {
   let finish: (result: unknown) => void = () => {}
   signOut.mockReturnValue(new Promise((resolve) => (finish = resolve)))
   render(<SignOutButton />)
 
   fireEvent.click(screen.getByRole("button", { name: "Sair" }))
   expect(leaveApp).not.toHaveBeenCalled()
+  savePendingCode({ email: "rodrigo@email.com", requestedAt: 1 })
   finish({ data: { success: true }, error: null })
 
   await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
+  expect(readPendingCode()).toBeNull()
 })
 
 test("stays on the screen and says so when there is no connection", async () => {

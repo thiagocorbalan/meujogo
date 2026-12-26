@@ -5,6 +5,7 @@ import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { ApiError, apiGet } from "../../lib/api-client"
 import { authClient } from "../../lib/auth-client"
+import { readPendingCode, savePendingCode } from "../sign-in/pending-code"
 import { AccessGate } from "./access-gate"
 
 const navigation = vi.hoisted(() => ({ pathname: "/", replace: vi.fn() }))
@@ -82,6 +83,24 @@ describe("AccessGate", () => {
     await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith("/g/racha-do-bolinha?tab=1"))
   })
 
+  test("forgets the code request of whoever got in, with Google included", async () => {
+    savePendingCode({ email: "rodrigo@email.com", requestedAt: 1 })
+    renderGate("/sign-in", <AccessGate>conteúdo</AccessGate>)
+
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalled())
+    expect(readPendingCode()).toBeNull()
+  })
+
+  test("keeps the code request while the person is signed out", async () => {
+    getSession.mockResolvedValue({ data: null, error: null })
+    savePendingCode({ email: "rodrigo@email.com", requestedAt: 1 })
+    renderGate("/sign-in", <AccessGate>formulário</AccessGate>)
+
+    await screen.findByText("formulário")
+    expect(readPendingCode()).not.toBeNull()
+    sessionStorage.clear()
+  })
+
   test("shows the failure and loads again on request", async () => {
     vi.mocked(apiGet).mockRejectedValueOnce(new ApiError(400))
     renderGate("/g/racha-do-bolinha", <AccessGate>conteúdo</AccessGate>)
@@ -101,6 +120,88 @@ describe("AccessGate", () => {
     await act(() => queryClient.refetchQueries({ queryKey: ["access"] }))
 
     expect(screen.getByText("conteúdo")).toBeDefined()
+  })
+
+  describe("restored by the browser from its page cache", () => {
+    const go = (type: "pagehide" | "pageshow", persisted = true) =>
+      act(() => void window.dispatchEvent(new PageTransitionEvent(type, { persisted })))
+
+    async function openAccount() {
+      const shown = vi.fn()
+      const Content = () => {
+        shown()
+        return "conteúdo"
+      }
+      renderGate("/g/racha-do-bolinha", <AccessGate><Content /></AccessGate>)
+      await screen.findByText("conteúdo")
+      shown.mockClear()
+      return shown
+    }
+
+    test("is stored without the content and never shows it again after sign-out", async () => {
+      const shown = await openAccount()
+
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }))
+      expect(document.body.textContent).not.toContain("conteúdo")
+
+      getSession.mockResolvedValue({ data: null, error: null })
+      go("pageshow")
+
+      await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith("/sign-in?next=%2Fg%2Fracha-do-bolinha"))
+      expect(shown).not.toHaveBeenCalled()
+    })
+
+    test("hides the content when only the return is announced", async () => {
+      await openAccount()
+      getSession.mockReturnValue(new Promise(() => {}))
+
+      go("pageshow")
+
+      expect(screen.queryByText("conteúdo")).toBeNull()
+    })
+
+    test("shows the content again when the session is still there", async () => {
+      await openAccount()
+      getSession.mockClear()
+      go("pagehide")
+      go("pageshow")
+
+      expect(await screen.findByText("conteúdo")).toBeDefined()
+      expect(getSession).toHaveBeenCalledTimes(1)
+    })
+
+    test("shows the failure, and not the old content, when the check fails", async () => {
+      const shown = await openAccount()
+      vi.mocked(apiGet).mockRejectedValue(new ApiError(400))
+      go("pagehide")
+      go("pageshow")
+
+      expect(await screen.findByText("Sem conexão. Tenta de novo em instantes.")).toBeDefined()
+      expect(shown).not.toHaveBeenCalled()
+    })
+
+    test("keeps a signed-out form on screen and checks the access behind it", async () => {
+      getSession.mockResolvedValue({ data: null, error: null })
+      renderGate("/sign-in", <AccessGate>formulário</AccessGate>)
+      await screen.findByText("formulário")
+      getSession.mockResolvedValue({ data: { user: { id: "u1" } }, error: null })
+
+      go("pagehide")
+      go("pageshow")
+
+      expect(screen.getByText("formulário")).toBeDefined()
+      await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith("/g/racha-do-bolinha"))
+    })
+
+    test("does nothing on an ordinary page load", async () => {
+      await openAccount()
+      getSession.mockClear()
+
+      go("pageshow", false)
+
+      expect(screen.getByText("conteúdo")).toBeDefined()
+      expect(getSession).not.toHaveBeenCalled()
+    })
   })
 
   test("uses the given fallback while loading", () => {

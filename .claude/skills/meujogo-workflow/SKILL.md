@@ -39,6 +39,8 @@ Read first, and follow them over this file when they disagree:
   `drizzle-kit` in `apps/api/drizzle/`, committed and never edited after applied. Every domain table
   has `group_id NOT NULL` with a real FK; nothing with history is deleted (inactivate, `voided_at`).
   Authorization is checked in the API by group role before any read or write (RN-001, RN-002).
+- **API layers:** every domain in `apps/api` follows `apps/api/AGENTS.md` (domain, application
+  with ports, infrastructure adapters, presentation). Point dev briefs at it.
 - **Rules live in `packages/engines`** as pure functions (no framework, DB or clock; randomness and
   time come in as parameters). Contracts (Zod) in `packages/shared`. A new component is born in
   `packages/ui` and shows in the styleguide before a screen uses it.

@@ -1,0 +1,140 @@
+import {
+  Logger,
+  Module,
+  type INestApplicationContext,
+  type Provider,
+} from "@nestjs/common"
+import { ConfigService } from "@nestjs/config"
+import { APP_FILTER } from "@nestjs/core"
+import { Resend } from "resend"
+import { envShape, type Env } from "../../config/env.js"
+import { DATABASE, type Database } from "../../db/database.js"
+import { ConsumeSignInCodeQuota } from "./application/consume-sign-in-code-quota.js"
+import { DeliverSignInCode } from "./application/deliver-sign-in-code.js"
+import { GetCurrentUser } from "./application/get-current-user.js"
+import {
+  SESSION_READER,
+  type SessionReader,
+} from "./application/ports/session-reader.js"
+import {
+  SIGN_IN_CODE_MAILER,
+  type SignInCodeMailer,
+} from "./application/ports/sign-in-code-mailer.js"
+import {
+  SIGN_IN_CODE_RATE_LIMITER,
+  type SignInCodeRateLimiter,
+} from "./application/ports/sign-in-code-rate-limiter.js"
+import { BetterAuthSessionReader } from "./infrastructure/better-auth-session-reader.js"
+import { SIGN_IN_CODE_EMAIL_RATE_LIMIT } from "./domain/sign-in-code.js"
+import {
+  createAuth,
+  type Auth,
+} from "./infrastructure/better-auth/create-auth.js"
+import { DrizzleSignInCodeRateLimiter } from "./infrastructure/drizzle-sign-in-code-rate-limiter.js"
+import { LogSignInCodeMailer } from "./infrastructure/log-sign-in-code-mailer.js"
+import { ResendSignInCodeMailer } from "./infrastructure/resend-sign-in-code-mailer.js"
+import { toDomainErrorResponse } from "./presentation/domain-error-response.js"
+import {
+  withApiErrorBody,
+  type FetchHandler,
+} from "./presentation/auth-error-response.js"
+import { DomainErrorFilter } from "./presentation/domain-error.filter.js"
+import { MeController } from "./presentation/me.controller.js"
+import { SessionGuard } from "./presentation/session.guard.js"
+
+const BETTER_AUTH = Symbol("BetterAuth")
+export const AUTH_HTTP_HANDLER = Symbol("AuthHttpHandler")
+const ENV = Symbol("Env")
+
+export function createSignInCodeMailer(env: Env): SignInCodeMailer {
+  if (env.RESEND_API_KEY && env.EMAIL_FROM) {
+    return new ResendSignInCodeMailer(
+      new Resend(env.RESEND_API_KEY).emails,
+      env.EMAIL_FROM
+    )
+  }
+  if (env.NODE_ENV !== "development") {
+    throw new Error(
+      "RESEND_API_KEY and EMAIL_FROM are required outside development"
+    )
+  }
+  return new LogSignInCodeMailer(new Logger("SignInCode"))
+}
+
+function envFrom(config: ConfigService<Env, true>): Env {
+  const names = envShape.keyof().options
+  return Object.fromEntries(
+    names.map((name) => [name, config.get(name)])
+  ) as Env
+}
+
+const providers: Provider[] = [
+  { provide: ENV, inject: [ConfigService], useFactory: envFrom },
+  {
+    provide: SIGN_IN_CODE_MAILER,
+    inject: [ENV],
+    useFactory: createSignInCodeMailer,
+  },
+  {
+    provide: SIGN_IN_CODE_RATE_LIMITER,
+    inject: [DATABASE],
+    useFactory: (db: Database) =>
+      new DrizzleSignInCodeRateLimiter(db, SIGN_IN_CODE_EMAIL_RATE_LIMIT),
+  },
+  {
+    provide: ConsumeSignInCodeQuota,
+    inject: [SIGN_IN_CODE_RATE_LIMITER],
+    useFactory: (limiter: SignInCodeRateLimiter) =>
+      new ConsumeSignInCodeQuota(limiter),
+  },
+  {
+    provide: DeliverSignInCode,
+    inject: [SIGN_IN_CODE_MAILER],
+    useFactory: (mailer: SignInCodeMailer) => new DeliverSignInCode(mailer),
+  },
+  {
+    provide: BETTER_AUTH,
+    inject: [DATABASE, ENV, ConsumeSignInCodeQuota, DeliverSignInCode],
+    useFactory: (
+      db: Database,
+      env: Env,
+      consumeSignInCodeQuota: ConsumeSignInCodeQuota,
+      deliverSignInCode: DeliverSignInCode
+    ) =>
+      createAuth({
+        db,
+        env,
+        consumeSignInCodeQuota,
+        deliverSignInCode,
+        translateDomainError: toDomainErrorResponse,
+      }),
+  },
+  {
+    provide: SESSION_READER,
+    inject: [BETTER_AUTH],
+    useFactory: (auth: Auth) => new BetterAuthSessionReader(auth.api),
+  },
+  {
+    provide: GetCurrentUser,
+    inject: [SESSION_READER],
+    useFactory: (sessions: SessionReader) => new GetCurrentUser(sessions),
+  },
+  {
+    provide: AUTH_HTTP_HANDLER,
+    inject: [BETTER_AUTH],
+    useFactory: (auth: Auth): FetchHandler => withApiErrorBody(auth.handler),
+  },
+  SessionGuard,
+  { provide: APP_FILTER, useClass: DomainErrorFilter },
+]
+
+@Module({
+  controllers: [MeController],
+  providers,
+  exports: [GetCurrentUser, SessionGuard],
+})
+export class AuthModule {
+  static httpHandler(app: INestApplicationContext): FetchHandler {
+    return app.get<FetchHandler>(AUTH_HTTP_HANDLER, { strict: false })
+  }
+}

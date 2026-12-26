@@ -1,0 +1,148 @@
+import { drizzleAdapter } from "@better-auth/drizzle-adapter"
+import { betterAuth, type BetterAuthOptions } from "better-auth"
+import { APIError, createAuthMiddleware } from "better-auth/api"
+import { emailOTP } from "better-auth/plugins/email-otp"
+import { Logger } from "@nestjs/common"
+import type { Env } from "../../../../config/env.js"
+import type { Database } from "../../../../db/database.js"
+import * as schema from "../../../../db/schema/index.js"
+import type { ConsumeSignInCodeQuota } from "../../application/consume-sign-in-code-quota.js"
+import type { DeliverSignInCode } from "../../application/deliver-sign-in-code.js"
+import { DomainError } from "../../domain/auth-errors.js"
+import {
+  SIGN_IN_CODE_ALLOWED_ATTEMPTS,
+  SIGN_IN_CODE_LENGTH,
+  SIGN_IN_CODE_TTL_MINUTES,
+  type RateLimitRule,
+} from "../../domain/sign-in-code.js"
+import { createRedactingLogger } from "./redacting-logger.js"
+
+const SEND_SIGN_IN_CODE_PATH = "/email-otp/send-verification-otp"
+
+const UNUSED_PLUGIN_PATHS = [
+  "/email-otp/request-password-reset",
+  "/forget-password/email-otp",
+  "/email-otp/reset-password",
+]
+
+const CODE_ATTEMPTS_PER_IP: RateLimitRule = { window: 600, max: 10 }
+
+// Better Auth prunes rate_limit rows idle longer than its longest window, the per-address rows included.
+export const IP_RATE_LIMITS = {
+  [SEND_SIGN_IN_CODE_PATH]: { window: 60, max: 3 },
+  "/sign-in/email-otp": CODE_ATTEMPTS_PER_IP,
+  "/email-otp/check-verification-otp": CODE_ATTEMPTS_PER_IP,
+} satisfies Record<string, RateLimitRule>
+
+export interface TranslatedDomainError {
+  status: number
+  body: { code: string; message: string }
+}
+
+export type TranslateDomainError = (error: DomainError) => TranslatedDomainError
+
+export interface AuthDependencies {
+  db: Database
+  env: Env
+  consumeSignInCodeQuota: Pick<ConsumeSignInCodeQuota, "execute">
+  deliverSignInCode: Pick<DeliverSignInCode, "execute">
+  translateDomainError: TranslateDomainError
+}
+
+export function createAuth({
+  db,
+  env,
+  consumeSignInCodeQuota,
+  deliverSignInCode,
+  translateDomainError,
+}: AuthDependencies) {
+  const rejectingDomainErrors = domainErrorRejecter(translateDomainError)
+  return betterAuth({
+    appName: "Meu Jogo",
+    logger: createRedactingLogger(new Logger("BetterAuth")),
+    baseURL: env.BETTER_AUTH_URL,
+    secret: env.BETTER_AUTH_SECRET,
+    trustedOrigins: [env.WEB_ORIGIN],
+    database: drizzleAdapter(db, { provider: "pg", schema }),
+    emailAndPassword: { enabled: false },
+    disabledPaths: UNUSED_PLUGIN_PATHS,
+    socialProviders: socialProviders(env),
+    account: { encryptOAuthTokens: true },
+    databaseHooks: {
+      account: {
+        create: { before: discardIdToken },
+        update: { before: discardIdToken },
+      },
+    },
+    rateLimit: {
+      enabled: true,
+      storage: "database",
+      customRules: IP_RATE_LIMITS,
+    },
+    advanced: {
+      ...cookieOptions(env),
+      ipAddress: { ipAddressHeaders: env.AUTH_IP_ADDRESS_HEADERS },
+    },
+    hooks: {
+      // The plugin stores the new code before sending it, so the quota is checked before the endpoint runs.
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== SEND_SIGN_IN_CODE_PATH) return
+        await rejectingDomainErrors(() =>
+          consumeSignInCodeQuota.execute(String(ctx.body?.email ?? ""))
+        )
+      }),
+    },
+    plugins: [
+      emailOTP({
+        otpLength: SIGN_IN_CODE_LENGTH,
+        expiresIn: SIGN_IN_CODE_TTL_MINUTES * 60,
+        allowedAttempts: SIGN_IN_CODE_ALLOWED_ATTEMPTS,
+        disableSignUp: false,
+        storeOTP: "hashed",
+        sendVerificationOTP: ({ email, otp }) =>
+          deliverSignInCode.execute({ email, code: otp }),
+      }),
+    ],
+  })
+}
+
+export type Auth = ReturnType<typeof createAuth>
+
+// encryptOAuthTokens leaves the ID token in plain text, and nothing reads it after sign-in.
+async function discardIdToken() {
+  return { data: { idToken: null } }
+}
+
+function socialProviders(env: Env): BetterAuthOptions["socialProviders"] {
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return {}
+  return {
+    google: {
+      clientId: env.GOOGLE_CLIENT_ID,
+      clientSecret: env.GOOGLE_CLIENT_SECRET,
+    },
+  }
+}
+
+function cookieOptions(env: Env): BetterAuthOptions["advanced"] {
+  return {
+    useSecureCookies: env.NODE_ENV !== "development",
+    crossSubDomainCookies: env.AUTH_COOKIE_DOMAIN
+      ? { enabled: true, domain: env.AUTH_COOKIE_DOMAIN }
+      : undefined,
+  }
+}
+
+function domainErrorRejecter(translateDomainError: TranslateDomainError) {
+  return async (run: () => Promise<void>): Promise<void> => {
+    try {
+      await run()
+    } catch (error) {
+      if (!(error instanceof DomainError)) throw error
+      const { status, body } = translateDomainError(error)
+      throw new APIError(
+        status as ConstructorParameters<typeof APIError>[0],
+        body
+      )
+    }
+  }
+}

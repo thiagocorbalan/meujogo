@@ -30,6 +30,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
           toast: "cn-toast font-body shadow-none!",
           title: "font-bold text-ink",
           description: "text-fg-2!",
+          // The styles of Sonner are more specific than a class.
+          actionButton:
+            "relative h-9! rounded-full! bg-secondary! px-4! font-body text-[0.8125rem]! font-bold! text-secondary-foreground! after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:shadow-none! focus-visible:ring-3! focus-visible:ring-ring!",
         },
       }}
       {...props}

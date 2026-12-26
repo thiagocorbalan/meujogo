@@ -474,6 +474,9 @@ function Notices() {
           <Button variant="secondary" size="sm" onClick={() => toast.info("Partida começou", { description: "O cronômetro está correndo." })}>
             Info
           </Button>
+          <Button variant="secondary" size="sm" onClick={() => toast.error("Sem conexão. Tenta de novo em instantes.", { action: { label: "Tentar de novo", onClick: () => toast.success("Pronto") } })}>
+            Erro com ação
+          </Button>
           <Button
             variant="secondary"
             size="sm"

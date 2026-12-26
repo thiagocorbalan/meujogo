@@ -3,6 +3,7 @@ import { InvalidImageError } from "../../../kernel/image-errors.js"
 import type { ImageProcessor } from "../application/ports/image-processor.js"
 
 const MAX_SIDE = 512
+const MAX_SECONDS = 10
 
 const INPUT: SharpOptions = {
   autoOrient: true,
@@ -11,6 +12,9 @@ const INPUT: SharpOptions = {
   // Truncated files still fail; the default also refuses harmless warnings of phone cameras.
   failOn: "error",
 }
+
+// The cache does not count what the JPEG decoder holds, so it retains hundreds of megabytes.
+sharp.cache(false)
 
 // The other decoders, such as SVG and TIFF, never see untrusted content.
 sharp.block({ operation: ["VipsForeignLoad"] })
@@ -35,5 +39,9 @@ export class SharpImageProcessor implements ImageProcessor {
 async function toSquareWebp(content: Uint8Array): Promise<Uint8Array> {
   const { width, height } = await sharp(content, INPUT).metadata()
   const side = Math.min(width, height, MAX_SIDE)
-  return sharp(content, INPUT).resize(side, side).webp().toBuffer()
+  return sharp(content, INPUT)
+    .resize(side, side)
+    .webp()
+    .timeout({ seconds: MAX_SECONDS })
+    .toBuffer()
 }

@@ -4,7 +4,11 @@ import type { AddressInfo } from "node:net"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { AUTHENTICATE_REQUEST } from "./kernel/authenticate-request.js"
 import { UnauthenticatedError } from "./kernel/domain-error.js"
-import { ImageTooLargeError, InvalidImageError } from "./kernel/image-errors.js"
+import {
+  ImageQueueFullError,
+  ImageTooLargeError,
+  InvalidImageError,
+} from "./kernel/image-errors.js"
 import {
   InvalidEmailAddressError,
   SignInCodeRateLimitedError,
@@ -59,6 +63,7 @@ describe("AppModule error filters", () => {
     [new InvalidEmailAddressError(), 400, "invalid_email"],
     [new InvalidImageError(), 400, "invalid_image"],
     [new ImageTooLargeError(), 413, "image_too_large"],
+    [new ImageQueueFullError(), 503, "image_queue_full"],
     [new PlayerHasHistoryError(), 409, "player_has_history"],
     [new Error("boom"), 500, "internal_error"],
   ])("answer %o with %i and %s", async (error, status, code) => {
@@ -73,6 +78,10 @@ describe("AppModule error filters", () => {
   it.each([
     [new InvalidEmailAddressError(), "Informe um e-mail válido."],
     [new InvalidImageError(), "Só imagem, até 5 MB."],
+    [
+      new ImageQueueFullError(),
+      "Muitas imagens chegando ao mesmo tempo. Tente de novo em instantes.",
+    ],
     [new ImageTooLargeError(), "Só imagem, até 5 MB."],
     [
       new PlayerHasHistoryError(),

@@ -1,5 +1,5 @@
 import sharp, { type Sharp } from "sharp"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { InvalidImageError } from "../../../kernel/image-errors.js"
 import { SharpImageProcessor } from "./sharp-image-processor.js"
 
@@ -139,6 +139,23 @@ describe("SharpImageProcessor (RN-183, RN-240)", () => {
     await expect(images.process(await input())).rejects.toBeInstanceOf(
       InvalidImageError
     )
+  })
+
+  it("keeps no decoded image in the libvips cache", () => {
+    expect(sharp.cache().items.max).toBe(0)
+  })
+
+  it("gives each image a time limit", async () => {
+    const input = await picture(9, 9).png().toBuffer()
+    const timeout = vi.spyOn(
+      Object.getPrototypeOf(sharp(input)) as Sharp,
+      "timeout"
+    )
+
+    await images.process(input)
+
+    expect(timeout).toHaveBeenCalledWith({ seconds: 10 })
+    timeout.mockRestore()
   })
 
   it.each(["jpeg", "png", "webp"] as const)(

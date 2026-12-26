@@ -6,13 +6,20 @@ import {
   type ExecutionContext,
 } from "@nestjs/common"
 import { FileInterceptor } from "@nestjs/platform-express"
+import type { IncomingMessage } from "node:http"
+import { finalize } from "rxjs"
 import {
+  ImageQueueFullError,
   ImageTooLargeError,
   InvalidImageError,
 } from "../kernel/image-errors.js"
+import { MAX_IMAGES_IN_FLIGHT } from "../kernel/image-store.js"
 
 const FILE_FIELD = "file"
 const MAX_FILE_BYTES = 5 * 1024 * 1024
+
+// Shared by every route: Nest creates one interceptor per module.
+let imagesInFlight = 0
 
 interface UploadRequest {
   file?: { buffer: Uint8Array }
@@ -22,9 +29,19 @@ class ImageUploadInterceptor extends FileInterceptor(FILE_FIELD, {
   limits: { fileSize: MAX_FILE_BYTES, files: 1, fields: 0 },
 }) {
   override async intercept(context: ExecutionContext, next: CallHandler) {
+    if (imagesInFlight >= MAX_IMAGES_IN_FLIGHT) {
+      context.switchToHttp().getRequest<IncomingMessage>().resume()
+      throw new ImageQueueFullError()
+    }
+    imagesInFlight += 1
+    const release = () => {
+      imagesInFlight -= 1
+    }
     try {
-      return await super.intercept(context, next)
+      const response = await super.intercept(context, next)
+      return response.pipe(finalize(release))
     } catch (error) {
+      release()
       if (error instanceof PayloadTooLargeException) {
         throw new ImageTooLargeError()
       }

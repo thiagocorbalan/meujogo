@@ -2,7 +2,7 @@ import { Global, Logger, Module, type Provider } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
 import path from "node:path"
 import type { Env } from "../../config/env.js"
-import { IMAGE_STORE } from "../../kernel/image-store.js"
+import { IMAGE_STORE, MAX_IMAGES_IN_FLIGHT } from "../../kernel/image-store.js"
 import {
   IMAGE_FILES,
   type ImageFiles,
@@ -14,13 +14,18 @@ import {
 import { ReadImage } from "./application/read-image.js"
 import { StoredImages } from "./application/stored-images.js"
 import { DiskImageFiles } from "./infrastructure/disk-image-files.js"
+import { QueuedImageProcessor } from "./infrastructure/queued-image-processor.js"
 import { SharpImageProcessor } from "./infrastructure/sharp-image-processor.js"
 import { UploadsController } from "./presentation/uploads.controller.js"
 
 const API_ROOT = path.resolve(import.meta.dirname, "../../..")
 
 const providers: Provider[] = [
-  { provide: IMAGE_PROCESSOR, useClass: SharpImageProcessor },
+  {
+    provide: IMAGE_PROCESSOR,
+    useFactory: () =>
+      new QueuedImageProcessor(new SharpImageProcessor(), MAX_IMAGES_IN_FLIGHT),
+  },
   {
     provide: IMAGE_FILES,
     inject: [ConfigService],

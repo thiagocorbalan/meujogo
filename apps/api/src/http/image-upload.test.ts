@@ -2,7 +2,7 @@ import { Controller, Put, type INestApplication } from "@nestjs/common"
 import { APP_FILTER } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
 import type { AddressInfo } from "node:net"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { IMAGE_ERROR_RESPONSES } from "../modules/images/presentation/image-error-responses.js"
 import { UnexpectedErrorFilter } from "../unexpected-error.filter.js"
 import { DomainErrorFilter } from "./domain-error.filter.js"
@@ -10,11 +10,16 @@ import { ReceiveImage, UploadedImage } from "./image-upload.js"
 
 const FIVE_MB = 5 * 1024 * 1024
 
+let gate: Promise<void> | undefined
+let inside = 0
+
 @Controller("photo")
 class PhotoController {
   @Put()
   @ReceiveImage()
-  put(@UploadedImage() content: Uint8Array) {
+  async put(@UploadedImage() content: Uint8Array) {
+    inside += 1
+    await gate
     return { size: content.length }
   }
 }
@@ -83,5 +88,38 @@ describe("ReceiveImage (RN-183)", () => {
     expect(
       await put("{}", { "Content-Type": "application/json" })
     ).toMatchObject({ status: 400, body: { code: "invalid_image" } })
+  })
+})
+
+describe("ReceiveImage under load", () => {
+  it("takes 16 uploads at a time, refuses the next and recovers", async () => {
+    let open = () => {}
+    gate = new Promise((resolve) => {
+      open = resolve
+    })
+    inside = 0
+    const taken = Array.from({ length: 16 }, () =>
+      put(form(["file", fileOf(1)]))
+    )
+
+    await vi.waitFor(() => expect(inside).toBe(16))
+
+    expect(await put(form(["file", fileOf(FIVE_MB)]))).toMatchObject({
+      status: 503,
+      body: { code: "image_queue_full" },
+    })
+
+    open()
+    gate = undefined
+    const answers = await Promise.all(taken)
+    expect(answers.every(({ status }) => status === 200)).toBe(true)
+    expect((await put(form(["file", fileOf(1)]))).status).toBe(200)
+  })
+
+  it("frees the place of a refused upload", async () => {
+    for (let round = 0; round < 17; round += 1) {
+      expect((await put(form(["photo", fileOf(1)]))).status).toBe(400)
+    }
+    expect((await put(form(["file", fileOf(1)]))).status).toBe(200)
   })
 })

@@ -21,6 +21,7 @@ const productionEnv = {
   RESEND_API_KEY: "re_key",
   EMAIL_FROM: "Meu Jogo <codigo@meujogo.app>",
   AUTH_IP_ADDRESS_HEADERS: "cf-connecting-ip",
+  UPLOADS_DIR: "/var/lib/meujogo/uploads",
 }
 
 function without(env: Record<string, string>, name: string) {
@@ -43,7 +44,16 @@ describe("validateEnv", () => {
       NODE_ENV: "development",
       PORT: 5000,
       AUTH_IP_ADDRESS_HEADERS: ["x-forwarded-for"],
+      UPLOADS_DIR: "uploads",
     })
+  })
+
+  it("reads UPLOADS_DIR and falls back to the default when empty", () => {
+    const read = (UPLOADS_DIR: string) =>
+      validateEnv({ ...devEnv, UPLOADS_DIR }).UPLOADS_DIR
+
+    expect(read("/var/lib/meujogo/uploads")).toBe("/var/lib/meujogo/uploads")
+    expect(read("")).toBe("uploads")
   })
 
   it("parses PORT as a number", () => {
@@ -151,6 +161,7 @@ describe("validateEnv", () => {
     "RESEND_API_KEY",
     "EMAIL_FROM",
     "AUTH_IP_ADDRESS_HEADERS",
+    "UPLOADS_DIR",
   ] as const)("fails in production without %s", (name) => {
     expect(() => validateEnv(without(productionEnv, name))).toThrow(
       new RegExp(name)

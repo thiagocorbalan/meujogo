@@ -23,14 +23,7 @@ import {
   rotationMode,
   seasonStatus,
 } from "./enums.js"
-
-const timestamps = {
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp({ withTimezone: true })
-    .notNull()
-    .defaultNow()
-    .$onUpdate(() => new Date()),
-}
+import { timestamps } from "./timestamps.js"
 
 export const group = pgTable("group", {
   id: uuid().primaryKey().defaultRandom(),

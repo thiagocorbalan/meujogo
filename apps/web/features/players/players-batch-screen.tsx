@@ -1,0 +1,179 @@
+"use client"
+
+import { useId, useRef, useState, type FormEvent } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { createPlayersBatchRequestSchema, type GroupSummary } from "@meujogo/shared"
+import { useQueryClient } from "@tanstack/react-query"
+import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
+import { DetailHeader } from "@meujogo/ui/components/mj/header"
+import { ListGroup, ListRow, StatusChip } from "@meujogo/ui/components/mj/list"
+import { PlayerAvatar } from "@meujogo/ui/components/mj/player-avatar"
+import { buttonVariants } from "@meujogo/ui/components/ui/button"
+import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@meujogo/ui/components/ui/empty"
+import { Field, FieldDescription, FieldLabel } from "@meujogo/ui/components/ui/field"
+import { toast } from "@meujogo/ui/components/ui/sonner"
+import { Textarea } from "@meujogo/ui/components/ui/textarea"
+import { iconPath } from "@meujogo/ui/icons"
+import { errorText } from "../../lib/api-client"
+import { ErrorMessage } from "./error-message"
+import { canManagePlayers } from "./group-screen"
+import { initialsOf, plain, repeatedNames } from "./player-names"
+import { countActivePlayers, createPlayersBatch, mayHaveBeenWritten, usePlayersMutation } from "./player-queries"
+import { SaveButton } from "./save-button"
+
+export function PlayersBatchScreen({ group }: { group: GroupSummary }) {
+  const router = useRouter()
+
+  return (
+    <div className="flex min-h-svh flex-col">
+      <DetailHeader title="Quem joga?" onBack={() => router.push(`/g/${group.slug}/manage`)} />
+      {canManagePlayers(group) ? <BatchForm slug={group.slug} /> : <NotAllowed slug={group.slug} />}
+    </div>
+  )
+}
+
+function BatchForm({ slug }: { slug: string }) {
+  const router = useRouter()
+  const queryClient = useQueryClient()
+  const id = useId()
+  const fieldRef = useRef<HTMLTextAreaElement>(null)
+  const [text, setText] = useState("")
+  const [wasSubmitted, setWasSubmitted] = useState(false)
+  const creation = usePlayersMutation(slug, (names: string[]) => createPlayersBatch(slug, { names }))
+  // Still locked after the success, or a second tap on the way out would create everyone twice.
+  const isLocked = creation.isPending || creation.isSuccess
+
+  const listPath = `/g/${slug}/manage/players`
+  const isUnsure = creation.error !== null && mayHaveBeenWritten(creation.error)
+  const parsed = createPlayersBatchRequestSchema.safeParse({ names: text.split("\n") })
+  const names = parsed.success ? parsed.data.names : []
+  const repeated = repeatedNames(names)
+  const repeatedKeys = new Set(repeated.map(({ name }) => plain(name)))
+  const isEmpty = text.trim() === ""
+  const fieldError = parsed.success || (isEmpty && !wasSubmitted) ? null : parsed.error.issues[0].message
+
+  async function announce(createdCount: number) {
+    const total = await countActivePlayers(queryClient, slug).catch(() => null)
+    const news =
+      total === null
+        ? `${countOf(createdCount)} ${createdCount === 1 ? "adicionado" : "adicionados"}.`
+        : `${countOf(total)} no grupo.`
+    toast.success(`${news} Agora é mandar o convite.`)
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (isLocked) return
+    setWasSubmitted(true)
+    if (!parsed.success) {
+      fieldRef.current?.focus()
+      return
+    }
+    creation.mutate(names, {
+      onSuccess: (players) => {
+        router.push(listPath)
+        void announce(players.length)
+      },
+    })
+  }
+
+  return (
+    <form noValidate onSubmit={submit} className="flex flex-1 flex-col">
+      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-6">
+        <Field data-invalid={fieldError ? true : undefined}>
+          <FieldLabel htmlFor={id}>Nomes</FieldLabel>
+          <FieldDescription id={`${id}-help`}>
+            Um nome por linha. Ninguém precisa ter conta agora: depois cada um se acha pelo convite.
+          </FieldDescription>
+          <Textarea
+            ref={fieldRef}
+            id={id}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            readOnly={isLocked}
+            autoComplete="off"
+            autoCapitalize="words"
+            spellCheck={false}
+            aria-invalid={fieldError ? true : undefined}
+            aria-describedby={fieldError ? `${id}-help ${id}-error` : `${id}-help`}
+            className="max-h-[45svh] min-h-40 bg-surface"
+          />
+          {fieldError ? <ErrorMessage id={`${id}-error`}>{fieldError}</ErrorMessage> : null}
+        </Field>
+        <div role="status" className="flex flex-col gap-1 text-sm empty:hidden">
+          {names.length > 0 ? (
+            <p className="font-semibold text-ink">
+              <span className="font-num text-base">{names.length}</span> {names.length === 1 ? "jogador" : "jogadores"}
+            </p>
+          ) : null}
+          {repeated.map(({ name, count }) => (
+            <p key={name} className="wrap-anywhere text-fg-2">
+              {name} aparece {timesOf(count)}.
+            </p>
+          ))}
+        </div>
+        {names.length > 0 ? (
+          <ListGroup aria-label="Prévia dos jogadores">
+            {names.map((name, index) => (
+              <ListRow
+                key={index}
+                start={<PlayerAvatar initials={initialsOf(name)} size={32} />}
+                title={name}
+                end={
+                  repeatedKeys.has(plain(name)) ? <StatusChip icon={iconPath("warning")}>Repetido</StatusChip> : undefined
+                }
+              />
+            ))}
+          </ListGroup>
+        ) : null}
+      </main>
+      <ActionBar>
+        {creation.error ? (
+          <ErrorMessage>
+            {isUnsure
+              ? "Não deu para confirmar se os jogadores entraram. Confira a lista antes de tentar de novo."
+              : errorText(creation.error)}
+          </ErrorMessage>
+        ) : null}
+        {isUnsure ? (
+          <Link href={listPath} className={buttonVariants({ variant: "secondary" })}>
+            Ver a lista
+          </Link>
+        ) : null}
+        <SaveButton type="submit" isSaving={isLocked}>
+          {names.length > 0 ? `Adicionar ${countOf(names.length)}` : "Adicionar jogadores"}
+        </SaveButton>
+        <Link href={`/g/${slug}`} className={buttonVariants({ variant: "ghost" })}>
+          Pular
+        </Link>
+      </ActionBar>
+    </form>
+  )
+}
+
+function NotAllowed({ slug }: { slug: string }) {
+  return (
+    <main className="flex flex-1 flex-col p-4">
+      <Empty className="bg-transparent">
+        <EmptyHeader>
+          <EmptyTitle>Só quem é admin adiciona jogadores.</EmptyTitle>
+        </EmptyHeader>
+        <EmptyContent>
+          <Link href={`/g/${slug}/manage/players`} className={buttonVariants()}>
+            Ver jogadores
+          </Link>
+        </EmptyContent>
+      </Empty>
+    </main>
+  )
+}
+
+function countOf(count: number): string {
+  return count === 1 ? "1 jogador" : `${String(count)} jogadores`
+}
+
+function timesOf(count: number): string {
+  if (count === 2) return "duas vezes"
+  return count === 3 ? "três vezes" : `${String(count)} vezes`
+}

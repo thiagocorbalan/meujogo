@@ -6,6 +6,7 @@ next-env.d.ts
 *.tsbuildinfo
 .vercel
 *.local
+apps/api/uploads
 *.log
 .env
 .env.*

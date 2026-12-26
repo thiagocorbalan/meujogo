@@ -12,6 +12,7 @@ import {
   mdiBell,
   mdiBellOutline,
   mdiCalendarMonth,
+  mdiCameraOutline,
   mdiCard,
   mdiCardAccountDetails,
   mdiChartBar,
@@ -156,6 +157,7 @@ export const ICONS: IconDef[] = [
   { name: "success", mdi: "check-circle", path: mdiCheckCircle, family: "system", usage: "Sucesso" },
   { name: "info", mdi: "information", path: mdiInformation, family: "system", usage: "Informação" },
   { name: "edit", mdi: "pencil", path: mdiPencil, family: "system", usage: "Editar" },
+  { name: "photo", mdi: "camera-outline", path: mdiCameraOutline, family: "system", usage: "Escolher foto ou imagem" },
   { name: "delete", mdi: "trash-can", path: mdiTrashCan, family: "system", usage: "Excluir" },
 
   { name: "check", mdi: "check", path: mdiCheck, family: "interface", usage: "Checkbox e item marcado" },

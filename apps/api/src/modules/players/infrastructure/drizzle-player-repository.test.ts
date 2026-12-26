@@ -1,0 +1,238 @@
+import { drizzle } from "drizzle-orm/node-postgres"
+import type { Pool } from "pg"
+import { describe, expect, it } from "vitest"
+import { DATABASE_CASING } from "../../../db/database.js"
+import * as schema from "../../../db/schema/index.js"
+import { PlayerHasHistoryError } from "../domain/player-errors.js"
+import { newPlayer } from "../domain/player.js"
+import { DrizzlePlayerRepository } from "./drizzle-player-repository.js"
+
+const now = new Date("2026-12-26T18:00:00Z")
+const ref = { groupId: "group_1", playerId: "player_1" }
+
+interface Query {
+  text: string
+  params: unknown[]
+}
+
+function repositoryAnswering(answer: (query: Query) => unknown[][]) {
+  const queries: Query[] = []
+  const client = {
+    query: async (query: string | { text: string }, params: unknown[] = []) => {
+      const text = typeof query === "string" ? query : query.text
+      queries.push({ text, params })
+      return { rows: answer({ text, params }) }
+    },
+  }
+  const db = drizzle({
+    client: client as unknown as Pool,
+    schema,
+    casing: DATABASE_CASING,
+  })
+  return { players: new DrizzlePlayerRepository(db), queries }
+}
+
+const ROW = [
+  "player_1",
+  "user_1",
+  "Gustavo",
+  "Guga",
+  "outfield",
+  "regular",
+  "active",
+  1200,
+  "high",
+  "attack",
+  "fast",
+  "2026-12-26 18:00:00+00",
+  "a.webp",
+]
+
+const guga = {
+  id: "player_1",
+  userId: "user_1",
+  name: "Gustavo",
+  nickname: "Guga",
+  position: "outfield",
+  type: "regular",
+  status: "active",
+  elo: 1200,
+  skill: "high",
+  fieldPosition: "attack",
+  pace: "fast",
+  attributesRatedAt: now,
+  avatarKey: "a.webp",
+}
+
+describe("DrizzlePlayerRepository.findInitialElo (RN-010)", () => {
+  it("reads the settings of the group", async () => {
+    const { players, queries } = repositoryAnswering(() => [[1350]])
+
+    await expect(players.findInitialElo("group_1")).resolves.toBe(1350)
+    expect(queries[0]?.text).toContain(
+      `from "group_settings" where "group_settings"."group_id" = $1`
+    )
+    expect(queries[0]?.params).toEqual(["group_1"])
+  })
+
+  it("fails on a group without settings", async () => {
+    const { players } = repositoryAnswering(() => [])
+
+    await expect(players.findInitialElo("group_1")).rejects.toThrow("settings")
+  })
+})
+
+describe("DrizzlePlayerRepository.create", () => {
+  const defaults = { initialElo: 1200, now }
+
+  it("inserts all at once, in the group, and returns them in the same order", async () => {
+    // The answer comes backwards: the order of `returning` is not guaranteed.
+    const { players, queries } = repositoryAnswering(({ params }) => {
+      const perRow = params.length / 3
+      return [2, 1, 0].map((index) => {
+        const [id, , name] = params.slice(index * perRow)
+        return [id, null, name, ...ROW.slice(3)]
+      })
+    })
+
+    const created = await players.create(
+      "group_1",
+      ["Guga", "Lucão", "Zé"].map((name) => newPlayer({ name }, defaults))
+    )
+
+    expect(created.map(({ name }) => name)).toEqual(["Guga", "Lucão", "Zé"])
+    expect(queries).toHaveLength(1)
+    expect(queries[0]?.text).toMatch(/^insert into "player" /)
+    expect(
+      queries[0]?.params.filter((value) => value === "group_1")
+    ).toHaveLength(3)
+  })
+})
+
+describe("DrizzlePlayerRepository.list (RN-002)", () => {
+  it("lists the players of the group", async () => {
+    const { players, queries } = repositoryAnswering(() => [ROW])
+
+    await expect(players.list({ groupId: "group_1" })).resolves.toEqual([guga])
+    expect(queries[0]?.text).toContain(
+      `where "player"."group_id" = $1 order by "player"."name" asc, "player"."id" asc`
+    )
+    expect(queries[0]?.params).toEqual(["group_1"])
+  })
+
+  it("filters by status", async () => {
+    const { players, queries } = repositoryAnswering(() => [])
+
+    await players.list({ groupId: "group_1", status: "injured" })
+
+    expect(queries[0]?.text).toContain(
+      `where ("player"."group_id" = $1 and "player"."status" = $2)`
+    )
+    expect(queries[0]?.params).toEqual(["group_1", "injured"])
+  })
+})
+
+describe("DrizzlePlayerRepository by id (RN-002)", () => {
+  const IN_GROUP = `where ("player"."group_id" = $1 and "player"."id" = $2)`
+
+  it("finds only inside the group", async () => {
+    const { players, queries } = repositoryAnswering(() => [ROW])
+
+    await expect(players.find(ref)).resolves.toEqual(guga)
+    expect(queries[0]?.text).toContain(IN_GROUP)
+    expect(queries[0]?.params).toEqual(["group_1", "player_1"])
+  })
+
+  it("updates only what changed, and only inside the group", async () => {
+    const { players, queries } = repositoryAnswering(() => [ROW])
+
+    await expect(players.update(ref, { nickname: null })).resolves.toEqual(guga)
+    expect(queries[0]?.text).toContain(
+      `set "nickname" = $1, "updated_at" = $2 ` +
+        `where ("player"."group_id" = $3 and "player"."id" = $4)`
+    )
+    expect(queries[0]?.params).toEqual([
+      null,
+      expect.any(String),
+      "group_1",
+      "player_1",
+    ])
+  })
+
+  it("updates the nickname by account", async () => {
+    const { players, queries } = repositoryAnswering(() => [ROW])
+
+    await players.updateNickname({
+      groupId: "group_1",
+      userId: "user_1",
+      nickname: "Guga",
+    })
+
+    expect(queries[0]?.text).toContain(
+      `where ("player"."group_id" = $3 and "player"."user_id" = $4)`
+    )
+    expect(queries[0]?.params.slice(2)).toEqual(["group_1", "user_1"])
+  })
+
+  it("answers null when the group has no such player", async () => {
+    const { players } = repositoryAnswering(() => [])
+
+    await expect(players.find(ref)).resolves.toBeNull()
+    await expect(players.update(ref, { name: "x" })).resolves.toBeNull()
+    await expect(
+      players.updateNickname({ groupId: "g", userId: "u", nickname: null })
+    ).resolves.toBeNull()
+    await expect(players.replaceAvatar(ref, "b.webp")).resolves.toBeNull()
+    await expect(players.delete(ref)).resolves.toBeNull()
+  })
+
+  it("locks the row to change the photo and returns the old key (RN-240)", async () => {
+    const { players, queries } = repositoryAnswering(({ text }) =>
+      text.startsWith("select") ? [["a.webp"]] : []
+    )
+
+    await expect(players.replaceAvatar(ref, "b.webp")).resolves.toEqual({
+      previousKey: "a.webp",
+    })
+    expect(queries.map(({ text }) => text.split(" ")[0])).toEqual([
+      "begin",
+      "select",
+      "update",
+      "commit",
+    ])
+    expect(queries[1]?.text).toContain(`${IN_GROUP} for update`)
+    expect(queries[2]?.params).toEqual([
+      "b.webp",
+      expect.any(String),
+      "group_1",
+      "player_1",
+    ])
+  })
+
+  it("deletes only inside the group and returns the photo", async () => {
+    const { players, queries } = repositoryAnswering(() => [["a.webp"]])
+
+    await expect(players.delete(ref)).resolves.toEqual({ avatarKey: "a.webp" })
+    expect(queries[0]?.text).toContain(`delete from "player" ${IN_GROUP}`)
+  })
+
+  it("turns a foreign key violation into history (RN-004)", async () => {
+    const { players } = repositoryAnswering(() => {
+      throw Object.assign(new Error("violates"), { code: "23503" })
+    })
+
+    await expect(players.delete(ref)).rejects.toBeInstanceOf(
+      PlayerHasHistoryError
+    )
+  })
+
+  it("does not take another failure for history", async () => {
+    const { players } = repositoryAnswering(() => {
+      throw Object.assign(new Error("timeout"), { code: "57014" })
+    })
+
+    await expect(players.delete(ref)).rejects.not.toBeInstanceOf(
+      PlayerHasHistoryError
+    )
+  })
+})

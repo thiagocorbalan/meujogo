@@ -1,0 +1,572 @@
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import type { GroupRole, PlayerWithAttributes } from "@meujogo/shared"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
+import { toast } from "@meujogo/ui/components/ui/sonner"
+import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
+import Page from "./page"
+
+const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn() }))
+
+vi.mock("next/navigation", () => ({ useParams: () => ({ slug: navigation.slug }), useRouter: () => navigation }))
+vi.mock("../../../../../../lib/auth-client", () => ({ authClient: { getSession: vi.fn() } }))
+
+const LIST = `GET ${PLAYERS_PATH}`
+const OFFLINE = "Sem conexão. Tenta de novo em instantes."
+
+const marcao = playerOf({ name: "Marcos Paulo", nickname: "Marcão", position: "goalkeeper", elo: 1342 })
+const lucao = playerOf({ name: "Lucas Andrade", nickname: "Lucão", elo: 1211, hasAccount: true })
+const rodrigo = playerOf({ name: "Rodrigo Ferraz", elo: 1287, hasAccount: true, isMe: true })
+const igor = playerOf({ name: "Igor", type: "guest", elo: 1098 })
+const caio = playerOf({ name: "Caio Lemos", status: "inactive", elo: 1154 })
+const everyone = [caio, igor, lucao, marcao, rodrigo]
+
+beforeEach(() => {
+  navigation.slug = SLUG
+  URL.createObjectURL = vi.fn(() => "blob:preview")
+  URL.revokeObjectURL = vi.fn()
+})
+
+afterEach(() => {
+  toast.dismiss()
+  cleanup()
+  vi.unstubAllGlobals()
+  navigation.push.mockReset()
+})
+
+/** The API with a list that the writes of the test can change. */
+function openList(role: GroupRole, players: PlayerWithAttributes[] = everyone, handlers: Parameters<typeof stubApi>[0] = {}) {
+  const api = stubApi({ [LIST]: () => Response.json({ players }), ...handlers })
+  const queryClient = renderInGroup(<Page />, role)
+  return { api, queryClient }
+}
+
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }))
+const rows = () => screen.getAllByRole("listitem").map((row) => row.textContent)
+const type = (label: string, value: string) => fireEvent.change(screen.getByRole("textbox", { name: label }), { target: { value } })
+const pressed = (group: string) =>
+  within(screen.getByRole("group", { name: group }))
+    .queryAllByRole("button", { pressed: true })
+    .map((option) => option.textContent)
+
+async function openPlayer(name: RegExp) {
+  fireEvent.click(await screen.findByRole("button", { name }))
+  return within(await screen.findByRole("dialog"))
+}
+
+async function openNewPlayer() {
+  await screen.findAllByRole("listitem")
+  click("Novo jogador")
+  return within(await screen.findByRole("dialog", { name: "Novo jogador" }))
+}
+
+describe("the list", () => {
+  test("splits goalkeepers from the field, with each one's position, type, account and ELO", async () => {
+    openList("owner")
+
+    expect(await screen.findByText("Marcão")).toBeDefined()
+    expect(screen.getByRole("heading", { level: 1, name: "Jogadores" })).toBeDefined()
+    expect(screen.getByRole("banner").textContent).toBe("Jogadores4 ativos")
+    expect(screen.getAllByRole("heading", { level: 2 }).map((title) => title.textContent)).toEqual(["Goleiros", "Linha"])
+    expect(rows()).toEqual([
+      "MMarcãoGoleiro · ELO 1342 · Sem conta",
+      "IIgorELO 1098 · Sem contaConvidado",
+      "LLucãoELO 1211",
+      "RFRodrigo FerrazVocê · ELO 1287",
+    ])
+    expect(screen.getByText("Rodrigo Ferraz").closest("li")?.dataset.self).toBe("true")
+  })
+
+  test("filters by status, with the count of each one", async () => {
+    openList("owner")
+    await screen.findByText("Marcão")
+
+    expect(within(screen.getByRole("group", { name: "Filtrar jogadores" })).getAllByRole("button").map((pill) => pill.textContent)).toEqual([
+      "Ativos 4",
+      "Lesionados 0",
+      "Inativos 1",
+    ])
+    click("Inativos 1")
+    expect(rows()).toEqual(["CLCaio LemosELO 1154 · Sem conta"])
+    click("Lesionados 0")
+    expect(screen.getByText("Nenhum jogador lesionado.")).toBeDefined()
+  })
+
+  test("searches by name or nickname, without accents", async () => {
+    openList("owner")
+    await screen.findByText("Marcão")
+    const search = screen.getByRole("searchbox", { name: "Buscar jogador" })
+
+    fireEvent.change(search, { target: { value: "lucao" } })
+    expect(rows()).toHaveLength(1)
+
+    fireEvent.change(search, { target: { value: "zico" } })
+    expect(screen.getByText("Ninguém com esse nome.")).toBeDefined()
+  })
+
+  test("offers the batch when nobody is registered yet", async () => {
+    openList("admin", [])
+
+    expect(await screen.findByText("Ninguém cadastrado ainda.")).toBeDefined()
+    expect(screen.getByRole("link", { name: "Adicionar jogadores" }).getAttribute("href")).toBe(`/g/${SLUG}/manage/players/new?batch`)
+    expect(screen.queryByRole("searchbox")).toBeNull()
+  })
+
+  test("shows that it is loading", () => {
+    openList("owner", [], { [LIST]: () => new Promise(() => {}) })
+
+    expect(screen.getByRole("status", { name: "Carregando" })).toBeDefined()
+    expect(screen.getByRole("heading", { level: 1, name: "Jogadores" })).toBeDefined()
+  })
+
+  test("shows the failure and loads again on request", async () => {
+    const { api } = openList("owner", everyone, { [LIST]: () => refusal(400, "bad_request", "O pedido veio com dados inválidos.") })
+
+    expect((await screen.findByRole("alert")).textContent).toContain(OFFLINE)
+    api.handlers[LIST] = () => Response.json({ players: everyone })
+    click("Tentar de novo")
+
+    expect(await screen.findByText("Marcão")).toBeDefined()
+  })
+
+  test("says the group is unavailable when it is not the person's, and when the API stops finding it", async () => {
+    openList("owner", everyone, { [LIST]: () => refusal(404, "not_found", "Não encontramos o que você procurou.") })
+    expect(await screen.findByRole("heading", { level: 1, name: "Este grupo está indisponível." })).toBeDefined()
+    cleanup()
+
+    navigation.slug = "de-outra-pessoa"
+    const { api } = openList("owner")
+    expect(screen.getByRole("heading", { level: 1, name: "Este grupo está indisponível." })).toBeDefined()
+    expect(screen.getByRole("link", { name: "Ver meus grupos" }).getAttribute("href")).toBe("/")
+    expect(api.reads()).toEqual([])
+  })
+
+  test("goes back to the group management", async () => {
+    openList("owner")
+    await screen.findByText("Marcão")
+
+    click("Voltar")
+
+    expect(navigation.push).toHaveBeenCalledWith(`/g/${SLUG}/manage`)
+  })
+
+  test.each(["moderator", "player"] as const)("CA4: the %s reads the list without actions and without attributes", async (role) => {
+    const { queryClient } = openList(role)
+    await screen.findByText("Marcão")
+
+    expect(screen.queryByRole("button", { name: "Novo jogador" })).toBeNull()
+    expect(screen.queryByRole("button", { name: /Lucão/ })).toBeNull()
+    const cached = JSON.stringify(queryClient.getQueriesData({ queryKey: ["groups", SLUG, "players"] }))
+    expect(cached).toContain("Lucas Andrade")
+    expect(cached).not.toMatch(/skill|fieldPosition|pace|attributesRatedAt/)
+  })
+
+  test("does not offer the batch to who cannot register", async () => {
+    openList("player", [])
+
+    expect(await screen.findByText("Ninguém cadastrado ainda.")).toBeDefined()
+    expect(screen.queryByRole("link", { name: "Adicionar jogadores" })).toBeNull()
+  })
+})
+
+describe("a new player", () => {
+  const CREATE = `POST ${PLAYERS_PATH}`
+  const dudu = playerOf({ name: "Dudu" })
+  const PHOTO = `PUT ${PLAYERS_PATH}/${dudu.id}/photo`
+
+  test("CA1: is created with only the name, and shows up in the list", async () => {
+    const players = [lucao]
+    const { api } = openList("admin", players, {
+      [CREATE]: () => {
+        players.push(dudu)
+        return Response.json(dudu, { status: 201 })
+      },
+    })
+    await openNewPlayer()
+
+    type("Nome", "Dudu")
+    click("Adicionar")
+
+    expect(await screen.findByText("Dudu está no grupo.")).toBeDefined()
+    expect(await screen.findByRole("button", { name: /^Dudu/ })).toBeDefined()
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(api.writes()).toEqual([
+      { route: CREATE, body: { name: "Dudu", nickname: null, position: "outfield", type: "regular" } },
+    ])
+  })
+
+  test("asks for the name, linked to the field", async () => {
+    const { api } = openList("admin")
+    await openNewPlayer()
+
+    type("Nome", "   ")
+    click("Adicionar")
+
+    const alert = screen.getByRole("alert")
+    const name = screen.getByRole("textbox", { name: "Nome" })
+    expect(alert.textContent).toBe("Dá um nome para o jogador.")
+    expect(name.getAttribute("aria-describedby")).toBe(alert.id)
+    expect(document.activeElement).toBe(name)
+    expect(api.writes()).toEqual([])
+  })
+
+  test("CA5: starts without a rating, and sends only the level that was chosen", async () => {
+    const { api } = openList("admin", everyone, { [CREATE]: () => Response.json(dudu, { status: 201 }) })
+    await openNewPlayer()
+    expect(pressed("Atributos de jogo")).toEqual([])
+
+    type("Nome", "Dudu")
+    click("Goleiro")
+    click("Convidado")
+    click("Alta")
+    click("Adicionar")
+
+    await waitFor(() =>
+      expect(api.writes()[0]?.body).toEqual({
+        name: "Dudu",
+        nickname: null,
+        position: "goalkeeper",
+        type: "guest",
+        skill: "high",
+      })
+    )
+  })
+
+  test("sends the photo once the player exists", async () => {
+    const { api } = openList("admin", everyone, {
+      [CREATE]: () => Response.json(dudu, { status: 201 }),
+      [PHOTO]: () => Response.json({ avatarUrl: "https://api.test/uploads/a.webp" }),
+    })
+    const sheet = await openNewPlayer()
+
+    type("Nome", "Dudu")
+    const photo = new File(["foto"], "dudu.jpg", { type: "image/jpeg" })
+    fireEvent.change(sheet.getByLabelText(/^Foto/), { target: { files: [photo] } })
+    click("Adicionar")
+
+    expect(await screen.findByText("Dudu está no grupo.")).toBeDefined()
+    expect(api.writes().map(({ route }) => route)).toEqual([CREATE, PHOTO])
+    expect((api.writes()[1]?.body as FormData).get("file")).toEqual(photo)
+  })
+
+  test("CA6: keeps the player and says so when only the photo is refused", async () => {
+    openList("admin", everyone, {
+      [CREATE]: () => Response.json(dudu, { status: 201 }),
+      [PHOTO]: () => refusal(400, "invalid_image", "Só imagem, até 5 MB."),
+    })
+    const sheet = await openNewPlayer()
+
+    type("Nome", "Dudu")
+    fireEvent.change(sheet.getByLabelText(/^Foto/), { target: { files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] } })
+    click("Adicionar")
+
+    expect(await screen.findByText("Dudu está no grupo, mas a foto não subiu.")).toBeDefined()
+    expect(screen.getByText("Só imagem, até 5 MB.")).toBeDefined()
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  })
+
+  test("keeps what was typed when the API refuses", async () => {
+    openList("admin", everyone, { [CREATE]: () => refusal(500, "internal_error", "Algo deu errado do nosso lado.") })
+    await openNewPlayer()
+
+    type("Nome", "Dudu")
+    click("Adicionar")
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Algo deu errado do nosso lado.")
+    expect(screen.queryByRole("button", { name: "Ver a lista" })).toBeNull()
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Nome" }).value).toBe("Dudu")
+  })
+
+  test("asks to check the list, already read again, when the answer of the API is lost", async () => {
+    const players = [lucao]
+    openList("admin", players, {
+      [CREATE]: () => {
+        players.push(dudu)
+        return Promise.reject(new TypeError("Failed to fetch"))
+      },
+    })
+    await openNewPlayer()
+
+    type("Nome", "Dudu")
+    click("Adicionar")
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Não deu para confirmar se Dudu entrou. Confira a lista antes de tentar de novo."
+    )
+    click("Ver a lista")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(screen.getByRole("button", { name: /^Dudu/ })).toBeDefined()
+  })
+
+  test("leads to the batch", async () => {
+    openList("admin")
+    const sheet = await openNewPlayer()
+
+    expect(sheet.getByRole("link", { name: "Adicionar vários de uma vez" }).getAttribute("href")).toBe(
+      `/g/${SLUG}/manage/players/new?batch`
+    )
+  })
+})
+
+describe("editing a player", () => {
+  const PATCH = `PATCH ${PLAYERS_PATH}/${lucao.id}`
+  const PHOTO = `PUT ${PLAYERS_PATH}/${lucao.id}/photo`
+  const RATED_AT = "2026-12-26T20:00:00.000Z"
+
+  test("CA5: changing only the nickname sends only the nickname, never the attributes", async () => {
+    const { api } = openList("admin", everyone, { [PATCH]: () => Response.json({ ...lucao, nickname: "Lucaço" }) })
+    await openPlayer(/^Lucão/)
+    expect(screen.getByRole("dialog", { name: "Lucão" })).toBeDefined()
+
+    type("Apelido", "Lucaço")
+    click("Salvar")
+
+    expect(await screen.findByText("Lucaço atualizado.")).toBeDefined()
+    expect(api.writes()).toEqual([{ route: PATCH, body: { nickname: "Lucaço" } }])
+  })
+
+  test("an emptied nickname is removed", async () => {
+    const { api } = openList("admin", everyone, { [PATCH]: () => Response.json({ ...lucao, nickname: null }) })
+    await openPlayer(/^Lucão/)
+
+    type("Apelido", " ")
+    click("Salvar")
+
+    await waitFor(() => expect(api.writes()).toEqual([{ route: PATCH, body: { nickname: null } }]))
+  })
+
+  test("saving without a change closes the sheet and asks nothing of the API", async () => {
+    const { api } = openList("admin")
+    await openPlayer(/^Lucão/)
+
+    click("Salvar")
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(api.writes()).toEqual([])
+  })
+
+  test("CA5: confirming the middle level rates the player, and the note goes away", async () => {
+    const { api } = openList("admin", everyone, { [PATCH]: () => Response.json({ ...lucao, attributesRatedAt: RATED_AT }) })
+    const sheet = await openPlayer(/^Lucão/)
+    expect(sheet.getByText("Não avaliado")).toBeDefined()
+    expect(pressed("Atributos de jogo")).toEqual(["Média", "Meio", "Normal"])
+
+    type("Apelido", "Lucaço")
+    click("Salvar atributos")
+
+    expect(await screen.findByText("Atributos salvos.")).toBeDefined()
+    expect(api.writes()).toEqual([{ route: PATCH, body: { skill: "medium", fieldPosition: "midfield", pace: "medium" } }])
+    expect(sheet.queryByText("Não avaliado")).toBeNull()
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Apelido" }).value).toBe("Lucaço")
+  })
+
+  test("saving with only a changed attribute sends nothing and says what is missing", async () => {
+    const { api } = openList("admin", everyone, { [PATCH]: () => Response.json({ ...lucao, skill: "high", attributesRatedAt: RATED_AT }) })
+    await openPlayer(/^Lucão/)
+
+    click("Alta")
+    click("Salvar")
+
+    expect(screen.getByRole("alert").textContent).toBe("Os atributos mudaram. Falta tocar em Salvar atributos.")
+    expect(screen.queryByText("Lucão atualizado.")).toBeNull()
+    expect(api.writes()).toEqual([])
+
+    click("Salvar atributos")
+    expect(await screen.findByText("Atributos salvos.")).toBeDefined()
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("keeps the photo to try again when the API is only busy", async () => {
+    const { api } = openList("admin", everyone, { [PHOTO]: () => refusal(503, "image_busy", "Tenta de novo.") })
+    const sheet = await openPlayer(/^Lucão/)
+    fireEvent.change(sheet.getByLabelText(/^Foto/), { target: { files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] } })
+
+    click("Salvar")
+    await screen.findByRole("alert")
+    click("Salvar")
+
+    await waitFor(() => expect(api.writes().map(({ route }) => route)).toEqual([PHOTO, PHOTO]))
+  })
+
+  test("stays open after saving while a changed attribute was not saved", async () => {
+    openList("admin", everyone, { [PATCH]: () => Response.json({ ...lucao, nickname: "Lucaço" }) })
+    await openPlayer(/^Lucão/)
+
+    click("Alta")
+    type("Apelido", "Lucaço")
+    click("Salvar")
+
+    expect(await screen.findByText("Lucaço atualizado.")).toBeDefined()
+    expect(screen.getByRole("alert").textContent).toBe("Os atributos mudaram. Falta tocar em Salvar atributos.")
+    expect(pressed("Habilidade")).toEqual(["Alta"])
+  })
+
+  test("CA6: shows the refused photo in the field, and keeps the rest that was saved", async () => {
+    const { api } = openList("admin", everyone, {
+      [PATCH]: () => Response.json({ ...lucao, nickname: "Lucaço" }),
+      [PHOTO]: () => refusal(413, "image_too_large", "Só imagem, até 5 MB."),
+    })
+    const sheet = await openPlayer(/^Lucão/)
+
+    type("Apelido", "Lucaço")
+    fireEvent.change(sheet.getByLabelText(/^Foto/), { target: { files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] } })
+    click("Salvar")
+
+    const alert = await screen.findByRole("alert")
+    expect(alert.textContent).toBe("Só imagem, até 5 MB.")
+    expect(sheet.getByLabelText(/^Foto/).getAttribute("aria-describedby")).toBe(alert.id)
+
+    click("Salvar")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(api.writes().map(({ route }) => route)).toEqual([PATCH, PHOTO])
+  })
+
+  test("does not close while saving", async () => {
+    openList("admin", everyone, { [PATCH]: () => new Promise(() => {}) })
+    await openPlayer(/^Lucão/)
+    type("Apelido", "Lucaço")
+    click("Salvar")
+    await waitFor(() => expect(screen.getByRole("button", { name: "Salvar" }).getAttribute("aria-busy")).toBe("true"))
+
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })
+
+    expect(screen.getByRole("dialog")).toBeDefined()
+  })
+
+  test("reads the access again when the API says the role is gone", async () => {
+    const { queryClient } = openList("admin", everyone, {
+      [PATCH]: () => refusal(403, "forbidden", "Você não tem permissão para isso."),
+    })
+    await openPlayer(/^Lucão/)
+    type("Apelido", "Lucaço")
+    click("Salvar")
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Você não tem permissão para isso.")
+    expect(queryClient.getQueryState(["access"])?.isInvalidated).toBe(true)
+  })
+})
+
+describe("leaving the lists", () => {
+  const DEACTIVATE = `POST ${PLAYERS_PATH}/${lucao.id}/deactivate`
+  const DELETE = `DELETE ${PLAYERS_PATH}/${lucao.id}`
+  const confirm = () => within(screen.getByRole("alertdialog"))
+
+  async function startDeleting() {
+    await openPlayer(/^Lucão/)
+    click("Excluir")
+    await screen.findByRole("alertdialog", { name: "Excluir Lucão?" })
+    fireEvent.click(confirm().getByRole("button", { name: "Excluir" }))
+  }
+
+  test("deactivates after a confirmation", async () => {
+    const { api } = openList("admin", everyone, { [DEACTIVATE]: () => Response.json({ ...lucao, status: "inactive" }) })
+    await openPlayer(/^Lucão/)
+
+    click("Inativar")
+    await screen.findByRole("alertdialog", { name: "Inativar Lucão?" })
+    expect(api.writes()).toEqual([])
+    fireEvent.click(confirm().getByRole("button", { name: "Inativar" }))
+
+    expect(await screen.findByText("Lucão inativado.")).toBeDefined()
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(api.writes().map(({ route }) => route)).toEqual([DEACTIVATE])
+  })
+
+  test("reactivates who is inactive", async () => {
+    const REACTIVATE = `POST ${PLAYERS_PATH}/${caio.id}/reactivate`
+    const { api } = openList("admin", everyone, { [REACTIVATE]: () => Response.json({ ...caio, status: "active" }) })
+    fireEvent.click(await screen.findByRole("button", { name: "Inativos 1" }))
+    const sheet = await openPlayer(/^Caio/)
+    expect(sheet.queryByRole("button", { name: "Inativar" })).toBeNull()
+
+    click("Reativar")
+
+    expect(await screen.findByText("Caio Lemos reativado.")).toBeDefined()
+    expect(api.writes().map(({ route }) => route)).toEqual([REACTIVATE])
+  })
+
+  test("deletes after a confirmation", async () => {
+    openList("admin", everyone, { [DELETE]: () => new Response(null, { status: 204 }) })
+
+    await startDeleting()
+
+    expect(await screen.findByText("Lucão excluído.")).toBeDefined()
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  })
+
+  test.each([
+    ["deactivating", "Inativar", DEACTIVATE, () => Response.json({ ...lucao, status: "inactive" })],
+    ["deleting", "Excluir", DELETE, () => new Response(null, { status: 204 })],
+  ] as const)("keeps the keyboard at the list after %s", async (_, action, route, answer) => {
+    let answerSlowly = false
+    openList("admin", [lucao, rodrigo], {
+      [LIST]: async () => {
+        if (!answerSlowly) return Response.json({ players: [lucao, rodrigo] })
+        await new Promise((resolve) => setTimeout(resolve, 200))
+        return Response.json({ players: [rodrigo] })
+      },
+      [route]: () => {
+        answerSlowly = true
+        return answer()
+      },
+    })
+    const row = await screen.findByRole("button", { name: /^Lucão/ })
+    row.focus()
+    await openPlayer(/^Lucão/)
+    click(action)
+    await screen.findByRole("alertdialog")
+    fireEvent.click(confirm().getByRole("button", { name: action }))
+
+    const list = screen.getByLabelText("Lista de jogadores")
+    await waitFor(() => expect(document.activeElement).toBe(list))
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Lucão/ })).toBeNull())
+    expect(document.activeElement).toBe(list)
+  })
+
+  test("gives the keyboard back to the row when the sheet is only closed", async () => {
+    openList("admin")
+    const row = await screen.findByRole("button", { name: /^Lucão/ })
+    row.focus()
+    const sheet = await openPlayer(/^Lucão/)
+
+    fireEvent.click(sheet.getByRole("button", { name: "Fechar" }))
+
+    await waitFor(() => expect(document.activeElement).toBe(row))
+  })
+
+  test("CA3: with history, offers to deactivate instead", async () => {
+    const { api } = openList("admin", everyone, {
+      [DELETE]: () => refusal(409, "player_has_history", "Este jogador tem jogos no histórico. Dá para inativar."),
+      [DEACTIVATE]: () => Response.json({ ...lucao, status: "inactive" }),
+    })
+
+    await startDeleting()
+
+    await screen.findByRole("alertdialog", { name: "Lucão tem jogos no histórico" })
+    expect(confirm().getByText("Dá para inativar: ele sai das listas e o histórico fica.")).toBeDefined()
+    expect(confirm().getAllByRole("button").map((button) => button.textContent)).toEqual(["Cancelar", "Inativar"])
+    fireEvent.click(confirm().getByRole("button", { name: "Inativar" }))
+
+    expect(await screen.findByText("Lucão inativado.")).toBeDefined()
+    expect(api.writes().map(({ route }) => route)).toEqual([DELETE, DEACTIVATE])
+  })
+
+  test("CA3: with history and already inactive, has nothing else to offer", async () => {
+    openList("admin", [{ ...lucao, status: "inactive" }], {
+      [DELETE]: () => refusal(409, "player_has_history", "Este jogador tem jogos no histórico. Dá para inativar."),
+    })
+    fireEvent.click(await screen.findByRole("button", { name: "Inativos 1" }))
+
+    await startDeleting()
+
+    await screen.findByRole("alertdialog", { name: "Lucão tem jogos no histórico" })
+    expect(confirm().getAllByRole("button").map((button) => button.textContent)).toEqual(["Fechar"])
+  })
+
+  test("says why it failed inside the confirmation", async () => {
+    openList("admin", everyone, { [DELETE]: () => Promise.reject(new TypeError("Failed to fetch")) })
+
+    await startDeleting()
+
+    expect((await confirm().findByRole("alert")).textContent).toBe(OFFLINE)
+  })
+})

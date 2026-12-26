@@ -1,5 +1,5 @@
-import { EmptyScreen } from "../../../../../features/group-shell/empty-screen"
+import { GroupHome } from "../../../../../features/group-shell/group-home"
 
 export default function Page() {
-  return <EmptyScreen title="Esta tela chega em breve." />
+  return <GroupHome />
 }

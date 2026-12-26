@@ -7,6 +7,7 @@ import { HealthModule } from "./health/health.module.js"
 import { DomainErrorFilter } from "./http/domain-error.filter.js"
 import { AuthModule } from "./modules/auth/auth.module.js"
 import { SIGN_IN_ERROR_RESPONSES } from "./modules/auth/presentation/sign-in-error-responses.js"
+import { GroupsModule } from "./modules/groups/groups.module.js"
 import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
 
 @Module({
@@ -20,6 +21,7 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
     DbModule,
     HealthModule,
     AuthModule,
+    GroupsModule,
   ],
   providers: [
     // Nest tries the last declared filter first, so the catch-all comes before the specific one.

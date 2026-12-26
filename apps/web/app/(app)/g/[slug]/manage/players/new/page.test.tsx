@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { PLAYERS_PATH, playerOf, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
+import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn() }))
@@ -8,6 +8,7 @@ const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn() }))
 vi.mock("next/navigation", () => ({ useParams: () => ({ slug: navigation.slug }), useRouter: () => navigation }))
 vi.mock("../../../../../../../lib/auth-client", () => ({ authClient: { getSession: vi.fn() } }))
 
+const LIST = `GET ${PLAYERS_PATH}`
 const BATCH = `POST ${PLAYERS_PATH}/batch`
 
 beforeEach(() => {
@@ -39,7 +40,11 @@ test("starts with only the field and the way to skip", () => {
 
 test("CA2: previews one player per line that is not empty, and creates exactly those", async () => {
   const names = ["Guga", "Dudu", "Zé Roberto"]
-  const api = stubApi({ [BATCH]: () => Response.json({ players: names.map((name) => playerOf({ name })) }, { status: 201 }) })
+  const created = names.map((name) => playerOf({ name }))
+  const api = stubApi({
+    [BATCH]: () => Response.json({ players: created }, { status: 201 }),
+    [LIST]: () => Response.json({ players: created }),
+  })
   renderInGroup(<Page />, "admin")
 
   write("Guga\n\n  Dudu  \n   \n\u200b\nZé Roberto\n")
@@ -54,7 +59,8 @@ test("CA2: previews one player per line that is not empty, and creates exactly t
 })
 
 test("speaks of a single player in the singular", async () => {
-  stubApi({ [BATCH]: () => Response.json({ players: [playerOf({ name: "Guga" })] }, { status: 201 }) })
+  const players = [playerOf({ name: "Guga" })]
+  stubApi({ [BATCH]: () => Response.json({ players }, { status: 201 }), [LIST]: () => Response.json({ players }) })
   renderInGroup(<Page />, "admin")
 
   write("Guga")
@@ -117,18 +123,65 @@ test("locks the action while saving and after it, so the list is not created twi
   expect(api.writes()).toHaveLength(1)
 })
 
-test("keeps the names when saving fails, and tries again", async () => {
-  const api = stubApi({ [BATCH]: () => Promise.reject(new TypeError("Failed to fetch")) })
+test("counts everyone active in the group, not only who has just come in", async () => {
+  const before = Array.from({ length: 19 }, (_, index) => playerOf({ name: `Jogador ${String(index)}` }))
+  const created = [playerOf({ name: "Guga" }), playerOf({ name: "Dudu" })]
+  stubApi({
+    [BATCH]: () => Response.json({ players: created }, { status: 201 }),
+    [LIST]: () => Response.json({ players: [...before, ...created, playerOf({ name: "Caio", status: "inactive" })] }),
+  })
+  renderInGroup(<Page />, "admin")
+
+  write("Guga\nDudu")
+  add("Adicionar 2 jogadores")
+
+  expect(await screen.findByText("21 jogadores no grupo. Agora é mandar o convite.")).toBeDefined()
+})
+
+test("still confirms the batch when the total cannot be read", async () => {
+  stubApi({
+    [BATCH]: () => Response.json({ players: [playerOf({ name: "Guga" })] }, { status: 201 }),
+    [LIST]: () => refusal(400, "bad_request", "O pedido veio com dados inválidos."),
+  })
+  renderInGroup(<Page />, "admin")
+
+  write("Guga")
+  add("Adicionar 1 jogador")
+
+  expect(await screen.findByText("1 jogador adicionado. Agora é mandar o convite.")).toBeDefined()
+})
+
+test("keeps the names when the API refuses, and tries again", async () => {
+  const api = stubApi({ [BATCH]: () => refusal(500, "internal_error", "Algo deu errado do nosso lado.") })
   renderInGroup(<Page />, "admin")
   write("Guga")
   add("Adicionar 1 jogador")
 
-  expect((await screen.findByRole("alert")).textContent).toBe("Sem conexão. Tenta de novo em instantes.")
+  expect((await screen.findByRole("alert")).textContent).toBe("Algo deu errado do nosso lado.")
+  expect(screen.queryByRole("link", { name: "Ver a lista" })).toBeNull()
   expect((field() as HTMLTextAreaElement).value).toBe("Guga")
 
   api.handlers[BATCH] = () => Response.json({ players: [playerOf({ name: "Guga" })] }, { status: 201 })
   add("Adicionar 1 jogador")
   await waitFor(() => expect(navigation.push).toHaveBeenCalled())
+})
+
+test.each([
+  ["the connection drops", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ["something before the API gives up", () => new Response("<html>Gateway timeout</html>", { status: 504 })],
+  ["the answer cannot be read", () => new Response("{", { status: 201 })],
+])("asks to check the list before repeating when %s", async (_, answer) => {
+  stubApi({ [BATCH]: answer })
+  const queryClient = renderInGroup(<Page />, "admin")
+  queryClient.setQueryData(["groups", SLUG, "players", "with-attributes"], { players: [] })
+  write("Guga")
+  add("Adicionar 1 jogador")
+
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Não deu para confirmar se os jogadores entraram. Confira a lista antes de tentar de novo."
+  )
+  expect(screen.getByRole("link", { name: "Ver a lista" }).getAttribute("href")).toBe(`/g/${SLUG}/manage/players`)
+  expect(queryClient.getQueryState(["groups", SLUG, "players", "with-attributes"])?.isInvalidated).toBe(true)
 })
 
 test.each(["moderator", "player"] as const)("refuses the %s, with the way back to the list", (role) => {

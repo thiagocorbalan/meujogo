@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import type { PlayerWithAttributes } from "@meujogo/shared"
 import {
   AlertDialog,
@@ -32,6 +32,7 @@ type PlayerExitProps = {
 export function PlayerExit({ slug, player, onDone }: PlayerExitProps) {
   const [question, setQuestion] = useState<Question>("deactivate")
   const [isAsking, setIsAsking] = useState(false)
+  const isDone = useRef(false)
   const isSaving = useIsSavingPlayers(slug)
   const deactivation = usePlayersMutation(slug, () => deactivatePlayer(slug, player.id))
   const reactivation = usePlayersMutation(slug, () => reactivatePlayer(slug, player.id))
@@ -49,6 +50,7 @@ export function PlayerExit({ slug, player, onDone }: PlayerExitProps) {
   }
 
   function finish(text: string) {
+    isDone.current = true
     setIsAsking(false)
     onDone()
     toast.success(text)
@@ -91,7 +93,11 @@ export function PlayerExit({ slug, player, onDone }: PlayerExitProps) {
       </Button>
 
       <AlertDialog open={isAsking} onOpenChange={(open) => (open || isSaving ? undefined : setIsAsking(false))}>
-        <AlertDialogContent className="wrap-anywhere">
+        <AlertDialogContent
+          // Once done, the sheet closes too and decides where the focus goes.
+          finalFocus={() => !isDone.current}
+          className="wrap-anywhere"
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>{titleOf(question, name)}</AlertDialogTitle>
             <AlertDialogDescription>{descriptionOf(question, isInactive)}</AlertDialogDescription>

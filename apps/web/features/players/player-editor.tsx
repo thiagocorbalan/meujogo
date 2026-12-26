@@ -1,22 +1,31 @@
 "use client"
 
-import { useId, useRef, useState, type FormEvent } from "react"
+import { useId, useRef, useState, type FormEvent, type RefObject } from "react"
 import Link from "next/link"
 import { createPlayerRequestSchema, type PlayerWithAttributes, type UpdatePlayerRequest } from "@meujogo/shared"
+import { Icon } from "@meujogo/ui/components/icon"
 import { AttributeRating, type AttributeValues } from "@meujogo/ui/components/mj/attribute-rating"
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ImageUpload } from "@meujogo/ui/components/mj/image-upload"
 import { SectionTitle, StatusChip } from "@meujogo/ui/components/mj/list"
-import { buttonVariants } from "@meujogo/ui/components/ui/button"
+import { Button, buttonVariants } from "@meujogo/ui/components/ui/button"
 import { Field, FieldLabel } from "@meujogo/ui/components/ui/field"
 import { Input } from "@meujogo/ui/components/ui/input"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@meujogo/ui/components/ui/sheet"
 import { toast } from "@meujogo/ui/components/ui/sonner"
-import { errorText, NetworkError } from "../../lib/api-client"
+import { iconPath } from "@meujogo/ui/icons"
+import { ApiError, errorText } from "../../lib/api-client"
 import { ErrorMessage } from "./error-message"
 import { PlayerExit } from "./player-exit"
 import { displayName, initialsOf } from "./player-names"
-import { createPlayer, updatePlayer, uploadPlayerPhoto, useIsSavingPlayers, usePlayersMutation } from "./player-queries"
+import {
+  createPlayer,
+  mayHaveBeenWritten,
+  updatePlayer,
+  uploadPlayerPhoto,
+  useIsSavingPlayers,
+  usePlayersMutation,
+} from "./player-queries"
 import { SaveButton } from "./save-button"
 
 const POSITIONS = [
@@ -29,26 +38,49 @@ const TYPES = [
   { value: "guest", label: "Convidado" },
 ] as const
 
-const MIDDLE_LEVELS: AttributeValues = { skill: "medium", fieldPosition: "midfield", pace: "medium" }
-
 type PlayerEditorProps = {
   slug: string
   /** Without a player, the sheet registers a new one. */
   player: PlayerWithAttributes | null
   isOpen: boolean
   onClose: () => void
+  /** Takes the focus when the player leaves the list, and the row that opened the sheet with it. */
+  listRef: RefObject<HTMLElement | null>
 }
 
-export function PlayerEditor({ slug, player, isOpen, onClose }: PlayerEditorProps) {
+export function PlayerEditor({ slug, player, isOpen, onClose, listRef }: PlayerEditorProps) {
   const isSaving = useIsSavingPlayers(slug)
+  const hasLeftList = useRef(false)
+
+  function close({ leftList = false } = {}) {
+    hasLeftList.current = leftList
+    onClose()
+  }
+
+  function returnFocus() {
+    if (!hasLeftList.current) return true
+    // Given the list, Base UI would focus its first row, which can be the one about to go away.
+    queueMicrotask(() => listRef.current?.focus())
+    return false
+  }
 
   return (
-    <Sheet open={isOpen} onOpenChange={(open) => (open || isSaving ? undefined : onClose())}>
-      <SheetContent side="bottom" className="mx-auto max-h-[92dvh] w-full max-w-lg gap-0 overflow-hidden">
+    <Sheet open={isOpen} onOpenChange={(open) => (open || isSaving ? undefined : close())}>
+      <SheetContent
+        side="bottom"
+        finalFocus={returnFocus}
+        className="mx-auto max-h-[92dvh] w-full max-w-lg gap-0 overflow-hidden"
+      >
         <SheetHeader className="pr-14">
           <SheetTitle className="truncate">{player ? displayName(player) : "Novo jogador"}</SheetTitle>
         </SheetHeader>
-        <PlayerForm key={player?.id ?? "new"} slug={slug} player={player} onClose={onClose} />
+        <PlayerForm
+          key={player?.id ?? "new"}
+          slug={slug}
+          player={player}
+          onClose={() => close()}
+          onLeaveList={() => close({ leftList: true })}
+        />
       </SheetContent>
     </Sheet>
   )
@@ -58,11 +90,14 @@ type Details = Pick<PlayerWithAttributes, "name" | "nickname" | "position" | "ty
 
 type Saving = {
   details: Details
-  attributes: AttributeValues | null
+  /** Only for a new player; the ones left out are up to the API. */
+  attributes: Partial<AttributeValues>
   photo: File | null
 }
 
-function PlayerForm({ slug, player: initialPlayer, onClose }: Pick<PlayerEditorProps, "slug" | "player" | "onClose">) {
+type PlayerFormProps = Pick<PlayerEditorProps, "slug" | "player" | "onClose"> & { onLeaveList: () => void }
+
+function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: PlayerFormProps) {
   const [player, setPlayer] = useState(initialPlayer)
   const [name, setName] = useState(player?.name ?? "")
   const [nickname, setNickname] = useState(player?.nickname ?? "")
@@ -72,11 +107,13 @@ function PlayerForm({ slug, player: initialPlayer, onClose }: Pick<PlayerEditorP
   const [photo, setPhoto] = useState<File | null>(null)
   const [nameError, setNameError] = useState<string | null>(null)
   const [photoError, setPhotoError] = useState<string | null>(null)
+  const [wasRatingLeft, setWasRatingLeft] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
   const id = useId()
   const isSaving = useIsSavingPlayers(slug)
   const save = usePlayersMutation(slug, (saving: Saving) => savePlayer(slug, player, saving))
   const rate = usePlayersMutation(slug, updateThisPlayer)
+  const isUnsure = !player && save.error !== null && mayHaveBeenWritten(save.error)
   const hasUnsavedRating = player !== null && !sameAttributes(attributes, attributesOf(player))
 
   function updateThisPlayer(changes: UpdatePlayerRequest) {
@@ -95,14 +132,23 @@ function PlayerForm({ slug, player: initialPlayer, onClose }: Pick<PlayerEditorP
     }
     setNameError(null)
     setPhotoError(null)
+    const details = { name: parsed.data.name, nickname: parsed.data.nickname ?? null, position, type }
+    if (player && !photo && !hasChanges(changesOf(player, details))) {
+      // The failure of a previous try no longer applies.
+      save.reset()
+      leave()
+      return
+    }
     save.mutate(
-      {
-        details: { name: parsed.data.name, nickname: parsed.data.nickname ?? null, position, type },
-        attributes: player ? null : completed(attributes),
-        photo,
-      },
+      { details, attributes: player ? {} : attributes, photo },
       { onSuccess: ({ player: saved, photoFailure }) => finish(saved, photoFailure) }
     )
+  }
+
+  /** A rating that was changed and not saved keeps the sheet open, so it is not lost in silence. */
+  function leave() {
+    setWasRatingLeft(hasUnsavedRating)
+    if (!hasUnsavedRating) onClose()
   }
 
   function finish(saved: PlayerWithAttributes, photoFailure: unknown) {
@@ -120,17 +166,17 @@ function PlayerForm({ slug, player: initialPlayer, onClose }: Pick<PlayerEditorP
     setPlayer(saved)
     if (photoFailure) {
       setPhotoError(errorText(photoFailure))
-      // A refused file would be refused again; one that did not arrive can be sent again.
-      if (!(photoFailure instanceof NetworkError)) setPhoto(null)
+      // A refused file would be refused again; any other failure may pass.
+      if (photoFailure instanceof ApiError && photoFailure.status < 500) setPhoto(null)
       return
     }
     setPhoto(null)
     toast.success(`${savedName} atualizado.`)
-    if (!hasUnsavedRating) onClose()
+    leave()
   }
 
   function submitRating() {
-    rate.mutate(completed(attributes) ?? MIDDLE_LEVELS, {
+    rate.mutate(attributes, {
       onSuccess: (saved) => {
         setPlayer(saved)
         toast.success("Atributos salvos.")
@@ -198,7 +244,24 @@ function PlayerForm({ slug, player: initialPlayer, onClose }: Pick<PlayerEditorP
         <ChoiceField label="Posição" options={POSITIONS} value={position} onChange={setPosition} disabled={isSaving} />
         <ChoiceField label="Tipo" options={TYPES} value={type} onChange={setType} disabled={isSaving} />
         {player ? null : rating}
-        {save.error ? <ErrorMessage>{errorText(save.error)}</ErrorMessage> : null}
+        {save.error ? (
+          <ErrorMessage>
+            {isUnsure
+              ? `Não deu para confirmar se ${save.variables.details.name} entrou. Confira a lista antes de tentar de novo.`
+              : errorText(save.error)}
+          </ErrorMessage>
+        ) : null}
+        {isUnsure ? (
+          <Button variant="secondary" onClick={onClose}>
+            Ver a lista
+          </Button>
+        ) : null}
+        {wasRatingLeft && hasUnsavedRating ? (
+          <p role="alert" className="flex items-start gap-1.5 text-sm font-semibold text-foreground">
+            <Icon path={iconPath("warning")} className="mt-px size-[18px] text-ink" />
+            <span>Os atributos mudaram. Falta tocar em Salvar atributos.</span>
+          </p>
+        ) : null}
         <SaveButton type="submit" isSaving={save.isPending} disabled={isSaving}>
           {player ? "Salvar" : "Adicionar"}
         </SaveButton>
@@ -217,7 +280,7 @@ function PlayerForm({ slug, player: initialPlayer, onClose }: Pick<PlayerEditorP
               Salvar atributos
             </SaveButton>
           </div>
-          <PlayerExit slug={slug} player={player} onDone={onClose} />
+          <PlayerExit slug={slug} player={player} onDone={onLeaveList} />
         </>
       ) : null}
     </div>
@@ -231,7 +294,7 @@ async function savePlayer(
   { details, attributes, photo }: Saving
 ): Promise<{ player: PlayerWithAttributes; photoFailure: unknown }> {
   const saved = player
-    ? await saveChanges(slug, player, details)
+    ? await saveChanges(slug, player, changesOf(player, details))
     : await createPlayer(slug, { ...details, ...attributes })
   if (!photo) return { player: saved, photoFailure: null }
   try {
@@ -242,22 +305,20 @@ async function savePlayer(
   }
 }
 
-async function saveChanges(slug: string, player: PlayerWithAttributes, details: Details): Promise<PlayerWithAttributes> {
-  const changes: UpdatePlayerRequest = Object.fromEntries(
-    Object.entries(details).filter(([field, value]) => value !== player[field as keyof Details])
-  )
-  return Object.keys(changes).length > 0 ? updatePlayer(slug, player.id, changes) : player
+async function saveChanges(
+  slug: string,
+  player: PlayerWithAttributes,
+  changes: UpdatePlayerRequest
+): Promise<PlayerWithAttributes> {
+  return hasChanges(changes) ? updatePlayer(slug, player.id, changes) : player
 }
 
-/** Rating one attribute rates the player, with the middle level in the ones left out. */
-function completed(attributes: Partial<AttributeValues>): AttributeValues | null {
-  const { skill, fieldPosition, pace } = attributes
-  if (!skill && !fieldPosition && !pace) return null
-  return {
-    skill: skill ?? MIDDLE_LEVELS.skill,
-    fieldPosition: fieldPosition ?? MIDDLE_LEVELS.fieldPosition,
-    pace: pace ?? MIDDLE_LEVELS.pace,
-  }
+function changesOf(player: PlayerWithAttributes, details: Details): UpdatePlayerRequest {
+  return Object.fromEntries(Object.entries(details).filter(([field, value]) => value !== player[field as keyof Details]))
+}
+
+function hasChanges(changes: UpdatePlayerRequest): boolean {
+  return Object.keys(changes).length > 0
 }
 
 function attributesOf({ skill, fieldPosition, pace }: PlayerWithAttributes): AttributeValues {

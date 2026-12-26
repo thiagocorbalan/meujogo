@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode, type RefObject } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import type { GroupSummary, Player, PlayerStatus, PlayerWithAttributes } from "@meujogo/shared"
@@ -35,6 +35,7 @@ export function PlayersScreen({ group }: { group: GroupSummary }) {
   const { reload: reloadAccess } = useAccess()
   const canManage = canManagePlayers(group)
   const { data, error, refetch } = useQuery(playersQuery(group.slug, canManage))
+  const listRef = useRef<HTMLElement>(null)
   const [editing, setEditing] = useState<Editing>({ isOpen: false, player: null })
 
   if (error instanceof ApiError && error.status === 404) return <GroupUnavailable />
@@ -61,11 +62,12 @@ export function PlayersScreen({ group }: { group: GroupSummary }) {
       />
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-6">
         {players ? (
-          players.length > 0 ? (
-            <PlayersList players={players} onEdit={canManage ? edit : undefined} />
-          ) : (
-            <NoPlayers slug={group.slug} canManage={canManage} />
-          )
+          <PlayersList
+            players={players}
+            onEdit={canManage ? edit : undefined}
+            listRef={listRef}
+            whenEmpty={<NoPlayers slug={group.slug} canManage={canManage} />}
+          />
         ) : error ? (
           <LoadError onRetry={retry} />
         ) : (
@@ -77,6 +79,7 @@ export function PlayersScreen({ group }: { group: GroupSummary }) {
           slug={group.slug}
           player={editing.player}
           isOpen={editing.isOpen}
+          listRef={listRef}
           onClose={() => setEditing((current) => ({ ...current, isOpen: false }))}
         />
       ) : null}
@@ -87,9 +90,11 @@ export function PlayersScreen({ group }: { group: GroupSummary }) {
 type PlayersListProps = {
   players: readonly (Player | PlayerWithAttributes)[]
   onEdit?: (player: PlayerWithAttributes) => void
+  listRef: RefObject<HTMLElement | null>
+  whenEmpty: ReactNode
 }
 
-function PlayersList({ players, onEdit }: PlayersListProps) {
+function PlayersList({ players, onEdit, listRef, whenEmpty }: PlayersListProps) {
   const [filter, setFilter] = useState(FILTERS[0])
   const [search, setSearch] = useState("")
   const withStatus = players.filter(({ status }) => status === filter.value)
@@ -103,41 +108,51 @@ function PlayersList({ players, onEdit }: PlayersListProps) {
 
   return (
     <>
-      <div className="flex flex-col gap-3">
-        <Input
-          type="search"
-          icon={iconPath("search")}
-          aria-label="Buscar jogador"
-          placeholder="Buscar jogador"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className="bg-surface"
-        />
-        <FilterPills
-          label="Filtrar jogadores"
-          options={FILTERS.map(({ value, label }) => ({
-            value,
-            label,
-            count: players.filter(({ status }) => status === value).length,
-          }))}
-          value={filter.value}
-          onChange={(value) => setFilter(FILTERS.find((option) => option.value === value) ?? FILTERS[0])}
-        />
-      </div>
-      {sections.map((section) => (
-        <ListGroup key={section.title} title={section.title}>
-          {section.players.map((player) => (
-            <PlayerRow
-              key={player.id}
-              player={player}
-              onEdit={onEdit && hasAttributes(player) ? () => onEdit(player) : undefined}
-            />
-          ))}
-        </ListGroup>
-      ))}
-      {sections.length === 0 ? (
-        <Message>{withStatus.length === 0 ? filter.empty : "Ninguém com esse nome."}</Message>
+      {players.length > 0 ? (
+        <div className="flex flex-col gap-3">
+          <Input
+            type="search"
+            icon={iconPath("search")}
+            aria-label="Buscar jogador"
+            placeholder="Buscar jogador"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="bg-surface"
+          />
+          <FilterPills
+            label="Filtrar jogadores"
+            options={FILTERS.map(({ value, label }) => ({
+              value,
+              label,
+              count: players.filter(({ status }) => status === value).length,
+            }))}
+            value={filter.value}
+            onChange={(value) => setFilter(FILTERS.find((option) => option.value === value) ?? FILTERS[0])}
+          />
+        </div>
       ) : null}
+      <section
+        ref={listRef}
+        tabIndex={-1}
+        aria-label="Lista de jogadores"
+        className="flex flex-1 flex-col gap-6 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring"
+      >
+        {sections.map((section) => (
+          <ListGroup key={section.title} title={section.title}>
+            {section.players.map((player) => (
+              <PlayerRow
+                key={player.id}
+                player={player}
+                onEdit={onEdit && hasAttributes(player) ? () => onEdit(player) : undefined}
+              />
+            ))}
+          </ListGroup>
+        ))}
+        {players.length === 0 ? whenEmpty : null}
+        {players.length > 0 && sections.length === 0 ? (
+          <Message>{withStatus.length === 0 ? filter.empty : "Ninguém com esse nome."}</Message>
+        ) : null}
+      </section>
     </>
   )
 }

@@ -9,7 +9,7 @@ import {
   type PlayerWithAttributes,
   type UpdatePlayerRequest,
 } from "@meujogo/shared"
-import { queryOptions, useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query"
+import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { apiDelete, ApiError, apiGet, apiUpload, apiWrite, NetworkError } from "../../lib/api-client"
 import { accessQuery } from "../access/access-query"
 
@@ -27,6 +27,11 @@ export function playersQuery(slug: string, canManage: boolean) {
     networkMode: "always",
     retry: (failures, error) => failures < 1 && isTemporary(error),
   })
+}
+
+export async function countActivePlayers(queryClient: QueryClient, slug: string): Promise<number> {
+  const { players } = await queryClient.fetchQuery(playersQuery(slug, true))
+  return players.filter(({ status }) => status === "active").length
 }
 
 /** A write on the players of the group: refreshes the lists and, when refused by role, the access. */
@@ -75,6 +80,11 @@ export function deletePlayer(slug: string, id: string): Promise<void> {
 export async function uploadPlayerPhoto(slug: string, id: string, photo: File): Promise<string> {
   const { avatarUrl } = await apiUpload(`${playersPath(slug)}/${id}/photo`, photo, playerPhotoSchema)
   return avatarUrl
+}
+
+/** Without an answer from the API itself, what was sent may have been written: repeating it could duplicate it. */
+export function mayHaveBeenWritten(error: Error): boolean {
+  return !(error instanceof ApiError && error.code !== null)
 }
 
 function isTemporary(error: Error): boolean {

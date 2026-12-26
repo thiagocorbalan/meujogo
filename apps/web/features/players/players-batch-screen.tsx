@@ -4,6 +4,7 @@ import { useId, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { createPlayersBatchRequestSchema, type GroupSummary } from "@meujogo/shared"
+import { useQueryClient } from "@tanstack/react-query"
 import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
 import { DetailHeader } from "@meujogo/ui/components/mj/header"
 import { ListGroup, ListRow, StatusChip } from "@meujogo/ui/components/mj/list"
@@ -18,7 +19,7 @@ import { errorText } from "../../lib/api-client"
 import { ErrorMessage } from "./error-message"
 import { canManagePlayers } from "./group-screen"
 import { initialsOf, plain, repeatedNames } from "./player-names"
-import { createPlayersBatch, usePlayersMutation } from "./player-queries"
+import { countActivePlayers, createPlayersBatch, mayHaveBeenWritten, usePlayersMutation } from "./player-queries"
 import { SaveButton } from "./save-button"
 
 export function PlayersBatchScreen({ group }: { group: GroupSummary }) {
@@ -34,6 +35,7 @@ export function PlayersBatchScreen({ group }: { group: GroupSummary }) {
 
 function BatchForm({ slug }: { slug: string }) {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const id = useId()
   const fieldRef = useRef<HTMLTextAreaElement>(null)
   const [text, setText] = useState("")
@@ -42,12 +44,23 @@ function BatchForm({ slug }: { slug: string }) {
   // Still locked after the success, or a second tap on the way out would create everyone twice.
   const isLocked = creation.isPending || creation.isSuccess
 
+  const listPath = `/g/${slug}/manage/players`
+  const isUnsure = creation.error !== null && mayHaveBeenWritten(creation.error)
   const parsed = createPlayersBatchRequestSchema.safeParse({ names: text.split("\n") })
   const names = parsed.success ? parsed.data.names : []
   const repeated = repeatedNames(names)
   const repeatedKeys = new Set(repeated.map(({ name }) => plain(name)))
   const isEmpty = text.trim() === ""
   const fieldError = parsed.success || (isEmpty && !wasSubmitted) ? null : parsed.error.issues[0].message
+
+  async function announce(createdCount: number) {
+    const total = await countActivePlayers(queryClient, slug).catch(() => null)
+    const news =
+      total === null
+        ? `${countOf(createdCount)} ${createdCount === 1 ? "adicionado" : "adicionados"}.`
+        : `${countOf(total)} no grupo.`
+    toast.success(`${news} Agora é mandar o convite.`)
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -59,8 +72,8 @@ function BatchForm({ slug }: { slug: string }) {
     }
     creation.mutate(names, {
       onSuccess: (players) => {
-        toast.success(`${countOf(players.length)} no grupo. Agora é mandar o convite.`)
-        router.push(`/g/${slug}/manage/players`)
+        router.push(listPath)
+        void announce(players.length)
       },
     })
   }
@@ -116,7 +129,18 @@ function BatchForm({ slug }: { slug: string }) {
         ) : null}
       </main>
       <ActionBar>
-        {creation.error ? <ErrorMessage>{errorText(creation.error)}</ErrorMessage> : null}
+        {creation.error ? (
+          <ErrorMessage>
+            {isUnsure
+              ? "Não deu para confirmar se os jogadores entraram. Confira a lista antes de tentar de novo."
+              : errorText(creation.error)}
+          </ErrorMessage>
+        ) : null}
+        {isUnsure ? (
+          <Link href={listPath} className={buttonVariants({ variant: "secondary" })}>
+            Ver a lista
+          </Link>
+        ) : null}
         <SaveButton type="submit" isSaving={isLocked}>
           {names.length > 0 ? `Adicionar ${countOf(names.length)}` : "Adicionar jogadores"}
         </SaveButton>

@@ -209,7 +209,7 @@ describe("a new player", () => {
     expect(api.writes()).toEqual([])
   })
 
-  test("CA5: starts without a rating, and rating one attribute sends the three", async () => {
+  test("CA5: starts without a rating, and sends only the level that was chosen", async () => {
     const { api } = openList("admin", everyone, { [CREATE]: () => Response.json(dudu, { status: 201 }) })
     await openNewPlayer()
     expect(pressed("Atributos de jogo")).toEqual([])
@@ -227,8 +227,6 @@ describe("a new player", () => {
         position: "goalkeeper",
         type: "guest",
         skill: "high",
-        fieldPosition: "midfield",
-        pace: "medium",
       })
     )
   })
@@ -266,15 +264,37 @@ describe("a new player", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
 
-  test("keeps what was typed when saving fails", async () => {
-    openList("admin", everyone, { [CREATE]: () => Promise.reject(new TypeError("Failed to fetch")) })
+  test("keeps what was typed when the API refuses", async () => {
+    openList("admin", everyone, { [CREATE]: () => refusal(500, "internal_error", "Algo deu errado do nosso lado.") })
     await openNewPlayer()
 
     type("Nome", "Dudu")
     click("Adicionar")
 
-    expect((await screen.findByRole("alert")).textContent).toBe(OFFLINE)
+    expect((await screen.findByRole("alert")).textContent).toBe("Algo deu errado do nosso lado.")
+    expect(screen.queryByRole("button", { name: "Ver a lista" })).toBeNull()
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Nome" }).value).toBe("Dudu")
+  })
+
+  test("asks to check the list, already read again, when the answer of the API is lost", async () => {
+    const players = [lucao]
+    openList("admin", players, {
+      [CREATE]: () => {
+        players.push(dudu)
+        return Promise.reject(new TypeError("Failed to fetch"))
+      },
+    })
+    await openNewPlayer()
+
+    type("Nome", "Dudu")
+    click("Adicionar")
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Não deu para confirmar se Dudu entrou. Confira a lista antes de tentar de novo."
+    )
+    click("Ver a lista")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(screen.getByRole("button", { name: /^Dudu/ })).toBeDefined()
   })
 
   test("leads to the batch", async () => {
@@ -339,6 +359,34 @@ describe("editing a player", () => {
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Apelido" }).value).toBe("Lucaço")
   })
 
+  test("saving with only a changed attribute sends nothing and says what is missing", async () => {
+    const { api } = openList("admin", everyone, { [PATCH]: () => Response.json({ ...lucao, skill: "high", attributesRatedAt: RATED_AT }) })
+    await openPlayer(/^Lucão/)
+
+    click("Alta")
+    click("Salvar")
+
+    expect(screen.getByRole("alert").textContent).toBe("Os atributos mudaram. Falta tocar em Salvar atributos.")
+    expect(screen.queryByText("Lucão atualizado.")).toBeNull()
+    expect(api.writes()).toEqual([])
+
+    click("Salvar atributos")
+    expect(await screen.findByText("Atributos salvos.")).toBeDefined()
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("keeps the photo to try again when the API is only busy", async () => {
+    const { api } = openList("admin", everyone, { [PHOTO]: () => refusal(503, "image_busy", "Tenta de novo.") })
+    const sheet = await openPlayer(/^Lucão/)
+    fireEvent.change(sheet.getByLabelText(/^Foto/), { target: { files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] } })
+
+    click("Salvar")
+    await screen.findByRole("alert")
+    click("Salvar")
+
+    await waitFor(() => expect(api.writes().map(({ route }) => route)).toEqual([PHOTO, PHOTO]))
+  })
+
   test("stays open after saving while a changed attribute was not saved", async () => {
     openList("admin", everyone, { [PATCH]: () => Response.json({ ...lucao, nickname: "Lucaço" }) })
     await openPlayer(/^Lucão/)
@@ -348,7 +396,7 @@ describe("editing a player", () => {
     click("Salvar")
 
     expect(await screen.findByText("Lucaço atualizado.")).toBeDefined()
-    expect(screen.getByRole("dialog")).toBeDefined()
+    expect(screen.getByRole("alert").textContent).toBe("Os atributos mudaram. Falta tocar em Salvar atributos.")
     expect(pressed("Habilidade")).toEqual(["Alta"])
   })
 
@@ -443,6 +491,46 @@ describe("leaving the lists", () => {
 
     expect(await screen.findByText("Lucão excluído.")).toBeDefined()
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  })
+
+  test.each([
+    ["deactivating", "Inativar", DEACTIVATE, () => Response.json({ ...lucao, status: "inactive" })],
+    ["deleting", "Excluir", DELETE, () => new Response(null, { status: 204 })],
+  ] as const)("keeps the keyboard at the list after %s", async (_, action, route, answer) => {
+    let answerSlowly = false
+    openList("admin", [lucao, rodrigo], {
+      [LIST]: async () => {
+        if (!answerSlowly) return Response.json({ players: [lucao, rodrigo] })
+        await new Promise((resolve) => setTimeout(resolve, 200))
+        return Response.json({ players: [rodrigo] })
+      },
+      [route]: () => {
+        answerSlowly = true
+        return answer()
+      },
+    })
+    const row = await screen.findByRole("button", { name: /^Lucão/ })
+    row.focus()
+    await openPlayer(/^Lucão/)
+    click(action)
+    await screen.findByRole("alertdialog")
+    fireEvent.click(confirm().getByRole("button", { name: action }))
+
+    const list = screen.getByLabelText("Lista de jogadores")
+    await waitFor(() => expect(document.activeElement).toBe(list))
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Lucão/ })).toBeNull())
+    expect(document.activeElement).toBe(list)
+  })
+
+  test("gives the keyboard back to the row when the sheet is only closed", async () => {
+    openList("admin")
+    const row = await screen.findByRole("button", { name: /^Lucão/ })
+    row.focus()
+    const sheet = await openPlayer(/^Lucão/)
+
+    fireEvent.click(sheet.getByRole("button", { name: "Fechar" }))
+
+    await waitFor(() => expect(document.activeElement).toBe(row))
   })
 
   test("CA3: with history, offers to deactivate instead", async () => {

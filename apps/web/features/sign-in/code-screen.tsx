@@ -15,6 +15,7 @@ import { withNext } from "../access/safe-next-path"
 import { clearPendingCode, readPendingCode, resendWaitSeconds, savePendingCode, type PendingCode } from "./pending-code"
 import { NO_CONNECTION, signInFailure, type SignInFailure } from "./sign-in-errors"
 import { SignInLoading } from "./sign-in-screen"
+import { useHasLeft } from "./use-has-left"
 
 export function CodeScreen({ next }: { next: string | null }) {
   const router = useRouter()
@@ -32,6 +33,7 @@ type Step = "check" | "load_access" | "resend"
 function CodeForm({ firstRequest, next }: { firstRequest: PendingCode; next: string | null }) {
   const router = useRouter()
   const queryClient = useQueryClient()
+  const hasLeft = useHasLeft()
   const boxesRef = useRef<HTMLInputElement>(null)
   const [request, setRequest] = useState(firstRequest)
   const [code, setCode] = useState("")
@@ -92,6 +94,7 @@ function CodeForm({ firstRequest, next }: { firstRequest: PendingCode; next: str
     const reason = await failureOf(() =>
       authClient.emailOtp.sendVerificationOtp({ email: request.email, type: "sign-in" })
     )
+    if (hasLeft.current) return
     if (reason) return fail("resend", reason)
 
     const renewed = { email: request.email, requestedAt: Date.now() }
@@ -112,7 +115,11 @@ function CodeForm({ firstRequest, next }: { firstRequest: PendingCode; next: str
   const isCodeFailure = failure?.kind === "wrong_code" || failure?.kind === "dead_code"
   const isBanned = failure?.kind === "banned"
   const canRetry = failure?.kind === "network" && codeStatus !== "dead"
-  const backToSignIn = () => router.push(withNext("/sign-in", next))
+
+  function backToSignIn() {
+    hasLeft.current = true
+    router.push(withNext("/sign-in", next))
+  }
 
   return (
     <LoginBackground>

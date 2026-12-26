@@ -53,11 +53,12 @@ async function openScreen({ next }: { next?: string } = {}) {
   const queryClient = new QueryClient()
   queryClient.setQueryData(["access"], { status: "signed_out" })
   const page = await Page({ params: Promise.resolve({}), searchParams: Promise.resolve(next ? { next } : {}) })
-  return render(
+  const view = render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>{page}</QueryClientProvider>
     </StrictMode>
   )
+  return { ...view, queryClient }
 }
 
 beforeEach(() => {
@@ -203,6 +204,7 @@ describe("RN-150: checking the code", () => {
     type("123456")
 
     expect((await screen.findByRole("alert")).textContent).toBe("Esta conta não pode entrar no Meu Jogo.")
+    expect(boxes().disabled).toBe(true)
     expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull()
   })
 
@@ -230,6 +232,21 @@ describe("RN-150: checking the code", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/g/racha-do-bolinha"))
     expect(checkCode.mock.calls).toEqual([[{ email: EMAIL, otp: "123456" }], [{ email: EMAIL, otp: "123456" }]])
   })
+})
+
+test("RN-150: a check of the access that started before the sign-in does not count", async () => {
+  const { queryClient } = await openScreen()
+  let answerOldRead: (session: unknown) => void = () => {}
+  getSession.mockReturnValueOnce(new Promise((resolve) => (answerOldRead = resolve)))
+  act(() => void queryClient.refetchQueries({ queryKey: ["access"] }))
+  await waitFor(() => expect(getSession).toHaveBeenCalledTimes(1))
+
+  type("123456")
+  await waitFor(() => expect(readPendingCode()).toBeNull())
+  await act(async () => answerOldRead({ data: null, error: null }))
+
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/g/racha-do-bolinha"))
+  expect(screen.queryByRole("alert")).toBeNull()
 })
 
 describe("right code, access not loaded", () => {
@@ -308,6 +325,58 @@ describe("asking for another code", () => {
     expect(document.activeElement).toBe(boxes())
     expect(button("Reenviar em 1:00")).toBeDefined()
     expect(readPendingCode()).toEqual({ email: EMAIL, requestedAt: START })
+  })
+
+  test("locks the boxes while another code is on its way", async () => {
+    savePendingCode({ email: EMAIL, requestedAt: START - 60_000 })
+    sendCode.mockImplementation(never)
+    await openScreen()
+
+    fireEvent.click(button("Reenviar código"))
+    await pass(0)
+
+    expect(boxes().disabled).toBe(true)
+  })
+
+  test("does not ask for another code while checking, even after the wait", async () => {
+    savePendingCode({ email: EMAIL, requestedAt: START - 60_000 })
+    checkCode.mockImplementation(never)
+    await openScreen()
+
+    type("123456")
+    await pass(0)
+
+    expect(button("Reenviar código").disabled).toBe(true)
+  })
+
+  test.each(["Voltar", "Trocar e-mail"])("drops the answer that arrives after %s", async (name) => {
+    const old = { email: EMAIL, requestedAt: START - 60_000 }
+    savePendingCode(old)
+    let answer: (result: unknown) => void = () => {}
+    sendCode.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    await openScreen()
+    fireEvent.click(button("Reenviar código"))
+
+    fireEvent.click(button(name))
+    await act(async () => answer(OK))
+
+    expect(readPendingCode()).toEqual(old)
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  test("drops the answer that arrives after the browser went back", async () => {
+    const old = { email: EMAIL, requestedAt: START - 60_000 }
+    savePendingCode(old)
+    let answer: (result: unknown) => void = () => {}
+    sendCode.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const { unmount } = await openScreen()
+    fireEvent.click(button("Reenviar código"))
+
+    unmount()
+    await act(async () => answer(OK))
+
+    expect(readPendingCode()).toEqual(old)
+    expect(toast.success).not.toHaveBeenCalled()
   })
 
   test("replaces a dead code without the wait and frees the boxes", async () => {

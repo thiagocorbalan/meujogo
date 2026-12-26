@@ -183,11 +183,12 @@ function Fields() {
 
 function Chips() {
   return (
-    <Block title="Chip e badge" note="Chip neutro em surface-2, 24 px, Manrope 600 12 em caixa de frase. A cor viva fica só no ponto de 8 px: verde para confirmado, rosa para faltou, a cor do tier na carta. Pendente, goleiro, novo e reserva não têm cor viva, só o texto (e o ícone, quando ajuda). O selo Ao vivo é a exceção: pílula vermelha cheia com texto e ponto brancos, o único lugar desse vermelho. Contagem em Rajdhani sobre a tinta.">
+    <Block title="Chip e badge" note="Chip neutro em surface-2, 24 px, Manrope 600 12 em caixa de frase. A cor viva fica só no ponto de 8 px: verde para confirmado, rosa só para erro, a cor do tier na carta. Faltou e não vai levam ponto neutro. Pendente, goleiro, novo e reserva não têm cor viva, só o texto (e o ícone, quando ajuda). O selo Ao vivo é a exceção: pílula vermelha cheia com texto e ponto brancos, o único lugar desse vermelho. Contagem em Rajdhani sobre a tinta.">
       <Demo>
         <Row>
           <Badge variant="success">Confirmado</Badge>
-          <Badge variant="destructive">Faltou</Badge>
+          <Badge variant="absent">Faltou</Badge>
+          <Badge variant="destructive">Erro</Badge>
           <Badge variant="warning">
             <Icon path={iconPath("no-answer")} /> Pendente
           </Badge>

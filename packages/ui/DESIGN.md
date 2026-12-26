@@ -32,7 +32,7 @@ Budget per screen (the live red badge counts as one): at most 2 distinct vivid c
 - Gold `#FFD700` (ink on white `#7A5C00`): first place, victory, champion of the night, the gold tier. A crown icon, a 1st-place dot, a gold ring on the champion's avatar, the title card. Never on navigation, menus, generic buttons or alerts.
 - Cyan `#22D3EE` (ink `#0E7490`): the focus ring only. ELO and statistics are purple or neutral, not cyan.
 - Live red `#DC2233`: the "Ao vivo" badge only — a solid red pill, white text Manrope 700 12, a white dot that pulses. It is the one place this red exists, plus an 8 px dot marking the live row in a fixtures list; it is not the error color.
-- Pink `#FF3D8A` (ink `#C4175F`): error and destructive only. Inside the app it is never celebration.
+- Pink `#FF3D8A` (ink `#C4175F`): error and destructive only. Never for someone who is not going or did not show up, and never celebration inside the app.
 - Green `#18DC60` (ink `#0B7A36`): success and confirmed attendance only, as an icon or a small dot. Never a fill bigger than a chip.
 - Status chips, alerts and toasts sit on a neutral surface with an ink-colored icon and text; the vivid color only in the icon or dot. Never distinguish two states by color alone: the state is always written.
 
@@ -77,7 +77,7 @@ Budget per screen (the live red badge counts as one): at most 2 distinct vivid c
 
 ## Components (shadcn/ui, Base UI, Tailwind 4)
 
-- Badge: neutral surface-2 chip, 24 px, Manrope 600 12, sentence case, with an optional 8 px status dot (green confirmed, pink absent; pending, queue, injured and goalkeeper have no vivid color, just an icon and text). The "Ao vivo" badge is the exception: a solid live-red pill with white text and a white dot (see Colors).
+- Badge: neutral surface-2 chip, 24 px, Manrope 600 12, sentence case, with an optional 8 px status dot (green confirmed, neutral `muted-foreground` for not going or no-show, pink only for errors; pending, queue, injured and goalkeeper have no vivid color, just an icon and text). The "Ao vivo" badge is the exception: a solid live-red pill with white text and a white dot (see Colors).
 - Ranking table: plain rows, header Manrope 600 12 muted on white, position in Rajdhani 600, numbers right-aligned, the user's row on purple 6%, the 1st place with a small gold crown or dot, nothing else colored.
 - Tabs: segmented pills or a 2 px purple underline under the active tab label.
 - Dialog and bottom sheet: surface, radius 20, the only strong shadow.

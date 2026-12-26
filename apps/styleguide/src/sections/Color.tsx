@@ -29,7 +29,7 @@ const ROLES: { name: string; hex: string; role: string; never: string }[] = [
   { name: "Ouro", hex: "#FFD700", role: "1º lugar, vitória, campeão da noite, tier ouro: coroa, ponto de 1º, anel do campeão, carta do título", never: "Navegação, menu, botão, alerta" },
   { name: "Ciano", hex: "#22D3EE", role: "Anel de foco", never: "Dado, ELO, estatística, ao vivo" },
   { name: "Verde", hex: "#18DC60", role: "Confirmado e sucesso, como ícone ou ponto", never: "Preenchimento maior que um chip" },
-  { name: "Rosa", hex: "#FF3D8A", role: "Erro e ação destrutiva", never: "Celebração dentro do app" },
+  { name: "Rosa", hex: "#FF3D8A", role: "Erro e ação destrutiva", never: "Quem não vai ou faltou, celebração dentro do app" },
   { name: "Vermelho ao vivo", hex: "#DC2233", role: "Só o selo Ao vivo: pílula cheia, texto branco, ponto que pulsa", never: "Erro, qualquer outro lugar" },
 ]
 
@@ -140,7 +140,7 @@ export function Color() {
         <Demo>
           <Row>
             <Badge variant="success">Confirmado</Badge>
-            <Badge variant="destructive">Faltou</Badge>
+            <Badge variant="absent">Faltou</Badge>
             <Badge variant="warning">
               <Icon path={iconPath("no-answer")} /> Pendente
             </Badge>

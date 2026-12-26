@@ -18,6 +18,7 @@ const badgeVariants = cva(
         ghost: "text-fg-2 hover:bg-surface-2",
         accent: "bg-secondary text-secondary-foreground",
         success: cn("bg-surface-2 text-fg-2", dot, "before:bg-success"),
+        absent: cn("bg-surface-2 text-fg-2", dot, "before:bg-muted-foreground"),
         warning: "bg-surface-2 text-fg-2",
         destructive: cn("bg-surface-2 text-fg-2", dot, "before:bg-error"),
         info: "bg-surface-2 text-fg-2",

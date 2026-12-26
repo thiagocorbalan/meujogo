@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { afterEach, expect, test, vi } from "vitest"
 import { authClient } from "../../lib/auth-client"
 import { readPendingCode, savePendingCode } from "../sign-in/pending-code"
+import { readLastGroup, saveLastGroup } from "./last-group"
 import { leaveApp } from "./leave-app"
 import { SignOutButton } from "./sign-out-button"
 
@@ -17,9 +18,10 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
-test("ends the session, forgets the code request and only then leaves the app", async () => {
+test("ends the session, forgets the code request and the last group, and only then leaves the app", async () => {
   let finish: (result: unknown) => void = () => {}
   signOut.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+  saveLastGroup("racha-do-bolinha")
   render(<SignOutButton />)
 
   fireEvent.click(screen.getByRole("button", { name: "Sair" }))
@@ -29,17 +31,29 @@ test("ends the session, forgets the code request and only then leaves the app", 
 
   await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
   expect(readPendingCode()).toBeNull()
+  expect(readLastGroup()).toBeNull()
 })
 
-test("stays on the screen and says so when there is no connection", async () => {
-  signOut.mockRejectedValue(new TypeError("Failed to fetch"))
+test.each([
+  ["there is no connection", new TypeError("Failed to fetch")],
+  ["the API never answers", new DOMException("The API took too long", "TimeoutError")],
+])("stays on the screen and offers another try when %s", async (_, failure) => {
+  signOut.mockRejectedValueOnce(failure)
+  signOut.mockResolvedValueOnce({ data: { success: true }, error: null })
   render(<SignOutButton />)
 
   fireEvent.click(screen.getByRole("button", { name: "Sair" }))
 
-  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Sem conexão. Tenta de novo em instantes."))
+  await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+  const [text, options] = vi.mocked(toast.error).mock.calls[0]
+  const retry = options?.action as { label: string; onClick: () => void }
+  expect(text).toBe("Sem conexão. Tenta de novo em instantes.")
+  expect(retry.label).toBe("Tentar de novo")
   expect(leaveApp).not.toHaveBeenCalled()
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Sair" }).disabled).toBe(false)
+
+  act(() => retry.onClick())
+  await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
 })
 
 test("stays on the screen when the API refuses", async () => {

@@ -1,13 +1,22 @@
 import { groupListSchema, playerPhotoSchema } from "@meujogo/shared"
 import { afterEach, describe, expect, test, vi } from "vitest"
-import { apiDelete, ApiError, apiGet, apiUpload, apiWrite, NetworkError } from "./api-client"
+import {
+  apiDelete,
+  ApiError,
+  apiFetch,
+  apiGet,
+  ApiTimeoutError,
+  apiUpload,
+  apiWrite,
+  NetworkError,
+} from "./api-client"
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
-function stubFetch(respond: () => Promise<Response>) {
+function stubFetch(respond: (url: string, init?: RequestInit) => Promise<Response>) {
   const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(respond)
   vi.stubGlobal("fetch", fetch)
   return fetch
@@ -108,14 +117,20 @@ describe("writing", () => {
     await expect(apiDelete("/groups/racha/players/1")).rejects.toMatchObject({ status: 409, code: "player_has_history" })
   })
 
-  test("gives an upload more time than an ordinary write", async () => {
-    const limit = vi.spyOn(AbortSignal, "timeout")
-    stubFetch(async () => Response.json(answer))
+  test("gives an upload 60 seconds, and an ordinary write 15", async () => {
+    vi.useFakeTimers()
+    stubFetch((_, init) => rejectOnAbort(init))
+    const wrote = vi.fn()
+    const uploaded = vi.fn()
+    apiWrite("POST", "/groups/racha/players", playerPhotoSchema, {}).catch(wrote)
+    apiUpload("/groups/racha/players/1/photo", new File([], "a.png"), playerPhotoSchema).catch(uploaded)
 
-    await apiWrite("POST", "/groups/racha/players", playerPhotoSchema, {})
-    await apiUpload("/groups/racha/players/1/photo", new File([], "a.png"), playerPhotoSchema)
-
-    expect(limit.mock.calls).toEqual([[15_000], [60_000]])
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(wrote).toHaveBeenCalledWith(expect.any(ApiTimeoutError))
+    await vi.advanceTimersByTimeAsync(44_999)
+    expect(uploaded).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(uploaded).toHaveBeenCalledWith(expect.any(ApiTimeoutError))
   })
 
   test("throws NetworkError when the time runs out", async () => {
@@ -126,3 +141,61 @@ describe("writing", () => {
     await expect(apiDelete("/groups/racha/players/1")).rejects.toBeInstanceOf(NetworkError)
   })
 })
+
+describe("without an answer", () => {
+  const failureOf = (call: Promise<unknown>) => call.catch((reason: unknown) => reason)
+
+  test("gives up after 15 seconds, as a network failure", async () => {
+    vi.useFakeTimers()
+    stubFetch((_, init) => rejectOnAbort(init))
+    const settled = vi.fn()
+    const failure = failureOf(apiGet("/groups", groupListSchema))
+    void failure.then(settled)
+
+    await vi.advanceTimersByTimeAsync(14_999)
+    expect(settled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(await failure).toBeInstanceOf(ApiTimeoutError)
+    expect(await failure).toBeInstanceOf(NetworkError)
+  })
+
+  test("also gives up when the answer starts and its body never ends", async () => {
+    vi.useFakeTimers()
+    stubFetch(async (_, init) => {
+      const body = new ReadableStream({
+        start: (stream) => init?.signal?.addEventListener("abort", () => stream.error(init.signal?.reason)),
+      })
+      return new Response(body)
+    })
+    const failure = failureOf(apiGet("/groups", groupListSchema))
+
+    await vi.advanceTimersByTimeAsync(15_000)
+
+    expect(await failure).toBeInstanceOf(ApiTimeoutError)
+  })
+
+  test("still lets the caller cancel before the limit", async () => {
+    stubFetch((_, init) => rejectOnAbort(init))
+    const caller = new AbortController()
+    const failure = failureOf(apiFetch("http://localhost:5000/groups", { signal: caller.signal }))
+
+    caller.abort()
+
+    expect(await failure).toMatchObject({ name: "AbortError" })
+  })
+
+  test("does not wait for the limit when the caller had already canceled", async () => {
+    const fetch = stubFetch(async () => Response.json({}))
+
+    await apiFetch("http://localhost:5000/groups", { signal: AbortSignal.abort() })
+
+    expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true)
+  })
+})
+
+function rejectOnAbort(init?: RequestInit): Promise<Response> {
+  return new Promise((_, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(init.signal?.reason as Error))
+  })
+}

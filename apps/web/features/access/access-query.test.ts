@@ -1,7 +1,7 @@
 import { groupListSchema } from "@meujogo/shared"
 import { QueryClient } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import { ApiError, NetworkError } from "../../lib/api-client"
+import { ApiError, ApiTimeoutError, NetworkError } from "../../lib/api-client"
 import { authClient } from "../../lib/auth-client"
 import { accessQuery } from "./access-query"
 
@@ -92,6 +92,7 @@ describe("accessQuery", () => {
     expect(retry(0, new ApiError(503))).toBe(true)
     expect(retry(1, new NetworkError())).toBe(false)
     expect(retry(0, new ApiError(429))).toBe(false)
+    expect(retry(0, new ApiTimeoutError())).toBe(false)
     expect(retry(0, new Error("outside the schema"))).toBe(false)
   })
 })

@@ -1,4 +1,13 @@
 import { QueryClient } from "@tanstack/react-query"
+import { ApiError, ApiTimeoutError, NetworkError } from "./api-client"
+
+/** For every query that reads the API. */
+export const apiQueryDefaults = {
+  // Otherwise a query without a connection waits, paused, instead of failing.
+  networkMode: "always",
+  staleTime: 60_000,
+  retry: (failures: number, error: Error) => failures < 1 && isTemporary(error),
+} as const
 
 let browserQueryClient: QueryClient | undefined
 
@@ -7,4 +16,10 @@ export function getQueryClient(): QueryClient {
   if (typeof window === "undefined") return new QueryClient()
   browserQueryClient ??= new QueryClient()
   return browserQueryClient
+}
+
+/** A timeout is left out because the person already waited for the whole limit. */
+function isTemporary(error: Error): boolean {
+  if (error instanceof ApiTimeoutError) return false
+  return error instanceof NetworkError || (error instanceof ApiError && error.status >= 500)
 }

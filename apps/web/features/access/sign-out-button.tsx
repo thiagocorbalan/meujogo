@@ -6,6 +6,7 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { CONNECTION_ERROR_TEXT } from "../../lib/api-client"
 import { authClient } from "../../lib/auth-client"
 import { clearPendingCode } from "../sign-in/pending-code"
+import { clearLastGroup } from "./last-group"
 import { leaveApp } from "./leave-app"
 
 export function SignOutButton() {
@@ -16,9 +17,14 @@ export function SignOutButton() {
     const failure = await endSession()
     if (failure === null) {
       clearPendingCode()
+      clearLastGroup()
       return leaveApp()
     }
-    toast.error(failure)
+    if (failure === CONNECTION_ERROR_TEXT) {
+      toast.error(failure, { action: { label: "Tentar de novo", onClick: () => void signOut() } })
+    } else {
+      toast.error(failure)
+    }
     setIsLeaving(false)
   }
 

@@ -31,6 +31,7 @@ describe("signInFailure", () => {
   test.each([
     ["TypeError", new TypeError("Failed to fetch")],
     ["NetworkError", new NetworkError()],
+    ["a timeout", new DOMException("The API took too long", "TimeoutError")],
     ["a browser error, whose English message must not show", new SyntaxError("Unexpected token")],
     ["an error without a message", { status: 502 }],
     ["an error with an empty message", { status: 502, message: "" }],

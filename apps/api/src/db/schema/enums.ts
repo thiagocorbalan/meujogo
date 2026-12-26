@@ -5,6 +5,12 @@ import {
   groupRoleSchema,
   leftoverPolicySchema,
   memberStatusSchema,
+  playerFieldPositionSchema,
+  playerPaceSchema,
+  playerPositionSchema,
+  playerSkillSchema,
+  playerStatusSchema,
+  playerTypeSchema,
   rotationModeSchema,
   seasonStatusSchema,
 } from "@meujogo/shared"
@@ -24,3 +30,15 @@ export const leftoverPolicy = pgEnum(
   leftoverPolicySchema.enum
 )
 export const drawMode = pgEnum("draw_mode", drawModeSchema.enum)
+export const playerPosition = pgEnum(
+  "player_position",
+  playerPositionSchema.enum
+)
+export const playerType = pgEnum("player_type", playerTypeSchema.enum)
+export const playerStatus = pgEnum("player_status", playerStatusSchema.enum)
+export const playerSkill = pgEnum("player_skill", playerSkillSchema.enum)
+export const playerFieldPosition = pgEnum(
+  "player_field_position",
+  playerFieldPositionSchema.enum
+)
+export const playerPace = pgEnum("player_pace", playerPaceSchema.enum)

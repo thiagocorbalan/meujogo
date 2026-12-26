@@ -46,7 +46,12 @@ function uniqueIndexes(name: string) {
 describe("group scope (RN-002, RN-004)", () => {
   it("covers the tables of the group", () => {
     expect(domainTables.map(({ name }) => name)).toEqual(
-      expect.arrayContaining(["group_member", "group_settings", "season"])
+      expect.arrayContaining([
+        "group_member",
+        "group_settings",
+        "player",
+        "season",
+      ])
     )
   })
 
@@ -110,6 +115,43 @@ describe("group constraints", () => {
       "createdAt",
       "id",
       "updatedAt",
+    ])
+  })
+})
+
+describe("player constraints", () => {
+  it("allow a single player per account in a group", () => {
+    expect(
+      tableNamed("player").uniqueConstraints.map(({ columns }) =>
+        columns.map(({ name }) => name)
+      )
+    ).toEqual([["groupId", "userId"]])
+  })
+
+  it("index the group and the status", () => {
+    expect(
+      tableNamed("player").indexes.map(({ config }) =>
+        config.columns.map((column) => (column as IndexColumn).name)
+      )
+    ).toEqual([["groupId", "status"]])
+  })
+
+  it("keep the player when the account goes away", () => {
+    const account = tableNamed("player").foreignKeys.find(
+      (key) => key.reference().foreignTable === schema.user
+    )
+    expect(account?.onDelete).toBe("set null")
+  })
+
+  it("make optional only what the player may not have", () => {
+    const optional = tableNamed("player")
+      .columns.filter(({ notNull }) => !notNull)
+      .map(({ name }) => name)
+    expect(optional.sort()).toEqual([
+      "attributesRatedAt",
+      "avatarKey",
+      "nickname",
+      "userId",
     ])
   })
 })

@@ -1,0 +1,47 @@
+import {
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core"
+import { user } from "./auth.js"
+import {
+  playerFieldPosition,
+  playerPace,
+  playerPosition,
+  playerSkill,
+  playerStatus,
+  playerType,
+} from "./enums.js"
+import { group } from "./groups.js"
+import { timestamps } from "./timestamps.js"
+
+export const player = pgTable(
+  "player",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    groupId: uuid()
+      .notNull()
+      .references(() => group.id),
+    userId: text().references(() => user.id, { onDelete: "set null" }),
+    name: text().notNull(),
+    nickname: text(),
+    position: playerPosition().notNull(),
+    type: playerType().notNull(),
+    status: playerStatus().notNull(),
+    elo: integer().notNull(),
+    skill: playerSkill().notNull(),
+    fieldPosition: playerFieldPosition().notNull(),
+    pace: playerPace().notNull(),
+    attributesRatedAt: timestamp({ withTimezone: true }),
+    avatarKey: text(),
+    ...timestamps,
+  },
+  (table) => [
+    unique("player_group_id_user_id_unique").on(table.groupId, table.userId),
+    index("player_group_id_status_idx").on(table.groupId, table.status),
+  ]
+)

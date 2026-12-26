@@ -522,7 +522,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Listas" note="Linhas num contêiner branco de raio 16 com hairline recuada. A linha do usuário em roxo 6%; estados em chip neutro com o estado escrito.">
+      <Block title="Listas" note="Linhas num contêiner branco de raio 16 com hairline recuada. A linha do usuário em roxo 6%; estados em chip neutro com o estado escrito; ponto verde para confirmado, neutro para quem não vai.">
         <Demo>
           <div className="flex flex-col gap-5">
             <ListGroup title="Goleiros">

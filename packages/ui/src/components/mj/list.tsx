@@ -123,7 +123,7 @@ function ListRow({ start, title, meta, end, chevron, self, height = "default", h
 /* ------------------------------------------------------------------ */
 
 type StatusChipProps = React.ComponentProps<"span"> & {
-  /** Ponto de 8 px: verde para confirmado, rosa para quem não vai. Os outros estados levam ícone. */
+  /** Ponto de 8 px: verde para confirmado, neutro para quem não vai. Os outros estados levam ícone. */
   dot?: "confirmed" | "absent"
   icon?: string
 }
@@ -140,7 +140,7 @@ function StatusChip({ dot, icon: path, className, children, ...props }: StatusCh
       {...props}
     >
       {dot ? (
-        <span aria-hidden="true" className={cn("size-2 rounded-full", dot === "confirmed" ? "bg-success" : "bg-error")} />
+        <span aria-hidden="true" className={cn("size-2 rounded-full", dot === "confirmed" ? "bg-success" : "bg-muted-foreground")} />
       ) : null}
       {path ? <Icon path={path} className="size-[15px] text-muted-foreground" /> : null}
       {children}

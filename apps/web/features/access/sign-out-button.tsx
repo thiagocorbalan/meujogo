@@ -20,10 +20,10 @@ export function SignOutButton() {
       clearLastGroup()
       return leaveApp()
     }
-    if (failure === CONNECTION_ERROR_TEXT) {
-      toast.error(failure, { action: { label: "Tentar de novo", onClick: () => void signOut() } })
+    if (failure.kind === "refused") {
+      toast.error(failure.text)
     } else {
-      toast.error(failure)
+      toast.error(CONNECTION_ERROR_TEXT, { action: { label: "Tentar de novo", onClick: () => void signOut() } })
     }
     setIsLeaving(false)
   }
@@ -35,11 +35,14 @@ export function SignOutButton() {
   )
 }
 
-async function endSession(): Promise<string | null> {
+type SignOutFailure = { kind: "no_answer" } | { kind: "refused"; text: string }
+
+async function endSession(): Promise<SignOutFailure | null> {
   try {
     const { error } = await authClient.signOut()
-    return error ? error.message || CONNECTION_ERROR_TEXT : null
+    if (!error) return null
+    return error.message ? { kind: "refused", text: error.message } : { kind: "no_answer" }
   } catch {
-    return CONNECTION_ERROR_TEXT
+    return { kind: "no_answer" }
   }
 }

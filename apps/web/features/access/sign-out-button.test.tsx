@@ -65,3 +65,12 @@ test("stays on the screen when the API refuses", async () => {
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Algo deu errado do nosso lado."))
   expect(leaveApp).not.toHaveBeenCalled()
 })
+
+test("offers no new try for a refusal, whatever its text", async () => {
+  signOut.mockResolvedValue({ data: null, error: { status: 429, message: "Sem conexão. Tenta de novo em instantes." } })
+  render(<SignOutButton />)
+
+  fireEvent.click(screen.getByRole("button", { name: "Sair" }))
+
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Sem conexão. Tenta de novo em instantes."))
+})

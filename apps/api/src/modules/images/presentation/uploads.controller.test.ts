@@ -48,19 +48,19 @@ function statusOf(path: string): Promise<number | undefined> {
 }
 
 describe("GET /uploads/:key (RN-240)", () => {
-  it("serves the image without a session, cached for good", async () => {
+  it("serves the image without a session, cached for a day", async () => {
     const response = await fetch(`http://127.0.0.1:${port}/uploads/${KEY}`)
 
     expect(response.status).toBe(200)
     expect(response.headers.get("content-type")).toBe("image/webp")
     expect(response.headers.get("x-content-type-options")).toBe("nosniff")
     expect(response.headers.get("cache-control")).toBe(
-      "public, max-age=31536000, immutable"
+      "public, max-age=86400, immutable"
     )
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(content)
   })
 
-  it("answers 404 to a missing image, without a long cache", async () => {
+  it("answers 404 to a missing image, without a cache", async () => {
     const response = await fetch(
       `http://127.0.0.1:${port}/uploads/${OTHER_KEY}`
     )

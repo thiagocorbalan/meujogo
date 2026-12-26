@@ -25,7 +25,7 @@ Você implementa o front-end de uma issue do Meu Jogo v2, na worktree e nos arqu
 - Componente novo nasce em `packages/ui` e aparece no styleguide antes da tela. shadcn sobre Base UI (`render={<X />}`), adicionado pelo CLI. Ícone só por `Icon` e `iconPath()`.
 - Cubra vazio, carregando, erro e sem permissão; tema claro e escuro; 390 px; teclado e foco visível.
 - Código em inglês; só o texto de tela em pt-BR. Comentário só para o porquê não óbvio, sem issue, spec, data ou histórico.
-- Gate verde antes de devolver: `corepack pnpm lint && corepack pnpm typecheck && corepack pnpm test && corepack pnpm build`. Não desligue regra nem pule teste.
+- Gate verde antes de devolver: `corepack pnpm lint && corepack pnpm typecheck && corepack pnpm test && corepack pnpm build`. Antes, `export ASDF_NODEJS_VERSION=24.14.0` (a versão do CI): o `.tool-versions` não é versionado e, sem ele, o `pnpm` não é achado. Não desligue regra nem pule teste.
 - Commit local, um por item, com a linha de atribuição pedida no sistema.
 
 ## Não faça

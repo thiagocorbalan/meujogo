@@ -1,6 +1,6 @@
 ---
 name: session-handoff
-description: Use to close a Meu Jogo working session with a written handoff, or to resume from one. Close — when Thiago says he is going to start a new session, clear, or wrap up ("vou iniciar uma nova sessão", "vou dar /clear", "fecha a sessão", "salva o contexto", "faz o handoff"): write or update doc/meujogo/relatorios/handoff-<frente>.md with what matters. Resume — when he says to pick up where we stopped ("continue de onde parou", "retoma", "onde paramos?", "segue do handoff"): find and read the handoff, check what may have moved, and report the next step. Autonomous — when the wave context hook says the session reached its limit during an executar-onda run: write the handoff, release the run and open the successor session.
+description: 'Use to close a Meu Jogo working session with a written handoff, or to resume from one. Close — when Thiago says he is going to start a new session, clear, or wrap up ("vou iniciar uma nova sessão", "vou dar /clear", "fecha a sessão", "salva o contexto", "faz o handoff"): write or update doc/meujogo/relatorios/handoff-<frente>.md with what matters. Resume — when he says to pick up where we stopped ("continue de onde parou", "retoma", "onde paramos?", "segue do handoff"): find and read the handoff, check what may have moved, and report the next step. Autonomous — when the wave context hook says the session reached its limit during an executar-onda run: write the handoff, release the run and open the successor session.'
 ---
 
 # Session handoff
@@ -110,11 +110,11 @@ confirmation from Thiago: the wave plan already authorizes it.
 3. **Pending approval or V2:** stop here. Leave `waiting_approval` or `waiting_v2`, remind Thiago of
    what is missing and wait. Once he answers and the status is `running` again, the hook fires if the
    context is still over the limit.
-4. **Count progress.** If this session closed no step since it took over, add 1 to
-   `sessions_without_progress`; otherwise set it to 0. An approved wave document and the finished
-   issue specs count as progress at step 0.
-5. **At 2, stop.** Set `status: "stopped"` and `owner_session: null`, tell Thiago what is stuck and
-   end. Don't open a successor.
+4. **Count progress.** If this session closed no step and merged no issue since it took over, add 1 to
+   `sessions_without_progress`; otherwise set it to 0. An approved wave document and
+   the finished issue specs count as progress at step 0.
+5. **At 2 or more, stop.** Save the count, set `status: "stopped"` and `owner_session: null`, tell Thiago what is
+   stuck and end. Don't open a successor.
 6. **Release first, then open.** The successor only takes a released run:
 
    ```bash
@@ -132,8 +132,8 @@ confirmation from Thiago: the wave plan already authorizes it.
      "Retome a onda <N> pela skill session-handoff (seção Resume), com o handoff /home/thiago/Documents/Clientes/MeuJogo/docs/meujogo/relatorios/handoff-<frente>.md, e siga pela skill executar-onda."
    ```
 
-   It prints the successor's short id. If the command fails or is denied, don't work around it: set
-   `status: "stopped"` and give Thiago the command to run himself.
+   It prints the successor's short id. If the command fails or is denied, don't work around it:
+   leave the run `released` and give Thiago the command to run himself.
 7. **Show it in a herdr tab.** Take the workspace id from `herdr workspace list`, never from memory:
 
    ```bash
@@ -166,13 +166,9 @@ confirmation from Thiago: the wave plan already authorizes it.
    Then continue with that step, unless it needs a decision from the user. If the next step is a
    delivery, follow the `meujogo-workflow` skill (or `executar-issue` for a single issue).
 
-5. **Resuming a wave.** Read `SPEC_ROOT/wave-run.json` (`SPEC_ROOT` as in `executar-onda`) before acting:
-   - `released` with `owner_session: null`: take it (`owner_session` = `$CLAUDE_CODE_SESSION_ID`,
-     `status: "running"`, new `updated_at`), then continue with `executar-onda` at the handoff's step.
-   - The handoff says an approval or the V2 is pending: take it with `waiting_approval` or
-     `waiting_v2` instead, check whether the answer already came, and if not only remind Thiago of
-     what is missing and wait.
-   - Owned by another session, or `stopped` without an order from Thiago: report and stop.
+5. **Resuming a wave.** Read `SPEC_ROOT/wave-run.json` (`SPEC_ROOT` as in `executar-onda`) before acting;
+   take it only when "Assumir" in `executar-onda` ("Estado da execução") allows it, with the status it
+   says, then continue with `executar-onda` at the handoff's step. Otherwise report and stop.
 
 ## Don't
 

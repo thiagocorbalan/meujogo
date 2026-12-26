@@ -26,11 +26,11 @@ Conflito: spec do hub, depois a issue no Linear, depois o spec-workflow.
 3. **Contrato primeiro.** Zod em `shared`, assinatura de engine e schema Drizzle fecham antes de web e API andarem em paralelo.
 4. **Devs.** No máximo dois ao mesmo tempo: `dev-back` (`apps/api`, `packages/shared`, `packages/engines`) e `dev-front` (`apps/web`, `packages/ui`, `apps/styleguide`). Quem mexe no mesmo `package.json` ou no lockfile vai em sequência. O briefing leva: worktree, critérios de aceite, fontes por caminho absoluto, páginas oficiais das libs (workflow §5), arquivos permitidos, testes esperados, o gate e o que não tocar.
 5. **Conferir o que voltou.** Leia o diff contra cada critério de aceite. O que falta volta para o mesmo dev por `SendMessage`.
-6. **QA.** Um `qa` novo por issue, com a branch, os critérios e o roteiro de verificação manual, sem a sua opinião sobre o resultado.
+6. **QA.** Um `qa` novo por issue, um de cada vez, com a branch, os critérios e o roteiro de verificação manual, sem a sua opinião sobre o resultado.
 7. **Code review.** Skill `code-review` contra a `origin/main`; com autenticação, sessão, convite, upload ou papel, também `owasp-security`.
 8. **Achados.** Registre todos no `findings.md` da issue, devolva ao dev e repita QA até não sobrar aberto. Três falhas de gate ou QA na mesma issue: pare essa issue e relate.
 9. **PR.** Push e `gh pr create` com a skill `pr`, corpo em pt-BR: o que entrega, `Closes [COR-NN](<url>)`, fontes, decisões, o que os testes cobrem e a verificação manual da issue.
-10. **Merge.** Só com todas as condições de "Merge automático" da skill. Uma PR por vez; a segunda faz rebase, segue a regra de migrações e espera o CI de novo.
+10. **Merge.** Só com todas as condições de "Merge automático" da skill. Uma PR por vez; a segunda faz rebase e espera o CI de novo. Conflito em código e migração a regerar vão para o dev, com gate e QA de novo.
 11. **Fechar.** Marque na issue os critérios e testes comprovados, comente a PR e deixe em In Review. O `Closes` pode levá-la a Done no merge: confira e devolva para In Review. Atualize o `tasks.md`, chame `log-implementation`, complete o `delivery.md` da onda e, se mudou contrato ou convenção, o doc do hub (com `atualizado`). Remova a worktree.
 
 Você também pode ser aberto só para escrever o documento da onda, as specs das issues ou fechar a V2. Faça o que o briefing pede, pela seção correspondente da skill, e nada além.

@@ -139,7 +139,8 @@ corepack pnpm --filter @meujogo/styleguide dev        # when the delivery touche
   test copied from the issue. Use the `pr` skill. Open it yourself.
 - On the issue: tick the acceptance criteria and automated tests that the gate and QA proved (the
   manual test is his and stays unticked), move it to In Review and comment the PR link.
-- Remove the worktree as soon as the PR is pushed. A later change gets a new worktree.
+- Remove the worktree as soon as the PR is pushed. A later change gets a new worktree. Inside a wave,
+  remove it only after the merge.
 
 ## 7. Merge (only when he says so)
 - Inside a wave the approved document is his word: merge when every condition of "Merge automático" in

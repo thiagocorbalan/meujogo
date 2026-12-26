@@ -15,7 +15,7 @@ import { StatusChip, ListRow, ListGroup, SectionTitle } from "@meujogo/ui/compon
 import { OperatorActions, PlayerRow, TeamPanel } from "@meujogo/ui/components/mj/operator"
 import { Stat, StatGroup } from "@meujogo/ui/components/mj/stat"
 import { BarChart, LineChart } from "@meujogo/ui/components/mj/chart"
-import { InviteCard, LoginBackground } from "@meujogo/ui/components/mj/login"
+import { InviteCard, LoginBackground, LoginButton, LoginCodeInput, LoginField } from "@meujogo/ui/components/mj/login"
 import { BrandMark } from "@meujogo/ui/components/mj/brand-mark"
 import { Section, Block, Demo, Code } from "./_shared"
 
@@ -302,7 +302,7 @@ function Login() {
       <LoginBackground className="min-h-0">
         <div className="flex flex-col px-4 pt-14 pb-10">
           <div className="flex justify-center">
-            <BrandMark variant="primary" className="h-11 text-white" />
+            <BrandMark variant="primary" className="h-12 text-white" />
           </div>
           <div className="mt-10 text-center">
             <h1 className="font-display text-[28px] leading-tight font-semibold text-white">Entre para jogar</h1>
@@ -312,22 +312,60 @@ function Login() {
           </div>
           <InviteCard className="mt-7" initials="RB" group="Racha do Bolinha" detail="Arena Vila Madalena · terça 20h" />
           <div className="mt-7 flex flex-col gap-5">
-            <button type="button" className="flex h-input w-full items-center justify-center gap-3 rounded-full bg-white text-base font-bold text-purple outline-none hover:brightness-95 focus-visible:ring-3 focus-visible:ring-ring">
-              <Icon path={iconPath("google")} className="size-5" />
-              Entrar com Google
-            </button>
+            <LoginButton icon={iconPath("google")}>Entrar com Google</LoginButton>
             <div className="flex items-center gap-3">
               <span className="h-px flex-1 bg-white/15" />
               <span className="text-sm text-white/55">ou</span>
               <span className="h-px flex-1 bg-white/15" />
             </div>
-            <button type="button" className="flex h-input w-full items-center justify-center rounded-full border-[1.5px] border-white/70 text-base font-bold text-white outline-none hover:bg-white/[0.08] focus-visible:ring-3 focus-visible:ring-ring">
-              Receber código
-            </button>
+            <LoginField label="E-mail" type="email" placeholder="voce@email.com" />
+            <LoginButton variant="outline">Receber código</LoginButton>
+          </div>
+          <p className="mt-8 text-center text-[13px] leading-relaxed text-white/55">
+            Ao entrar você aceita os Termos e a Privacidade
+          </p>
+        </div>
+      </LoginBackground>
+    </Phone>
+  )
+}
+
+function LoginCode() {
+  const [code, setCode] = React.useState("")
+  return (
+    <Phone className="border-0">
+      <LoginBackground className="min-h-0">
+        <div className="flex flex-col px-4 pt-3 pb-10">
+          <HeaderButton tone="immersive" icon={iconPath("back")} label="Voltar" />
+          <div className="mt-10 text-center">
+            <h1 className="font-display text-[28px] leading-tight font-semibold text-white">Confere seu e-mail</h1>
+            <p className="mx-auto mt-2 max-w-[300px] text-[15px] leading-relaxed text-white/70">
+              Mandamos um código de 6 dígitos para rodrigo@email.com.
+            </p>
+          </div>
+          <div className="mt-7">
+            <LoginCodeInput value={code} onChange={setCode} />
           </div>
         </div>
       </LoginBackground>
     </Phone>
+  )
+}
+
+function LoginStates() {
+  const [code, setCode] = React.useState("482")
+  return (
+    <LoginBackground className="min-h-0 rounded-[28px]">
+      <div className="flex flex-col gap-5 px-4 py-7">
+        <LoginButton loading>Entrar com Google</LoginButton>
+        <LoginButton variant="outline" loading>
+          Receber código
+        </LoginButton>
+        <LoginButton disabled>Entrar com Google</LoginButton>
+        <LoginField label="E-mail" type="email" defaultValue="rodrigo@email" error="Esse e-mail não parece certo. Confere?" />
+        <LoginCodeInput value={code} onChange={setCode} error="Código errado. Confere e digita de novo." />
+      </div>
+    </LoginBackground>
   )
 }
 
@@ -660,8 +698,15 @@ export function ScreenPatterns() {
       </Block>
 
       <Block title="Login" note="Fundo de tela cheia com o impulso a 6% e o convite em branco 8%. É o único lugar com campo translúcido.">
-        <div className="max-w-[390px]">
+        <div className="grid items-start gap-6 lg:grid-cols-2">
           <Login />
+          <LoginCode />
+        </div>
+      </Block>
+
+      <Block title="Login: estados" note="Enviando mantém o nome do botão e trava o toque. O erro usa sempre a tinta do tema escuro, porque o fundo do login não muda com o tema.">
+        <div className="max-w-[390px]">
+          <LoginStates />
         </div>
       </Block>
     </Section>

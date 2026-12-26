@@ -1,13 +1,21 @@
 import * as React from "react"
 import { cn } from "@meujogo/ui/lib/utils"
+import { Button as ButtonPrimitive } from "@base-ui/react/button"
+import { REGEXP_ONLY_DIGITS } from "input-otp"
+import { iconPath } from "@meujogo/ui/icons"
+import { Icon } from "@meujogo/ui/components/icon"
 import { BrandPattern } from "@meujogo/ui/components/mj/brand-pattern"
+import { Field, FieldError, FieldLabel } from "@meujogo/ui/components/ui/field"
+import { Input } from "@meujogo/ui/components/ui/input"
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@meujogo/ui/components/ui/input-otp"
+import { Spinner } from "@meujogo/ui/components/ui/spinner"
 
-/** Fundo de tela cheia do login: gradiente roxo escuro e o impulso a 6%. */
+/** Fundo de tela cheia do login: gradiente roxo escuro e o impulso a 6%. Escuro nos dois temas, daí a classe `dark`. */
 function LoginBackground({ className, style, children, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="login-background"
-      className={cn("relative isolate min-h-svh w-full overflow-hidden bg-[#1A0633] bg-login text-white", className)}
+      className={cn("dark relative isolate min-h-svh w-full overflow-hidden bg-[#1A0633] bg-login text-white", className)}
       style={style}
       {...props}
     >
@@ -48,5 +56,143 @@ function InviteCard({ crest, initials, group, detail, lead = "Você foi convidad
   )
 }
 
-export { LoginBackground, InviteCard }
-export type { InviteCardProps }
+const LOGIN_BUTTON_VARIANTS = {
+  solid: "bg-white text-purple hover:bg-[#F4F1F7]",
+  outline: "border-[1.5px] border-white/70 text-white hover:bg-white/[0.08]",
+} as const
+
+type LoginButtonProps = Omit<React.ComponentProps<"button">, "ref"> & {
+  variant?: keyof typeof LOGIN_BUTTON_VARIANTS
+  /** Path MDI (ver `iconPath()` em `@meujogo/ui/icons`). */
+  icon?: string
+  loading?: boolean
+}
+
+/** Pílula de 52 px do login: `solid` para a ação principal, `outline` para a secundária. */
+function LoginButton({ variant = "solid", icon, loading = false, disabled, className, children, ...props }: LoginButtonProps) {
+  return (
+    <ButtonPrimitive
+      data-slot="login-button"
+      disabled={disabled || loading}
+      focusableWhenDisabled={loading}
+      aria-busy={loading || undefined}
+      className={cn(
+        "relative flex h-input w-full items-center justify-center gap-3 rounded-full px-4 text-base font-bold transition-[background-color,transform] duration-150 ease-out outline-none select-none focus-visible:ring-3 focus-visible:ring-ring active:not-aria-disabled:translate-y-px disabled:pointer-events-none disabled:opacity-45 aria-disabled:cursor-default",
+        LOGIN_BUTTON_VARIANTS[variant],
+        className
+      )}
+      {...props}
+    >
+      {loading ? (
+        <>
+          <Spinner aria-hidden="true" className="size-5" />
+          <span className="sr-only">{children}</span>
+        </>
+      ) : (
+        <>
+          {icon ? <Icon path={icon} className="size-5" /> : null}
+          {children}
+        </>
+      )}
+    </ButtonPrimitive>
+  )
+}
+
+/** Mensagem de erro sobre o fundo do login. */
+function LoginError({ className, children, ...props }: React.ComponentProps<"div">) {
+  return (
+    <FieldError data-slot="login-error" className={cn("flex items-start gap-1.5 leading-snug", className)} {...props}>
+      <Icon path={iconPath("error")} className="mt-px size-[18px]" />
+      <span>{children}</span>
+    </FieldError>
+  )
+}
+
+type LoginFieldProps = Omit<React.ComponentProps<"input">, "id"> & {
+  label: string
+  /** Path MDI à esquerda; o envelope por padrão. */
+  icon?: string
+  error?: React.ReactNode
+}
+
+/** Campo translúcido do login, com o rótulo acima e o erro abaixo. */
+function LoginField({ label, icon = iconPath("email-outline"), error, className, ...props }: LoginFieldProps) {
+  const id = React.useId()
+  const errorId = `${id}-error`
+  return (
+    <Field>
+      <FieldLabel htmlFor={id} className="text-[13px] text-white/80">
+        {label}
+      </FieldLabel>
+      <div className="relative">
+        <Icon path={icon} className="pointer-events-none absolute top-1/2 left-5 size-5 -translate-y-1/2 text-white/60" />
+        <Input
+          id={id}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          className={cn(
+            "rounded-full border border-white/[0.12] bg-white/[0.08] pr-5 pl-12 text-white placeholder:text-white/50",
+            className
+          )}
+          {...props}
+        />
+      </div>
+      {error ? <LoginError id={errorId}>{error}</LoginError> : null}
+    </Field>
+  )
+}
+
+const CODE_LENGTH = 6
+
+type LoginCodeInputProps = {
+  value: string
+  onChange: (value: string) => void
+  onComplete?: (code: string) => void
+  error?: React.ReactNode
+  disabled?: boolean
+  autoFocus?: boolean
+  ref?: React.Ref<HTMLInputElement>
+}
+
+/** Seis caixas do código de acesso sobre o fundo do login; encolhem em telas estreitas. */
+function LoginCodeInput({ value, onChange, onComplete, error, disabled, autoFocus, ref }: LoginCodeInputProps) {
+  const errorId = React.useId()
+  return (
+    <div data-slot="login-code-input" className="flex w-full flex-col items-center gap-3">
+      <InputOTP
+        ref={ref}
+        value={value}
+        onChange={onChange}
+        onComplete={onComplete}
+        maxLength={CODE_LENGTH}
+        pattern={REGEXP_ONLY_DIGITS}
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        pasteTransformer={(pasted) => pasted.replace(/[\s-]/g, "")}
+        // The default strategy widens the field past the screen edge on narrow phones.
+        pushPasswordManagerStrategy="none"
+        disabled={disabled}
+        autoFocus={autoFocus}
+        aria-label={`Código de ${CODE_LENGTH} dígitos`}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        containerClassName="w-full"
+      >
+        <InputOTPGroup aria-hidden="true" className="w-full justify-center">
+          {Array.from({ length: CODE_LENGTH }, (_, index) => (
+            <InputOTPSlot
+              key={index}
+              index={index}
+              aria-invalid={error ? true : undefined}
+              className="w-auto max-w-12 min-w-0 flex-1 bg-white/[0.08] text-white"
+            />
+          ))}
+        </InputOTPGroup>
+      </InputOTP>
+      {error ? <LoginError id={errorId}>{error}</LoginError> : null}
+    </div>
+  )
+}
+
+export { LoginBackground, InviteCard, LoginButton, LoginField, LoginCodeInput, LoginError }
+export type { InviteCardProps, LoginButtonProps, LoginFieldProps, LoginCodeInputProps }

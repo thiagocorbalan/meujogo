@@ -78,5 +78,5 @@ function toastUndo(
   )
 }
 
-export { Toaster, toastUndo }
+export { Toaster, toast, toastUndo }
 export type { UndoToastOptions }

@@ -1,0 +1,88 @@
+import { groupListSchema } from "@meujogo/shared"
+import { describe, expect, test } from "vitest"
+import { resolveRedirect, type Access } from "./resolve-redirect"
+
+const { groups } = groupListSchema.parse({
+  groups: [
+    {
+      id: "0b8f6a52-6a0e-4c0e-9d53-0d7a3a1f5b11",
+      slug: "racha-do-bolinha",
+      name: "Racha do Bolinha",
+      role: "owner",
+      emblemUrl: null,
+      accentColor: null,
+    },
+    {
+      id: "5d2c9a34-1f7b-4e58-8a46-7f0e2b9c6d22",
+      slug: "pelada-de-quinta",
+      name: "Pelada de quinta",
+      role: "player",
+      emblemUrl: null,
+      accentColor: null,
+    },
+  ],
+})
+
+const signedOut: Access = { status: "signed_out" }
+const withGroups: Access = { status: "signed_in", groups }
+const withoutGroup: Access = { status: "signed_in", groups: [] }
+
+const ROUTES = ["/", "/sign-in", "/sign-in/code", "/welcome", "/g/racha-do-bolinha"]
+
+describe("RN-150: where each person goes", () => {
+  test.each(ROUTES)("stays on %s while the access is loading or failed", (pathname) => {
+    for (const status of ["loading", "error"] as const) {
+      expect(resolveRedirect({ access: { status }, pathname, next: "/g/outro" })).toBeNull()
+    }
+  })
+
+  test("sends a signed-out person from / to sign-in", () => {
+    expect(resolveRedirect({ access: signedOut, pathname: "/", next: null })).toBe("/sign-in")
+  })
+
+  test.each(["/sign-in", "/sign-in/code"])("leaves a signed-out person on %s", (pathname) => {
+    expect(resolveRedirect({ access: signedOut, pathname, next: "/g/racha" })).toBeNull()
+  })
+
+  test("sends a signed-out person to sign-in and remembers the encoded route", () => {
+    expect(resolveRedirect({ access: signedOut, pathname: "/g/racha-do-bolinha", next: null })).toBe(
+      "/sign-in?next=%2Fg%2Fracha-do-bolinha"
+    )
+  })
+
+  describe.each(["/", "/sign-in", "/sign-in/code"])("signed in on %s", (pathname) => {
+    test("goes to the safe next path", () => {
+      expect(resolveRedirect({ access: withGroups, pathname, next: "/g/pelada-de-quinta?tab=1" })).toBe(
+        "/g/pelada-de-quinta?tab=1"
+      )
+    })
+
+    test("goes to the first of several groups without a next path", () => {
+      expect(resolveRedirect({ access: withGroups, pathname, next: null })).toBe("/g/racha-do-bolinha")
+    })
+
+    test("goes to welcome without a group", () => {
+      expect(resolveRedirect({ access: withoutGroup, pathname, next: null })).toBe("/welcome")
+    })
+
+    test("ignores an external next path", () => {
+      expect(resolveRedirect({ access: withGroups, pathname, next: "//mal.com" })).toBe("/g/racha-do-bolinha")
+    })
+  })
+
+  test("sends a person with a group from welcome to the group", () => {
+    expect(resolveRedirect({ access: withGroups, pathname: "/welcome", next: null })).toBe("/g/racha-do-bolinha")
+  })
+
+  test("leaves a person without a group on welcome", () => {
+    expect(resolveRedirect({ access: withoutGroup, pathname: "/welcome", next: null })).toBeNull()
+  })
+
+  test("sends a person without a group from a group to welcome", () => {
+    expect(resolveRedirect({ access: withoutGroup, pathname: "/g/racha-do-bolinha", next: null })).toBe("/welcome")
+  })
+
+  test("leaves a person with a group on any group route", () => {
+    expect(resolveRedirect({ access: withGroups, pathname: "/g/de-outra-pessoa", next: null })).toBeNull()
+  })
+})

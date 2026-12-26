@@ -3,12 +3,12 @@ import { Test } from "@nestjs/testing"
 import { apiErrorSchema, meSchema } from "@meujogo/shared"
 import type { AddressInfo } from "node:net"
 import { afterEach, describe, expect, it } from "vitest"
+import { DomainErrorFilter } from "../../../http/domain-error.filter.js"
+import { AUTHENTICATE_REQUEST } from "../../../kernel/authenticate-request.js"
+import type { AuthenticatedUser } from "../../../kernel/authenticated-user.js"
 import { GetCurrentUser } from "../application/get-current-user.js"
 import type { SessionReader } from "../application/ports/session-reader.js"
-import type { AuthenticatedUser } from "../domain/authenticated-user.js"
-import { DomainErrorFilter } from "./domain-error.filter.js"
 import { MeController } from "./me.controller.js"
-import { SessionGuard } from "./session.guard.js"
 
 const user: AuthenticatedUser = {
   id: "user_1",
@@ -23,8 +23,7 @@ async function serve(reader: SessionReader): Promise<string> {
   const moduleRef = await Test.createTestingModule({
     controllers: [MeController],
     providers: [
-      SessionGuard,
-      { provide: GetCurrentUser, useValue: new GetCurrentUser(reader) },
+      { provide: AUTHENTICATE_REQUEST, useValue: new GetCurrentUser(reader) },
     ],
   }).compile()
   app = moduleRef.createNestApplication({ logger: false })

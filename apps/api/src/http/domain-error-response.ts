@@ -1,0 +1,48 @@
+import { HttpStatus } from "@nestjs/common"
+import type { ApiError } from "@meujogo/shared"
+import { apiErrorForStatus } from "../http-error.js"
+import {
+  ForbiddenError,
+  NotFoundError,
+  UnauthenticatedError,
+  type DomainError,
+} from "../kernel/domain-error.js"
+import { ValidationFailedError } from "./validation-failed.error.js"
+
+export interface DomainErrorResponse {
+  status: HttpStatus
+  body: ApiError
+}
+
+export type DomainErrorResponses = Readonly<
+  Record<string, { status: HttpStatus; message: string }>
+>
+
+const COMMON_RESPONSES: DomainErrorResponses = {
+  [new UnauthenticatedError().code]: responseForStatus(HttpStatus.UNAUTHORIZED),
+  [new ForbiddenError().code]: responseForStatus(HttpStatus.FORBIDDEN),
+  [new NotFoundError().code]: responseForStatus(HttpStatus.NOT_FOUND),
+  [new ValidationFailedError({}).code]: {
+    status: HttpStatus.BAD_REQUEST,
+    message: "Confira os campos e tente de novo.",
+  },
+}
+
+const FALLBACK = {
+  status: HttpStatus.BAD_REQUEST,
+  message: "Não foi possível concluir o pedido.",
+}
+
+export function toDomainErrorResponse(
+  error: DomainError,
+  responses: DomainErrorResponses = {}
+): DomainErrorResponse {
+  const { code, details } = error
+  const { status, message } =
+    responses[code] ?? COMMON_RESPONSES[code] ?? FALLBACK
+  return { status, body: { code, message, ...(details && { details }) } }
+}
+
+function responseForStatus(status: HttpStatus) {
+  return { status, message: apiErrorForStatus(status).message }
+}

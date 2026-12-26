@@ -8,7 +8,7 @@ import type { Database } from "../../../../db/database.js"
 import * as schema from "../../../../db/schema/index.js"
 import type { ConsumeSignInCodeQuota } from "../../application/consume-sign-in-code-quota.js"
 import type { DeliverSignInCode } from "../../application/deliver-sign-in-code.js"
-import { DomainError } from "../../domain/auth-errors.js"
+import { DomainError } from "../../../../kernel/domain-error.js"
 import {
   SIGN_IN_CODE_ALLOWED_ATTEMPTS,
   SIGN_IN_CODE_LENGTH,

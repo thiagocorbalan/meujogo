@@ -1,4 +1,4 @@
-import type { AuthenticatedUser } from "../../domain/authenticated-user.js"
+import type { AuthenticatedUser } from "../../../../kernel/authenticated-user.js"
 
 export const SESSION_READER = Symbol("SessionReader")
 

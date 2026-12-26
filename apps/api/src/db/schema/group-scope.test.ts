@@ -1,0 +1,115 @@
+import { is } from "drizzle-orm"
+import {
+  PgDialect,
+  PgTable,
+  getTableConfig,
+  type IndexColumn,
+} from "drizzle-orm/pg-core"
+import { describe, expect, it } from "vitest"
+import { DATABASE_CASING } from "../database.js"
+import * as schema from "./index.js"
+
+const TABLES_OUTSIDE_A_GROUP = [
+  "user",
+  "session",
+  "account",
+  "verification",
+  "rate_limit",
+  "group",
+]
+
+const tables = Object.values(schema as Record<string, unknown>)
+  .filter((value): value is PgTable => is(value, PgTable))
+  .map(getTableConfig)
+
+const domainTables = tables.filter(
+  ({ name }) => !TABLES_OUTSIDE_A_GROUP.includes(name)
+)
+
+const dialect = new PgDialect({ casing: DATABASE_CASING })
+
+function tableNamed(name: string) {
+  const table = tables.find((candidate) => candidate.name === name)
+  if (!table) throw new Error(`No table ${name}`)
+  return table
+}
+
+function uniqueIndexes(name: string) {
+  return tableNamed(name)
+    .indexes.filter(({ config }) => config.unique)
+    .map(({ config }) => ({
+      columns: config.columns.map((column) => (column as IndexColumn).name),
+      where: config.where && dialect.sqlToQuery(config.where).sql,
+    }))
+}
+
+describe("group scope (RN-002, RN-004)", () => {
+  it("covers the tables of the group", () => {
+    expect(domainTables.map(({ name }) => name)).toEqual(
+      expect.arrayContaining(["group_member", "group_settings", "season"])
+    )
+  })
+
+  it.each(domainTables.map((table) => [table.name, table] as const))(
+    "%s has a required group_id that references group",
+    (_name, table) => {
+      const column = table.columns.find(({ name }) => name === "groupId")
+      const target = table.foreignKeys
+        .map((key) => key.reference())
+        .find(({ columns }) => columns.length === 1 && columns[0] === column)
+
+      expect(column?.notNull).toBe(true)
+      expect(target?.foreignTable).toBe(schema.group)
+      expect(target?.foreignColumns).toEqual([schema.group.id])
+    }
+  )
+})
+
+describe("group constraints", () => {
+  it("allow a single owner and a single membership per account", () => {
+    expect(uniqueIndexes("group_member")).toEqual([
+      { columns: ["groupId"], where: `"group_member"."role" = 'owner'` },
+    ])
+    expect(
+      tableNamed("group_member").uniqueConstraints.map(({ columns }) =>
+        columns.map(({ name }) => name)
+      )
+    ).toEqual([["groupId", "userId"]])
+  })
+
+  it("allow a single open season (RN-130)", () => {
+    expect(uniqueIndexes("season")).toEqual([
+      { columns: ["groupId"], where: `"season"."status" = 'open'` },
+    ])
+  })
+
+  it("allow a single group per slug (RN-015)", () => {
+    expect(schema.group.slug.isUnique).toBe(true)
+  })
+
+  it("keep the settings inside the ranges of RN-010", () => {
+    const checks = tableNamed("group_settings").checks.map(
+      ({ value }) => dialect.sqlToQuery(value).sql
+    )
+    expect(checks).toEqual([
+      `"group_settings"."field_players_per_team" between 3 and 11`,
+      `"group_settings"."max_teams" between 2 and 6`,
+      `"group_settings"."session_duration_min" between 20 and 300`,
+      `"group_settings"."match_duration_min" between 3 and 60`,
+      `"group_settings"."changeover_min" between 0 and 10`,
+      `"group_settings"."elo_k_factor" between 8 and 64`,
+    ])
+  })
+
+  it("have no database default beyond id and dates", () => {
+    const withDefault = ["group", ...domainTables.map(({ name }) => name)]
+      .flatMap((name) => tableNamed(name).columns)
+      .filter(({ hasDefault }) => hasDefault)
+      .map(({ name }) => name)
+    expect([...new Set(withDefault)].sort()).toEqual([
+      "createdAt",
+      "id",
+      "updatedAt",
+    ])
+  })
+})

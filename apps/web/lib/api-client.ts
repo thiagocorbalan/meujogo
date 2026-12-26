@@ -1,6 +1,8 @@
 import { apiErrorSchema } from "@meujogo/shared"
 import { API_URL } from "./api-url"
 
+export const CONNECTION_ERROR_TEXT = "Sem conexão. Tenta de novo em instantes."
+
 interface Schema<T> {
   parse(value: unknown): T
 }

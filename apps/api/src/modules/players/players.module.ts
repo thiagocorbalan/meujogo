@@ -1,0 +1,85 @@
+import { Module, type Provider } from "@nestjs/common"
+import { DATABASE, type Database } from "../../db/database.js"
+import { IMAGE_STORE, type ImageStore } from "../../kernel/image-store.js"
+import { ChangePlayerPhoto } from "./application/change-player-photo.js"
+import { CreatePlayer } from "./application/create-player.js"
+import { CreatePlayersBatch } from "./application/create-players-batch.js"
+import { DeactivatePlayer } from "./application/deactivate-player.js"
+import { DeletePlayer } from "./application/delete-player.js"
+import { ListPlayers } from "./application/list-players.js"
+import {
+  PLAYER_REPOSITORY,
+  type PlayerRepository,
+} from "./application/ports/player-repository.js"
+import { ReactivatePlayer } from "./application/reactivate-player.js"
+import { UpdateMyNickname } from "./application/update-my-nickname.js"
+import { UpdatePlayer } from "./application/update-player.js"
+import { DrizzlePlayerRepository } from "./infrastructure/drizzle-player-repository.js"
+import { PlayerPhotosController } from "./presentation/player-photos.controller.js"
+import { PlayerPresenter } from "./presentation/player-presenter.js"
+import { PlayersController } from "./presentation/players.controller.js"
+
+const now = () => new Date()
+
+const providers: Provider[] = [
+  {
+    provide: PLAYER_REPOSITORY,
+    inject: [DATABASE],
+    useFactory: (db: Database) => new DrizzlePlayerRepository(db),
+  },
+  PlayerPresenter,
+  {
+    provide: ListPlayers,
+    inject: [PLAYER_REPOSITORY],
+    useFactory: (players: PlayerRepository) => new ListPlayers(players),
+  },
+  {
+    provide: CreatePlayer,
+    inject: [PLAYER_REPOSITORY],
+    useFactory: (players: PlayerRepository) => new CreatePlayer(players, now),
+  },
+  {
+    provide: CreatePlayersBatch,
+    inject: [PLAYER_REPOSITORY],
+    useFactory: (players: PlayerRepository) =>
+      new CreatePlayersBatch(players, now),
+  },
+  {
+    provide: UpdatePlayer,
+    inject: [PLAYER_REPOSITORY],
+    useFactory: (players: PlayerRepository) => new UpdatePlayer(players, now),
+  },
+  {
+    provide: UpdateMyNickname,
+    inject: [PLAYER_REPOSITORY],
+    useFactory: (players: PlayerRepository) => new UpdateMyNickname(players),
+  },
+  {
+    provide: DeactivatePlayer,
+    inject: [PLAYER_REPOSITORY],
+    useFactory: (players: PlayerRepository) => new DeactivatePlayer(players),
+  },
+  {
+    provide: ReactivatePlayer,
+    inject: [PLAYER_REPOSITORY],
+    useFactory: (players: PlayerRepository) => new ReactivatePlayer(players),
+  },
+  {
+    provide: DeletePlayer,
+    inject: [PLAYER_REPOSITORY, IMAGE_STORE],
+    useFactory: (players: PlayerRepository, images: ImageStore) =>
+      new DeletePlayer(players, images),
+  },
+  {
+    provide: ChangePlayerPhoto,
+    inject: [PLAYER_REPOSITORY, IMAGE_STORE],
+    useFactory: (players: PlayerRepository, images: ImageStore) =>
+      new ChangePlayerPhoto(players, images),
+  },
+]
+
+@Module({
+  controllers: [PlayersController, PlayerPhotosController],
+  providers,
+})
+export class PlayersModule {}

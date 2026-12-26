@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest"
+import { newPlayer, playerChanges } from "./player.js"
+
+const now = new Date("2026-12-26T18:00:00Z")
+
+describe("newPlayer (RN-151, RN-215)", () => {
+  it("fills everything but the name", () => {
+    expect(newPlayer({ name: "Guga" }, { initialElo: 1350, now })).toEqual({
+      name: "Guga",
+      nickname: null,
+      position: "outfield",
+      type: "regular",
+      status: "active",
+      elo: 1350,
+      skill: "medium",
+      fieldPosition: "midfield",
+      pace: "medium",
+      attributesRatedAt: null,
+    })
+  })
+
+  it("keeps what the admin filled in", () => {
+    const input = {
+      name: "Gustavo",
+      nickname: "Guga",
+      position: "goalkeeper",
+      type: "guest",
+      skill: "high",
+      fieldPosition: "defense",
+      pace: "slow",
+    } as const
+
+    expect(newPlayer(input, { initialElo: 1200, now })).toEqual({
+      ...input,
+      status: "active",
+      elo: 1200,
+      attributesRatedAt: now,
+    })
+  })
+
+  it.each([
+    { skill: "medium" },
+    { fieldPosition: "midfield" },
+    { pace: "medium" },
+  ] as const)(
+    "is rated with only %j, even at the middle level",
+    (attribute) => {
+      const player = newPlayer(
+        { name: "Guga", ...attribute },
+        { initialElo: 1200, now }
+      )
+
+      expect(player.attributesRatedAt).toEqual(now)
+    }
+  )
+})
+
+describe("playerChanges (RN-215)", () => {
+  it("does not rate the player when no attribute comes", () => {
+    expect(
+      playerChanges({ nickname: null, position: "goalkeeper" }, now)
+    ).toEqual({ nickname: null, position: "goalkeeper" })
+  })
+
+  it.each([
+    { skill: "medium" },
+    { fieldPosition: "midfield" },
+    { pace: "medium" },
+  ] as const)("rates the player with %j", (attribute) => {
+    expect(playerChanges(attribute, now)).toEqual({
+      ...attribute,
+      attributesRatedAt: now,
+    })
+  })
+})

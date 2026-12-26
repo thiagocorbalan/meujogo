@@ -31,10 +31,11 @@ flowchart LR
 - **Entrada e saída** de toda rota passam por um schema Zod de `@meujogo/shared`, na `presentation`. O corpo entra por `@Body(new ZodValidationPipe(schema))`, de `src/http`, que responde 400 `validation_failed` com `details.fields`. O caso de uso recebe dados já validados.
 - **Rota de grupo** leva `:slug` no caminho e `@RequireGroupRole("<papel mínimo>")`, de `src/http`, que confere sessão e papel. É a única forma de proteger rota de grupo: não monte os guards à mão. O controller recebe `@CurrentGroup()`, e toda consulta filtra pelo `groupId` dele, nunca por um id vindo do pedido.
 - **Sessão:** rota sem grupo que pede login usa `@UseGuards(SessionGuard)` e recebe a conta por `@CurrentUser()`, os dois de `src/http`.
+- **Imagem enviada:** a rota usa `@ReceiveImage()` e `@UploadedImage()`, de `src/http`, e o caso de uso recebe o `ImageStore` do kernel pelo token `IMAGE_STORE`. O banco guarda só a chave; o endereço sai de `urlOf`.
 - **Entre módulos:** um módulo nunca importa outro. O que ele oferece aos demais é uma interface com token em `src/kernel`, ligada na composition root dele, que é `@Global()` e exporta só esse token (molde: `AUTHENTICATE_REQUEST`).
 - **Fora dos módulos**, como infraestrutura compartilhada:
   - `src/kernel`: erros comuns, tipos e portas que mais de um módulo usa, em TypeScript puro. Só importa de si mesmo;
-  - `src/http`: guards, decorators, o `ZodValidationPipe` e o filtro de erros de domínio;
+  - `src/http`: guards, decorators, o `ZodValidationPipe`, o `UuidParamPipe` e o filtro de erros de domínio;
   - `src/db`: conexão e schema Drizzle;
   - `src/config`: ambiente;
   - `src/health`;

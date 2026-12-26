@@ -1,0 +1,606 @@
+import { Global, Module, type INestApplication } from "@nestjs/common"
+import { APP_FILTER } from "@nestjs/core"
+import { Test } from "@nestjs/testing"
+import {
+  apiErrorSchema,
+  playerListSchema,
+  playerPhotoSchema,
+  playerSchema,
+  playerWithAttributesListSchema,
+  playerWithAttributesSchema,
+} from "@meujogo/shared"
+import type { AddressInfo } from "node:net"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { DATABASE } from "../../db/database.js"
+import { DomainErrorFilter } from "../../http/domain-error.filter.js"
+import { AUTHENTICATE_REQUEST } from "../../kernel/authenticate-request.js"
+import {
+  ForbiddenError,
+  NotFoundError,
+  UnauthenticatedError,
+} from "../../kernel/domain-error.js"
+import { AUTHORIZE_GROUP_MEMBER } from "../../kernel/group-access.js"
+import { hasMinimumRole, type GroupRole } from "../../kernel/group-role.js"
+import { IMAGE_STORE } from "../../kernel/image-store.js"
+import { UnexpectedErrorFilter } from "../../unexpected-error.filter.js"
+import {
+  PLAYER_REPOSITORY,
+  type PlayerRef,
+  type PlayerRepository,
+} from "./application/ports/player-repository.js"
+import { PlayerHasHistoryError } from "./domain/player-errors.js"
+import type {
+  NewPlayer,
+  Player,
+  PlayerChanges,
+  PlayerStatus,
+} from "./domain/player.js"
+import { PlayersModule } from "./players.module.js"
+import { PLAYER_ERROR_RESPONSES } from "./presentation/player-error-responses.js"
+
+const ROLES: Record<string, GroupRole> = {
+  olga: "owner",
+  ana: "admin",
+  mila: "moderator",
+  pedro: "player",
+}
+
+const UNKNOWN_ID = "7b9d4e2a-5c1f-4a8b-8e3d-6f0a1b2c3d4e"
+
+const ATTRIBUTES = ["skill", "fieldPosition", "pace", "attributesRatedAt"]
+
+type Row = Player & { groupId: string }
+
+class InMemoryPlayers implements PlayerRepository {
+  rows: Row[] = []
+  withHistory = new Set<string>()
+
+  async findInitialElo() {
+    return 1350
+  }
+
+  async create(groupId: string, players: readonly NewPlayer[]) {
+    const created = players.map((player, index) => ({
+      ...player,
+      groupId,
+      id: `3f0c2b1e-8a4d-4c6f-9b7e-${String(this.rows.length + index).padStart(12, "0")}`,
+      userId: null,
+      avatarKey: null,
+    }))
+    this.rows.push(...created)
+    return created
+  }
+
+  async list(filter: { groupId: string; status?: PlayerStatus }) {
+    return this.rows.filter(
+      ({ groupId, status }) =>
+        groupId === filter.groupId &&
+        (!filter.status || status === filter.status)
+    )
+  }
+
+  async find(ref: PlayerRef) {
+    return (
+      this.rows.find(
+        ({ groupId, id }) => groupId === ref.groupId && id === ref.playerId
+      ) ?? null
+    )
+  }
+
+  async update(ref: PlayerRef, changes: PlayerChanges) {
+    const row = await this.find(ref)
+    return row && Object.assign(row, changes)
+  }
+
+  async updateNickname(input: {
+    groupId: string
+    userId: string
+    nickname: string | null
+  }) {
+    const row = this.rows.find(
+      ({ groupId, userId }) =>
+        groupId === input.groupId && userId === input.userId
+    )
+    return row ? Object.assign(row, { nickname: input.nickname }) : null
+  }
+
+  async replaceAvatar(ref: PlayerRef, avatarKey: string) {
+    const row = await this.find(ref)
+    if (!row) return null
+    const previousKey = row.avatarKey
+    Object.assign(row, { avatarKey })
+    return { previousKey }
+  }
+
+  async delete(ref: PlayerRef) {
+    const row = await this.find(ref)
+    if (!row) return null
+    if (this.withHistory.has(row.id)) throw new PlayerHasHistoryError()
+    this.rows = this.rows.filter((other) => other !== row)
+    return { avatarKey: row.avatarKey }
+  }
+}
+
+let players: InMemoryPlayers
+let images: Set<string>
+let app: INestApplication
+let url: string
+
+beforeEach(async () => {
+  players = new InMemoryPlayers()
+  images = new Set()
+  const shared = [
+    { provide: DATABASE, useValue: null },
+    {
+      provide: IMAGE_STORE,
+      useValue: {
+        save: async () => {
+          const key = `photo-${images.size}.webp`
+          images.add(key)
+          return key
+        },
+        delete: async (key: string) => void images.delete(key),
+        urlOf: (key: string) => `https://api.test/uploads/${key}`,
+      },
+    },
+    {
+      provide: AUTHENTICATE_REQUEST,
+      useValue: {
+        execute: async (headers: Headers) => {
+          const id = headers.get("cookie")
+          if (!id) throw new UnauthenticatedError()
+          return { id, name: null, email: `${id}@example.com`, image: null }
+        },
+      },
+    },
+    {
+      provide: AUTHORIZE_GROUP_MEMBER,
+      useValue: {
+        execute: async (input: {
+          slug: string
+          userId: string
+          minimumRole: GroupRole
+        }) => {
+          const role = ROLES[input.userId]
+          if (!role) throw new NotFoundError()
+          if (!hasMinimumRole(role, input.minimumRole)) {
+            throw new ForbiddenError()
+          }
+          return {
+            groupId: input.slug,
+            slug: input.slug,
+            memberId: "member_1",
+            role,
+          }
+        },
+      },
+    },
+  ]
+
+  @Global()
+  @Module({ providers: shared, exports: shared.map(({ provide }) => provide) })
+  class SharedModule {}
+
+  const moduleRef = await Test.createTestingModule({
+    imports: [SharedModule, PlayersModule],
+    providers: [
+      { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
+      {
+        provide: APP_FILTER,
+        useFactory: () => new DomainErrorFilter(PLAYER_ERROR_RESPONSES),
+      },
+    ],
+  })
+    .overrideProvider(PLAYER_REPOSITORY)
+    .useValue(players)
+    .compile()
+  app = moduleRef.createNestApplication({ logger: false })
+  await app.listen(0, "127.0.0.1")
+  url = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`
+})
+
+afterEach(async () => {
+  await app.close()
+})
+
+async function send(
+  account: string | null,
+  method: string,
+  path: string,
+  body?: unknown,
+  slug = "racha"
+) {
+  const isForm = body instanceof FormData
+  const response = await fetch(`${url}/groups/${slug}/players${path}`, {
+    method,
+    headers: {
+      ...(account && { cookie: account }),
+      ...(body !== undefined && !isForm
+        ? { "Content-Type": "application/json" }
+        : {}),
+    },
+    ...(body !== undefined && { body: isForm ? body : JSON.stringify(body) }),
+  })
+  const text = await response.text()
+  return { status: response.status, body: text ? JSON.parse(text) : null }
+}
+
+function photo() {
+  const form = new FormData()
+  form.append("file", new File([new Uint8Array([1])], "a.jpg"))
+  return form
+}
+
+async function register(name: string, extra: Partial<Row> = {}) {
+  const { body } = await send("ana", "POST", "", { name })
+  const row = players.rows.find(({ id }) => id === body.id)
+  return Object.assign(row as Row, extra)
+}
+
+describe("roles (RN-001, RN-002)", () => {
+  const ADMIN_ROUTES = [
+    ["POST", "", { name: "Guga" }],
+    ["POST", "/batch", { names: ["Guga"] }],
+    ["PATCH", "/:id", { name: "Outro" }],
+    ["POST", "/:id/deactivate", undefined],
+    ["POST", "/:id/reactivate", undefined],
+    ["DELETE", "/:id", undefined],
+  ] as const
+
+  it.each(ADMIN_ROUTES)(
+    "%s %s is only for admins",
+    async (method, path, body) => {
+      const { id } = await register("Guga")
+      const before = structuredClone(players.rows)
+      const target = path.replace(":id", id)
+
+      for (const [account, status] of [
+        [null, 401],
+        ["stranger", 404],
+        ["pedro", 403],
+        ["mila", 403],
+      ] as const) {
+        expect((await send(account, method, target, body)).status).toBe(status)
+      }
+      expect(players.rows).toEqual(before)
+      expect((await send("ana", method, target, body)).status).toBeLessThan(300)
+    }
+  )
+
+  it.each([
+    ["GET", "", undefined],
+    ["PATCH", "/me", { nickname: "x" }],
+    ["PUT", "/:id/photo", "photo"],
+  ])("%s %s is for members only", async (method, path, kind) => {
+    const { id } = await register("Guga")
+    const body = kind === "photo" ? photo() : kind
+    const target = path.replace(":id", id)
+
+    expect((await send(null, method, target, body)).status).toBe(401)
+    expect((await send("stranger", method, target, body)).status).toBe(404)
+  })
+
+  it.each([
+    ["PATCH", "", { name: "Outro" }],
+    ["POST", "/deactivate", undefined],
+    ["POST", "/reactivate", undefined],
+    ["DELETE", "", undefined],
+    ["PUT", "/photo", "photo"],
+  ])(
+    "%s /:id%s answers the same 404 to another group, unknown and malformed ids",
+    async (method, suffix, kind) => {
+      const { id } = await register("Guga")
+      const before = structuredClone(players.rows)
+      const call = (target: string, slug?: string) =>
+        send(
+          "ana",
+          method,
+          `/${target}${suffix}`,
+          kind === "photo" ? photo() : kind,
+          slug
+        )
+
+      const ofAnotherGroup = await call(id, "other")
+
+      expect(ofAnotherGroup.status).toBe(404)
+      expect(ofAnotherGroup.body.code).toBe("not_found")
+      expect(await call(UNKNOWN_ID)).toEqual(ofAnotherGroup)
+      expect(await call("1")).toEqual(ofAnotherGroup)
+      expect(await call("%00")).toEqual(ofAnotherGroup)
+      expect(players.rows).toEqual(before)
+      expect(images.size).toBe(0)
+    }
+  )
+})
+
+describe("attributes (RN-216)", () => {
+  it.each(["olga", "ana"])("%s receives them in the list", async (account) => {
+    await register("Guga")
+
+    const { body } = await send(account, "GET", "")
+
+    expect(playerWithAttributesListSchema.parse(body)).toEqual(body)
+  })
+
+  it.each(["mila", "pedro"])(
+    "%s never receives them, in the list or in their own player",
+    async (account) => {
+      await register("Guga", { userId: account })
+
+      const list = (await send(account, "GET", "")).body
+      const mine = (await send(account, "PATCH", "/me", { nickname: "G" })).body
+
+      expect(playerListSchema.parse(list)).toEqual(list)
+      expect(playerSchema.parse(mine)).toEqual(mine)
+      for (const attribute of ATTRIBUTES) {
+        expect(JSON.stringify([list, mine])).not.toContain(attribute)
+      }
+    }
+  )
+
+  it("an admin receives them in their own player", async () => {
+    await register("Ana", { userId: "ana" })
+
+    const { body } = await send("ana", "PATCH", "/me", { nickname: "Aninha" })
+
+    expect(playerWithAttributesSchema.parse(body)).toEqual(body)
+  })
+})
+
+describe("GET players", () => {
+  it("tells who has an account and who is the reader, never the account id", async () => {
+    await register("Guga")
+    await register("Pedro", { userId: "pedro", avatarKey: "p.webp" })
+    await register("Mila", { userId: "mila" })
+
+    const { status, body } = await send("pedro", "GET", "")
+
+    expect(status).toBe(200)
+    expect(
+      body.players.map((player: Record<string, unknown>) => [
+        player.name,
+        player.hasAccount,
+        player.isMe,
+        player.avatarUrl,
+      ])
+    ).toEqual([
+      ["Guga", false, false, null],
+      ["Pedro", true, true, "https://api.test/uploads/p.webp"],
+      ["Mila", true, false, null],
+    ])
+    expect(JSON.stringify(body)).not.toMatch(/userId|avatarKey|groupId/)
+  })
+
+  it("filters by status", async () => {
+    await register("Guga")
+    await register("Lucão", { status: "inactive" })
+
+    const { body } = await send("pedro", "GET", "?status=inactive")
+
+    expect(body.players).toMatchObject([{ name: "Lucão" }])
+  })
+
+  it.each(["?status=banned", "?status=", "?status=active&status=injured"])(
+    "answers 400 to %s",
+    async (query) => {
+      const { status, body } = await send("pedro", "GET", query)
+
+      expect(status).toBe(400)
+      expect(Object.keys(body.details.fields)).toEqual(["status"])
+    }
+  )
+})
+
+describe("POST players (RN-151, RN-215)", () => {
+  it("creates with only the name", async () => {
+    const { status, body } = await send("ana", "POST", "", { name: " Guga " })
+
+    expect(status).toBe(201)
+    expect(playerWithAttributesSchema.parse(body)).toEqual(body)
+    expect(body).toEqual({
+      id: expect.any(String),
+      name: "Guga",
+      nickname: null,
+      position: "outfield",
+      type: "regular",
+      status: "active",
+      elo: 1350,
+      avatarUrl: null,
+      hasAccount: false,
+      isMe: false,
+      skill: "medium",
+      fieldPosition: "midfield",
+      pace: "medium",
+      attributesRatedAt: null,
+    })
+  })
+
+  it("answers 400 without a name and saves nothing", async () => {
+    const { status, body } = await send("ana", "POST", "", { name: " " })
+
+    expect(status).toBe(400)
+    expect(body.details.fields).toEqual({
+      name: ["Dá um nome para o jogador."],
+    })
+    expect(players.rows).toEqual([])
+  })
+})
+
+describe("POST players/batch (UC-04 A1)", () => {
+  it("creates one player per visible line, in order", async () => {
+    const { status, body } = await send("ana", "POST", "/batch", {
+      names: ["Guga", "", " Lucão ", "\u200b", "Guga"],
+    })
+
+    expect(status).toBe(201)
+    expect(playerWithAttributesListSchema.parse(body)).toEqual(body)
+    expect(body.players.map(({ name }: Row) => name)).toEqual([
+      "Guga",
+      "Lucão",
+      "Guga",
+    ])
+    expect(players.rows).toHaveLength(3)
+  })
+
+  it("answers 400 in names when no line is left", async () => {
+    const { status, body } = await send("ana", "POST", "/batch", {
+      names: ["", " "],
+    })
+
+    expect(status).toBe(400)
+    expect(Object.keys(body.details.fields)).toEqual(["names"])
+  })
+})
+
+describe("PATCH players/:id", () => {
+  it("changes only what comes and does not rate the player", async () => {
+    const { id } = await register("Gustavo")
+
+    const { status, body } = await send("ana", "PATCH", `/${id}`, {
+      nickname: "Guga",
+      position: "goalkeeper",
+    })
+
+    expect(status).toBe(200)
+    expect(playerWithAttributesSchema.parse(body)).toEqual(body)
+    expect(body).toMatchObject({
+      name: "Gustavo",
+      nickname: "Guga",
+      position: "goalkeeper",
+      attributesRatedAt: null,
+    })
+  })
+
+  it("rates the player even when the values stay the same (RN-215)", async () => {
+    const { id } = await register("Guga")
+
+    const { body } = await send("ana", "PATCH", `/${id}`, {
+      skill: "medium",
+      fieldPosition: "midfield",
+      pace: "medium",
+    })
+
+    expect(Date.parse(body.attributesRatedAt)).toBeGreaterThan(
+      Date.now() - 60_000
+    )
+  })
+
+  it("answers 400 with nothing to change", async () => {
+    const { id } = await register("Guga")
+
+    expect((await send("ana", "PATCH", `/${id}`, { elo: 3000 })).status).toBe(
+      400
+    )
+  })
+})
+
+describe("PATCH players/me", () => {
+  it("changes only the nickname of the reader's player", async () => {
+    await register("Guga")
+    await register("Pedro", { userId: "pedro" })
+
+    const { status, body } = await send("pedro", "PATCH", "/me", {
+      nickname: "Pedrinho",
+      name: "Outro",
+    })
+
+    expect(status).toBe(200)
+    expect(body).toMatchObject({
+      name: "Pedro",
+      nickname: "Pedrinho",
+      isMe: true,
+    })
+    expect(players.rows[0]?.nickname).toBeNull()
+  })
+
+  it("answers 404 to a member without a player", async () => {
+    await register("Guga")
+
+    const { status, body } = await send("pedro", "PATCH", "/me", {
+      nickname: "x",
+    })
+
+    expect(status).toBe(404)
+    expect(apiErrorSchema.parse(body).code).toBe("not_found")
+  })
+})
+
+describe("deactivate and reactivate (UC-04 A2)", () => {
+  it("change the status, and repeating is not an error", async () => {
+    const { id } = await register("Guga")
+
+    for (const [action, status] of [
+      ["deactivate", "inactive"],
+      ["deactivate", "inactive"],
+      ["reactivate", "active"],
+      ["reactivate", "active"],
+    ]) {
+      const answer = await send("ana", "POST", `/${id}/${action}`)
+      expect(answer).toMatchObject({ status: 200, body: { status } })
+      expect(playerWithAttributesSchema.parse(answer.body)).toEqual(answer.body)
+    }
+  })
+})
+
+describe("DELETE players/:id (RN-004)", () => {
+  it("answers 204 and deletes the player and the photo", async () => {
+    const { id } = await register("Guga")
+    await send("ana", "PUT", `/${id}/photo`, photo())
+    expect(images.size).toBe(1)
+
+    expect(await send("ana", "DELETE", `/${id}`)).toEqual({
+      status: 204,
+      body: null,
+    })
+    expect(players.rows).toEqual([])
+    expect(images.size).toBe(0)
+  })
+
+  it("answers 409 to a player with history and keeps it", async () => {
+    const { id } = await register("Guga")
+    players.withHistory.add(id)
+
+    expect(await send("ana", "DELETE", `/${id}`)).toEqual({
+      status: 409,
+      body: {
+        code: "player_has_history",
+        message: "Este jogador tem jogos no histórico. Dá para inativar.",
+      },
+    })
+    expect(players.rows).toHaveLength(1)
+  })
+})
+
+describe("PUT players/:id/photo (RN-240)", () => {
+  it.each(["ana", "pedro"])(
+    "%s changes the photo of Pedro",
+    async (account) => {
+      const { id } = await register("Pedro", { userId: "pedro" })
+
+      const { status, body } = await send(
+        account,
+        "PUT",
+        `/${id}/photo`,
+        photo()
+      )
+
+      expect(status).toBe(200)
+      expect(playerPhotoSchema.parse(body)).toEqual(body)
+      expect(body).toEqual({
+        avatarUrl: "https://api.test/uploads/photo-0.webp",
+      })
+    }
+  )
+
+  it.each(["mila", "pedro"])(
+    "%s cannot change the photo of someone else",
+    async (account) => {
+      const { id } = await register("Guga")
+
+      expect((await send(account, "PUT", `/${id}/photo`, photo())).status).toBe(
+        403
+      )
+      expect(images.size).toBe(0)
+    }
+  )
+})

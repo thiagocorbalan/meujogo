@@ -10,6 +10,8 @@ import {
   SignInCodeRateLimitedError,
 } from "./modules/auth/domain/auth-errors.js"
 
+import { PlayerHasHistoryError } from "./modules/players/domain/player-errors.js"
+
 const ENV = {
   NODE_ENV: "development",
   DATABASE_URL: "postgres://test:test@127.0.0.1:1/test",
@@ -57,6 +59,7 @@ describe("AppModule error filters", () => {
     [new InvalidEmailAddressError(), 400, "invalid_email"],
     [new InvalidImageError(), 400, "invalid_image"],
     [new ImageTooLargeError(), 413, "image_too_large"],
+    [new PlayerHasHistoryError(), 409, "player_has_history"],
     [new Error("boom"), 500, "internal_error"],
   ])("answer %o with %i and %s", async (error, status, code) => {
     failure = error
@@ -71,6 +74,10 @@ describe("AppModule error filters", () => {
     [new InvalidEmailAddressError(), "Informe um e-mail válido."],
     [new InvalidImageError(), "Só imagem, até 5 MB."],
     [new ImageTooLargeError(), "Só imagem, até 5 MB."],
+    [
+      new PlayerHasHistoryError(),
+      "Este jogador tem jogos no histórico. Dá para inativar.",
+    ],
   ])("use the text of %o", async (error, message) => {
     failure = error
 

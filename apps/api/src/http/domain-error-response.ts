@@ -7,6 +7,7 @@ import {
   UnauthenticatedError,
   type DomainError,
 } from "../kernel/domain-error.js"
+import { ValidationFailedError } from "./validation-failed.error.js"
 
 export interface DomainErrorResponse {
   status: HttpStatus
@@ -21,6 +22,10 @@ const COMMON_RESPONSES: DomainErrorResponses = {
   [new UnauthenticatedError().code]: responseForStatus(HttpStatus.UNAUTHORIZED),
   [new ForbiddenError().code]: responseForStatus(HttpStatus.FORBIDDEN),
   [new NotFoundError().code]: responseForStatus(HttpStatus.NOT_FOUND),
+  [new ValidationFailedError({}).code]: {
+    status: HttpStatus.BAD_REQUEST,
+    message: "Confira os campos e tente de novo.",
+  },
 }
 
 const FALLBACK = {

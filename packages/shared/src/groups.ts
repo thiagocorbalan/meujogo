@@ -15,8 +15,17 @@ export const drawModeSchema = z.enum(["random", "balanced"])
 
 const GROUP_NAME_REQUIRED = "Dá um nome para o grupo."
 
+const CONTROL_CHARACTERS = /\p{Cc}+/gu
+// U+2800 is a blank Braille cell: Unicode counts it as a symbol, but nothing shows.
+const VISIBLE_CHARACTER =
+  /[^\p{White_Space}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u
+
 export const createGroupRequestSchema = z.object({
-  name: z.string(GROUP_NAME_REQUIRED).trim().min(1, GROUP_NAME_REQUIRED),
+  name: z
+    .string(GROUP_NAME_REQUIRED)
+    .overwrite((name) => name.replace(CONTROL_CHARACTERS, " "))
+    .trim()
+    .regex(VISIBLE_CHARACTER, GROUP_NAME_REQUIRED),
 })
 
 export const groupSummarySchema = z.object({

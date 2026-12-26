@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { firstFreeSlug, slugify } from "./slug.js"
+import { firstFreeSlug, isSlug, slugify } from "./slug.js"
 
 describe("slugify (RN-015)", () => {
   it.each([
@@ -26,6 +26,28 @@ describe("slugify (RN-015)", () => {
 
   it("leaves no hyphen at the end of the cut", () => {
     expect(slugify(`${"a".repeat(49)} racha`)).toBe("a".repeat(49))
+  })
+})
+
+describe("isSlug (RN-015)", () => {
+  it.each(["racha", "racha-2", "3", "racha-do-bolao-as-3"])(
+    "accepts %j",
+    (value) => {
+      expect(isSlug(value)).toBe(true)
+    }
+  )
+
+  it.each([
+    "",
+    "\u0000",
+    "a\u0000b",
+    "racha\n",
+    "Racha",
+    "bolão",
+    "a b",
+    "a/b",
+  ])("rejects %j", (value) => {
+    expect(isSlug(value)).toBe(false)
   })
 })
 

@@ -72,6 +72,7 @@ class InMemoryGroups implements GroupRepository, GroupMembershipReader {
   }
 
   async findActive({ slug, userId }: { slug: string; userId: string }) {
+    if (slug.includes("\u0000")) throw new Error("invalid byte sequence")
     const found = this.saved.find(
       ({ ownerId, summary }) => summary.slug === slug && ownerId === userId
     )
@@ -196,6 +197,15 @@ describe("POST /groups (UC-01)", () => {
   })
 })
 
+describe("POST /groups with control characters", () => {
+  it("creates the group with a space in their place", async () => {
+    const response = await createGroup("a\u0000b", "ana")
+
+    expect(response.status).toBe(201)
+    expect(await response.json()).toMatchObject({ name: "a b", slug: "a-b" })
+  })
+})
+
 describe("GET /groups (RN-002)", () => {
   it("lists only the groups of the account", async () => {
     await createGroup("Racha", "ana")
@@ -246,6 +256,18 @@ describe("GET /groups/:slug (RN-001, RN-002)", () => {
     expect(body).toBe(await missing.text())
     expect(apiErrorSchema.parse(JSON.parse(body)).code).toBe("not_found")
   })
+
+  it.each(["/groups/%00", "/groups/a%00b"])(
+    "answers %s like a missing group, and 401 without a session",
+    async (path) => {
+      const response = await get(path, "ana")
+      const missing = await get("/groups/no-such-group", "ana")
+
+      expect(response.status).toBe(404)
+      expect(await response.text()).toBe(await missing.text())
+      expect((await get(path)).status).toBe(401)
+    }
+  )
 
   it("answers 401 without a session, whether the group exists or not", async () => {
     await createGroup("Racha", "ana")

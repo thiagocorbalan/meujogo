@@ -74,6 +74,21 @@ describe("createGroupRequestSchema", () => {
     )
   })
 
+  it.each([
+    ["a\u0000b", "a b"],
+    ["a\r\n\tb", "a b"],
+    ["\u0000Racha\u0085", "Racha"],
+  ])("turns the control characters of %j into a space", (name, clean) => {
+    expect(createGroupRequestSchema.parse({ name })).toEqual({ name: clean })
+  })
+
+  it.each(["⚽", "👨‍👩‍👧‍👦", "🏴‍☠️ Piratas", "❤️", "Os  Primos"])(
+    "keeps %j as it is",
+    (name) => {
+      expect(createGroupRequestSchema.parse({ name })).toEqual({ name })
+    }
+  )
+
   it("does not limit the name length", () => {
     const name = "a".repeat(500)
     expect(createGroupRequestSchema.parse({ name })).toEqual({ name })
@@ -82,6 +97,13 @@ describe("createGroupRequestSchema", () => {
   it.each([
     ["empty", { name: "" }],
     ["only spaces", { name: "   " }],
+    ["only a NUL", { name: "\u0000" }],
+    ["only a control character", { name: "\u0007" }],
+    ["only a zero-width space", { name: "\u200b" }],
+    ["only invisible characters", { name: "\u200b\u200d\u2060" }],
+    ["only an emoji variation selector", { name: "\ufe0f" }],
+    ["only a blank letter", { name: "\u3164" }],
+    ["only a blank symbol", { name: "\u2800" }],
     ["missing", {}],
     ["null", { name: null }],
     ["a number", { name: 10 }],

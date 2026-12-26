@@ -49,6 +49,22 @@ describe("AuthorizeGroupMember (RN-001, RN-002)", () => {
     }
   )
 
+  it.each(["\u0000", "a\u0000b"])(
+    "answers not found to the impossible slug %j without reading",
+    async (slug) => {
+      const memberships = new FakeMembershipReader(memberWith("owner"))
+
+      await expect(
+        new AuthorizeGroupMember(memberships).execute({
+          slug,
+          userId: "user_1",
+          minimumRole: "player",
+        })
+      ).rejects.toBeInstanceOf(NotFoundError)
+      expect(memberships.received).toEqual([])
+    }
+  )
+
   it("looks for the membership of that account in that group", async () => {
     const memberships = new FakeMembershipReader(memberWith("player"))
 

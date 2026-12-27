@@ -27,6 +27,8 @@ import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ColorPicker } from "@meujogo/ui/components/mj/color-picker"
 import { FilterPills } from "@meujogo/ui/components/mj/filter-pills"
 import { ImageUpload } from "@meujogo/ui/components/mj/image-upload"
+import { NumberStepper } from "@meujogo/ui/components/mj/number-stepper"
+import { OptionCard, OptionCardGroup } from "@meujogo/ui/components/mj/option-card"
 import { PlayerRatingRow } from "@meujogo/ui/components/mj/player-rating-row"
 import { VestSetEditor, type VestItem, type VestSetErrors } from "@meujogo/ui/components/mj/vest-set-editor"
 import { Section, Block, Demo, Code } from "./_shared"
@@ -516,6 +518,46 @@ function Address({ initialValue, errors }: { initialValue: { address: string; ma
   return <AddressField {...value} onChange={(change) => setValue({ ...value, ...change })} errors={errors} />
 }
 
+type StepperExampleProps = Pick<React.ComponentProps<typeof NumberStepper>, "label" | "description" | "min" | "max" | "readOnly"> & {
+  initialValue: number
+}
+
+/** No app o texto do erro vem do contrato da API. */
+function Stepper({ initialValue, ...props }: StepperExampleProps) {
+  const [value, setValue] = React.useState<number | null>(initialValue)
+  const [committed, setCommitted] = React.useState<number | null>(initialValue)
+  const isOutOfRange = committed === null || committed < props.min || committed > props.max
+  return (
+    <NumberStepper
+      {...props}
+      value={value}
+      onChange={setValue}
+      onCommit={setCommitted}
+      error={isOutOfRange ? `Entre ${props.min} e ${props.max}.` : undefined}
+    />
+  )
+}
+
+function GoalkeeperChoice({ initialValue, disabled }: { initialValue?: string; disabled?: boolean }) {
+  const [value, setValue] = React.useState(initialValue)
+  return (
+    <OptionCardGroup aria-label="Goleiros" value={value} onChange={setValue} disabled={disabled}>
+      <OptionCard
+        value="fixed"
+        icon={iconPath("goalkeeper")}
+        title="Fixo por lado"
+        description="Os goleiros ficam no gol a noite toda, cada um num lado."
+      />
+      <OptionCard
+        value="per_team"
+        icon={iconPath("goalkeeper")}
+        title="Um por time"
+        description="Cada time tem o seu goleiro e ele roda com o time."
+      />
+    </OptionCardGroup>
+  )
+}
+
 function FreeColor() {
   const [color, setColor] = React.useState("#0A1A3A")
   return <ColorPicker label="Cor" palette={VEST_PALETTE} taken={["#F2C200", "#D93636"]} value={color} onChange={setColor} />
@@ -852,6 +894,24 @@ export function ScreenPatterns() {
           <div className="rounded-xl bg-surface p-4">
             <Rating initialValue={{}} whenChosenAgain="clear" />
           </div>
+        </Demo>
+      </Block>
+
+      <Block title="Número com passos" note="Inteiro com menos e mais, em Rajdhani, e digitação livre. As setas do teclado contam de um em um; Home e End vão aos limites. O que foi digitado fora da faixa fica como está, com o erro embaixo.">
+        <Demo>
+          <div className="flex flex-col gap-5 rounded-xl bg-surface p-4">
+            <Stepper label="Jogadores de linha por time" description="De 3 a 11." min={3} max={11} initialValue={4} />
+            <Stepper label="Jogadores de linha por time" description="De 3 a 11." min={3} max={11} initialValue={2} />
+            <Stepper label="Duração do jogo" description="De 20 a 300 minutos." min={20} max={300} initialValue={75} readOnly />
+          </div>
+        </Demo>
+      </Block>
+
+      <Block title="Cartão de opção" note="Escolha única quando a opção precisa de explicação. A escolhida ganha borda e ponto roxos; pode começar sem nenhuma. O Tab para uma vez no grupo e as setas trocam a opção.">
+        <Demo>
+          <GoalkeeperChoice initialValue="fixed" />
+          <GoalkeeperChoice />
+          <GoalkeeperChoice initialValue="per_team" disabled />
         </Demo>
       </Block>
 

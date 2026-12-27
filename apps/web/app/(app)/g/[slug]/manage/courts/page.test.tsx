@@ -55,17 +55,21 @@ describe("the list", () => {
     expect(rows[0]?.getAttribute("href")).toBe(`${PATH}/${arena.id}`)
   })
 
-  test("shows only the vests of the teams, and counts the ones that do not fit", async () => {
+  test.each([
+    [6, 6, ""],
+    [8, 6, "+2"],
+  ])("shows the vests of %s teams, and counts the ones over six", async (defaultCount, shownCount, rest) => {
     const vestSet = Array.from({ length: 30 }, (_, index) => ({
       name: `Cor ${String(index)}`,
       hex: `#0000${(index + 16).toString(16).toUpperCase()}`,
-      isDefault: index < 6,
+      isDefault: index < defaultCount,
     }))
     open("player", [{ ...arena, vestSet }])
 
     const row = await screen.findByRole("link")
-    expect(row.querySelectorAll('[data-slot="vest"]')).toHaveLength(3)
-    expect(row.textContent).toContain("Coletes: Cor 0, Cor 1, Cor 2, Cor 3, Cor 4, Cor 5+3")
+    expect(row.querySelectorAll('[data-slot="vest"]')).toHaveLength(shownCount)
+    const names = vestSet.slice(0, defaultCount).map(({ name }) => name)
+    expect(row.textContent?.endsWith(`Coletes: ${names.join(", ")}${rest}`)).toBe(true)
   })
 
   test("has no section of archived ones when there is none", async () => {

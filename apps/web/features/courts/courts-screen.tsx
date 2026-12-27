@@ -21,8 +21,8 @@ import { useCurrentGroup } from "../group-shell/use-current-group"
 import { courtName, courtsScreenPath } from "./court-names"
 import { courtsQuery } from "./court-queries"
 
-/** The row of a phone has no room for a vest per team when they are many. */
-const MAX_VESTS_IN_ROW = 3
+/** The most teams a group can have. */
+const MAX_VESTS_IN_ROW = 6
 
 export function CourtsScreen() {
   const { group } = useCurrentGroup()
@@ -100,10 +100,11 @@ function CourtsList({ slug, courts, canManage }: CourtsListProps) {
               title={courtName(court)}
               meta={court.name === null && canManage ? "Completar" : court.address}
               end={
-                <>
-                  {court.isDefault ? <StatusChip>Padrão</StatusChip> : null}
+                // One over the other, or six vests and the chip would leave no room for the name on a phone.
+                <span className="flex flex-col items-end gap-1">
+                  {court.isDefault ? <StatusChip className="h-6">Padrão</StatusChip> : null}
                   <DefaultVests court={court} />
-                </>
+                </span>
               }
               chevron
               href={`${courtsScreenPath(slug)}/${court.id}`}

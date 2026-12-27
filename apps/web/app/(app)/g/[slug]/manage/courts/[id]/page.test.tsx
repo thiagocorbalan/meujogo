@@ -72,6 +72,34 @@ describe("editing", () => {
     expect(navigation.replace).toHaveBeenCalledExactlyOnceWith(PATH)
   })
 
+  test("CA1: saves the vests in the order and in the groups they were left", async () => {
+    const [yellow, red, black] = sesc.vestSet
+    const blue = { name: "Azul", hex: "#2F6FD6", isDefault: false }
+    const { api } = await open({ ...sesc, vestSet: [...sesc.vestSet, blue] }, { [PATCH]: () => Response.json(sesc) })
+
+    click("Subir Preto")
+    click("Passar Amarelo para extras")
+    click("Subir Amarelo")
+    click("Salvar")
+
+    await screen.findByText("Quadra salva.")
+    expect(api.writes()).toEqual([
+      { route: PATCH, body: { vestSet: [black, red, { ...yellow, isDefault: false }, blue] } },
+    ])
+  })
+
+  test("says that the courts are busy, keeps what was typed and lets it be sent again", async () => {
+    const BUSY = "Muita coisa mudando nas quadras agora. Tenta de novo."
+    const { api } = await open(sesc, { [PATCH]: () => refusal(503, "venues_busy", BUSY) })
+    type("Nome", "Sesc")
+    click("Salvar")
+
+    expect((await screen.findByRole("alert")).textContent).toBe(BUSY)
+    api.handlers[PATCH] = () => Response.json({ ...sesc, name: "Sesc" })
+    click("Salvar")
+    await screen.findByText("Quadra salva.")
+  })
+
   test("CA1: marking it as the default asks only that", async () => {
     const DEFAULT = routeOf("POST", sesc, "/default")
     const { api } = await open(sesc, { [DEFAULT]: () => Response.json({ ...sesc, isDefault: true }) })
@@ -168,6 +196,41 @@ describe("archiving and deleting", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Mais opções" })))
     expect(field("Nome").value).toBe("Sesc do Dudu")
     expect(screen.queryByRole("switch")).toBeNull()
+  })
+
+  test("forgets a default that was not saved when the court is archived", async () => {
+    const UNARCHIVE = routeOf("POST", sesc, "/unarchive")
+    const archived = { ...sesc, isArchived: true }
+    const { api } = await open(sesc, {
+      [ARCHIVE]: () => Response.json(archived),
+      [UNARCHIVE]: () => Response.json(sesc),
+    })
+    api.handlers[LIST] = () => new Promise(() => {})
+    fireEvent.click(byDefault())
+    await choose("Arquivar")
+    fireEvent.click(dialog().getByRole("button", { name: "Arquivar" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Desarquivar" }))
+
+    await screen.findByText("Quadra desarquivada.")
+    expect(byDefault().getAttribute("aria-checked")).toBe("false")
+    click("Salvar")
+    expect(navigation.replace).toHaveBeenCalledWith(PATH)
+    expect(routes(api)).toEqual([ARCHIVE, UNARCHIVE])
+    expect(screen.queryByText("Quadra salva.")).toBeNull()
+  })
+
+  test("does not say it saved an archived court that did not change", async () => {
+    const { queryClient } = await open(sesc)
+    fireEvent.click(byDefault())
+    act(() => {
+      queryClient.setQueryData(LIST_KEY, [arena, { ...sesc, isArchived: true }])
+    })
+    expect(await screen.findByText("Ela não é mais usada, e o histórico fica.")).toBeDefined()
+
+    click("Salvar")
+
+    expect(navigation.replace).toHaveBeenCalledWith(PATH)
+    expect(screen.queryByText("Quadra salva.")).toBeNull()
   })
 
   test("deletes after a confirmation, once even with two taps", async () => {

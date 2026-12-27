@@ -4,7 +4,7 @@ import { useId, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import type { CreateVenueRequest, GroupSummary, UpdateVenueRequest, Venue } from "@meujogo/shared"
+import type { GroupSummary, Venue } from "@meujogo/shared"
 import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { Icon } from "@meujogo/ui/components/icon"
@@ -26,7 +26,6 @@ import { useCurrentGroup } from "../group-shell/use-current-group"
 import { CourtDetails } from "./court-details"
 import {
   changesTo,
-  differencesFrom,
   fieldsOf,
   parseNew,
   realEdits,
@@ -38,18 +37,15 @@ import { CourtMenu } from "./court-menu"
 import { courtName, courtsScreenPath } from "./court-names"
 import {
   courtsQuery,
-  createCourt,
   forgetCourt,
   isSavingCourts,
-  listCourts,
-  makeCourtDefault,
   storeCourt,
   unarchiveCourt,
-  updateCourt,
   useCourtsMutation,
   useIsSavingCourts,
 } from "./court-queries"
 import { SaveFailure } from "./save-failure"
+import { useCourt, useCourtSaving } from "./use-court-saving"
 
 /** An existing court: a form for who manages the group, and the same data to read for the others. */
 export function CourtScreen() {
@@ -65,13 +61,6 @@ export function NewCourtScreen() {
   return group ? <CourtEditor group={group} id={null} /> : null
 }
 
-type Saving = {
-  /** Without a court, the request creates one. */
-  court: Venue | null
-  request: CreateVenueRequest | UpdateVenueRequest
-  shouldBeDefault: boolean
-}
-
 function CourtEditor({ group: { slug, role }, id }: { group: GroupSummary; id: string | null }) {
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -79,18 +68,19 @@ function CourtEditor({ group: { slug, role }, id }: { group: GroupSummary; id: s
   const { data: courts, error: loadError, refetch } = useQuery(courtsQuery(slug))
   const formId = useId()
   const formRef = useRef<HTMLFormElement>(null)
-  const { court, keep } = useCourt(courts, id)
+  const { court, keep } = useCourt(slug, courts, id)
   const [edits, setEdits] = useState<CourtEdits>({})
   const [wantsDefault, setWantsDefault] = useState(false)
   const [errors, setErrors] = useState<CourtErrors>({})
-  const [wasPartlySaved, setWasPartlySaved] = useState(false)
   const [isLeaving, setIsLeaving] = useState(false)
-  const creation = useCreation(slug)
-  const save = useCourtsMutation(slug, write)
+  const { save, wasPartlySaved } = useCourtSaving({ slug, courts, keep, onDetailsSaved: () => setEdits({}) })
   const unarchiving = useCourtsMutation(slug, async (archived: Venue) =>
     storeCourt(queryClient, slug, await unarchiveCourt(slug, archived.id))
   )
   const isSaving = useIsSavingCourts(slug) || isLeaving
+
+  // An archived court cannot be the default, and must not become it by surprise when it comes back.
+  if (court?.isArchived && wantsDefault) setWantsDefault(false)
 
   const canManage = isAdminRole(role)
   const listPath = courtsScreenPath(slug)
@@ -98,28 +88,10 @@ function CourtEditor({ group: { slug, role }, id }: { group: GroupSummary; id: s
   const isFirst = court === null && courts?.every(({ isDefault }) => !isDefault) === true
   const isDefaultLocked = court?.isDefault || isFirst
   const isDefault = !court?.isArchived && (isDefaultLocked || wantsDefault)
-  const hasEdits = Object.keys(realEdits(court, edits)).length > 0 || (wantsDefault && !isDefaultLocked)
+  const hasEdits = Object.keys(realEdits(court, edits)).length > 0 || (isDefault && !isDefaultLocked)
   const isUnsure = court === null && save.error !== null && mayHaveBeenWritten(save.error)
   // Losing the role, or the court, does not take away what was typed.
   const isEditing = canManage || hasEdits
-
-  async function write({ court: known, request, shouldBeDefault }: Saving): Promise<void> {
-    let current = known ?? (await creation.findLost())
-    // Before anything else can fail, or the next try would create it again.
-    if (current && !known) await keep(current)
-
-    const missing = current ? differencesFrom(current, request) : request
-    if (Object.keys(missing).length > 0) {
-      current = current
-        ? await updateCourt(slug, current.id, missing)
-        : await creation.create(request as CreateVenueRequest, courts ?? [])
-      await keep(current)
-      setWasPartlySaved(true)
-    }
-    setEdits({})
-    if (!current || current.isDefault || !shouldBeDefault) return
-    await storeCourt(queryClient, slug, await makeCourtDefault(slug, current.id))
-  }
 
   function edit(change: CourtEdits) {
     setEdits((current) => ({ ...current, ...change }))
@@ -142,7 +114,6 @@ function CourtEditor({ group: { slug, role }, id }: { group: GroupSummary; id: s
       return
     }
     setErrors({})
-    setWasPartlySaved(false)
     if (court && !hasEdits) {
       leave()
       return
@@ -291,58 +262,12 @@ function CourtEditor({ group: { slug, role }, id }: { group: GroupSummary; id: s
   )
 }
 
-/**
- * The court on the screen: the one of the address or, on the screen of a new one, the one it created.
- * It outlives the list, so that a court somebody else deleted does not take the form with it.
- */
-function useCourt(courts: Venue[] | undefined, id: string | null) {
-  const { slug } = useParams<{ slug: string }>()
-  const queryClient = useQueryClient()
-  const [last, setLast] = useState<Venue | null>(null)
-  const live = courts?.find((court) => court.id === (id ?? last?.id))
-  if (live && live !== last) setLast(live)
-
-  async function keep(saved: Venue) {
-    await storeCourt(queryClient, slug, saved)
-    setLast(saved)
-  }
-
-  return { court: live ?? last, keep }
-}
-
-/** Creates a court, and recognizes the one whose answer was lost instead of creating it twice. */
-function useCreation(slug: string) {
-  const lost = useRef<{ request: CreateVenueRequest; knownIds: ReadonlySet<string> } | null>(null)
-
-  async function findLost(): Promise<Venue | null> {
-    if (!lost.current) return null
-    const { request, knownIds } = lost.current
-    const courts = await listCourts(slug)
-    lost.current = null
-    const isTheLostOne = (court: Venue) => Object.keys(differencesFrom(court, request)).length === 0
-    return courts.find((court) => !knownIds.has(court.id) && isTheLostOne(court)) ?? null
-  }
-
-  async function create(request: CreateVenueRequest, known: readonly Venue[]): Promise<Venue> {
-    try {
-      return await createCourt(slug, request)
-    } catch (error) {
-      if (error instanceof Error && mayHaveBeenWritten(error)) {
-        lost.current = { request, knownIds: new Set(known.map(({ id }) => id)) }
-      }
-      throw error
-    }
-  }
-
-  return { findLost, create }
-}
-
 function ArchivedNotice({ children }: { children: ReactNode }) {
   return (
     <Alert role="status">
       <Icon path={iconPath("info")} />
       <AlertTitle>Quadra arquivada</AlertTitle>
-      <AlertDescription className="flex flex-col gap-3">Ela saiu da lista e o histórico fica.{children}</AlertDescription>
+      <AlertDescription className="flex flex-col gap-3">Ela não é mais usada, e o histórico fica.{children}</AlertDescription>
     </Alert>
   )
 }

@@ -1,4 +1,5 @@
 import { memoryAdapter } from "better-auth/adapters/memory"
+import { meSchema } from "@meujogo/shared"
 import { Logger } from "@nestjs/common"
 import { DrizzleQueryError } from "drizzle-orm"
 import { createHmac } from "node:crypto"
@@ -229,6 +230,42 @@ describe("platform role", () => {
       expect(Object.values(roles[role]?.statements ?? {}).flat()).toEqual([])
     }
   )
+})
+
+describe("sign-up by code (RN-230)", () => {
+  it.each([
+    { name: "a".repeat(61) },
+    { image: "not-a-url" },
+    { name: "Guga", image: "https://example.com/x.png" },
+  ])("creates the account without the profile in %j", async (profile) => {
+    const response = await signIn("player@example.com", profile)
+
+    expect(response.status).toBe(200)
+    expect(tables.user).toHaveLength(1)
+    expect(tables.user?.[0]).toMatchObject({
+      email: "player@example.com",
+      emailVerified: true,
+      name: "",
+      image: null,
+    })
+    const session = await new BetterAuthSessionReader(auth.api).read(
+      new Headers({ cookie: cookieOf(response) })
+    )
+    expect(meSchema.parse(session?.user)).toMatchObject({
+      name: null,
+      image: null,
+    })
+  })
+
+  it("keeps the profile of an account that already exists", async () => {
+    await signIn("player@example.com")
+    const profile = { name: "Guga", image: "https://example.com/guga.png" }
+    Object.assign(accountOf("player@example.com"), profile)
+
+    await signIn("player@example.com", { name: "x", image: "x" })
+
+    expect(accountOf("player@example.com")).toMatchObject(profile)
+  })
 })
 
 describe("plugin endpoints", () => {

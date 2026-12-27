@@ -176,6 +176,15 @@ describe("createAuth", () => {
     }
   )
 
+  it.each(["/callback/:id", "/sign-in/social"])(
+    "keeps the profile that Google gives on %s",
+    async (path) => {
+      const { before } = authWith().options.databaseHooks.user.create
+
+      await expect(before({}, { path })).resolves.toBeUndefined()
+    }
+  )
+
   it("enables Google only when both credentials are set", () => {
     expect(authWith().options.socialProviders).toEqual({})
     expect(

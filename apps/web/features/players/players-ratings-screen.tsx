@@ -53,7 +53,7 @@ function GroupRatings({ group: { slug, role }, email }: { group: GroupSummary; e
     // Another refusal of the session would take the screen away before the person signs in again.
     enabled: canRate && !isSessionOver,
   })
-  const save = useRatePlayers(slug)
+  const save = useRatePlayers(slug, email)
   // A second tap can come before the screen is drawn again.
   const isSending = useRef(false)
   const { board, setBoard, wereMarksLost } = useRatingBoard({ slug, email, canRate, players: data?.players })

@@ -515,6 +515,7 @@ describe("saving", () => {
 })
 
 describe("when the session is over", () => {
+  const CHANGED = "Outra conta entrou neste navegador. O que estava marcado não foi salvo."
   const signedOut = () => refusal(401, "unauthenticated", "Entre para continuar.")
 
   test("does not read the list again until a save works, so that the screen stays up", async () => {
@@ -577,6 +578,53 @@ describe("when the session is over", () => {
     expect(screen.queryByText("Vai ser salvo")).toBeNull()
   })
 
+  test.each([
+    ["fails", () => session.getSession.mockResolvedValue({ data: null, error: { status: 500, message: "Algo." } })],
+    ["is refused for too many calls", () => session.getSession.mockResolvedValue({ data: null, error: { status: 429 } })],
+    ["has no connection", () => session.getSession.mockRejectedValue(new TypeError("Failed to fetch"))],
+  ])("sends nothing when the check of the account %s, keeps the marks and saves on the next try", async (_, fail) => {
+    const { api } = openRatings()
+    await loaded()
+    tap("Dudu", "Alta")
+    fail()
+    fireEvent.click(saveButton())
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Sem conexão. Tenta de novo em instantes.")
+    expect(api.writes()).toEqual([])
+    expect(api.reads()).toHaveLength(1)
+    expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+
+    stillSignedIn()
+    fireEvent.click(saveButton())
+    expect(await screen.findByText("1 jogador avaliado.")).toBeDefined()
+    expect(sent(api)).toHaveLength(1)
+  })
+
+  test.each([
+    ["an empty answer", { data: null, error: null }],
+    ["a refusal", { data: null, error: { status: 401 } }],
+  ])("asks to sign in when the check finds no session, by %s", async (_, answer) => {
+    openRatings({ handlers: { [SAVE]: signedOut } })
+    await loaded()
+    tap("Dudu", "Alta")
+    session.getSession.mockResolvedValue(answer)
+    fireEvent.click(saveButton())
+
+    expect(await screen.findByRole("link", { name: "Entrar em outra aba" })).toBeDefined()
+    expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+  })
+
+  test("says nothing about marks when the account changes without any", async () => {
+    const { queryClient } = openRatings()
+    await loaded()
+    const signedIn = queryClient.getQueryData<object>(ACCESS_QUERY_KEY)
+    const marta = { name: "Marta", email: "marta@example.com", image: null }
+
+    await act(async () => void queryClient.setQueryData(ACCESS_QUERY_KEY, { ...signedIn, account: marta }))
+
+    expect(screen.queryByText(CHANGED)).toBeNull()
+  })
+
   test("does not save as somebody else who signed in on another tab", async () => {
     const { api, queryClient } = openRatings({
       handlers: { "GET /groups": () => Response.json({ groups: groupsAs("admin") }) },
@@ -594,6 +642,7 @@ describe("when the session is over", () => {
     )
     await waitFor(() => expect(saveButton().getAttribute("aria-busy")).toBeNull())
     expect(api.writes()).toEqual([])
+    expect(await screen.findAllByText(CHANGED)).toHaveLength(1)
   })
 })
 

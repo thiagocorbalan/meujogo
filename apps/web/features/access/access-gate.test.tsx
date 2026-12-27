@@ -213,7 +213,9 @@ describe("AccessGate", () => {
 
     test.each([
       ["there is no session yet", () => as(null)],
-      ["the session cannot be read", () => getSession.mockRejectedValue(new TypeError("Failed to fetch"))],
+      ["the session answers a failure", () => getSession.mockResolvedValue({ data: null, error: { status: 500 } })],
+      ["the session is refused for too many calls", () => getSession.mockResolvedValue({ data: null, error: { status: 429 } })],
+      ["the session cannot be reached", () => getSession.mockRejectedValue(new TypeError("Failed to fetch"))],
     ])("keeps the screen when the tab is back and %s", async (_, change) => {
       await openForm()
       change()

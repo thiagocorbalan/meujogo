@@ -1,6 +1,6 @@
 import { groupListSchema } from "@meujogo/shared"
 import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query"
-import { ApiError, apiGet, reach } from "../../lib/api-client"
+import { ApiError, apiGet, NetworkError, reach } from "../../lib/api-client"
 import { authClient } from "../../lib/auth-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import type { Access, SettledAccess } from "./resolve-redirect"
@@ -32,18 +32,40 @@ function dropDataOfOthers(client: QueryClient, email: string): void {
   dataOwners.set(client, email)
 }
 
+/** The write was not sent, because the session is not, or may not be, of the account that asked for it. */
+export class AccountNotConfirmedError extends NetworkError {
+  constructor(cause?: unknown) {
+    super(cause)
+    this.name = "AccountNotConfirmedError"
+  }
+}
+
 /**
- * Whether the session is now of another account than the one on the screen, as when somebody signs in
- * on another tab. If so, the access is read again. A session that is over, or cannot be read, is not a change.
+ * Before a write: the cookie is of whoever signed in last, on any tab, and would sign what another person
+ * filled in. Without a session there is nobody to sign as, and the API refuses the write by itself.
  */
-export async function checkAccountChange(client: QueryClient): Promise<boolean> {
-  const access = client.getQueryData(accessQuery.queryKey)
-  if (access?.status !== "signed_in") return false
-  const session = await authClient.getSession().catch(() => null)
-  const email = session?.data?.user.email
-  if (!email || email === access.account.email) return false
+export async function confirmAccount(client: QueryClient, email: string): Promise<void> {
+  let current: string | null
+  try {
+    current = await readSessionEmail()
+  } catch (error) {
+    throw new AccountNotConfirmedError(error)
+  }
+  if (current === null || current === email) return
   await client.invalidateQueries({ queryKey: accessQuery.queryKey })
-  return true
+  throw new AccountNotConfirmedError()
+}
+
+/** Reads the access again when the session is of another account. One that is over, or cannot be read, is not a change. */
+export async function checkAccountChange(client: QueryClient): Promise<void> {
+  const access = client.getQueryData(accessQuery.queryKey)
+  if (access?.status === "signed_in") await confirmAccount(client, access.account.email).catch(() => {})
+}
+
+async function readSessionEmail(): Promise<string | null> {
+  const { data, error } = await authClient.getSession()
+  if (error && error.status !== 401) throw new ApiError(error.status, error.code, error.message)
+  return data ? data.user.email : null
 }
 
 async function fetchAccess(): Promise<SettledAccess> {

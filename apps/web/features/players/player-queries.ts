@@ -14,7 +14,7 @@ import { useEffect } from "react"
 import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { apiDelete, ApiError, apiGet, apiUpload, apiWrite } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { checkAccountChange } from "../access/access-query"
+import { AccountNotConfirmedError, confirmAccount } from "../access/access-query"
 import { isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
 import { compareForRating } from "./player-attributes"
 import type { RatingBoard } from "./rating-board"
@@ -107,20 +107,21 @@ export function usePlayersMutation<Input, Output>(slug: string, write: (input: I
   })
 }
 
-/** Rates many players at once, all or none. */
-export function useRatePlayers(slug: string) {
+/** Rates many players at once, all or none, and only as the account that marked them. */
+export function useRatePlayers(slug: string, email: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: playersKey(slug),
     mutationFn: async (ratings: PlayerRating[]) => {
-      // The cookie is of whoever signed in last, on any tab, and would sign what another person marked.
-      if (await checkAccountChange(queryClient)) throw new Error("The session is of another account")
+      await confirmAccount(queryClient, email)
       const { players } = await apiWrite("PUT", attributesPath(slug), playerWithAttributesListSchema, { ratings })
       await storePlayers(queryClient, slug, players)
       return players
     },
     networkMode: "always",
     onSettled: async (_output, error) => {
+      // Nothing was written, and a list read as somebody else could take the marks away.
+      if (error instanceof AccountNotConfirmedError) return
       const status = statusOf(error)
       // Without the session or the role the list would be refused too, and the first takes the screen away.
       const isListRefused = status === 401 || status === 403

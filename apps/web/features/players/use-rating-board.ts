@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import type { PlayerWithAttributes } from "@meujogo/shared"
+import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { accessQuery } from "../access/access-query"
 import { dropUnsavedRatings, keepUnsavedRatings, readUnsavedRatings } from "./player-queries"
@@ -16,7 +17,8 @@ type RatingBoardOptions = {
 
 /**
  * The board of the screen. A session that ends takes the person to the sign-in and the screen away, so
- * what was marked waits in memory for the same account to come back.
+ * what was marked waits in memory for the same account to come back. Another account only learns that
+ * something was not saved.
  */
 export function useRatingBoard({ slug, email, canRate, players }: RatingBoardOptions) {
   const queryClient = useQueryClient()
@@ -38,9 +40,13 @@ export function useRatingBoard({ slug, email, canRate, players }: RatingBoardOpt
   useEffect(() => {
     dropUnsavedRatings(queryClient, slug)
     return () => {
-      const isSignedOut = queryClient.getQueryData(accessQuery.queryKey)?.status === "signed_out"
       const { current } = lastBoard
-      if (isSignedOut && current.touched.size > 0) keepUnsavedRatings(queryClient, slug, { email, board: current })
+      if (current.touched.size === 0) return
+      const access = queryClient.getQueryData(accessQuery.queryKey)
+      if (access?.status === "signed_out") keepUnsavedRatings(queryClient, slug, { email, board: current })
+      if (access?.status === "signed_in" && access.account.email !== email) {
+        toast.error("Outra conta entrou neste navegador. O que estava marcado não foi salvo.")
+      }
     }
   }, [queryClient, slug, email])
 

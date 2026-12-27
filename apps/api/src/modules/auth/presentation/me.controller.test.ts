@@ -10,6 +10,7 @@ import { PLATFORM_ROLES } from "../../../kernel/platform-role.js"
 import { GetCurrentUser } from "../application/get-current-user.js"
 import type { AuthSession } from "../domain/auth-session.js"
 import type { SessionReader } from "../application/ports/session-reader.js"
+import { RenameAccount } from "../application/rename-account.js"
 import { MeController } from "./me.controller.js"
 
 const user: AuthenticatedUser = {
@@ -26,12 +27,21 @@ function sessionOf(user: AuthenticatedUser): AuthSession {
 }
 
 let app: INestApplication | undefined
+let renamed: [string, string][] = []
+
+const accounts = {
+  rename: async (userId: string, name: string) => {
+    renamed.push([userId, name])
+    return true
+  },
+}
 
 async function serve(reader: SessionReader): Promise<string> {
   const moduleRef = await Test.createTestingModule({
     controllers: [MeController],
     providers: [
       { provide: AUTHENTICATE_REQUEST, useValue: new GetCurrentUser(reader) },
+      { provide: RenameAccount, useValue: new RenameAccount(accounts) },
     ],
   }).compile()
   app = moduleRef.createNestApplication({ logger: false })
@@ -105,6 +115,69 @@ describe("GET /me", () => {
       "platformRole",
       "twoFactorEnabled",
     ])
+  })
+})
+
+describe("PATCH /me (RN-230)", () => {
+  afterEach(async () => {
+    await app?.close()
+    app = undefined
+    renamed = []
+  })
+
+  const patch = (url: string, body: unknown) =>
+    fetch(`${url}/me`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+
+  const signedIn = () =>
+    serve({ read: async () => sessionOf({ ...user, name: null }) })
+
+  it("saves the clean name and answers the account like GET /me", async () => {
+    const response = await patch(await signedIn(), { name: "  Guga " })
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ...user, name: "Guga" })
+    expect(renamed).toEqual([["user_1", "Guga"]])
+  })
+
+  it("ignores every other field, the id of another account included", async () => {
+    const response = await patch(await signedIn(), {
+      name: "Guga",
+      id: "user_2",
+      userId: "user_2",
+      email: "x@example.com",
+      role: "user",
+      platformRole: "user",
+      twoFactorEnabled: false,
+    })
+
+    expect(await response.json()).toEqual({ ...user, name: "Guga" })
+    expect(renamed).toEqual([["user_1", "Guga"]])
+  })
+
+  it.each([
+    ["a".repeat(61), "O nome tem no máximo 60 caracteres."],
+    ["\u200b", "Escreva como te chamam."],
+    [undefined, "Escreva como te chamam."],
+  ])("refuses the name %j in the field", async (name, message) => {
+    const response = await patch(await signedIn(), { name })
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({
+      code: "validation_failed",
+      details: { fields: { name: [message] } },
+    })
+    expect(renamed).toEqual([])
+  })
+
+  it("answers 401 without a session, before validating", async () => {
+    const response = await patch(await serve({ read: async () => null }), {})
+
+    expect(response.status).toBe(401)
+    expect(renamed).toEqual([])
   })
 })
 

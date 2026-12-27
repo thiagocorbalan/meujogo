@@ -60,16 +60,19 @@ describe("BetterAuthSessionReader", () => {
     expect(read?.user.image).toBeNull()
   })
 
-  it("gives a null name when the user signed up without one", async () => {
-    const { api } = apiReturning({
-      session,
-      user: { id: "u", name: "", email: "n@example.com" },
-    })
+  it.each(["", "  ", "\u200b\u2060"])(
+    "gives a null name when nothing of %j shows (RN-230)",
+    async (name) => {
+      const { api } = apiReturning({
+        session,
+        user: { id: "u", name, email: "n@example.com" },
+      })
 
-    const read = await new BetterAuthSessionReader(api).read(new Headers())
+      const read = await new BetterAuthSessionReader(api).read(new Headers())
 
-    expect(read?.user.name).toBeNull()
-  })
+      expect(read?.user.name).toBeNull()
+    }
+  )
 
   it("reads an account from before the platform role as a user without 2FA", async () => {
     const { api } = apiReturning({

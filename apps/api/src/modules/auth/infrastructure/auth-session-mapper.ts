@@ -1,3 +1,4 @@
+import { isBlank } from "@meujogo/shared"
 import type { AuthenticatedUser } from "../../../kernel/authenticated-user.js"
 import { toPlatformRole } from "../../../kernel/platform-role.js"
 import type { AuthSession } from "../domain/auth-session.js"
@@ -30,7 +31,7 @@ export function toAuthSession({
 function toAuthenticatedUser(user: SessionUser): AuthenticatedUser {
   return {
     id: user.id,
-    name: user.name || null,
+    name: isBlank(user.name) ? null : user.name,
     email: user.email,
     image: user.image ?? null,
     platformRole: toPlatformRole(user.role),

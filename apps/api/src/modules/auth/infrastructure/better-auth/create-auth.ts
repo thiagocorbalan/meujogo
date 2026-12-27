@@ -41,7 +41,11 @@ const UNUSED_PLUGIN_PATHS = [
 // Google hands out a new ID token on refresh, and signing in with it would pass for a recent login.
 const PROVIDER_TOKEN_PATHS = ["/refresh-token", "/get-access-token"]
 
+// It saves a name of any size; the account changes only through the API's own route.
+const UPDATE_ACCOUNT_PATH = "/update-user"
+
 const CLOSED_PATHS = [
+  UPDATE_ACCOUNT_PATH,
   ...UNUSED_PLUGIN_PATHS,
   ...PROVIDER_TOKEN_PATHS,
   ...CLOSED_ADMIN_PATHS,

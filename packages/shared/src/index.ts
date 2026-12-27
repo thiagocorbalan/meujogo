@@ -67,6 +67,7 @@ export {
   listPlayersQuerySchema,
   playerFieldPositionSchema,
   playerListSchema,
+  playerNameFromAccount,
   playerPaceSchema,
   playerPhotoSchema,
   playerPositionSchema,
@@ -114,4 +115,4 @@ export {
   type Vest,
   type VestColor,
 } from "./venues.ts"
-export { fromFirstVisible } from "./visible-text.ts"
+export { fromFirstVisible, isBlank } from "./visible-text.ts"

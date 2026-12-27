@@ -6,6 +6,8 @@ import * as schema from "../../../db/schema/index.js"
 import type { GroupAccess } from "../../../kernel/group-access.js"
 import type { NewGroup } from "../domain/group.js"
 import { DEFAULT_GROUP_SETTINGS } from "../domain/group-settings.js"
+import { openingVenue } from "../domain/opening-venue.js"
+import { ownerPlayer } from "../domain/owner-player.js"
 import { FREE_PLAN } from "../domain/plan.js"
 import { DrizzleGroupRepository } from "./drizzle-group-repository.js"
 
@@ -16,6 +18,14 @@ const racha: NewGroup = {
   plan: FREE_PLAN,
   settings: DEFAULT_GROUP_SETTINGS,
   season: { name: "2026", startsOn: "2026-12-26" },
+  ownerPlayer: ownerPlayer("Guga", 1200),
+  venue: openingVenue(
+    {
+      name: null,
+      vestSet: [{ name: "Preto", hex: "#1C1426", isDefault: true }],
+    },
+    1
+  ),
 }
 
 const access: GroupAccess = {
@@ -73,7 +83,7 @@ function insertedValues({ text, params }: Query) {
 }
 
 describe("DrizzleGroupRepository.create (UC-01)", () => {
-  it("writes group, settings, season and owner in one transaction", async () => {
+  it("writes the group and all its parts in one transaction", async () => {
     const { groups, queries } = repositoryAnswering(insertingGroup([GROUP_ROW]))
 
     await expect(groups.create(racha)).resolves.toEqual({
@@ -91,6 +101,8 @@ describe("DrizzleGroupRepository.create (UC-01)", () => {
       `insert into "group_settings"`,
       `insert into "season"`,
       `insert into "group_member"`,
+      `insert into "player"`,
+      `insert into "venue"`,
       "commit",
     ])
   })
@@ -100,7 +112,7 @@ describe("DrizzleGroupRepository.create (UC-01)", () => {
 
     await groups.create(racha)
 
-    expect(queries.slice(1, 5).map(insertedValues)).toEqual([
+    expect(queries.slice(1, 7).map(insertedValues)).toEqual([
       {
         name: "Racha",
         slug: "racha",
@@ -138,10 +150,40 @@ describe("DrizzleGroupRepository.create (UC-01)", () => {
         role: "owner",
         status: "active",
       },
+      {
+        group_id: "group_1",
+        user_id: "user_1",
+        name: "Guga",
+        nickname: null,
+        position: "outfield",
+        type: "regular",
+        status: "active",
+        elo: 1200,
+        skill: "medium",
+        field_position: "midfield",
+        pace: "medium",
+        attributes_rated_at: null,
+      },
+      {
+        group_id: "group_1",
+        name: null,
+        address: null,
+        maps_url: null,
+        vest_set: `[{"name":"Preto","hex":"#1C1426","isDefault":true}]`,
+        is_default: true,
+      },
     ])
   })
 
-  it.each(["group_settings", "season", "group_member"])(
+  it("uses the id it receives", async () => {
+    const { groups, queries } = repositoryAnswering(insertingGroup([GROUP_ROW]))
+
+    await groups.create({ ...racha, id: "group_1" })
+
+    expect(insertedValues(queries[1] as Query)).toMatchObject({ id: "group_1" })
+  })
+
+  it.each(["group_settings", "season", "group_member", "player", "venue"])(
     "rolls everything back when %s fails",
     async (table) => {
       const { groups, queries } = repositoryAnswering((text) => {
@@ -156,13 +198,46 @@ describe("DrizzleGroupRepository.create (UC-01)", () => {
     }
   )
 
-  it("writes nothing else when the slug is taken (RN-015)", async () => {
+  it("writes nothing else when the slug or the id is taken (RN-015)", async () => {
     const { groups, queries } = repositoryAnswering(insertingGroup([]))
 
     await expect(groups.create(racha)).resolves.toBeNull()
 
     expect(steps(queries)).toEqual(["begin", `insert into "group"`, "commit"])
-    expect(queries[1]?.text).toContain(`on conflict ("slug") do nothing`)
+    expect(queries[1]?.text).toContain("on conflict do nothing")
+  })
+})
+
+describe("DrizzleGroupRepository.findOwned", () => {
+  it.each(["user_1", null])(
+    "tells the owner %s of the group",
+    async (owner) => {
+      const { groups, queries } = repositoryAnswering(() => [
+        ["group_1", "racha", "Racha", owner],
+      ])
+
+      await expect(groups.findOwned("group_1")).resolves.toEqual({
+        ownerId: owner,
+        group: {
+          id: "group_1",
+          slug: "racha",
+          name: "Racha",
+          role: "owner",
+          emblemUrl: null,
+          accentColor: null,
+        },
+      })
+      expect(queries[0]?.text).toContain(
+        `left join "group_member" on ("group_member"."group_id" = "group"."id" and "group_member"."role" = $1) where "group"."id" = $2`
+      )
+      expect(queries[0]?.params).toEqual(["owner", "group_1"])
+    }
+  )
+
+  it("finds no group", async () => {
+    const { groups } = repositoryAnswering(() => [])
+
+    await expect(groups.findOwned("group_1")).resolves.toBeNull()
   })
 })
 

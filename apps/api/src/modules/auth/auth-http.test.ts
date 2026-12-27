@@ -203,17 +203,18 @@ describe("platform role", () => {
     { role: "superadmin" },
     { twoFactorEnabled: true },
     { banned: true },
-  ])("never takes %o from the account update", async (body) => {
+    { name: "a".repeat(61) },
+    { image: "https://example.com/x.png" },
+  ])("never takes %o from the closed account update", async (body) => {
     const cookie = cookieOf(await signIn("player@example.com"))
+
+    const before = structuredClone(tables.user)
 
     const response = await request("/update-user", { cookie, body })
 
-    expect(response.status).toBe(400)
-    expect(tables.user?.[0]).toMatchObject({
-      role: "user",
-      twoFactorEnabled: false,
-      banned: false,
-    })
+    expect(response.status).toBe(404)
+    expect(await response.json()).toMatchObject({ code: "not_found" })
+    expect(tables.user).toEqual(before)
   })
 
   it.each(["user", "superadmin"])(

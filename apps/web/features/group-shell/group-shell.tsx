@@ -8,10 +8,9 @@ import { useRouter, useSelectedLayoutSegments } from "next/navigation"
 import { GroupCrest } from "@meujogo/ui/components/mj/group-crest"
 import { BottomNav, NAV_ITEMS } from "@meujogo/ui/components/mj/bottom-nav"
 import { RootHeader } from "@meujogo/ui/components/mj/header"
-import { PlayerAvatar } from "@meujogo/ui/components/mj/player-avatar"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
-import { initialsOf } from "@meujogo/ui/lib/initials"
 import { useAccess } from "../access/access-query"
+import { AccountAvatar } from "../access/account-avatar"
 import { saveLastGroup } from "../access/last-group"
 import { LoadingScreen } from "../access/loading-spinner"
 import type { Account } from "../access/resolve-redirect"
@@ -121,9 +120,7 @@ function TabFrame({ group, groups, account, tab, children }: TabFrameProps) {
           />
         }
         onSwitchGroup={() => setIsSwitching(true)}
-        avatar={
-          <PlayerAvatar initials={initialsOf(account.name || account.email)} photo={account.image ?? undefined} size={32} />
-        }
+        avatar={<AccountAvatar account={account} />}
         onProfile={() => router.push("/account")}
         title={title}
         meta={<SeasonName slug={group.slug} />}

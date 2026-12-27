@@ -70,6 +70,14 @@ export class AccountNotConfirmedError extends NetworkError {
   }
 }
 
+/** Somebody else signed in on another tab, and the session is theirs now. */
+export class AccountChangedError extends AccountNotConfirmedError {
+  constructor() {
+    super()
+    this.name = "AccountChangedError"
+  }
+}
+
 /**
  * Before a write: the cookie is of whoever signed in last, on any tab, and would sign what another person
  * filled in. An answer without an account does not tell whose cookie it is, so it counts as a session over.
@@ -84,7 +92,7 @@ export async function confirmAccount(client: QueryClient, email: string): Promis
   if (current === email) return
   if (current === null) throw new ApiError(401)
   await client.invalidateQueries({ queryKey: accessQuery.queryKey })
-  throw new AccountNotConfirmedError()
+  throw new AccountChangedError()
 }
 
 /** Reads the access again when the session is of another account. One that is over, or cannot be read, is not a change. */

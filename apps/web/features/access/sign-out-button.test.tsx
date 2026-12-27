@@ -5,7 +5,7 @@ import { authClient } from "../../lib/auth-client"
 import { readPendingCode, savePendingCode } from "../sign-in/pending-code"
 import { readLastGroup, saveLastGroup } from "./last-group"
 import { leaveApp } from "./leave-app"
-import { SignOutButton } from "./sign-out-button"
+import { SignOutHeaderButton } from "./sign-out-button"
 
 vi.mock("../../lib/auth-client", () => ({ authClient: { signOut: vi.fn() } }))
 vi.mock("./leave-app", () => ({ leaveApp: vi.fn() }))
@@ -22,7 +22,7 @@ test("ends the session, forgets the code request and the last group, and only th
   let finish: (result: unknown) => void = () => {}
   signOut.mockReturnValue(new Promise((resolve) => (finish = resolve)))
   saveLastGroup("racha-do-bolinha")
-  render(<SignOutButton />)
+  render(<SignOutHeaderButton />)
 
   fireEvent.click(screen.getByRole("button", { name: "Sair" }))
   expect(leaveApp).not.toHaveBeenCalled()
@@ -40,7 +40,7 @@ test.each([
 ])("stays on the screen and offers another try when %s", async (_, failure) => {
   signOut.mockRejectedValueOnce(failure)
   signOut.mockResolvedValueOnce({ data: { success: true }, error: null })
-  render(<SignOutButton />)
+  render(<SignOutHeaderButton />)
 
   fireEvent.click(screen.getByRole("button", { name: "Sair" }))
 
@@ -58,7 +58,7 @@ test.each([
 
 test("stays on the screen when the API refuses", async () => {
   signOut.mockResolvedValue({ data: null, error: { status: 500, message: "Algo deu errado do nosso lado." } })
-  render(<SignOutButton />)
+  render(<SignOutHeaderButton />)
 
   fireEvent.click(screen.getByRole("button", { name: "Sair" }))
 
@@ -68,7 +68,7 @@ test("stays on the screen when the API refuses", async () => {
 
 test("offers no new try for a refusal, whatever its text", async () => {
   signOut.mockResolvedValue({ data: null, error: { status: 429, message: "Sem conexão. Tenta de novo em instantes." } })
-  render(<SignOutButton />)
+  render(<SignOutHeaderButton />)
 
   fireEvent.click(screen.getByRole("button", { name: "Sair" }))
 

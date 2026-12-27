@@ -1,0 +1,341 @@
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import type { AccountDeletion } from "@meujogo/shared"
+import { toast } from "@meujogo/ui/components/ui/sonner"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
+import { authClient } from "../../lib/auth-client"
+import { AccessGate } from "../access/access-gate"
+import { readLastGroup, saveLastGroup } from "../access/last-group"
+import { leaveApp } from "../access/leave-app"
+import { SESSION } from "../group-shell/testing"
+import { refusal } from "../players/test-support"
+import { readPendingCode, savePendingCode } from "../sign-in/pending-code"
+import {
+  ACCOUNT,
+  accountOf,
+  answer,
+  DELETE,
+  lostAnswer,
+  mustTransfer,
+  openAccount,
+  PELADA_GROUP,
+  question,
+  RACHA_GROUP,
+} from "./test-support"
+
+const router = vi.hoisted(() => ({ replace: vi.fn(), back: vi.fn(), push: vi.fn() }))
+
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/account" }))
+vi.mock("../../lib/auth-client", () => ({ authClient: { getSession: vi.fn(), signOut: vi.fn() } }))
+vi.mock("../access/leave-app", () => ({ leaveApp: vi.fn() }))
+
+const getSession = vi.mocked(authClient.getSession) as unknown as ReturnType<typeof vi.fn>
+
+const TITLE = "Excluir sua conta?"
+const WARNING =
+  "Seus dados de conta são apagados, sem volta. Nos grupos, seu jogador fica no histórico como Jogador removido."
+const PASS_ON = "Passe o Racha do Bolinha para outra pessoa antes de excluir a conta."
+const UNCONFIRMED = "Não deu para confirmar se a conta foi excluída. Tenta de novo em instantes."
+const SIGNED_IN = { data: SESSION, error: null }
+const SIGNED_OUT = { data: null, error: null }
+const OTHER = { data: { ...SESSION, user: { ...SESSION.user, email: "bia@email.com" } }, error: null }
+
+const deleted = () => new Response(null, { status: 204 })
+const mustPassOn = (...groups: object[]) =>
+  Response.json({ code: "owner_must_transfer_group", message: PASS_ON, details: { groups } }, { status: 409 })
+
+beforeEach(() => {
+  getSession.mockResolvedValue(SIGNED_IN)
+})
+
+afterEach(() => {
+  toast.dismiss()
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.resetAllMocks()
+})
+
+const opener = () => screen.findByRole("button", { name: "Excluir minha conta" })
+
+async function ask(title = TITLE) {
+  const button = await opener()
+  button.focus()
+  fireEvent.click(button)
+  await screen.findByRole("alertdialog", { name: title })
+  return button
+}
+
+const deletes = (api: ReturnType<typeof openAccount>["api"]) => api.writes().map(({ route }) => route)
+
+describe("the question", () => {
+  test("cancelling deletes nothing and gives the keyboard back to the button", async () => {
+    const { api } = openAccount()
+    const button = await ask()
+
+    expect(question().getByText(WARNING)).toBeDefined()
+    answer("Cancelar")
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(button))
+    expect(api.writes()).toEqual([])
+  })
+
+  test("CA11: warns that the group ends when nobody else has an account in it", async () => {
+    openAccount(accountOf({ deletion: { outcome: "closes_groups", groups: [RACHA_GROUP] } }))
+    await ask()
+
+    expect(
+      question().getByText("Só você tem conta no Racha do Bolinha. Ao excluir a sua, o grupo é encerrado.")
+    ).toBeDefined()
+    expect(question().getByText(WARNING)).toBeDefined()
+    expect(question().getByRole("button", { name: "Excluir conta" })).toBeDefined()
+  })
+
+  test("CA10: the owner of a group with other members passes it on first", async () => {
+    const { api } = openAccount(accountOf({ deletion: mustTransfer(RACHA_GROUP) }))
+    const button = await ask("Passe o grupo antes")
+
+    expect(question().getByText(PASS_ON)).toBeDefined()
+    expect(question().getByRole("link", { name: "Ver membros" }).getAttribute("href")).toBe(
+      "/g/racha-do-bolinha/manage/members"
+    )
+    expect(question().queryByRole("button", { name: "Excluir conta" })).toBeNull()
+    answer("Fechar")
+
+    await waitFor(() => expect(document.activeElement).toBe(button))
+    expect(api.writes()).toEqual([])
+  })
+
+  test("CA10: names each group when there is more than one", async () => {
+    openAccount(accountOf({ deletion: mustTransfer(RACHA_GROUP, PELADA_GROUP) }))
+    await ask("Passe os grupos antes")
+
+    expect(
+      question().getByText(
+        "Passe o Racha do Bolinha e o Pelada de quinta para outra pessoa antes de excluir a conta."
+      )
+    ).toBeDefined()
+    expect(question().getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "Membros do Racha do Bolinha",
+      "Membros do Pelada de quinta",
+    ])
+  })
+
+  test("CA14: is not offered to a protected account", async () => {
+    openAccount(accountOf({ deletion: { outcome: "protected" } }))
+
+    expect(await screen.findByText("rodrigo@email.com")).toBeDefined()
+    expect(screen.queryByRole("button", { name: "Excluir minha conta" })).toBeNull()
+  })
+
+  test.each<[string, AccountDeletion, string]>([
+    ["somebody entered the group", mustTransfer(RACHA_GROUP), "Passe o grupo antes"],
+    ["the group was passed on", { outcome: "free" }, TITLE],
+  ])("reads the account again before it opens: %s", async (_, latest, title) => {
+    const { server } = openAccount(accountOf({ deletion: { outcome: "closes_groups", groups: [RACHA_GROUP] } }))
+    await opener()
+    server.account = accountOf({ deletion: latest })
+
+    await ask(title)
+
+    expect(question().queryByText(/o grupo é encerrado/)).toBeNull()
+  })
+
+  test("does not open when the account cannot be read again, and says so", async () => {
+    const { api } = openAccount()
+    await opener()
+    api.handlers[ACCOUNT] = lostAnswer
+
+    fireEvent.click(await opener())
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Sem conexão. Tenta de novo em instantes.")
+    expect(screen.queryByRole("alertdialog")).toBeNull()
+  })
+
+  test("CA14: says so when the account became protected in the meantime", async () => {
+    const { server } = openAccount()
+    await opener()
+    server.account = accountOf({ deletion: { outcome: "protected" } })
+
+    fireEvent.click(await opener())
+
+    expect(await screen.findByText("Esta conta não pode ser excluída por aqui.")).toBeDefined()
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Excluir minha conta" })).toBeNull())
+    expect(screen.queryByRole("alertdialog")).toBeNull()
+  })
+})
+
+describe("the deletion", () => {
+  test("deletes once, forgets what signing out forgets and goes to the sign-in", async () => {
+    const { api } = openAccount(accountOf(), { [DELETE]: deleted })
+    saveLastGroup("racha-do-bolinha")
+    savePendingCode({ email: "rodrigo@email.com", requestedAt: 1 })
+    await ask()
+
+    const confirm = question().getByRole("button", { name: "Excluir conta" })
+    fireEvent.click(confirm)
+    fireEvent.click(confirm)
+
+    await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
+    expect(deletes(api)).toEqual([DELETE])
+    expect(readLastGroup()).toBeNull()
+    expect(readPendingCode()).toBeNull()
+  })
+
+  test("does not close while it is deleting", async () => {
+    openAccount(accountOf(), { [DELETE]: () => new Promise(() => {}) })
+    await ask()
+
+    answer("Excluir conta")
+    await waitFor(() =>
+      expect(question().getByRole("button", { name: "Excluir conta" }).getAttribute("aria-busy")).toBe("true")
+    )
+    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" })
+
+    expect(screen.getByRole("alertdialog")).toBeDefined()
+  })
+
+  test("CA10: a refusal of the API asks to pass the group on, and keeps the keyboard in the question", async () => {
+    openAccount(accountOf(), { [DELETE]: () => mustPassOn(RACHA_GROUP) })
+    await ask()
+
+    answer("Excluir conta")
+
+    await screen.findByRole("alertdialog", { name: "Passe o grupo antes" })
+    expect(question().getByRole("alert").textContent).toBe(PASS_ON)
+    expect(question().getByRole("link", { name: "Ver membros" })).toBeDefined()
+    expect(document.activeElement).toBe(question().getByRole("button", { name: "Fechar" }))
+    expect(leaveApp).not.toHaveBeenCalled()
+  })
+
+  test("CA14: a refusal of the API takes the option away and moves the keyboard to the title", async () => {
+    openAccount(accountOf(), {
+      [DELETE]: () => refusal(409, "superadmin_is_protected", "Esta conta não pode ser excluída por aqui."),
+    })
+    await ask()
+
+    answer("Excluir conta")
+
+    expect(await screen.findByText("Esta conta não pode ser excluída por aqui.")).toBeDefined()
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Excluir minha conta" })).toBeNull())
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Minha conta" }))
+    )
+  })
+
+  test("says the account is busy, and deletes on another try", async () => {
+    const { api } = openAccount(accountOf(), {
+      [DELETE]: () => refusal(503, "account_busy", "Muita coisa mudando na sua conta agora. Tenta de novo."),
+    })
+    await ask()
+    answer("Excluir conta")
+    expect((await question().findByRole("alert")).textContent).toBe(
+      "Muita coisa mudando na sua conta agora. Tenta de novo."
+    )
+
+    api.handlers[DELETE] = deleted
+    answer("Excluir conta")
+
+    await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
+  })
+
+  test("goes to the sign-in when the account is already gone", async () => {
+    openAccount(accountOf(), { [DELETE]: () => refusal(401, "unauthenticated", "Entre para continuar.") })
+    await ask()
+
+    answer("Excluir conta")
+
+    await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe("a lost answer", () => {
+  test.each([
+    ["no answer", lostAnswer],
+    ["a failure after the deletion", () => refusal(500, "internal_error", "Algo deu errado do nosso lado.")],
+  ])("goes to the sign-in when there is no session any more: %s", async (_, failure) => {
+    openAccount(accountOf(), {
+      [DELETE]: () => {
+        getSession.mockResolvedValue(SIGNED_OUT)
+        return failure()
+      },
+    })
+    await ask()
+
+    answer("Excluir conta")
+
+    await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
+  })
+
+  test("does not say that it failed while the session goes on", async () => {
+    openAccount(accountOf(), { [DELETE]: lostAnswer })
+    await ask()
+
+    answer("Excluir conta")
+
+    expect((await question().findByRole("alert")).textContent).toBe(UNCONFIRMED)
+    expect(leaveApp).not.toHaveBeenCalled()
+  })
+
+  test("on another try, takes the missing session as the deletion that worked", async () => {
+    const { api } = openAccount(accountOf(), {
+      [DELETE]: () => {
+        getSession.mockRejectedValue(new TypeError("Failed to fetch"))
+        return lostAnswer()
+      },
+    })
+    await ask()
+    answer("Excluir conta")
+    expect((await question().findByRole("alert")).textContent).toBe(UNCONFIRMED)
+
+    getSession.mockResolvedValue(SIGNED_OUT)
+    answer("Excluir conta")
+
+    await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
+    expect(deletes(api)).toEqual([DELETE])
+  })
+})
+
+describe("whose account it is", () => {
+  test("deletes nothing when another account signed in on another tab", async () => {
+    const { api } = openAccount(accountOf(), { [DELETE]: deleted, "GET /groups": () => Response.json({ groups: [] }) }, (page) => (
+      <AccessGate>{page}</AccessGate>
+    ))
+    await ask()
+    api.handlers[ACCOUNT] = () => Response.json(accountOf({ email: "bia@email.com", players: [] }))
+    getSession.mockResolvedValue(OTHER)
+
+    answer("Excluir conta")
+
+    expect(await screen.findByText("Outra conta entrou neste navegador. Nenhuma conta foi excluída.")).toBeDefined()
+    expect(await screen.findByText("bia@email.com")).toBeDefined()
+    expect(screen.queryByRole("alertdialog")).toBeNull()
+    expect(api.writes()).toEqual([])
+    expect(leaveApp).not.toHaveBeenCalled()
+  })
+
+  test("does not ask about an account that is not the one on the screen", async () => {
+    const { server } = openAccount()
+    await opener()
+    server.account = accountOf({ email: "bia@email.com" })
+
+    fireEvent.click(await opener())
+
+    expect(await screen.findByText("Outra conta entrou neste navegador. Nenhuma conta foi excluída.")).toBeDefined()
+    expect(screen.queryByRole("alertdialog")).toBeNull()
+  })
+
+  test("says that nothing was deleted when the session ended before the request", async () => {
+    const { api, queryClient } = openAccount(accountOf(), { [DELETE]: deleted })
+    await ask()
+    getSession.mockResolvedValue(SIGNED_OUT)
+
+    answer("Excluir conta")
+
+    expect(
+      (await screen.findAllByText("Sua sessão acabou, e a conta não foi excluída. Entre de novo para tentar.")).length
+    ).toBeGreaterThan(0)
+    await waitFor(() => expect(queryClient.getQueryData(["access"])).toMatchObject({ status: "signed_out" }))
+    expect(api.writes()).toEqual([])
+    expect(leaveApp).not.toHaveBeenCalled()
+  })
+})

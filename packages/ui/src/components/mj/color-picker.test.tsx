@@ -75,3 +75,35 @@ it.each([
 ])("reads %j as %j", (typed, hex) => {
   expect(toHex(typed)).toBe(hex)
 })
+
+it("takes no other color while it is disabled, and keeps the focus of who was on the code", () => {
+  const onChange = vi.fn()
+  const picker = (disabled: boolean) => (
+    <ColorPicker
+      label="Cor"
+      palette={palette}
+      value="#F2C200"
+      onChange={onChange}
+      error="Essa cor some."
+      suggestion="#A88700"
+      disabled={disabled}
+    />
+  )
+  const { rerender } = render(picker(false))
+  const code = screen.getByRole<HTMLInputElement>("textbox", { name: "Cor personalizada" })
+  code.focus()
+
+  rerender(picker(true))
+
+  expect(screen.getByRole("group", { name: "Cor" }).getAttribute("aria-disabled")).toBe("true")
+  expect(screen.getAllByRole("button").every((button) => button.hasAttribute("disabled"))).toBe(true)
+  expect(screen.getByLabelText("Escolher no seletor de cores").hasAttribute("disabled")).toBe(true)
+  expect(code.readOnly).toBe(true)
+  expect(document.activeElement).toBe(code)
+  screen.getAllByRole("button").forEach((button) => fireEvent.click(button))
+  expect(onChange).not.toHaveBeenCalled()
+
+  rerender(picker(false))
+  expect(screen.getByRole("group", { name: "Cor" }).hasAttribute("aria-disabled")).toBe(false)
+  expect(code.readOnly).toBe(false)
+})

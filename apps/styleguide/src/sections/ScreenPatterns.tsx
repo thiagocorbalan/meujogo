@@ -576,8 +576,8 @@ function Emblem({ currentUrl }: { currentUrl?: string }) {
 }
 
 /** No app a conta do contraste, a sugestão e a cor das iniciais vêm de `@meujogo/engines`. */
-function GroupColor() {
-  const [color, setColor] = React.useState("#F2C200")
+function GroupColor({ initialValue = "#F2C200", disabled }: { initialValue?: string; disabled?: boolean }) {
+  const [color, setColor] = React.useState(initialValue)
   const isFaded = color === "#F2C200"
   return (
     <ColorPicker
@@ -588,6 +588,7 @@ function GroupColor() {
       onChange={setColor}
       error={isFaded ? "Essa cor some no fundo claro. Que tal esta?" : undefined}
       suggestion={isFaded ? "#A88700" : undefined}
+      disabled={disabled}
     />
   )
 }
@@ -994,10 +995,13 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Cor do grupo" note="O seletor de cor com círculos no lugar dos coletes. A cor que some em um dos fundos do app traz a mensagem, a mais próxima que passa e Usar esta.">
+      <Block title="Cor do grupo" note={<>O seletor de cor com círculos no lugar dos coletes. A cor que some em um dos fundos do app traz a mensagem, a mais próxima que passa e Usar esta. Durante o salvamento, <Code>disabled</Code> bloqueia a escolha e o código continua com o foco.</>}>
         <Demo>
           <div className="rounded-xl bg-surface p-4">
             <GroupColor />
+          </div>
+          <div className="rounded-xl bg-surface p-4">
+            <GroupColor initialValue="#2F6FD6" disabled />
           </div>
         </Demo>
       </Block>

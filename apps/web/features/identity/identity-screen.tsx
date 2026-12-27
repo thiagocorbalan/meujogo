@@ -102,9 +102,10 @@ function GroupIdentity({ group, currentSlug, email }: IdentityFormOptions) {
                 swatch="dot"
                 palette={ACCENT_PALETTE}
                 value={texts.accentColor}
-                onChange={(color) => (isLocked ? undefined : form.edit("accentColor", color))}
+                onChange={(color) => form.edit("accentColor", color)}
                 error={errors.accentColor}
                 suggestion={form.suggestedColor}
+                disabled={isLocked}
               />
             </Panel>
           </form>

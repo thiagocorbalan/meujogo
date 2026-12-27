@@ -123,6 +123,17 @@ describe("editing", () => {
   })
 })
 
+test("nothing can be changed while it is being saved", async () => {
+  await openIdentity({ handlers: { [PATCH]: () => new Promise(() => {}) } })
+  type(NAME, "Racha do Zé")
+  save()
+
+  await waitFor(() => expect(screen.getByRole("group", { name: "Cor de destaque" }).getAttribute("aria-disabled")).toBe("true"))
+  expect([field(NAME), field(ADDRESS), field(COLOR)].every(({ readOnly }) => readOnly)).toBe(true)
+  click("Roxo")
+  expect(field(COLOR).value).toBe("")
+})
+
 describe("what is refused", () => {
   test("CA2: a name with 41 characters shows the error in the field and saves nothing", async () => {
     const { api } = await openIdentity()

@@ -112,6 +112,58 @@ test("says the limit as soon as the list goes over it", () => {
   expect(screen.getByRole("alert").textContent).toBe("São no máximo 200 nomes por vez.")
 })
 
+describe("a name over the maximum", () => {
+  const long = `Maximiliano Augusto de Albuquerque ${"e Silva ".repeat(5)}`.trim()
+
+  test("is pointed out in the field, with nothing sent and the text kept", () => {
+    const api = stubApi({})
+    renderInGroup(<Page />, "admin")
+
+    write(`Guga\n\n  ${long}\nDudu\n${"b".repeat(61)}`)
+    add("Adicionar 4 jogadores")
+
+    const alert = screen.getByRole("alert")
+    expect(alert.textContent).toBe("O nome “Maximiliano Augusto de A…” tem mais de 60 caracteres.")
+    expect(field().getAttribute("aria-invalid")).toBe("true")
+    expect(field().getAttribute("aria-describedby")?.split(" ")).toContain(alert.id)
+    expect(document.activeElement).toBe(field())
+    expect((field() as HTMLTextAreaElement).value).toBe(`Guga\n\n  ${long}\nDudu\n${"b".repeat(61)}`)
+    expect(api.writes()).toEqual([])
+  })
+
+  test("keeps the preview of everyone, with the repeated ones", () => {
+    stubApi({})
+    renderInGroup(<Page />, "admin")
+
+    write(`Guga\n${long}\nguga`)
+
+    expect(preview()).toHaveLength(3)
+    expect(preview()[1]?.textContent).toContain("Maximiliano Augusto")
+    expect(screen.getByRole("status").textContent).toBe("3 jogadoresGuga aparece duas vezes.")
+  })
+
+  test("shows only the start of a huge one", () => {
+    stubApi({})
+    renderInGroup(<Page />, "admin")
+
+    write("🔥".repeat(50_000))
+
+    expect(screen.getByRole("alert").textContent).toBe(`O nome “${"🔥".repeat(24)}…” tem mais de 60 caracteres.`)
+    expect(preview().map((row) => row.textContent)).toEqual(["🔥".repeat(60)])
+  })
+
+  test("does not hold back one with exactly the maximum", async () => {
+    const api = stubApi({ [BATCH]: () => Response.json({ players: [] }, { status: 201 }) })
+    renderInGroup(<Page />, "admin")
+
+    write("🔥".repeat(60))
+    expect(screen.queryByRole("alert")).toBeNull()
+    add("Adicionar 1 jogador")
+
+    await waitFor(() => expect(api.writes()).toEqual([{ route: BATCH, body: { names: ["🔥".repeat(60)] } }]))
+  })
+})
+
 test("locks the action while saving and after it, so the list is not created twice", async () => {
   let finish: (response: Response) => void = () => {}
   const api = stubApi({ [BATCH]: () => new Promise((resolve) => void (finish = resolve)) })

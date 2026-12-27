@@ -3,7 +3,6 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { createPlayersBatchRequestSchema } from "@meujogo/shared"
 import { useQueryClient } from "@tanstack/react-query"
 import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
 import { ListGroup, ListRow, StatusChip } from "@meujogo/ui/components/mj/list"
@@ -22,6 +21,7 @@ import { isPreviousScreen } from "../group-shell/screen-history"
 import { tabPath } from "../group-shell/tabs"
 import { useCurrentGroup } from "../group-shell/use-current-group"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
+import { readBatch } from "./batch-names"
 import { plain, repeatedNames } from "./player-names"
 import { countActivePlayers, createPlayersBatch, usePlayersMutation } from "./player-queries"
 import { SaveButton } from "../forms/save-button"
@@ -54,12 +54,11 @@ function BatchForm({ slug }: { slug: string }) {
 
   const listPath = `/g/${slug}/manage/players`
   const isUnsure = creation.error !== null && mayHaveBeenWritten(creation.error)
-  const parsed = createPlayersBatchRequestSchema.safeParse({ names: text.split("\n") })
-  const names = parsed.success ? parsed.data.names : []
+  const { names, error } = readBatch(text)
   const repeated = repeatedNames(names)
   const repeatedKeys = new Set(repeated.map(({ name }) => plain(name)))
   const isEmpty = text.trim() === ""
-  const fieldError = parsed.success || (isEmpty && !wasSubmitted) ? null : parsed.error.issues[0].message
+  const fieldError = isEmpty && !wasSubmitted ? null : error
 
   async function announce(createdCount: number) {
     const total = await countActivePlayers(queryClient, slug).catch(() => null)
@@ -80,7 +79,7 @@ function BatchForm({ slug }: { slug: string }) {
     event.preventDefault()
     if (isLocked) return
     setWasSubmitted(true)
-    if (!parsed.success) {
+    if (error) {
       fieldRef.current?.focus()
       return
     }

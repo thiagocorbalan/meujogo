@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import type { GroupRole } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
@@ -151,10 +151,14 @@ describe("CA7: answering", () => {
 
   test("two taps answer once", async () => {
     const api = open([igor], { [APPROVE]: () => new Promise(() => {}) })
-    await press("Aprovar Igor")
-    await press("Recusar Igor")
+    const approve = await screen.findByRole("button", { name: "Aprovar Igor" })
+    const decline = screen.getByRole("button", { name: "Recusar Igor" })
+    act(() => {
+      approve.click()
+      decline.click()
+    })
 
-    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    await waitFor(() => expect(api.writes().map(({ route }) => route)).toEqual([APPROVE]))
   })
 })
 

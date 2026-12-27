@@ -11,6 +11,16 @@ import {
 } from "../domain/group-settings.js"
 import { DrizzleGroupSettingsRepository } from "./drizzle-group-settings-repository.js"
 
+const COLUMNS = [
+  ...["field_players_per_team", "max_teams"],
+  ...["session_duration_min", "match_duration_min"],
+  ...["changeover_enabled", "changeover_min"],
+  ...["goalkeeper_mode", "rotation_mode", "leftover_policy"],
+  ...["assists_enabled", "draw_mode"],
+  ...["elo_k_factor", "initial_elo", "requires_approval"],
+]
+
+/** In the order of `COLUMNS`, because the driver answers by position. */
 const ROW = [
   ...[4, 3, 60, 10, false, 2],
   ...["fixed", "two_in_a_row", "rotate_loser"],
@@ -81,8 +91,10 @@ describe("DrizzleGroupSettingsRepository.find (RN-002)", () => {
         defaultVenueId,
       })
       expect(queries).toHaveLength(1)
+      const columns = COLUMNS.map((name) => `"group_settings"."${name}"`)
       expect(queries[0]?.text).toContain(
-        `left join "venue" on ("venue"."group_id" = "group_settings"."group_id" and "venue"."is_default" = $1) ` +
+        `select ${columns.join(", ")}, "venue"."id" from "group_settings" ` +
+          `left join "venue" on ("venue"."group_id" = "group_settings"."group_id" and "venue"."is_default" = $1) ` +
           `where "group_settings"."group_id" = $2`
       )
       expect(queries[0]?.params).toEqual([true, "group_1"])
@@ -213,10 +225,16 @@ describe("DrizzleGroupSettingsRepository.change", () => {
     )
 
     expect(result).toEqual(DEFAULT_GROUP_SETTINGS)
-    const [assignments = "", rest = ""] =
-      queries[0]?.text.split(" returning ")[0]?.split(" where ") ?? []
-    expect(assignments).not.toContain("initial_elo")
-    expect(rest).toBe(`"group_settings"."group_id" = $15`)
+    const written = COLUMNS.filter((name) => name !== "initial_elo")
+    const assignments = [...written, "updated_at"].map(
+      (name, index) => `"${name}" = $${index + 1}`
+    )
+    const returned = COLUMNS.map((name) => `"${name}"`)
+    expect(queries[0]?.text).toBe(
+      `update "group_settings" set ${assignments.join(", ")} ` +
+        `where "group_settings"."group_id" = $15 ` +
+        `returning ${returned.join(", ")}`
+    )
     expect(queries[0]?.params).toEqual([
       ...ROW.filter((value) => value !== 1200),
       expect.any(String),

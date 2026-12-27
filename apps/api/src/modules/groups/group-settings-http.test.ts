@@ -36,6 +36,9 @@ const ROLES: Record<string, GroupRole> = {
   pedro: "player",
 }
 
+const GROUP_ID = "group_1"
+const OTHER_GROUP_ID = "group_2"
+
 const HOME = "3f0c2b1e-8a4d-4c6f-9b7e-000000000001"
 const ARENA = "3f0c2b1e-8a4d-4c6f-9b7e-000000000002"
 const CLOSED = "3f0c2b1e-8a4d-4c6f-9b7e-000000000003"
@@ -59,8 +62,8 @@ interface VenueRow {
 
 class InMemorySettings implements GroupSettingsRepository {
   rows: Record<string, GroupSettings> = {
-    racha: DEFAULT_GROUP_SETTINGS,
-    other: DEFAULT_GROUP_SETTINGS,
+    [GROUP_ID]: DEFAULT_GROUP_SETTINGS,
+    [OTHER_GROUP_ID]: DEFAULT_GROUP_SETTINGS,
   }
   venues: VenueRow[] = []
   isBusy = false
@@ -152,7 +155,7 @@ beforeEach(async () => {
       findActive: async ({ slug, userId }: Record<string, string>) => {
         const role = ROLES[userId ?? ""]
         return slug === "racha" && role
-          ? { groupId: slug, slug, memberId: "member_1", role }
+          ? { groupId: GROUP_ID, slug, memberId: "member_1", role }
           : null
       },
     })
@@ -190,7 +193,7 @@ function put(changes: Record<string, unknown> = {}, account = "ana") {
 
 function addVenue(venue: Partial<VenueRow> & { id: string }) {
   settings.venues.push({
-    groupId: "racha",
+    groupId: GROUP_ID,
     isDefault: false,
     isArchived: false,
     vestSet: [...DEFAULT_VEST_SET],
@@ -321,14 +324,14 @@ describe("PUT settings (UC-05)", () => {
       body: { ...REQUEST, initialElo: 1200 },
     })
     expect(await send("pedro", "GET")).toEqual(answer)
-    expect(settings.rows.other).toEqual(DEFAULT_GROUP_SETTINGS)
+    expect(settings.rows[OTHER_GROUP_ID]).toEqual(DEFAULT_GROUP_SETTINGS)
   })
 
   it("never changes the initial ELO", async () => {
     const { status, body } = await put({ initialElo: 3000 })
 
     expect([status, body.initialElo]).toEqual([200, 1200])
-    expect(settings.rows.racha?.initialElo).toBe(1200)
+    expect(settings.rows[GROUP_ID]?.initialElo).toBe(1200)
   })
 
   it.each([
@@ -384,7 +387,7 @@ describe("the default venue (RN-013)", () => {
     addVenue({ id: HOME, isDefault: true })
     addVenue({ id: ARENA })
     addVenue({ id: CLOSED, isArchived: true })
-    addVenue({ id: OUTSIDE, groupId: "other", isDefault: true })
+    addVenue({ id: OUTSIDE, groupId: OTHER_GROUP_ID, isDefault: true })
   })
 
   it("moves the mark, leaving a single default in each group", async () => {

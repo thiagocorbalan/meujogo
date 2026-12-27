@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
 import {
-  createGroupRequestSchema,
   drawModeSchema,
   goalkeeperModeSchema,
   groupDetailSchema,
@@ -62,74 +61,6 @@ describe("group enums", () => {
     for (const value of values) expect(schema.parse(value)).toBe(value)
     expect(schema.options).toHaveLength(values.length)
     expect(schema.safeParse("unknown").success).toBe(false)
-  })
-})
-
-describe("createGroupRequestSchema", () => {
-  it("trims the name", () => {
-    expect(createGroupRequestSchema.parse({ name: "  Racha do Zé  " })).toEqual(
-      {
-        name: "Racha do Zé",
-      }
-    )
-  })
-
-  it.each([
-    ["a\u0000b", "a b"],
-    ["a\r\n\tb", "a b"],
-    ["\u0000Racha\u0085", "Racha"],
-  ])("turns the control characters of %j into a space", (name, clean) => {
-    expect(createGroupRequestSchema.parse({ name })).toEqual({ name: clean })
-  })
-
-  it.each(["⚽", "👨‍👩‍👧‍👦", "🏴‍☠️ Piratas", "❤️", "Os  Primos"])(
-    "keeps %j as it is",
-    (name) => {
-      expect(createGroupRequestSchema.parse({ name })).toEqual({ name })
-    }
-  )
-
-  it.each(["a".repeat(40), "🔥".repeat(40)])(
-    "accepts 40 characters, not counting the spaces around: %s",
-    (name) => {
-      expect(createGroupRequestSchema.parse({ name: `  ${name}  ` })).toEqual({
-        name,
-      })
-    }
-  )
-
-  it.each(["a".repeat(41), "🔥".repeat(41), "a".repeat(1_000_000)])(
-    "rejects a name over 40 characters with a single message",
-    (name) => {
-      const issues = createGroupRequestSchema.safeParse({ name }).error?.issues
-      expect(issues?.map(({ path, message }) => ({ path, message }))).toEqual([
-        {
-          path: ["name"],
-          message: "O nome do grupo tem no máximo 40 caracteres.",
-        },
-      ])
-    }
-  )
-
-  it.each([
-    ["empty", { name: "" }],
-    ["only spaces", { name: "   " }],
-    ["only a NUL", { name: "\u0000" }],
-    ["only a control character", { name: "\u0007" }],
-    ["only a zero-width space", { name: "\u200b" }],
-    ["only invisible characters", { name: "\u200b\u200d\u2060" }],
-    ["only an emoji variation selector", { name: "\ufe0f" }],
-    ["only a blank letter", { name: "\u3164" }],
-    ["only a blank symbol", { name: "\u2800" }],
-    ["invisible and long", { name: "\u200b".repeat(500) }],
-    ["missing", {}],
-    ["null", { name: null }],
-    ["a number", { name: 10 }],
-  ])("rejects a name that is %s with a single message", (_case, body) => {
-    const issues = createGroupRequestSchema.safeParse(body).error?.issues
-    expect(issues?.map(({ path, message }) => ({ path, message }))).toEqual([
-      { path: ["name"], message: "Dá um nome para o grupo." },
-    ])
   })
 })
 

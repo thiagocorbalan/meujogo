@@ -151,11 +151,40 @@ A chave usa `snake_case`, com até 60 caracteres, e não muda mais. A descriçã
 
 ### Escolher o grupo
 
-Entre com uma conta que é membro do grupo e copie o `id` e o `slug` dele:
+O efeito aparece para um membro do grupo. Use outra conta, com um arquivo de cookies só dela: entrar com ela no `$COOKIES` trocaria a sua sessão de admin, e as rotas `/admin` dariam 404.
+
+Peça o código do membro:
 
 ```sh
-curl -sS -b "$COOKIES" "$API/groups"
+MEMBER_EMAIL=membro@example.com
+MEMBER_COOKIES=$(mktemp)
+
+member_post() {
+  curl -sS -X POST "$API$1" -b "$MEMBER_COOKIES" -c "$MEMBER_COOKIES" \
+    -H "Origin: $WEB" -H "Content-Type: application/json" -d "$2" \
+    -w '\nHTTP %{http_code}\n'
+}
+
+member_post /api/auth/email-otp/send-verification-otp "{\"email\":\"$MEMBER_EMAIL\",\"type\":\"sign-in\"}"
 ```
+
+Entre com ele e liste os grupos da conta:
+
+```sh
+CODE=000000
+member_post /api/auth/sign-in/email-otp "{\"email\":\"$MEMBER_EMAIL\",\"otp\":\"$CODE\"}"
+curl -sS -b "$MEMBER_COOKIES" "$API/groups"
+```
+
+A lista só traz os grupos de que a conta é membro. Se vier vazia (`{"groups":[]}`), dê um nome à conta e crie um grupo:
+
+```sh
+curl -sS -X PATCH "$API/me" -b "$MEMBER_COOKIES" \
+  -H "Origin: $WEB" -H "Content-Type: application/json" -d '{"name":"Membro"}'
+member_post /groups '{"name":"Racha de teste"}'
+```
+
+Copie o `id` e o `slug` do grupo:
 
 ```sh
 GROUP_ID=cole-o-id
@@ -167,7 +196,7 @@ SLUG=cole-o-slug
 O membro recebe em `enabledFlags` só as chaves ligadas para o grupo dele. Rode depois de cada mudança abaixo:
 
 ```sh
-curl -sS -b "$COOKIES" "$API/groups/$SLUG" | grep -o '"enabledFlags":[^]]*]'
+curl -sS -b "$MEMBER_COOKIES" "$API/groups/$SLUG" | grep -o '"enabledFlags":[^]]*]'
 ```
 
 ### Ligar e desligar
@@ -230,5 +259,5 @@ O limite de 10 tentativas do código é da conta, não da sessão. Se ele já es
 ## No fim
 
 ```sh
-rm "$COOKIES"
+rm -f "$COOKIES" "$MEMBER_COOKIES"
 ```

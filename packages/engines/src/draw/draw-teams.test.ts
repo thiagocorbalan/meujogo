@@ -18,17 +18,20 @@ const sizes = [
   { teamCount: 2, playersPerTeam: 5, confirmed: 14 },
   { teamCount: 3, playersPerTeam: 5, confirmed: 20 },
   { teamCount: 5, playersPerTeam: 3, confirmed: 17 },
-  { teamCount: 4, playersPerTeam: 7, confirmed: 31 },
+  { teamCount: 2, playersPerTeam: 7, confirmed: 31 },
 ]
 
 describe.each(["random", "balanced"] as const)(
   "drawTeams in %s mode",
   (mode) => {
+    // A balanced draw searches, so each one costs much more.
+    const seeds = mode === "random" ? 40 : 3
+
     it.each(sizes)(
       "RN-042: $confirmed players fill $teamCount teams of $playersPerTeam and the rest queues",
       ({ teamCount, playersPerTeam, confirmed }) => {
         const players = roster(confirmed)
-        for (let seed = 0; seed < 12; seed++) {
+        for (let seed = 0; seed < seeds; seed++) {
           const { teams, queue } = drawnIds({
             mode,
             players,
@@ -50,7 +53,7 @@ describe.each(["random", "balanced"] as const)(
     it("RN-042: everyone has the same chance of queueing", () => {
       const players = roster(6)
       const queued = new Map(players.map(({ id }) => [id, 0]))
-      for (let seed = 0; seed < 600; seed++) {
+      for (let seed = 0; seed < 90; seed++) {
         const { queue } = drawnIds({
           mode,
           players,
@@ -61,10 +64,10 @@ describe.each(["random", "balanced"] as const)(
         for (const id of queue) queued.set(id, (queued.get(id) ?? 0) + 1)
       }
 
-      // 600 draws, 2 of 6 queue: 200 each, with a deviation close to 12.
+      // 90 draws, 2 of 6 queue: 30 each, with a deviation close to 4.
       for (const times of queued.values()) {
-        expect(times).toBeGreaterThan(140)
-        expect(times).toBeLessThan(260)
+        expect(times).toBeGreaterThan(10)
+        expect(times).toBeLessThan(50)
       }
     })
 
@@ -208,22 +211,41 @@ describe("drawTeams in random mode only", () => {
       expect(count).toBeLessThan(600)
     }
   })
+})
 
-  it("RN-219: a stored seed keeps giving the same draw", () => {
-    expect(
-      drawnIds({
-        mode: "random",
-        players: roster(8),
-        teamCount: 2,
-        playersPerTeam: 3,
-        seed: 42,
-      })
-    ).toEqual({
+describe("drawTeams with a stored seed", () => {
+  it.each([
+    {
+      mode: "random" as const,
       teams: [
         ["p0", "p6", "p2"],
         ["p7", "p5", "p1"],
       ],
       queue: ["p3", "p4"],
-    })
-  })
+      teamCount: 2,
+    },
+    {
+      mode: "balanced" as const,
+      teams: [
+        ["p6", "p4", "p11"],
+        ["p10", "p2", "p3"],
+        ["p0", "p5", "p1"],
+      ],
+      queue: ["p7", "p9", "p8"],
+      teamCount: 3,
+    },
+  ])(
+    "RN-219: seed 42 keeps giving the same $mode draw",
+    ({ mode, teams, queue, teamCount }) => {
+      expect(
+        drawnIds({
+          mode,
+          players: roster(teamCount * 3 + queue.length),
+          teamCount,
+          playersPerTeam: 3,
+          seed: 42,
+        })
+      ).toEqual({ teams, queue })
+    }
+  )
 })

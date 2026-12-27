@@ -33,6 +33,8 @@ const GROUP_ID = "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
 /** What the actions change and the lines of the log, undone together. */
 let state: { changes: string[]; lines: AdminAuditRecord[] }
 let access: SuperadminAccess | null
+/** What the creation answers. */
+let created: unknown
 let failure: { log?: Error; commit?: Error; action?: Error }
 
 const transactions: TransactionRunner = {
@@ -98,6 +100,17 @@ class GroupsController {
     return of("first", "last")
   }
 
+  @Post("create")
+  @RequireRecentSignIn()
+  @AuditedAction({
+    action: "group.create",
+    target: { type: "group", responseField: "id" },
+  })
+  create() {
+    change("create")
+    return created
+  }
+
   @Post("forgotten")
   @RequireRecentSignIn()
   forgotten() {
@@ -111,6 +124,7 @@ let url: string
 beforeEach(async () => {
   state = { changes: [], lines: [] }
   failure = {}
+  created = { id: GROUP_ID.toUpperCase(), name: "Racha" }
   access = {
     user: {
       id: "founder",
@@ -212,6 +226,33 @@ describe("AdminAuditInterceptor (RN-192)", () => {
 
     expect(state.lines[0]?.target.id).toBe(GROUP_ID)
   })
+
+  it("writes the target that only the response tells", async () => {
+    const response = await send("POST", "create", { id: "from the body" })
+
+    expect(response).toEqual({ status: 201, text: JSON.stringify(created) })
+    expect(state).toEqual({
+      changes: ["create"],
+      lines: [
+        {
+          author: { userId: "founder", ip: "203.0.113.7" },
+          action: "group.create",
+          target: { type: "group", id: GROUP_ID },
+          data: {},
+        },
+      ],
+    })
+  })
+
+  it.each([undefined, null, "id", {}, { id: 1 }, { id: "" }, { id: "a\nb" }])(
+    "undoes the action whose response has no target: %j",
+    async (response) => {
+      created = response
+
+      expect((await send("POST", "create", { id: GROUP_ID })).status).toBe(500)
+      expect(state).toEqual({ changes: [], lines: [] })
+    }
+  )
 
   it("takes the address of the connection when the header is not one", async () => {
     await send("POST", "sweep", {}, { "x-client-ip": "'; drop table" })

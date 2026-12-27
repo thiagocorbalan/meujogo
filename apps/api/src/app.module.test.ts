@@ -353,7 +353,7 @@ function declaresItsLine({ path, handler }: Route): boolean {
   const declaration = auditedActionOf(handler)
   if (!declaration) return !changesState(handler)
   const { target } = declaration
-  return "id" in target || path.split("/").includes(`:${target.param}`)
+  return !("param" in target) || path.split("/").includes(`:${target.param}`)
 }
 
 function expressRoutes(): string[] {

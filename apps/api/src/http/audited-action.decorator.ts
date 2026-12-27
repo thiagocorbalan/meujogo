@@ -12,10 +12,14 @@ const AUDITED_ACTION = Symbol("AuditedAction")
 
 export interface AuditedActionDeclaration {
   readonly action: string
-  /** `param` is the name of the route param that holds the id. */
+  /**
+   * `param` is the name of the route param that holds the id, and
+   * `responseField` the field of the response, for what the action creates.
+   */
   readonly target:
     | { readonly type: string; readonly id: string }
     | { readonly type: string; readonly param: string }
+    | { readonly type: string; readonly responseField: string }
   /** Taken from the `reason` of the body, and refused when nothing shows in it. */
   readonly reason?: "required"
 }

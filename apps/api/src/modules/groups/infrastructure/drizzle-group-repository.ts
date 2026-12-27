@@ -1,15 +1,23 @@
-import { and, asc, eq, like, or } from "drizzle-orm"
+import {
+  TransactionRollbackError,
+  and,
+  asc,
+  eq,
+  like,
+  or,
+  type AnyColumn,
+} from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
 import {
   group,
   groupMember,
   groupSettings,
+  groupSlugHistory,
   player,
   season,
   venue,
 } from "../../../db/schema/index.js"
 import type { GroupAccess } from "../../../kernel/group-access.js"
-import type { GroupRole } from "../../../kernel/group-role.js"
 import type { GroupRepository } from "../application/ports/group-repository.js"
 import type {
   GroupDetail,
@@ -17,19 +25,26 @@ import type {
   NewGroup,
   OwnedGroup,
 } from "../domain/group.js"
+import { GROUP_COLUMNS } from "./group-columns.js"
 
-const GROUP_COLUMNS = { id: group.id, slug: group.slug, name: group.name }
-
-type GroupRow = Pick<GroupSummary, keyof typeof GROUP_COLUMNS>
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0]
 
 export class DrizzleGroupRepository implements GroupRepository {
   constructor(private readonly db: Database) {}
 
   async findTakenSlugs(base: string): Promise<ReadonlySet<string>> {
+    const isTaken = (slug: AnyColumn) =>
+      or(eq(slug, base), like(slug, `${base}-%`))
     const rows = await this.db
       .select({ slug: group.slug })
       .from(group)
-      .where(or(eq(group.slug, base), like(group.slug, `${base}-%`)))
+      .where(isTaken(group.slug))
+      .union(
+        this.db
+          .select({ slug: groupSlugHistory.slug })
+          .from(groupSlugHistory)
+          .where(isTaken(groupSlugHistory.slug))
+      )
     return new Set(rows.map(({ slug }) => slug))
   }
 
@@ -44,10 +59,19 @@ export class DrizzleGroupRepository implements GroupRepository {
       .where(eq(group.id, groupId))
     if (!row) return null
     const { ownerId, ...found } = row
-    return { ownerId, group: toSummary(found, "owner") }
+    return { ownerId, group: { ...found, role: "owner" } }
   }
 
-  create(newGroup: NewGroup): Promise<GroupSummary | null> {
+  async create(newGroup: NewGroup): Promise<GroupSummary | null> {
+    try {
+      return await this.createWhole(newGroup)
+    } catch (error) {
+      if (error instanceof TransactionRollbackError) return null
+      throw error
+    }
+  }
+
+  private createWhole(newGroup: NewGroup): Promise<GroupSummary> {
     const { id, name, slug, plan, settings, ownerId } = newGroup
     return this.db.transaction(async (tx) => {
       const [created] = await tx
@@ -55,7 +79,8 @@ export class DrizzleGroupRepository implements GroupRepository {
         .values({ id, name, slug, ...plan })
         .onConflictDoNothing()
         .returning(GROUP_COLUMNS)
-      if (!created) return null
+      // Read after the insert, which waits for a group that is leaving this slug.
+      if (!created || (await isOldSlug(tx, slug))) return tx.rollback()
 
       const groupId = created.id
       await tx.insert(groupSettings).values({ groupId, ...settings })
@@ -69,7 +94,7 @@ export class DrizzleGroupRepository implements GroupRepository {
         .insert(player)
         .values({ groupId, userId: ownerId, ...newGroup.ownerPlayer })
       await tx.insert(venue).values({ groupId, ...newGroup.venue })
-      return toSummary(created, "owner")
+      return { ...created, role: "owner" }
     })
   }
 
@@ -82,7 +107,7 @@ export class DrizzleGroupRepository implements GroupRepository {
         and(eq(groupMember.userId, userId), eq(groupMember.status, "active"))
       )
       .orderBy(asc(groupMember.createdAt), asc(group.id))
-    return rows.map(({ role, ...row }) => toSummary(row, role))
+    return rows
   }
 
   async findDetail({ groupId, role }: GroupAccess): Promise<GroupDetail> {
@@ -95,10 +120,14 @@ export class DrizzleGroupRepository implements GroupRepository {
       .innerJoin(season, eq(season.groupId, group.id))
       .where(and(eq(group.id, groupId), eq(season.status, "open")))
     if (!row) throw new Error("Group without an open season")
-    return { ...toSummary(row.group, role), season: row.season }
+    return { ...row.group, role, season: row.season }
   }
 }
 
-function toSummary(row: GroupRow, role: GroupRole): GroupSummary {
-  return { ...row, role, emblemUrl: null, accentColor: null }
+async function isOldSlug(tx: Transaction, slug: string): Promise<boolean> {
+  const found = await tx
+    .select({ slug: groupSlugHistory.slug })
+    .from(groupSlugHistory)
+    .where(eq(groupSlugHistory.slug, slug))
+  return found.length > 0
 }

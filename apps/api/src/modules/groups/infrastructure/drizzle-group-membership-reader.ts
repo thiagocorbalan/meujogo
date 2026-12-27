@@ -1,6 +1,10 @@
-import { and, eq } from "drizzle-orm"
+import { and, eq, inArray, or } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
-import { group, groupMember } from "../../../db/schema/index.js"
+import {
+  group,
+  groupMember,
+  groupSlugHistory,
+} from "../../../db/schema/index.js"
 import type { GroupAccess } from "../../../kernel/group-access.js"
 import type { GroupMembershipReader } from "../application/ports/group-membership-reader.js"
 
@@ -22,7 +26,16 @@ export class DrizzleGroupMembershipReader implements GroupMembershipReader {
       .innerJoin(group, eq(groupMember.groupId, group.id))
       .where(
         and(
-          eq(group.slug, input.slug),
+          or(
+            eq(group.slug, input.slug),
+            inArray(
+              group.id,
+              this.db
+                .select({ groupId: groupSlugHistory.groupId })
+                .from(groupSlugHistory)
+                .where(eq(groupSlugHistory.slug, input.slug))
+            )
+          ),
           eq(groupMember.userId, input.userId),
           eq(groupMember.status, "active")
         )

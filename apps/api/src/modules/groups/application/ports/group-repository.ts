@@ -9,7 +9,7 @@ import type {
 export const GROUP_REPOSITORY = Symbol("GroupRepository")
 
 export interface GroupRepository {
-  /** The base itself and every slug that starts with the base and a hyphen. */
+  /** The base itself and every slug that starts with it and a hyphen, in use or already left. */
   findTakenSlugs(base: string): Promise<ReadonlySet<string>>
   findOwned(groupId: string): Promise<OwnedGroup | null>
   /** Saves everything or nothing. `null` means the slug or the id is already taken. */

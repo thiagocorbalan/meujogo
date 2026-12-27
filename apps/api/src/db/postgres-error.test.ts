@@ -1,6 +1,7 @@
 import { DrizzleQueryError } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import {
+  isDeadlock,
   isForeignKeyViolation,
   isLockTimeout,
   isUniqueViolation,
@@ -37,6 +38,15 @@ describe("isLockTimeout", () => {
     ["57014", false],
   ])("answers the code %s with %s", (code, expected) => {
     expect(isLockTimeout(failedWith(code))).toBe(expected)
+  })
+})
+
+describe("isDeadlock", () => {
+  it.each([
+    ["40P01", true],
+    ["55P03", false],
+  ])("answers the code %s with %s", (code, expected) => {
+    expect(isDeadlock(failedWith(code))).toBe(expected)
   })
 })
 

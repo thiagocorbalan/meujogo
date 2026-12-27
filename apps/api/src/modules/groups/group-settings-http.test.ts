@@ -13,6 +13,7 @@ import { DomainErrorFilter } from "../../http/domain-error.filter.js"
 import { AUTHENTICATE_REQUEST } from "../../kernel/authenticate-request.js"
 import { UnauthenticatedError } from "../../kernel/domain-error.js"
 import type { GroupRole } from "../../kernel/group-role.js"
+import { IMAGE_STORE } from "../../kernel/image-store.js"
 import { UnexpectedErrorFilter } from "../../unexpected-error.filter.js"
 import { GROUP_MEMBERSHIP_READER } from "./application/ports/group-membership-reader.js"
 import {
@@ -122,6 +123,7 @@ beforeEach(async () => {
   settings = new InMemorySettings()
   const shared = [
     { provide: DATABASE, useValue: null },
+    { provide: IMAGE_STORE, useValue: null },
     {
       provide: AUTHENTICATE_REQUEST,
       useValue: {

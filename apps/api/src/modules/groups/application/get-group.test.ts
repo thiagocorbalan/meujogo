@@ -17,7 +17,7 @@ describe("GetGroup", () => {
       slug,
       name: "Racha",
       role,
-      emblemUrl: null,
+      emblemKey: null,
       accentColor: null,
       season: { id: "season_1", name: "2026", startsOn: "2026-12-26" },
     })

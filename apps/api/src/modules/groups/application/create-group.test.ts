@@ -61,7 +61,7 @@ class FakeGroupRepository implements Groups {
       slug,
       name,
       role: "owner",
-      emblemUrl: null,
+      emblemKey: null,
       accentColor: null,
     }
     this.taken.add(slug)

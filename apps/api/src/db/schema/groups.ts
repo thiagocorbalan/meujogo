@@ -25,17 +25,41 @@ import {
 } from "./enums.js"
 import { timestamps } from "./timestamps.js"
 
-export const group = pgTable("group", {
-  id: uuid().primaryKey().defaultRandom(),
-  name: text().notNull(),
-  slug: text().notNull().unique(),
-  plan: groupPlan().notNull(),
-  showAds: boolean().notNull(),
-  historyMonths: integer(),
-  maxPlayers: integer(),
-  suspendedAt: timestamp({ withTimezone: true }),
-  ...timestamps,
-})
+export const group = pgTable(
+  "group",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    name: text().notNull(),
+    slug: text().notNull().unique(),
+    emblemKey: text(),
+    accentColor: text(),
+    plan: groupPlan().notNull(),
+    showAds: boolean().notNull(),
+    historyMonths: integer(),
+    maxPlayers: integer(),
+    suspendedAt: timestamp({ withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => [
+    check(
+      "group_accent_color_format",
+      sql`${table.accentColor} ~ '^#[0-9A-F]{6}$'`
+    ),
+  ]
+)
+
+/** The addresses that a group has left, which no other group can use. */
+export const groupSlugHistory = pgTable(
+  "group_slug_history",
+  {
+    slug: text().primaryKey(),
+    groupId: uuid()
+      .notNull()
+      .references(() => group.id),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("group_slug_history_group_id_idx").on(table.groupId)]
+)
 
 export const groupMember = pgTable(
   "group_member",

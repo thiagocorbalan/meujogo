@@ -57,14 +57,18 @@ function repositoryAnswering(answer: (text: string) => unknown[][]) {
   return { groups: new DrizzleGroupRepository(db), queries }
 }
 
-const GROUP_ROW = ["group_1", "racha", "Racha"]
+const GROUP_ROW = ["group_1", "racha", "Racha", "emblem.webp", "#2F6FD6"]
 
 function insertingGroup(rows: unknown[][]) {
   return (text: string) => (text.startsWith(`insert into "group" `) ? rows : [])
 }
 
 function steps(queries: Query[]) {
-  return queries.map(({ text }) => /^insert into "\w+"/.exec(text)?.[0] ?? text)
+  return queries.map(({ text }) => {
+    if (text.includes('from "group_slug_history"'))
+      return "read of the old slugs"
+    return /^insert into "\w+"/.exec(text)?.[0] ?? text
+  })
 }
 
 /** Pairs each inserted column with its parameter; `default` columns have none. */
@@ -91,13 +95,14 @@ describe("DrizzleGroupRepository.create (UC-01)", () => {
       slug: "racha",
       name: "Racha",
       role: "owner",
-      emblemUrl: null,
-      accentColor: null,
+      emblemKey: "emblem.webp",
+      accentColor: "#2F6FD6",
     })
 
     expect(steps(queries)).toEqual([
       "begin",
       `insert into "group"`,
+      `read of the old slugs`,
       `insert into "group_settings"`,
       `insert into "season"`,
       `insert into "group_member"`,
@@ -112,7 +117,11 @@ describe("DrizzleGroupRepository.create (UC-01)", () => {
 
     await groups.create(racha)
 
-    expect(queries.slice(1, 7).map(insertedValues)).toEqual([
+    expect(
+      queries
+        .filter(({ text }) => text.startsWith("insert"))
+        .map(insertedValues)
+    ).toEqual([
       {
         name: "Racha",
         slug: "racha",
@@ -203,8 +212,28 @@ describe("DrizzleGroupRepository.create (UC-01)", () => {
 
     await expect(groups.create(racha)).resolves.toBeNull()
 
-    expect(steps(queries)).toEqual(["begin", `insert into "group"`, "commit"])
+    expect(steps(queries)).toEqual(["begin", `insert into "group"`, "rollback"])
     expect(queries[1]?.text).toContain("on conflict do nothing")
+  })
+})
+
+describe("DrizzleGroupRepository.create with an old slug (RN-015)", () => {
+  it("undoes the group when its slug is an old address of another", async () => {
+    const { groups, queries } = repositoryAnswering((text) =>
+      text.includes('from "group_slug_history"')
+        ? [["racha"]]
+        : insertingGroup([GROUP_ROW])(text)
+    )
+
+    await expect(groups.create(racha)).resolves.toBeNull()
+
+    expect(steps(queries)).toEqual([
+      "begin",
+      `insert into "group"`,
+      "read of the old slugs",
+      "rollback",
+    ])
+    expect(queries[2]?.params).toEqual(["racha"])
   })
 })
 
@@ -213,7 +242,7 @@ describe("DrizzleGroupRepository.findOwned", () => {
     "tells the owner %s of the group",
     async (owner) => {
       const { groups, queries } = repositoryAnswering(() => [
-        ["group_1", "racha", "Racha", owner],
+        [...GROUP_ROW, owner],
       ])
 
       await expect(groups.findOwned("group_1")).resolves.toEqual({
@@ -223,8 +252,8 @@ describe("DrizzleGroupRepository.findOwned", () => {
           slug: "racha",
           name: "Racha",
           role: "owner",
-          emblemUrl: null,
-          accentColor: null,
+          emblemKey: "emblem.webp",
+          accentColor: "#2F6FD6",
         },
       })
       expect(queries[0]?.text).toContain(
@@ -242,7 +271,7 @@ describe("DrizzleGroupRepository.findOwned", () => {
 })
 
 describe("DrizzleGroupRepository.findTakenSlugs (RN-015)", () => {
-  it("reads the base and its suffixed slugs", async () => {
+  it("reads the base and its suffixed slugs, current and old", async () => {
     const { groups, queries } = repositoryAnswering(() => [
       ["racha"],
       ["racha-2"],
@@ -254,15 +283,18 @@ describe("DrizzleGroupRepository.findTakenSlugs (RN-015)", () => {
     expect(queries[0]?.text).toContain(
       `where ("group"."slug" = $1 or "group"."slug" like $2)`
     )
-    expect(queries[0]?.params).toEqual(["racha", "racha-%"])
+    expect(queries[0]?.text).toContain(
+      `where ("group_slug_history"."slug" = $3 or "group_slug_history"."slug" like $4)`
+    )
+    expect(queries[0]?.params).toEqual(["racha", "racha-%", "racha", "racha-%"])
   })
 })
 
 describe("DrizzleGroupRepository.listByMember (RN-002)", () => {
   it("lists the groups with the role of the account", async () => {
     const { groups } = repositoryAnswering(() => [
-      ["group_1", "racha", "Racha", "owner"],
-      ["group_2", "fut", "Fut", "player"],
+      [...GROUP_ROW, "owner"],
+      ["group_2", "fut", "Fut", null, null, "player"],
     ])
 
     await expect(groups.listByMember("user_1")).resolves.toEqual([
@@ -271,15 +303,15 @@ describe("DrizzleGroupRepository.listByMember (RN-002)", () => {
         slug: "racha",
         name: "Racha",
         role: "owner",
-        emblemUrl: null,
-        accentColor: null,
+        emblemKey: "emblem.webp",
+        accentColor: "#2F6FD6",
       },
       {
         id: "group_2",
         slug: "fut",
         name: "Fut",
         role: "player",
-        emblemUrl: null,
+        emblemKey: null,
         accentColor: null,
       },
     ])
@@ -304,7 +336,7 @@ describe("DrizzleGroupRepository.listByMember (RN-002)", () => {
 describe("DrizzleGroupRepository.findDetail", () => {
   it("returns the group, the role of the member and the open season (RN-130)", async () => {
     const { groups, queries } = repositoryAnswering(() => [
-      ["group_1", "racha", "Racha", "season_1", "2026", "2026-12-26"],
+      [...GROUP_ROW, "season_1", "2026", "2026-12-26"],
     ])
 
     await expect(groups.findDetail(access)).resolves.toEqual({
@@ -312,8 +344,8 @@ describe("DrizzleGroupRepository.findDetail", () => {
       slug: "racha",
       name: "Racha",
       role: "moderator",
-      emblemUrl: null,
-      accentColor: null,
+      emblemKey: "emblem.webp",
+      accentColor: "#2F6FD6",
       season: { id: "season_1", name: "2026", startsOn: "2026-12-26" },
     })
     expect(queries[0]?.text).toContain(

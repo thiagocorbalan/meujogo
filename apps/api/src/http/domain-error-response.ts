@@ -16,8 +16,10 @@ export interface DomainErrorResponse {
   body: ApiError
 }
 
+type MessageOfDetails = (details: DomainError["details"]) => string
+
 export type DomainErrorResponses = Readonly<
-  Record<string, { status: HttpStatus; message: string }>
+  Record<string, { status: HttpStatus; message: string | MessageOfDetails }>
 >
 
 const COMMON_RESPONSES: DomainErrorResponses = {
@@ -50,7 +52,8 @@ export function toDomainErrorResponse(
   const { code, details } = error
   const { status, message } =
     responses[code] ?? COMMON_RESPONSES[code] ?? FALLBACK
-  return { status, body: { code, message, ...(details && { details }) } }
+  const text = typeof message === "string" ? message : message(details)
+  return { status, body: { code, message: text, ...(details && { details }) } }
 }
 
 function responseForStatus(status: HttpStatus) {

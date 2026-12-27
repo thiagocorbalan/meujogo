@@ -17,6 +17,7 @@ import {
   AUTHORIZE_GROUP_MEMBER,
   type GroupAccess,
 } from "../../../kernel/group-access.js"
+import { IMAGE_STORE } from "../../../kernel/image-store.js"
 import { UnexpectedErrorFilter } from "../../../unexpected-error.filter.js"
 import { AuthorizeGroupMember } from "../application/authorize-group-member.js"
 import { CreateGroup } from "../application/create-group.js"
@@ -26,6 +27,7 @@ import type { GroupMembershipReader } from "../application/ports/group-membershi
 import type { GroupRepository } from "../application/ports/group-repository.js"
 import type { GroupDetail, GroupSummary, NewGroup } from "../domain/group.js"
 import { GROUP_ERROR_RESPONSES } from "./group-error-responses.js"
+import { GroupPresenter } from "./group-presenter.js"
 import { GroupsController } from "./groups.controller.js"
 
 const SEASON = {
@@ -61,8 +63,8 @@ class InMemoryGroups implements GroupRepository, GroupMembershipReader {
       slug,
       name,
       role: "owner" as const,
-      emblemUrl: null,
-      accentColor: null,
+      emblemKey: "emblem.webp",
+      accentColor: "#2F6FD6",
       userId: ownerId,
       email: `${ownerId}@example.com`,
     }
@@ -135,6 +137,11 @@ beforeEach(async () => {
       },
       { provide: ListMyGroups, useValue: new ListMyGroups(groups) },
       { provide: GetGroup, useValue: new GetGroup(groups) },
+      GroupPresenter,
+      {
+        provide: IMAGE_STORE,
+        useValue: { urlOf: (key: string) => `https://api.test/uploads/${key}` },
+      },
       { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
       {
         provide: APP_FILTER,
@@ -183,8 +190,8 @@ describe("POST /groups (UC-01)", () => {
       slug: "racha-do-bolao",
       name: "Racha do Bolão",
       role: "owner",
-      emblemUrl: null,
-      accentColor: null,
+      emblemUrl: "https://api.test/uploads/emblem.webp",
+      accentColor: "#2F6FD6",
     })
   })
 
@@ -370,9 +377,16 @@ describe("GET /groups (RN-002)", () => {
 
     expect(response.status).toBe(200)
     expect(groupListSchema.parse(body)).toEqual(body)
-    expect(groupListSchema.parse(body).groups.map(({ slug }) => slug)).toEqual([
-      "racha",
-    ])
+    expect(body).toMatchObject({
+      groups: [
+        {
+          slug: "racha",
+          emblemUrl: "https://api.test/uploads/emblem.webp",
+          accentColor: "#2F6FD6",
+        },
+      ],
+    })
+    expect(body).toHaveProperty("groups.length", 1)
   })
 
   it("shows a group whose name is over the current maximum", async () => {
@@ -408,7 +422,13 @@ describe("GET /groups/:slug (RN-001, RN-002)", () => {
 
     expect(response.status).toBe(200)
     expect(groupDetailSchema.parse(body)).toEqual(body)
-    expect(body).toMatchObject({ slug: "racha", role: "owner", season: SEASON })
+    expect(body).toMatchObject({
+      slug: "racha",
+      role: "owner",
+      emblemUrl: "https://api.test/uploads/emblem.webp",
+      accentColor: "#2F6FD6",
+      season: SEASON,
+    })
   })
 
   it("answers the same 404 for a missing group and for a group of others", async () => {

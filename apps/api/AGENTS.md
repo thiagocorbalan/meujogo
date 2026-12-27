@@ -18,7 +18,7 @@ flowchart LR
 | Pasta | Guarda | Pode importar |
 |---|---|---|
 | `domain/` | Entidades, value objects e erros de domínio, em TypeScript puro | `domain` e `src/kernel` |
-| `application/` | Um caso de uso por arquivo (`get-current-user.ts`) e, em `application/ports/`, as interfaces que ele precisa | `domain`, `src/kernel`, `@meujogo/shared` |
+| `application/` | Um caso de uso por arquivo (`get-current-user.ts`) e, em `application/ports/`, as interfaces que ele precisa | `domain`, `src/kernel`, `@meujogo/shared`, `@meujogo/engines` |
 | `infrastructure/` | Adapters de saída que implementam os ports, mais a config das libs | `application`, `domain`, `src/kernel`, libs, `src/db` |
 | `presentation/` | Adapters de entrada: controller e a tabela de respostas dos erros próprios | `application`, `domain`, `@nestjs/*`, `@meujogo/shared`, `src/kernel`, `src/http` e o resto do compartilhado de `src/` |
 | `<domínio>.module.ts` | **Composition root:** liga cada port ao adapter por token de injeção | todas |
@@ -27,9 +27,9 @@ flowchart LR
 - **Regra de negócio calculável** (sorteio, ELO, classificação) mora em `packages/engines`, como função pura. O caso de uso chama a engine. O domínio do módulo fica com o que é do agregado: invariantes, validação, estados.
 - **Erros** são classes de domínio com um `code` estável em `snake_case`. O `DomainErrorFilter`, em `src/http`, os traduz para HTTP `{ code, message, details? }`, com a `message` em pt-BR.
   - Os comuns (`UnauthenticatedError`, `ForbiddenError`, `NotFoundError`) moram em `src/kernel/domain-error.ts` e já têm resposta.
-  - Erro próprio do módulo estende `DomainError` no `domain/` e ganha status e texto numa tabela `DomainErrorResponses` da `presentation` (molde: `auth-error-responses.ts`). Some essa tabela à do `DomainErrorFilter`, no `AppModule`. Sem isso, ele sai 400 com o texto genérico.
+  - Erro próprio do módulo estende `DomainError` no `domain/` e ganha status e texto numa tabela `DomainErrorResponses` da `presentation` (molde: `auth-error-responses.ts`). O texto que muda com o caso é uma função dos `details`. Some essa tabela à do `DomainErrorFilter`, no `AppModule`. Sem isso, ele sai 400 com o texto genérico.
 - **Entrada e saída** de toda rota passam por um schema Zod de `@meujogo/shared`, na `presentation`. O corpo entra por `@Body(new ZodValidationPipe(schema))`, de `src/http`, que responde 400 `validation_failed` com `details.fields`. O caso de uso recebe dados já validados.
-- **Rota de grupo** leva `:slug` no caminho e `@RequireGroupRole("<papel mínimo>")`, de `src/http`, que confere sessão e papel. É a única forma de proteger rota de grupo: não monte os guards à mão. O controller recebe `@CurrentGroup()`, e toda consulta filtra pelo `groupId` dele, nunca por um id vindo do pedido.
+- **Rota de grupo** leva `:slug` no caminho e `@RequireGroupRole("<papel mínimo>")`, de `src/http`, que confere sessão e papel. É a única forma de proteger rota de grupo: não monte os guards à mão. O controller recebe `@CurrentGroup()`, e toda consulta filtra pelo `groupId` dele, nunca por um id vindo do pedido. O `:slug` pode ser um endereço antigo do grupo; o `slug` do `@CurrentGroup()` é sempre o atual.
 - **Sessão:** rota sem grupo que pede login usa `@UseGuards(SessionGuard)` e recebe a conta por `@CurrentUser()`, os dois de `src/http`.
 - **Rota de admin** usa `@AdminController("<recurso>")`, de `src/http`, no lugar de `@Controller`. Ele junta o prefixo `/admin`, o `AdminGuard`, o limite de pedidos e o log de auditoria. É a única forma de abrir rota sob `/admin`. Quem não é superadmin com código recente recebe 404, e nenhuma resposta pode revelar que a rota existe. Endereço malformado sob `/admin` também dá 404, no `configure-http.ts`.
   - Rota que muda estado, ou seja, qualquer uma que não seja `GET`, leva também `@RequireRecentSignIn()` e `@AuditedAction({ action, target, reason })`. O teste do `AppModule` percorre as rotas registradas e falha se faltar algum. Sem a declaração, a rota responde 500 e não executa.

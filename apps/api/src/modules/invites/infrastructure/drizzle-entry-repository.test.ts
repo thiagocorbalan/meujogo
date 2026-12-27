@@ -108,6 +108,39 @@ describe("DrizzleEntryRepository.enter", () => {
   })
 })
 
+describe("what an entry reads of the group", () => {
+  it.each<
+    [string, (entry: EntryInProgress) => Promise<unknown>, unknown[], unknown]
+  >([
+    [
+      "group_settings",
+      (entry) => entry.findSettings(),
+      [true, 1500],
+      { requiresApproval: true, initialElo: 1500 },
+    ],
+    ["group_rules", (entry) => entry.findRulesVersion(), [3], 3],
+  ])("cannot change until the end: %s", async (table, read, row, expected) => {
+    const { result, queries } = await entering(read, (text) =>
+      text.includes(`from "${table}"`) ? [row] : undefined
+    )
+
+    expect(result).toEqual(expected)
+    expect(queries).toHaveLength(1)
+    expect(queries[0]?.text).toMatch(
+      new RegExp(
+        `from "${table}" where "${table}"."group_id" = \\$1 for share$`
+      )
+    )
+    expect(queries[0]?.params).toEqual(["group_1"])
+  })
+
+  it("has no version in a group that wrote no rules", async () => {
+    const { result } = await entering((entry) => entry.findRulesVersion())
+
+    expect(result).toBeNull()
+  })
+})
+
 describe("the player of an entry", () => {
   it.each([
     ["free", [[null]], [], true],

@@ -7,7 +7,7 @@ export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0]
 
 /**
  * Every work locks in the same order, so that none waits for another in a circle:
- * the accounts, the members, the invite and the player.
+ * the accounts, the members, the invite, the rules, the settings and the player.
  */
 export async function inviteTransaction<Result>(
   db: Database,

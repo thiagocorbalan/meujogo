@@ -23,8 +23,12 @@ export interface EntryInProgress {
   /** `null` when the link was replaced meanwhile. */
   readonly invite: FoundInvite | null
   readonly participation: Participation | null
+  /** They stay as read until the end. Ask before `holdPlayer`. */
   findSettings(): Promise<EntrySettings>
-  /** `null` when the group has not written its rules. */
+  /**
+   * `null` when the group has not written its rules; a version stays as read until the end.
+   * Ask before `holdPlayer`.
+   */
   findRulesVersion(): Promise<number | null>
   /** Keeps everyone else from the player; `false` when it is not free in the group. */
   holdPlayer(playerId: string): Promise<boolean>

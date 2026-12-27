@@ -86,6 +86,7 @@ class DrizzleEntryInProgress implements EntryInProgress {
       })
       .from(groupSettings)
       .where(eq(groupSettings.groupId, this.person.groupId))
+      .for("share")
     if (!settings) throw new Error("Group without settings")
     return settings
   }
@@ -95,6 +96,7 @@ class DrizzleEntryInProgress implements EntryInProgress {
       .select({ version: groupRules.version })
       .from(groupRules)
       .where(eq(groupRules.groupId, this.person.groupId))
+      .for("share")
     return found?.version ?? null
   }
 

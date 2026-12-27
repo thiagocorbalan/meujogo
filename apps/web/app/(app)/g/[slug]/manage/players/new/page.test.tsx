@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
+import { toast } from "@meujogo/ui/components/ui/sonner"
 import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
 import Page from "./page"
 
@@ -21,9 +22,10 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  toast.dismiss()
   cleanup()
   vi.unstubAllGlobals()
-  vi.clearAllMocks()
+  vi.resetAllMocks()
 })
 
 const field = () => screen.getByRole("textbox", { name: "Nomes" })
@@ -272,7 +274,13 @@ test("keeps the action at the foot of the screen, with no bottom navigation over
 function arriveFrom(previousPath: string) {
   const urlOf = (path: string) => ({ url: new URL(path, window.location.origin).href })
   const entries = [urlOf(previousPath), urlOf(`/g/${SLUG}/manage/players/new?batch`)]
-  vi.stubGlobal("navigation", { canGoBack: true, currentEntry: { index: 1 }, entries: () => entries })
+  const history = { canGoBack: true, currentEntry: { index: 1 }, entries: () => entries }
+  vi.stubGlobal("navigation", history)
+  // The browser moves before React takes the screen away.
+  navigation.back.mockImplementation(() => {
+    history.currentEntry = { index: 0 }
+    history.canGoBack = false
+  })
 }
 
 describe("on the way out to the list", () => {
@@ -324,8 +332,8 @@ describe("on the way out to the list", () => {
 describe("skipping", () => {
   const skip = () => screen.getByRole("link", { name: "Pular" })
 
-  function openBatch() {
-    stubApi({})
+  function openBatch(handlers: Parameters<typeof stubApi>[0] = {}) {
+    stubApi(handlers)
     renderInGroup(
       <RouterContext.Provider value={navigation as never}>
         <Page />
@@ -333,6 +341,52 @@ describe("skipping", () => {
       "admin"
     )
   }
+
+  function sendSlowly() {
+    let finish: (response: Response) => void = () => {}
+    const players = [playerOf({ name: "Guga" })]
+    openBatch({ [BATCH]: () => new Promise((resolve) => void (finish = resolve)), [LIST]: () => Response.json({ players }) })
+    write("Guga")
+    add("Adicionar 1 jogador")
+    return async () => {
+      await waitFor(() => expect(screen.getByRole("button", { name: "Adicionar 1 jogador" }).getAttribute("aria-busy")).toBe("true"))
+      finish(Response.json({ players }, { status: 201 }))
+      await screen.findByText("1 jogador no grupo. Agora é mandar o convite.")
+    }
+  }
+
+  test("while sending, does not leave again when the answer arrives", async () => {
+    arriveFrom(`/g/${SLUG}/manage/players`)
+    const answer = sendSlowly()
+
+    fireEvent.click(skip())
+    await answer()
+
+    expect(navigation.back).toHaveBeenCalledTimes(1)
+    expect(navigation.replace).not.toHaveBeenCalled()
+  })
+
+  test("while sending, stays on the way to the home of the group when the answer arrives", async () => {
+    arriveFrom(`/g/${SLUG}/manage`)
+    const answer = sendSlowly()
+
+    fireEvent.click(skip())
+    await answer()
+
+    expect(navigation.push).toHaveBeenCalledTimes(1)
+    expect(navigation.replace).not.toHaveBeenCalled()
+  })
+
+  test("does nothing once the players are in and the list is on its way", async () => {
+    arriveFrom(`/g/${SLUG}/manage/players`)
+    const answer = sendSlowly()
+    await answer()
+
+    fireEvent.click(skip())
+
+    expect(navigation.back).toHaveBeenCalledTimes(1)
+    expect(navigation.push).not.toHaveBeenCalled()
+  })
 
   test("goes back to the list it came from, once, even with a second tap", () => {
     arriveFrom(`/g/${SLUG}/manage/players`)

@@ -46,7 +46,8 @@ function BatchForm({ slug }: { slug: string }) {
   const queryClient = useQueryClient()
   const id = useId()
   const fieldRef = useRef<HTMLTextAreaElement>(null)
-  const isGoingBack = useRef(false)
+  // The screen stays up for a while after a way out is taken, and must not take another one.
+  const isLeaving = useRef(false)
   const [text, setText] = useState("")
   const [wasSubmitted, setWasSubmitted] = useState(false)
   const creation = usePlayersMutation(slug, (names: string[]) => createPlayersBatch(slug, { names }))
@@ -72,15 +73,19 @@ function BatchForm({ slug }: { slug: string }) {
 
   /** Leaves a single list in the history, and no way back to the form that was sent. */
   function leaveToList() {
-    if (isPreviousScreen(listPath)) goBack()
+    if (isLeaving.current) return
+    isLeaving.current = true
+    if (isPreviousScreen(listPath)) router.back()
     else router.replace(listPath)
   }
 
-  /** The screen stays up until the browser goes back, and a second call would leave the list too. */
-  function goBack() {
-    if (isGoingBack.current) return
-    isGoingBack.current = true
-    router.back()
+  function skip(event: { preventDefault: () => void }) {
+    if (isLeaving.current || isPreviousScreen(listPath)) {
+      event.preventDefault()
+      leaveToList()
+    } else {
+      isLeaving.current = true
+    }
   }
 
   function submit(event: FormEvent) {
@@ -125,11 +130,7 @@ function BatchForm({ slug }: { slug: string }) {
       </SaveButton>
       <Link
         href={`/g/${slug}`}
-        onNavigate={(event) => {
-          if (!isPreviousScreen(listPath)) return
-          event.preventDefault()
-          goBack()
-        }}
+        onNavigate={skip}
         className={buttonVariants({ variant: "ghost" })}
       >
         Pular

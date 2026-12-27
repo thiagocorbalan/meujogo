@@ -15,3 +15,11 @@ export class TotpRateLimitedError extends DomainError {
 export class InvalidTotpCodeError extends DomainError {
   readonly code = "invalid_totp_code"
 }
+
+export class AccountNotFoundError extends DomainError {
+  readonly code = "account_not_found"
+}
+
+export class AnotherSuperadminError extends DomainError {
+  readonly code = "another_superadmin"
+}

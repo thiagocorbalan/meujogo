@@ -1,0 +1,135 @@
+# Admin sem tela
+
+Comandos para virar superadmin, cadastrar o autenticador e testar as rotas `/admin/*`.
+
+## Como o acesso funciona
+
+| Pedido     | Exige                                                                                           | Sem isso                             |
+| ---------- | ----------------------------------------------------------------------------------------------- | ------------------------------------ |
+| Ler        | conta superadmin, autenticador cadastrado e código digitado há menos de 15 minutos nesta sessão | 404, igual a uma rota que não existe |
+| Mudar algo | o mesmo, mais login de menos de 15 minutos                                                      | 401 `reauth_required`                |
+
+Um login novo começa sem código. Quem entra de novo digita o código outra vez.
+
+## 1. Preparar
+
+Com o banco migrado e a API no ar, abra um terminal na raiz do repositório:
+
+```sh
+API=http://localhost:5000
+WEB=http://localhost:8080
+EMAIL=voce@example.com
+COOKIES=$(mktemp)
+
+post() {
+  curl -sS -X POST "$API$1" -b "$COOKIES" -c "$COOKIES" \
+    -H "Origin: $WEB" -H "Content-Type: application/json" -d "$2" \
+    -w '\nHTTP %{http_code}\n'
+}
+```
+
+Troque o `EMAIL` pelo seu. O arquivo de `COOKIES` guarda a sua sessão: apague no fim.
+
+## 2. Entrar
+
+```sh
+post /api/auth/email-otp/send-verification-otp "{\"email\":\"$EMAIL\",\"type\":\"sign-in\"}"
+```
+
+O código chega por e-mail. Sem `RESEND_API_KEY`, ele aparece no log da API.
+
+```sh
+CODE=000000
+post /api/auth/sign-in/email-otp "{\"email\":\"$EMAIL\",\"otp\":\"$CODE\"}"
+```
+
+## 3. Promover
+
+A conta precisa existir, e só pode haver um superadmin. O comando lê a `DATABASE_URL` e usa a API já compilada.
+
+```sh
+corepack pnpm build --filter=@meujogo/api
+corepack pnpm --filter @meujogo/api admin:promote "$EMAIL"
+```
+
+Se a API estiver no ar em modo de desenvolvimento, pule o `build`: ela já está compilada.
+
+## 4. Cadastrar o autenticador
+
+Faça isto até 15 minutos depois de entrar. Passou disso, a resposta é `reauth_required`: repita o passo 2.
+
+```sh
+post /api/auth/two-factor/enable '{}' | grep -o 'secret=[A-Z2-7]*'
+```
+
+Se nada aparecer, rode sem o `grep` para ver o erro. O que vem depois de `secret=` é a chave. No aplicativo autenticador, escolha digitar a chave à mão, com o tipo "baseado em tempo". Não guarde a chave em outro lugar. Os códigos de reserva da resposta não funcionam aqui.
+
+Confirme com o código que o aplicativo mostra:
+
+```sh
+CODE=000000
+post /api/auth/two-factor/verify-totp "{\"code\":\"$CODE\"}"
+```
+
+## 5. Digitar o código
+
+O mesmo comando vale para cada nova verificação: depois de 15 minutos ou de um login novo. Cada código serve uma vez só. Se acabou de usar um, espere o próximo.
+
+São 10 tentativas a cada 15 minutos. Acima disso, a resposta é 429 `totp_rate_limited`.
+
+## 6. Chamar as rotas
+
+```sh
+curl -sS -b "$COOKIES" "$API/admin/ping" -w '\nHTTP %{http_code}\n'
+post /admin/ping '{}'
+```
+
+Os dois respondem `{"ok":true}`.
+
+Para ver o 404, chame sem a sessão e compare com uma rota que não existe:
+
+```sh
+curl -sS "$API/admin/ping" -w '\nHTTP %{http_code}\n'
+curl -sS "$API/admin/nao-existe" -w '\nHTTP %{http_code}\n'
+```
+
+## 7. Encurtar a janela
+
+Para não esperar 15 minutos, ponha `ADMIN_ACCESS_WINDOW_SECONDS=30` no `apps/api/.env` e reinicie a API. O valor vai de 1 a 900 e vale para o código e para o login.
+
+- Passados 30 segundos do código, `GET /admin/ping` volta a dar 404.
+- Digite um código novo: o `GET` responde 200, e o `POST` dá `reauth_required`, porque o login também venceu.
+- Entre de novo (passo 2) e digite o código (passo 5): os dois respondem 200.
+
+Tire a linha depois.
+
+## 8. Perdi o autenticador
+
+Só pelo banco. Este SQL apaga o cadastro e encerra as sessões da conta:
+
+```sql
+begin;
+delete from two_factor
+  where user_id = (select id from "user" where email = 'voce@example.com');
+update "user" set two_factor_enabled = false
+  where email = 'voce@example.com';
+delete from session
+  where user_id = (select id from "user" where email = 'voce@example.com');
+commit;
+```
+
+No banco local, rode dentro de `docker compose exec db psql -U meujogo meujogo`. Depois, repita os passos 2 e 4.
+
+## 9. Desconfio que roubaram a sessão
+
+Encerra todas as sessões da conta, inclusive a sua:
+
+```sh
+post /api/auth/revoke-sessions '{}'
+```
+
+## No fim
+
+```sh
+rm "$COOKIES"
+```

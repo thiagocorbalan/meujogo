@@ -34,20 +34,26 @@ export type CreatedGroup = {
   hasEarlierAnswers: boolean
 }
 
+type Unanswered = {
+  creation: Creation
+  /** The last group used before the first try, to go back to if the API refuses the request in the end. */
+  previousGroup: string | null
+}
+
 const UNANSWERED_KEY = ["unanswered-group"]
 
 /** What was sent and may have become a group. It outlives the flow, so that opening it again repeats the request. */
-export function readUnanswered(queryClient: QueryClient): Creation | null {
-  return queryClient.getQueryData<Creation>(UNANSWERED_KEY) ?? null
+export function readUnanswered(queryClient: QueryClient): Unanswered | null {
+  return queryClient.getQueryData<Unanswered>(UNANSWERED_KEY) ?? null
 }
 
-function keepUnanswered(queryClient: QueryClient, creation: Creation | null): void {
-  if (creation === null) {
+function keepUnanswered(queryClient: QueryClient, unanswered: Unanswered | null): void {
+  if (unanswered === null) {
     queryClient.removeQueries({ queryKey: UNANSWERED_KEY })
     return
   }
   queryClient.setQueryDefaults(UNANSWERED_KEY, { gcTime: Infinity })
-  queryClient.setQueryData(UNANSWERED_KEY, creation)
+  queryClient.setQueryData(UNANSWERED_KEY, unanswered)
 }
 
 /** Creates the group, or finds the one a request without an answer created. */
@@ -56,18 +62,23 @@ export async function createGroup(queryClient: QueryClient, email: string, creat
   await confirmAccount(queryClient, email)
 
   const unanswered = readUnanswered(queryClient)
-  const earlier = unanswered?.request.requestId === request.requestId ? unanswered : null
-  const isChanged = earlier !== null && JSON.stringify(earlier) !== JSON.stringify(creation)
+  const earlier = unanswered?.creation.request.requestId === request.requestId ? unanswered : null
+  const isChanged = earlier !== null && JSON.stringify(earlier.creation) !== JSON.stringify(creation)
   const found = earlier && (await findGroup(request.requestId))
   if (found) return finish(queryClient, { group: found, hasEarlierAnswers: isChanged })
 
   if (accountName !== null) await renameAccount(accountName)
-  keepUnanswered(queryClient, creation)
-  const takeBackLastGroup = expectLastGroup(request.requestId)
+  const lastGroup = readLastGroup()
+  // After an earlier try, the last group is the one of the request itself.
+  const previousGroup = earlier && lastGroup === request.requestId ? earlier.previousGroup : lastGroup
+  keepUnanswered(queryClient, { creation, previousGroup })
+  // The request gives the group its id. Saved before the answer, it takes the person to the group even when
+  // the page is loaded again without one.
+  saveLastGroup(request.requestId)
   const group = await sendGroup(request).catch((error: Error) => {
     if (!mayHaveBeenWritten(error)) {
       keepUnanswered(queryClient, earlier)
-      takeBackLastGroup()
+      restoreLastGroup(request.requestId, previousGroup)
     }
     throw error
   })
@@ -75,19 +86,11 @@ export async function createGroup(queryClient: QueryClient, email: string, creat
   return finish(queryClient, { group, hasEarlierAnswers: isChanged && group.name !== request.name })
 }
 
-/**
- * The request gives the group its id. Saved before the answer, it takes the person to the group even when the
- * page is loaded again without one.
- */
-function expectLastGroup(requestId: string): () => void {
-  const previous = readLastGroup()
-  saveLastGroup(requestId)
-  return () => {
-    // Another tab can have opened a group since then.
-    if (readLastGroup() !== requestId) return
-    if (previous === null) clearLastGroup()
-    else saveLastGroup(previous)
-  }
+function restoreLastGroup(requestId: string, previousGroup: string | null): void {
+  // Another tab can have opened a group since then.
+  if (readLastGroup() !== requestId) return
+  if (previousGroup === null) clearLastGroup()
+  else saveLastGroup(previousGroup)
 }
 
 async function sendGroup(request: Creation["request"]): Promise<GroupSummary> {

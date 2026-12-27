@@ -312,6 +312,24 @@ describe("the limit reached at the end of the flow", () => {
   })
 })
 
+test("a try without an answer and a refused one still go back to the last group used", async () => {
+  saveLastGroup(PELADA!.id)
+  const { api } = await openFlow({
+    handlers: { "POST /groups": lose, "GET /groups": () => Response.json({ groups: [GROUP, PELADA] }) },
+  })
+  await goToGoalkeeper()
+  click("Pular")
+  await screen.findByText(OFFLINE)
+  api.handlers["POST /groups"] = refusedByLimit
+  api.handlers[LIMIT] = () => limited({})
+
+  click("Tentar de novo")
+
+  await isBlocked()
+  expect(creations(api)).toHaveLength(2)
+  expect(groupLink()).toBe(`/g/${PELADA!.slug}`)
+})
+
 test("503: too many changes at once keeps the answers, with the words of the API and a new try", async () => {
   const busy = "Muita coisa mudando nos seus grupos agora. Tenta de novo."
   await openFlow({ handlers: { "POST /groups": () => refusal(503, "groups_busy", busy) } })

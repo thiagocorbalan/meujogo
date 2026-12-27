@@ -19,6 +19,15 @@ export {
   type CreateGroupRequest,
 } from "./create-group.ts"
 export {
+  MAX_GROUP_SLUG,
+  groupEmblemSchema,
+  lowContrastErrorSchema,
+  updateGroupIdentityRequestSchema,
+  type GroupEmblem,
+  type LowContrastError,
+  type UpdateGroupIdentityRequest,
+} from "./group-identity.ts"
+export {
   MAX_GROUP_RULES,
   countGroupRulesCharacters,
   groupRulesSchema,

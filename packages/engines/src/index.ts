@@ -1,3 +1,11 @@
+export {
+  APP_BACKGROUNDS,
+  INITIALS_COLORS,
+  accentColorFadesOn,
+  initialsColorOn,
+  suggestAccentColor,
+} from "./color/accent-color.ts"
+export type { AppBackground } from "./color/accent-color.ts"
 export { countTeams } from "./draw/count-teams.ts"
 export type { CountTeamsInput, TeamCount } from "./draw/count-teams.ts"
 export { drawTeams } from "./draw/draw-teams.ts"

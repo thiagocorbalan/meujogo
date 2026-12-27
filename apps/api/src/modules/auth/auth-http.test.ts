@@ -84,10 +84,10 @@ function totpUseCases() {
 
 type AuthDatabase = ReturnType<typeof memoryAdapter>
 
-function serveWith(database: AuthDatabase) {
+function serveWith(database: AuthDatabase, extra: Partial<Env> = {}) {
   auth = createAuth({
     database,
-    env,
+    env: { ...env, ...extra },
     consumeSignInCodeQuota: { execute: async () => {} },
     deliverSignInCode: {
       execute: async ({ email, code }) => void codes.set(email, code),
@@ -216,6 +216,45 @@ describe("deleting an account", () => {
         expect.stringMatching(new RegExp(`^${name}=; .*Max-Age=0`))
       )
     }
+  })
+})
+
+describe("Google", () => {
+  beforeEach(() => {
+    serveWith(memoryAdapter(tables), {
+      GOOGLE_CLIENT_ID: "id",
+      GOOGLE_CLIENT_SECRET: "secret",
+    })
+  })
+
+  it("starts a login without keeping who asks for it", async () => {
+    const cookie = cookieOf(await signIn("player@example.com"))
+
+    const response = await request("/sign-in/social", {
+      cookie,
+      body: { provider: "google", callbackURL: ORIGIN },
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      url: expect.stringMatching(/^https:\/\/accounts\.google\.com\//),
+    })
+    expect(tables.verification).toHaveLength(1)
+    expect(JSON.stringify(tables.verification)).not.toContain(
+      "player@example.com"
+    )
+  })
+
+  it("is never linked by a route of its own, which would keep the e-mail", async () => {
+    const cookie = cookieOf(await signIn("player@example.com"))
+
+    const response = await request("/link-social", {
+      cookie,
+      body: { provider: "google", callbackURL: ORIGIN },
+    })
+
+    expect(response.status).toBe(404)
+    expect(tables.verification).toEqual([])
   })
 })
 
@@ -648,7 +687,7 @@ describe("TOTP", () => {
     const { secret, cookie } = await enroll()
     await verify(cookie, wrongCode(secret))
     // An unknown provider makes the library log through the same path.
-    await request("/link-social", { cookie, body: { provider: "google" } })
+    await request("/sign-in/social", { cookie, body: { provider: "google" } })
 
     const log = lines.join("\n")
     expect(log).toContain("Provider not found")

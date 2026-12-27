@@ -11,6 +11,7 @@ export class OwnerMustTransferGroupError extends DomainError {
   }
 }
 
+/** Also for who is no longer superadmin but still signs lines of the admin log. */
 export class SuperadminIsProtectedError extends DomainError {
   readonly code = "superadmin_is_protected"
 }

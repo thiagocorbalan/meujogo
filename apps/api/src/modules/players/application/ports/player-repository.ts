@@ -21,8 +21,9 @@ export interface PlayerOwner {
 }
 
 /**
- * `null` always means that the group has no such player. Every change by id throws
- * `PlayerRemovedError` when the account behind the player was deleted.
+ * `null` always means that the group has no such player. Editing by id,
+ * the photo and the rating included, throws `PlayerRemovedError` when the account
+ * behind the player was deleted; `delete` does not look at it.
  */
 export interface PlayerRepository {
   findInitialElo(groupId: string): Promise<number>

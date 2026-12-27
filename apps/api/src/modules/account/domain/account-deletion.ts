@@ -13,6 +13,7 @@ export interface OwnedGroup extends GroupRef {
 }
 
 export interface DeletionSubject {
+  /** The superadmin, and who once was and signs lines of the admin log. */
   readonly isProtected: boolean
   readonly ownedGroups: readonly OwnedGroup[]
 }

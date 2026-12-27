@@ -18,6 +18,7 @@ import { MembersModule } from "./modules/members/members.module.js"
 import { MEMBER_ERROR_RESPONSES } from "./modules/members/presentation/member-error-responses.js"
 import { PlayersModule } from "./modules/players/players.module.js"
 import { PLAYER_ERROR_RESPONSES } from "./modules/players/presentation/player-error-responses.js"
+import { RulesModule } from "./modules/rules/rules.module.js"
 import { VENUE_ERROR_RESPONSES } from "./modules/venues/presentation/venue-error-responses.js"
 import { VenuesModule } from "./modules/venues/venues.module.js"
 import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
@@ -39,6 +40,7 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
     ImagesModule,
     MembersModule,
     PlayersModule,
+    RulesModule,
     VenuesModule,
   ],
   providers: [

@@ -132,6 +132,22 @@ describe("AppModule group settings", () => {
   })
 })
 
+describe("AppModule group rules", () => {
+  it.each([
+    ["GET", "rules"],
+    ["PUT", "rules"],
+    ["POST", "rules/seen"],
+  ])("asks for a session on %s %s", async (method, path) => {
+    failure = new UnauthenticatedError()
+
+    const response = await fetch(new URL(`/groups/racha/${path}`, url), {
+      method,
+    })
+
+    expect(response.status).toBe(401)
+  })
+})
+
 describe("AppModule error filters", () => {
   it.each([
     [new UnauthenticatedError(), 401, "unauthenticated"],

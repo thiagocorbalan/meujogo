@@ -50,6 +50,20 @@
       "when": 1798391381108,
       "tag": "0006_group_audit_log",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798396755135,
+      "tag": "0007_group_member_rules_version",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798396756195,
+      "tag": "0008_group_rules",
+      "breakpoints": true
     }
   ]
 }

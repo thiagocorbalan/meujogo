@@ -1,3 +1,5 @@
+import { requireDefaultVests } from "../../../kernel/default-vests.js"
+
 export interface GroupSettings {
   readonly fieldPlayersPerTeam: number
   readonly maxTeams: number
@@ -15,6 +17,23 @@ export interface GroupSettings {
   readonly requiresApproval: boolean
 }
 
+/** The initial ELO is fixed: each player's own moves with the games. */
+export type EditableGroupSettings = Omit<GroupSettings, "initialElo">
+
+interface DefaultVenueChoice {
+  readonly defaultVenueId: string | null
+}
+
+export type GroupSettingsWithVenue = GroupSettings & DefaultVenueChoice
+
+export type GroupSettingsUpdate = EditableGroupSettings & DefaultVenueChoice
+
+export interface SettingsVenue {
+  readonly id: string
+  readonly isDefault: boolean
+  readonly vestSet: readonly { readonly isDefault: boolean }[]
+}
+
 export const DEFAULT_GROUP_SETTINGS: GroupSettings = {
   fieldPlayersPerTeam: 4,
   maxTeams: 3,
@@ -30,4 +49,18 @@ export const DEFAULT_GROUP_SETTINGS: GroupSettings = {
   eloKFactor: 32,
   initialElo: 1200,
   requiresApproval: false,
+}
+
+export function requireVestPerTeam(
+  { vestSet }: Pick<SettingsVenue, "vestSet">,
+  maxTeams: number
+): void {
+  requireDefaultVests(vestSet, maxTeams, (defaultVests) => {
+    const colors = defaultVests === 1 ? "1 cor" : `${defaultVests} cores`
+    return {
+      maxTeams: [
+        `A quadra padrão tem ${colors} de colete. Para ${maxTeams} times, precisa de ${maxTeams}.`,
+      ],
+    }
+  })
 }

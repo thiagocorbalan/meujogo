@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { NotEnoughDefaultVestsError } from "./venue-errors.js"
+import { NotEnoughDefaultVestsError } from "../../../kernel/default-vests.js"
 import { requireVestPerTeam } from "./venue.js"
 
 function vestSet(defaults: number, extras: number) {
@@ -39,10 +39,14 @@ describe("requireVestPerTeam (RN-014)", () => {
   )
 
   it("tells how many teams the group plays with, on the field", () => {
-    expect(new NotEnoughDefaultVestsError(4).details).toEqual({
-      fields: {
-        vestSet: ["Faltam cores: o grupo joga com até 4 times."],
-      },
-    })
+    expect(() => requireVestPerTeam(vestSet(3, 0), 4)).toThrow(
+      expect.objectContaining({
+        details: {
+          fields: {
+            vestSet: ["Faltam cores: o grupo joga com até 4 times."],
+          },
+        },
+      })
+    )
   })
 })

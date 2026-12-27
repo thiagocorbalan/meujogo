@@ -1,4 +1,4 @@
-import { NotEnoughDefaultVestsError } from "./venue-errors.js"
+import { requireDefaultVests } from "../../../kernel/default-vests.js"
 
 export interface Vest {
   readonly name: string
@@ -32,6 +32,7 @@ export function requireVestPerTeam(
   vestSet: readonly Vest[],
   maxTeams: number
 ): void {
-  const defaults = vestSet.filter(({ isDefault }) => isDefault)
-  if (defaults.length < maxTeams) throw new NotEnoughDefaultVestsError(maxTeams)
+  requireDefaultVests(vestSet, maxTeams, () => ({
+    vestSet: [`Faltam cores: o grupo joga com até ${maxTeams} times.`],
+  }))
 }

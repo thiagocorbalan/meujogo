@@ -1,21 +1,5 @@
 import { DomainError } from "../../../kernel/domain-error.js"
 
-export class NotEnoughDefaultVestsError extends DomainError {
-  readonly code = "not_enough_default_vests"
-  override readonly details: {
-    readonly fields: { readonly vestSet: readonly string[] }
-  }
-
-  constructor(maxTeams: number) {
-    super()
-    this.details = {
-      fields: {
-        vestSet: [`Faltam cores: o grupo joga com até ${maxTeams} times.`],
-      },
-    }
-  }
-}
-
 export class DefaultVenueRequiredError extends DomainError {
   readonly code = "default_venue_required"
 }

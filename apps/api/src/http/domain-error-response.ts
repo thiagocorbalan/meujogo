@@ -1,6 +1,7 @@
 import { HttpStatus } from "@nestjs/common"
 import type { ApiError } from "@meujogo/shared"
 import { apiErrorForStatus } from "../http-error.js"
+import { NotEnoughDefaultVestsError } from "../kernel/default-vests.js"
 import {
   ForbiddenError,
   NotFoundError,
@@ -30,6 +31,10 @@ const COMMON_RESPONSES: DomainErrorResponses = {
   [new ValidationFailedError({}).code]: {
     status: HttpStatus.BAD_REQUEST,
     message: "Confira os campos e tente de novo.",
+  },
+  [new NotEnoughDefaultVestsError({}).code]: {
+    status: HttpStatus.BAD_REQUEST,
+    message: "Faltam cores para o máximo de times do grupo.",
   },
 }
 

@@ -22,7 +22,7 @@ import { InviteCard, LoginBackground, LoginButton, LoginCodeInput, LoginField } 
 import { BrandMark } from "@meujogo/ui/components/mj/brand-mark"
 import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
 import { AddressField } from "@meujogo/ui/components/mj/address-field"
-import { AttributeRating, type AttributeValues } from "@meujogo/ui/components/mj/attribute-rating"
+import { AttributeRating, type AttributeRatingProps, type AttributeValues } from "@meujogo/ui/components/mj/attribute-rating"
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ColorPicker } from "@meujogo/ui/components/mj/color-picker"
 import { FilterPills } from "@meujogo/ui/components/mj/filter-pills"
@@ -417,9 +417,11 @@ function PositionChoice() {
   return <ChoiceField label="Posição" options={POSITIONS} value={position} onChange={setPosition} />
 }
 
-function Rating({ initialValue, optional }: { initialValue: Partial<AttributeValues>; optional?: boolean }) {
+type RatingExampleProps = Pick<AttributeRatingProps, "whenChosenAgain"> & { initialValue: Partial<AttributeValues> }
+
+function Rating({ initialValue, whenChosenAgain }: RatingExampleProps) {
   const [value, setValue] = React.useState(initialValue)
-  return <AttributeRating label="Atributos de jogo" value={value} onChange={setValue} optional={optional} />
+  return <AttributeRating label="Atributos de jogo" value={value} onChange={setValue} whenChosenAgain={whenChosenAgain} />
 }
 
 const MEDIUM_IN_ALL: AttributeValues = { skill: "medium", fieldPosition: "midfield", pace: "medium" }
@@ -841,14 +843,14 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Escolha e atributos de jogo" note="Uma entre poucas opções curtas, em pílulas da mesma largura. Os atributos são três escolhas de três níveis; com optional, tocar de novo desmarca.">
+      <Block title="Escolha e atributos de jogo" note="Uma entre poucas opções curtas, em pílulas da mesma largura. Os atributos são três escolhas de três níveis; com whenChosenAgain, tocar de novo desmarca ou confirma.">
         <Demo>
           <div className="flex flex-col gap-6 rounded-xl bg-surface p-4">
             <PositionChoice />
             <Rating initialValue={{ skill: "medium", fieldPosition: "midfield", pace: "medium" }} />
           </div>
           <div className="rounded-xl bg-surface p-4">
-            <Rating initialValue={{}} optional />
+            <Rating initialValue={{}} whenChosenAgain="clear" />
           </div>
         </Demo>
       </Block>

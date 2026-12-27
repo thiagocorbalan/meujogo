@@ -32,10 +32,11 @@ type AttributeRatingProps = {
   subject?: string
   value: Partial<AttributeValues>
   onChange: (value: Partial<AttributeValues>) => void
-  /** Deixa desmarcar um nível, para quem ainda pode ficar sem avaliação. */
-  optional?: boolean
-  /** Tocar no nível marcado também avisa, com os mesmos valores: confirma sem mudar. */
-  confirmable?: boolean
+  /**
+   * O toque no nível já marcado, que sem isto não faz nada: `clear` o desmarca, para quem pode ficar
+   * sem avaliação; `confirm` avisa com os mesmos valores.
+   */
+  whenChosenAgain?: "clear" | "confirm"
   disabled?: boolean
   className?: string
 }
@@ -46,15 +47,14 @@ function AttributeRating({
   subject,
   value,
   onChange,
-  optional,
-  confirmable,
+  whenChosenAgain,
   disabled,
   className,
 }: AttributeRatingProps) {
   const change = (attributes: Partial<AttributeValues>) => onChange({ ...value, ...attributes })
   const chooseAgain = (attribute: keyof AttributeValues) => {
-    if (optional) return () => onChange({ ...value, [attribute]: undefined })
-    return confirmable ? () => onChange(value) : undefined
+    if (whenChosenAgain === "clear") return () => onChange({ ...value, [attribute]: undefined })
+    return whenChosenAgain === "confirm" ? () => onChange(value) : undefined
   }
 
   return (

@@ -199,7 +199,7 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
         label="Atributos de jogo"
         value={attributes}
         onChange={setAttributes}
-        optional={!player}
+        whenChosenAgain={player ? undefined : "clear"}
         disabled={isSaving}
       />
     </section>

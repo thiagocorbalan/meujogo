@@ -48,7 +48,7 @@ const PlayerRatingRow = React.memo(function PlayerRatingRow({
           subject={name}
           value={value}
           onChange={(changes) => onRate(id, { ...value, ...changes })}
-          confirmable
+          whenChosenAgain="confirm"
           disabled={disabled}
         />
       </div>

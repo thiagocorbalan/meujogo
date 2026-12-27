@@ -321,6 +321,54 @@ describe("on the way out to the list", () => {
   })
 })
 
+describe("skipping", () => {
+  const skip = () => screen.getByRole("link", { name: "Pular" })
+
+  function openBatch() {
+    stubApi({})
+    renderInGroup(
+      <RouterContext.Provider value={navigation as never}>
+        <Page />
+      </RouterContext.Provider>,
+      "admin"
+    )
+  }
+
+  test("goes back to the list it came from, once, even with a second tap", () => {
+    arriveFrom(`/g/${SLUG}/manage/players`)
+    openBatch()
+
+    fireEvent.click(skip())
+    fireEvent.click(skip())
+
+    expect(navigation.back).toHaveBeenCalledTimes(1)
+    expect(navigation.push).not.toHaveBeenCalled()
+    expect(navigation.replace).not.toHaveBeenCalled()
+  })
+
+  test.each([`/g/${SLUG}/manage`, "/g/outro/manage/players", "/groups/new"])("opens the home of the group when it came from %s", async (path) => {
+    arriveFrom(path)
+    openBatch()
+
+    fireEvent.click(skip())
+
+    await waitFor(() => expect(navigation.push).toHaveBeenCalledTimes(1))
+    expect(navigation.push.mock.calls[0]?.[0]).toBe(`/g/${SLUG}`)
+    expect(navigation.back).not.toHaveBeenCalled()
+  })
+
+  test("opens the home of the group in another tab, leaving this one alone", () => {
+    arriveFrom(`/g/${SLUG}/manage/players`)
+    openBatch()
+
+    expect(skip().getAttribute("href")).toBe(`/g/${SLUG}`)
+    fireEvent.click(skip(), { ctrlKey: true })
+
+    expect(navigation.back).not.toHaveBeenCalled()
+    expect(navigation.push).not.toHaveBeenCalled()
+  })
+})
+
 test("goes back to the group management", () => {
   stubApi({})
   renderInGroup(<Page />, "owner")

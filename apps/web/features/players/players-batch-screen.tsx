@@ -46,6 +46,7 @@ function BatchForm({ slug }: { slug: string }) {
   const queryClient = useQueryClient()
   const id = useId()
   const fieldRef = useRef<HTMLTextAreaElement>(null)
+  const isGoingBack = useRef(false)
   const [text, setText] = useState("")
   const [wasSubmitted, setWasSubmitted] = useState(false)
   const creation = usePlayersMutation(slug, (names: string[]) => createPlayersBatch(slug, { names }))
@@ -71,8 +72,15 @@ function BatchForm({ slug }: { slug: string }) {
 
   /** Leaves a single list in the history, and no way back to the form that was sent. */
   function leaveToList() {
-    if (isPreviousScreen(listPath)) router.back()
+    if (isPreviousScreen(listPath)) goBack()
     else router.replace(listPath)
+  }
+
+  /** The screen stays up until the browser goes back, and a second call would leave the list too. */
+  function goBack() {
+    if (isGoingBack.current) return
+    isGoingBack.current = true
+    router.back()
   }
 
   function submit(event: FormEvent) {
@@ -115,7 +123,15 @@ function BatchForm({ slug }: { slug: string }) {
       <SaveButton type="submit" form={`${id}-form`} isSaving={isLocked}>
         {names.length > 0 ? `Adicionar ${countOf(names.length)}` : "Adicionar jogadores"}
       </SaveButton>
-      <Link href={`/g/${slug}`} className={buttonVariants({ variant: "ghost" })}>
+      <Link
+        href={`/g/${slug}`}
+        onNavigate={(event) => {
+          if (!isPreviousScreen(listPath)) return
+          event.preventDefault()
+          goBack()
+        }}
+        className={buttonVariants({ variant: "ghost" })}
+      >
         Pular
       </Link>
     </ActionBar>

@@ -40,8 +40,10 @@ export {
 } from "./group-rules.ts"
 export {
   GROUP_SETTINGS_RANGES,
+  editableGroupSettingsSchema,
   groupSettingsSchema,
   updateGroupSettingsRequestSchema,
+  type EditableGroupSettings,
   type GroupSettings,
   type UpdateGroupSettingsRequest,
 } from "./group-settings.ts"

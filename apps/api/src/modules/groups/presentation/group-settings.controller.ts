@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Put } from "@nestjs/common"
+import { Body, Controller, Get, Patch } from "@nestjs/common"
 import {
   groupSettingsSchema,
   updateGroupSettingsRequestSchema,
@@ -27,15 +27,15 @@ export class GroupSettingsController {
     )
   }
 
-  @Put()
+  @Patch()
   @RequireGroupRole("admin")
   async update(
     @CurrentGroup() { groupId }: GroupAccess,
     @Body(new ZodValidationPipe(updateGroupSettingsRequestSchema))
-    settings: UpdateGroupSettingsRequest
+    changes: UpdateGroupSettingsRequest
   ): Promise<GroupSettings> {
     return groupSettingsSchema.parse(
-      await this.updateGroupSettings.execute({ groupId, settings })
+      await this.updateGroupSettings.execute({ groupId, changes })
     )
   }
 }

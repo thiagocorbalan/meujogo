@@ -82,10 +82,11 @@ class InMemorySettings implements GroupSettingsRepository {
   ) {
     if (this.isBusy) throw new SettingsBusyError()
     return work({
-      hasDefaultVenue: async () =>
-        this.venues.some(
+      current: this.of(groupId),
+      findDefaultVenue: async () =>
+        this.venues.find(
           (venue) => venue.groupId === groupId && venue.isDefault
-        ),
+        ) ?? null,
       findActiveVenue: async (venueId) =>
         this.venues.find(
           (venue) =>
@@ -100,7 +101,7 @@ class InMemorySettings implements GroupSettingsRepository {
             : venue
         )
       },
-      save: async (settings: EditableGroupSettings) => {
+      save: async (settings: Partial<EditableGroupSettings>) => {
         const saved = { ...this.of(groupId), ...settings }
         this.rows = { ...this.rows, [groupId]: saved }
         return saved
@@ -173,7 +174,7 @@ afterEach(async () => {
 
 async function send(
   account: string | null,
-  method: "GET" | "PUT",
+  method: "GET" | "PATCH" | "PUT",
   body?: unknown,
   slug = "racha"
 ) {
@@ -189,8 +190,8 @@ async function send(
   return { status: response.status, body: JSON.parse(text) }
 }
 
-function put(changes: Record<string, unknown> = {}, account = "ana") {
-  return send(account, "PUT", { ...REQUEST, ...changes })
+function patchAll(changes: Record<string, unknown> = {}, account = "ana") {
+  return send(account, "PATCH", { ...REQUEST, ...changes })
 }
 
 function addVenue(venue: Partial<VenueRow> & { id: string }) {
@@ -278,7 +279,7 @@ describe("roles (RN-001, RN-002)", () => {
     const before = snapshot()
 
     expect((await send(account, "GET")).status).toBe(reads)
-    expect((await send(account, "PUT", REQUEST)).status).toBe(saves)
+    expect((await send(account, "PATCH", REQUEST)).status).toBe(saves)
     if (saves !== 200) expect(snapshot()).toEqual(before)
   })
 
@@ -287,7 +288,7 @@ describe("roles (RN-001, RN-002)", () => {
 
     for (const [method, body] of [
       ["GET", undefined],
-      ["PUT", REQUEST],
+      ["PATCH", REQUEST],
     ] as const) {
       const ofOthers = await send("olga", method, body, "other")
       expect(ofOthers.status).toBe(404)
@@ -297,7 +298,7 @@ describe("roles (RN-001, RN-002)", () => {
   })
 
   it("checks the role before the body", async () => {
-    expect((await send("pedro", "PUT", {})).body.code).toBe("forbidden")
+    expect((await send("pedro", "PATCH", {})).body.code).toBe("forbidden")
   })
 })
 
@@ -317,9 +318,9 @@ describe("GET settings (RN-010)", () => {
   })
 })
 
-describe("PUT settings (UC-05)", () => {
+describe("PATCH settings (UC-05)", () => {
   it("saves every parameter and answers what was saved", async () => {
-    const answer = await put()
+    const answer = await patchAll()
 
     expect(answer).toEqual({
       status: 200,
@@ -330,7 +331,7 @@ describe("PUT settings (UC-05)", () => {
   })
 
   it("never changes the initial ELO", async () => {
-    const { status, body } = await put({ initialElo: 3000 })
+    const { status, body } = await patchAll({ initialElo: 3000 })
 
     expect([status, body.initialElo]).toEqual([200, 1200])
     expect(settings.rows[GROUP_ID]?.initialElo).toBe(1200)
@@ -349,7 +350,7 @@ describe("PUT settings (UC-05)", () => {
     async (field, value, message) => {
       const before = snapshot()
 
-      expect(await put({ [field]: value })).toEqual({
+      expect(await patchAll({ [field]: value })).toEqual({
         status: 400,
         body: {
           code: "validation_failed",
@@ -361,20 +362,81 @@ describe("PUT settings (UC-05)", () => {
     }
   )
 
-  it.each([undefined, null, [], {}, "x"])(
-    "refuses the body %j",
+  it("does not undo what another admin saved since the screen was opened", async () => {
+    addVenue({ id: HOME, isDefault: true })
+    addVenue({ id: ARENA })
+
+    const saves = [
+      ["ana", { requiresApproval: true }],
+      ["olga", { eloKFactor: 40 }],
+      ["ana", { defaultVenueId: ARENA }],
+      ["olga", { matchDurationMin: 12 }],
+    ] as const
+    for (const [account, changes] of saves) {
+      expect((await send(account, "PATCH", changes)).status).toBe(200)
+    }
+
+    const { body } = await send("pedro", "GET")
+    expect(body).toEqual({
+      ...DEFAULTS,
+      requiresApproval: true,
+      eloKFactor: 40,
+      defaultVenueId: ARENA,
+      matchDurationMin: 12,
+    })
+  })
+
+  it("answers everything after a change of a single field", async () => {
+    addVenue({ id: HOME, isDefault: true })
+
+    const { status, body } = await send("ana", "PATCH", { eloKFactor: 40 })
+
+    expect(status).toBe(200)
+    expect(groupSettingsSchema.parse(body)).toEqual(body)
+    expect(body).toEqual({ ...DEFAULTS, eloKFactor: 40, defaultVenueId: HOME })
+  })
+
+  it("ignores an unknown field that comes with a known one", async () => {
+    const { status, body } = await send("ana", "PATCH", {
+      eloKFactor: 40,
+      groupId: OTHER_GROUP_ID,
+    })
+
+    expect([status, body.eloKFactor]).toEqual([200, 40])
+    expect(settings.rows[OTHER_GROUP_ID]).toEqual(DEFAULT_GROUP_SETTINGS)
+  })
+
+  it.each([{}, { other: 1 }, { initialElo: 3000 }])(
+    "refuses a request that changes nothing: %j",
     async (body) => {
       const before = snapshot()
 
-      expect((await send("ana", "PUT", body)).status).toBe(400)
+      expect(await send("ana", "PATCH", body)).toMatchObject({
+        status: 400,
+        body: { code: "validation_failed" },
+      })
       expect(snapshot()).toEqual(before)
     }
   )
 
+  it("has no way to replace everything", async () => {
+    const before = snapshot()
+
+    expect((await send("ana", "PUT", REQUEST)).status).toBe(404)
+    expect(snapshot()).toEqual(before)
+  })
+
+  it.each([undefined, null, [], "x"])("refuses the body %j", async (body) => {
+    const before = snapshot()
+
+    expect((await send("ana", "PATCH", body)).status).toBe(400)
+    expect(snapshot()).toEqual(before)
+  })
+
   it("answers 503 when the turn takes too long to come", async () => {
     settings.isBusy = true
 
-    expect(await put()).toEqual({
+    expect(await patchAll()).toEqual({
       status: 503,
       body: {
         code: "settings_busy",
@@ -393,14 +455,16 @@ describe("the default venue (RN-013)", () => {
   })
 
   it("moves the mark, leaving a single default in each group", async () => {
-    const { status, body } = await put({ defaultVenueId: ARENA })
+    const { status, body } = await patchAll({ defaultVenueId: ARENA })
 
     expect([status, body.defaultVenueId]).toEqual([200, ARENA])
     expect(defaultIds()).toEqual([ARENA, OUTSIDE])
   })
 
   it("stays when it is the same", async () => {
-    expect((await put({ defaultVenueId: HOME })).body.defaultVenueId).toBe(HOME)
+    expect((await patchAll({ defaultVenueId: HOME })).body.defaultVenueId).toBe(
+      HOME
+    )
     expect(defaultIds()).toEqual([HOME, OUTSIDE])
   })
 
@@ -414,7 +478,7 @@ describe("the default venue (RN-013)", () => {
     async (_case, defaultVenueId) => {
       const before = snapshot()
 
-      expect(await put({ defaultVenueId })).toEqual(INVALID_VENUE)
+      expect(await patchAll({ defaultVenueId })).toEqual(INVALID_VENUE)
       expect(snapshot()).toEqual(before)
     }
   )
@@ -425,9 +489,27 @@ describe("enough default vests (RN-014, UC-05 E2)", () => {
     addVenue({ id: HOME, isDefault: true, vestSet: vestSet(3) })
     const before = snapshot()
 
-    expect(await put({ maxTeams: 4, defaultVenueId: HOME })).toEqual(
+    expect(await patchAll({ maxTeams: 4, defaultVenueId: HOME })).toEqual(
       lacksVests(
         "A quadra padrão tem 3 cores de colete. Para 4 times, precisa de 4."
+      )
+    )
+    expect(snapshot()).toEqual(before)
+  })
+
+  it("checks a side that comes alone against the other one that is saved", async () => {
+    addVenue({ id: HOME, isDefault: true, vestSet: vestSet(3) })
+    addVenue({ id: ARENA, vestSet: vestSet(2) })
+    const before = snapshot()
+
+    expect(await send("ana", "PATCH", { maxTeams: 4 })).toEqual(
+      lacksVests(
+        "A quadra padrão tem 3 cores de colete. Para 4 times, precisa de 4."
+      )
+    )
+    expect(await send("ana", "PATCH", { defaultVenueId: ARENA })).toEqual(
+      lacksVests(
+        "A quadra padrão tem 2 cores de colete. Para 3 times, precisa de 3."
       )
     )
     expect(snapshot()).toEqual(before)
@@ -436,14 +518,19 @@ describe("enough default vests (RN-014, UC-05 E2)", () => {
   it("accepts exactly as many teams as default colors", async () => {
     addVenue({ id: HOME, isDefault: true, vestSet: vestSet(6) })
 
-    expect((await put({ maxTeams: 6, defaultVenueId: HOME })).status).toBe(200)
+    expect((await patchAll({ maxTeams: 6, defaultVenueId: HOME })).status).toBe(
+      200
+    )
   })
 
   it("checks the venue that becomes the default, not the old one", async () => {
     addVenue({ id: HOME, isDefault: true, vestSet: vestSet(3) })
     addVenue({ id: ARENA, vestSet: vestSet(5) })
 
-    const { status, body } = await put({ maxTeams: 5, defaultVenueId: ARENA })
+    const { status, body } = await patchAll({
+      maxTeams: 5,
+      defaultVenueId: ARENA,
+    })
     expect([status, body.maxTeams, body.defaultVenueId]).toEqual([
       200,
       5,
@@ -451,7 +538,7 @@ describe("enough default vests (RN-014, UC-05 E2)", () => {
     ])
 
     const before = snapshot()
-    expect(await put({ maxTeams: 5, defaultVenueId: HOME })).toEqual(
+    expect(await patchAll({ maxTeams: 5, defaultVenueId: HOME })).toEqual(
       lacksVests(
         "A quadra padrão tem 3 cores de colete. Para 5 times, precisa de 5."
       )
@@ -463,13 +550,15 @@ describe("enough default vests (RN-014, UC-05 E2)", () => {
     addVenue({ id: HOME, isDefault: true, vestSet: vestSet(4) })
     const before = snapshot().venues
 
-    expect((await put({ maxTeams: 2, defaultVenueId: HOME })).status).toBe(200)
+    expect((await patchAll({ maxTeams: 2, defaultVenueId: HOME })).status).toBe(
+      200
+    )
     expect(settings.venues).toEqual(before)
   })
 
   it("has nothing to check without a default venue", async () => {
     addVenue({ id: ARENA, vestSet: vestSet(2) })
 
-    expect((await put({ maxTeams: 6 })).status).toBe(200)
+    expect((await patchAll({ maxTeams: 6 })).status).toBe(200)
   })
 })

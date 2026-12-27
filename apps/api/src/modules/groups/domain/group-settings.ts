@@ -26,7 +26,10 @@ interface DefaultVenueChoice {
 
 export type GroupSettingsWithVenue = GroupSettings & DefaultVenueChoice
 
-export type GroupSettingsUpdate = EditableGroupSettings & DefaultVenueChoice
+/** Only what changes. */
+export type GroupSettingsUpdate = Partial<
+  EditableGroupSettings & DefaultVenueChoice
+>
 
 export interface SettingsVenue {
   readonly id: string

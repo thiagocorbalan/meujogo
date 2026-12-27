@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { updateGroupSettingsRequestSchema } from "./group-settings.ts"
+import { editableGroupSettingsSchema } from "./group-settings.ts"
 import { MAX_GROUP_NAME } from "./groups.ts"
 import { createVenueRequestSchema } from "./venues.ts"
 import { limitedRequiredText } from "./visible-text.ts"
@@ -11,7 +11,7 @@ const VENUE_INVALID = "Confira os dados da quadra."
 export const INVALID_REQUEST_ID = "Não deu para criar o grupo. Comece de novo."
 
 const { goalkeeperMode, fieldPlayersPerTeam, rotationMode } =
-  updateGroupSettingsRequestSchema.shape
+  editableGroupSettingsSchema.shape
 
 export const createGroupRequestSchema = z.object({
   name: limitedRequiredText(MAX_GROUP_NAME, {

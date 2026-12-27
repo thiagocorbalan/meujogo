@@ -146,7 +146,7 @@ describe("AppModule members", () => {
 })
 
 describe("AppModule group settings", () => {
-  it.each(["GET", "PUT"])("asks for a session to %s", async (method) => {
+  it.each(["GET", "PATCH"])("asks for a session to %s", async (method) => {
     failure = new UnauthenticatedError()
 
     const response = await fetch(new URL("/groups/racha/settings", url), {

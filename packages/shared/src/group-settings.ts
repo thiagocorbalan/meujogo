@@ -8,6 +8,7 @@ import {
 
 const OPTION_REQUIRED = "Escolha uma das opções."
 const SWITCH_REQUIRED = "Escolha ligado ou desligado."
+const CHANGE_REQUIRED = "Mude pelo menos um campo."
 const DEFAULT_VENUE_INVALID = "Escolha uma das quadras ativas do grupo."
 
 interface Range {
@@ -26,7 +27,8 @@ export const GROUP_SETTINGS_RANGES = {
 
 const switchSchema = z.boolean(SWITCH_REQUIRED)
 
-export const updateGroupSettingsRequestSchema = z.object({
+/** All that an admin can set, with every field required. */
+export const editableGroupSettingsSchema = z.object({
   fieldPlayersPerTeam: within(GROUP_SETTINGS_RANGES.fieldPlayersPerTeam),
   maxTeams: within(GROUP_SETTINGS_RANGES.maxTeams),
   sessionDurationMin: within(GROUP_SETTINGS_RANGES.sessionDurationMin),
@@ -43,10 +45,19 @@ export const updateGroupSettingsRequestSchema = z.object({
   defaultVenueId: z.uuid(DEFAULT_VENUE_INVALID).nullable(),
 })
 
-export const groupSettingsSchema = updateGroupSettingsRequestSchema.extend({
+/** Only what changes: a field that does not come stays as it is saved. */
+export const updateGroupSettingsRequestSchema = editableGroupSettingsSchema
+  .partial()
+  .refine(
+    (changes) => Object.values(changes).some((value) => value !== undefined),
+    CHANGE_REQUIRED
+  )
+
+export const groupSettingsSchema = editableGroupSettingsSchema.extend({
   initialElo: z.int(),
 })
 
+export type EditableGroupSettings = z.infer<typeof editableGroupSettingsSchema>
 export type UpdateGroupSettingsRequest = z.infer<
   typeof updateGroupSettingsRequestSchema
 >

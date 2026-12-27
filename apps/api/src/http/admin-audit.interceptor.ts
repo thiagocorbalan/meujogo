@@ -108,8 +108,8 @@ function targetOf(
 }
 
 function reasonOf({ body }: HttpRequest): string {
-  const hasReason = typeof body === "object" && body !== null
+  const isObject = typeof body === "object" && body !== null
   return reasonPipe.transform({
-    reason: hasReason && "reason" in body ? body.reason : undefined,
+    reason: isObject && "reason" in body ? body.reason : undefined,
   }).reason
 }

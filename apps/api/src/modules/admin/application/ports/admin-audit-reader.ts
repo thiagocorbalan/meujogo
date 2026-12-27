@@ -25,6 +25,6 @@ export interface AdminAuditSlice extends AdminAuditFilter {
 }
 
 export interface AdminAuditReader {
-  /** From the newest to the oldest, in an order that never changes between pages. */
+  /** From the newest to the oldest, and the id breaks a tie. */
   list(slice: AdminAuditSlice): Promise<AdminAuditLine[]>
 }

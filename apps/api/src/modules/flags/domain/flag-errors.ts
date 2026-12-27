@@ -8,3 +8,7 @@ export class FlagExistsError extends DomainError {
 export class FlagInUseError extends DomainError {
   readonly code = "flag_in_use"
 }
+
+export class FlagsBusyError extends DomainError {
+  readonly code = "flags_busy"
+}

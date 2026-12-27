@@ -2,6 +2,7 @@ import type { Flag, FlagOverride, NewFlag } from "../../domain/flag.js"
 
 export const FLAG_REPOSITORY = Symbol("FlagRepository")
 
+/** Every write throws `FlagsBusyError` when its turn takes too long to come. */
 export interface FlagRepository {
   /** In order of key, and the exceptions in order of group name. */
   list(): Promise<Flag[]>

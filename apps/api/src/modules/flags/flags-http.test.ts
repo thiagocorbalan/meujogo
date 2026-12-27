@@ -26,6 +26,7 @@ import {
   type OverrideRef,
 } from "./application/ports/flag-repository.js"
 import { RemoveFlag } from "./application/remove-flag.js"
+import { FlagsBusyError } from "./domain/flag-errors.js"
 import type { Flag, FlagOverride, NewFlag } from "./domain/flag.js"
 import { FlagsModule } from "./flags.module.js"
 import { FLAG_ERROR_RESPONSES } from "./presentation/flag-error-responses.js"
@@ -33,7 +34,10 @@ import { FLAG_ERROR_RESPONSES } from "./presentation/flag-error-responses.js"
 const RACHA = "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
 const PELADA = "7b9d4e2a-5c1f-4a8b-8e3d-6f0a1b2c3d4e"
 const MISSING = "00000000-0000-4000-8000-000000000000"
-const GROUP_NAMES: Record<string, string> = { [RACHA]: "Racha", [PELADA]: "" }
+const GROUP_NAMES: Record<string, string> = {
+  [RACHA]: "Racha",
+  [PELADA]: "Pelada",
+}
 const NOW = new Date("2026-12-27T12:00:00Z")
 const USED_BY_THE_CODE = "usada_no_codigo"
 
@@ -50,6 +54,7 @@ class InMemoryFlags implements FlagRepository {
   }
 
   async create({ key, description }: NewFlag) {
+    if (isBusy) throw new FlagsBusyError()
     if (this.find(key)) return null
     const flag: Flag = {
       key,
@@ -134,6 +139,7 @@ const transactions: TransactionRunner = {
 let isSuperadmin: boolean
 let hasRecentSignIn: boolean
 let logFailure: Error | null
+let isBusy: boolean
 let app: INestApplication
 let url: string
 
@@ -142,6 +148,7 @@ beforeEach(async () => {
   isSuperadmin = true
   hasRecentSignIn = true
   logFailure = null
+  isBusy = false
   const audit = {
     async record(entry: AdminAuditRecord) {
       if (logFailure) throw logFailure
@@ -272,6 +279,19 @@ describe("POST /admin/flags (RN-202)", () => {
     })
     expect(state.flags).toMatchObject([{ description: "Só para testar" }])
     expect(state.lines).toHaveLength(1)
+  })
+
+  it("answers 503 when the turn does not come, without a line", async () => {
+    isBusy = true
+
+    expect(await create()).toEqual({
+      status: 503,
+      body: {
+        code: "flags_busy",
+        message: "Muita coisa mudando nas flags agora. Tenta de novo.",
+      },
+    })
+    expect(state).toEqual({ flags: [], lines: [] })
   })
 
   it.each([

@@ -46,6 +46,7 @@ import {
 import {
   FlagExistsError,
   FlagInUseError,
+  FlagsBusyError,
 } from "./modules/flags/domain/flag-errors.js"
 import {
   GroupLimitReachedError,
@@ -241,6 +242,7 @@ describe("AppModule error filters", () => {
     [new InviteBusyError(), 503, "invite_busy"],
     [new FlagExistsError(), 409, "flag_exists"],
     [new FlagInUseError(), 409, "flag_in_use"],
+    [new FlagsBusyError(), 503, "flags_busy"],
     [new Error("boom"), 500, "internal_error"],
   ])("answer %o with %i and %s", async (error, status, code) => {
     failure = error

@@ -1,5 +1,6 @@
 import { and, asc, eq, sql } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
+import { isLockTimeout } from "../../../db/postgres-error.js"
 import {
   featureFlag,
   featureFlagOverride,
@@ -10,8 +11,10 @@ import type {
   OverrideChange,
   OverrideRef,
 } from "../application/ports/flag-repository.js"
+import { FlagsBusyError } from "../domain/flag-errors.js"
 import type { Flag, FlagOverride, NewFlag } from "../domain/flag.js"
 
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0]
 type Reader = Pick<Database, "select">
 type FlagColumns = Omit<Flag, "overrides">
 
@@ -36,23 +39,29 @@ export class DrizzleFlagRepository implements FlagRepository {
   }
 
   async exists(key: string): Promise<boolean> {
-    return (await readFlags(this.db, key)).length > 0
+    const found = await this.db
+      .select({ key: featureFlag.key })
+      .from(featureFlag)
+      .where(eq(featureFlag.key, key))
+    return found.length > 0
   }
 
-  async create({ key, description }: NewFlag): Promise<Flag | null> {
-    const [created] = await this.db
-      .insert(featureFlag)
-      .values({ key, description })
-      .onConflictDoNothing()
-      .returning(FLAG_COLUMNS)
-    return created ? { ...created, overrides: [] } : null
+  create({ key, description }: NewFlag): Promise<Flag | null> {
+    return this.inTurn(async (tx) => {
+      const [created] = await tx
+        .insert(featureFlag)
+        .values({ key, description })
+        .onConflictDoNothing()
+        .returning(FLAG_COLUMNS)
+      return created ? { ...created, overrides: [] } : null
+    })
   }
 
   changeDefault(
     key: string,
     enabledByDefault: boolean
   ): Promise<{ flag: Flag; previous: boolean } | null> {
-    return this.db.transaction(async (tx) => {
+    return this.inTurn(async (tx) => {
       const locked = await lockFlag(tx, key)
       if (!locked) return null
       await tx
@@ -65,19 +74,21 @@ export class DrizzleFlagRepository implements FlagRepository {
     })
   }
 
-  async remove(key: string): Promise<{ previous: boolean } | null> {
-    const [removed] = await this.db
-      .delete(featureFlag)
-      .where(eq(featureFlag.key, key))
-      .returning({ previous: featureFlag.enabledByDefault })
-    return removed ?? null
+  remove(key: string): Promise<{ previous: boolean } | null> {
+    return this.inTurn(async (tx) => {
+      const [removed] = await tx
+        .delete(featureFlag)
+        .where(eq(featureFlag.key, key))
+        .returning({ previous: featureFlag.enabledByDefault })
+      return removed ?? null
+    })
   }
 
   setOverride({ key, groupId, enabled, updatedBy }: OverrideChange): Promise<{
     override: FlagOverride
     previous: boolean | null
   } | null> {
-    return this.db.transaction(async (tx) => {
+    return this.inTurn(async (tx) => {
       if (!(await lockFlag(tx, key))) return null
       const [target] = await tx
         .select({ id: group.id, name: group.name })
@@ -107,14 +118,30 @@ export class DrizzleFlagRepository implements FlagRepository {
     })
   }
 
-  async removeOverride(
-    target: OverrideRef
-  ): Promise<{ previous: boolean } | null> {
-    const [removed] = await this.db
-      .delete(featureFlagOverride)
-      .where(isOverride(target))
-      .returning({ previous: featureFlagOverride.enabled })
-    return removed ?? null
+  removeOverride(target: OverrideRef): Promise<{ previous: boolean } | null> {
+    return this.inTurn(async (tx) => {
+      if (!(await lockFlag(tx, target.key))) return null
+      const [removed] = await tx
+        .delete(featureFlagOverride)
+        .where(isOverride(target))
+        .returning({ previous: featureFlagOverride.enabled })
+      return removed ?? null
+    })
+  }
+
+  private async inTurn<Result>(
+    work: (tx: Transaction) => Promise<Result>
+  ): Promise<Result> {
+    try {
+      return await this.db.transaction(async (tx) => {
+        // Whoever waits holds a connection that the other requests need.
+        await tx.execute(sql`set local lock_timeout = '1s'`)
+        return work(tx)
+      })
+    } catch (error) {
+      if (isLockTimeout(error)) throw new FlagsBusyError()
+      throw error
+    }
   }
 }
 
@@ -127,7 +154,7 @@ async function lockFlag(
     .select({ enabledByDefault: featureFlag.enabledByDefault })
     .from(featureFlag)
     .where(eq(featureFlag.key, key))
-    .for("update")
+    .for("no key update")
   return locked ?? null
 }
 

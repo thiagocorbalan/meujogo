@@ -1,5 +1,4 @@
-import { describe, expect, it } from "vitest"
-import type { FeatureFlags } from "../../../kernel/feature-flags.js"
+import { describe, expect, expectTypeOf, it } from "vitest"
 import type { FeatureFlagKey } from "@meujogo/shared"
 import { EvaluateFlags } from "./evaluate-flags.js"
 import type { GroupFlag } from "./ports/group-flag-reader.js"
@@ -56,10 +55,10 @@ describe("EvaluateFlags (RN-200, RN-201)", () => {
     await expect(flags.isEnabled(KEY, "racha")).resolves.toBe(false)
   })
 
-  it("only takes a key from the list of the code", () => {
-    const flags: FeatureFlags<FeatureFlagKey> = flagsOf({})
+  it("has the keys of the code as the type of the key", () => {
+    type Key = Parameters<EvaluateFlags["isEnabled"]>[0]
 
-    // @ts-expect-error -- the key is not in FEATURE_FLAG_KEYS
-    void flags.isEnabled("not_in_the_list", "racha")
+    expectTypeOf<Key>().toEqualTypeOf<FeatureFlagKey>()
+    expectTypeOf<"not_in_the_list">().not.toExtend<Key>()
   })
 })

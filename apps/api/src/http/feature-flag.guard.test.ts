@@ -7,7 +7,16 @@ import {
 import { APP_FILTER } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
 import type { AddressInfo } from "node:net"
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
+import type { FeatureFlagKey } from "@meujogo/shared"
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+} from "vitest"
 import { AUTHENTICATE_REQUEST } from "../kernel/authenticate-request.js"
 import { ForbiddenError, UnauthenticatedError } from "../kernel/domain-error.js"
 import { FEATURE_FLAGS } from "../kernel/feature-flags.js"
@@ -219,8 +228,10 @@ describe("RequireFlag (RN-201)", () => {
     expect(executed).toEqual(["rounds", "rounds draw"])
   })
 
-  it("only takes a key from the list of the code", () => {
-    // @ts-expect-error -- the key is not in FEATURE_FLAG_KEYS
-    expect(RequireFlag("not_in_the_list")).toBeTypeOf("function")
+  it("has the keys of the code as the type of the key", () => {
+    type Key = Parameters<typeof RequireFlag>[0]
+
+    expectTypeOf<Key>().toEqualTypeOf<FeatureFlagKey>()
+    expectTypeOf<"not_in_the_list">().not.toExtend<Key>()
   })
 })

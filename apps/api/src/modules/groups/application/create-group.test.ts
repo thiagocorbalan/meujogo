@@ -359,6 +359,24 @@ describe("CreateGroup with a request id", () => {
   )
 })
 
+describe("CreateGroup with the id of a group of others, at the limit (RN-175)", () => {
+  it.each(["user_2", null])(
+    "answers the group owned by %s like an id that nobody uses",
+    async (ownerId) => {
+      const groups = new FakeGroupRepository()
+      groups.ownership.ownedGroups = 1
+      groups.save(REQUEST_ID, ownerId, { slug: "deles", name: "Deles" })
+
+      for (const requestId of [REQUEST_ID, crypto.randomUUID()]) {
+        await expect(create(groups, { requestId })).rejects.toBeInstanceOf(
+          GroupLimitReachedError
+        )
+      }
+      expect(groups.attempts).toEqual([])
+    }
+  )
+})
+
 describe("CreateGroup by who already owns groups (RN-175)", () => {
   it.each([
     [1, 1],

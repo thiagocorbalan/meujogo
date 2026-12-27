@@ -67,29 +67,21 @@ export class CreateGroup {
     owner: OwnerInCreation,
     input: CreateGroupInput
   ): Promise<GroupSummary | null> {
+    const { requestId } = input
+    const requested = requestId ? await owner.findOwned(requestId) : null
     // Comes before the limit, which the group of this very request may have reached.
-    const alreadyCreated = await findRequested(owner, input)
-    if (alreadyCreated) return alreadyCreated
+    if (requested?.ownerId === input.owner.id) return requested.group
+    // Comes before the refusal of the id, which would tell that the group exists.
     if (!canOwnAnotherGroup(await owner.readOwnership())) {
       throw new GroupLimitReachedError()
     }
+    if (requested) throw new RequestIdRefusedError(INVALID_REQUEST_ID)
 
     const group = groupFrom(input, this.now())
     const base = baseSlug(normalizeSlug(input.name))
     const slug = firstFreeSlug(base, await owner.findTakenSlugs(base))
     return owner.create({ ...group, slug })
   }
-}
-
-async function findRequested(
-  owner: OwnerInCreation,
-  { requestId, owner: { id } }: CreateGroupInput
-): Promise<GroupSummary | null> {
-  if (!requestId) return null
-  const found = await owner.findOwned(requestId)
-  if (!found) return null
-  if (found.ownerId !== id) throw new RequestIdRefusedError(INVALID_REQUEST_ID)
-  return found.group
 }
 
 function groupFrom(input: CreateGroupInput, now: Date): Omit<NewGroup, "slug"> {

@@ -26,9 +26,14 @@ const RENAMED = groupDetail(RACHA, "2026")
 const drawn: string[] = []
 
 function Screen() {
-  const { group } = useCurrentGroup()
+  const { group, currentSlug } = useCurrentGroup()
   if (group) drawn.push(group.slug)
-  return <input aria-label="Nome" />
+  return (
+    <>
+      <input aria-label="Nome" />
+      <output aria-label="Novo endereço">{currentSlug}</output>
+    </>
+  )
 }
 
 const shell = () => (
@@ -136,7 +141,15 @@ async function openBeforeTheChange(path: string) {
     await act(() => view.queryClient.invalidateQueries({ queryKey: ["groups", OLD] }))
     await waitFor(() => expect(view.queryClient.isFetching()).toBe(0))
   }
-  return { ...view, change }
+  /** Only the list is read again: the detail goes on saying what it said half a minute ago. */
+  async function changeOnTheList(groups = listFrom(RACHA)) {
+    const detail = { ...RENAMED, slug: OLD }
+    view.queryClient.setQueryData(["groups", OLD], detail, { updatedAt: Date.now() - 30_000 })
+    answer = () => new Promise(() => {})
+    list = groups
+    await act(() => view.queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY }))
+  }
+  return { ...view, change, changeOnTheList }
 }
 
 test("CA3: with a tab open when another admin changes the address, moves without a flash", async () => {
@@ -164,6 +177,62 @@ test("CA3: a screen with something typed goes on at the old address, and the nex
   open(`/g/${OLD}/manage`)
   rerender(shell())
   await waitFor(() => expect(router.replace.mock.calls).toEqual([[`/g/${RACHA}/manage`]]))
+})
+
+test("CA3: when the list tells the new address before the group does, a tab moves without a flash", async () => {
+  const { changeOnTheList, rerender } = await openBeforeTheChange("/manage?aba=1")
+
+  await changeOnTheList()
+
+  await waitFor(() => expect(router.replace.mock.calls).toEqual([[`/g/${RACHA}/manage?aba=1`]]))
+  expect(screen.queryByRole("heading", UNAVAILABLE)).toBeNull()
+  followReplace(rerender)
+  await screen.findByRole("textbox", { name: "Nome" })
+  expect(router.replace).toHaveBeenCalledTimes(1)
+})
+
+test("CA3: when the list tells it first, a screen with something typed keeps it, and the next one moves", async () => {
+  const { changeOnTheList, rerender } = await openBeforeTheChange("/manage/settings")
+  fireEvent.change(screen.getByRole("textbox", { name: "Nome" }), { target: { value: "Arena" } })
+
+  await changeOnTheList()
+
+  await waitFor(() => expect(screen.getByRole("status", { name: "Novo endereço" }).textContent).toBe(RACHA))
+  expect(screen.queryByRole("heading", UNAVAILABLE)).toBeNull()
+  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Nome" }).value).toBe("Arena")
+  expect(drawn.at(-1)).toBe(OLD)
+  expect(router.replace).not.toHaveBeenCalled()
+
+  open(`/g/${OLD}/manage`)
+  rerender(shell())
+  await waitFor(() => expect(router.replace.mock.calls).toEqual([[`/g/${RACHA}/manage`]]))
+})
+
+test("a group the person left is unavailable, even when the detail still has it", async () => {
+  const { changeOnTheList } = await openBeforeTheChange("/manage/settings")
+
+  await changeOnTheList(groupsAs("owner").slice(1))
+
+  expect(await screen.findByRole("heading", UNAVAILABLE)).toBeDefined()
+  expect(router.replace).not.toHaveBeenCalled()
+})
+
+test.each([
+  ["list", { listAge: 20_000, detailAge: 10_000, listed: OLD, detailed: RACHA }],
+  ["detail", { listAge: 10_000, detailAge: 20_000, listed: RACHA, detailed: OLD }],
+])("at the new address, an old %s does not send the person back", async (_name, { listAge, detailAge, listed, detailed }) => {
+  stubApi({ [`/groups/${RACHA}`]: () => new Promise(() => {}) })
+  open(`/g/${RACHA}/manage`)
+  const { queryClient, rerender } = renderSignedIn(<p>antes</p>)
+  const now = Date.now()
+  const access = queryClient.getQueryData<object>(ACCESS_QUERY_KEY)
+  queryClient.setQueryData(ACCESS_QUERY_KEY, { ...access, groups: listFrom(listed) }, { updatedAt: now - listAge })
+  queryClient.setQueryData(["groups", RACHA], { ...RENAMED, slug: detailed }, { updatedAt: now - detailAge })
+
+  rerender(shell())
+
+  expect(await screen.findByRole("textbox", { name: "Nome" })).toBeDefined()
+  expect(router.replace).not.toHaveBeenCalled()
 })
 
 test("a group that goes back to an address it had does not send the person in circles", async () => {

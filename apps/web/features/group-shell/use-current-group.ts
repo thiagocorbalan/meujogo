@@ -9,7 +9,7 @@ type SignedIn = Extract<SettledAccess, { status: "signed_in" }>
 
 type CurrentGroup = {
   slug: string
-  /** Another one than `slug` when the group changed its address. */
+  /** Another one than `slug` when the group changed its address, as the last read of it says. */
   currentSlug: string
   /** Missing when the group is not in the list of the person. */
   group?: GroupSummary
@@ -22,12 +22,13 @@ type CurrentGroup = {
  */
 export function useCurrentGroup(): CurrentGroup {
   const { slug } = useParams<{ slug: string }>()
-  const { access } = useAccess()
-  const { data: detail } = useQuery({ ...groupQuery(slug), enabled: false })
-  const currentSlug = detail?.slug ?? slug
-  if (access.status !== "signed_in") return { slug, currentSlug }
+  const { access, updatedAt: listedAt } = useAccess()
+  const { data: detail, dataUpdatedAt: detailedAt } = useQuery({ ...groupQuery(slug), enabled: false })
+  if (access.status !== "signed_in") return { slug, currentSlug: detail?.slug ?? slug }
 
-  const listed = access.groups.find((candidate) => candidate.slug === slug)
-  const moved = currentSlug === slug ? undefined : access.groups.find((candidate) => candidate.id === detail?.id)
-  return { slug, currentSlug, group: listed ?? (moved && { ...moved, slug }), signedIn: access }
+  const listed = access.groups.find(({ id, slug: listedSlug }) => (detail ? id === detail.id : listedSlug === slug))
+  // Each is read on its own, so one of them can still be from before the change.
+  const latest = listed && listedAt > detailedAt ? listed : detail
+  const group = listed?.slug === slug ? listed : listed && { ...listed, slug }
+  return { slug, currentSlug: latest?.slug ?? slug, group, signedIn: access }
 }

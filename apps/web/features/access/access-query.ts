@@ -18,7 +18,13 @@ export const accessQuery = queryOptions({
 export function useAccess() {
   const query = useQuery(accessQuery)
   const access: Access = query.data ?? { status: query.isError ? "error" : "loading" }
-  return { access, hasFailed: query.errorUpdateCount > 0, isReloading: query.isFetching, reload: () => void query.refetch() }
+  return {
+    access,
+    updatedAt: query.dataUpdatedAt,
+    hasFailed: query.errorUpdateCount > 0,
+    isReloading: query.isFetching,
+    reload: () => void query.refetch(),
+  }
 }
 
 /** Puts what the API answered about a group in the list, and drops a read of the list that started before it. */
@@ -26,10 +32,15 @@ export async function storeGroup(client: QueryClient, id: string, changes: Parti
   const { queryKey } = accessQuery
   const wasReading = client.isFetching({ queryKey }) > 0
   await client.cancelQueries({ queryKey })
-  client.setQueryData(queryKey, (access) =>
-    access?.status === "signed_in"
-      ? { ...access, groups: access.groups.map((group) => (group.id === id ? { ...group, ...changes } : group)) }
-      : access
+  // Without the slug, the one in the list is not any newer than it was.
+  const updatedAt = changes.slug === undefined ? client.getQueryState(queryKey)?.dataUpdatedAt : undefined
+  client.setQueryData(
+    queryKey,
+    (access) =>
+      access?.status === "signed_in"
+        ? { ...access, groups: access.groups.map((group) => (group.id === id ? { ...group, ...changes } : group)) }
+        : access,
+    { updatedAt }
   )
   if (wasReading) void client.invalidateQueries({ queryKey })
 }

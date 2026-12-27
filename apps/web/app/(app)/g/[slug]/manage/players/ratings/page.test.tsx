@@ -600,11 +600,13 @@ describe("when the session is over", () => {
     expect(sent(api)).toHaveLength(1)
   })
 
+  // The cookie can be of another account even when the answer is empty, and the API would take the save.
   test.each([
-    ["an empty answer", { data: null, error: null }],
+    ["null", { data: null, error: null }],
+    ["no body", { data: "", error: null }],
     ["a refusal", { data: null, error: { status: 401 } }],
-  ])("asks to sign in when the check finds no session, by %s", async (_, answer) => {
-    openRatings({ handlers: { [SAVE]: signedOut } })
+  ])("sends nothing and asks to sign in when the check answers %s, and saves once it finds the account", async (_, answer) => {
+    const { api } = openRatings()
     await loaded()
     tap("Dudu", "Alta")
     session.getSession.mockResolvedValue(answer)
@@ -612,6 +614,13 @@ describe("when the session is over", () => {
 
     expect(await screen.findByRole("link", { name: "Entrar em outra aba" })).toBeDefined()
     expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+    expect(api.writes()).toEqual([])
+    expect(api.reads()).toHaveLength(1)
+
+    stillSignedIn()
+    fireEvent.click(saveButton())
+    expect(await screen.findByText("1 jogador avaliado.")).toBeDefined()
+    expect(sent(api)).toEqual([[{ playerId: dudu.id, ...MEDIUM, skill: "high" }]])
   })
 
   test("says nothing about marks when the account changes without any", async () => {

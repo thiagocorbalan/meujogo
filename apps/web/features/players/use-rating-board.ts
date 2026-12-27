@@ -17,8 +17,8 @@ type RatingBoardOptions = {
 
 /**
  * The board of the screen. A session that ends takes the person to the sign-in and the screen away, so
- * what was marked waits in memory for the same account to come back. Another account only learns that
- * something was not saved.
+ * what was marked waits in memory for the same account to come back. When another account takes over with
+ * the screen still open, a notice says that the marks were not saved.
  */
 export function useRatingBoard({ slug, email, canRate, players }: RatingBoardOptions) {
   const queryClient = useQueryClient()

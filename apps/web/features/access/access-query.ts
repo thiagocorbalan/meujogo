@@ -42,7 +42,7 @@ export class AccountNotConfirmedError extends NetworkError {
 
 /**
  * Before a write: the cookie is of whoever signed in last, on any tab, and would sign what another person
- * filled in. Without a session there is nobody to sign as, and the API refuses the write by itself.
+ * filled in. An answer without an account does not tell whose cookie it is, so it counts as a session over.
  */
 export async function confirmAccount(client: QueryClient, email: string): Promise<void> {
   let current: string | null
@@ -51,7 +51,8 @@ export async function confirmAccount(client: QueryClient, email: string): Promis
   } catch (error) {
     throw new AccountNotConfirmedError(error)
   }
-  if (current === null || current === email) return
+  if (current === email) return
+  if (current === null) throw new ApiError(401)
   await client.invalidateQueries({ queryKey: accessQuery.queryKey })
   throw new AccountNotConfirmedError()
 }

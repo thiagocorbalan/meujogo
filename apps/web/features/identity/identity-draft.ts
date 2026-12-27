@@ -1,4 +1,4 @@
-import { accentColorFadesOn, suggestAccentColor } from "@meujogo/engines"
+import { accentColorFadesOn, normalizeSlug, suggestAccentColor } from "@meujogo/engines"
 import { updateGroupIdentityRequestSchema, type UpdateGroupIdentityRequest } from "@meujogo/shared"
 import { toHex } from "@meujogo/ui/components/mj/color-picker"
 
@@ -57,12 +57,8 @@ export function toColor(text: string): string | null {
   return HEX_COLOR.test(hex) ? hex : null
 }
 
+/** Takes a whole pasted address too. */
 export function toSlug(text: string): string {
   const address = text.split(/\/g\//i).at(-1) ?? ""
-  return (address.split(/[/?#]/)[0] ?? "")
-    .normalize("NFD")
-    .replace(/\p{Mark}/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
+  return normalizeSlug(address.split(/[/?#]/)[0] ?? "")
 }

@@ -13,6 +13,12 @@ import type {
   PersonInGroup,
 } from "../modules/invites/application/ports/invite-repository.js"
 import type {
+  AnswerInProgress,
+  AnswerRef,
+  JoinRequestRecord,
+  JoinRequestRepository,
+} from "../modules/invites/application/ports/join-request-repository.js"
+import type {
   ClaimablePlayer,
   NewcomerPlayer,
 } from "../modules/invites/domain/claimable-player.js"
@@ -21,6 +27,7 @@ import { InviteBusyError } from "../modules/invites/domain/invite-errors.js"
 import type { FoundInvite, Invite } from "../modules/invites/domain/invite.js"
 import type { InvitedGroup } from "../modules/invites/domain/invited-group.js"
 import type { RequestedChoice } from "../modules/invites/domain/join-choice.js"
+import type { MyJoinRequest } from "../modules/invites/domain/join-request.js"
 import type {
   MemberStatus,
   Participation,
@@ -62,7 +69,9 @@ interface State {
 }
 
 /** Leaks the rows on purpose: the schemas of the answers are what must hold them back. */
-export class InMemoryInvites implements InviteRepository, EntryRepository {
+export class InMemoryInvites
+  implements InviteRepository, EntryRepository, JoinRequestRepository
+{
   state: State = {
     accounts: {},
     groups: [],
@@ -259,20 +268,80 @@ export class InMemoryInvites implements InviteRepository, EntryRepository {
     })
   }
 
-  protected activeRole(groupId: string, memberId: string): GroupRole | null {
+  async listOf(userId: string): Promise<MyJoinRequest[]> {
+    return this.state.members.flatMap(({ status, groupId, ...row }) =>
+      row.userId === userId && status !== "active"
+        ? { ...row, status, group: this.group(groupId) }
+        : []
+    )
+  }
+
+  async listPending(groupId: string): Promise<JoinRequestRecord[]> {
+    return this.state.members
+      .filter((row) => row.groupId === groupId && row.status === "pending")
+      .map((row) => {
+        const { choice } = row
+        if (!choice) throw new Error("Request without a choice")
+        const account = found(this.state.accounts[row.userId])
+        return {
+          ...row,
+          ...account,
+          accountName: account.name,
+          requestedAt: row.createdAt,
+          choice:
+            choice.kind === "existing"
+              ? { kind: "existing", player: this.player(choice.playerId) }
+              : choice,
+        }
+      })
+  }
+
+  answer<Result>(
+    { groupId, memberId, userId: actorId, requestId }: AnswerRef,
+    work: (answer: AnswerInProgress) => Promise<Result>
+  ): Promise<Result> {
+    return this.transaction(async () => {
+      const request = this.state.members.find(
+        (row) => row.groupId === groupId && row.id === requestId
+      )
+      return work({
+        actorRole: this.activeRole(groupId, memberId),
+        request: request ? { ...request } : null,
+        findInitialElo: async () => this.group(groupId).initialElo,
+        linkPlayer: async (playerId, userId) => {
+          const player = this.player(playerId)
+          if (player.userId) return false
+          player.userId = userId
+          return true
+        },
+        createPlayer: async (userId, player) =>
+          this.create(groupId, userId, player),
+        close: async (_id, status) => {
+          Object.assign(found(request), { status, choice: null })
+        },
+        findPerson: async (userId) => ({
+          email: found(this.state.accounts[userId]).email,
+          group: this.group(groupId),
+        }),
+        record: this.recorder(groupId, actorId),
+      })
+    })
+  }
+
+  private activeRole(groupId: string, memberId: string): GroupRole | null {
     const actor = this.state.members.find(
       (row) => row.groupId === groupId && row.id === memberId
     )
     return actor?.status === "active" ? actor.role : null
   }
 
-  protected recorder(groupId: string, actorId: string) {
+  private recorder(groupId: string, actorId: string) {
     return async (entry: InviteAuditEntry) => {
       this.state.log.push({ ...entry, groupId, actorId })
     }
   }
 
-  protected create(
+  private create(
     groupId: string,
     userId: string,
     player: NewcomerPlayer
@@ -280,7 +349,7 @@ export class InMemoryInvites implements InviteRepository, EntryRepository {
     return this.addPlayer(groupId, player.name, { ...player, userId }).id
   }
 
-  protected async transaction<Result>(
+  private async transaction<Result>(
     work: () => Promise<Result>
   ): Promise<Result> {
     if (this.isBusy) throw new InviteBusyError()

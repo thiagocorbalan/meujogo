@@ -1,4 +1,5 @@
 import { Global, Module } from "@nestjs/common"
+import { ConfigService } from "@nestjs/config"
 import { APP_FILTER } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
 import { ThrottlerModule } from "@nestjs/throttler"
@@ -12,6 +13,7 @@ import {
   NotFoundError,
   UnauthenticatedError,
 } from "../kernel/domain-error.js"
+import { EMAIL_SENDER, type EmailSender } from "../kernel/email-sender.js"
 import {
   AUTHORIZE_GROUP_MEMBER,
   type AuthorizeGroupMember,
@@ -20,6 +22,7 @@ import { hasMinimumRole } from "../kernel/group-role.js"
 import { IMAGE_STORE } from "../kernel/image-store.js"
 import { ENTRY_REPOSITORY } from "../modules/invites/application/ports/entry-repository.js"
 import { INVITE_REPOSITORY } from "../modules/invites/application/ports/invite-repository.js"
+import { JOIN_REQUEST_REPOSITORY } from "../modules/invites/application/ports/join-request-repository.js"
 import { InvitesModule } from "../modules/invites/invites.module.js"
 import { INVITE_ERROR_RESPONSES } from "../modules/invites/presentation/invite-error-responses.js"
 import { UnexpectedErrorFilter } from "../unexpected-error.filter.js"
@@ -44,13 +47,19 @@ export interface InvitesApp {
 }
 
 export async function startInvitesApp(
-  store: InMemoryInvites
+  store: InMemoryInvites,
+  emails: EmailSender = { send: async () => {} }
 ): Promise<InvitesApp> {
   const shared = [
     { provide: DATABASE, useValue: null },
     {
       provide: IMAGE_STORE,
       useValue: { urlOf: (key: string) => `http://api.test/uploads/${key}` },
+    },
+    { provide: EMAIL_SENDER, useValue: emails },
+    {
+      provide: ConfigService,
+      useValue: { get: () => "https://app.test" },
     },
     { provide: AUTHENTICATE_REQUEST, useValue: sessionsOf(store) },
     { provide: AUTHORIZE_GROUP_MEMBER, useValue: membershipsOf(store) },
@@ -77,6 +86,8 @@ export async function startInvitesApp(
     .overrideProvider(INVITE_REPOSITORY)
     .useValue(store)
     .overrideProvider(ENTRY_REPOSITORY)
+    .useValue(store)
+    .overrideProvider(JOIN_REQUEST_REPOSITORY)
     .useValue(store)
     .compile()
   const app = moduleRef.createNestApplication({ logger: false })

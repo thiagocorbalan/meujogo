@@ -56,6 +56,7 @@ import {
   InviteBusyError,
   InviteExpiredError,
   PlayerAlreadyClaimedError,
+  RequestAlreadyAnsweredError,
   RulesChangedError,
 } from "./modules/invites/domain/invite-errors.js"
 import {
@@ -176,6 +177,10 @@ describe("AppModule invites", () => {
   it.each([
     ["GET", "/groups/racha/invite"],
     ["POST", "/groups/racha/invite"],
+    ["GET", "/groups/racha/join-requests"],
+    ["POST", "/groups/racha/join-requests/1/approve"],
+    ["POST", "/groups/racha/join-requests/1/decline"],
+    ["GET", "/me/join-requests"],
     ["GET", "/invites/any/options"],
     ["POST", "/invites/any/join"],
   ])("asks for a session on %s %s", async (method, path) => {
@@ -228,6 +233,7 @@ describe("AppModule error filters", () => {
     [new GroupUnavailableError(), 410, "group_unavailable"],
     [new PlayerAlreadyClaimedError(), 409, "player_already_claimed"],
     [new RulesChangedError(), 409, "rules_changed"],
+    [new RequestAlreadyAnsweredError(), 409, "request_already_answered"],
     [new InviteBusyError(), 503, "invite_busy"],
     [new Error("boom"), 500, "internal_error"],
   ])("answer %o with %i and %s", async (error, status, code) => {

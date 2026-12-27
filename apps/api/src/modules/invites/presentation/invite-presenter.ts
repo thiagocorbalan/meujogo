@@ -4,6 +4,8 @@ import {
   inviteOptionsSchema,
   invitedGroupSchema,
   type GroupInvite,
+  claimablePlayerSchema,
+  type ClaimablePlayer as ClaimablePlayerResponse,
   type InvitedGroup as InvitedGroupResponse,
   type InviteOptions as InviteOptionsResponse,
 } from "@meujogo/shared"
@@ -27,29 +29,31 @@ export class InvitePresenter {
     })
   }
 
-  group(group: InvitedGroup): InvitedGroupResponse {
-    return invitedGroupSchema.parse(this.groupFields(group))
+  group({ emblemKey, ...group }: InvitedGroup): InvitedGroupResponse {
+    return invitedGroupSchema.parse({
+      ...group,
+      emblemUrl: this.urlOf(emblemKey),
+    })
+  }
+
+  player({ avatarKey, ...player }: ClaimablePlayer): ClaimablePlayerResponse {
+    return claimablePlayerSchema.parse({
+      ...player,
+      avatarUrl: this.urlOf(avatarKey),
+    })
   }
 
   options(options: InviteOptions): InviteOptionsResponse {
     const { group } = options
     return inviteOptionsSchema.parse({
       ...options,
-      group: this.groupFields(group),
+      group: this.group(group),
       ...(options.situation === "member" && { slug: group.slug }),
       ...(options.situation === "pending" && { groupId: group.id }),
       ...("players" in options && {
-        players: options.players.map((player) => this.playerFields(player)),
+        players: options.players.map((player) => this.player(player)),
       }),
     })
-  }
-
-  private groupFields({ name, emblemKey, accentColor }: InvitedGroup) {
-    return { name, emblemUrl: this.urlOf(emblemKey), accentColor }
-  }
-
-  private playerFields({ avatarKey, ...player }: ClaimablePlayer) {
-    return { ...player, avatarUrl: this.urlOf(avatarKey) }
   }
 
   private urlOf(key: string | null): string | null {

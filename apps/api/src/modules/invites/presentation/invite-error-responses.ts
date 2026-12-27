@@ -5,6 +5,7 @@ import {
   InviteBusyError,
   InviteExpiredError,
   PlayerAlreadyClaimedError,
+  RequestAlreadyAnsweredError,
   RulesChangedError,
 } from "../domain/invite-errors.js"
 
@@ -25,6 +26,10 @@ export const INVITE_ERROR_RESPONSES: DomainErrorResponses = {
   [new RulesChangedError().code]: {
     status: HttpStatus.CONFLICT,
     message: "As regras do grupo mudaram. Lê de novo antes de entrar.",
+  },
+  [new RequestAlreadyAnsweredError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Esse pedido já foi respondido.",
   },
   [new InviteBusyError().code]: {
     status: HttpStatus.SERVICE_UNAVAILABLE,

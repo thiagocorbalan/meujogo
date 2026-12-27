@@ -19,3 +19,7 @@ export class RulesChangedError extends DomainError {
 export class InviteBusyError extends DomainError {
   readonly code = "invite_busy"
 }
+
+export class RequestAlreadyAnsweredError extends DomainError {
+  readonly code = "request_already_answered"
+}

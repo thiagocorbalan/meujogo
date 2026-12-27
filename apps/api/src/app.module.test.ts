@@ -45,6 +45,7 @@ import {
   OwnerIsProtectedError,
 } from "./modules/members/domain/member-errors.js"
 import { PlayerHasHistoryError } from "./modules/players/domain/player-errors.js"
+import { RulesBusyError } from "./modules/rules/domain/rules-errors.js"
 import {
   DefaultVenueRequiredError,
   VenueArchivedError,
@@ -168,6 +169,7 @@ describe("AppModule error filters", () => {
     [new OwnerIsProtectedError(), 409, "owner_is_protected"],
     [new OnlyOwnerManagesAdminsError(), 403, "only_owner_manages_admins"],
     [new MembersBusyError(), 503, "members_busy"],
+    [new RulesBusyError(), 503, "rules_busy"],
     [new Error("boom"), 500, "internal_error"],
   ])("answer %o with %i and %s", async (error, status, code) => {
     failure = error

@@ -1,14 +1,18 @@
 import { and, eq, sql, type SQL } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
+import { isLockTimeout } from "../../../db/postgres-error.js"
 import { groupMember, groupRules, user } from "../../../db/schema/index.js"
 import { NotFoundError } from "../../../kernel/domain-error.js"
+import type { GroupRole } from "../../../kernel/group-role.js"
 import type {
-  GroupRulesChange,
+  EditorRef,
   GroupRulesRepository,
   MemberGroupRules,
   MemberRef,
+  RulesInEdition,
 } from "../application/ports/group-rules-repository.js"
 import type { GroupRules } from "../domain/group-rules.js"
+import { RulesBusyError } from "../domain/rules-errors.js"
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0]
 
@@ -34,21 +38,22 @@ export class DrizzleGroupRulesRepository implements GroupRulesRepository {
     return found
   }
 
-  save(
-    member: MemberRef,
-    { contentMd, userId }: GroupRulesChange
-  ): Promise<GroupRules> {
-    return this.db.transaction(async (tx) => {
-      await lockAccount(tx, userId)
-      const saved = await raiseVersion(tx, member.groupId, contentMd, userId)
-      const seen = await tx
-        .update(groupMember)
-        .set({ rulesSeenVersion: saved.version })
-        .where(isMember(member))
-        .returning({ id: groupMember.id })
-      if (seen.length === 0) throw new NotFoundError()
-      return saved
-    })
+  async edit<Result>(
+    editor: EditorRef,
+    work: (rules: RulesInEdition) => Promise<Result>
+  ): Promise<Result> {
+    try {
+      return await this.db.transaction(async (tx) => {
+        // Whoever waits holds a connection that the other groups need.
+        await tx.execute(sql`set local lock_timeout = '1s'`)
+        await lockAccount(tx, editor.userId)
+        const editorRole = await lockRole(tx, editor)
+        return work(new DrizzleRulesInEdition(tx, editor, editorRole))
+      })
+    } catch (error) {
+      if (isLockTimeout(error)) throw new RulesBusyError()
+      throw error
+    }
   }
 
   async markSeen(member: MemberRef, version: number): Promise<void> {
@@ -68,34 +73,62 @@ export class DrizzleGroupRulesRepository implements GroupRulesRepository {
   }
 }
 
-/** Deleting an account also reaches the rules and the member, so the account comes first here too. */
+class DrizzleRulesInEdition implements RulesInEdition {
+  constructor(
+    private readonly tx: Transaction,
+    private readonly editor: EditorRef,
+    readonly editorRole: GroupRole | null
+  ) {}
+
+  async save(contentMd: string): Promise<GroupRules> {
+    const saved = await this.raiseVersion(contentMd)
+    await this.tx
+      .update(groupMember)
+      .set({ rulesSeenVersion: saved.version })
+      .where(isMember(this.editor))
+    return saved
+  }
+
+  private async raiseVersion(contentMd: string): Promise<GroupRules> {
+    const { groupId, userId } = this.editor
+    const change = {
+      contentMd,
+      updatedBy: userId,
+      // now() is when the transaction began, before it waited for another save.
+      updatedAt: sql`clock_timestamp()`,
+    }
+    const [saved] = await this.tx
+      .insert(groupRules)
+      .values({ ...change, groupId, version: 1 })
+      .onConflictDoUpdate({
+        target: groupRules.groupId,
+        set: { ...change, version: sql`${groupRules.version} + 1` },
+      })
+      .returning(RULES_COLUMNS)
+    if (!saved) throw new Error("Group rules were not saved")
+    return saved
+  }
+}
+
+/** Deleting an account locks it before the member and the rules, so it comes first here too. */
 async function lockAccount(tx: Transaction, userId: string): Promise<void> {
-  const locked = await tx
+  await tx
     .select({ id: user.id })
     .from(user)
     .where(eq(user.id, userId))
     .for("key share")
-  if (locked.length === 0) throw new NotFoundError()
 }
 
-async function raiseVersion(
+async function lockRole(
   tx: Transaction,
-  groupId: string,
-  contentMd: string,
-  updatedBy: string
-): Promise<GroupRules> {
-  // now() is when the transaction began, before it waited for another save.
-  const change = { contentMd, updatedBy, updatedAt: sql`clock_timestamp()` }
-  const [saved] = await tx
-    .insert(groupRules)
-    .values({ ...change, groupId, version: 1 })
-    .onConflictDoUpdate({
-      target: groupRules.groupId,
-      set: { ...change, version: sql`${groupRules.version} + 1` },
-    })
-    .returning(RULES_COLUMNS)
-  if (!saved) throw new Error("Group rules were not saved")
-  return saved
+  member: MemberRef
+): Promise<GroupRole | null> {
+  const [locked] = await tx
+    .select({ role: groupMember.role })
+    .from(groupMember)
+    .where(and(isMember(member), eq(groupMember.status, "active")))
+    .for("update")
+  return locked?.role ?? null
 }
 
 function isMember({ groupId, memberId }: MemberRef): SQL | undefined {

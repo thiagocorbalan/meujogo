@@ -18,10 +18,14 @@ import { hasMinimumRole, type GroupRole } from "../../kernel/group-role.js"
 import { UnexpectedErrorFilter } from "../../unexpected-error.filter.js"
 import {
   GROUP_RULES_REPOSITORY,
+  type EditorRef,
   type GroupRulesRepository,
   type MemberRef,
+  type RulesInEdition,
 } from "./application/ports/group-rules-repository.js"
 import type { GroupRules } from "./domain/group-rules.js"
+import { RulesBusyError } from "./domain/rules-errors.js"
+import { RULES_ERROR_RESPONSES } from "./presentation/rules-error-responses.js"
 import { RulesModule } from "./rules.module.js"
 
 const ROLES: Record<string, GroupRole> = {
@@ -38,6 +42,8 @@ class InMemoryGroupRules implements GroupRulesRepository {
   rules = new Map<string, GroupRules & { updatedBy: string }>()
   seen = new Map<string, number>()
   removed = new Set<string>()
+  roleInLock: GroupRole | null = null
+  isBusy = false
 
   async find({ groupId, memberId }: MemberRef) {
     if (this.removed.has(memberId)) throw new NotFoundError()
@@ -47,16 +53,23 @@ class InMemoryGroupRules implements GroupRulesRepository {
     }
   }
 
-  async save(
-    { groupId, memberId }: MemberRef,
-    { contentMd, userId }: { contentMd: string; userId: string }
+  async edit<Result>(
+    { groupId, memberId, userId }: EditorRef,
+    work: (rules: RulesInEdition) => Promise<Result>
   ) {
-    if (this.removed.has(memberId)) throw new NotFoundError()
-    const version = (this.rules.get(groupId)?.version ?? 0) + 1
-    const saved = { contentMd, version, updatedAt: NOW, updatedBy: userId }
-    this.rules.set(groupId, saved)
-    this.seen.set(`${groupId}/${memberId}`, version)
-    return saved
+    if (this.isBusy) throw new RulesBusyError()
+    return work({
+      editorRole: this.removed.has(memberId)
+        ? null
+        : (this.roleInLock ?? ROLES[userId] ?? null),
+      save: async (contentMd) => {
+        const version = (this.rules.get(groupId)?.version ?? 0) + 1
+        const saved = { contentMd, version, updatedAt: NOW, updatedBy: userId }
+        this.rules.set(groupId, saved)
+        this.seen.set(`${groupId}/${memberId}`, version)
+        return saved
+      },
+    })
   }
 
   async markSeen({ groupId, memberId }: MemberRef, version: number) {
@@ -114,7 +127,10 @@ beforeEach(async () => {
     imports: [SharedModule, RulesModule],
     providers: [
       { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
-      { provide: APP_FILTER, useFactory: () => new DomainErrorFilter() },
+      {
+        provide: APP_FILTER,
+        useFactory: () => new DomainErrorFilter(RULES_ERROR_RESPONSES),
+      },
     ],
   })
     .overrideProvider(GROUP_RULES_REPOSITORY)
@@ -211,6 +227,30 @@ describe("roles (RN-001, RN-002)", () => {
       expect(body.code).toBe("not_found")
     }
   )
+})
+
+describe("PUT rules after the guard", () => {
+  it("answers 403 to who lost the role meanwhile, and saves nothing", async () => {
+    repository.roleInLock = "moderator"
+
+    const { status, body } = await save(TEXT)
+
+    expect(status).toBe(403)
+    expect(body.code).toBe("forbidden")
+    expect(repository.rules.size).toBe(0)
+  })
+
+  it("answers 503 when the turn takes too long", async () => {
+    repository.isBusy = true
+
+    expect(await save(TEXT)).toEqual({
+      status: 503,
+      body: {
+        code: "rules_busy",
+        message: "Muita coisa mudando nas regras agora. Tenta de novo.",
+      },
+    })
+  })
 })
 
 describe("GET rules (UC-33)", () => {

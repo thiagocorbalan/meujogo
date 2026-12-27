@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import { DATABASE_CASING } from "../../../db/database.js"
 import * as schema from "../../../db/schema/index.js"
 import { NotFoundError } from "../../../kernel/domain-error.js"
+import { RulesBusyError } from "../domain/rules-errors.js"
 import { DrizzleGroupRulesRepository } from "./drizzle-group-rules-repository.js"
 
 const PEDRO = { groupId: "group_1", memberId: "member_1" }
@@ -66,25 +67,51 @@ describe("DrizzleGroupRulesRepository.find (RN-002)", () => {
   })
 })
 
-describe("DrizzleGroupRulesRepository.save (RN-016)", () => {
-  const change = { contentMd: "# Regras", userId: "user_1" }
+describe("DrizzleGroupRulesRepository.edit (RN-016)", () => {
+  const ANA = { ...PEDRO, userId: "user_1" }
 
-  const answering = (missing?: string) =>
+  const answering = (member: unknown[][] = [["admin"]]) =>
     repositoryAnswering((text) => {
-      if (missing && text.includes(missing)) return []
       if (text.startsWith("insert")) return [SAVED_ROW]
-      return [["any"]]
+      if (/^select .* from "group_member"/.test(text)) return member
+      return []
     })
 
-  it("raises the version in one statement, and the saver has seen it", async () => {
+  it("locks the account and then the member, and reads the role again", async () => {
     const { repository, queries } = answering()
 
-    await expect(repository.save(PEDRO, change)).resolves.toEqual(RULES)
+    await expect(
+      repository.edit(ANA, async ({ editorRole }) => editorRole)
+    ).resolves.toBe("admin")
 
-    const [begin, account, upsert, member, end] = queries
+    const [begin, timeout, account, member, end] = queries
     expect(begin?.text).toBe("begin")
+    expect(timeout?.text).toBe("set local lock_timeout = '1s'")
     expect(account?.text).toMatch(/from "user" where .* for key share$/)
     expect(account?.params).toEqual(["user_1"])
+    expect(member?.text).toMatch(
+      /^select "role" from "group_member" where \(\("group_member"."group_id" = \$1 and "group_member"."id" = \$2\) and "group_member"."status" = \$3\) for update$/
+    )
+    expect(member?.params).toEqual(["group_1", "member_1", "active"])
+    expect(end?.text).toBe("commit")
+  })
+
+  it("has no role for who is no longer in the group", async () => {
+    const { repository } = answering([])
+
+    await expect(
+      repository.edit(ANA, async ({ editorRole }) => editorRole)
+    ).resolves.toBeNull()
+  })
+
+  it("raises the version in one statement, and the editor has seen it", async () => {
+    const { repository, queries } = answering()
+
+    await expect(
+      repository.edit(ANA, (rules) => rules.save("# Regras"))
+    ).resolves.toEqual(RULES)
+
+    const [upsert, member, end] = queries.slice(4)
     expect(upsert?.text).toMatch(
       /^insert into "group_rules" .* on conflict \("group_id"\) do update set .*"version" = "group_rules"."version" \+ 1/
     )
@@ -103,13 +130,31 @@ describe("DrizzleGroupRulesRepository.save (RN-016)", () => {
     expect(end?.text).toBe("commit")
   })
 
-  it.each([
-    ["account", `from "user"`],
-    ["member", `update "group_member"`],
-  ])("saves nothing when the %s is gone", async (_name, missing) => {
-    const { repository, queries } = answering(missing)
+  it("undoes everything when the work fails", async () => {
+    const { repository, queries } = answering()
+    const failure = new Error("refused")
 
-    await expect(repository.save(PEDRO, change)).rejects.toThrow(NotFoundError)
+    await expect(
+      repository.edit(ANA, () => Promise.reject(failure))
+    ).rejects.toBe(failure)
+    expect(queries.at(-1)?.text).toBe("rollback")
+  })
+
+  it.each([
+    ["55P03", true],
+    ["57014", false],
+  ])("takes the failure %s for busy rules: %s", async (code, isBusy) => {
+    const { repository, queries } = repositoryAnswering((text) => {
+      if (!text.endsWith("for update")) return []
+      throw Object.assign(new Error("refused"), { code })
+    })
+
+    const error = await repository
+      .edit(ANA, async () => null)
+      .catch((reason: unknown) => reason)
+
+    expect(error).toBeInstanceOf(Error)
+    expect(error instanceof RulesBusyError).toBe(isBusy)
     expect(queries.at(-1)?.text).toBe("rollback")
   })
 })

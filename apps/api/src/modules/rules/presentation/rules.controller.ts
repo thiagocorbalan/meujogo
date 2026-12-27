@@ -49,8 +49,9 @@ export class RulesController {
     @Body(new ZodValidationPipe(saveGroupRulesRequestSchema))
     { contentMd }: SaveGroupRulesRequest
   ): Promise<GroupRules> {
-    const change = { contentMd, userId: user.id }
-    return toResponse(await this.saveGroupRules.execute(group, change))
+    const { groupId, memberId } = group
+    const editor = { groupId, memberId, userId: user.id }
+    return toResponse(await this.saveGroupRules.execute(editor, contentMd))
   }
 
   @Post("seen")

@@ -10,6 +10,7 @@ import { DomainErrorFilter } from "./http/domain-error.filter.js"
 import { AdminModule } from "./modules/admin/admin.module.js"
 import { AuthModule } from "./modules/auth/auth.module.js"
 import { AUTH_ERROR_RESPONSES } from "./modules/auth/presentation/auth-error-responses.js"
+import { EmailModule } from "./modules/email/email.module.js"
 import { GroupsModule } from "./modules/groups/groups.module.js"
 import { GROUP_ERROR_RESPONSES } from "./modules/groups/presentation/group-error-responses.js"
 import { ImagesModule } from "./modules/images/images.module.js"
@@ -39,6 +40,7 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
     HealthModule,
     AdminModule,
     AuthModule,
+    EmailModule,
     GroupsModule,
     ImagesModule,
     InvitesModule,

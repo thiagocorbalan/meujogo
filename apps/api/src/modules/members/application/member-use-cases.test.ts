@@ -6,11 +6,12 @@ import {
   OnlyOwnerManagesAdminsError,
   OwnerIsProtectedError,
 } from "../domain/member-errors.js"
-import type { LinkedPlayer, Member, Membership } from "../domain/member.js"
+import type { LinkedPlayer, Membership } from "../domain/member.js"
 import { ChangeMemberRole } from "./change-member-role.js"
 import { ListMembers } from "./list-members.js"
 import type {
   MemberActionRef,
+  MemberRecord,
   MemberRepository,
   MembersInAction,
 } from "./ports/member-repository.js"
@@ -42,7 +43,7 @@ class FakeMembers implements MemberRepository {
     }
   }
 
-  async list(groupId: string): Promise<Member[]> {
+  async list(groupId: string): Promise<MemberRecord[]> {
     return groupId === "group_1" ? this.rows.map((row) => this.view(row)) : []
   }
 
@@ -99,13 +100,13 @@ class FakeMembers implements MemberRepository {
     return row
   }
 
-  private view({ id, role, userId }: Membership): Member {
+  private view({ id, role, userId }: Membership): MemberRecord {
     const player = this.players.find((row) => row.userId === userId)
-    if (!player) return { id, name: id, role, player: null }
+    if (!player) return { id, accountName: id, role, player: null }
     const { id: playerId, name, nickname, avatarKey } = player
     return {
       id,
-      name: id,
+      accountName: id,
       role,
       player: { id: playerId, name, nickname, avatarKey },
     }
@@ -148,6 +149,30 @@ describe("ListMembers", () => {
 
     expect(listed.map(({ id }) => id)).toEqual(["olga", "ana", "mila", "igor"])
     await expect(list.execute("group_2")).resolves.toEqual([])
+  })
+})
+
+describe("ListMembers with accounts that show no name", () => {
+  it("orders them by the player, and the ones without it last", async () => {
+    const row = (id: string, accountName: string, playerName?: string) => ({
+      id,
+      accountName,
+      role: "player" as const,
+      player: playerName
+        ? { id, name: playerName, nickname: null, avatarKey: null }
+        : null,
+    })
+    const list = new ListMembers({
+      list: async () => [row("1", " "), row("2", "Caio"), row("3", "", "Bia")],
+    })
+
+    const listed = await list.execute("group_1")
+
+    expect(listed.map(({ id, name }) => [id, name])).toEqual([
+      ["3", null],
+      ["2", "Caio"],
+      ["1", null],
+    ])
   })
 })
 

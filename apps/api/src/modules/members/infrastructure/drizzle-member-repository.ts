@@ -1,4 +1,3 @@
-import { fromFirstVisible } from "@meujogo/shared"
 import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
 import { isLockTimeout } from "../../../db/postgres-error.js"
@@ -11,19 +10,20 @@ import {
 import type { GroupRole } from "../../../kernel/group-role.js"
 import type {
   MemberActionRef,
+  MemberRecord,
   MemberRepository,
   MembersInAction,
 } from "../application/ports/member-repository.js"
 import type { MemberAuditEntry } from "../domain/member-audit.js"
 import { MembersBusyError } from "../domain/member-errors.js"
-import type { Member, Membership } from "../domain/member.js"
+import type { Membership } from "../domain/member.js"
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0]
 
 export class DrizzleMemberRepository implements MemberRepository {
   constructor(private readonly db: Database) {}
 
-  list(groupId: string): Promise<Member[]> {
+  list(groupId: string): Promise<MemberRecord[]> {
     return selectMembers(this.db, isActiveIn(groupId))
   }
 
@@ -62,7 +62,7 @@ class DrizzleMembersInAction implements MembersInAction {
     readonly target: Membership | null
   ) {}
 
-  async find(memberId: string): Promise<Member> {
+  async find(memberId: string): Promise<MemberRecord> {
     const [found] = await selectMembers(
       this.tx,
       and(isActiveIn(this.groupId), eq(groupMember.id, memberId))
@@ -129,14 +129,14 @@ function lockParties(
     .for("update")
 }
 
-async function selectMembers(
+function selectMembers(
   db: Database | Transaction,
   condition: SQL | undefined
-): Promise<Member[]> {
-  const rows = await db
+): Promise<MemberRecord[]> {
+  return db
     .select({
       id: groupMember.id,
-      name: user.name,
+      accountName: user.name,
       role: groupMember.role,
       player: {
         id: player.id,
@@ -155,10 +155,6 @@ async function selectMembers(
       )
     )
     .where(condition)
-  return rows.map((row) => ({
-    ...row,
-    name: fromFirstVisible(row.name) || null,
-  }))
 }
 
 function isActiveIn(groupId: string): SQL | undefined {

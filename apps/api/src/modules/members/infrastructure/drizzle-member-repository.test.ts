@@ -12,7 +12,7 @@ const ROW = ["member_1", "Igor Souza", "player", ...PLAYER]
 
 const igor = {
   id: "member_1",
-  name: "Igor Souza",
+  accountName: "Igor Souza",
   role: "player",
   player: {
     id: "player_1",
@@ -81,22 +81,9 @@ describe("DrizzleMemberRepository.list (RN-002)", () => {
     const { members } = repositoryAnswering(() => [row])
 
     await expect(members.list("group_1")).resolves.toEqual([
-      { id: "member_1", name: "Igor", role: "player", player: null },
+      { id: "member_1", accountName: "Igor", role: "player", player: null },
     ])
   })
-
-  it.each(["", "  ", "\u200b"])(
-    "answers null for the account name %j, which shows nothing",
-    async (name) => {
-      const { members } = repositoryAnswering(() => [
-        ["member_1", name, "player", ...PLAYER],
-      ])
-
-      await expect(members.list("group_1")).resolves.toMatchObject([
-        { name: null },
-      ])
-    }
-  )
 })
 
 describe("DrizzleMemberRepository.act", () => {

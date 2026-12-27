@@ -4,6 +4,11 @@ import type { Member, Membership } from "../../domain/member.js"
 
 export const MEMBER_REPOSITORY = Symbol("MemberRepository")
 
+/** A member as stored, with the name exactly as the account wrote it. */
+export interface MemberRecord extends Omit<Member, "name"> {
+  readonly accountName: string
+}
+
 /** Someone of the group acting on another member of it, or on themselves. */
 export interface MemberActionRef {
   readonly groupId: string
@@ -17,7 +22,7 @@ export interface MembersInAction {
   readonly actor: Membership | null
   /** `null` means that the group has no such active member. */
   readonly target: Membership | null
-  find(memberId: string): Promise<Member>
+  find(memberId: string): Promise<MemberRecord>
   changeRole(memberId: string, role: GroupRole): Promise<void>
   delete(memberId: string): Promise<void>
   /** Keeps the player and returns its id, or `null` when the account has none. */
@@ -28,7 +33,7 @@ export interface MembersInAction {
 
 export interface MemberRepository {
   /** Only the active ones, in no particular order. */
-  list(groupId: string): Promise<Member[]>
+  list(groupId: string): Promise<MemberRecord[]>
   /**
    * Reads both sides again and holds them until the end, saved whole or not at all.
    * Throws `MembersBusyError` when the turn takes too long to come.

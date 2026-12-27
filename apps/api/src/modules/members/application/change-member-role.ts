@@ -5,6 +5,7 @@ import type {
   MemberRepository,
 } from "./ports/member-repository.js"
 import { requireParties } from "./require-parties.js"
+import { toMember } from "./to-member.js"
 
 export class ChangeMemberRole {
   constructor(private readonly members: Pick<MemberRepository, "act">) {}
@@ -21,7 +22,7 @@ export class ChangeMemberRole {
           data: { userId: target.userId, from: target.role, to: role },
         })
       }
-      return members.find(target.id)
+      return toMember(await members.find(target.id))
     })
   }
 }

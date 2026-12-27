@@ -4,6 +4,7 @@ import type {
   MemberRepository,
 } from "./ports/member-repository.js"
 import { requireParties } from "./require-parties.js"
+import { toMember } from "./to-member.js"
 
 export class TransferOwnership {
   constructor(private readonly members: Pick<MemberRepository, "act">) {}
@@ -21,7 +22,7 @@ export class TransferOwnership {
           data: { userId: target.userId },
         })
       }
-      return members.find(target.id)
+      return toMember(await members.find(target.id))
     })
   }
 }

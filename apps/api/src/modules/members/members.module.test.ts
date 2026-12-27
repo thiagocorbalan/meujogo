@@ -19,12 +19,13 @@ import { UnexpectedErrorFilter } from "../../unexpected-error.filter.js"
 import {
   MEMBER_REPOSITORY,
   type MemberActionRef,
+  type MemberRecord,
   type MemberRepository,
   type MembersInAction,
 } from "./application/ports/member-repository.js"
 import type { MemberAuditEntry } from "./domain/member-audit.js"
 import { MembersBusyError } from "./domain/member-errors.js"
-import type { LinkedPlayer, Member } from "./domain/member.js"
+import type { LinkedPlayer } from "./domain/member.js"
 import { MembersModule } from "./members.module.js"
 import { MEMBER_ERROR_RESPONSES } from "./presentation/member-error-responses.js"
 
@@ -42,6 +43,7 @@ interface Row {
 type LogLine = MemberAuditEntry & { groupId: string; actorId?: string }
 
 const ids = new Map<string, string>()
+const accountNames = new Map<string, string>()
 
 /** The same made-up UUID for the same name. */
 function idOf(name: string): string {
@@ -134,13 +136,13 @@ class InMemoryMembers implements MemberRepository {
 }
 
 /** Leaks the row on purpose: the schema is what must hold it back. */
-function view(row: Row): Member {
+function view(row: Row): MemberRecord {
   return {
     ...row,
-    name: `Conta ${row.userId}`,
+    accountName: accountNames.get(row.userId) ?? `Conta ${row.userId}`,
     email: `${row.userId}@example.com`,
     player: row.player && { ...row.player, elo: 1200, skill: "high" },
-  } as Member
+  } as MemberRecord
 }
 
 let members: InMemoryMembers
@@ -148,6 +150,7 @@ let app: INestApplication
 let url: string
 
 beforeEach(async () => {
+  accountNames.clear()
   members = new InMemoryMembers()
   members.add("pedro", "player")
   members.add("mila", "moderator")
@@ -307,7 +310,7 @@ describe("GET members", () => {
     const { body } = await send("pedro", "GET", "/members")
 
     expect(memberListSchema.parse(body)).toEqual(body)
-    expect(body.members.map(({ name }: Member) => name)).toEqual([
+    expect(body.members.map(({ name }: { name: string }) => name)).toEqual([
       "Conta olga",
       "Conta alex",
       "Conta ana",
@@ -335,10 +338,29 @@ describe("GET members", () => {
       const { body } = await send(account, "GET", "/members")
 
       expect(JSON.stringify(body)).not.toMatch(
-        /@|email|userId|groupId|status|avatarKey|elo|skill/i
+        /@|email|accountName|userId|groupId|status|avatarKey|elo|skill/i
       )
     }
   )
+})
+
+describe("a huge account name", () => {
+  it.each<[string, () => ReturnType<typeof send>]>([
+    ["GET members", () => send("ana", "GET", "/members")],
+    ["PATCH", () => changeRole("moderator")("olga", memberId("pedro"))],
+    ["DELETE player", () => unlink("olga", memberId("pedro"))],
+    ["transfer", () => transfer("olga", memberId("pedro"))],
+  ])("leaves %s with 200 characters", async (_route, act) => {
+    accountNames.set("pedro", "🟡".repeat(50_000))
+
+    const { status, body } = await act()
+    const answered = body.members ?? [body]
+
+    expect(status).toBe(200)
+    expect(
+      answered.find(({ id }: { id: string }) => id === memberId("pedro")).name
+    ).toBe("🟡".repeat(200))
+  })
 })
 
 describe.each(EVERY_ACTION)("%s", (_route, act) => {

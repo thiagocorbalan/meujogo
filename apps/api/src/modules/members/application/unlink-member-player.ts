@@ -5,6 +5,7 @@ import type {
   MemberRepository,
 } from "./ports/member-repository.js"
 import { requireParties } from "./require-parties.js"
+import { toMember } from "./to-member.js"
 
 export class UnlinkMemberPlayer {
   constructor(private readonly members: Pick<MemberRepository, "act">) {}
@@ -21,7 +22,7 @@ export class UnlinkMemberPlayer {
           data: { userId: target.userId, playerId },
         })
       }
-      return members.find(target.id)
+      return toMember(await members.find(target.id))
     })
   }
 }

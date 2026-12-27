@@ -1,31 +1,21 @@
 import { describe, expect, it } from "vitest"
-import { firstFreeSlug, isSlug, slugify } from "./slug.js"
+import { baseSlug, firstFreeSlug, isSlug } from "./slug.js"
 
-describe("slugify (RN-015)", () => {
-  it.each([
-    ["Racha do Bolão às 3ª!", "racha-do-bolao-as-3"],
-    ["Força Açaí", "forca-acai"],
-    ["FUT DE QUINTA", "fut-de-quinta"],
-    ["  Os   Primos  ", "os-primos"],
-    ["...Pelada & Cia. (Sul)", "pelada-cia-sul"],
-    ["Racha ⚽ do Zé", "racha-do-ze"],
-  ])("turns %j into %j", (name, slug) => {
-    expect(slugify(name)).toBe(slug)
+describe("baseSlug (RN-015)", () => {
+  it("keeps a slug that fits", () => {
+    expect(baseSlug("racha-do-bolao")).toBe("racha-do-bolao")
   })
 
-  it.each(["⚽🔥", "!!!", "サッカー"])(
-    "falls back to grupo when %j has no letter or number",
-    (name) => {
-      expect(slugify(name)).toBe("grupo")
-    }
-  )
+  it("is grupo when there is nothing to keep", () => {
+    expect(baseSlug("")).toBe("grupo")
+  })
 
-  it("cuts a long name at 50 characters", () => {
-    expect(slugify("a".repeat(80))).toBe("a".repeat(50))
+  it("cuts a long slug at 50 characters", () => {
+    expect(baseSlug("a".repeat(80))).toBe("a".repeat(50))
   })
 
   it("leaves no hyphen at the end of the cut", () => {
-    expect(slugify(`${"a".repeat(49)} racha`)).toBe("a".repeat(49))
+    expect(baseSlug(`${"a".repeat(49)}-racha`)).toBe("a".repeat(49))
   })
 })
 

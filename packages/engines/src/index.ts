@@ -26,3 +26,4 @@ export type {
   TeamSummary,
 } from "./draw/types.ts"
 export { sumGoals } from "./goals.ts"
+export { normalizeSlug } from "./text/normalize-slug.ts"

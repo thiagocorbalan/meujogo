@@ -1,4 +1,4 @@
-import { groupListSchema } from "@meujogo/shared"
+import { groupListSchema, type GroupSummary } from "@meujogo/shared"
 import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query"
 import { ApiError, apiGet, NetworkError, reach } from "../../lib/api-client"
 import { authClient } from "../../lib/auth-client"
@@ -18,7 +18,20 @@ export const accessQuery = queryOptions({
 export function useAccess() {
   const query = useQuery(accessQuery)
   const access: Access = query.data ?? { status: query.isError ? "error" : "loading" }
-  return { access, hasFailed: query.errorUpdateCount > 0, reload: () => void query.refetch() }
+  return { access, hasFailed: query.errorUpdateCount > 0, isReloading: query.isFetching, reload: () => void query.refetch() }
+}
+
+/** Puts what the API answered about a group in the list, and drops a read of the list that started before it. */
+export async function storeGroup(client: QueryClient, id: string, changes: Partial<GroupSummary>): Promise<void> {
+  const { queryKey } = accessQuery
+  const wasReading = client.isFetching({ queryKey }) > 0
+  await client.cancelQueries({ queryKey })
+  client.setQueryData(queryKey, (access) =>
+    access?.status === "signed_in"
+      ? { ...access, groups: access.groups.map((group) => (group.id === id ? { ...group, ...changes } : group)) }
+      : access
+  )
+  if (wasReading) void client.invalidateQueries({ queryKey })
 }
 
 /** Who the data in the cache belongs to. It outlives a sign-out, after which somebody else can sign in. */

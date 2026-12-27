@@ -100,8 +100,8 @@ describe("AccessGate", () => {
 
   test("opens the last used group", async () => {
     const [first] = list.groups
-    vi.mocked(apiGet).mockResolvedValue({ groups: [first, { ...first, slug: "pelada-de-quinta" }] })
-    saveLastGroup("pelada-de-quinta")
+    vi.mocked(apiGet).mockResolvedValue({ groups: [first, { ...first, id: "5d2c9a34-1f7b-4e58-8a46-7f0e2b9c6d22", slug: "pelada-de-quinta" }] })
+    saveLastGroup("5d2c9a34-1f7b-4e58-8a46-7f0e2b9c6d22")
     renderGate("/", <AccessGate />)
 
     await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith("/g/pelada-de-quinta"))

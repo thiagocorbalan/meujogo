@@ -108,7 +108,7 @@ test("shows the group in the list of the person, before and after reading it aga
   await leaves()
 
   expect(slugs()).toEqual(["racha-do-bolinha", "pelada-de-quinta", GROUP.slug])
-  expect(readLastGroup()).toBe(GROUP.slug)
+  expect(readLastGroup()).toBe(GROUP.id)
   await waitFor(() => expect(queryClient.isFetching({ queryKey: ACCESS_QUERY_KEY })).toBe(1))
   await act(async () => answer(Response.json({ groups: [GROUP] })))
   await waitFor(() => expect(slugs()).toEqual([GROUP.slug]))

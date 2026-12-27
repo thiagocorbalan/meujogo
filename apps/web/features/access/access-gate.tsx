@@ -12,7 +12,7 @@ import { CONNECTION_ERROR_TEXT } from "../../lib/api-client"
 import { clearPendingCode } from "../sign-in/pending-code"
 import { accessQuery, checkAccountChange, useAccess } from "./access-query"
 import { readLastGroup } from "./last-group"
-import { LoadingSpinner } from "./loading-spinner"
+import { LoadingScreen } from "./loading-spinner"
 import { resolveRedirect } from "./resolve-redirect"
 
 type AccessGateProps = {
@@ -28,7 +28,7 @@ type AccessGateProps = {
 /** Picks the screen for the person. It protects no data: the API does that on every route. */
 export function AccessGate({
   next = null,
-  fallback = <AccessLoading />,
+  fallback = <LoadingScreen />,
   contentOnError = false,
   children: screens,
 }: AccessGateProps) {
@@ -108,14 +108,6 @@ function useRestoredPageCheck(isSignedIn: boolean): boolean {
   }, [isSignedIn, queryClient])
 
   return isHidden
-}
-
-function AccessLoading() {
-  return (
-    <main className="flex min-h-svh items-center justify-center">
-      <LoadingSpinner className="size-8 text-ink" />
-    </main>
-  )
 }
 
 function AccessError({ onRetry }: { onRetry: () => void }) {

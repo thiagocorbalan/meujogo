@@ -180,12 +180,13 @@ describe("the last used group", () => {
     open(PELADA, "ranking")
     renderSignedIn(SHELL)
 
-    expect(readLastGroup()).toBe(PELADA)
+    expect(readLastGroup()).toBe(groupsAs("owner")[1]?.id)
   })
 
-  test("is never a group outside the list", () => {
+  test("is never a group outside the list", async () => {
     open("de-outra-pessoa")
     renderSignedIn(SHELL)
+    await screen.findByRole("heading", { name: "Este grupo está indisponível." })
 
     expect(readLastGroup()).toBeNull()
   })
@@ -194,13 +195,14 @@ describe("the last used group", () => {
 describe("an unavailable group", () => {
   test.each([[[]], [["game"]], [["manage"]], [["manage", "players"]], [["rules"]]])(
     "takes the place of the screen at %j when the person is not in it",
-    (segments) => {
+    async (segments) => {
       open("de-outra-pessoa", ...segments)
       renderSignedIn(SHELL)
 
-      expect(screen.getByRole("heading", { name: "Este grupo está indisponível." })).toBeDefined()
+      expect(await screen.findByRole("heading", { name: "Este grupo está indisponível." })).toBeDefined()
       expect(screen.queryByText("conteúdo")).toBeNull()
       expect(screen.queryByRole("navigation")).toBeNull()
+      expect(router.replace).not.toHaveBeenCalled()
     }
   )
 
@@ -281,9 +283,10 @@ describe("an unavailable group", () => {
     expect(screen.queryByText("conteúdo")).toBeNull()
   })
 
-  test("has the faded symbol of the empty screens", () => {
+  test("has the faded symbol of the empty screens", async () => {
     open("de-outra-pessoa")
     renderSignedIn(SHELL)
+    await screen.findByRole("heading", { name: "Este grupo está indisponível." })
 
     expect(document.querySelector('[data-slot="brand-mark"]')).not.toBeNull()
   })
@@ -291,7 +294,7 @@ describe("an unavailable group", () => {
   test.each(["Ver meus grupos", "Voltar"])("%s opens the list to pick another one", async (label) => {
     open("de-outra-pessoa", "manage", "players")
     renderSignedIn(SHELL)
-    fireEvent.click(screen.getByRole("button", { name: label }))
+    fireEvent.click(await screen.findByRole("button", { name: label }))
 
     const dialog = within(await screen.findByRole("dialog", { name: "Seus grupos" }))
     expect(dialog.queryByRole("img", { name: "Grupo atual" })).toBeNull()

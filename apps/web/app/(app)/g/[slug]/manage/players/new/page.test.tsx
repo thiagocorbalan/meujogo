@@ -252,12 +252,12 @@ test.each(["moderator", "player"] as const)("refuses the %s, with the way back t
   expect(screen.queryByRole("textbox")).toBeNull()
 })
 
-test("says the group is unavailable when the person is not in it", () => {
+test("says the group is unavailable when the person is not in it", async () => {
   navigation.slug = "de-outra-pessoa"
-  stubApi({})
+  stubApi({ "GET /groups/de-outra-pessoa": () => refusal(404, "not_found", "Não encontramos o que você procurou.") })
   renderInGroup(<Page />, "owner")
 
-  expect(screen.getByRole("heading", { name: "Este grupo está indisponível." })).toBeDefined()
+  expect(await screen.findByRole("heading", { name: "Este grupo está indisponível." })).toBeDefined()
 })
 
 test("keeps the action at the foot of the screen, with no bottom navigation over it", () => {

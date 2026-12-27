@@ -8,6 +8,7 @@ import { GroupSwitcher } from "@meujogo/ui/components/mj/group-switcher"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@meujogo/ui/components/ui/sheet"
 import { iconPath } from "@meujogo/ui/icons"
+import { crestColors } from "./crest-colors"
 import { ROLE_LABELS } from "./roles"
 import { tabPath, type TabId } from "./tabs"
 
@@ -41,6 +42,7 @@ export function GroupSwitcherSheet({ groups, currentSlug, tab, open, onOpenChang
               name: group.name,
               role: ROLE_LABELS[group.role],
               emblem: group.emblemUrl ?? undefined,
+              ...crestColors(group.accentColor),
             }))}
             current={currentSlug}
             onSelect={choose}

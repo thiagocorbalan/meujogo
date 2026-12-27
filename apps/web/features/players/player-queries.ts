@@ -93,6 +93,11 @@ export async function countActivePlayers(queryClient: QueryClient, slug: string)
   return players.filter(({ status }) => status === "active").length
 }
 
+/** For a write elsewhere that changes the players, such as the link with an account. */
+export function refreshPlayers(queryClient: QueryClient, slug: string): void {
+  void queryClient.invalidateQueries({ queryKey: playersKey(slug) })
+}
+
 /** A write on the players of the group: refreshes the lists and, when refused by role, the access. */
 export function usePlayersMutation<Input, Output>(slug: string, write: (input: Input) => Promise<Output>) {
   const queryClient = useQueryClient()

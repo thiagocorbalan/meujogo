@@ -182,7 +182,10 @@ describe("player constraints", () => {
       tableNamed("player").uniqueConstraints.map(({ columns }) =>
         columns.map(({ name }) => name)
       )
-    ).toEqual([["groupId", "userId"]])
+    ).toEqual([
+      ["groupId", "userId"],
+      ["groupId", "id"],
+    ])
   })
 
   it("index the group and the status", () => {

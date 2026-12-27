@@ -347,3 +347,19 @@
   background-size: 64px 100%;
   animation: mj-slide 1.2s linear infinite;
 }
+
+/*
+ * On a phone, a toast at the top is as wide as the screen and would cover the close button of an open
+ * sheet, which can be at any height. It leaves that corner free: 16 px on the left, 60 px on the right.
+ */
+@media (max-width: 600px) {
+  :root:has([data-slot="sheet-content"][data-open]) [data-sonner-toaster][data-y-position="top"] [data-sonner-toast] {
+    flex-wrap: wrap;
+    width: calc(100% - 76px);
+  }
+
+  /* The action goes to a line of its own when there is no room beside the text. */
+  :root:has([data-slot="sheet-content"][data-open]) [data-sonner-toaster][data-y-position="top"] [data-content] {
+    flex-basis: 8rem;
+  }
+}

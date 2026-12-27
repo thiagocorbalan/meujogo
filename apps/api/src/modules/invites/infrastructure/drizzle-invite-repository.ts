@@ -1,4 +1,5 @@
 import { and, eq, isNull, notExists } from "drizzle-orm"
+import { lockAccount } from "../../../db/account-ownership.js"
 import type { Database } from "../../../db/database.js"
 import {
   group,
@@ -6,7 +7,6 @@ import {
   groupRules,
   invite,
   player,
-  user,
 } from "../../../db/schema/index.js"
 import type { GroupRole } from "../../../kernel/group-role.js"
 import type {
@@ -91,7 +91,7 @@ export class DrizzleInviteRepository implements InviteRepository {
     work: (invite: InviteInReplacement) => Promise<Result>
   ): Promise<Result> {
     return inviteTransaction(this.db, async (tx) => {
-      await lockAccount(tx, actor.userId)
+      await lockAccount(tx, actor.userId, "key share")
       const actorRole = await lockRole(tx, actor)
       return work(new DrizzleInviteInReplacement(tx, actor, actorRole))
     })
@@ -116,14 +116,6 @@ class DrizzleInviteInReplacement implements InviteInReplacement {
   record(entry: InviteAuditEntry): Promise<void> {
     return recordInGroup(this.tx, this.actor, entry)
   }
-}
-
-async function lockAccount(tx: Transaction, userId: string): Promise<void> {
-  await tx
-    .select({ id: user.id })
-    .from(user)
-    .where(eq(user.id, userId))
-    .for("key share")
 }
 
 async function lockRole(

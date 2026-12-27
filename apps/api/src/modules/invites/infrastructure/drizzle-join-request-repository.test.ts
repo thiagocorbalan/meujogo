@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { recordingDatabase } from "../../../testing/recording-database.js"
+import { databaseAnswering } from "../../../testing/fake-database.js"
 import type { AnswerInProgress } from "../application/ports/join-request-repository.js"
 import { DrizzleJoinRequestRepository } from "./drizzle-join-request-repository.js"
 
@@ -26,7 +26,7 @@ async function answering<Result>(
   locked: unknown[][] = [ACTOR, REQUEST],
   rows: unknown[][] = []
 ) {
-  const { db, queries } = recordingDatabase((text) =>
+  const { db, queries } = databaseAnswering((text) =>
     text.endsWith("for no key update") ? locked : rows
   )
   const result = await new DrizzleJoinRequestRepository(db).answer(REF, work)
@@ -36,7 +36,7 @@ async function answering<Result>(
 
 describe("DrizzleJoinRequestRepository readings", () => {
   it("reads the pending requests of the group, without the e-mail", async () => {
-    const { db, queries } = recordingDatabase(() => [
+    const { db, queries } = databaseAnswering(() => [
       [
         "request_1",
         "Nina",
@@ -88,7 +88,7 @@ describe("DrizzleJoinRequestRepository readings", () => {
   })
 
   it("reads only the requests of the person", async () => {
-    const { db, queries } = recordingDatabase(() => [
+    const { db, queries } = databaseAnswering(() => [
       ["declined", "group_1", "racha", "Racha", null, null, null],
     ])
 

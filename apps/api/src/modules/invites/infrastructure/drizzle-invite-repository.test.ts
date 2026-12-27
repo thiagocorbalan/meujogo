@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { recordingDatabase } from "../../../testing/recording-database.js"
+import { databaseAnswering } from "../../../testing/fake-database.js"
 import { InviteBusyError } from "../domain/invite-errors.js"
 import { DrizzleInviteRepository } from "./drizzle-invite-repository.js"
 
@@ -8,7 +8,7 @@ const EXPIRES_AT = "2027-01-03 12:00:00+00"
 const INVITE = { token: "token", expiresAt: new Date("2027-01-03T12:00:00Z") }
 
 function repositoryAnswering(answer: (text: string) => unknown[][]) {
-  const { db, queries } = recordingDatabase(answer)
+  const { db, queries } = databaseAnswering(answer)
   return { invites: new DrizzleInviteRepository(db), queries }
 }
 

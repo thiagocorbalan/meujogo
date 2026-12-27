@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { UnauthenticatedError } from "../../../kernel/domain-error.js"
-import { recordingDatabase } from "../../../testing/recording-database.js"
+import { databaseAnswering } from "../../../testing/fake-database.js"
 import type { EntryInProgress } from "../application/ports/entry-repository.js"
 import { DrizzleEntryRepository } from "./drizzle-entry-repository.js"
 
@@ -22,7 +22,7 @@ async function entering<Result>(
   work: (entry: EntryInProgress) => Promise<Result>,
   answer: (text: string) => unknown[][] | undefined = () => undefined
 ) {
-  const { db, queries } = recordingDatabase(
+  const { db, queries } = databaseAnswering(
     (text) => answer(text) ?? usualAnswer(text)
   )
   let lockQueries = 0
@@ -91,7 +91,7 @@ describe("DrizzleEntryRepository.enter", () => {
   })
 
   it("has no entry for an unknown link", async () => {
-    const { db } = recordingDatabase((text) =>
+    const { db } = databaseAnswering((text) =>
       text.includes(`from "user"`) ? [["Nina"]] : []
     )
     await expect(
@@ -100,7 +100,7 @@ describe("DrizzleEntryRepository.enter", () => {
   })
 
   it("refuses an account that is gone", async () => {
-    const { db } = recordingDatabase(() => [])
+    const { db } = databaseAnswering(() => [])
 
     await expect(
       new DrizzleEntryRepository(db).enter(NINA, async () => null)

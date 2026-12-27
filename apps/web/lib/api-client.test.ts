@@ -8,6 +8,7 @@ import {
   ApiTimeoutError,
   apiUpload,
   apiWrite,
+  fieldErrorsOf,
   NetworkError,
 } from "./api-client"
 
@@ -40,6 +41,23 @@ test("throws the code and the message the API answered with", async () => {
   expect(error).toBeInstanceOf(ApiError)
   expect(error).toMatchObject({ status: 401, code: "unauthenticated", message: "Entre na sua conta." })
 })
+
+test("carries the first error of each field, by its path", async () => {
+  const fields = { name: ["Dá um nome.", "Curto demais."], "vestSet.1.hex": ["Escolha uma cor válida."], odd: "x", none: [] }
+  stubFetch(async () => Response.json({ code: "validation_failed", message: "Confira.", details: { fields } }, { status: 400 }))
+
+  const error = await apiGet("/groups", groupListSchema).catch((reason: unknown) => reason)
+
+  expect(error).toMatchObject({ status: 400, details: { fields } })
+  expect(fieldErrorsOf(error)).toEqual({ name: "Dá um nome.", "vestSet.1.hex": "Escolha uma cor válida." })
+})
+
+test.each([new ApiError(400), new ApiError(400, "x", "y", { fields: null }), new NetworkError(), null])(
+  "finds no field in an error without them",
+  (error) => {
+    expect(fieldErrorsOf(error)).toEqual({})
+  }
+)
 
 test("keeps the status when the error body is not in the API format", async () => {
   stubFetch(async () => new Response("<html>Bad gateway</html>", { status: 502 }))

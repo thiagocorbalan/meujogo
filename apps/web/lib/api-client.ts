@@ -14,12 +14,14 @@ interface Schema<T> {
 export class ApiError extends Error {
   readonly status: number
   readonly code: string | null
+  readonly details: Readonly<Record<string, unknown>>
 
-  constructor(status: number, code: string | null = null, message = "") {
+  constructor(status: number, code: string | null = null, message = "", details: Record<string, unknown> = {}) {
     super(message)
     this.name = "ApiError"
     this.status = status
     this.code = code
+    this.details = details
   }
 }
 
@@ -86,6 +88,23 @@ export function errorText(error: unknown): string {
   return (error instanceof ApiError && error.message) || CONNECTION_ERROR_TEXT
 }
 
+/** The first text the API refused each field with, by its path in the body: `vestSet.2.name`. */
+export function fieldErrorsOf(error: unknown): Record<string, string> {
+  const fields = error instanceof ApiError ? error.details.fields : null
+  if (typeof fields !== "object" || fields === null) return {}
+  return Object.fromEntries(
+    Object.entries(fields).flatMap(([field, texts]: [string, unknown]) => {
+      const text: unknown = Array.isArray(texts) ? texts[0] : null
+      return typeof text === "string" ? [[field, text]] : []
+    })
+  )
+}
+
+/** Without an answer from the API itself, what was sent may have been written: repeating it could duplicate it. */
+export function mayHaveBeenWritten(error: Error): boolean {
+  return !(error instanceof ApiError && error.code !== null)
+}
+
 /** Turns what `fetch` rejects with into the errors of this module: a bare `TypeError` means no connection. */
 export async function reach<T>(call: () => Promise<T>): Promise<T> {
   try {
@@ -101,6 +120,6 @@ async function toApiError(response: Response): Promise<ApiError> {
   const body: unknown = await response.json().catch(() => null)
   const parsed = apiErrorSchema.safeParse(body)
   return parsed.success
-    ? new ApiError(response.status, parsed.data.code, parsed.data.message)
+    ? new ApiError(response.status, parsed.data.code, parsed.data.message, parsed.data.details)
     : new ApiError(response.status)
 }

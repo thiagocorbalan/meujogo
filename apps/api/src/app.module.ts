@@ -12,6 +12,8 @@ import { ImagesModule } from "./modules/images/images.module.js"
 import { IMAGE_ERROR_RESPONSES } from "./modules/images/presentation/image-error-responses.js"
 import { PlayersModule } from "./modules/players/players.module.js"
 import { PLAYER_ERROR_RESPONSES } from "./modules/players/presentation/player-error-responses.js"
+import { VENUE_ERROR_RESPONSES } from "./modules/venues/presentation/venue-error-responses.js"
+import { VenuesModule } from "./modules/venues/venues.module.js"
 import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
 
 @Module({
@@ -28,6 +30,7 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
     GroupsModule,
     ImagesModule,
     PlayersModule,
+    VenuesModule,
   ],
   providers: [
     // Nest tries the last declared filter first, so the catch-all comes before the specific one.
@@ -39,6 +42,7 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
           ...SIGN_IN_ERROR_RESPONSES,
           ...IMAGE_ERROR_RESPONSES,
           ...PLAYER_ERROR_RESPONSES,
+          ...VENUE_ERROR_RESPONSES,
         }),
     },
   ],

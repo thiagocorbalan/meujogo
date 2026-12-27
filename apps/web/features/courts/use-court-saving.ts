@@ -1,0 +1,95 @@
+import { useRef, useState } from "react"
+import type { CreateVenueRequest, UpdateVenueRequest, Venue } from "@meujogo/shared"
+import { useQueryClient } from "@tanstack/react-query"
+import { mayHaveBeenWritten } from "../../lib/api-client"
+import { differencesFrom } from "./court-draft"
+import { createCourt, listCourts, makeCourtDefault, storeCourt, updateCourt, useCourtsMutation } from "./court-queries"
+
+/**
+ * The court on the screen: the one of the address or, on the screen of a new one, the one it created.
+ * It outlives the list, so that a court somebody else deleted does not take the form with it.
+ */
+export function useCourt(slug: string, courts: Venue[] | undefined, id: string | null) {
+  const queryClient = useQueryClient()
+  const [last, setLast] = useState<Venue | null>(null)
+  const live = courts?.find((court) => court.id === (id ?? last?.id))
+  if (live && live !== last) setLast(live)
+
+  async function keep(saved: Venue) {
+    await storeCourt(queryClient, slug, saved)
+    setLast(saved)
+  }
+
+  return { court: live ?? last, keep }
+}
+
+type Saving = {
+  /** Without a court, the request creates one. */
+  court: Venue | null
+  request: CreateVenueRequest | UpdateVenueRequest
+  shouldBeDefault: boolean
+}
+
+type CourtSavingOptions = {
+  slug: string
+  courts: readonly Venue[] | undefined
+  /** Puts the saved court on the screen. */
+  keep: (saved: Venue) => Promise<void>
+  onDetailsSaved: () => void
+}
+
+/** Saves the court and then, on its own, that it is the default one: the second can fail with the first saved. */
+export function useCourtSaving({ slug, courts, keep, onDetailsSaved }: CourtSavingOptions) {
+  const queryClient = useQueryClient()
+  const creation = useCreation(slug)
+  const [wasPartlySaved, setWasPartlySaved] = useState(false)
+  const save = useCourtsMutation(slug, write)
+
+  async function write({ court: known, request, shouldBeDefault }: Saving): Promise<void> {
+    setWasPartlySaved(false)
+    let current = known ?? (await creation.findLost())
+    // Before anything else can fail, or the next try would create it again.
+    if (current && !known) await keep(current)
+
+    const missing = current ? differencesFrom(current, request) : request
+    if (Object.keys(missing).length > 0) {
+      current = current
+        ? await updateCourt(slug, current.id, missing)
+        : await creation.create(request as CreateVenueRequest, courts ?? [])
+      await keep(current)
+      setWasPartlySaved(true)
+    }
+    onDetailsSaved()
+    if (!current || current.isDefault || !shouldBeDefault) return
+    await storeCourt(queryClient, slug, await makeCourtDefault(slug, current.id))
+  }
+
+  return { save, wasPartlySaved }
+}
+
+/** Creates a court, and recognizes the one whose answer was lost instead of creating it twice. */
+function useCreation(slug: string) {
+  const lost = useRef<{ request: CreateVenueRequest; knownIds: ReadonlySet<string> } | null>(null)
+
+  async function findLost(): Promise<Venue | null> {
+    if (!lost.current) return null
+    const { request, knownIds } = lost.current
+    const courts = await listCourts(slug)
+    lost.current = null
+    const isTheLostOne = (court: Venue) => Object.keys(differencesFrom(court, request)).length === 0
+    return courts.find((court) => !knownIds.has(court.id) && isTheLostOne(court)) ?? null
+  }
+
+  async function create(request: CreateVenueRequest, known: readonly Venue[]): Promise<Venue> {
+    try {
+      return await createCourt(slug, request)
+    } catch (error) {
+      if (error instanceof Error && mayHaveBeenWritten(error)) {
+        lost.current = { request, knownIds: new Set(known.map(({ id }) => id)) }
+      }
+      throw error
+    }
+  }
+
+  return { findLost, create }
+}

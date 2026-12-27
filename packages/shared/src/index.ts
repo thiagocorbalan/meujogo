@@ -61,3 +61,17 @@ export {
   type UpdateMyPlayerRequest,
   type UpdatePlayerRequest,
 } from "./players.ts"
+export {
+  DEFAULT_VEST_SET,
+  VEST_PALETTE,
+  createVenueRequestSchema,
+  updateVenueRequestSchema,
+  venueListSchema,
+  venueSchema,
+  type CreateVenueRequest,
+  type UpdateVenueRequest,
+  type Venue,
+  type VenueList,
+  type Vest,
+  type VestColor,
+} from "./venues.ts"

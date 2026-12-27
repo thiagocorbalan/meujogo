@@ -14,10 +14,10 @@ import {
 import { Button } from "@meujogo/ui/components/ui/button"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { ApiError, errorText } from "../../lib/api-client"
-import { ErrorMessage } from "./error-message"
+import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { displayName } from "./player-names"
 import { deactivatePlayer, deletePlayer, reactivatePlayer, useIsSavingPlayers, usePlayersMutation } from "./player-queries"
-import { SaveButton } from "./save-button"
+import { SaveButton } from "../forms/save-button"
 
 type Question = "deactivate" | "delete" | "has-history"
 

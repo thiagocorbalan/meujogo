@@ -112,7 +112,7 @@ describe("RN-150: code by e-mail", () => {
     const alert = await screen.findByRole("alert")
     expect(alert.textContent).toBe("Esse e-mail não parece certo. Confere?")
     expect(emailField().getAttribute("aria-describedby")).toBe(alert.id)
-    expect(document.activeElement).toBe(emailField())
+    await waitFor(() => expect(document.activeElement).toBe(emailField()))
   })
 
   test("shows the message of the API below the buttons, with nothing to retry", async () => {

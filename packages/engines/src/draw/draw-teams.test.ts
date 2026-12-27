@@ -168,6 +168,14 @@ describe.each(["random", "balanced"] as const)(
     ])("RN-041 RN-042: rejects %s", (_, invalid) => {
       expect(() => drawTeams({ ...valid, ...invalid })).toThrow(RangeError)
     })
+
+    it("RN-042: an invalid id says that it came from players", () => {
+      for (const id of ["p0", 7 as unknown as string]) {
+        const players = [...roster(10), player(id)]
+
+        expect(() => drawTeams({ ...valid, players })).toThrow("in players")
+      }
+    })
   }
 )
 

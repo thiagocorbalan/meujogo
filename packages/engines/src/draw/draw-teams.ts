@@ -1,6 +1,6 @@
 import { balancedDivision } from "./balanced-division.ts"
+import { drawOrder } from "./draw-order.ts"
 import { DEFAULT_DRAW_WEIGHTS } from "./imbalance-cost.ts"
-import { previousDivision } from "./previous-division.ts"
 import { seededRandom } from "./seeded-random.ts"
 import { summarizeTeam } from "./summarize-team.ts"
 import type { DrawInput, DrawPlayer, DrawResult } from "./types.ts"
@@ -11,67 +11,33 @@ import {
   assertWeights,
 } from "./validation.ts"
 
-// The chance of the same players every time is at most 1 in 3 to this power.
-const MAX_QUEUE_DRAWS = 64
-
 export function drawTeams<P extends DrawPlayer>(
   input: DrawInput<P>
 ): DrawResult<P> {
   assertInput(input)
   const {
     mode,
-    players,
     teamCount,
     playersPerTeam,
     weights = DEFAULT_DRAW_WEIGHTS,
     seed,
-    previousTeams = [],
   } = input
   const random = seededRandom(seed)
+  const { order, avoided, repeated } = drawOrder(input, random)
   const drawnCount = teamCount * playersPerTeam
-  const previousIn = (order: readonly P[]) =>
-    mode === "balanced"
-      ? previousDivision(
-          order.slice(0, drawnCount),
-          playersPerTeam,
-          previousTeams
-        )
-      : undefined
+  const drawn = order.slice(0, drawnCount)
 
-  let shuffled = random.shuffle(players)
-  let avoided = previousIn(shuffled)
-  // Teams of 1 change only with who plays, so the queue has to change.
-  if (playersPerTeam === 1 && players.length > drawnCount) {
-    for (let left = MAX_QUEUE_DRAWS; avoided && left > 0; left--) {
-      shuffled = random.shuffle(players)
-      avoided = previousIn(shuffled)
-    }
-    if (avoided) {
-      // The last in the queue comes first, which is always someone new.
-      shuffled.reverse()
-      avoided = undefined
-    }
-  }
-  const repeated = playersPerTeam === 1 && avoided !== undefined
-
-  const drawn = shuffled.slice(0, drawnCount)
   const teams =
     mode === "random"
       ? dealInTurns(drawn, teamCount)
-      : balancedDivision(
-          drawn,
-          teamCount,
-          weights,
-          random,
-          repeated ? undefined : avoided
-        )
+      : balancedDivision(drawn, teamCount, weights, random, avoided)
 
   return {
     teams: teams.map((team) => ({
       players: team,
       summary: summarizeTeam(team),
     })),
-    queue: shuffled.slice(drawnCount),
+    queue: order.slice(drawnCount),
     repeated,
   }
 }
@@ -104,5 +70,8 @@ function assertInput({
   }
   assertPlayers(players)
   assertWeights(weights)
-  assertUniqueIds(previousTeams.flat().map((id) => ({ id })))
+  assertUniqueIds(
+    "previousTeams",
+    previousTeams.flat().map((id) => ({ id }))
+  )
 }

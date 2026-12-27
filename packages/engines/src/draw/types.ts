@@ -40,7 +40,9 @@ export interface DrawInput<P extends DrawPlayer> {
   readonly seed: number
   /**
    * The ids of each team on screen, even if changed by hand. The balanced mode
-   * does not repeat them; the random mode ignores them.
+   * gives another division whenever one is possible, and the random mode
+   * ignores them. They do not change the queue, which follows the seed, except
+   * with teams of 1: there, only another queue gives other teams.
    */
   readonly previousTeams?: readonly (readonly string[])[]
 }
@@ -53,6 +55,9 @@ export interface DrawnTeam<P extends DrawPlayer> {
 export interface DrawResult<P extends DrawPlayer> {
   teams: DrawnTeam<P>[]
   queue: P[]
-  /** The previous teams came back because no other division is possible. */
+  /**
+   * The balanced mode gave the previous teams again, as no other division is
+   * possible. Always false in the random mode, even if the teams coincide.
+   */
   repeated: boolean
 }

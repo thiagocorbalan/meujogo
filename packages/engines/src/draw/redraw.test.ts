@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest"
 import { drawTeams } from "./draw-teams.ts"
 import { imbalanceCost } from "./imbalance-cost.ts"
-import { allDivisions, divisionKey } from "./testing/divisions.ts"
+import {
+  allowedKeys,
+  COST_ROUNDING,
+  divisionKey,
+  nearLimit,
+  rankedDivisions,
+} from "./testing/divisions.ts"
 import { MANY_DRAWS } from "./testing/many-draws.ts"
 import { idsOf, player, roster } from "./testing/players.ts"
 import type { DrawInput, DrawPlayer, DrawWeights } from "./types.ts"
-
-const ROUNDING = 1e-6
 
 const ONLY_ELO: DrawWeights = {
   elo: 1,
@@ -67,34 +71,6 @@ function balanced(
   }
 }
 
-function rankedDivisions(
-  players: readonly DrawPlayer[],
-  playersPerTeam: number
-) {
-  return allDivisions(players, playersPerTeam)
-    .map((teams) => ({
-      key: divisionKey(teams),
-      ids: teams.map(idsOf),
-      cost: imbalanceCost(teams),
-    }))
-    .sort((one, other) => one.cost - other.cost)
-}
-
-type Ranked = ReturnType<typeof rankedDivisions>
-
-/** Within 1.05 of the lowest cost of all, or else the cheapest left. */
-function allowedAfter(ranked: Ranked, previousKey: string): Set<string> {
-  const others = ranked.filter(({ key }) => key !== previousKey)
-  const near = others.filter(
-    ({ cost }) => cost <= ranked[0].cost * 1.05 + ROUNDING
-  )
-  const allowed =
-    near.length > 0
-      ? near
-      : others.filter(({ cost }) => cost <= others[0].cost + ROUNDING)
-  return new Set(allowed.map(({ key }) => key))
-}
-
 describe("drawTeams again in balanced mode", MANY_DRAWS, () => {
   it.each([
     { teamCount: 2, playersPerTeam: 2 },
@@ -118,7 +94,7 @@ describe("drawTeams again in balanced mode", MANY_DRAWS, () => {
           })
 
           expect(key).not.toBe(previous.key)
-          expect(allowedAfter(ranked, previous.key)).toContain(key)
+          expect(allowedKeys(ranked, previous.key)).toContain(key)
           expect(repeated).toBe(false)
         }
       }
@@ -129,8 +105,8 @@ describe("drawTeams again in balanced mode", MANY_DRAWS, () => {
     const players = roster(10, 1)
     const [lowest, next, third] = rankedDivisions(players, 5)
 
-    expect(next.cost).toBeGreaterThan(lowest.cost * 1.05 + ROUNDING)
-    expect(third.cost).toBeGreaterThan(next.cost + ROUNDING)
+    expect(next.cost).toBeGreaterThan(nearLimit(lowest.cost))
+    expect(third.cost).toBeGreaterThan(next.cost + COST_ROUNDING)
     for (let seed = 0; seed < 4; seed++) {
       const { key } = balanced({
         players,
@@ -380,7 +356,9 @@ describe("drawTeams again in any mode", () => {
       ]
 
       for (const previousTeams of invalid) {
-        expect(() => drawTeams({ ...input, previousTeams })).toThrow(RangeError)
+        const draw = () => drawTeams({ ...input, previousTeams })
+        expect(draw).toThrow(RangeError)
+        expect(draw).toThrow("previousTeams")
       }
     }
   )

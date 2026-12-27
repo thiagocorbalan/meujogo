@@ -13,7 +13,7 @@ export interface GoalRecord {
 export function goalsPerMatchOf(
   group: readonly GoalRecord[]
 ): Map<string, number> {
-  assertUniqueIds(group)
+  assertUniqueIds("group", group)
   let totalGoals = 0
   let totalMatches = 0
   for (const { id, goals, matches } of group) {

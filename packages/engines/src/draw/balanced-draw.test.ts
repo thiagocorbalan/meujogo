@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest"
 import { drawTeams } from "./draw-teams.ts"
 import { DEFAULT_DRAW_WEIGHTS, imbalanceCost } from "./imbalance-cost.ts"
-import { allDivisions, divisionKey } from "./testing/divisions.ts"
+import {
+  allowedKeys,
+  divisionKey,
+  nearLimit,
+  rankedDivisions,
+} from "./testing/divisions.ts"
 import { MANY_DRAWS } from "./testing/many-draws.ts"
 import { idsOf, player, roster } from "./testing/players.ts"
 import type { DrawPlayer, DrawWeights } from "./types.ts"
 
-const ROUNDING = 1e-6
 const TIMED_ATTEMPTS = 6
 
 function balancedTeams(
@@ -30,15 +34,7 @@ function nearDivisions(
   playersPerTeam: number,
   weights?: DrawWeights
 ): Set<string> {
-  const costs = allDivisions(players, playersPerTeam).map(
-    (teams) => [divisionKey(teams), imbalanceCost(teams, weights)] as const
-  )
-  const lowest = Math.min(...costs.map(([, cost]) => cost))
-  return new Set(
-    costs
-      .filter(([, cost]) => cost <= lowest * 1.05 + ROUNDING)
-      .map(([key]) => key)
-  )
+  return allowedKeys(rankedDivisions(players, playersPerTeam, weights))
 }
 
 function timeInMs(run: () => void): number {
@@ -120,7 +116,7 @@ describe("drawTeams in balanced mode", MANY_DRAWS, () => {
 
     expect(new Set(draws.map(divisionKey)).size).toBeGreaterThan(1)
     for (const teams of draws) {
-      expect(imbalanceCost(teams)).toBeLessThanOrEqual(lowest * 1.05 + ROUNDING)
+      expect(imbalanceCost(teams)).toBeLessThanOrEqual(nearLimit(lowest))
     }
   })
 
@@ -129,9 +125,7 @@ describe("drawTeams in balanced mode", MANY_DRAWS, () => {
     const lowestKnown = 1.8
     const teams = balancedTeams(roster(18), 6, 8)
 
-    expect(imbalanceCost(teams)).toBeLessThanOrEqual(
-      lowestKnown * 1.05 + ROUNDING
-    )
+    expect(imbalanceCost(teams)).toBeLessThanOrEqual(nearLimit(lowestKnown))
   })
 
   it("RN-219: the strongest team does not always come first", () => {

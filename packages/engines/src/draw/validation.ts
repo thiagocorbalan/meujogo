@@ -15,11 +15,16 @@ export function assertIntegerAtLeast(
   }
 }
 
-export function assertUniqueIds(items: readonly { readonly id: string }[]) {
+export function assertUniqueIds(
+  listName: string,
+  items: readonly { readonly id: string }[]
+): void {
   const seen = new Set<string>()
   for (const { id } of items) {
-    if (typeof id !== "string") throw new RangeError("id must be a string")
-    if (seen.has(id)) throw new RangeError(`duplicate id: ${id}`)
+    if (typeof id !== "string") {
+      throw new RangeError(`every id in ${listName} must be a string`)
+    }
+    if (seen.has(id)) throw new RangeError(`duplicate id in ${listName}: ${id}`)
     seen.add(id)
   }
 }
@@ -31,7 +36,7 @@ export function assertWeights(weights: DrawWeights): void {
 }
 
 export function assertPlayers(players: readonly DrawPlayer[]): void {
-  assertUniqueIds(players)
+  assertUniqueIds("players", players)
   let eloMagnitude = 0
   let goals = 0
   for (const player of players) {

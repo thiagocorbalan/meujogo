@@ -51,6 +51,7 @@ describe("group scope (RN-002, RN-004)", () => {
         "group_settings",
         "player",
         "season",
+        "venue",
       ])
     )
   })
@@ -152,6 +153,46 @@ describe("player constraints", () => {
       "avatarKey",
       "nickname",
       "userId",
+    ])
+  })
+})
+
+describe("venue constraints (RN-013)", () => {
+  it("allow a single default venue per group", () => {
+    expect(uniqueIndexes("venue")).toEqual([
+      { columns: ["groupId"], where: `"venue"."is_default"` },
+    ])
+  })
+
+  it("never allow an archived default venue", () => {
+    expect(
+      tableNamed("venue").checks.map(
+        ({ value }) => dialect.sqlToQuery(value).sql
+      )
+    ).toEqual([`not "venue"."is_default" or "venue"."archived_at" is null`])
+  })
+
+  it("index the group", () => {
+    expect(
+      tableNamed("venue")
+        .indexes.filter(({ config }) => !config.unique)
+        .map(({ config }) =>
+          config.columns.map((column) => (column as IndexColumn).name)
+        )
+    ).toEqual([["groupId"]])
+  })
+
+  it("make optional only what the venue may not have", () => {
+    const optional = tableNamed("venue")
+      .columns.filter(({ notNull }) => !notNull)
+      .map(({ name }) => name)
+    expect(optional.sort()).toEqual([
+      "address",
+      "archivedAt",
+      "lat",
+      "lng",
+      "mapsUrl",
+      "name",
     ])
   })
 })

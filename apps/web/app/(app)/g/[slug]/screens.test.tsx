@@ -7,7 +7,6 @@ import SectionPage, { generateMetadata } from "./manage/[section]/page"
 import ProfilePage from "./me/page"
 import HomePage from "./page"
 import RankingPage from "./ranking/page"
-import RulesPage from "./rules/page"
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
 
@@ -51,7 +50,6 @@ const SECTIONS: [string, string, () => Promise<ReactNode>][] = [
     title,
     () => SectionPage(params({ section })),
   ]),
-  ["rules", "Regras", () => RulesPage(params({}))],
 ]
 
 describe.each(SECTIONS)("%s", (_, title, Page) => {

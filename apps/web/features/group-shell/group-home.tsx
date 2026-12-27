@@ -6,13 +6,15 @@ import { useQuery } from "@tanstack/react-query"
 import Link from "next/link"
 import { Icon } from "@meujogo/ui/components/icon"
 import { Hero, HeroAction, HeroNumber } from "@meujogo/ui/components/mj/hero"
-import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
+import { ListGroup, ListRow, StatusChip } from "@meujogo/ui/components/mj/list"
 import { Alert, AlertDescription, AlertTitle } from "@meujogo/ui/components/ui/alert"
 import { Button } from "@meujogo/ui/components/ui/button"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { iconPath } from "@meujogo/ui/icons"
 import { LoadingSpinner } from "../access/loading-spinner"
 import { playersQuery } from "../players/player-queries"
+import { rulesQuery } from "../rules/rules-queries"
+import { rulesPath } from "../rules/rules-paths"
 import { groupMenu } from "./group-menu"
 import { groupQuery } from "./group-queries"
 import { InviteSheet } from "./invite-sheet"
@@ -30,6 +32,8 @@ function GroupOverview({ slug, role }: { slug: string; role: GroupRole }) {
   const [isInviting, setIsInviting] = useState(false)
   const season = useQuery(groupQuery(slug))
   const players = useQuery(playersQuery(slug, isAdminRole(role)))
+  // A failure here stays quiet: the notice is not worth an error over the rest of the tab.
+  const hasNewRules = useQuery(rulesQuery(slug)).data?.hasUnseenVersion === true
   const activePlayers = players.data?.players.filter(({ status }) => status === "active")
   const failed = [season, players].filter(hasNothingToShow)
   const isPlayersMissing = hasNothingToShow(players)
@@ -38,6 +42,17 @@ function GroupOverview({ slug, role }: { slug: string; role: GroupRole }) {
 
   return (
     <div className="flex flex-col gap-6">
+      {hasNewRules ? (
+        <Alert role="status">
+          <Icon path={iconPath("info")} />
+          <AlertTitle>As regras do grupo mudaram. Dá uma lida.</AlertTitle>
+          <AlertDescription>
+            <Link href={rulesPath(slug)} className="inline-flex min-h-11 items-center rounded-sm font-semibold text-ink outline-none focus-visible:ring-3 focus-visible:ring-ring">
+              Ver regras
+            </Link>
+          </AlertDescription>
+        </Alert>
+      ) : null}
       {failed.length > 0 ? (
         <LoadError
           title={loadErrorTitle({ season: hasNothingToShow(season), players: isPlayersMissing })}
@@ -75,7 +90,13 @@ function GroupOverview({ slug, role }: { slug: string; role: GroupRole }) {
             key={id}
             start={<Icon path={iconPath(icon)} className="size-5 text-ink" />}
             title={title}
-            end={id === "players" ? <PlayersTotal total={activePlayers?.length} isPending={players.isPending && !isPlayersMissing} /> : null}
+            end={
+              id === "players" ? (
+                <PlayersTotal total={activePlayers?.length} isPending={players.isPending && !isPlayersMissing} />
+              ) : id === "rules" && hasNewRules ? (
+                <StatusChip>Atualizadas</StatusChip>
+              ) : null
+            }
             chevron
             href={path}
             linkComponent={Link}

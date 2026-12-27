@@ -47,6 +47,26 @@ function HeaderButton({ icon: path, label, tone = "light", className, children, 
   )
 }
 
+type ProfileButtonProps = {
+  /** Normalmente um `PlayerAvatar` de 32 px. */
+  avatar: React.ReactNode
+  onClick: () => void
+}
+
+/** O avatar que abre "Minha conta", com 44 px de área de toque. */
+function ProfileButton({ avatar, onClick }: ProfileButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Minha conta"
+      className={cn("relative rounded-full before:absolute before:-inset-1.5 before:content-['']", focusRing)}
+    >
+      {avatar}
+    </button>
+  )
+}
+
 /* ------------------------------------------------------------------ */
 /* Raiz: as cinco abas                                                 */
 /* ------------------------------------------------------------------ */
@@ -142,14 +162,7 @@ function RootHeader({
             </HeaderButton>
           ) : null}
           {onProfile ? (
-            <button
-              type="button"
-              onClick={onProfile}
-              aria-label="Minha conta"
-              className={cn("relative rounded-full before:absolute before:-inset-1.5 before:content-['']", focusRing)}
-            >
-              {avatar}
-            </button>
+            <ProfileButton avatar={avatar} onClick={onProfile} />
           ) : (
             avatar
           )}
@@ -262,5 +275,5 @@ function ImmersiveSheet({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-export { HeaderButton, RootHeader, DetailHeader, ImmersiveHeader, ImmersiveBlock, ImmersiveSheet }
-export type { HeaderButtonProps, RootHeaderProps, CenteredHeaderProps as DetailHeaderProps, ImmersiveBlockProps }
+export { HeaderButton, ProfileButton, RootHeader, DetailHeader, ImmersiveHeader, ImmersiveBlock, ImmersiveSheet }
+export type { HeaderButtonProps, ProfileButtonProps, RootHeaderProps, CenteredHeaderProps as DetailHeaderProps, ImmersiveBlockProps }

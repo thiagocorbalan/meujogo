@@ -1,5 +1,6 @@
 import { and, asc, eq, type SQL } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
+import { isForeignKeyViolation } from "../../../db/postgres-error.js"
 import { groupSettings, venue } from "../../../db/schema/index.js"
 import type {
   GroupVenues,
@@ -9,8 +10,6 @@ import { VenueHasSessionsError } from "../domain/venue-errors.js"
 import type { NewVenue, Venue, VenueChanges } from "../domain/venue.js"
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0]
-
-const FOREIGN_KEY_VIOLATION = "23503"
 
 const VENUE_COLUMNS = {
   id: venue.id,
@@ -121,14 +120,4 @@ async function lockMaxTeams(tx: Transaction, groupId: string): Promise<number> {
     .for("update")
   if (!settings) throw new Error("Group without settings")
   return settings.maxTeams
-}
-
-// Drizzle wraps the driver error, which carries the code, as the cause.
-function isForeignKeyViolation(error: unknown): boolean {
-  const cause = error instanceof Error ? error.cause : undefined
-  return (
-    cause instanceof Error &&
-    "code" in cause &&
-    cause.code === FOREIGN_KEY_VIOLATION
-  )
 }

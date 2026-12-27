@@ -1,6 +1,7 @@
 import { and, asc, eq, type SQL } from "drizzle-orm"
 import { randomUUID } from "node:crypto"
 import type { Database } from "../../../db/database.js"
+import { isForeignKeyViolation } from "../../../db/postgres-error.js"
 import { groupSettings, player } from "../../../db/schema/index.js"
 import type {
   PlayerRef,
@@ -13,8 +14,6 @@ import type {
   PlayerChanges,
   PlayerStatus,
 } from "../domain/player.js"
-
-const FOREIGN_KEY_VIOLATION = "23503"
 
 const PLAYER_COLUMNS = {
   id: player.id,
@@ -139,14 +138,4 @@ export class DrizzlePlayerRepository implements PlayerRepository {
 
 function isPlayer({ groupId, playerId }: PlayerRef): SQL | undefined {
   return and(eq(player.groupId, groupId), eq(player.id, playerId))
-}
-
-// Drizzle wraps the driver error, which carries the code, as the cause.
-function isForeignKeyViolation(error: unknown): boolean {
-  const cause = error instanceof Error ? error.cause : undefined
-  return (
-    cause instanceof Error &&
-    "code" in cause &&
-    cause.code === FOREIGN_KEY_VIOLATION
-  )
 }

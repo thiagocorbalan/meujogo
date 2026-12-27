@@ -1,4 +1,4 @@
-import type { Player } from "@meujogo/shared"
+import { createPlayerRequestSchema, type Player } from "@meujogo/shared"
 
 type Names = Pick<Player, "name" | "nickname">
 
@@ -31,4 +31,33 @@ export function repeatedNames(names: readonly string[]): { name: string; count: 
 /** Without accents, case or spaces at the ends. */
 export function plain(text: string): string {
   return text.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase()
+}
+
+/** As typed in the form. */
+export type NameTexts = { name: string; nickname: string }
+
+type NamesReading = {
+  names: Names | null
+  errors: Partial<NameTexts>
+}
+
+/** Checks only what was changed: a player from before the maximums can have a longer text, and keep it. */
+export function readNames(player: Names | null, { name, nickname }: NameTexts): NamesReading {
+  const current = { name: player?.name ?? "", nickname: player?.nickname ?? null }
+  const parsed = player
+    ? createPlayerRequestSchema.partial().safeParse({
+        name: isSameText(name, current.name) ? undefined : name,
+        nickname: isSameText(nickname, current.nickname ?? "") ? undefined : nickname,
+      })
+    : createPlayerRequestSchema.safeParse({ name, nickname })
+  if (!parsed.success) {
+    const messageOf = (field: keyof NameTexts) => parsed.error.issues.find(({ path }) => path[0] === field)?.message
+    return { names: null, errors: { name: messageOf("name"), nickname: messageOf("nickname") } }
+  }
+  const { name: newName = current.name, nickname: newNickname = current.nickname } = parsed.data
+  return { names: { name: newName, nickname: newNickname }, errors: {} }
+}
+
+function isSameText(typed: string, saved: string): boolean {
+  return typed.trim() === saved.trim()
 }

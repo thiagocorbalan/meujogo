@@ -16,7 +16,14 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { ApiError, errorText } from "../../lib/api-client"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { displayName } from "./player-names"
-import { deactivatePlayer, deletePlayer, reactivatePlayer, useIsSavingPlayers, usePlayersMutation } from "./player-queries"
+import {
+  deactivatePlayer,
+  deletePlayer,
+  isPlayerRemoved,
+  reactivatePlayer,
+  useIsSavingPlayers,
+  usePlayersMutation,
+} from "./player-queries"
 import { SaveButton } from "../forms/save-button"
 
 type Question = "deactivate" | "delete" | "has-history"
@@ -24,7 +31,7 @@ type Question = "deactivate" | "delete" | "has-history"
 type PlayerExitProps = {
   slug: string
   player: PlayerWithAttributes
-  /** The player changed status or is gone. */
+  /** The player changed status or is gone, or nothing can be done with them any more. */
   onDone: () => void
 }
 
@@ -50,21 +57,32 @@ export function PlayerExit({ slug, player, onDone }: PlayerExitProps) {
   }
 
   function finish(text: string) {
+    leave()
+    toast.success(text)
+  }
+
+  function leave() {
     isDone.current = true
     setIsAsking(false)
     onDone()
-    toast.success(text)
+  }
+
+  function leaveIfRemoved(error: Error) {
+    if (!isPlayerRemoved(error)) return
+    leave()
+    toast.error(errorText(error))
   }
 
   function confirm() {
     if (!isDeleting) {
-      deactivation.mutate(undefined, { onSuccess: () => finish(`${name} inativado.`) })
+      deactivation.mutate(undefined, { onSuccess: () => finish(`${name} inativado.`), onError: leaveIfRemoved })
       return
     }
     deletion.mutate(undefined, {
       onSuccess: () => finish(`${name} excluído.`),
       onError: (error) => {
         if (error instanceof ApiError && error.code === "player_has_history") setQuestion("has-history")
+        leaveIfRemoved(error)
       },
     })
   }
@@ -78,7 +96,9 @@ export function PlayerExit({ slug, player, onDone }: PlayerExitProps) {
             variant="secondary"
             isSaving={reactivation.isPending}
             disabled={isSaving}
-            onClick={() => reactivation.mutate(undefined, { onSuccess: () => finish(`${name} reativado.`) })}
+            onClick={() =>
+              reactivation.mutate(undefined, { onSuccess: () => finish(`${name} reativado.`), onError: leaveIfRemoved })
+            }
           >
             Reativar
           </SaveButton>

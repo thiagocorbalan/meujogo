@@ -1,3 +1,5 @@
+import { NEW_PLAYER_DEFAULTS } from "../../../kernel/new-player.js"
+
 export type PlayerStatus = "active" | "injured" | "inactive"
 
 export type GoalkeeperMode = "fixed" | "per_team" | "none"
@@ -40,25 +42,15 @@ export type PlayerChanges = Partial<
 
 const PORTUGUESE_ORDER = new Intl.Collator("pt-BR")
 
-const DEFAULT_PROFILE: Omit<PlayerProfile, "name"> = {
-  nickname: null,
-  position: "outfield",
-  type: "regular",
-  skill: "medium",
-  fieldPosition: "midfield",
-  pace: "medium",
-}
-
 export function newPlayer(
   input: PlayerInput,
   { initialElo, now }: { initialElo: number; now: Date }
 ): NewPlayer {
   return {
-    ...DEFAULT_PROFILE,
+    ...NEW_PLAYER_DEFAULTS,
     ...input,
-    status: "active",
     elo: initialElo,
-    attributesRatedAt: ratesAttributes(input) ? now : null,
+    ...(ratesAttributes(input) && { attributesRatedAt: now }),
   }
 }
 

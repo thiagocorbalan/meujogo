@@ -1,28 +1,10 @@
-export interface OwnerPlayer {
+import { NEW_PLAYER_DEFAULTS } from "../../../kernel/new-player.js"
+
+export type OwnerPlayer = typeof NEW_PLAYER_DEFAULTS & {
   readonly name: string
-  readonly nickname: null
-  readonly position: "outfield"
-  readonly type: "regular"
-  readonly status: "active"
   readonly elo: number
-  readonly skill: "medium"
-  readonly fieldPosition: "midfield"
-  readonly pace: "medium"
-  /** `null` means not rated yet. */
-  readonly attributesRatedAt: null
 }
 
 export function ownerPlayer(name: string, initialElo: number): OwnerPlayer {
-  return {
-    name,
-    nickname: null,
-    position: "outfield",
-    type: "regular",
-    status: "active",
-    elo: initialElo,
-    skill: "medium",
-    fieldPosition: "midfield",
-    pace: "medium",
-    attributesRatedAt: null,
-  }
+  return { ...NEW_PLAYER_DEFAULTS, name, elo: initialElo }
 }

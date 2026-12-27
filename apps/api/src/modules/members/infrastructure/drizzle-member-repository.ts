@@ -144,8 +144,9 @@ class DrizzleMembersInTransfer
 }
 
 /**
- * Accounts come before members, as in the deletion of an account. The log
- * refers to the account of the actor, so it is held here too.
+ * Accounts come before members: the foreign key cascades from the account to
+ * the members, and the opposite order could wait in a circle. The log refers
+ * to the account of the actor, so it is held here too.
  */
 async function lockAccounts(
   tx: Transaction,

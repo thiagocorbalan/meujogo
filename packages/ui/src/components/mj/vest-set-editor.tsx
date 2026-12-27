@@ -2,10 +2,10 @@ import * as React from "react"
 import { flushSync } from "react-dom"
 import { iconPath } from "@meujogo/ui/icons"
 import { Icon } from "@meujogo/ui/components/icon"
-import { TextField } from "@meujogo/ui/components/mj/address-field"
 import { ColorPicker, toHex, type NamedColor } from "@meujogo/ui/components/mj/color-picker"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { SectionTitle } from "@meujogo/ui/components/mj/list"
+import { TextField } from "@meujogo/ui/components/mj/text-field"
 import { Vest } from "@meujogo/ui/components/mj/vest"
 import { Button } from "@meujogo/ui/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@meujogo/ui/components/ui/sheet"
@@ -229,16 +229,19 @@ function NewVestForm({ palette, taken, findErrors, onAdd }: NewVestFormProps) {
   const formRef = React.useRef<HTMLFormElement>(null)
   const [color, setColor] = React.useState("")
   const [name, setName] = React.useState("")
+  const [isPaletteName, setIsPaletteName] = React.useState(false)
   const [errors, setErrors] = React.useState<ReturnType<NewVestFormProps["findErrors"]>>({})
 
   function changeColor(next: string) {
     setColor(next)
     setErrors({ ...errors, hex: undefined })
-    const isOwnName = name.trim() !== "" && !palette.some((known) => known.name === name)
+    const isOwnName = name.trim() !== "" && !isPaletteName
+    if (isOwnName) return
+    // A name of the palette on another color would mislead, and would refuse the real one later.
     const known = palette.find(({ hex }) => hex === toHex(next))
-    if (!known || isOwnName) return
-    setName(known.name)
-    setErrors({})
+    setName(known?.name ?? "")
+    setIsPaletteName(known !== undefined)
+    if (known) setErrors({})
   }
 
   function submit(event: React.FormEvent) {
@@ -268,6 +271,7 @@ function NewVestForm({ palette, taken, findErrors, onAdd }: NewVestFormProps) {
         value={name}
         onChange={(next) => {
           setName(next)
+          setIsPaletteName(false)
           setErrors({ ...errors, name: undefined })
         }}
         error={errors.name}

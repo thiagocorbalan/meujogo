@@ -1,6 +1,7 @@
 import { useId, type FormEvent, type RefObject } from "react"
 import { VEST_PALETTE } from "@meujogo/shared"
-import { AddressField, TextField } from "@meujogo/ui/components/mj/address-field"
+import { AddressField } from "@meujogo/ui/components/mj/address-field"
+import { TextField } from "@meujogo/ui/components/mj/text-field"
 import { VestSetEditor } from "@meujogo/ui/components/mj/vest-set-editor"
 import { Field, FieldDescription, FieldLabel } from "@meujogo/ui/components/ui/field"
 import { Switch } from "@meujogo/ui/components/ui/switch"

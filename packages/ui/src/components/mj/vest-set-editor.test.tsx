@@ -158,6 +158,21 @@ describe("adding a color", () => {
     expect(name.value).toBe("Time do Dudu")
   })
 
+  it("drops the name of the palette when the color stops being that one", async () => {
+    open({ value: [] })
+    const sheet = await openSheet(TEAMS)
+    const name = sheet.getByRole<HTMLInputElement>("textbox", { name: "Nome da cor" })
+    const code = sheet.getByRole("textbox", { name: "Cor personalizada" })
+
+    fireEvent.click(sheet.getByRole("button", { name: "Azul" }))
+    fireEvent.change(code, { target: { value: "#E85AA1" } })
+    expect(name.value).toBe("")
+
+    fireEvent.change(name, { target: { value: "Azul" } })
+    fireEvent.change(code, { target: { value: "#E85AA2" } })
+    expect(name.value).toBe("Azul")
+  })
+
   it("shows what is wrong next to each field, and adds nothing", async () => {
     const validate = vi.fn(() => ({
       list: "São no máximo 30 cores.",

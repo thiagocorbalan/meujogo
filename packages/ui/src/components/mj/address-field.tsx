@@ -1,8 +1,5 @@
-import * as React from "react"
 import { iconPath } from "@meujogo/ui/icons"
-import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
-import { Field, FieldLabel } from "@meujogo/ui/components/ui/field"
-import { Input } from "@meujogo/ui/components/ui/input"
+import { TextField } from "@meujogo/ui/components/mj/text-field"
 
 type AddressValue = { address: string; mapsUrl: string }
 
@@ -40,29 +37,5 @@ function AddressField({ address, mapsUrl, onChange, errors = {}, readOnly }: Add
   )
 }
 
-type TextFieldProps = Omit<React.ComponentProps<typeof Input>, "onChange"> & {
-  label: string
-  error?: string
-  onChange: (value: string) => void
-}
-
-function TextField({ label, error, onChange, ...props }: TextFieldProps) {
-  const id = React.useId()
-  return (
-    <Field data-invalid={error ? true : undefined}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        id={id}
-        autoComplete="off"
-        onChange={(event) => onChange(event.target.value)}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
-        {...props}
-      />
-      {error ? <ErrorMessage id={`${id}-error`}>{error}</ErrorMessage> : null}
-    </Field>
-  )
-}
-
-export { AddressField, TextField }
-export type { AddressFieldProps, AddressValue, TextFieldProps }
+export { AddressField }
+export type { AddressFieldProps, AddressValue }

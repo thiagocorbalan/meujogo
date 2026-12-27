@@ -45,6 +45,15 @@ CODE=000000
 post /api/auth/sign-in/email-otp "{\"email\":\"$EMAIL\",\"otp\":\"$CODE\"}"
 ```
 
+O envio do código tem limite. Ao passar dele, a resposta é 429, e nenhum código novo sai:
+
+| Limite                                 | Resposta                    | Espere     |
+| -------------------------------------- | --------------------------- | ---------- |
+| 3 envios por minuto, por IP            | `rate_limited`              | 1 minuto   |
+| 5 envios a cada 10 minutos, por e-mail | `sign_in_code_rate_limited` | 10 minutos |
+
+A espera conta do último envio aceito. Quem segue este roteiro sem pausa costuma bater no limite no passo 7 ou no 8.
+
 ## 3. Promover
 
 A conta precisa existir, e só pode haver um superadmin. O comando lê a `DATABASE_URL` e usa a API já compilada.
@@ -77,7 +86,7 @@ post /api/auth/two-factor/verify-totp "{\"code\":\"$CODE\"}"
 
 ## 5. Digitar o código
 
-O mesmo comando vale para cada nova verificação: depois de 15 minutos ou de um login novo. Cada código serve uma vez só. Se acabou de usar um, espere o próximo.
+O mesmo comando vale para cada nova verificação: depois de 15 minutos ou de um login novo. Cada código serve uma vez só: um já usado responde "Código errado.", mesmo que o aplicativo ainda o mostre. Espere o próximo.
 
 São 10 tentativas a cada 15 minutos. Acima disso, a resposta é 429 `totp_rate_limited`.
 

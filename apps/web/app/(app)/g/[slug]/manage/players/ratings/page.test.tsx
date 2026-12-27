@@ -267,10 +267,11 @@ describe("saving", () => {
     const { api } = openRatings({ players })
     await screen.findByText("Jogador 10")
 
-    for (const { name } of players) {
-      tap(name, "Alta")
-      tap(name, "Recuado")
-      tap(name, "Lento")
+    // One tap per player at each attribute, found and drawn together to keep the test light.
+    for (const level of ["Alta", "Recuado", "Lento"]) {
+      const taps = screen.getAllByText(level, { selector: "button" })
+      expect(taps).toHaveLength(20)
+      act(() => taps.forEach((button) => button.click()))
     }
     fireEvent.click(saveButton())
 

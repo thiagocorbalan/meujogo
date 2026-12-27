@@ -1,8 +1,13 @@
 const FOREIGN_KEY_VIOLATION = "23503"
+const UNIQUE_VIOLATION = "23505"
 const LOCK_NOT_AVAILABLE = "55P03"
 
 export function isForeignKeyViolation(error: unknown): boolean {
   return hasPostgresCode(error, FOREIGN_KEY_VIOLATION)
+}
+
+export function isUniqueViolation(error: unknown): boolean {
+  return hasPostgresCode(error, UNIQUE_VIOLATION)
 }
 
 export function isLockTimeout(error: unknown): boolean {

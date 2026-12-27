@@ -50,5 +50,20 @@ export function platformRolePlugin() {
 
 // The accounts have no password, so the plugin must not ask for one.
 export function totpPlugin(issuer: string) {
-  return twoFactor({ issuer, allowPasswordless: true })
+  const plugin = twoFactor({ issuer, allowPasswordless: true })
+  return { ...plugin, schema: withOneRowPerAccount(plugin.schema) }
+}
+
+type TwoFactorSchema = ReturnType<typeof twoFactor>["schema"]
+
+// Better Auth only indexes the account, which would let it hold two authenticators.
+function withOneRowPerAccount(schema: TwoFactorSchema) {
+  const { fields } = schema.twoFactor
+  return {
+    ...schema,
+    twoFactor: {
+      ...schema.twoFactor,
+      fields: { ...fields, userId: { ...fields.userId, unique: true } },
+    },
+  }
 }

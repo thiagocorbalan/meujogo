@@ -72,6 +72,12 @@ describe("group scope (RN-002, RN-004)", () => {
   )
 })
 
+describe("account constraints", () => {
+  it("allow a single authenticator per account", () => {
+    expect(schema.twoFactor.userId.isUnique).toBe(true)
+  })
+})
+
 describe("group constraints", () => {
   it("allow a single owner and a single membership per account", () => {
     expect(uniqueIndexes("group_member")).toEqual([

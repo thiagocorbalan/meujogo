@@ -10,7 +10,8 @@ import {
   TOTP_ATTEMPT_RATE_LIMIT,
   TOTP_CODE_USE_LIMIT,
 } from "../../domain/totp.js"
-import { IP_RATE_LIMITS, authDatabase, createAuth } from "./create-auth.js"
+import { authDatabase } from "./auth-database.js"
+import { IP_RATE_LIMITS, createAuth } from "./create-auth.js"
 
 const devEnv: Env = {
   NODE_ENV: "development",

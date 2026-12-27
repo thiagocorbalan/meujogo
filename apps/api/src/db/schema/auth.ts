@@ -96,15 +96,13 @@ export const twoFactor = pgTable(
     backupCodes: text("backup_codes").notNull(),
     userId: text("user_id")
       .notNull()
+      .unique()
       .references(() => user.id, { onDelete: "cascade" }),
     verified: boolean("verified").default(true),
     failedVerificationCount: integer("failed_verification_count").default(0),
     lockedUntil: timestamp("locked_until"),
   },
-  (table) => [
-    index("twoFactor_secret_idx").on(table.secret),
-    index("twoFactor_userId_idx").on(table.userId),
-  ]
+  (table) => [index("twoFactor_secret_idx").on(table.secret)]
 )
 
 export const rateLimit = pgTable("rate_limit", {
@@ -114,10 +112,10 @@ export const rateLimit = pgTable("rate_limit", {
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 })
 
-export const userRelations = relations(user, ({ many }) => ({
+export const userRelations = relations(user, ({ one, many }) => ({
   sessions: many(session),
   accounts: many(account),
-  twoFactors: many(twoFactor),
+  twoFactor: one(twoFactor),
 }))
 
 export const sessionRelations = relations(session, ({ one }) => ({

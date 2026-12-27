@@ -1,5 +1,6 @@
 import { memoryAdapter } from "better-auth/adapters/memory"
 import { Logger } from "@nestjs/common"
+import { DrizzleQueryError } from "drizzle-orm"
 import { createHmac } from "node:crypto"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Env } from "../../config/env.js"
@@ -13,6 +14,7 @@ import { BetterAuthSessionReader } from "./infrastructure/better-auth-session-re
 import { concealTwoFactorRoutes } from "./presentation/conceal-two-factor-routes.js"
 import { SIGN_IN_ERROR_RESPONSES } from "./presentation/sign-in-error-responses.js"
 import { withApiErrorBody } from "./presentation/auth-error-response.js"
+import { withSingleAuthenticator } from "./infrastructure/better-auth/auth-database.js"
 import { createAuth } from "./infrastructure/better-auth/create-auth.js"
 
 const ORIGIN = "http://localhost:8080"
@@ -78,12 +80,11 @@ function totpUseCases() {
   }
 }
 
-beforeEach(() => {
-  tables = emptyTables()
-  attempts = new Map()
-  codes = new Map()
+type AuthDatabase = ReturnType<typeof memoryAdapter>
+
+function serveWith(database: AuthDatabase) {
   auth = createAuth({
-    database: memoryAdapter(tables),
+    database,
     env,
     consumeSignInCodeQuota: { execute: async () => {} },
     deliverSignInCode: {
@@ -96,6 +97,13 @@ beforeEach(() => {
   handler = withApiErrorBody(
     concealTwoFactorRoutes(auth.handler, new BetterAuthSessionReader(auth.api))
   )
+}
+
+beforeEach(() => {
+  tables = emptyTables()
+  attempts = new Map()
+  codes = new Map()
+  serveWith(memoryAdapter(tables))
 })
 
 async function request(
@@ -445,6 +453,41 @@ describe("TOTP", () => {
     expect(response.status).toBe(400)
     expect(tables.twoFactor).toHaveLength(1)
     expect(tables.twoFactor?.[0]?.secret).toBe(stored)
+  })
+
+  it("replaces the key while the enrollment is not confirmed", async () => {
+    const cookie = await signInAsSuperadmin()
+    const abandoned = await startEnrollment(cookie)
+    const secret = await startEnrollment(cookie)
+
+    expect(secret).not.toBe(abandoned)
+    expect(tables.twoFactor).toHaveLength(1)
+    expect((await verify(cookie, totpAt(abandoned))).status).toBe(401)
+    expect((await verify(cookie, totpAt(secret))).status).toBe(200)
+  })
+
+  it("answers a conflict to who loses the race to enroll", async () => {
+    const memory = memoryAdapter(tables)
+    serveWith(
+      withSingleAuthenticator((options) => {
+        const adapter = memory(options)
+        const create: typeof adapter.create = (input) => {
+          if (input.model !== "twoFactor") return adapter.create(input)
+          throw new DrizzleQueryError(
+            "insert",
+            [],
+            Object.assign(new Error("duplicate key"), { code: "23505" })
+          )
+        }
+        return { ...adapter, create }
+      })
+    )
+    const cookie = await signInAsSuperadmin()
+
+    const response = await request("/two-factor/enable", { cookie })
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({ code: "conflict" })
   })
 
   it("never enables a second factor without the authenticator", async () => {

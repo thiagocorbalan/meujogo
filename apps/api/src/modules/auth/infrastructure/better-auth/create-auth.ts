@@ -1,12 +1,9 @@
-import { drizzleAdapter } from "@better-auth/drizzle-adapter"
 import { betterAuth, type BetterAuthOptions } from "better-auth"
 import { APIError, createAuthMiddleware } from "better-auth/api"
 import { emailOTP } from "better-auth/plugins/email-otp"
 import { HttpStatus, Logger } from "@nestjs/common"
 import type { Env } from "../../../../config/env.js"
 import { apiErrorForStatus } from "../../../../http-error.js"
-import type { Database } from "../../../../db/database.js"
-import * as schema from "../../../../db/schema/index.js"
 import type { ConsumeSignInCodeQuota } from "../../application/consume-sign-in-code-quota.js"
 import type { DeliverSignInCode } from "../../application/deliver-sign-in-code.js"
 import { DomainError } from "../../../../kernel/domain-error.js"
@@ -75,10 +72,6 @@ export interface AuthDependencies {
   deliverSignInCode: Pick<DeliverSignInCode, "execute">
   totp: TotpUseCases
   translateDomainError: TranslateDomainError
-}
-
-export function authDatabase(db: Database) {
-  return drizzleAdapter(db, { provider: "pg", schema })
 }
 
 export function createAuth({

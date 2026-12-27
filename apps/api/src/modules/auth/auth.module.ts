@@ -46,8 +46,8 @@ import type { TotpUseCases } from "./infrastructure/better-auth/totp-hooks.js"
 import { concealTwoFactorRoutes } from "./presentation/conceal-two-factor-routes.js"
 import { BetterAuthSessionReader } from "./infrastructure/better-auth-session-reader.js"
 import { SIGN_IN_CODE_EMAIL_RATE_LIMIT } from "./domain/sign-in-code.js"
+import { authDatabase } from "./infrastructure/better-auth/auth-database.js"
 import {
-  authDatabase,
   createAuth,
   type Auth,
 } from "./infrastructure/better-auth/create-auth.js"

@@ -6,7 +6,11 @@ import {
   Param,
   Post,
 } from "@nestjs/common"
-import type { GroupJoinRequests, JoinRequestAnswer } from "@meujogo/shared"
+import {
+  joinRequestAnswerSchema,
+  type GroupJoinRequests,
+  type JoinRequestAnswer,
+} from "@meujogo/shared"
 import { CurrentGroup } from "../../../http/current-group.decorator.js"
 import { CurrentUser } from "../../../http/current-user.decorator.js"
 import { RequireGroupRole } from "../../../http/require-group-role.decorator.js"
@@ -47,7 +51,7 @@ export class GroupJoinRequestsController {
     @Param("id", UuidParamPipe) requestId: string
   ): Promise<JoinRequestAnswer> {
     await this.approveJoinRequest.execute(answerOf(group, user, requestId))
-    return { status: "active" }
+    return joinRequestAnswerSchema.parse({ status: "active" })
   }
 
   @Post(":id/decline")
@@ -59,7 +63,7 @@ export class GroupJoinRequestsController {
     @Param("id", UuidParamPipe) requestId: string
   ): Promise<JoinRequestAnswer> {
     await this.declineJoinRequest.execute(answerOf(group, user, requestId))
-    return { status: "declined" }
+    return joinRequestAnswerSchema.parse({ status: "declined" })
   }
 }
 

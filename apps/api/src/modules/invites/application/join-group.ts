@@ -41,24 +41,23 @@ export class JoinGroup {
     return this.entries.enter(input, async (entry) => {
       if (!entry) throw new InviteExpiredError()
       const group = requireOpen(entry.invite, this.now())
-      const isIn = await this.join(entry, input)
-      return isIn
-        ? { status: "active", slug: group.slug }
-        : { status: "pending", groupId: group.id }
+      const status = await this.join(entry, input)
+      return status === "active"
+        ? { status, slug: group.slug }
+        : { status, groupId: group.id }
     })
   }
 
-  /** `false` when the person has to wait for an answer. */
   private async join(
     entry: EntryInProgress,
     input: JoinGroupInput
-  ): Promise<boolean> {
+  ): Promise<JoinGroupResult["status"]> {
     const situation = situationOf(entry.participation)
     switch (situation.kind) {
       case "member":
-        return true
+        return "active"
       case "pending":
-        return false
+        return "pending"
       case "member_without_player": {
         const choice = namedChoice(entry, input.choice)
         const { initialElo } = await entry.findSettings()
@@ -68,7 +67,7 @@ export class JoinGroup {
           targetId: situation.memberId,
           data: { userId: input.userId, playerId },
         })
-        return true
+        return "active"
       }
       case "visitor":
         return joinAsVisitor(entry, input)
@@ -79,7 +78,7 @@ export class JoinGroup {
 async function joinAsVisitor(
   entry: EntryInProgress,
   { userId, choice: chosen, acceptedRulesVersion }: JoinGroupInput
-): Promise<boolean> {
+): Promise<JoinGroupResult["status"]> {
   const choice = namedChoice(entry, chosen)
   const rulesVersion = await entry.findRulesVersion()
   if (rulesVersion !== null && rulesVersion !== acceptedRulesVersion) {
@@ -90,7 +89,7 @@ async function joinAsVisitor(
     ? await requestEntry(entry, choice)
     : await enterNow(entry, choice, { userId, initialElo })
   if (rulesVersion !== null) await entry.acceptRules(memberId, rulesVersion)
-  return !requiresApproval
+  return requiresApproval ? "pending" : "active"
 }
 
 async function requestEntry(

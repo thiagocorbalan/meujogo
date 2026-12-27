@@ -5,11 +5,9 @@ import {
   VEST_PALETTE,
 } from "@meujogo/shared"
 import { describe, expect, it } from "vitest"
+import { AccountNameRequiredError } from "../../../kernel/account-name-required.error.js"
 import type { GroupSummary, NewGroup, OwnedGroup } from "../domain/group.js"
-import {
-  AccountNameRequiredError,
-  GroupLimitReachedError,
-} from "../domain/create-group-errors.js"
+import { GroupLimitReachedError } from "../domain/create-group-errors.js"
 import { CreateGroup, type CreateGroupInput } from "./create-group.js"
 import type {
   GroupRepository,

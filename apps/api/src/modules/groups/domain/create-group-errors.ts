@@ -1,7 +1,5 @@
 import { DomainError } from "../../../kernel/domain-error.js"
 
-export { AccountNameRequiredError } from "../../../kernel/account-name-required.error.js"
-
 export class GroupLimitReachedError extends DomainError {
   readonly code = "group_limit_reached"
 }

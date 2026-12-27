@@ -4,10 +4,10 @@ import {
   INVALID_REQUEST_ID,
   fromFirstVisible,
 } from "@meujogo/shared"
+import { AccountNameRequiredError } from "../../../kernel/account-name-required.error.js"
 import { canOwnAnotherGroup } from "../../../kernel/group-ownership.js"
 import { playerNameFromAccount } from "../../../kernel/player-name.js"
 import {
-  AccountNameRequiredError,
   GroupLimitReachedError,
   RequestIdRefusedError,
 } from "../domain/create-group-errors.js"

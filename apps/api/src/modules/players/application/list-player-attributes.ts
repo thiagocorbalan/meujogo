@@ -19,8 +19,9 @@ export class ListPlayerAttributes {
   }): Promise<Player[]> {
     const { groupId, rated } = filter
     const goalkeeperMode = await this.players.findGoalkeeperMode(groupId)
-    const active = await this.players.list({ groupId, status: "active" })
-    return active
+    const players = await this.players.list({ groupId })
+    return players
+      .filter(({ status }) => status !== "inactive")
       .filter((player) => usesAttributes(player, goalkeeperMode))
       .filter(
         ({ attributesRatedAt }) =>

@@ -532,13 +532,13 @@ describe("GET players/attributes (UC-39)", () => {
     ])
   })
 
-  it("lists only the active players of the group", async () => {
+  it("lists only the active and injured players of the group", async () => {
     await register("Ativo")
     await register("Lesionado", { status: "injured" })
     await register("Inativo", { status: "inactive" })
     await register("Alheio", { groupId: "other" })
 
-    expect(await namesFor()).toEqual(["Ativo"])
+    expect(await namesFor()).toEqual(["Ativo", "Lesionado"])
   })
 
   it.each([
@@ -615,6 +615,16 @@ describe("PUT players/attributes (UC-39)", () => {
     expect(Date.parse(body.players[0].attributesRatedAt)).toBeGreaterThan(
       old.getTime()
     )
+  })
+
+  it("rates an injured player, who stays injured", async () => {
+    const { id } = await register("Guga", { status: "injured" })
+
+    expect(await rate([{ playerId: id, ...HIGH }])).toMatchObject({
+      status: 200,
+      body: { players: [{ id, status: "injured", ...HIGH }] },
+    })
+    expect(players.rows).toMatchObject([{ id, status: "injured", ...HIGH }])
   })
 
   it("rates goalkeepers and inactive players too", async () => {

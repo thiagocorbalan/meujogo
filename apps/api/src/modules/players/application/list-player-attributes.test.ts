@@ -23,6 +23,9 @@ const ROWS = [
   player("Avaliado", { attributesRatedAt: now }),
   player("Goleiro", { position: "goalkeeper" }),
   player("Inativo", { status: "inactive" }),
+  player("Lesionado", { status: "injured" }),
+  player("Lesionado avaliado", { status: "injured", attributesRatedAt: now }),
+  player("Lesionado goleiro", { status: "injured", position: "goalkeeper" }),
   player("Pendente"),
 ]
 
@@ -53,19 +56,31 @@ async function namesFor(
 
 describe("ListPlayerAttributes (UC-39, RN-215)", () => {
   it.each(["fixed", "per_team"] as const)(
-    "lists the active outfield players, not rated first, with goalkeepers in %s",
+    "lists the active and injured outfield players, not rated first, with goalkeepers in %s",
     async (mode) => {
-      expect(await namesFor(mode)).toEqual(["Pendente", "Avaliado"])
+      expect(await namesFor(mode)).toEqual([
+        "Lesionado",
+        "Pendente",
+        "Avaliado",
+        "Lesionado avaliado",
+      ])
     }
   )
 
   it("includes the goalkeepers when the group has no goalkeeper strategy", async () => {
-    expect(await namesFor("none")).toEqual(["Goleiro", "Pendente", "Avaliado"])
+    expect(await namesFor("none")).toEqual([
+      "Goleiro",
+      "Lesionado",
+      "Lesionado goleiro",
+      "Pendente",
+      "Avaliado",
+      "Lesionado avaliado",
+    ])
   })
 
   it.each([
-    [true, ["Avaliado"]],
-    [false, ["Pendente"]],
+    [true, ["Avaliado", "Lesionado avaliado"]],
+    [false, ["Lesionado", "Pendente"]],
   ])("with rated %s, lists %j", async (rated, names) => {
     expect(await namesFor("fixed", { rated })).toEqual(names)
   })

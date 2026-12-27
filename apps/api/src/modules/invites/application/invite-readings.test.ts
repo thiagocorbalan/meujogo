@@ -45,16 +45,16 @@ describe("GetInvitedGroup", () => {
     await expect(invitedGroup().execute(TOKEN)).resolves.toEqual(RACHA)
   })
 
-  it("refuses the link before it tells that the group is suspended", async () => {
+  it("refuses an unknown or expired link, and any link of a suspended group", async () => {
     const suspended = { ...RACHA, suspendedAt: NOW }
 
     await expect(invitedGroup().execute("b".repeat(43))).rejects.toThrow(
       InviteExpiredError
     )
-    await expect(invitedGroup(suspended, NOW).execute(TOKEN)).rejects.toThrow(
+    await expect(invitedGroup(RACHA, NOW).execute(TOKEN)).rejects.toThrow(
       InviteExpiredError
     )
-    await expect(invitedGroup(suspended).execute(TOKEN)).rejects.toThrow(
+    await expect(invitedGroup(suspended, NOW).execute(TOKEN)).rejects.toThrow(
       GroupUnavailableError
     )
   })

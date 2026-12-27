@@ -24,12 +24,13 @@ export function isValid(
   return now < expiresAt
 }
 
-/** An expired link tells nothing about the group, not even that it is gone. */
+/** The group comes before the date: a new link would not open it either. */
 export function requireOpen(
   invite: FoundInvite | null,
   now: Date
 ): InvitedGroup {
-  if (!invite || !isValid(invite, now)) throw new InviteExpiredError()
+  if (!invite) throw new InviteExpiredError()
   if (!isAvailable(invite.group)) throw new GroupUnavailableError()
+  if (!isValid(invite, now)) throw new InviteExpiredError()
   return invite.group
 }

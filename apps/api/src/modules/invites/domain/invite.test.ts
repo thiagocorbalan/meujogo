@@ -30,23 +30,23 @@ describe("the invite", () => {
     expect(requireOpen({ expiresAt: LATER, group: RACHA }, NOW)).toBe(RACHA)
   })
 
-  it("is unavailable to everyone once the group was closed (RN-238)", () => {
-    const group = { ...RACHA, closedAt: NOW }
+  it.each([
+    ["suspended (RN-205)", { suspendedAt: NOW }],
+    ["closed (RN-238)", { closedAt: NOW }],
+  ])("is unavailable in a group %s, even past its date", (_what, change) => {
+    const group = { ...RACHA, ...change }
 
-    expect(() => requireOpen({ expiresAt: LATER, group }, NOW)).toThrow(
-      GroupUnavailableError
-    )
+    for (const expiresAt of [LATER, NOW]) {
+      expect(() => requireOpen({ expiresAt, group }, NOW)).toThrow(
+        GroupUnavailableError
+      )
+    }
   })
 
-  it("says that it expired before anything about the group", () => {
-    const group = { ...RACHA, suspendedAt: NOW }
-
+  it("is expired when it is not the link of any group, or past its date", () => {
     expect(() => requireOpen(null, NOW)).toThrow(InviteExpiredError)
-    expect(() => requireOpen({ expiresAt: NOW, group }, NOW)).toThrow(
+    expect(() => requireOpen({ expiresAt: NOW, group: RACHA }, NOW)).toThrow(
       InviteExpiredError
-    )
-    expect(() => requireOpen({ expiresAt: LATER, group }, NOW)).toThrow(
-      GroupUnavailableError
     )
   })
 })

@@ -83,7 +83,9 @@ async function askDecline(question: string) {
 
 async function confirmDecline() {
   const question = await askDecline("Recusar o pedido de Igor?")
-  fireEvent.click(question.getByRole("button", { name: "Recusar" }))
+  const confirm = question.getByRole("button", { name: "Recusar" })
+  confirm.focus()
+  fireEvent.click(confirm)
   return question
 }
 
@@ -167,6 +169,25 @@ describe("CA7: answering", () => {
     expect(document.activeElement).toBe(await section())
   })
 
+  test("a reading from before the answer does not bring the request back for who already left the screen", async () => {
+    const { queryClient, ...api } = open([igor, newcomer])
+    await section()
+    const KEY = ["groups", SLUG, "join-requests"]
+    const [old, approval] = [deferred(), deferred()]
+    api.handlers[LIST] = () => old.response
+    api.handlers[APPROVE] = () => approval.response
+    void queryClient.invalidateQueries({ queryKey: KEY })
+    await press("Aprovar Igor")
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    cleanup()
+    await act(async () => approval.answer(Response.json({ status: "active" })))
+    await waitFor(() => expect(queryClient.getQueryData(KEY)).toEqual([newcomer]))
+
+    await act(async () => old.answer(Response.json({ requests: [igor, newcomer] })))
+
+    expect(queryClient.getQueryData(KEY)).toEqual([newcomer])
+  })
+
   test("a reading from before the answer does not bring the request back", async () => {
     const { queryClient, ...api } = open([igor, newcomer])
     await section()
@@ -218,6 +239,24 @@ describe("CA7: answering", () => {
 
     const others = await section()
     await waitFor(() => expect(document.activeElement).toBe(others))
+  })
+
+  test("the focus goes to the others also when the question takes time to fade away", async () => {
+    let finish: () => void = () => {}
+    const finished = new Promise<void>((resolve) => (finish = resolve))
+    Element.prototype.getAnimations = () => [{ finished, pending: false, playState: "running" } as unknown as Animation]
+    try {
+      open([igor, newcomer])
+      await confirmDecline()
+      await screen.findByText("Pedido de Igor recusado.")
+
+      await act(async () => finish())
+
+      const others = await section()
+      await waitFor(() => expect(document.activeElement).toBe(others))
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "getAnimations")
+    }
   })
 
   test("two taps answer once", async () => {

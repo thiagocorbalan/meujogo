@@ -51,7 +51,6 @@ function RulesToAccept({ token, email, choice }: { token: string; email: string;
     ...inviteOptionsQuery(token),
     refetchOnMount: false,
     refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
   })
   const join = useJoin(token, email)
   const settled = join.data ?? (options.isFetchedAfterMount ? settledOf(options.data) : null)

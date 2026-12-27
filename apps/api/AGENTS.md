@@ -59,6 +59,7 @@ A regra local `eslint-rules/layers.js` fiscaliza a dependência. Ela resolve o c
 - **Adapter:** isolado, com o cliente da lib falso.
 - **Guard e filtro:** cada caso recusado.
 - **Presentation:** controller com a resposta conferida contra o schema Zod.
+- **Auxiliares comuns:** ficam em `src/testing`, fora do build: `FakePool`, que registra cada consulta por conexão, e `adminProviders()`, com o que `@AdminController` pede além dos guards.
 
 ## Clean code
 

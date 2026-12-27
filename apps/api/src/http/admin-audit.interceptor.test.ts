@@ -1,25 +1,21 @@
 import { Get, Param, Post, type INestApplication } from "@nestjs/common"
-import { ConfigService } from "@nestjs/config"
 import { APP_FILTER } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
 import { ThrottlerModule } from "@nestjs/throttler"
 import type { AddressInfo } from "node:net"
 import { of } from "rxjs"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import {
-  ADMIN_AUDIT,
-  type AdminAuditAuthor,
-  type AdminAuditRecord,
+import type {
+  AdminAuditAuthor,
+  AdminAuditRecord,
 } from "../kernel/admin-audit.js"
 import { NotFoundError } from "../kernel/domain-error.js"
 import {
   AUTHORIZE_SUPERADMIN,
   type SuperadminAccess,
 } from "../kernel/superadmin-access.js"
-import {
-  TRANSACTION_RUNNER,
-  type TransactionRunner,
-} from "../kernel/transaction-runner.js"
+import type { TransactionRunner } from "../kernel/transaction-runner.js"
+import { adminProviders } from "../testing/admin-providers.js"
 import { UnexpectedErrorFilter } from "../unexpected-error.filter.js"
 import { AdminController } from "./admin-controller.decorator.js"
 import { ADMIN_THROTTLERS } from "./admin-throttler.guard.js"
@@ -139,9 +135,7 @@ beforeEach(async () => {
           },
         },
       },
-      { provide: ADMIN_AUDIT, useValue: audit },
-      { provide: TRANSACTION_RUNNER, useValue: transactions },
-      { provide: ConfigService, useValue: { get: () => ["x-client-ip"] } },
+      ...adminProviders({ audit, transactions, ipHeaders: ["x-client-ip"] }),
       { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
       { provide: APP_FILTER, useFactory: () => new DomainErrorFilter() },
     ],

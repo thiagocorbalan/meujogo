@@ -1,5 +1,4 @@
 import type { INestApplication } from "@nestjs/common"
-import { ConfigService } from "@nestjs/config"
 import { APP_FILTER } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
 import { ThrottlerModule } from "@nestjs/throttler"
@@ -8,10 +7,9 @@ import type { AddressInfo } from "node:net"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { ADMIN_THROTTLERS } from "../../../http/admin-throttler.guard.js"
 import { DomainErrorFilter } from "../../../http/domain-error.filter.js"
-import { ADMIN_AUDIT } from "../../../kernel/admin-audit.js"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import { AUTHORIZE_SUPERADMIN } from "../../../kernel/superadmin-access.js"
-import { TRANSACTION_RUNNER } from "../../../kernel/transaction-runner.js"
+import { adminProviders } from "../../../testing/admin-providers.js"
 import { UnexpectedErrorFilter } from "../../../unexpected-error.filter.js"
 import { ListAdminAudit } from "../application/list-admin-audit.js"
 import type {
@@ -48,6 +46,11 @@ beforeEach(async () => {
       return [LINE]
     },
   }
+  const audit = {
+    async record(entry: unknown) {
+      recorded.push(entry)
+    },
+  }
   const moduleRef = await Test.createTestingModule({
     imports: [ThrottlerModule.forRoot(ADMIN_THROTTLERS)],
     controllers: [AuditController],
@@ -62,12 +65,7 @@ beforeEach(async () => {
           },
         },
       },
-      {
-        provide: ADMIN_AUDIT,
-        useValue: { record: async (entry: unknown) => recorded.push(entry) },
-      },
-      { provide: TRANSACTION_RUNNER, useValue: {} },
-      { provide: ConfigService, useValue: { get: () => [] } },
+      ...adminProviders({ audit }),
       { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
       { provide: APP_FILTER, useFactory: () => new DomainErrorFilter() },
     ],

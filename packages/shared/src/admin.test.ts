@@ -51,6 +51,7 @@ describe("adminAuditTargetIdSchema", () => {
   it.each([
     ["ping", "ping"],
     ["aBcDeF123", "aBcDeF123"],
+    ["a".repeat(200), "a".repeat(200)],
     [
       "3F2504E0-4F89-41D3-9A0C-0305E82C3301",
       "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
@@ -73,6 +74,7 @@ describe("listAdminAuditQuerySchema", () => {
     [{ page: "3" }, { page: 3 }],
     [{ page: "10000" }, { page: 10_000 }],
     [{ targetType: "group" }, { targetType: "group", page: 1 }],
+    [{ targetType: "a".repeat(60) }, { targetType: "a".repeat(60), page: 1 }],
     [
       { targetType: "group", targetId: "ABC", page: "2", other: "x" },
       { targetType: "group", targetId: "ABC", page: 2 },

@@ -119,6 +119,9 @@ describe("DrizzleAdminAuditLog.list", () => {
       `${SELECT} where "admin_audit_log"."target_type" = $1 ${NEWEST_FIRST} limit $2`,
       `${SELECT} where ("admin_audit_log"."target_type" = $1 and "admin_audit_log"."target_id" = $2) ${NEWEST_FIRST} limit $3`,
     ])
-    expect(queries[1]?.params).toEqual(["group", "g1", 51])
+    expect(queries.map(({ params }) => params)).toEqual([
+      ["group", 51],
+      ["group", "g1", 51],
+    ])
   })
 })

@@ -1,17 +1,15 @@
 import type { INestApplication } from "@nestjs/common"
-import { ConfigService } from "@nestjs/config"
 import { Test } from "@nestjs/testing"
 import { ThrottlerModule } from "@nestjs/throttler"
 import { adminPingSchema } from "@meujogo/shared"
 import type { AddressInfo } from "node:net"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { ADMIN_THROTTLERS } from "../../../http/admin-throttler.guard.js"
-import { ADMIN_AUDIT } from "../../../kernel/admin-audit.js"
 import {
   AUTHORIZE_SUPERADMIN,
   type SuperadminAccess,
 } from "../../../kernel/superadmin-access.js"
-import { TRANSACTION_RUNNER } from "../../../kernel/transaction-runner.js"
+import { adminProviders } from "../../../testing/admin-providers.js"
 import { PingController } from "./ping.controller.js"
 
 const access: SuperadminAccess = {
@@ -37,12 +35,7 @@ beforeAll(async () => {
         provide: AUTHORIZE_SUPERADMIN,
         useValue: { execute: async () => access },
       },
-      { provide: ADMIN_AUDIT, useValue: { record: async () => {} } },
-      {
-        provide: TRANSACTION_RUNNER,
-        useValue: { run: (work: () => Promise<unknown>) => work() },
-      },
-      { provide: ConfigService, useValue: { get: () => [] } },
+      ...adminProviders(),
     ],
   }).compile()
   app = moduleRef.createNestApplication({ logger: false })

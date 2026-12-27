@@ -1,46 +1,12 @@
 import { sql } from "drizzle-orm"
-import { drizzle } from "drizzle-orm/node-postgres"
-import type { Pool } from "pg"
 import { describe, expect, it } from "vitest"
-import { DATABASE_CASING, type Database } from "./database.js"
-import { DatabaseTransactions } from "./database-transactions.js"
+import { FakePool, transactionsOver } from "../testing/fake-pool.js"
+import type { Database } from "./database.js"
 import * as schema from "./schema/index.js"
-
-/** Each checkout is a numbered connection; the pool itself is connection 0. */
-class FakePool {
-  readonly log: string[] = []
-  released: number[] = []
-  private connections = 0
-
-  async query(input: string | { text: string }) {
-    return this.run(0, input)
-  }
-
-  async connect() {
-    const id = ++this.connections
-    return {
-      query: async (input: string | { text: string }) => this.run(id, input),
-      release: () => this.released.push(id),
-    }
-  }
-
-  private run(id: number, input: string | { text: string }) {
-    const text = typeof input === "string" ? input : input.text
-    this.log.push(`${String(id)}: ${text}`)
-    if (text.includes("fail")) throw new Error("refused")
-    return { rows: [] }
-  }
-}
 
 function setUp() {
   const pool = new FakePool()
-  const transactions = new DatabaseTransactions(
-    drizzle({
-      client: pool as unknown as Pool,
-      schema,
-      casing: DATABASE_CASING,
-    })
-  )
+  const transactions = transactionsOver(pool)
   return { pool, transactions, db: transactions.database }
 }
 
@@ -97,6 +63,7 @@ describe("DatabaseTransactions", () => {
 
   it("nests the transaction that a repository opens", async () => {
     const { pool, transactions, db } = setUp()
+    pool.failOn = "fail"
 
     await transactions.run(async () => {
       await db.transaction((tx) => say(tx, "inner"))
@@ -143,10 +110,12 @@ describe("DatabaseTransactions", () => {
     let late: Promise<unknown> = Promise.resolve()
 
     await transactions.run(async () => {
-      late = pause().then(() => say(db, "late"))
+      late = expect(pause().then(() => say(db, "late"))).rejects.toThrow(
+        "transaction is over"
+      )
     })
 
-    await expect(late).rejects.toThrow("transaction is over")
+    await late
     expect(pool.log).toEqual(["1: begin", "1: commit"])
   })
 })

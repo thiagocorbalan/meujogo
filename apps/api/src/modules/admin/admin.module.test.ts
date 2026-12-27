@@ -12,12 +12,9 @@ import { APP_FILTER } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
 import { ThrottlerModule } from "@nestjs/throttler"
 import { eq } from "drizzle-orm"
-import { drizzle } from "drizzle-orm/node-postgres"
 import type { AddressInfo } from "node:net"
-import type { Pool } from "pg"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { DATABASE, DATABASE_CASING, type Database } from "../../db/database.js"
-import { DatabaseTransactions } from "../../db/database-transactions.js"
+import { DATABASE, type Database } from "../../db/database.js"
 import * as schema from "../../db/schema/index.js"
 import { AdminController } from "../../http/admin-controller.decorator.js"
 import { ADMIN_THROTTLERS } from "../../http/admin-throttler.guard.js"
@@ -27,40 +24,9 @@ import { RequireRecentSignIn } from "../../http/recent-sign-in.guard.js"
 import { NotFoundError } from "../../kernel/domain-error.js"
 import { AUTHORIZE_SUPERADMIN } from "../../kernel/superadmin-access.js"
 import { TRANSACTION_RUNNER } from "../../kernel/transaction-runner.js"
+import { FakePool, transactionsOver } from "../../testing/fake-pool.js"
 import { UnexpectedErrorFilter } from "../../unexpected-error.filter.js"
 import { AdminModule } from "./admin.module.js"
-
-type Query = string | { text: string }
-
-/** Logs `<connection>: <first words>`, and keeps every param that arrived. */
-class FakePool {
-  log: string[] = []
-  params: unknown[] = []
-  failOn = "nothing"
-  private connections = 0
-
-  async query(input: Query, params?: unknown[]) {
-    return this.run(0, input, params)
-  }
-
-  async connect() {
-    const id = ++this.connections
-    return {
-      query: async (input: Query, params?: unknown[]) =>
-        this.run(id, input, params),
-      release: () => {},
-    }
-  }
-
-  private async run(id: number, input: Query, params: unknown[] = []) {
-    const text = typeof input === "string" ? input : input.text
-    this.log.push(`${String(id)}: ${text.split(" ").slice(0, 3).join(" ")}`)
-    this.params.push(...params)
-    await new Promise((resolve) => setTimeout(resolve, 1))
-    if (text.startsWith(this.failOn)) throw new Error("refused")
-    return { rows: [] }
-  }
-}
 
 @Injectable()
 class Accounts {
@@ -107,13 +73,7 @@ let url: string
 
 beforeEach(async () => {
   pool = new FakePool()
-  const transactions = new DatabaseTransactions(
-    drizzle({
-      client: pool as unknown as Pool,
-      schema,
-      casing: DATABASE_CASING,
-    })
-  )
+  const transactions = transactionsOver(pool)
   const shared = [
     { provide: DATABASE, useValue: transactions.database },
     { provide: TRANSACTION_RUNNER, useValue: transactions },
@@ -161,6 +121,10 @@ const post = (path: string) =>
     body: JSON.stringify({ code: "123456" }),
   })
 
+/** The connection and the first words of each statement. */
+const statements = () =>
+  pool.log.map((line) => line.split(" ").slice(0, 4).join(" "))
+
 const ACTION = [
   `begin`,
   `update "user" set`,
@@ -168,14 +132,14 @@ const ACTION = [
   `delete from "user"`,
   `release savepoint sp1`,
 ]
-const on = (connection: number, statements: string[]) =>
-  statements.map((statement) => `${String(connection)}: ${statement}`)
+const on = (connection: number, expected: string[]) =>
+  expected.map((statement) => `${String(connection)}: ${statement}`)
 
 describe("an audited action of another module (RN-192)", () => {
   it("shares the transaction with its repositories and the log", async () => {
     expect((await post("accounts/ana/close")).status).toBe(201)
 
-    expect(pool.log).toEqual(
+    expect(statements()).toEqual(
       on(1, [...ACTION, `insert into "admin_audit_log"`, "commit"])
     )
   })
@@ -185,7 +149,7 @@ describe("an audited action of another module (RN-192)", () => {
 
     expect((await post("accounts/ana/close")).status).toBe(500)
 
-    expect(pool.log).toEqual(
+    expect(statements()).toEqual(
       on(1, [...ACTION, `insert into "admin_audit_log"`, "rollback"])
     )
   })
@@ -194,12 +158,16 @@ describe("an audited action of another module (RN-192)", () => {
     pool.failOn = "commit"
 
     expect((await post("accounts/ana/close")).status).toBe(500)
+
+    expect(statements()).toEqual(
+      on(1, [...ACTION, `insert into "admin_audit_log"`, "commit", "rollback"])
+    )
   })
 
   it("writes no line when it fails", async () => {
     expect((await post("accounts/missing/close")).status).toBe(404)
 
-    expect(pool.log).toEqual(on(1, [...ACTION, "rollback"]))
+    expect(statements()).toEqual(on(1, [...ACTION, "rollback"]))
   })
 
   it("does not mix with another one at the same time", async () => {
@@ -207,7 +175,9 @@ describe("an audited action of another module (RN-192)", () => {
 
     for (const connection of [1, 2]) {
       expect(
-        pool.log.filter((line) => line.startsWith(`${String(connection)}: `))
+        statements().filter((line) =>
+          line.startsWith(`${String(connection)}: `)
+        )
       ).toEqual(
         on(connection, [...ACTION, `insert into "admin_audit_log"`, "commit"])
       )
@@ -220,7 +190,7 @@ describe("POST /admin/ping", () => {
   it("writes a line without anything of the request", async () => {
     expect((await post("ping")).status).toBe(200)
 
-    expect(pool.log).toEqual(
+    expect(statements()).toEqual(
       on(1, ["begin", `insert into "admin_audit_log"`, "commit"])
     )
     expect(pool.params).toEqual([

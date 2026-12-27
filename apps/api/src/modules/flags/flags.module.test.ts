@@ -8,10 +8,14 @@ import {
   type INestApplication,
 } from "@nestjs/common"
 import { Test } from "@nestjs/testing"
+import { ThrottlerModule } from "@nestjs/throttler"
 import type { AddressInfo } from "node:net"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { DATABASE } from "../../db/database.js"
+import { ADMIN_THROTTLERS } from "../../http/admin-throttler.guard.js"
 import { FEATURE_FLAGS, type FeatureFlags } from "../../kernel/feature-flags.js"
+import { AUTHORIZE_SUPERADMIN } from "../../kernel/superadmin-access.js"
+import { adminProviders } from "../../testing/admin-providers.js"
 import {
   GROUP_FLAG_READER,
   type GroupFlagReader,
@@ -37,10 +41,19 @@ class AskingController {
 @Module({ controllers: [AskingController] })
 class AnotherModule {}
 
-const shared = [{ provide: DATABASE, useValue: null }]
+const shared = [
+  { provide: DATABASE, useValue: null },
+  { provide: AUTHORIZE_SUPERADMIN, useValue: null },
+  ...adminProviders(),
+]
 
 @Global()
-@Module({ providers: shared, exports: shared.map(({ provide }) => provide) })
+@Module({
+  providers: shared,
+  exports: shared.map((provider) =>
+    "provide" in provider ? provider.provide : provider
+  ),
+})
 class SharedModule {}
 
 let isOn: boolean
@@ -58,7 +71,12 @@ beforeEach(async () => {
     },
   }
   const moduleRef = await Test.createTestingModule({
-    imports: [SharedModule, FlagsModule, AnotherModule],
+    imports: [
+      ThrottlerModule.forRoot(ADMIN_THROTTLERS),
+      SharedModule,
+      FlagsModule,
+      AnotherModule,
+    ],
   })
     .overrideProvider(GROUP_FLAG_READER)
     .useValue(reader)

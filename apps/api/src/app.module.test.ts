@@ -44,6 +44,10 @@ import {
   SignInCodeRateLimitedError,
 } from "./modules/auth/domain/auth-errors.js"
 import {
+  FlagExistsError,
+  FlagInUseError,
+} from "./modules/flags/domain/flag-errors.js"
+import {
   GroupLimitReachedError,
   GroupsBusyError,
 } from "./modules/groups/domain/create-group-errors.js"
@@ -235,6 +239,8 @@ describe("AppModule error filters", () => {
     [new RulesChangedError(), 409, "rules_changed"],
     [new RequestAlreadyAnsweredError(), 409, "request_already_answered"],
     [new InviteBusyError(), 503, "invite_busy"],
+    [new FlagExistsError(), 409, "flag_exists"],
+    [new FlagInUseError(), 409, "flag_in_use"],
     [new Error("boom"), 500, "internal_error"],
   ])("answer %o with %i and %s", async (error, status, code) => {
     failure = error
@@ -382,6 +388,12 @@ describe("AppModule admin routes (RN-191)", () => {
     expect(scanned).toEqual(
       expect.arrayContaining([
         "GET /admin/audit",
+        "GET /admin/flags",
+        "POST /admin/flags",
+        "PATCH /admin/flags/:key",
+        "DELETE /admin/flags/:key",
+        "PUT /admin/flags/:key/groups/:groupId",
+        "DELETE /admin/flags/:key/groups/:groupId",
         "GET /admin/ping",
         "POST /admin/ping",
       ])
@@ -476,6 +488,12 @@ describe("AppModule admin routes (RN-191)", () => {
     ["GET", "/admin/ping"],
     ["POST", "/admin/ping"],
     ["GET", "/admin/audit"],
+    ["GET", "/admin/flags"],
+    ["POST", "/admin/flags"],
+    ["PATCH", "/admin/flags/teste_flag"],
+    ["DELETE", "/admin/flags/teste_flag"],
+    ["PUT", "/admin/flags/teste_flag/groups/1"],
+    ["DELETE", "/admin/flags/teste_flag/groups/1"],
   ])(
     "answer %s %s without a session like an unknown route",
     async (method, path) => {

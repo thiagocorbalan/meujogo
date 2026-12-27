@@ -130,6 +130,8 @@ describe("drawTeams again in balanced mode", MANY_DRAWS, () => {
     { ac: 1.02, ad: 1.04, drawn: ["a,c|b,d", "a,d|b,c"] },
     { ac: 1.04, ad: 1.08, drawn: ["a,c|b,d"] },
     { ac: 2, ad: 2, drawn: ["a,c|b,d", "a,d|b,c"] },
+    // Costs this close differ only by rounding, so they are a tie.
+    { ac: 2, ad: 2 + 1e-9, drawn: ["a,c|b,d", "a,d|b,c"] },
     { ac: 2, ad: 2.04, drawn: ["a,c|b,d"] },
   ])(
     "RN-219 CALC-10: with the lowest cost avoided, others of $ac and $ad times it leave $drawn",
@@ -193,6 +195,35 @@ describe("drawTeams again in balanced mode", MANY_DRAWS, () => {
     ]
 
     expect(balanced({ ...input, previousTeams }).key).toBe(original.key)
+  })
+
+  it("RN-219: an extra empty team leaves the previous division the same, and it stays out", () => {
+    const input = {
+      players: roster(10, 1),
+      teamCount: 2,
+      playersPerTeam: 5,
+      seed: 1,
+    }
+    const first = balanced(input)
+    const again = balanced({ ...input, previousTeams: [...first.ids, []] })
+
+    expect(again.key).not.toBe(first.key)
+  })
+
+  it("RN-219: more previous teams than the draw has now restrict nothing", () => {
+    const input = {
+      players: ["t0", "t1", "t2", "t3"].map((id) => player(id)),
+      teamCount: 2,
+      playersPerTeam: 2,
+      seed: 1,
+    }
+    const previousTeams = [
+      ["t0", "t1"],
+      ["t2", "x"],
+      ["t3", "y"],
+    ]
+
+    expect(balanced({ ...input, previousTeams })).toEqual(balanced(input))
   })
 
   it("RN-219: only the last division is avoided", () => {

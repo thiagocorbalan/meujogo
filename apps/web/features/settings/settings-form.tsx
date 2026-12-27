@@ -6,10 +6,10 @@ import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { SectionTitle } from "@meujogo/ui/components/mj/list"
 import { NumberStepper } from "@meujogo/ui/components/mj/number-stepper"
 import { OptionCard, OptionCardGroup } from "@meujogo/ui/components/mj/option-card"
+import { SwitchField } from "@meujogo/ui/components/mj/switch-field"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@meujogo/ui/components/ui/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meujogo/ui/components/ui/select"
-import { Switch } from "@meujogo/ui/components/ui/switch"
 import { iconPath } from "@meujogo/ui/icons"
 import { courtName, courtsScreenPath } from "../courts/court-names"
 import { Panel } from "../forms/panel"
@@ -211,34 +211,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <SectionTitle title={title} />
       {children}
     </section>
-  )
-}
-
-type SwitchFieldProps = {
-  label: string
-  description: string
-  isOn: boolean
-  onChange: (isOn: boolean) => void
-  disabled: boolean
-}
-
-function SwitchField({ label, description, isOn, onChange, disabled }: SwitchFieldProps) {
-  const id = useId()
-  return (
-    <div className="flex items-center gap-3">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
-        <FieldDescription id={`${id}-help`}>{description}</FieldDescription>
-      </div>
-      <Switch
-        id={id}
-        checked={isOn}
-        onCheckedChange={onChange}
-        disabled={disabled}
-        aria-describedby={`${id}-help`}
-        className="after:-inset-y-2.5"
-      />
-    </div>
   )
 }
 

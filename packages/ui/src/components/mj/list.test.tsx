@@ -34,4 +34,12 @@ describe("ListRow", () => {
     expect(link.getAttribute("href")).toBe("/g/racha/rules")
     expect(link.hasAttribute("data-router-link")).toBe(true)
   })
+
+  it("writes that the row is the chosen one, besides the color", () => {
+    render(<ListRow title="Dudu" selected onClick={() => {}} />)
+
+    const row = screen.getByRole("button", { name: /^Dudu/ })
+    expect(row.getAttribute("aria-current")).toBe("true")
+    expect(screen.getByRole("img", { name: "Escolhido" })).toBeDefined()
+  })
 })

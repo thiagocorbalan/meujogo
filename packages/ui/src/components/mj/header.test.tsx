@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { RootHeader } from "./header.tsx"
+import { DetailHeader, RootHeader } from "./header.tsx"
 
 afterEach(cleanup)
 
@@ -52,5 +52,15 @@ describe("RootHeader", () => {
     expect(switcher.contains(screen.getByTestId("crest"))).toBe(true)
     // Only the wordmark of the home tab: the crest takes the place of the symbol.
     expect(document.querySelectorAll('[data-slot="brand-mark"]')).toHaveLength(brand === "primary" ? 1 : 0)
+  })
+})
+
+describe("DetailHeader", () => {
+  it("has a back button only when there is somewhere to go back to", () => {
+    const { rerender } = render(<DetailHeader title="Convite" />)
+    expect(screen.queryByRole("button")).toBeNull()
+
+    rerender(<DetailHeader title="Convite" onBack={() => {}} />)
+    expect(screen.getByRole("button", { name: "Voltar" })).toBeDefined()
   })
 })

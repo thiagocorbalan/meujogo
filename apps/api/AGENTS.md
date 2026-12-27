@@ -31,16 +31,20 @@ flowchart LR
 - **Entrada e saída** de toda rota passam por um schema Zod de `@meujogo/shared`, na `presentation`. O corpo entra por `@Body(new ZodValidationPipe(schema))`, de `src/http`, que responde 400 `validation_failed` com `details.fields`. O caso de uso recebe dados já validados.
 - **Rota de grupo** leva `:slug` no caminho e `@RequireGroupRole("<papel mínimo>")`, de `src/http`, que confere sessão e papel. É a única forma de proteger rota de grupo: não monte os guards à mão. O controller recebe `@CurrentGroup()`, e toda consulta filtra pelo `groupId` dele, nunca por um id vindo do pedido.
 - **Sessão:** rota sem grupo que pede login usa `@UseGuards(SessionGuard)` e recebe a conta por `@CurrentUser()`, os dois de `src/http`.
-- **Rota de admin** usa `@AdminController("<recurso>")`, de `src/http`, no lugar de `@Controller`. Ele junta o prefixo `/admin`, o `AdminGuard` e o limite de pedidos. É a única forma de abrir rota sob `/admin`. Quem não é superadmin com código recente recebe 404, e nenhuma resposta pode revelar que a rota existe.
-  - Rota que muda estado, ou seja, qualquer uma que não seja `GET`, leva também `@RequireRecentSignIn()`. O teste do `AppModule` percorre as rotas registradas e falha se faltar um dos dois.
+- **Rota de admin** usa `@AdminController("<recurso>")`, de `src/http`, no lugar de `@Controller`. Ele junta o prefixo `/admin`, o `AdminGuard`, o limite de pedidos e o log de auditoria. É a única forma de abrir rota sob `/admin`. Quem não é superadmin com código recente recebe 404, e nenhuma resposta pode revelar que a rota existe.
+  - Rota que muda estado, ou seja, qualquer uma que não seja `GET`, leva também `@RequireRecentSignIn()` e `@AuditedAction({ action, target, reason })`. O teste do `AppModule` percorre as rotas registradas e falha se faltar algum. Sem a declaração, a rota responde 500 e não executa.
+  - **Log:** o `AdminAuditInterceptor` roda o handler e grava a linha em `admin_audit_log` numa transação só. Falhou um dos dois, nada fica. `target` é um id fixo (`id`) ou o nome do parâmetro da rota (`param`). `reason: "required"` lê o `reason` do corpo e recusa com 400 o que não tem nada visível; use `adminReasonRequestSchema` no schema do corpo.
+  - O que mais for para `data` entra por `@CurrentAuditNotes()`: `notes.add({ ... })`, só com ids e valores escolhidos. Nunca o corpo do pedido, segredo, código, token, cookie, nome ou e-mail.
+  - **Ler dado pessoal** (abrir um grupo ou uma conta) também grava linha: receba `@CurrentAuditAuthor()` e espere `audit.record(...)`, do token `ADMIN_AUDIT`, antes de devolver o dado.
+  - Dentro da ação auditada, todo repositório que recebeu `DATABASE` entra na transação do pedido, e o `db.transaction` dele vira um savepoint. Por isso, espere cada chamada antes da seguinte, sem `Promise.all`, não responda por `@Res()` e deixe para depois da confirmação o que não se desfaz, como e-mail.
   - Os comandos para testar o admin sem tela estão no `ADMIN.md`.
 - **Rotas do Better Auth:** plugin novo pode abrir rotas próprias. As que o app não usa entram em `CLOSED_PATHS`, no `create-auth.ts`.
 - **Imagem enviada:** a rota usa `@ReceiveImage()` e `@UploadedImage()`, de `src/http`, e o caso de uso recebe o `ImageStore` do kernel pelo token `IMAGE_STORE`. O banco guarda só a chave; o endereço sai de `urlOf`.
 - **Entre módulos:** um módulo nunca importa outro. O que ele oferece aos demais é uma interface com token em `src/kernel`, ligada na composition root dele, que é `@Global()` e exporta só esse token (molde: `AUTHENTICATE_REQUEST`).
 - **Fora dos módulos**, como infraestrutura compartilhada:
   - `src/kernel`: erros comuns, tipos e portas que mais de um módulo usa, em TypeScript puro. Só importa de si mesmo;
-  - `src/http`: guards, decorators, o limite de pedidos do admin, o `ZodValidationPipe`, o `UuidParamPipe` e o filtro de erros de domínio;
-  - `src/db`: conexão e schema Drizzle;
+  - `src/http`: guards, decorators, o limite de pedidos e o log do admin, o `ZodValidationPipe`, o `UuidParamPipe` e o filtro de erros de domínio;
+  - `src/db`: conexão, schema Drizzle e a transação que atravessa repositórios (`TRANSACTION_RUNNER`, do kernel);
   - `src/config`: ambiente;
   - `src/health`;
   - `src/http-error.ts`: tabela de status para `{ code, message }`;

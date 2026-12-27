@@ -5,20 +5,24 @@ import {
   UseGuards,
   type INestApplication,
 } from "@nestjs/common"
+import { ConfigService } from "@nestjs/config"
 import { APP_FILTER } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
 import { ThrottlerModule } from "@nestjs/throttler"
 import type { AddressInfo } from "node:net"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { ADMIN_AUDIT } from "../kernel/admin-audit.js"
 import type { AuthenticatedUser } from "../kernel/authenticated-user.js"
 import { NotFoundError } from "../kernel/domain-error.js"
 import {
   AUTHORIZE_SUPERADMIN,
   type SuperadminAccess,
 } from "../kernel/superadmin-access.js"
+import { TRANSACTION_RUNNER } from "../kernel/transaction-runner.js"
 import { UnexpectedErrorFilter } from "../unexpected-error.filter.js"
 import { AdminController } from "./admin-controller.decorator.js"
 import { ADMIN_THROTTLERS } from "./admin-throttler.guard.js"
+import { AuditedAction } from "./audited-action.decorator.js"
 import { CurrentUser } from "./current-user.decorator.js"
 import { DomainErrorFilter } from "./domain-error.filter.js"
 import {
@@ -35,6 +39,10 @@ class ThingsController {
 
   @Post()
   @RequireRecentSignIn()
+  @AuditedAction({
+    action: "things.write",
+    target: { type: "platform", id: "things" },
+  })
   write() {
     return { ok: true }
   }
@@ -93,6 +101,12 @@ beforeEach(async () => {
           },
         },
       },
+      { provide: ADMIN_AUDIT, useValue: { record: async () => {} } },
+      {
+        provide: TRANSACTION_RUNNER,
+        useValue: { run: (work: () => Promise<unknown>) => work() },
+      },
+      { provide: ConfigService, useValue: { get: () => [] } },
       { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
       { provide: APP_FILTER, useFactory: () => new DomainErrorFilter() },
     ],

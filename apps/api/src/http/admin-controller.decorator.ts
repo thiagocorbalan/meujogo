@@ -1,4 +1,10 @@
-import { Controller, UseGuards, applyDecorators } from "@nestjs/common"
+import {
+  Controller,
+  UseGuards,
+  UseInterceptors,
+  applyDecorators,
+} from "@nestjs/common"
+import { AdminAuditInterceptor } from "./admin-audit.interceptor.js"
 import { AdminThrottlerGuard } from "./admin-throttler.guard.js"
 import { AdminGuard } from "./admin.guard.js"
 
@@ -6,6 +12,7 @@ import { AdminGuard } from "./admin.guard.js"
 export function AdminController(path: string) {
   return applyDecorators(
     Controller(`admin/${path}`),
-    UseGuards(AdminGuard, AdminThrottlerGuard)
+    UseGuards(AdminGuard, AdminThrottlerGuard),
+    UseInterceptors(AdminAuditInterceptor)
   )
 }

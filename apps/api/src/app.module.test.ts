@@ -3,11 +3,13 @@ import {
   Get,
   Post,
   RequestMethod,
+  UseGuards,
   type INestApplication,
   type Type,
 } from "@nestjs/common"
 import {
   GUARDS_METADATA,
+  INTERCEPTORS_METADATA,
   METHOD_METADATA,
   PATH_METADATA,
 } from "@nestjs/common/constants.js"
@@ -15,9 +17,15 @@ import { ModulesContainer } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
 import type { AddressInfo } from "node:net"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { AdminAuditInterceptor } from "./http/admin-audit.interceptor.js"
 import { AdminController } from "./http/admin-controller.decorator.js"
 import { AdminThrottlerGuard } from "./http/admin-throttler.guard.js"
 import { AdminGuard } from "./http/admin.guard.js"
+import {
+  AuditedAction,
+  auditedActionOf,
+  changesState,
+} from "./http/audited-action.decorator.js"
 import {
   RecentSignInGuard,
   RequireRecentSignIn,
@@ -221,6 +229,8 @@ interface Route {
   path: string
   classGuards: unknown[]
   handlerGuards: unknown[]
+  classInterceptors: unknown[]
+  handler: object
 }
 
 const listOf = (value: unknown): unknown[] =>
@@ -247,6 +257,8 @@ function routesOf(controller: Type): Route[] {
         path: joinPath(prefix, path),
         classGuards: read(GUARDS_METADATA, controller),
         handlerGuards: read(GUARDS_METADATA, handler),
+        classInterceptors: read(INTERCEPTORS_METADATA, controller),
+        handler,
       }))
     )
   })
@@ -267,12 +279,24 @@ function reachesAdmin({ path }: Pick<Route, "path">): boolean {
   return first === "admin" || /[:*{(]/.test(first)
 }
 
-function isProtected({ method, classGuards, handlerGuards }: Route): boolean {
+function isProtected(route: Route): boolean {
+  const { classGuards, handlerGuards, classInterceptors, handler } = route
   const isGuarded =
     classGuards[0] === AdminGuard && classGuards[1] === AdminThrottlerGuard
   return (
-    isGuarded && (method === "GET" || handlerGuards.includes(RecentSignInGuard))
+    isGuarded &&
+    classInterceptors.includes(AdminAuditInterceptor) &&
+    (!changesState(handler) || handlerGuards.includes(RecentSignInGuard)) &&
+    declaresItsLine(route)
   )
+}
+
+/** A write needs the declaration, and a declared param has to be in the path. */
+function declaresItsLine({ path, handler }: Route): boolean {
+  const declaration = auditedActionOf(handler)
+  if (!declaration) return !changesState(handler)
+  const { target } = declaration
+  return "id" in target || path.split("/").includes(`:${target.param}`)
 }
 
 function expressRoutes(): string[] {
@@ -302,7 +326,7 @@ describe("AppModule admin routes (RN-191)", () => {
     expect(scanned.sort()).toEqual(expressRoutes().sort())
   })
 
-  it("all have the admin guard, and the recent login to write", () => {
+  it("all have the guard and the log, and the recent login and the declaration to write", () => {
     const open = registeredControllers()
       .flatMap(routesOf)
       .filter(reachesAdmin)
@@ -312,6 +336,10 @@ describe("AppModule admin routes (RN-191)", () => {
   })
 
   it("would be caught without protection", () => {
+    const declaration = {
+      action: "test",
+      target: { type: "platform", id: "test" },
+    }
     @Controller("admin/bare")
     class Bare {
       @Get()
@@ -330,15 +358,36 @@ describe("AppModule admin routes (RN-191)", () => {
     @AdminController("stale")
     class WriteWithoutRecentSignIn {
       @Post()
+      @AuditedAction(declaration)
       write() {}
+    }
+    @AdminController("silent")
+    class WriteWithoutDeclaration {
+      @Post()
+      @RequireRecentSignIn()
+      write() {}
+    }
+    @AdminController("typo")
+    class WriteWithUnknownParam {
+      @Post(":id")
+      @RequireRecentSignIn()
+      @AuditedAction({ ...declaration, target: { type: "x", param: "key" } })
+      write() {}
+    }
+    @Controller("admin/unlogged")
+    @UseGuards(AdminGuard, AdminThrottlerGuard)
+    class WithoutInterceptor {
+      @Get()
+      read() {}
     }
     @AdminController("fine")
     class Fine {
       @Get()
       read() {}
 
-      @Post()
+      @Post(":id")
       @RequireRecentSignIn()
+      @AuditedAction({ ...declaration, target: { type: "x", param: "id" } })
       write() {}
     }
     const isCaught = (controller: Type) =>
@@ -347,8 +396,16 @@ describe("AppModule admin routes (RN-191)", () => {
       )
 
     expect(
-      [Bare, PrefixInHandler, Param, WriteWithoutRecentSignIn].map(isCaught)
-    ).toEqual([true, true, true, true])
+      [
+        Bare,
+        PrefixInHandler,
+        Param,
+        WriteWithoutRecentSignIn,
+        WriteWithoutDeclaration,
+        WriteWithUnknownParam,
+        WithoutInterceptor,
+      ].filter((controller) => !isCaught(controller))
+    ).toEqual([])
     expect(isCaught(Fine)).toBe(false)
   })
 

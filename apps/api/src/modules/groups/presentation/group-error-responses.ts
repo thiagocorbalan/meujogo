@@ -1,6 +1,10 @@
 import { HttpStatus } from "@nestjs/common"
 import type { DomainErrorResponses } from "../../../http/domain-error-response.js"
-import { AccountNameRequiredError } from "../domain/create-group-errors.js"
+import {
+  AccountNameRequiredError,
+  GroupLimitReachedError,
+  GroupsBusyError,
+} from "../domain/create-group-errors.js"
 import {
   IdentityBusyError,
   LowContrastError,
@@ -16,6 +20,14 @@ export const GROUP_ERROR_RESPONSES: DomainErrorResponses = {
   [new AccountNameRequiredError().code]: {
     status: HttpStatus.CONFLICT,
     message: "Antes de criar o grupo, diga como te chamam.",
+  },
+  [new GroupLimitReachedError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "O 2º grupo faz parte do plano Pro, que chega em breve",
+  },
+  [new GroupsBusyError().code]: {
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    message: "Muita coisa mudando nos seus grupos agora. Tenta de novo.",
   },
   [new InvalidDefaultVenueError().code]: {
     status: HttpStatus.BAD_REQUEST,

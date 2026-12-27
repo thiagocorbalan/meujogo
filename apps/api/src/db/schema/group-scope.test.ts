@@ -19,6 +19,8 @@ const TABLES_OUTSIDE_A_GROUP = [
   "two_factor",
   "group",
   "admin_audit_log",
+  "account_limit",
+  "pro_waitlist",
 ]
 
 const tables = Object.values(schema as Record<string, unknown>)
@@ -81,6 +83,30 @@ describe("group scope (RN-002, RN-004)", () => {
 describe("account constraints", () => {
   it("allow a single authenticator per account", () => {
     expect(schema.twoFactor.userId.isUnique).toBe(true)
+  })
+
+  it.each(["account_limit", "pro_waitlist"])(
+    "keep one line of %s per account, which goes away with it (RN-234)",
+    (name) => {
+      const { columns, foreignKeys } = tableNamed(name)
+      const [account, ...others] = foreignKeys
+
+      expect(
+        columns.filter(({ primary }) => primary).map((column) => column.name)
+      ).toEqual(["userId"])
+      expect(others).toEqual([])
+      expect(account?.reference().foreignTable).toBe(schema.user)
+      expect(account?.onDelete).toBe("cascade")
+    }
+  )
+
+  it("never allow a negative limit of groups (RN-175)", () => {
+    expect(schema.accountLimit.maxGroupsOwned.notNull).toBe(true)
+    expect(
+      tableNamed("account_limit").checks.map(
+        ({ value }) => dialect.sqlToQuery(value).sql
+      )
+    ).toEqual([`"account_limit"."max_groups_owned" >= 0`])
   })
 })
 

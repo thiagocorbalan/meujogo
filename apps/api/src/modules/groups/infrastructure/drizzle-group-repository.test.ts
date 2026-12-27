@@ -3,7 +3,10 @@ import type { Pool } from "pg"
 import { describe, expect, it } from "vitest"
 import { DATABASE_CASING } from "../../../db/database.js"
 import * as schema from "../../../db/schema/index.js"
+import { UnauthenticatedError } from "../../../kernel/domain-error.js"
 import type { GroupAccess } from "../../../kernel/group-access.js"
+import type { OwnerInCreation } from "../application/ports/group-repository.js"
+import { GroupsBusyError } from "../domain/create-group-errors.js"
 import type { NewGroup } from "../domain/group.js"
 import { DEFAULT_GROUP_SETTINGS } from "../domain/group-settings.js"
 import { openingVenue } from "../domain/opening-venue.js"
@@ -57,6 +60,24 @@ function repositoryAnswering(answer: (text: string) => unknown[][]) {
   return { groups: new DrizzleGroupRepository(db), queries }
 }
 
+const isAccountLock = (text: string) => text.endsWith("for no key update")
+
+/** What the work asks for while the account is held, without what goes around it. */
+async function creating<Result>(
+  work: (owner: OwnerInCreation) => Promise<Result>,
+  answer: (text: string) => unknown[][]
+) {
+  const { groups, queries } = repositoryAnswering((text) =>
+    isAccountLock(text) ? [["user_1"]] : answer(text)
+  )
+  const outcome = await groups.createAs("user_1", work).then(
+    (result) => ({ result, error: undefined }),
+    (error: unknown) => ({ result: undefined, error })
+  )
+  const [begin, timeout, lock, ...rest] = queries
+  return { ...outcome, begin, timeout, lock, end: rest.pop(), queries: rest }
+}
+
 const GROUP_ROW = ["group_1", "racha", "Racha", "emblem.webp", "#2F6FD6"]
 
 function insertingGroup(rows: unknown[][]) {
@@ -86,11 +107,83 @@ function insertedValues({ text, params }: Query) {
   )
 }
 
-describe("DrizzleGroupRepository.create (UC-01)", () => {
-  it("writes the group and all its parts in one transaction", async () => {
-    const { groups, queries } = repositoryAnswering(insertingGroup([GROUP_ROW]))
+describe("DrizzleGroupRepository.createAs (RN-175)", () => {
+  it("holds the account until the end, before anything else", async () => {
+    const { result, begin, timeout, lock, end } = await creating(
+      async () => "done",
+      () => []
+    )
 
-    await expect(groups.create(racha)).resolves.toEqual({
+    expect(result).toBe("done")
+    expect(begin?.text).toBe("begin")
+    expect(timeout?.text).toBe("set local lock_timeout = '1s'")
+    expect(lock?.text).toBe(
+      `select "id" from "user" where "user"."id" = $1 for no key update`
+    )
+    expect(lock?.params).toEqual(["user_1"])
+    expect(end?.text).toBe("commit")
+  })
+
+  it("reads the groups of the account that it holds", async () => {
+    const { result, queries } = await creating(
+      (owner) => owner.readOwnership(),
+      (text) => (text.includes('from "group_member"') ? [[1]] : [])
+    )
+
+    expect(result).toEqual({ ownedGroups: 1, maxGroupsOwned: 1 })
+    expect(queries.map(({ params }) => params)).toEqual([
+      ["user_1", "owner"],
+      ["user_1"],
+    ])
+  })
+
+  it("asks for a new session when the account is gone", async () => {
+    const { groups, queries } = repositoryAnswering(() => [])
+
+    await expect(
+      groups.createAs("user_1", async () => "done")
+    ).rejects.toBeInstanceOf(UnauthenticatedError)
+    expect(queries.at(-1)?.text).toBe("rollback")
+  })
+
+  it("undoes everything when the work fails", async () => {
+    const failure = new Error("refused")
+    const { error, end } = await creating(
+      () => Promise.reject(failure),
+      () => []
+    )
+
+    expect(error).toBe(failure)
+    expect(end?.text).toBe("rollback")
+  })
+
+  it.each([
+    ["55P03", true],
+    ["57014", false],
+  ])("takes the failure %s for a busy account: %s", async (code, isBusy) => {
+    const { groups, queries } = repositoryAnswering((text) => {
+      if (!isAccountLock(text)) return []
+      throw Object.assign(new Error("refused"), { code })
+    })
+
+    const error = await groups
+      .createAs("user_1", async () => null)
+      .catch((reason: unknown) => reason)
+
+    expect(error).toBeInstanceOf(Error)
+    expect(error instanceof GroupsBusyError).toBe(isBusy)
+    expect(queries.at(-1)?.text).toBe("rollback")
+  })
+})
+
+describe("OwnerInCreation.create (UC-01)", () => {
+  it("writes the group and all its parts in one transaction", async () => {
+    const { result, queries } = await creating(
+      (owner) => owner.create(racha),
+      insertingGroup([GROUP_ROW])
+    )
+
+    expect(result).toEqual({
       id: "group_1",
       slug: "racha",
       name: "Racha",
@@ -100,7 +193,7 @@ describe("DrizzleGroupRepository.create (UC-01)", () => {
     })
 
     expect(steps(queries)).toEqual([
-      "begin",
+      "savepoint sp1",
       `insert into "group"`,
       `read of the old slugs`,
       `insert into "group_settings"`,
@@ -108,14 +201,15 @@ describe("DrizzleGroupRepository.create (UC-01)", () => {
       `insert into "group_member"`,
       `insert into "player"`,
       `insert into "venue"`,
-      "commit",
+      "release savepoint sp1",
     ])
   })
 
   it("saves the values it receives and an active owner (RN-150)", async () => {
-    const { groups, queries } = repositoryAnswering(insertingGroup([GROUP_ROW]))
-
-    await groups.create(racha)
+    const { queries } = await creating(
+      (owner) => owner.create(racha),
+      insertingGroup([GROUP_ROW])
+    )
 
     expect(
       queries
@@ -185,9 +279,10 @@ describe("DrizzleGroupRepository.create (UC-01)", () => {
   })
 
   it("uses the id it receives", async () => {
-    const { groups, queries } = repositoryAnswering(insertingGroup([GROUP_ROW]))
-
-    await groups.create({ ...racha, id: "group_1" })
+    const { queries } = await creating(
+      (owner) => owner.create({ ...racha, id: "group_1" }),
+      insertingGroup([GROUP_ROW])
+    )
 
     expect(insertedValues(queries[1] as Query)).toMatchObject({ id: "group_1" })
   })
@@ -195,57 +290,66 @@ describe("DrizzleGroupRepository.create (UC-01)", () => {
   it.each(["group_settings", "season", "group_member", "player", "venue"])(
     "rolls everything back when %s fails",
     async (table) => {
-      const { groups, queries } = repositoryAnswering((text) => {
-        if (text.startsWith(`insert into "${table}"`)) throw new Error("boom")
-        return insertingGroup([GROUP_ROW])(text)
-      })
+      const { error, end } = await creating(
+        (owner) => owner.create(racha),
+        (text) => {
+          if (text.startsWith(`insert into "${table}"`)) throw new Error("boom")
+          return insertingGroup([GROUP_ROW])(text)
+        }
+      )
 
-      await expect(groups.create(racha)).rejects.toThrow()
-
-      expect(steps(queries).at(-1)).toBe("rollback")
-      expect(steps(queries)).not.toContain("commit")
+      expect(error).toBeInstanceOf(Error)
+      expect(end?.text).toBe("rollback")
     }
   )
 
   it("writes nothing else when the slug or the id is taken (RN-015)", async () => {
-    const { groups, queries } = repositoryAnswering(insertingGroup([]))
+    const { result, queries } = await creating(
+      (owner) => owner.create(racha),
+      insertingGroup([])
+    )
 
-    await expect(groups.create(racha)).resolves.toBeNull()
-
-    expect(steps(queries)).toEqual(["begin", `insert into "group"`, "rollback"])
+    expect(result).toBeNull()
+    expect(steps(queries)).toEqual([
+      "savepoint sp1",
+      `insert into "group"`,
+      "rollback to savepoint sp1",
+    ])
     expect(queries[1]?.text).toContain("on conflict do nothing")
   })
 })
 
-describe("DrizzleGroupRepository.create with an old slug (RN-015)", () => {
+describe("OwnerInCreation.create with an old slug (RN-015)", () => {
   it("undoes the group when its slug is an old address of another", async () => {
-    const { groups, queries } = repositoryAnswering((text) =>
-      text.includes('from "group_slug_history"')
-        ? [["racha"]]
-        : insertingGroup([GROUP_ROW])(text)
+    const { result, queries } = await creating(
+      (owner) => owner.create(racha),
+      (text) =>
+        text.includes('from "group_slug_history"')
+          ? [["racha"]]
+          : insertingGroup([GROUP_ROW])(text)
     )
 
-    await expect(groups.create(racha)).resolves.toBeNull()
-
+    expect(result).toBeNull()
     expect(steps(queries)).toEqual([
-      "begin",
+      "savepoint sp1",
       `insert into "group"`,
       "read of the old slugs",
-      "rollback",
+      "rollback to savepoint sp1",
     ])
     expect(queries[2]?.params).toEqual(["racha"])
   })
 })
 
-describe("DrizzleGroupRepository.findOwned", () => {
+describe("OwnerInCreation.findOwned", () => {
   it.each(["user_1", null])(
     "tells the owner %s of the group",
     async (owner) => {
-      const { groups, queries } = repositoryAnswering(() => [
-        [...GROUP_ROW, owner],
-      ])
+      const { result, queries } = await creating(
+        (account) => account.findOwned("group_1"),
+        () => [[...GROUP_ROW, owner]]
+      )
 
-      await expect(groups.findOwned("group_1")).resolves.toEqual({
+      expect(result).toEqual({
         ownerId: owner,
         group: {
           id: "group_1",
@@ -264,22 +368,23 @@ describe("DrizzleGroupRepository.findOwned", () => {
   )
 
   it("finds no group", async () => {
-    const { groups } = repositoryAnswering(() => [])
+    const { result } = await creating(
+      (owner) => owner.findOwned("group_1"),
+      () => []
+    )
 
-    await expect(groups.findOwned("group_1")).resolves.toBeNull()
+    expect(result).toBeNull()
   })
 })
 
-describe("DrizzleGroupRepository.findTakenSlugs (RN-015)", () => {
+describe("OwnerInCreation.findTakenSlugs (RN-015)", () => {
   it("reads the base and its suffixed slugs, current and old", async () => {
-    const { groups, queries } = repositoryAnswering(() => [
-      ["racha"],
-      ["racha-2"],
-    ])
-
-    await expect(groups.findTakenSlugs("racha")).resolves.toEqual(
-      new Set(["racha", "racha-2"])
+    const { result, queries } = await creating(
+      (owner) => owner.findTakenSlugs("racha"),
+      () => [["racha"], ["racha-2"]]
     )
+
+    expect(result).toEqual(new Set(["racha", "racha-2"]))
     expect(queries[0]?.text).toContain(
       `where ("group"."slug" = $1 or "group"."slug" like $2)`
     )

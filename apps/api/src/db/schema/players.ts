@@ -1,4 +1,6 @@
+import { sql } from "drizzle-orm"
 import {
+  check,
   index,
   integer,
   pgTable,
@@ -38,6 +40,7 @@ export const player = pgTable(
     pace: playerPace().notNull(),
     attributesRatedAt: timestamp({ withTimezone: true }),
     avatarKey: text(),
+    removedAt: timestamp({ withTimezone: true }),
     ...timestamps,
   },
   (table) => [
@@ -45,5 +48,9 @@ export const player = pgTable(
     // Target of the foreign key that ties a join request to a player of its own group.
     unique("player_group_id_id_unique").on(table.groupId, table.id),
     index("player_group_id_status_idx").on(table.groupId, table.status),
+    check(
+      "player_removed_is_empty",
+      sql`${table.removedAt} is null or (num_nonnulls(${table.userId}, ${table.nickname}, ${table.avatarKey}) = 0 and ${table.status} = 'inactive')`
+    ),
   ]
 )

@@ -1,5 +1,5 @@
 import { MAX_GROUP_RULES } from "@meujogo/shared"
-import { is } from "drizzle-orm"
+import { SQL, is } from "drizzle-orm"
 import {
   PgDialect,
   PgTable,
@@ -143,6 +143,46 @@ describe("feature flag constraints (RN-200, RN-202)", () => {
   })
 })
 
+describe("deleted account (RN-235, RN-236, RN-238)", () => {
+  it("leaves a player without account, nickname and photo, and inactive", () => {
+    expect(schema.player.removedAt.notNull).toBe(false)
+    expect(
+      tableNamed("player").checks.map(({ name, value }) => [
+        name,
+        dialect.sqlToQuery(value).sql,
+      ])
+    ).toEqual([
+      [
+        "player_removed_is_empty",
+        `"player"."removed_at" is null or (` +
+          `num_nonnulls("player"."user_id", "player"."nickname", "player"."avatar_key") = 0 ` +
+          `and "player"."status" = 'inactive')`,
+      ],
+    ])
+  })
+
+  it("may close a group", () => {
+    expect(schema.group.closedAt.notNull).toBe(false)
+  })
+
+  it("finds its lines in the log of the groups by an index", () => {
+    const indexed = tableNamed("group_audit_log").indexes.map(({ config }) =>
+      config.columns.map((column) =>
+        is(column, SQL)
+          ? dialect.sqlToQuery(column).sql
+          : (column as IndexColumn).name
+      )
+    )
+
+    expect(indexed).toEqual(
+      expect.arrayContaining([
+        ["actorId"],
+        [`("group_audit_log"."data" ->> 'userId')`],
+      ])
+    )
+  })
+})
+
 describe("group constraints", () => {
   it("allow a single owner and a single membership per account", () => {
     expect(uniqueIndexes("group_member")).toEqual([
@@ -248,6 +288,7 @@ describe("player constraints", () => {
       "attributesRatedAt",
       "avatarKey",
       "nickname",
+      "removedAt",
       "userId",
     ])
   })
@@ -416,7 +457,7 @@ describe("group audit log", () => {
       log().indexes.map(({ config }) =>
         config.columns.map((column) => (column as IndexColumn).name)
       )
-    ).toEqual([["groupId", "createdAt"]])
+    ).toContainEqual(["groupId", "createdAt"])
   })
 })
 

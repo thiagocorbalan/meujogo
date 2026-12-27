@@ -43,6 +43,7 @@ export const group = pgTable(
     historyMonths: integer(),
     maxPlayers: integer(),
     suspendedAt: timestamp({ withTimezone: true }),
+    closedAt: timestamp({ withTimezone: true }),
     ...timestamps,
   },
   (table) => [

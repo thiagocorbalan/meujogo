@@ -1,11 +1,13 @@
 export {
   accountDeletionSchema,
   accountSchema,
+  deleteAccountRequestSchema,
   ownerMustTransferGroupErrorSchema,
   type Account,
   type AccountDeletion,
   type AccountGroup,
   type AccountPlayer,
+  type DeleteAccountRequest,
   type OwnerMustTransferGroupError,
 } from "./account.ts"
 export {

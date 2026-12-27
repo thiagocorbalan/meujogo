@@ -3,6 +3,7 @@ import type { DomainErrorResponses } from "../../../http/domain-error-response.j
 import type { GroupRef } from "../domain/account-deletion.js"
 import {
   AccountBusyError,
+  AccountDeletionChangedError,
   OwnerMustTransferGroupError,
   SuperadminIsProtectedError,
 } from "../domain/account-errors.js"
@@ -23,6 +24,10 @@ export const ACCOUNT_ERROR_RESPONSES: DomainErrorResponses = {
   [new SuperadminIsProtectedError().code]: {
     status: HttpStatus.CONFLICT,
     message: "Esta conta não pode ser excluída por aqui.",
+  },
+  [new AccountDeletionChangedError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Sua conta mudou desde que você abriu esta tela. Confere de novo.",
   },
   [new AccountBusyError().code]: {
     status: HttpStatus.SERVICE_UNAVAILABLE,

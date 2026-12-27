@@ -1,6 +1,12 @@
 import type { ImageStore } from "../../../kernel/image-store.js"
-import { decideDeletion } from "../domain/account-deletion.js"
 import {
+  closesOnly,
+  closingGroupIdsOf,
+  decideDeletion,
+  type ConfirmedDeletion,
+} from "../domain/account-deletion.js"
+import {
+  AccountDeletionChangedError,
   OwnerMustTransferGroupError,
   SuperadminIsProtectedError,
 } from "../domain/account-errors.js"
@@ -15,24 +21,33 @@ export class DeleteAccount {
     private readonly images: Pick<ImageStore, "delete">
   ) {}
 
-  async execute(userId: string): Promise<void> {
-    const photoKeys = await this.accounts.delete(userId, deleteAccount)
+  /** Without `confirmed`, deletes whatever there is to delete. */
+  async execute(userId: string, confirmed?: ConfirmedDeletion): Promise<void> {
+    if (confirmed && confirmed.accountId !== userId) {
+      throw new AccountDeletionChangedError()
+    }
+    const photoKeys = await this.accounts.delete(userId, (account) =>
+      deleteAccount(account, confirmed)
+    )
     // A file cannot be restored, so it only goes once the account is really gone.
     await Promise.all(photoKeys.map((key) => this.images.delete(key)))
   }
 }
 
 async function deleteAccount(
-  account: AccountInDeletion
+  account: AccountInDeletion,
+  confirmed: ConfirmedDeletion | undefined
 ): Promise<readonly string[]> {
   const deletion = decideDeletion(account)
   if (deletion.outcome === "protected") throw new SuperadminIsProtectedError()
   if (deletion.outcome === "must_transfer") {
     throw new OwnerMustTransferGroupError(deletion.groups)
   }
-  if (deletion.outcome === "closes_groups") {
-    await account.closeGroups(deletion.groups.map(({ id }) => id))
+  if (confirmed && !closesOnly(deletion, confirmed)) {
+    throw new AccountDeletionChangedError()
   }
+  const closingGroupIds = closingGroupIdsOf(deletion)
+  if (closingGroupIds.length > 0) await account.closeGroups(closingGroupIds)
   const photoKeys = await account.removePlayers()
   await account.erase()
   return photoKeys

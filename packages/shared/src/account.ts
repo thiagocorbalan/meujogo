@@ -38,10 +38,30 @@ const accountPlayerSchema = z.object({
 })
 
 export const accountSchema = z.object({
+  id: z.string().min(1),
   email: z.email(),
   signInMethod: z.enum(["google", "email_code"]),
   players: z.array(accountPlayerSchema),
   deletion: accountDeletionSchema,
+})
+
+const CANNOT_CHECK = "Não deu para conferir a sua conta. Abre a tela de novo."
+
+const MAX_ACCOUNT_ID = 255
+const MAX_CLOSING_GROUPS = 500
+
+/** What the screen showed: the deletion only happens if it is still so. */
+export const deleteAccountRequestSchema = z.object({
+  accountId: z
+    .string(CANNOT_CHECK)
+    .min(1, CANNOT_CHECK)
+    .max(MAX_ACCOUNT_ID, CANNOT_CHECK),
+  /** The groups of `closes_groups`, or none. */
+  closingGroupIds: z
+    .array(z.unknown(), CANNOT_CHECK)
+    // Before the items, so that a huge list does not answer with an error per item.
+    .max(MAX_CLOSING_GROUPS, CANNOT_CHECK)
+    .pipe(z.array(z.uuid(CANNOT_CHECK).toLowerCase())),
 })
 
 export const ownerMustTransferGroupErrorSchema = apiErrorSchema.extend({
@@ -52,6 +72,7 @@ export const ownerMustTransferGroupErrorSchema = apiErrorSchema.extend({
 export type Account = z.infer<typeof accountSchema>
 export type AccountDeletion = z.infer<typeof accountDeletionSchema>
 export type AccountGroup = z.infer<typeof accountGroupSchema>
+export type DeleteAccountRequest = z.infer<typeof deleteAccountRequestSchema>
 export type AccountPlayer = z.infer<typeof accountPlayerSchema>
 export type OwnerMustTransferGroupError = z.infer<
   typeof ownerMustTransferGroupErrorSchema

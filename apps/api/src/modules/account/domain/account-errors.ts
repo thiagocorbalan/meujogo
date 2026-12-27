@@ -16,6 +16,11 @@ export class SuperadminIsProtectedError extends DomainError {
   readonly code = "superadmin_is_protected"
 }
 
+/** Says nothing of what changed: it may be the account of another person. */
+export class AccountDeletionChangedError extends DomainError {
+  readonly code = "account_deletion_changed"
+}
+
 export class AccountBusyError extends DomainError {
   readonly code = "account_busy"
 }

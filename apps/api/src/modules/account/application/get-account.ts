@@ -10,7 +10,7 @@ import type {
 
 export interface AccountOverview extends Pick<
   AccountRecord,
-  "email" | "signInMethod" | "players"
+  "id" | "email" | "signInMethod" | "players"
 > {
   readonly deletion: AccountDeletion
 }
@@ -21,7 +21,13 @@ export class GetAccount {
   async execute(userId: string): Promise<AccountOverview> {
     const account = await this.accounts.find(userId)
     if (!account) throw new UnauthenticatedError()
-    const { email, signInMethod, players } = account
-    return { email, signInMethod, players, deletion: decideDeletion(account) }
+    const { id, email, signInMethod, players } = account
+    return {
+      id,
+      email,
+      signInMethod,
+      players,
+      deletion: decideDeletion(account),
+    }
   }
 }

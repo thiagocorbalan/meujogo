@@ -41,6 +41,7 @@ import {
 } from "./kernel/image-errors.js"
 import {
   AccountBusyError,
+  AccountDeletionChangedError,
   OwnerMustTransferGroupError,
   SuperadminIsProtectedError,
 } from "./modules/account/domain/account-errors.js"
@@ -257,6 +258,7 @@ describe("AppModule error filters", () => {
     [new OwnerMustTransferGroupError([]), 409, "owner_must_transfer_group"],
     [new SuperadminIsProtectedError(), 409, "superadmin_is_protected"],
     [new AccountBusyError(), 503, "account_busy"],
+    [new AccountDeletionChangedError(), 409, "account_deletion_changed"],
     [new InviteExpiredError(), 410, "invite_expired"],
     [new GroupUnavailableError(), 410, "group_unavailable"],
     [new PlayerAlreadyClaimedError(), 409, "player_already_claimed"],

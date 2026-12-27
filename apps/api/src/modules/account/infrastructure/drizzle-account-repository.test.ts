@@ -61,6 +61,7 @@ describe("DrizzleAccountRepository.find", () => {
     })
 
     await expect(accounts.find("ana")).resolves.toEqual({
+      id: "ana",
       email: "Ana@example.com",
       signInMethod,
       isProtected: false,

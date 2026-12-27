@@ -9,11 +9,18 @@ import {
   Res,
   UseGuards,
 } from "@nestjs/common"
-import { accountSchema, type Account } from "@meujogo/shared"
+import {
+  accountSchema,
+  deleteAccountRequestSchema,
+  type Account,
+  type DeleteAccountRequest,
+} from "@meujogo/shared"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { CurrentUser } from "../../../http/current-user.decorator.js"
+import { OptionalBody } from "../../../http/optional-body.decorator.js"
 import { SessionGuard } from "../../../http/session.guard.js"
 import { toWebHeaders } from "../../../http/web-headers.js"
+import { ZodValidationPipe } from "../../../http/zod-validation.pipe.js"
 import type { AuthenticatedUser } from "../../../kernel/authenticated-user.js"
 import {
   FORGET_SESSION,
@@ -52,10 +59,12 @@ export class AccountController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async delete(
     @CurrentUser() { id }: AuthenticatedUser,
+    @OptionalBody(new ZodValidationPipe(deleteAccountRequestSchema.optional()))
+    confirmed: DeleteAccountRequest | undefined,
     @Req() request: IncomingMessage,
     @Res({ passthrough: true }) response: ServerResponse
   ): Promise<void> {
-    await this.deleteAccount.execute(id)
+    await this.deleteAccount.execute(id, confirmed)
     const cookies = await this.forgetSession.execute(toWebHeaders(request))
     response.setHeader("Set-Cookie", cookies)
   }

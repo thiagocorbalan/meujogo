@@ -79,6 +79,7 @@ export class DrizzleAccountRepository implements AccountRepository {
       )
       .limit(1)
     return {
+      id: found.id,
       email: found.email,
       signInMethod: google ? "google" : "email_code",
       players: await listPlayers(this.db, userId),

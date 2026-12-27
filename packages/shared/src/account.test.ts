@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { accountSchema, ownerMustTransferGroupErrorSchema } from "./account.ts"
+import {
+  accountSchema,
+  deleteAccountRequestSchema,
+  ownerMustTransferGroupErrorSchema,
+} from "./account.ts"
 
 const RACHA = {
   id: "3f0c2b1e-8a4d-4c6f-9b7e-1d2a3c4b5e6f",
@@ -8,6 +12,7 @@ const RACHA = {
 }
 
 const account = {
+  id: "user_1",
   email: "thiago@example.com",
   signInMethod: "google",
   players: [
@@ -83,5 +88,47 @@ describe("ownerMustTransferGroupErrorSchema (RN-237)", () => {
     expect(ownerMustTransferGroupErrorSchema.safeParse(other).success).toBe(
       false
     )
+  })
+})
+
+describe("deleteAccountRequestSchema", () => {
+  const confirmed = { accountId: "user_1", closingGroupIds: [RACHA.id] }
+
+  it.each([confirmed, { ...confirmed, closingGroupIds: [] }])(
+    "accepts what the screen showed: %j",
+    (request) => {
+      expect(deleteAccountRequestSchema.parse(request)).toEqual(request)
+    }
+  )
+
+  it("reads the ids of the groups in any case", () => {
+    const closingGroupIds = [RACHA.id.toUpperCase()]
+
+    expect(
+      deleteAccountRequestSchema.parse({ ...confirmed, closingGroupIds })
+    ).toEqual(confirmed)
+  })
+
+  it.each([
+    ["nothing", {}],
+    ["no body", null],
+    ["a list", [confirmed]],
+    ["only the account", { accountId: "user_1" }],
+    ["only the groups", { closingGroupIds: [] }],
+    ["an empty account", { ...confirmed, accountId: "" }],
+    ["a huge account", { ...confirmed, accountId: "a".repeat(256) }],
+    ["an account that is no text", { ...confirmed, accountId: 1 }],
+    ["an address as a group", { ...confirmed, closingGroupIds: ["racha"] }],
+  ])("refuses %s", (_what, request) => {
+    expect(deleteAccountRequestSchema.safeParse(request).success).toBe(false)
+  })
+
+  it("answers a huge list with a single error", () => {
+    const { error } = deleteAccountRequestSchema.safeParse({
+      ...confirmed,
+      closingGroupIds: Array.from({ length: 501 }, () => "racha"),
+    })
+
+    expect(error?.issues).toHaveLength(1)
   })
 })

@@ -26,7 +26,7 @@ export const inPelada = {
 }
 
 export function accountOf(fields: Partial<Account> = {}): Account {
-  return { email: EMAIL, signInMethod: "google", players: [inRacha, inPelada], deletion: { outcome: "free" }, ...fields }
+  return { id: SESSION.user.id, email: EMAIL, signInMethod: "google", players: [inRacha, inPelada], deletion: { outcome: "free" }, ...fields }
 }
 
 export const mustTransfer = (...groups: { id: string; slug: string; name: string }[]): AccountDeletion => ({

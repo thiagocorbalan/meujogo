@@ -16,6 +16,7 @@ export interface AccountPlayer {
 }
 
 export interface AccountRecord extends DeletionSubject {
+  readonly id: string
   readonly email: string
   readonly signInMethod: "google" | "email_code"
   readonly players: readonly AccountPlayer[]

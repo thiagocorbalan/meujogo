@@ -3,6 +3,7 @@ import { UnauthenticatedError } from "../../../kernel/domain-error.js"
 import type { OwnedGroup } from "../domain/account-deletion.js"
 import {
   AccountBusyError,
+  AccountDeletionChangedError,
   OwnerMustTransferGroupError,
   SuperadminIsProtectedError,
 } from "../domain/account-errors.js"
@@ -27,6 +28,7 @@ const RACHA_REF = { id: "group_1", slug: "racha", name: "Racha" }
 
 describe("GetAccount (UC-04)", () => {
   const ANA: AccountRecord = {
+    id: "ana",
     email: "ana@example.com",
     signInMethod: "google",
     players: [],
@@ -39,6 +41,7 @@ describe("GetAccount (UC-04)", () => {
 
   it("tells what deleting would do, without the reasons behind it", async () => {
     await expect(getAccount.execute("ana")).resolves.toEqual({
+      id: "ana",
       email: "ana@example.com",
       signInMethod: "google",
       players: [],
@@ -60,12 +63,15 @@ class RecordingAccounts implements Pick<AccountRepository, "delete"> {
   failure: Error | null = null
   failsToCommit = false
 
+  wasOpened = false
+
   constructor(private readonly steps: string[]) {}
 
   async delete<Result>(
     userId: string,
     work: (account: AccountInDeletion) => Promise<Result>
   ): Promise<Result> {
+    this.wasOpened = true
     if (this.failure && !this.failsToCommit) throw this.failure
     const { steps, isProtected, ownedGroups } = this
     const result = await work({
@@ -135,6 +141,76 @@ describe("DeleteAccount (UC-40)", () => {
     expect(error).toMatchObject({ details: { groups: [RACHA_REF] } })
     expect(steps).toEqual([])
   })
+
+  it.each([
+    ["no group", [], []],
+    ["a suspended group, which does not close", [SUSPENDED], []],
+    [
+      "the same groups in another order",
+      [RACHA, { ...RACHA, id: "group_2" }],
+      ["group_2", "group_1"],
+    ],
+  ])(
+    "deletes what was confirmed with %s",
+    async (_what, ownedGroups, closingGroupIds) => {
+      accounts.ownedGroups = ownedGroups
+
+      await deleteAccount.execute("ana", { accountId: "ana", closingGroupIds })
+
+      expect(steps).toContain("commit")
+    }
+  )
+
+  it.each([
+    ["a group was created", [RACHA], []],
+    [
+      "one more group was created",
+      [RACHA, { ...RACHA, id: "group_2" }],
+      ["group_1"],
+    ],
+    ["the group is no longer theirs", [], ["group_1"]],
+    ["the group was suspended", [SUSPENDED], ["group_1"]],
+    ["it was another group", [RACHA], ["group_2"]],
+  ])(
+    "changes nothing when, since the confirmation, %s",
+    async (_what, ownedGroups, closingGroupIds) => {
+      accounts.ownedGroups = ownedGroups
+
+      await expect(
+        deleteAccount.execute("ana", { accountId: "ana", closingGroupIds })
+      ).rejects.toThrow(AccountDeletionChangedError)
+      expect(steps).toEqual([])
+    }
+  )
+
+  it("still names the group to pass on, when someone joined it meanwhile", async () => {
+    accounts.ownedGroups = [SHARED]
+
+    await expect(
+      deleteAccount.execute("ana", {
+        accountId: "ana",
+        closingGroupIds: ["group_1"],
+      })
+    ).rejects.toThrow(OwnerMustTransferGroupError)
+  })
+
+  it.each([
+    ["protected", true, []],
+    ["the owner of a shared group", false, [SHARED]],
+  ])(
+    "does not even look at the account of the session, %s, when another one was confirmed",
+    async (_who, isProtected, ownedGroups) => {
+      Object.assign(accounts, { isProtected, ownedGroups })
+
+      const error = await deleteAccount
+        .execute("ana", { accountId: "bia", closingGroupIds: [] })
+        .catch((reason: unknown) => reason)
+
+      expect(error).toBeInstanceOf(AccountDeletionChangedError)
+      expect(error).toMatchObject({ details: undefined })
+      expect(accounts.wasOpened).toBe(false)
+    }
+  )
 
   it("refuses a protected account and changes nothing", async () => {
     accounts.isProtected = true

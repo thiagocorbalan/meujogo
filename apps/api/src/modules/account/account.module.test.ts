@@ -68,6 +68,7 @@ class InMemoryAccounts implements AccountRepository {
 
   add(id: string, extra: Partial<AccountRecord> = {}): void {
     this.rows.set(id, {
+      id,
       email: `${id}@example.com`,
       signInMethod: "email_code",
       players: [],
@@ -176,10 +177,19 @@ afterEach(async () => {
   await app.close()
 })
 
-async function send(account: string | null, method: string, path: string) {
+async function send(
+  account: string | null,
+  method: string,
+  path: string,
+  { body, type = "application/json" }: { body?: string; type?: string } = {}
+) {
   const response = await fetch(`${url}${path}`, {
     method,
-    headers: { ...(account && { cookie: account }) },
+    headers: {
+      ...(account && { cookie: account }),
+      ...(body !== undefined && { "content-type": type }),
+    },
+    ...(body !== undefined && { body }),
   })
   const text = await response.text()
   return {
@@ -191,6 +201,8 @@ async function send(account: string | null, method: string, path: string) {
 
 const read = (account: string | null) => send(account, "GET", "/me/account")
 const remove = (account: string | null) => send(account, "DELETE", "/me")
+const confirm = (account: string, request: unknown) =>
+  send(account, "DELETE", "/me", { body: JSON.stringify(request) })
 
 function stateOf({ rows, closed, removed }: InMemoryAccounts) {
   return structuredClone({ rows, closed, removed, images })
@@ -205,6 +217,7 @@ describe("GET /me/account (UC-04)", () => {
     expect(status).toBe(200)
     expect(accountSchema.parse(body)).toEqual(body)
     expect(body).toEqual({
+      id: "ana",
       email: "ana@example.com",
       signInMethod: "google",
       players: [
@@ -365,6 +378,58 @@ describe("DELETE /me (UC-40)", () => {
       expect(status).toBe(500)
       expect(cookies).toEqual([])
       expect([...images]).toEqual(["ana.webp", "bia.webp"])
+    }
+  )
+
+  it("deletes what the screen showed", async () => {
+    accounts.add("ana", { ownedGroups: [RACHA] })
+
+    const { status } = await confirm("ana", {
+      accountId: "ana",
+      closingGroupIds: [RACHA.id],
+    })
+
+    expect(status).toBe(204)
+    expect(accounts.closed).toEqual([RACHA.id])
+  })
+
+  it.each([
+    ["another account signed in", { accountId: "bia", closingGroupIds: [] }],
+    ["a group was born", { accountId: "ana", closingGroupIds: [] }],
+  ])("changes nothing when, since the screen opened, %s", async (_, shown) => {
+    accounts.add("ana", { ownedGroups: [RACHA], players: [PLAYER] })
+    accounts.add("bia")
+    const before = stateOf(accounts)
+
+    expect(await confirm("ana", shown)).toEqual({
+      status: 409,
+      body: {
+        code: "account_deletion_changed",
+        message:
+          "Sua conta mudou desde que você abriu esta tela. Confere de novo.",
+      },
+      cookies: [],
+    })
+    expect(stateOf(accounts)).toEqual(before)
+  })
+
+  it.each([
+    ["{}", "application/json"],
+    ["null", "application/json"],
+    ["{", "application/json"],
+    ['{"accountId":"ana"}', "application/json"],
+    ['{"accountId":"ana","closingGroupIds":"x"}', "application/json"],
+    ['{"accountId":"ana","closingGroupIds":[]}', "text/plain"],
+    ["accountId=ana", "application/x-www-form-urlencoded"],
+  ])(
+    "never deletes with a body that it cannot read: %s as %s",
+    async (body, type) => {
+      accounts.add("ana")
+
+      const { status } = await send("ana", "DELETE", "/me", { body, type })
+
+      expect(status).toBe(400)
+      expect([...accounts.rows.keys()]).toEqual(["ana"])
     }
   )
 

@@ -1,5 +1,5 @@
-import { expect, test } from "vitest"
-import { safeNextPath } from "./safe-next-path"
+import { describe, expect, test } from "vitest"
+import { safeNextPath, signInDestination, withNext } from "./safe-next-path"
 
 test.each([
   ["/g/racha", "/g/racha"],
@@ -28,4 +28,34 @@ test.each([
   ["null", null],
 ])("refuses %s", (_, value) => {
   expect(safeNextPath(value)).toBeNull()
+})
+
+describe("an invite", () => {
+  const TOKEN = "k3VtQm8ZxR0aYpL6wNfJ2sHcTbE9uGdXoI1vKqWzM4A"
+
+  test("comes before the next path", () => {
+    expect(signInDestination({ invite: TOKEN, next: "/g/racha" })).toBe(`/invite/${TOKEN}`)
+    expect(signInDestination({ next: "/g/racha" })).toBe("/g/racha")
+    expect(signInDestination({})).toBeNull()
+  })
+
+  test.each(["//mal.com", "https://mal.com", "../sign-in", "\\mal.com", "a?next=//mal.com"])("made of %j stays in the app", (invite) => {
+    expect(signInDestination({ invite })).toBe(`/invite/${encodeURIComponent(invite)}`)
+  })
+
+  test.each([["", null], [["a", "b"], null]])("that is %j is ignored", (invite, destination) => {
+    expect(signInDestination({ invite })).toBe(destination)
+  })
+
+  test("has its own parameter along the sign-in, and starts over from the rules", () => {
+    expect(withNext("/sign-in", `/invite/${TOKEN}`)).toBe(`/sign-in?invite=${TOKEN}`)
+    expect(withNext("/sign-in/code", `/invite/${TOKEN}/rules`)).toBe(`/sign-in/code?invite=${TOKEN}`)
+    expect(withNext("/sign-in", `/invite/${TOKEN}?utm=1`)).toBe(`/sign-in?invite=${TOKEN}`)
+  })
+
+  test("goes back to the wait for the answer, which does not need the link", () => {
+    expect(withNext("/sign-in", `/invite/${TOKEN}/pending?group=1`)).toBe(
+      `/sign-in?next=%2Finvite%2F${TOKEN}%2Fpending%3Fgroup%3D1`
+    )
+  })
 })

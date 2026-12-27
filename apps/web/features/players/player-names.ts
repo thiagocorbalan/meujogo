@@ -2,6 +2,8 @@ import type { Player } from "@meujogo/shared"
 
 type Names = Pick<Player, "name" | "nickname">
 
+export const POSITION_LABELS: Record<Player["position"], string> = { outfield: "Linha", goalkeeper: "Goleiro" }
+
 export function displayName({ name, nickname }: Names): string {
   return nickname ?? name
 }

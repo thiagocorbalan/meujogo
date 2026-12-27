@@ -1,3 +1,5 @@
+import { invitePath, inviteTokenOf } from "../invite/invite-paths"
+
 const APP_ORIGIN = "https://app.invalid"
 const SIGN_IN_ROUTE = /^\/sign-in(\/|$)/
 
@@ -13,9 +15,17 @@ export function safeNextPath(value: unknown): string | null {
   return url.pathname + url.search
 }
 
+/** Where the query of a sign-in route asks to go: the invite comes before any other place. */
+export function signInDestination({ invite, next }: { invite?: unknown; next?: unknown }): string | null {
+  const isInvite = typeof invite === "string" && invite !== ""
+  return (isInvite ? safeNextPath(invitePath(invite)) : null) ?? safeNextPath(next)
+}
+
 /** Carries the destination along the sign-in routes. */
 export function withNext(route: string, next: string | null): string {
-  return next ? `${route}?next=${encodeURIComponent(next)}` : route
+  if (!next) return route
+  const token = inviteTokenOf(next)
+  return token ? `${route}?invite=${token}` : `${route}?next=${encodeURIComponent(next)}`
 }
 
 function hasControlCharacter(value: string): boolean {

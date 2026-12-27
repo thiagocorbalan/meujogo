@@ -1,14 +1,17 @@
 "use client"
 
 import { useEffect, useRef, useState, type FormEvent } from "react"
+import type { InvitedGroup } from "@meujogo/shared"
 import { useRouter } from "next/navigation"
 import { iconPath } from "@meujogo/ui/icons"
 import { BrandMark } from "@meujogo/ui/components/mj/brand-mark"
-import { LoginBackground, LoginButton, LoginError, LoginField } from "@meujogo/ui/components/mj/login"
+import { GroupCrest } from "@meujogo/ui/components/mj/group-crest"
+import { InviteCard, LoginBackground, LoginButton, LoginError, LoginField } from "@meujogo/ui/components/mj/login"
 import { Button } from "@meujogo/ui/components/ui/button"
 import { authClient } from "../../lib/auth-client"
 import { LoadingSpinner } from "../access/loading-spinner"
 import { withNext } from "../access/safe-next-path"
+import { crestColors } from "../group-shell/crest-colors"
 import { parseEmail } from "./email"
 import { readPendingCode, savePendingCode } from "./pending-code"
 import { failureFromUrl, googleFailure, INVALID_EMAIL, signInFailure, type SignInFailure } from "./sign-in-errors"
@@ -16,7 +19,13 @@ import { useHasLeft } from "./use-has-left"
 
 type Method = "google" | "email"
 
-export function SignInScreen({ next }: { next: string | null }) {
+type SignInScreenProps = {
+  next: string | null
+  /** The group that invites the person, when an invite brought them here. */
+  invitedBy?: InvitedGroup
+}
+
+export function SignInScreen({ next, invitedBy }: SignInScreenProps) {
   const router = useRouter()
   const hasLeft = useHasLeft()
   const emailRef = useRef<HTMLInputElement>(null)
@@ -107,6 +116,16 @@ export function SignInScreen({ next }: { next: string | null }) {
             Use sua conta Google ou receba um código no e-mail.
           </p>
         </div>
+
+        {invitedBy ? (
+          <InviteCard
+            className="mt-7"
+            crest={
+              <GroupCrest name={invitedBy.name} emblem={invitedBy.emblemUrl} {...crestColors(invitedBy.accentColor)} />
+            }
+            group={invitedBy.name}
+          />
+        ) : null}
 
         <form noValidate onSubmit={submit} className="mt-7 flex flex-col gap-5">
           {failure?.kind === "google" ? <LoginError className="justify-center">{failure.text}</LoginError> : null}

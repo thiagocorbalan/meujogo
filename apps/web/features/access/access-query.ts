@@ -27,6 +27,12 @@ export function useAccess() {
   }
 }
 
+/** Reads the access now, and not through a read that started before what changed it. */
+export async function rereadAccess(client: QueryClient): Promise<SettledAccess> {
+  await client.cancelQueries({ queryKey: accessQuery.queryKey })
+  return client.fetchQuery({ ...accessQuery, staleTime: 0 })
+}
+
 /** Puts what the API answered about a group in the list, and drops a read of the list that started before it. */
 export async function storeGroup(client: QueryClient, id: string, changes: Partial<GroupSummary>): Promise<void> {
   const { queryKey } = accessQuery

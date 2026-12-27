@@ -517,7 +517,7 @@ describe("TOTP", () => {
     expect(response.status).toBe(429)
     expect(await response.json()).toEqual({
       code: "totp_rate_limited",
-      message: "Muitas tentativas. Espere um pouco e tente de novo.",
+      message: "Muitas tentativas. Espera um pouco e tenta de novo.",
     })
   })
 

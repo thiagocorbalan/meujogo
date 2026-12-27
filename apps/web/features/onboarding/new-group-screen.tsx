@@ -7,7 +7,7 @@ import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
 import { DetailHeader } from "@meujogo/ui/components/mj/header"
 import { Progress } from "@meujogo/ui/components/ui/progress"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ApiError, fieldErrorsOf, isSessionOver } from "../../lib/api-client"
 import { useAccess } from "../access/access-query"
 import type { CourtEdits } from "../courts/court-draft"
@@ -15,6 +15,8 @@ import { SaveFailure } from "../courts/save-failure"
 import { SaveButton } from "../forms/save-button"
 import { LoadError } from "../group-shell/load-error"
 import { meQuery } from "./group-creation"
+import { groupLimitQuery } from "./group-limit"
+import { GroupLimitBlock } from "./group-limit-block"
 import {
   answersOf,
   errorsOf,
@@ -41,7 +43,10 @@ function NewGroupFlow({ email, groups }: { email: string; groups: readonly Group
   const formId = useId()
   const formRef = useRef<HTMLFormElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
-  const { data: me, isError: isMeMissing, refetch } = useQuery(meQuery)
+  const queryClient = useQueryClient()
+  const limit = useQuery(groupLimitQuery)
+  const canCreate = limit.data?.canCreate ?? false
+  const me = useQuery(meQuery)
   // Decided once, so that the question does not go away in the middle of the flow.
   const [asksAccountName, setAsksAccountName] = useState<boolean | null>(null)
   const [answers, setAnswers] = useState<GroupAnswers>(INITIAL_ANSWERS)
@@ -49,10 +54,10 @@ function NewGroupFlow({ email, groups }: { email: string; groups: readonly Group
   const [settled, setSettled] = useState<Partial<GroupAnswers>>({})
   const [errors, setErrors] = useState<GroupErrors>({})
 
-  if (me && asksAccountName === null) setAsksAccountName(me.name === null)
+  if (me.data && asksAccountName === null) setAsksAccountName(me.data.name === null)
 
   const flow = useFlowSteps({
-    missingStep: firstMissingStep(answers, asksAccountName ?? true),
+    missingStep: canCreate ? firstMissingStep(answers, asksAccountName ?? true) : 1,
     onPass: (steps) => setSettled({ ...settled, ...answersOf(steps, answers) }),
   })
   const { step } = flow
@@ -124,6 +129,10 @@ function NewGroupFlow({ email, groups }: { email: string; groups: readonly Group
   }
 
   function showRefusal(error: Error): boolean {
+    if (error instanceof ApiError && error.code === "group_limit_reached") {
+      void queryClient.resetQueries({ queryKey: groupLimitQuery.queryKey })
+      return true
+    }
     if (error instanceof ApiError && error.code === "account_name_required" && !asksAccountName) {
       flow.holdTaps()
       setErrors(errorsOf(1, answers, true))
@@ -139,6 +148,12 @@ function NewGroupFlow({ email, groups }: { email: string; groups: readonly Group
     return true
   }
 
+  function readAgain() {
+    if (limit.isError) void limit.refetch()
+    if (me.isError) void me.refetch()
+  }
+
+  const isReady = canCreate && asksAccountName !== null
   const stepProps = { answers, errors, isLocked, titleRef }
   const progressText = `Passo ${String(step)} de ${String(STEPS.length)}`
 
@@ -146,15 +161,19 @@ function NewGroupFlow({ email, groups }: { email: string; groups: readonly Group
     <div className="mx-auto flex min-h-svh w-full max-w-2xl flex-col">
       <DetailHeader
         title="Novo grupo"
-        subtitle={progressText}
+        subtitle={canCreate ? progressText : undefined}
         onBack={goBack}
         className="sticky top-0 z-30 shrink-0"
       />
       <main className="flex flex-1 flex-col gap-6 px-4 py-6">
-        <Progress aria-label="Progresso" value={step} max={STEPS.length} getAriaValueText={() => progressText} />
-        {asksAccountName === null ? (
-          isMeMissing ? (
-            <LoadError onRetry={() => void refetch()} />
+        {canCreate ? (
+          <Progress aria-label="Progresso" value={step} max={STEPS.length} getAriaValueText={() => progressText} />
+        ) : null}
+        {limit.data && !canCreate ? (
+          <GroupLimitBlock email={email} groups={groups} onWaitlist={limit.data.onWaitlist} />
+        ) : !isReady ? (
+          limit.isError || me.isError ? (
+            <LoadError onRetry={readAgain} />
           ) : (
             <FlowLoading />
           )
@@ -173,7 +192,7 @@ function NewGroupFlow({ email, groups }: { email: string; groups: readonly Group
           </form>
         )}
       </main>
-      {asksAccountName === null ? null : (
+      {isReady ? (
         <ActionBar>
           {isSessionOver(creation.error) ? <SaveFailure error={creation.error} /> : null}
           <SaveButton type="submit" form={formId} isSaving={isLocked && creation.kind === "answered"} disabled={isLocked}>
@@ -190,7 +209,7 @@ function NewGroupFlow({ email, groups }: { email: string; groups: readonly Group
             </SaveButton>
           ) : null}
         </ActionBar>
-      )}
+      ) : null}
     </div>
   )
 }

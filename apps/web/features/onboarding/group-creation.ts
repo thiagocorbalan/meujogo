@@ -11,7 +11,7 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query"
 import { ApiError, apiGet, apiWrite, fieldErrorsOf, mayHaveBeenWritten } from "../../lib/api-client"
 import { apiQueryDefaults } from "../../lib/query-client"
 import { accessQuery, confirmAccount } from "../access/access-query"
-import { saveLastGroup } from "../access/last-group"
+import { clearLastGroup, readLastGroup, saveLastGroup } from "../access/last-group"
 
 /** Read once each time the flow opens: only then it decides whether to ask for the name. */
 export const meQuery = queryOptions({
@@ -63,12 +63,31 @@ export async function createGroup(queryClient: QueryClient, email: string, creat
 
   if (accountName !== null) await renameAccount(accountName)
   keepUnanswered(queryClient, creation)
+  const takeBackLastGroup = expectLastGroup(request.requestId)
   const group = await sendGroup(request).catch((error: Error) => {
-    if (!mayHaveBeenWritten(error)) keepUnanswered(queryClient, earlier)
+    if (!mayHaveBeenWritten(error)) {
+      keepUnanswered(queryClient, earlier)
+      takeBackLastGroup()
+    }
     throw error
   })
   // The earlier request can still arrive after the search, and the API answers with the group it made.
   return finish(queryClient, { group, hasEarlierAnswers: isChanged && group.name !== request.name })
+}
+
+/**
+ * The request gives the group its id. Saved before the answer, it takes the person to the group even when the
+ * page is loaded again without one.
+ */
+function expectLastGroup(requestId: string): () => void {
+  const previous = readLastGroup()
+  saveLastGroup(requestId)
+  return () => {
+    // Another tab can have opened a group since then.
+    if (readLastGroup() !== requestId) return
+    if (previous === null) clearLastGroup()
+    else saveLastGroup(previous)
+  }
 }
 
 async function sendGroup(request: Creation["request"]): Promise<GroupSummary> {

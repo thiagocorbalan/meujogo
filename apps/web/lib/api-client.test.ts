@@ -119,6 +119,17 @@ describe("writing", () => {
     expect(init).toMatchObject({ method: "POST", body: '{"version":3}', headers: { "content-type": "application/json" } })
   })
 
+  test("posts without a body when there is nothing to send", async () => {
+    const fetch = stubFetch(async () => new Response(null, { status: 204 }))
+
+    await apiPost("/pro-waitlist")
+
+    const [, init] = fetch.mock.calls[0]
+    expect(init).toMatchObject({ method: "POST" })
+    expect(init).not.toHaveProperty("body")
+    expect(init).not.toHaveProperty("headers")
+  })
+
   test("deletes without reading the empty answer", async () => {
     const fetch = stubFetch(async () => new Response(null, { status: 204 }))
 

@@ -45,14 +45,13 @@ export async function apiGet<T>(path: string, schema: Schema<T>): Promise<T> {
 }
 
 export async function apiWrite<T>(method: "POST" | "PATCH" | "PUT", path: string, schema: Schema<T>, body?: unknown): Promise<T> {
-  const json = body === undefined ? {} : { body: JSON.stringify(body), headers: { "content-type": "application/json" } }
-  const response = await send(path, { method, ...json })
+  const response = await send(path, { method, ...jsonOf(body) })
   return readBody(response, schema)
 }
 
 /** For a write that the API answers without a body. */
-export async function apiPost(path: string, body: unknown): Promise<void> {
-  await send(path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } })
+export async function apiPost(path: string, body?: unknown): Promise<void> {
+  await send(path, { method: "POST", ...jsonOf(body) })
 }
 
 export async function apiDelete(path: string): Promise<void> {
@@ -64,6 +63,10 @@ export async function apiUpload<T>(path: string, file: File, schema: Schema<T>):
   body.append("file", file)
   const response = await send(path, { method: "PUT", body }, UPLOAD_LIMIT_MS)
   return readBody(response, schema)
+}
+
+function jsonOf(body: unknown): RequestInit {
+  return body === undefined ? {} : { body: JSON.stringify(body), headers: { "content-type": "application/json" } }
 }
 
 async function send(path: string, init?: RequestInit, limitMs?: number): Promise<Response> {

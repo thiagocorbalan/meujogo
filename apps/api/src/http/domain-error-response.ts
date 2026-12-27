@@ -1,6 +1,7 @@
 import { HttpStatus } from "@nestjs/common"
 import type { ApiError } from "@meujogo/shared"
 import { apiErrorForStatus } from "../http-error.js"
+import { AccountNameRequiredError } from "../kernel/account-name-required.error.js"
 import { NotEnoughDefaultVestsError } from "../kernel/default-vests.js"
 import {
   ForbiddenError,
@@ -33,6 +34,10 @@ const COMMON_RESPONSES: DomainErrorResponses = {
   [new ValidationFailedError({}).code]: {
     status: HttpStatus.BAD_REQUEST,
     message: "Confira os campos e tente de novo.",
+  },
+  [new AccountNameRequiredError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Antes de continuar, diga como te chamam.",
   },
   [new NotEnoughDefaultVestsError({}).code]: {
     status: HttpStatus.BAD_REQUEST,

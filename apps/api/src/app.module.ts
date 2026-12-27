@@ -14,6 +14,8 @@ import { GroupsModule } from "./modules/groups/groups.module.js"
 import { GROUP_ERROR_RESPONSES } from "./modules/groups/presentation/group-error-responses.js"
 import { ImagesModule } from "./modules/images/images.module.js"
 import { IMAGE_ERROR_RESPONSES } from "./modules/images/presentation/image-error-responses.js"
+import { InvitesModule } from "./modules/invites/invites.module.js"
+import { INVITE_ERROR_RESPONSES } from "./modules/invites/presentation/invite-error-responses.js"
 import { MembersModule } from "./modules/members/members.module.js"
 import { MEMBER_ERROR_RESPONSES } from "./modules/members/presentation/member-error-responses.js"
 import { PlayersModule } from "./modules/players/players.module.js"
@@ -39,6 +41,7 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
     AuthModule,
     GroupsModule,
     ImagesModule,
+    InvitesModule,
     MembersModule,
     PlayersModule,
     RulesModule,
@@ -54,6 +57,7 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
           ...AUTH_ERROR_RESPONSES,
           ...GROUP_ERROR_RESPONSES,
           ...IMAGE_ERROR_RESPONSES,
+          ...INVITE_ERROR_RESPONSES,
           ...MEMBER_ERROR_RESPONSES,
           ...PLAYER_ERROR_RESPONSES,
           ...RULES_ERROR_RESPONSES,

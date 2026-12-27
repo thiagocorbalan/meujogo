@@ -3,7 +3,10 @@ import type { Pool } from "pg"
 import { describe, expect, it } from "vitest"
 import { DATABASE_CASING } from "../../../db/database.js"
 import * as schema from "../../../db/schema/index.js"
-import { PlayerHasHistoryError } from "../domain/player-errors.js"
+import {
+  PlayerHasHistoryError,
+  PlayerRequestedError,
+} from "../domain/player-errors.js"
 import { newPlayer } from "../domain/player.js"
 import { DrizzlePlayerRepository } from "./drizzle-player-repository.js"
 
@@ -316,6 +319,19 @@ describe("DrizzlePlayerRepository by id (RN-002)", () => {
 
     await expect(players.delete(ref)).rejects.toBeInstanceOf(
       PlayerHasHistoryError
+    )
+  })
+
+  it("tells the player that someone asked to join as (RN-231)", async () => {
+    const { players } = repositoryAnswering(() => {
+      throw Object.assign(new Error("violates"), {
+        code: "23503",
+        constraint: "group_member_requested_player_fk",
+      })
+    })
+
+    await expect(players.delete(ref)).rejects.toBeInstanceOf(
+      PlayerRequestedError
     )
   })
 

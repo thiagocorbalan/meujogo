@@ -30,6 +30,7 @@ import {
   RecentSignInGuard,
   RequireRecentSignIn,
 } from "./http/recent-sign-in.guard.js"
+import { AccountNameRequiredError } from "./kernel/account-name-required.error.js"
 import { AUTHENTICATE_REQUEST } from "./kernel/authenticate-request.js"
 import { NotEnoughDefaultVestsError } from "./kernel/default-vests.js"
 import { UnauthenticatedError } from "./kernel/domain-error.js"
@@ -43,7 +44,6 @@ import {
   SignInCodeRateLimitedError,
 } from "./modules/auth/domain/auth-errors.js"
 import {
-  AccountNameRequiredError,
   GroupLimitReachedError,
   GroupsBusyError,
 } from "./modules/groups/domain/create-group-errors.js"
@@ -52,12 +52,22 @@ import {
   SettingsBusyError,
 } from "./modules/groups/domain/group-settings-errors.js"
 import {
+  GroupUnavailableError,
+  InviteBusyError,
+  InviteExpiredError,
+  PlayerAlreadyClaimedError,
+  RulesChangedError,
+} from "./modules/invites/domain/invite-errors.js"
+import {
   AlreadyOwnsGroupError,
   MembersBusyError,
   OnlyOwnerManagesAdminsError,
   OwnerIsProtectedError,
 } from "./modules/members/domain/member-errors.js"
-import { PlayerHasHistoryError } from "./modules/players/domain/player-errors.js"
+import {
+  PlayerHasHistoryError,
+  PlayerRequestedError,
+} from "./modules/players/domain/player-errors.js"
 import { RulesBusyError } from "./modules/rules/domain/rules-errors.js"
 import {
   DefaultVenueRequiredError,
@@ -162,6 +172,33 @@ describe("AppModule group rules", () => {
   })
 })
 
+describe("AppModule invites", () => {
+  it.each([
+    ["GET", "/groups/racha/invite"],
+    ["POST", "/groups/racha/invite"],
+    ["GET", "/invites/any/options"],
+    ["POST", "/invites/any/join"],
+  ])("asks for a session on %s %s", async (method, path) => {
+    failure = new UnauthenticatedError()
+
+    const response = await fetch(new URL(path, url), { method })
+
+    expect(response.status).toBe(401)
+  })
+
+  it("answers a malformed link without a session and without the database", async () => {
+    failure = new UnauthenticatedError()
+
+    const response = await fetch(new URL("/invites/any", url))
+
+    expect(response.status).toBe(410)
+    expect(await response.json()).toEqual({
+      code: "invite_expired",
+      message: "Convite expirado, peça um novo ao organizador",
+    })
+  })
+})
+
 describe("AppModule error filters", () => {
   it.each([
     [new UnauthenticatedError(), 401, "unauthenticated"],
@@ -186,6 +223,12 @@ describe("AppModule error filters", () => {
     [new MembersBusyError(), 503, "members_busy"],
     [new AlreadyOwnsGroupError(), 409, "already_owns_group"],
     [new RulesBusyError(), 503, "rules_busy"],
+    [new PlayerRequestedError(), 409, "player_requested"],
+    [new InviteExpiredError(), 410, "invite_expired"],
+    [new GroupUnavailableError(), 410, "group_unavailable"],
+    [new PlayerAlreadyClaimedError(), 409, "player_already_claimed"],
+    [new RulesChangedError(), 409, "rules_changed"],
+    [new InviteBusyError(), 503, "invite_busy"],
     [new Error("boom"), 500, "internal_error"],
   ])("answer %o with %i and %s", async (error, status, code) => {
     failure = error
@@ -313,13 +356,15 @@ function expressRoutes(): string[] {
       stack: { route?: { path: string; methods: Record<string, boolean> } }[]
     }
   }
-  return router.stack.flatMap(({ route }) =>
+  const routes = router.stack.flatMap(({ route }) =>
     route
       ? Object.keys(route.methods).map(
           (method) => `${method.toUpperCase()} ${joinPath(route.path)}`
         )
       : []
   )
+  // A middleware bound to a controller takes one more entry on the same route.
+  return [...new Set(routes)]
 }
 
 describe("AppModule admin routes (RN-191)", () => {

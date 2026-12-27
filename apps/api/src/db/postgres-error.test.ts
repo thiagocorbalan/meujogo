@@ -7,8 +7,8 @@ import {
   isUniqueViolation,
 } from "./postgres-error.js"
 
-function failedWith(code: string) {
-  const driverError = Object.assign(new Error("refused"), { code })
+function failedWith(code: string, constraint?: string) {
+  const driverError = Object.assign(new Error("refused"), { code, constraint })
   return new DrizzleQueryError("delete from x", [], driverError)
 }
 
@@ -28,6 +28,19 @@ describe("isForeignKeyViolation", () => {
     undefined,
   ])("does not take %o for it", (error) => {
     expect(isForeignKeyViolation(error)).toBe(false)
+  })
+})
+
+describe("isForeignKeyViolation of one key", () => {
+  it.each([
+    ["23503", "wanted_fk", true],
+    ["23503", "other_fk", false],
+    ["23503", undefined, false],
+    ["23505", "wanted_fk", false],
+  ])("answers %s on %s with %s", (code, constraint, expected) => {
+    expect(
+      isForeignKeyViolation(failedWith(code, constraint), "wanted_fk")
+    ).toBe(expected)
   })
 })
 

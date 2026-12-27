@@ -323,7 +323,7 @@ describe("POST /groups with the answers (UC-01)", () => {
       status: 409,
       body: {
         code: "account_name_required",
-        message: "Antes de criar o grupo, diga como te chamam.",
+        message: "Antes de continuar, diga como te chamam.",
       },
     })
     expect(groups.count).toBe(0)

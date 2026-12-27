@@ -43,6 +43,13 @@
       "when": 1798340031566,
       "tag": "0005_superadmin",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798391381108,
+      "tag": "0006_group_audit_log",
+      "breakpoints": true
     }
   ]
 }

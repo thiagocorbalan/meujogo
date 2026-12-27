@@ -9,8 +9,9 @@ import type {
 export class DrizzleGroupFlagReader implements GroupFlagReader {
   constructor(private readonly db: Database) {}
 
-  listFor(groupId: string): Promise<readonly GroupFlag[]> {
-    return this.db
+  async listFor(groupId: string): Promise<readonly GroupFlag[]> {
+    // Awaited here: the query itself would run again for each one who awaits it.
+    return await this.db
       .select({
         key: featureFlag.key,
         enabledByDefault: featureFlag.enabledByDefault,

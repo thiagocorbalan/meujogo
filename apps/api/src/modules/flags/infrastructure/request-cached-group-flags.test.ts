@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest"
+import { FakePool, transactionsOver } from "../../../testing/fake-pool.js"
+import { EvaluateFlags } from "../application/evaluate-flags.js"
+import { DrizzleGroupFlagReader } from "./drizzle-group-flag-reader.js"
 import { RequestCachedGroupFlags } from "./request-cached-group-flags.js"
 
 function counting() {
@@ -57,5 +60,27 @@ describe("RequestCachedGroupFlags (UC-36)", () => {
     await isOn(flags)
 
     expect(reads).toEqual(["racha", "racha"])
+  })
+
+  it("asks the database once in a request, in sequence or at the same time", async () => {
+    const pool = new FakePool()
+    const { database } = transactionsOver(pool)
+    const cached = new RequestCachedGroupFlags(
+      new DrizzleGroupFlagReader(database)
+    )
+    const flags = new EvaluateFlags(cached)
+    const askThreeTimes = async () => {
+      await flags.isEnabled("novo" as never, "racha")
+      await Promise.all([
+        flags.isEnabled("outro" as never, "racha"),
+        flags.listEnabled("racha"),
+      ])
+    }
+
+    await inRequest(cached, askThreeTimes)
+    expect(pool.log).toHaveLength(1)
+
+    await inRequest(cached, askThreeTimes)
+    expect(pool.log).toHaveLength(2)
   })
 })

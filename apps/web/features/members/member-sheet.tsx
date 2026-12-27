@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type RefObject } from "react"
+import { useEffect, useId, useRef, useState, type RefObject } from "react"
 import type { AssignableRole, GroupRole, GroupSummary, Member } from "@meujogo/shared"
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
@@ -60,6 +60,13 @@ export function MemberSheet({ group, members, memberId, isOpen, onClose, listRef
   if (member && options && isShownOld) setShown({ viewer: group.role, member, members })
   const shownOptions = shown && optionsFor(shown.viewer, shown.member, shown.members)
 
+  const isOver = isOpen && !isSaving && options === null
+
+  // Otherwise the sheet would open again, without a tap, once there is something to do again.
+  useEffect(() => {
+    if (isOver) onClose()
+  }, [isOver, onClose])
+
   function close({ rowStays }: { rowStays: boolean }) {
     doesRowStay.current = rowStays
     onClose()
@@ -76,7 +83,7 @@ export function MemberSheet({ group, members, memberId, isOpen, onClose, listRef
 
   return (
     <Sheet
-      open={isOpen && (options !== null || isSaving)}
+      open={isOpen && !isOver}
       onOpenChange={(open) => (open || isSaving ? undefined : close({ rowStays: true }))}
     >
       <SheetContent
@@ -99,6 +106,14 @@ export function MemberSheet({ group, members, memberId, isOpen, onClose, listRef
 }
 
 type Question = Extract<MemberAction, { type: "unlink" | "remove" | "transfer" }>
+
+/** How the sheet closes once the action is done; `null` keeps it open. */
+const AFTERWARDS: Record<MemberAction["type"], { rowStays: boolean } | null> = {
+  role: null,
+  unlink: { rowStays: true },
+  remove: { rowStays: false },
+  transfer: { rowStays: false },
+}
 
 type MemberActionsProps = {
   group: GroupSummary
@@ -124,7 +139,8 @@ function MemberActions({ group, member, options, onDone }: MemberActionsProps) {
 
   function succeed(done: MemberAction) {
     toast.success(successText(done))
-    if (done.type !== "role") finish({ rowStays: done.type === "unlink" })
+    const outcome = AFTERWARDS[done.type]
+    if (outcome) finish(outcome)
   }
 
   /** What was refused for good leaves nothing to try again here; any other failure is shown next to its button. */
@@ -253,8 +269,8 @@ function ConfirmDialog({ question, groupName, isOpen, isSaving, error, onCancel,
         {error ? <ErrorMessage>{errorText(error)}</ErrorMessage> : null}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isSaving}>Cancelar</AlertDialogCancel>
-          <SaveButton variant={question.type === "remove" ? "destructive" : "default"} isSaving={isSaving} onClick={onConfirm}>
-            {CONFIRM_LABELS[question.type]}
+          <SaveButton variant={CONFIRM_BUTTONS[question.type].variant} isSaving={isSaving} onClick={onConfirm}>
+            {CONFIRM_BUTTONS[question.type].label}
           </SaveButton>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -262,21 +278,34 @@ function ConfirmDialog({ question, groupName, isOpen, isSaving, error, onCancel,
   )
 }
 
-const CONFIRM_LABELS: Record<Question["type"], string> = {
-  unlink: "Desvincular",
-  remove: "Remover",
-  transfer: "Passar o grupo",
+const CONFIRM_BUTTONS: Record<Question["type"], { label: string; variant: "default" | "destructive" }> = {
+  unlink: { label: "Desvincular", variant: "default" },
+  remove: { label: "Remover", variant: "destructive" },
+  transfer: { label: "Passar o grupo", variant: "default" },
 }
 
-function questionTexts({ type, member }: Question, groupName: string) {
-  if (type === "unlink") return unlinkQuestion(member)
-  return type === "remove" ? removalQuestion(member) : transferQuestion(member, groupName)
+function questionTexts({ type, member }: Question, groupName: string): { title: string; description: string } {
+  switch (type) {
+    case "unlink":
+      return unlinkQuestion(member)
+    case "remove":
+      return removalQuestion(member)
+    case "transfer":
+      return transferQuestion(member, groupName)
+  }
 }
 
 function successText(action: MemberAction): string {
-  if (action.type === "role") return roleChangedText(action.member, action.role)
-  if (action.type === "unlink") return unlinkedText(action.member)
-  return action.type === "remove" ? removedText(action.member) : transferredText(action.member)
+  switch (action.type) {
+    case "role":
+      return roleChangedText(action.member, action.role)
+    case "unlink":
+      return unlinkedText(action.member)
+    case "remove":
+      return removedText(action.member)
+    case "transfer":
+      return transferredText(action.member)
+  }
 }
 
 function assignableRoleOf({ role }: Member): AssignableRole | undefined {

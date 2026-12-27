@@ -397,6 +397,21 @@ test("closes the sheet when a new reading of the list no longer has the person",
   await waitFor(() => expect(document.activeElement).toBe(list()))
 })
 
+test("stays closed when the actions that a new reading took away come back", async () => {
+  const { queryClient } = open("admin")
+  const readAgain = () => act(() => queryClient.invalidateQueries({ queryKey: ["groups", SLUG, "members"] }))
+  await openSheet("Igor")
+
+  setOnServer(igor, { role: "admin" })
+  await readAgain()
+  await noOverlay()
+  setOnServer(igor, { role: "player" })
+  await readAgain()
+
+  await waitFor(() => expect(row("Igor")).toBeDefined())
+  expect(screen.queryByRole("dialog")).toBeNull()
+})
+
 /** The Grupo tab reads the players from the same cache. */
 async function readPlayers(queryClient: ReturnType<typeof open>["queryClient"], api: ReturnType<typeof open>["api"]) {
   api.handlers[`GET ${PLAYERS_PATH}`] = () => Response.json({ players: [] })
@@ -595,6 +610,60 @@ describe("handing the group over", () => {
     await waitFor(() => expect(document.activeElement).toBe(list()))
     await openSheet("Igor")
     expect(roles().map((pill) => pill.textContent)).toEqual(["Moderador", "Jogador"])
+  })
+
+  /** How many times the group itself was read; the stub does not record these calls. */
+  const groupReads = (queryClient: ReturnType<typeof open>["queryClient"]) =>
+    queryClient.getQueryState(["groups", SLUG])?.dataUpdateCount ?? 0
+  const accessReads = (api: ReturnType<typeof open>["api"]) => api.reads().filter(({ route }) => route === GROUPS).length
+
+  async function handOverToGuga() {
+    const dialog = await askTransferTo("Guga")
+    fireEvent.click(dialog.getByRole("button", { name: "Passar o grupo" }))
+    return dialog
+  }
+
+  test("reads the access and the group again afterwards", async () => {
+    const { api, queryClient } = open("owner", everyone, { [TRANSFER]: () => Response.json(handOver()) })
+    await screen.findByText("Guga")
+    await waitFor(() => expect(groupReads(queryClient)).toBe(1))
+    const accessBefore = accessReads(api)
+    await handOverToGuga()
+
+    await screen.findByText("O grupo passou para Guga.")
+    await waitFor(() => expect(accessReads(api)).toBe(accessBefore + 1))
+    await waitFor(() => expect(groupReads(queryClient)).toBe(2))
+  })
+
+  test("without knowing whether it was done, reads the access and the group again, and the old role goes away", async () => {
+    const { api, queryClient } = open("owner", everyone, {
+      [TRANSFER]: () => {
+        handOver()
+        api.handlers[LIST] = () => refusal(400, "bad_request", "O pedido veio com dados inválidos.")
+        return lostAnswer()
+      },
+    })
+    await screen.findByText("Guga")
+    await waitFor(() => expect(groupReads(queryClient)).toBe(1))
+    await handOverToGuga()
+
+    await noOverlay()
+    expect(screen.queryByRole("button", { name: /^Rodrigo/ })).toBeNull()
+    expect(row("Igor")).toBeDefined()
+    await waitFor(() => expect(groupReads(queryClient)).toBe(2))
+  })
+
+  test("refused because the session is over, does not take the screen away", async () => {
+    const { api } = open("owner", everyone, {
+      [TRANSFER]: () => refusal(401, "unauthorized", "Entre para continuar."),
+    })
+    await screen.findByText("Guga")
+    const accessBefore = accessReads(api)
+    const dialog = await handOverToGuga()
+
+    expect((await dialog.findByRole("alert")).textContent).toContain("Entre para continuar.")
+    expect(accessReads(api)).toBe(accessBefore)
+    expect(screen.getByRole("alertdialog")).toBeDefined()
   })
 
   test("with the answer lost, sees in the list that it was done", async () => {

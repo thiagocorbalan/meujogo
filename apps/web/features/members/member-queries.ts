@@ -31,6 +31,14 @@ export type MemberAction =
   | { type: "role"; member: Member; role: AssignableRole }
   | { type: "unlink" | "remove" | "transfer"; member: Member }
 
+/** What else each action changes, besides the members. */
+const SIDE_EFFECTS: Record<MemberAction["type"], { players: boolean; access: boolean }> = {
+  role: { players: false, access: false },
+  unlink: { players: true, access: false },
+  remove: { players: true, access: false },
+  transfer: { players: false, access: true },
+}
+
 /** The person left the group before the write got there. */
 export class MemberGoneError extends Error {
   constructor() {
@@ -47,15 +55,20 @@ export function useMemberAction(slug: string) {
     networkMode: "always",
     onSuccess: (_output, action) => storeAction(queryClient, slug, action),
     onSettled: (_output, error, { type }) => {
-      const isRefused = error instanceof ApiError && error.status === 403
+      const status = error instanceof ApiError ? error.status : null
       void queryClient.invalidateQueries({ queryKey: membersKey(slug) })
-      if (type === "unlink" || type === "remove") refreshPlayers(queryClient, slug)
-      if (isRefused || (type === "transfer" && !error)) {
-        void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
-        void queryClient.invalidateQueries({ queryKey: groupQuery(slug).queryKey, exact: true })
-      }
+      if (SIDE_EFFECTS[type].players) refreshPlayers(queryClient, slug)
+      // Even without an answer: the group may have changed hands.
+      if (SIDE_EFFECTS[type].access || status === 403) refreshAccess(queryClient, slug, status)
     },
   })
+}
+
+function refreshAccess(queryClient: QueryClient, slug: string, status: number | null): void {
+  // Reading again would be refused too, and that takes the screen away.
+  const refetchType = status === 401 || status === 404 ? "none" : "active"
+  void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY, refetchType })
+  void queryClient.invalidateQueries({ queryKey: groupQuery(slug).queryKey, exact: true, refetchType })
 }
 
 export function useIsSavingMembers(slug: string): boolean {
@@ -81,12 +94,18 @@ async function write(queryClient: QueryClient, slug: string, action: MemberActio
   }
 }
 
-async function send(slug: string, action: MemberAction): Promise<void> {
+function send(slug: string, action: MemberAction): Promise<Member | void> {
   const memberPath = `${membersPath(slug)}/${action.member.id}`
-  if (action.type === "role") await apiWrite("PATCH", memberPath, memberSchema, { role: action.role })
-  else if (action.type === "unlink") await apiDelete(`${memberPath}/player`)
-  else if (action.type === "remove") await apiDelete(memberPath)
-  else await apiWrite("POST", `${groupPath(slug)}/ownership-transfer`, memberSchema, { memberId: action.member.id })
+  switch (action.type) {
+    case "role":
+      return apiWrite("PATCH", memberPath, memberSchema, { role: action.role })
+    case "unlink":
+      return apiDelete(`${memberPath}/player`)
+    case "remove":
+      return apiDelete(memberPath)
+    case "transfer":
+      return apiWrite("POST", `${groupPath(slug)}/ownership-transfer`, memberSchema, { memberId: action.member.id })
+  }
 }
 
 async function readAgain(queryClient: QueryClient, slug: string): Promise<Member[] | null> {
@@ -98,10 +117,16 @@ async function readAgain(queryClient: QueryClient, slug: string): Promise<Member
 
 function isDone(action: MemberAction, members: readonly Member[]): boolean {
   const current = members.find(({ id }) => id === action.member.id)
-  if (action.type === "remove") return !current
-  if (!current) return false
-  if (action.type === "role") return current.role === action.role
-  return action.type === "unlink" ? current.player === null : current.role === "owner"
+  switch (action.type) {
+    case "role":
+      return current?.role === action.role
+    case "unlink":
+      return current?.player === null
+    case "remove":
+      return !current
+    case "transfer":
+      return current?.role === "owner"
+  }
 }
 
 /** Shows what was written at once, whatever happens to the reads that come after it. */
@@ -116,12 +141,18 @@ function storeAction(queryClient: QueryClient, slug: string, action: MemberActio
 }
 
 function applyAction(members: readonly Member[], action: MemberAction): Member[] {
-  if (action.type === "remove") return members.filter(({ id }) => id !== action.member.id)
-  return members.map((member) => {
-    if (member.id !== action.member.id) {
-      return action.type === "transfer" && member.role === "owner" ? { ...member, role: "admin" } : member
-    }
-    if (action.type === "role") return { ...member, role: action.role }
-    return action.type === "unlink" ? { ...member, player: null } : { ...member, role: "owner" }
-  })
+  const change = (changes: Partial<Member>) =>
+    members.map((member) => (member.id === action.member.id ? { ...member, ...changes } : member))
+  switch (action.type) {
+    case "role":
+      return change({ role: action.role })
+    case "unlink":
+      return change({ player: null })
+    case "remove":
+      return members.filter(({ id }) => id !== action.member.id)
+    case "transfer":
+      return change({ role: "owner" }).map((member) =>
+        member.role === "owner" && member.id !== action.member.id ? { ...member, role: "admin" } : member
+      )
+  }
 }

@@ -22,6 +22,18 @@ function splitHeaders(value: string): string[] | undefined {
 
 const DEFAULT_IP_ADDRESS_HEADERS = ["x-forwarded-for"]
 
+const MAX_ADMIN_ACCESS_WINDOW_SECONDS = 900
+
+const adminAccessWindow = z.preprocess(
+  (value) => (value === "" ? undefined : value),
+  z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_ADMIN_ACCESS_WINDOW_SECONDS)
+    .default(MAX_ADMIN_ACCESS_WINDOW_SECONDS)
+)
+
 const httpUrl = z.url({ protocol: /^https?$/ })
 
 const PRODUCTION_REQUIRED = [
@@ -51,6 +63,7 @@ export const envShape = z.object({
   EMAIL_FROM: optionalText,
   AUTH_IP_ADDRESS_HEADERS: headerList,
   UPLOADS_DIR: optionalText,
+  ADMIN_ACCESS_WINDOW_SECONDS: adminAccessWindow,
 })
 
 export const envSchema = envShape

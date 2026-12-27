@@ -6,6 +6,11 @@ import * as schema from "../../../../db/schema/index.js"
 import type { SignInCodeRequest } from "../../application/deliver-sign-in-code.js"
 import { SignInCodeRateLimitedError } from "../../domain/auth-errors.js"
 import { SIGN_IN_CODE_EMAIL_RATE_LIMIT } from "../../domain/sign-in-code.js"
+import {
+  TOTP_ATTEMPT_RATE_LIMIT,
+  TOTP_CODE_USE_LIMIT,
+} from "../../domain/totp.js"
+import { authDatabase } from "./auth-database.js"
 import { IP_RATE_LIMITS, createAuth } from "./create-auth.js"
 
 const devEnv: Env = {
@@ -17,6 +22,7 @@ const devEnv: Env = {
   WEB_ORIGIN: "http://localhost:8080",
   AUTH_IP_ADDRESS_HEADERS: ["x-forwarded-for"],
   UPLOADS_DIR: "uploads",
+  ADMIN_ACCESS_WINDOW_SECONDS: 900,
 }
 
 type Execute = (request: SignInCodeRequest) => Promise<void>
@@ -28,10 +34,15 @@ function authWith(
   consumeQuota: ConsumeQuota = async () => {}
 ) {
   return createAuth({
-    db: drizzle.mock({ schema, casing: DATABASE_CASING }),
+    database: authDatabase(drizzle.mock({ schema, casing: DATABASE_CASING })),
     env: { ...devEnv, ...env },
     deliverSignInCode: { execute },
     consumeSignInCodeQuota: { execute: consumeQuota },
+    totp: {
+      authorizeEnrollment: { execute: () => {} },
+      consumeAttempt: { execute: async () => {} },
+      acceptCode: { execute: async () => {} },
+    },
     translateDomainError: (error) => ({
       status: 429,
       body: { code: error.code, message: "Espere." },
@@ -130,6 +141,16 @@ describe("createAuth", () => {
       ...Object.values(IP_RATE_LIMITS).map((rule) => rule.window)
     )
     expect(SIGN_IN_CODE_EMAIL_RATE_LIMIT.window).toBeLessThanOrEqual(longest)
+  })
+
+  it("retains the TOTP rows for their whole 15 minutes", () => {
+    const longest = Math.max(
+      ...Object.values(IP_RATE_LIMITS).map((rule) => rule.window)
+    )
+
+    expect(longest).toBeGreaterThanOrEqual(15 * 60)
+    expect(TOTP_ATTEMPT_RATE_LIMIT).toEqual({ window: 15 * 60, max: 10 })
+    expect(TOTP_CODE_USE_LIMIT).toEqual({ window: 90, max: 1 })
   })
 
   it("stores rate limits in the database and encrypts OAuth tokens", () => {

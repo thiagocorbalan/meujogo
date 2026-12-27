@@ -9,6 +9,7 @@ import {
   AUTHENTICATE_REQUEST,
   type AuthenticateRequest,
 } from "../kernel/authenticate-request.js"
+import { toWebHeaders } from "./web-headers.js"
 import type { AuthenticatedUser } from "../kernel/authenticated-user.js"
 
 export interface AuthenticatedRequest extends IncomingMessage {
@@ -27,15 +28,4 @@ export class SessionGuard implements CanActivate {
     request.user = await this.authenticateRequest.execute(toWebHeaders(request))
     return true
   }
-}
-
-function toWebHeaders(request: IncomingMessage): Headers {
-  const headers = new Headers()
-  for (const [name, value] of Object.entries(request.headers)) {
-    const values = Array.isArray(value) ? value : [value]
-    for (const item of values) {
-      if (item !== undefined) headers.append(name, item)
-    }
-  }
-  return headers
 }

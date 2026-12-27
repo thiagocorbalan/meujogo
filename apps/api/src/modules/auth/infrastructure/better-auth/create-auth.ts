@@ -1,21 +1,34 @@
-import { drizzleAdapter } from "@better-auth/drizzle-adapter"
 import { betterAuth, type BetterAuthOptions } from "better-auth"
 import { APIError, createAuthMiddleware } from "better-auth/api"
 import { emailOTP } from "better-auth/plugins/email-otp"
-import { Logger } from "@nestjs/common"
+import { HttpStatus, Logger } from "@nestjs/common"
 import type { Env } from "../../../../config/env.js"
-import type { Database } from "../../../../db/database.js"
-import * as schema from "../../../../db/schema/index.js"
+import { apiErrorForStatus } from "../../../../http-error.js"
 import type { ConsumeSignInCodeQuota } from "../../application/consume-sign-in-code-quota.js"
 import type { DeliverSignInCode } from "../../application/deliver-sign-in-code.js"
 import { DomainError } from "../../../../kernel/domain-error.js"
+import type { RateLimitRule } from "../../domain/rate-limit-rule.js"
 import {
   SIGN_IN_CODE_ALLOWED_ATTEMPTS,
   SIGN_IN_CODE_LENGTH,
   SIGN_IN_CODE_TTL_MINUTES,
-  type RateLimitRule,
 } from "../../domain/sign-in-code.js"
+import {
+  CLOSED_ADMIN_PATHS,
+  CLOSED_TWO_FACTOR_PATHS,
+  platformRolePlugin,
+  totpPlugin,
+} from "./platform-plugins.js"
+import {
+  VERIFY_TOTP_PATH,
+  guardTotpRoute,
+  recordTotpVerification,
+  type TotpUseCases,
+} from "./totp-hooks.js"
+import { TOTP_ATTEMPT_RATE_LIMIT } from "../../domain/totp.js"
 import { createRedactingLogger } from "./redacting-logger.js"
+
+const APP_NAME = "Meu Jogo"
 
 const SEND_SIGN_IN_CODE_PATH = "/email-otp/send-verification-otp"
 
@@ -25,6 +38,16 @@ const UNUSED_PLUGIN_PATHS = [
   "/email-otp/reset-password",
 ]
 
+// Google hands out a new ID token on refresh, and signing in with it would pass for a recent login.
+const PROVIDER_TOKEN_PATHS = ["/refresh-token", "/get-access-token"]
+
+const CLOSED_PATHS = [
+  ...UNUSED_PLUGIN_PATHS,
+  ...PROVIDER_TOKEN_PATHS,
+  ...CLOSED_ADMIN_PATHS,
+  ...CLOSED_TWO_FACTOR_PATHS,
+]
+
 const CODE_ATTEMPTS_PER_IP: RateLimitRule = { window: 600, max: 10 }
 
 // Better Auth prunes rate_limit rows idle longer than its longest window, the per-address rows included.
@@ -32,6 +55,7 @@ export const IP_RATE_LIMITS = {
   [SEND_SIGN_IN_CODE_PATH]: { window: 60, max: 3 },
   "/sign-in/email-otp": CODE_ATTEMPTS_PER_IP,
   "/email-otp/check-verification-otp": CODE_ATTEMPTS_PER_IP,
+  [VERIFY_TOTP_PATH]: { window: TOTP_ATTEMPT_RATE_LIMIT.window, max: 100 },
 } satisfies Record<string, RateLimitRule>
 
 export interface TranslatedDomainError {
@@ -42,30 +66,37 @@ export interface TranslatedDomainError {
 export type TranslateDomainError = (error: DomainError) => TranslatedDomainError
 
 export interface AuthDependencies {
-  db: Database
+  database: BetterAuthOptions["database"]
   env: Env
   consumeSignInCodeQuota: Pick<ConsumeSignInCodeQuota, "execute">
   deliverSignInCode: Pick<DeliverSignInCode, "execute">
+  totp: TotpUseCases
   translateDomainError: TranslateDomainError
 }
 
 export function createAuth({
-  db,
+  database,
   env,
   consumeSignInCodeQuota,
   deliverSignInCode,
+  totp,
   translateDomainError,
 }: AuthDependencies) {
   const rejectingDomainErrors = domainErrorRejecter(translateDomainError)
   return betterAuth({
-    appName: "Meu Jogo",
+    appName: APP_NAME,
     logger: createRedactingLogger(new Logger("BetterAuth")),
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: [env.WEB_ORIGIN],
-    database: drizzleAdapter(db, { provider: "pg", schema }),
+    database,
     emailAndPassword: { enabled: false },
-    disabledPaths: UNUSED_PLUGIN_PATHS,
+    disabledPaths: CLOSED_PATHS,
+    session: {
+      additionalFields: {
+        totpVerifiedAt: { type: "date", required: false, input: false },
+      },
+    },
     socialProviders: socialProviders(env),
     account: { encryptOAuthTokens: true },
     databaseHooks: {
@@ -84,15 +115,23 @@ export function createAuth({
       ipAddress: { ipAddressHeaders: env.AUTH_IP_ADDRESS_HEADERS },
     },
     hooks: {
-      // The plugin stores the new code before sending it, so the quota is checked before the endpoint runs.
       before: createAuthMiddleware(async (ctx) => {
+        // disabledPaths compares the request address; this one compares the resolved route.
+        if (CLOSED_PATHS.includes(ctx.path)) throw notFound()
+        await rejectingDomainErrors(() => guardTotpRoute(ctx, totp))
+        // The plugin stores the new code before sending it, so the quota is checked before the endpoint runs.
         if (ctx.path !== SEND_SIGN_IN_CODE_PATH) return
         await rejectingDomainErrors(() =>
           consumeSignInCodeQuota.execute(String(ctx.body?.email ?? ""))
         )
       }),
+      after: createAuthMiddleware((ctx) =>
+        rejectingDomainErrors(() => recordTotpVerification(ctx, totp))
+      ),
     },
     plugins: [
+      platformRolePlugin(),
+      totpPlugin(APP_NAME),
       emailOTP({
         otpLength: SIGN_IN_CODE_LENGTH,
         expiresIn: SIGN_IN_CODE_TTL_MINUTES * 60,
@@ -107,6 +146,10 @@ export function createAuth({
 }
 
 export type Auth = ReturnType<typeof createAuth>
+
+function notFound() {
+  return new APIError("NOT_FOUND", apiErrorForStatus(HttpStatus.NOT_FOUND))
+}
 
 // encryptOAuthTokens leaves the ID token in plain text, and nothing reads it after sign-in.
 async function discardIdToken() {

@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it } from "vitest"
 import { DomainErrorFilter } from "../../../http/domain-error.filter.js"
 import { AUTHENTICATE_REQUEST } from "../../../kernel/authenticate-request.js"
 import type { AuthenticatedUser } from "../../../kernel/authenticated-user.js"
+import { PLATFORM_ROLES } from "../../../kernel/platform-role.js"
 import { GetCurrentUser } from "../application/get-current-user.js"
+import type { AuthSession } from "../domain/auth-session.js"
 import type { SessionReader } from "../application/ports/session-reader.js"
 import { MeController } from "./me.controller.js"
 
@@ -15,6 +17,12 @@ const user: AuthenticatedUser = {
   name: "Thiago",
   email: "thiago@example.com",
   image: "https://lh3.googleusercontent.com/a/photo",
+  platformRole: "superadmin",
+  twoFactorEnabled: true,
+}
+
+function sessionOf(user: AuthenticatedUser): AuthSession {
+  return { user, signedInAt: new Date(), totpVerifiedAt: null }
 }
 
 let app: INestApplication | undefined
@@ -54,7 +62,7 @@ describe("GET /me", () => {
     const url = await serve({
       read: async (headers) => {
         received = headers.get("cookie")
-        return user
+        return sessionOf(user)
       },
     })
 
@@ -64,7 +72,9 @@ describe("GET /me", () => {
   })
 
   it("answers a user without a name", async () => {
-    const url = await serve({ read: async () => ({ ...user, name: null }) })
+    const url = await serve({
+      read: async () => sessionOf({ ...user, name: null }),
+    })
 
     const response = await fetch(`${url}/me`)
 
@@ -72,14 +82,14 @@ describe("GET /me", () => {
     expect(meSchema.parse(await response.json()).name).toBeNull()
   })
 
-  it("returns only id, name, email and image", async () => {
+  it("returns only the fields of the contract", async () => {
     const url = await serve({
       read: async () =>
-        ({
+        sessionOf({
           ...user,
           emailVerified: true,
           createdAt: new Date(),
-        }) as AuthenticatedUser,
+        } as AuthenticatedUser),
     })
 
     const response = await fetch(`${url}/me`)
@@ -87,6 +97,21 @@ describe("GET /me", () => {
 
     expect(response.status).toBe(200)
     expect(meSchema.parse(body)).toEqual(user)
-    expect(Object.keys(body).sort()).toEqual(["email", "id", "image", "name"])
+    expect(Object.keys(body).sort()).toEqual([
+      "email",
+      "id",
+      "image",
+      "name",
+      "platformRole",
+      "twoFactorEnabled",
+    ])
+  })
+})
+
+describe("platform roles", () => {
+  it("are the same in the kernel and in the contract", () => {
+    expect([...PLATFORM_ROLES].sort()).toEqual(
+      [...meSchema.shape.platformRole.options].sort()
+    )
   })
 })

@@ -13,6 +13,7 @@ const devEnv: Env = {
   WEB_ORIGIN: "http://localhost:8080",
   AUTH_IP_ADDRESS_HEADERS: ["x-forwarded-for"],
   UPLOADS_DIR: "uploads",
+  ADMIN_ACCESS_WINDOW_SECONDS: 900,
 }
 
 const resend = {

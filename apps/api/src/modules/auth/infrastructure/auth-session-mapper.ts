@@ -1,0 +1,39 @@
+import type { AuthenticatedUser } from "../../../kernel/authenticated-user.js"
+import { toPlatformRole } from "../../../kernel/platform-role.js"
+import type { AuthSession } from "../domain/auth-session.js"
+
+export interface SessionUser {
+  id: string
+  name: string
+  email: string
+  image?: string | null
+  role?: string | null
+  twoFactorEnabled?: boolean | null
+}
+
+export interface BetterAuthSession {
+  user: SessionUser
+  session: { createdAt: Date; totpVerifiedAt?: Date | null }
+}
+
+export function toAuthSession({
+  user,
+  session,
+}: BetterAuthSession): AuthSession {
+  return {
+    user: toAuthenticatedUser(user),
+    signedInAt: session.createdAt,
+    totpVerifiedAt: session.totpVerifiedAt ?? null,
+  }
+}
+
+function toAuthenticatedUser(user: SessionUser): AuthenticatedUser {
+  return {
+    id: user.id,
+    name: user.name || null,
+    email: user.email,
+    image: user.image ?? null,
+    platformRole: toPlatformRole(user.role),
+    twoFactorEnabled: user.twoFactorEnabled === true,
+  }
+}

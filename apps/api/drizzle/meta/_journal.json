@@ -36,6 +36,13 @@
       "when": 1798331024831,
       "tag": "0004_venues",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798340031566,
+      "tag": "0005_superadmin",
+      "breakpoints": true
     }
   ]
 }

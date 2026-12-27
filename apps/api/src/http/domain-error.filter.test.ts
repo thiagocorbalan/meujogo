@@ -11,7 +11,7 @@ import {
   InvalidEmailAddressError,
   SignInCodeRateLimitedError,
 } from "../modules/auth/domain/auth-errors.js"
-import { SIGN_IN_ERROR_RESPONSES } from "../modules/auth/presentation/sign-in-error-responses.js"
+import { AUTH_ERROR_RESPONSES } from "../modules/auth/presentation/auth-error-responses.js"
 import { DomainErrorFilter } from "./domain-error.filter.js"
 
 class UnmappedError extends DomainError {
@@ -38,7 +38,7 @@ function respond(error: DomainError) {
     switchToHttp: () => ({ getResponse: () => response }),
   } as unknown as ArgumentsHost
 
-  new DomainErrorFilter(SIGN_IN_ERROR_RESPONSES).catch(error, host)
+  new DomainErrorFilter(AUTH_ERROR_RESPONSES).catch(error, host)
   return { status: sent.status, body: apiErrorSchema.parse(sent.body) }
 }
 

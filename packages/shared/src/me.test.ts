@@ -6,10 +6,12 @@ const me = {
   name: "Thiago",
   email: "thiago@example.com",
   image: "https://lh3.googleusercontent.com/a/photo",
+  platformRole: "user",
+  twoFactorEnabled: false,
 }
 
 describe("meSchema", () => {
-  it("accepts id, name, email and image", () => {
+  it("accepts the account with its platform role and second factor", () => {
     expect(meSchema.parse(me)).toEqual(me)
   })
 
@@ -17,13 +19,27 @@ describe("meSchema", () => {
     expect(meSchema.parse({ ...me, image: null }).image).toBeNull()
   })
 
-  it("drops any field beyond the four", () => {
+  it.each(["admin", "Superadmin", "", null])(
+    "rejects the platform role %o",
+    (platformRole) => {
+      expect(meSchema.safeParse({ ...me, platformRole }).success).toBe(false)
+    }
+  )
+
+  it("drops any field beyond the contract", () => {
     const parsed = meSchema.parse({
       ...me,
       emailVerified: true,
       createdAt: new Date(),
     })
-    expect(Object.keys(parsed).sort()).toEqual(["email", "id", "image", "name"])
+    expect(Object.keys(parsed).sort()).toEqual([
+      "email",
+      "id",
+      "image",
+      "name",
+      "platformRole",
+      "twoFactorEnabled",
+    ])
   })
 
   it("rejects an invalid email", () => {

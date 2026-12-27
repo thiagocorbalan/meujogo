@@ -15,6 +15,7 @@ const TABLES_OUTSIDE_A_GROUP = [
   "account",
   "verification",
   "rate_limit",
+  "two_factor",
   "group",
 ]
 
@@ -69,6 +70,12 @@ describe("group scope (RN-002, RN-004)", () => {
       expect(target?.foreignColumns).toEqual([schema.group.id])
     }
   )
+})
+
+describe("account constraints", () => {
+  it("allow a single authenticator per account", () => {
+    expect(schema.twoFactor.userId.isUnique).toBe(true)
+  })
 })
 
 describe("group constraints", () => {

@@ -45,8 +45,29 @@ describe("validateEnv", () => {
       PORT: 5000,
       AUTH_IP_ADDRESS_HEADERS: ["x-forwarded-for"],
       UPLOADS_DIR: "uploads",
+      ADMIN_ACCESS_WINDOW_SECONDS: 900,
     })
   })
+
+  it("only shortens the admin access window (RN-191)", () => {
+    const read = (ADMIN_ACCESS_WINDOW_SECONDS: string) =>
+      validateEnv({ ...devEnv, ADMIN_ACCESS_WINDOW_SECONDS })
+        .ADMIN_ACCESS_WINDOW_SECONDS
+
+    expect(read("1")).toBe(1)
+    expect(read("60")).toBe(60)
+    expect(read("900")).toBe(900)
+    expect(read("")).toBe(900)
+  })
+
+  it.each(["0", "-1", "901", "1.5", "abc", " ", "Infinity"])(
+    "refuses %o as the admin access window",
+    (ADMIN_ACCESS_WINDOW_SECONDS) => {
+      expect(() =>
+        validateEnv({ ...devEnv, ADMIN_ACCESS_WINDOW_SECONDS })
+      ).toThrow(/ADMIN_ACCESS_WINDOW_SECONDS/)
+    }
+  )
 
   it("reads UPLOADS_DIR and falls back to the default when empty", () => {
     const read = (UPLOADS_DIR: string) =>

@@ -222,12 +222,54 @@ describe("by role", () => {
     )
   })
 
-  test("the invite opens the notice that the link is coming", async () => {
+  test("opens the invite", async () => {
     renderSignedIn(<GroupHome />)
     fireEvent.click(screen.getByRole("button", { name: "Convidar para o grupo" }))
 
-    const dialog = within(await screen.findByRole("dialog", { name: "Convidar para o grupo" }))
-    expect(dialog.getByText("O link de convite chega em breve.")).toBeDefined()
+    expect(await screen.findByRole("dialog", { name: "Convidar para o grupo" })).toBeDefined()
+  })
+
+  describe("who waits to enter", () => {
+    const requestsOf = (count: number) => () =>
+      Response.json({
+        requests: Array.from({ length: count }, (_, index) => ({
+          id: `22222222-2222-4222-8222-00000000000${String(index)}`,
+          accountName: "Igor",
+          choice: { kind: "new", name: "Igor", position: "outfield" },
+          requestedAt: "2026-12-20T15:00:00Z",
+        })),
+      })
+    const REQUESTS = `/groups/${RACHA}/join-requests`
+    const withRequests = (count: number) =>
+      stubApi({ ...SEASONS, [playersOf(RACHA)]: answerWith(players(19, 14)), [REQUESTS]: requestsOf(count) })
+
+    test.each([
+      [1, "1 pendente"],
+      [2, "2 pendentes"],
+    ])("%i shows in the tab and in the shortcut of the admin", async (count, text) => {
+      withRequests(count)
+      renderSignedIn(<GroupHome />, { role: "admin" })
+
+      await waitFor(() => expect(hero()?.textContent).toContain(`14 com conta · ${text}`))
+      expect(screen.getByRole("link", { name: /Membros e papéis/ }).textContent).toContain(text)
+    })
+
+    test("nobody takes no space", async () => {
+      withRequests(0)
+      renderSignedIn(<GroupHome />)
+
+      await waitFor(() => expect(hero()?.textContent).toContain("14 com conta"))
+      expect(document.body.textContent).not.toContain("pendente")
+    })
+
+    test.each(["moderator", "player"] as const)("is not even asked for the %s", async (role) => {
+      const fetch = withRequests(1)
+      renderSignedIn(<GroupHome />, { role })
+
+      await waitFor(() => expect(hero()?.textContent).toContain("14 com conta"))
+      expect(document.body.textContent).not.toContain("pendente")
+      expect(fetch.mock.calls.map(([url]) => String(url)).filter((url) => url.endsWith(REQUESTS))).toEqual([])
+    })
   })
 })
 

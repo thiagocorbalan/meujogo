@@ -12,6 +12,7 @@ import { Button } from "@meujogo/ui/components/ui/button"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { iconPath } from "@meujogo/ui/icons"
 import { LoadingSpinner } from "../access/loading-spinner"
+import { joinRequestsQuery } from "../members/join-request-queries"
 import { playersQuery } from "../players/player-queries"
 import { rulesQuery } from "../rules/rules-queries"
 import { rulesPath } from "../rules/rules-paths"
@@ -35,6 +36,8 @@ function GroupOverview({ slug, role }: { slug: string; role: GroupRole }) {
   // A failure here stays quiet: the notice is not worth an error over the rest of the tab.
   const hasNewRules = useQuery(rulesQuery(slug)).data?.hasUnseenVersion === true
   const activePlayers = players.data?.players.filter(({ status }) => status === "active")
+  // It stays quiet too: the Membros screen says when the requests cannot be read.
+  const pendingCount = useQuery({ ...joinRequestsQuery(slug), enabled: isAdminRole(role) }).data?.length ?? 0
   const failed = [season, players].filter(hasNothingToShow)
   const isPlayersMissing = hasNothingToShow(players)
   const { shortcuts, canInvite } = groupMenu(slug, role)
@@ -74,6 +77,7 @@ function GroupOverview({ slug, role }: { slug: string; role: GroupRole }) {
             <PlayersCount
               total={activePlayers.length}
               withAccount={activePlayers.filter((player) => player.hasAccount).length}
+              pending={canInvite ? pendingCount : 0}
             />
           ) : (
             <div role="status" aria-label="Carregando os jogadores">
@@ -95,6 +99,10 @@ function GroupOverview({ slug, role }: { slug: string; role: GroupRole }) {
                 <PlayersTotal total={activePlayers?.length} isPending={players.isPending && !isPlayersMissing} />
               ) : id === "rules" && hasNewRules ? (
                 <StatusChip>Atualizadas</StatusChip>
+              ) : id === "members" && canInvite && pendingCount > 0 ? (
+                <StatusChip>
+                  <PendingCount count={pendingCount} />
+                </StatusChip>
               ) : null
             }
             chevron
@@ -104,19 +112,33 @@ function GroupOverview({ slug, role }: { slug: string; role: GroupRole }) {
         ))}
       </ListGroup>
 
-      <InviteSheet open={isInviting} onOpenChange={setIsInviting} />
+      {canInvite ? <InviteSheet slug={slug} open={isInviting} onOpenChange={setIsInviting} /> : null}
     </div>
   )
 }
 
-function PlayersCount({ total, withAccount }: { total: number; withAccount: number }) {
+function PlayersCount({ total, withAccount, pending }: { total: number; withAccount: number; pending: number }) {
   return (
     <div>
       <HeroNumber value={total} label={total === 1 ? "jogador" : "jogadores"} />
       <p className="mt-1 text-sm text-white/80">
         <span className="font-num font-semibold">{withAccount}</span> com conta
+        {pending > 0 ? (
+          <>
+            {" "}
+            · <PendingCount count={pending} />
+          </>
+        ) : null}
       </p>
     </div>
+  )
+}
+
+function PendingCount({ count }: { count: number }) {
+  return (
+    <span>
+      <span className="font-num font-semibold">{count}</span> {count === 1 ? "pendente" : "pendentes"}
+    </span>
   )
 }
 

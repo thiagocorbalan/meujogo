@@ -1,7 +1,13 @@
-import { groupSettingsSchema, type GroupSettings, type UpdateGroupSettingsRequest } from "@meujogo/shared"
+import {
+  groupSettingsSchema,
+  updateGroupSettingsRequestSchema,
+  type GroupSettings,
+  type UpdateGroupSettingsRequest,
+} from "@meujogo/shared"
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
-import { ApiError, apiGet, apiWrite } from "../../lib/api-client"
+import { ApiError, apiGet, apiWrite, mayHaveBeenWritten } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
+import { AccountNotConfirmedError, confirmAccount } from "../access/access-query"
 import { courtsKey } from "../courts/court-queries"
 import { isNotFound, markGroupUnavailable, settingsKey } from "../group-shell/group-queries"
 import { playersKey } from "../players/player-queries"
@@ -13,7 +19,7 @@ export function settingsQuery(slug: string) {
     queryKey: settingsKey(slug),
     queryFn: async ({ client }): Promise<GroupSettings> => {
       try {
-        return await apiGet(settingsPath(slug), groupSettingsSchema)
+        return await readSettings(slug)
       } catch (error) {
         if (isNotFound(error)) await markGroupUnavailable(client, slug)
         throw error
@@ -28,15 +34,55 @@ export function useSaveSettings(slug: string) {
   return useMutation({
     mutationKey: settingsKey(slug),
     mutationFn: async (request: UpdateGroupSettingsRequest) => {
-      const saved = await apiWrite("PUT", settingsPath(slug), groupSettingsSchema, request)
-      const { queryKey } = settingsQuery(slug)
-      // A read from before the save could still arrive and bring the old values back.
-      await queryClient.cancelQueries({ queryKey })
-      queryClient.setQueryData(queryKey, saved)
+      await storeSettings(queryClient, slug, await writeSettings(slug, request))
     },
     networkMode: "always",
     onSettled: (_output, error) => refreshAfterSave(queryClient, slug, error),
   })
+}
+
+/** Changes only this setting. The API takes all of them at once, so the others go as they are at this moment. */
+export function useRequireApproval(slug: string, email: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: settingsKey(slug),
+    mutationFn: async (requiresApproval: boolean) => {
+      await confirmAccount(queryClient, email)
+      const current = await readSettings(slug)
+      const isDone = current.requiresApproval === requiresApproval
+      await storeSettings(queryClient, slug, isDone ? current : await writeApproval(slug, { ...current, requiresApproval }))
+    },
+    networkMode: "always",
+    onSettled: (_output, error) => {
+      if (!(error instanceof AccountNotConfirmedError)) refreshAfterSave(queryClient, slug, error)
+    },
+  })
+}
+
+async function writeApproval(slug: string, settings: GroupSettings): Promise<GroupSettings> {
+  try {
+    return await writeSettings(slug, updateGroupSettingsRequestSchema.parse(settings))
+  } catch (error) {
+    if (!(error instanceof Error) || !mayHaveBeenWritten(error)) throw error
+    const current = await readSettings(slug).catch(() => null)
+    if (current?.requiresApproval !== settings.requiresApproval) throw error
+    return current
+  }
+}
+
+function readSettings(slug: string): Promise<GroupSettings> {
+  return apiGet(settingsPath(slug), groupSettingsSchema)
+}
+
+function writeSettings(slug: string, request: UpdateGroupSettingsRequest): Promise<GroupSettings> {
+  return apiWrite("PUT", settingsPath(slug), groupSettingsSchema, request)
+}
+
+async function storeSettings(queryClient: QueryClient, slug: string, saved: GroupSettings): Promise<void> {
+  const { queryKey } = settingsQuery(slug)
+  // A read from before the save could still arrive and bring the old values back.
+  await queryClient.cancelQueries({ queryKey })
+  queryClient.setQueryData(queryKey, saved)
 }
 
 /** Read at the moment of a tap, because a second one can come before the screen is drawn again. */

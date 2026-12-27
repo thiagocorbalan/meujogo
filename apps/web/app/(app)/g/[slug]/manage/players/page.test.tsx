@@ -694,6 +694,15 @@ describe("leaving the lists", () => {
     expect(confirm().getAllByRole("button").map((button) => button.textContent)).toEqual(["Fechar"])
   })
 
+  test("with a request to enter as this player, says to answer it first", async () => {
+    const message = "Tem um pedido de entrada para este jogador."
+    openList("admin", everyone, { [DELETE]: () => refusal(409, "player_requested", message) })
+
+    await startDeleting()
+
+    expect((await confirm().findByRole("alert")).textContent).toBe(message)
+  })
+
   test("says why it failed inside the confirmation", async () => {
     openList("admin", everyone, { [DELETE]: () => Promise.reject(new TypeError("Failed to fetch")) })
 

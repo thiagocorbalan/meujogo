@@ -16,6 +16,8 @@ import { LoadError } from "../group-shell/load-error"
 import { isAdminRole, ROLE_LABELS } from "../group-shell/roles"
 import { tabPath } from "../group-shell/tabs"
 import { useCurrentGroup } from "../group-shell/use-current-group"
+import { joinRequestsQuery } from "./join-request-queries"
+import { JoinRequests } from "./join-requests"
 import { MemberAvatar } from "./member-avatar"
 import { optionsFor } from "./member-options"
 import { membersQuery } from "./member-queries"
@@ -31,8 +33,10 @@ export function MembersScreen() {
 function GroupMembers({ group }: { group: GroupSummary }) {
   const { reload: reloadAccess } = useAccess()
   const { data: members, error, refetch } = useQuery(membersQuery(group.slug))
+  const requests = useQuery({ ...joinRequestsQuery(group.slug), enabled: isAdminRole(group.role) })
   const [isInviting, setIsInviting] = useState(false)
   const canInvite = isAdminRole(group.role)
+  const hasRequests = canInvite && requests.data !== undefined && requests.data.length > 0
   const invite = () => setIsInviting(true)
 
   function retry() {
@@ -48,21 +52,22 @@ function GroupMembers({ group }: { group: GroupSummary }) {
       parentPath={tabPath(group.slug, "group")}
     >
       {members ? (
-        <>
-          <MembersList group={group} members={members} />
-          {members.length === 1 && canInvite ? (
+        <div className="flex flex-1 flex-col gap-6">
+          {canInvite ? <JoinRequests slug={group.slug} requests={requests} /> : null}
+          <MembersList title={hasRequests ? "Membros" : undefined} group={group} members={members} />
+          {members.length === 1 && canInvite && !hasRequests ? (
             <EmptyScreen
               title="Só você no grupo por enquanto."
               action={<Button onClick={invite}>Convidar para o grupo</Button>}
             />
           ) : null}
-        </>
+        </div>
       ) : error ? (
         <LoadError onRetry={retry} />
       ) : (
         <MembersLoading />
       )}
-      <InviteSheet open={isInviting} onOpenChange={setIsInviting} />
+      {canInvite ? <InviteSheet slug={group.slug} open={isInviting} onOpenChange={setIsInviting} /> : null}
     </DetailScreen>
   )
 }
@@ -75,7 +80,14 @@ function MemberCount({ count }: { count: number }) {
   )
 }
 
-function MembersList({ group, members }: { group: GroupSummary; members: readonly Member[] }) {
+type MembersListProps = {
+  /** Only next to another list, because the screen already has this title. */
+  title?: string
+  group: GroupSummary
+  members: readonly Member[]
+}
+
+function MembersList({ title, group, members }: MembersListProps) {
   const listRef = useRef<HTMLElement>(null)
   const [opened, setOpened] = useState<{ id: string | null; isOpen: boolean }>({ id: null, isOpen: false })
 
@@ -86,7 +98,7 @@ function MembersList({ group, members }: { group: GroupSummary; members: readonl
       aria-label="Lista de membros"
       className="rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring"
     >
-      <ListGroup>
+      <ListGroup title={title}>
         {members.map((member) => {
           const canOpen = optionsFor(group.role, member, members) !== null
           return (

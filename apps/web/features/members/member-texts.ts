@@ -1,6 +1,7 @@
 import type { AssignableRole, Member } from "@meujogo/shared"
 import { ROLE_LABELS } from "../group-shell/roles"
-import { displayName } from "../players/player-names"
+import { displayName, POSITION_LABELS } from "../players/player-names"
+import type { JoinRequest } from "./join-request-queries"
 
 /** An account name has no maximum, and a whole one could fill the dialog. */
 const MAX_NAME_IN_SENTENCE = 60
@@ -63,12 +64,36 @@ export function goneText(member: Member): string {
   return `${nameInSentence(member) ?? "Essa pessoa"} não está mais no grupo.`
 }
 
+export function requesterName({ accountName, choice }: JoinRequest): string {
+  return knownRequester({ accountName, choice }) ?? "Sem nome"
+}
+
+export function requestDetail({ choice }: JoinRequest): string {
+  return choice.kind === "existing"
+    ? `Jogador: ${displayName(choice.player)}`
+    : `Sou novo · ${POSITION_LABELS[choice.position]}`
+}
+
+export function answeredText(request: JoinRequest, answer: "approve" | "decline"): string {
+  const name = shortName(knownRequester(request))
+  if (answer === "approve") return name ? `${name} aprovado.` : "Pedido aprovado."
+  return name ? `Pedido de ${name} recusado.` : "Pedido recusado."
+}
+
+function knownRequester({ accountName, choice }: Pick<JoinRequest, "accountName" | "choice">): string | null {
+  return accountName ?? (choice.kind === "new" ? choice.name : null)
+}
+
 function knownName({ name, player }: Member): string | null {
   return name ?? player?.name ?? null
 }
 
 function nameInSentence(member: Member): string | null {
-  const letters = [...(knownName(member) ?? "")]
+  return shortName(knownName(member))
+}
+
+function shortName(name: string | null): string | null {
+  const letters = [...(name ?? "")]
   if (letters.length === 0) return null
   return letters.length > MAX_NAME_IN_SENTENCE ? `${letters.slice(0, MAX_NAME_IN_SENTENCE).join("")}…` : letters.join("")
 }

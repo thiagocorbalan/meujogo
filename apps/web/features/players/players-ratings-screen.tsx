@@ -39,7 +39,8 @@ export function PlayersRatingsScreen() {
   return group && signedIn ? <GroupRatings group={group} email={signedIn.account.email} /> : null
 }
 
-function GroupRatings({ group: { slug, role }, email }: { group: GroupSummary; email: string }) {
+function GroupRatings({ group, email }: { group: GroupSummary; email: string }) {
+  const { slug, role } = group
   const { reload: reloadAccess } = useAccess()
   const [wasRefused, setWasRefused] = useState(false)
   const [isSessionOver, setIsSessionOver] = useState(false)
@@ -56,7 +57,7 @@ function GroupRatings({ group: { slug, role }, email }: { group: GroupSummary; e
   const save = useRatePlayers(slug, email)
   // A second tap can come before the screen is drawn again.
   const isSending = useRef(false)
-  const { board, setBoard, wereMarksLost } = useRatingBoard({ slug, email, canRate, players: data?.players })
+  const { board, setBoard, wereMarksLost } = useRatingBoard({ groupId: group.id, email, canRate, players: data?.players })
   const [wasEmptySave, setWasEmptySave] = useState(false)
   const [search, setSearch] = useState("")
   const filter: Filter = useSearchParams().get("filter") === "unrated" ? "unrated" : "all"
@@ -64,7 +65,7 @@ function GroupRatings({ group: { slug, role }, email }: { group: GroupSummary; e
     (id: string, values: AttributeValues) => setBoard((current) => touch(current, id, values)),
     [setBoard]
   )
-  useAttributesCleanup(slug, canRate)
+  useAttributesCleanup(group, canRate)
 
   // The API knows of a lost role before the access is read again.
   if (!wasRefused && [save.error, loadError].some((error) => statusOf(error) === 403)) setWasRefused(true)

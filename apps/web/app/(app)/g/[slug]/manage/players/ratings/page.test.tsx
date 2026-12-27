@@ -1,0 +1,475 @@
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import {
+  ratePlayersRequestSchema,
+  type GroupRole,
+  type PlayerWithAttributes,
+  type RatePlayersRequest,
+} from "@meujogo/shared"
+import { useSyncExternalStore } from "react"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
+import { toast } from "@meujogo/ui/components/ui/sonner"
+import { ACCESS_QUERY_KEY } from "../../../../../../../lib/query-client"
+import { groupsAs, SESSION } from "../../../../../../../features/group-shell/testing"
+import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
+import Page from "./page"
+
+const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
+const session = vi.hoisted(() => ({ getSession: vi.fn() }))
+
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ slug: navigation.slug }),
+  useRouter: () => navigation,
+  useSelectedLayoutSegments: () => ["manage", "players", "ratings"],
+  useSearchParams: () => new URLSearchParams(useSyncExternalStore(onAddressChange, () => window.location.search)),
+}))
+vi.mock("../../../../../../../lib/auth-client", () => ({ authClient: session }))
+
+const PATH = `/g/${SLUG}/manage/players/ratings`
+const LIST = `GET ${PLAYERS_PATH}/attributes`
+const SAVE = `PUT ${PLAYERS_PATH}/attributes`
+const NOW = "2026-12-27T12:00:00.000Z"
+const MEDIUM = { skill: "medium", fieldPosition: "midfield", pace: "medium" } as const
+
+const dudu = playerOf({ name: "Dudu" })
+const lucao = playerOf({ name: "Lucas Andrade", nickname: "Lucão" })
+const bia = playerOf({ name: "Bia", skill: "high", attributesRatedAt: "2026-12-01T12:00:00.000Z" })
+const everyone = [dudu, lucao, bia]
+
+/** Next tells `useSearchParams` about `replaceState`; here it is the stub of the history that does. */
+const addressListeners = new Set<() => void>()
+function onAddressChange(listener: () => void) {
+  addressListeners.add(listener)
+  return () => addressListeners.delete(listener)
+}
+
+beforeEach(() => {
+  navigation.slug = SLUG
+  window.history.replaceState(null, "", PATH)
+  const replaceState = window.history.replaceState.bind(window.history)
+  vi.spyOn(window.history, "replaceState").mockImplementation((...change) => {
+    replaceState(...change)
+    addressListeners.forEach((listener) => listener())
+  })
+})
+
+afterEach(() => {
+  toast.dismiss()
+  cleanup()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  vi.clearAllMocks()
+})
+
+/** The API with a list that a save changes, in the order of the API: unrated first, then by name. */
+function openRatings({
+  role = "owner",
+  players = everyone,
+  handlers = {},
+}: { role?: GroupRole; players?: PlayerWithAttributes[]; handlers?: Parameters<typeof stubApi>[0] } = {}) {
+  const server = { players }
+  const api = stubApi({
+    [LIST]: () => Response.json({ players: server.players }),
+    [SAVE]: ({ body }) => {
+      const { ratings } = ratePlayersRequestSchema.parse(body)
+      const saved = ratings.map(({ playerId, ...attributes }) => {
+        const player = server.players.find(({ id }) => id === playerId)
+        if (!player) throw new Error("Unknown player")
+        return { ...player, ...attributes, attributesRatedAt: NOW }
+      })
+      const rest = server.players.map((player) => saved.find(({ id }) => id === player.id) ?? player)
+      server.players = [
+        ...rest.filter(({ attributesRatedAt }) => !attributesRatedAt),
+        ...rest.filter(({ attributesRatedAt }) => attributesRatedAt),
+      ]
+      return Response.json({ players: saved })
+    },
+    ...handlers,
+  })
+  const queryClient = renderInGroup(<Page />, role)
+  return { api, server, queryClient }
+}
+
+const row = (name: string) => within(screen.getByText(name).closest("li") as HTMLElement)
+// By text, because twenty players make too many buttons to look for by role.
+const tap = (name: string, level: string) => fireEvent.click(row(name).getByText(level, { selector: "button" }))
+const pressed = (name: string) =>
+  row(name)
+    .getAllByRole("button", { pressed: true })
+    .map((level) => level.textContent)
+const names = () =>
+  screen.queryAllByRole("group", { name: /^Atributos de / }).map((group) => group.getAttribute("aria-label")?.slice(13))
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }))
+const saveButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Salvar" })
+const search = (text: string) => fireEvent.change(screen.getByRole("searchbox", { name: "Buscar jogador" }), { target: { value: text } })
+const sent = (api: ReturnType<typeof stubApi>) => api.writes().map(({ body }) => (body as RatePlayersRequest).ratings)
+const loaded = () => screen.findByText("Dudu")
+const refresh = (queryClient: ReturnType<typeof renderInGroup>) =>
+  act(() => queryClient.invalidateQueries({ queryKey: ["groups", SLUG, "players"] }))
+
+describe("the list", () => {
+  test("shows everyone in the order of the API, with the levels and who is not rated", async () => {
+    openRatings()
+    await loaded()
+
+    expect(names()).toEqual(["Dudu", "Lucão", "Bia"])
+    expect(screen.getByRole("banner").textContent).toBe("Atributos de jogo2 sem avaliação")
+    expect(row("Dudu").getByText("Não avaliado")).toBeDefined()
+    expect(row("Bia").queryByText("Não avaliado")).toBeNull()
+    expect(pressed("Bia")).toEqual(["Alta", "Meio", "Normal"])
+    expect(row("Lucão").getByRole("group", { name: "Posição em campo, Lucão" })).toBeDefined()
+    expect(screen.getByText("Só você e os admins veem isso. Vale para os próximos sorteios.")).toBeDefined()
+  })
+
+  test("filters who is not rated, with the count, and writes it in the address", async () => {
+    openRatings()
+    await loaded()
+    const pills = within(screen.getByRole("group", { name: "Filtrar jogadores" })).getAllByRole("button")
+    expect(pills.map((pill) => pill.textContent)).toEqual(["Todos", "Não avaliados 2"])
+
+    click("Não avaliados 2")
+    expect(names()).toEqual(["Dudu", "Lucão"])
+    expect(window.location.search).toBe("?filter=unrated")
+
+    click("Todos")
+    expect(names()).toHaveLength(3)
+    expect(window.location.search).toBe("?filter=all")
+  })
+
+  test.each([
+    ["unrated", 2],
+    ["all", 3],
+    ["last-session", 3],
+    ["qualquer", 3],
+  ])("opens with the filter %s of the address", async (filter, count) => {
+    window.history.replaceState(null, "", `${PATH}?filter=${filter}`)
+    openRatings()
+    await loaded()
+
+    expect(names()).toHaveLength(count)
+  })
+
+  test("searches by name or nickname, without accents", async () => {
+    openRatings()
+    await loaded()
+
+    search("lucao")
+    expect(names()).toEqual(["Lucão"])
+    search("zico")
+    expect(screen.getByText("Ninguém com esse nome.")).toBeDefined()
+  })
+
+  test("says that everyone is rated when the filter is empty", async () => {
+    window.history.replaceState(null, "", `${PATH}?filter=unrated`)
+    openRatings({ players: [bia] })
+
+    expect(await screen.findByText("Todo mundo já foi avaliado.")).toBeDefined()
+    expect(screen.getByRole("banner").textContent).toBe("Atributos de jogo")
+  })
+
+  test("says there is nobody to rate", async () => {
+    openRatings({ players: [] })
+
+    expect(await screen.findByText("Ninguém para avaliar ainda.")).toBeDefined()
+    expect(screen.getByRole("link", { name: "Ver jogadores" }).getAttribute("href")).toBe(`/g/${SLUG}/manage/players`)
+    expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull()
+  })
+
+  test("shows that it is loading", () => {
+    openRatings({ handlers: { [LIST]: () => new Promise(() => {}) } })
+
+    expect(screen.getByRole("status", { name: "Carregando" })).toBeDefined()
+    expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull()
+  })
+
+  test("shows the failure and loads again on request", async () => {
+    const { api } = openRatings({ handlers: { [LIST]: () => refusal(400, "bad_request", "Pedido inválido.") } })
+    expect((await screen.findByRole("alert")).textContent).toContain("Sem conexão. Tenta de novo em instantes.")
+
+    api.handlers[LIST] = () => Response.json({ players: everyone })
+    click("Tentar de novo")
+
+    expect(await loaded()).toBeDefined()
+  })
+
+  test("goes back to the players when it was opened by the address", async () => {
+    openRatings()
+    await loaded()
+
+    click("Voltar")
+
+    expect(navigation.replace).toHaveBeenCalledWith(`/g/${SLUG}/manage/players`)
+  })
+})
+
+describe("who can rate", () => {
+  test.each(["moderator", "player"] as const)("the %s sees that it is not allowed, and nothing is asked to the API", (role) => {
+    const { api } = openRatings({ role })
+
+    expect(screen.getByText("Só quem é admin avalia os atributos.")).toBeDefined()
+    expect(screen.getByRole("link", { name: "Ver jogadores" })).toBeDefined()
+    expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull()
+    expect(api.reads()).toEqual([])
+  })
+
+  test("the admin rates", async () => {
+    openRatings({ role: "admin" })
+
+    expect(await loaded()).toBeDefined()
+  })
+
+  test("someone who lost the role before the list came sees that it is not allowed", async () => {
+    stillSignedIn()
+    openRatings({
+      handlers: {
+        [LIST]: () => refusal(403, "forbidden", "Você não tem permissão."),
+        "GET /groups": () => Response.json({ groups: groupsAs("player") }),
+      },
+    })
+
+    expect(await screen.findByText("Só quem é admin avalia os atributos.")).toBeDefined()
+  })
+})
+
+describe("saving", () => {
+  test("sends only who was touched, the one confirmed as medium included, and reorders the list", async () => {
+    window.history.replaceState(null, "", `${PATH}?filter=unrated`)
+    const { api } = openRatings({ players: [dudu, playerOf({ name: "Igor" }), lucao, bia] })
+    await loaded()
+
+    tap("Dudu", "Média")
+    tap("Lucão", "Alta")
+    tap("Lucão", "Rápido")
+    expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+    expect(pressed("Dudu")).toEqual(["Média", "Meio", "Normal"])
+    expect(row("Igor").getByText("Não avaliado")).toBeDefined()
+    expect(screen.getByText(/para salvar$/).textContent).toBe("2 jogadores para salvar")
+    fireEvent.click(saveButton())
+
+    expect(await screen.findByText("2 jogadores avaliados.")).toBeDefined()
+    expect(sent(api)).toEqual([
+      [
+        { playerId: dudu.id, ...MEDIUM },
+        { playerId: lucao.id, ...MEDIUM, skill: "high", pace: "fast" },
+      ],
+    ])
+    await waitFor(() => expect(names()).toEqual(["Igor"]))
+    click("Todos")
+    expect(names()).toEqual(["Igor", "Dudu", "Lucão", "Bia"])
+    expect(screen.queryByText("Vai ser salvo")).toBeNull()
+    expect(pressed("Lucão")).toEqual(["Alta", "Meio", "Rápido"])
+  })
+
+  test("rates twenty players in one screen and one save, with up to three taps each", async () => {
+    const players = Array.from({ length: 20 }, (_, index) => playerOf({ name: `Jogador ${String(index + 10)}` }))
+    const { api } = openRatings({ players })
+    await screen.findByText("Jogador 10")
+
+    for (const { name } of players) {
+      tap(name, "Alta")
+      tap(name, "Recuado")
+      tap(name, "Lento")
+    }
+    fireEvent.click(saveButton())
+
+    expect(await screen.findByText("20 jogadores avaliados.")).toBeDefined()
+    expect(sent(api)).toEqual([
+      players.map(({ id }) => ({ playerId: id, skill: "high", fieldPosition: "defense", pace: "slow" })),
+    ])
+  })
+
+  test("asks for a touch instead of sending nothing", async () => {
+    const { api } = openRatings()
+    await loaded()
+
+    fireEvent.click(saveButton())
+
+    expect(screen.getByRole("alert").textContent).toBe("Toque no nível de pelo menos um jogador para salvar.")
+    expect(api.writes()).toEqual([])
+    tap("Dudu", "Alta")
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("sends one request for two taps at the same moment, and locks the levels meanwhile", async () => {
+    let answer: (response: Response) => void = () => {}
+    const { api } = openRatings({
+      handlers: { [SAVE]: () => new Promise<Response>((resolve) => (answer = resolve)) },
+    })
+    await loaded()
+    tap("Dudu", "Alta")
+
+    act(() => {
+      saveButton().click()
+      saveButton().click()
+    })
+
+    await waitFor(() => expect(saveButton().getAttribute("aria-busy")).toBe("true"))
+    expect(api.writes()).toHaveLength(1)
+    expect(row("Dudu").getByRole<HTMLButtonElement>("button", { name: "Alta" }).disabled).toBe(true)
+    expect(row("Bia").getByRole<HTMLButtonElement>("button", { name: "Alta" }).disabled).toBe(true)
+    await act(async () => answer(Response.json({ players: [{ ...dudu, skill: "high", attributesRatedAt: NOW }] })))
+    expect(await screen.findByText("1 jogador avaliado.")).toBeDefined()
+  })
+
+  test("keeps the touches through the filter, the search and a new list, in the same order", async () => {
+    const { api, server, queryClient } = openRatings()
+    await loaded()
+    tap("Lucão", "Alta")
+
+    click("Não avaliados 2")
+    search("dudu")
+    search("")
+    const zeca = playerOf({ name: "Zeca", attributesRatedAt: NOW })
+    server.players = [
+      playerOf({ name: "Abel" }),
+      { ...bia, attributesRatedAt: null, skill: "low" },
+      { ...dudu, attributesRatedAt: NOW, pace: "fast" },
+      { ...lucao, attributesRatedAt: NOW, skill: "low", pace: "slow" },
+      zeca,
+    ]
+    await refresh(queryClient)
+
+    await waitFor(() => expect(names()).toEqual(["Lucão", "Bia", "Abel"]))
+    expect(pressed("Lucão")).toEqual(["Alta", "Meio", "Normal"])
+    click("Todos")
+    expect(names()).toEqual(["Dudu", "Lucão", "Bia", "Abel", "Zeca"])
+    expect(pressed("Dudu")).toEqual(["Média", "Meio", "Rápido"])
+
+    search("bia")
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(sent(api)).toEqual([[{ playerId: lucao.id, ...MEDIUM, skill: "high" }]]))
+  })
+
+  test.each([
+    ["the connection fails", () => Promise.reject(new TypeError("Failed to fetch")), "Sem conexão. Tenta de novo em instantes."],
+    ["the API fails", () => refusal(500, "internal_error", "Algo deu errado do nosso lado."), "Algo deu errado do nosso lado."],
+  ])("keeps everything when %s, and saves on the next try", async (_, fail, text) => {
+    const { api } = openRatings()
+    await loaded()
+    const works = api.handlers[SAVE]
+    api.handlers[SAVE] = fail
+    tap("Dudu", "Alta")
+    fireEvent.click(saveButton())
+
+    expect((await screen.findByRole("alert")).textContent).toBe(text)
+    expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+    expect(pressed("Dudu")).toEqual(["Alta", "Meio", "Normal"])
+
+    if (works) api.handlers[SAVE] = works
+    fireEvent.click(saveButton())
+    expect(await screen.findByText("1 jogador avaliado.")).toBeDefined()
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("when a player is gone, loads the list again, leaves the player out and asks to save again", async () => {
+    const { api, server } = openRatings()
+    await loaded()
+    const works = api.handlers[SAVE]
+    api.handlers[SAVE] = () => {
+      server.players = [lucao, bia]
+      return refusal(404, "not_found", "Não encontramos o que você procurou.")
+    }
+    tap("Dudu", "Alta")
+    tap("Lucão", "Alta")
+    fireEvent.click(saveButton())
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Dudu saiu da lista e não vai ser salvo. Salve de novo para gravar os outros."
+    )
+    expect(names()).toEqual(["Lucão", "Bia"])
+    expect(screen.getByText(/para salvar$/).textContent).toBe("1 jogador para salvar")
+
+    if (works) api.handlers[SAVE] = works
+    fireEvent.click(saveButton())
+    expect(await screen.findByText("1 jogador avaliado.")).toBeDefined()
+    expect(sent(api)[1]).toEqual([{ playerId: lucao.id, ...MEDIUM, skill: "high" }])
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("says so when a player is gone and the list could not be read again", async () => {
+    const { api } = openRatings({ handlers: { [SAVE]: () => refusal(404, "not_found", "Não encontramos.") } })
+    await loaded()
+    api.handlers[LIST] = () => refusal(400, "bad_request", "Pedido inválido.")
+    tap("Dudu", "Alta")
+    fireEvent.click(saveButton())
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Alguém que você marcou não está mais no grupo, e a lista não atualizou. Tenta salvar de novo."
+    )
+    expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+  })
+
+  test("warns about a touched player that left the list before the save", async () => {
+    const { server, queryClient } = openRatings()
+    await loaded()
+    tap("Dudu", "Alta")
+    tap("Lucão", "Alta")
+    server.players = [bia]
+    await refresh(queryClient)
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Dudu e Lucão saíram da lista e não vão ser salvos.")
+  })
+
+  test("keeps what was marked when the role is lost, and does not let it be sent again", async () => {
+    stillSignedIn()
+    const { api } = openRatings({
+      handlers: {
+        [SAVE]: () => refusal(403, "forbidden", "Você não tem permissão para fazer isso."),
+        "GET /groups": () => Response.json({ groups: groupsAs("moderator") }),
+      },
+    })
+    await loaded()
+    tap("Dudu", "Alta")
+    fireEvent.click(saveButton())
+
+    const lost = "Você não é mais admin. O que você marcou continua aqui, mas só um admin pode salvar."
+    expect(await screen.findByText(lost)).toBeDefined()
+    expect(pressed("Dudu")).toEqual(["Alta", "Meio", "Normal"])
+    expect(saveButton().disabled).toBe(true)
+    expect(api.writes()).toHaveLength(1)
+  })
+
+  test("offers the sign-in in another tab when the session is over, without leaving the screen", async () => {
+    const { api, queryClient } = openRatings({
+      handlers: { [SAVE]: () => refusal(401, "unauthenticated", "Entre para continuar.") },
+    })
+    await loaded()
+    tap("Dudu", "Alta")
+    fireEvent.click(saveButton())
+
+    expect((await screen.findByRole("alert")).textContent).toContain("Sua sessão acabou.")
+    expect(screen.getByRole("link", { name: "Entrar em outra aba" }).getAttribute("target")).toBe("_blank")
+    expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+    expect(api.reads()).toHaveLength(1)
+    expect(queryClient.getQueryState(ACCESS_QUERY_KEY)?.isInvalidated).toBe(false)
+  })
+})
+
+describe("what the other screens read", () => {
+  test("gets the new values, and an answer from before the save does not bring the old ones back", async () => {
+    const { api, queryClient } = openRatings()
+    await loaded()
+    const listKey = ["groups", SLUG, "players", "with-attributes"]
+    queryClient.setQueryData(listKey, { players: everyone })
+    const works = api.handlers[LIST]
+    let answerLate: (response: Response) => void = () => {}
+    api.handlers[LIST] = () => new Promise<Response>((resolve) => (answerLate = resolve))
+    void queryClient.invalidateQueries({ queryKey: ["groups", SLUG, "players", "attributes"] })
+    await waitFor(() => expect(api.reads()).toHaveLength(2))
+    if (works) api.handlers[LIST] = works
+
+    tap("Dudu", "Alta")
+    fireEvent.click(saveButton())
+    expect(await screen.findByText("1 jogador avaliado.")).toBeDefined()
+    await act(async () => answerLate(Response.json({ players: everyone })))
+
+    expect(pressed("Dudu")).toEqual(["Alta", "Meio", "Normal"])
+    const cached = queryClient.getQueryData<{ players: PlayerWithAttributes[] }>(listKey)
+    expect(cached?.players.find(({ id }) => id === dudu.id)).toMatchObject({ skill: "high", attributesRatedAt: NOW })
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true)
+  })
+})
+
+/** For the access that is read again. */
+function stillSignedIn() {
+  session.getSession.mockResolvedValue({ data: SESSION, error: null })
+}

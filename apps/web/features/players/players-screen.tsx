@@ -70,6 +70,7 @@ function GroupPlayers({ group }: { group: GroupSummary }) {
           <PlayersList
             players={players}
             onEdit={canManage ? edit : undefined}
+            ratingsPath={canManage ? `/g/${group.slug}/manage/players/ratings` : undefined}
             listRef={listRef}
             whenEmpty={<NoPlayers slug={group.slug} canManage={canManage} />}
           />
@@ -95,11 +96,13 @@ function GroupPlayers({ group }: { group: GroupSummary }) {
 type PlayersListProps = {
   players: readonly (Player | PlayerWithAttributes)[]
   onEdit?: (player: PlayerWithAttributes) => void
+  /** Only for who can rate the players. */
+  ratingsPath?: string
   listRef: RefObject<HTMLElement | null>
   whenEmpty: ReactNode
 }
 
-function PlayersList({ players, onEdit, listRef, whenEmpty }: PlayersListProps) {
+function PlayersList({ players, onEdit, ratingsPath, listRef, whenEmpty }: PlayersListProps) {
   const [filter, setFilter] = useState(FILTERS[0])
   const [search, setSearch] = useState("")
   const withStatus = players.filter(({ status }) => status === filter.value)
@@ -115,6 +118,11 @@ function PlayersList({ players, onEdit, listRef, whenEmpty }: PlayersListProps) 
     <>
       {players.length > 0 ? (
         <div className="flex flex-col gap-3">
+          {ratingsPath ? (
+            <Link href={ratingsPath} className={buttonVariants({ variant: "secondary" })}>
+              Avaliar atributos
+            </Link>
+          ) : null}
           <Input
             type="search"
             icon={iconPath("search")}

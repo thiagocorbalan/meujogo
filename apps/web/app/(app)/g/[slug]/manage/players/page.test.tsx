@@ -186,6 +186,21 @@ describe("the list", () => {
     expect(cached).not.toMatch(/skill|fieldPosition|pace|attributesRatedAt/)
   })
 
+  test.each([
+    ["owner", 1],
+    ["admin", 1],
+    ["moderator", 0],
+    ["player", 0],
+  ] as const)("offers the rating of everyone to who manages: %s", async (role, count) => {
+    openList(role)
+    await screen.findByText("Marcão")
+
+    const links = screen.queryAllByRole("link", { name: "Avaliar atributos" })
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(
+      Array.from({ length: count }, () => `/g/${SLUG}/manage/players/ratings`)
+    )
+  })
+
   test("does not offer the batch to who cannot register", async () => {
     openList("player", [])
 

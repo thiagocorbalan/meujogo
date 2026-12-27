@@ -1,3 +1,4 @@
+import { APIError } from "better-auth/api"
 import { describe, expect, it } from "vitest"
 import {
   BetterAuthSessionReader,
@@ -110,6 +111,21 @@ describe("BetterAuthSessionReader", () => {
       new BetterAuthSessionReader(unverified.api).read(new Headers())
     ).resolves.toMatchObject({ totpVerifiedAt: null })
   })
+
+  it.each([
+    [new APIError("UNAUTHORIZED"), null],
+    [new APIError("INTERNAL_SERVER_ERROR"), "error"],
+    [new Error("refused"), "error"],
+  ])(
+    "has no session when it ends while it is being renewed, and hides no other failure: %o",
+    async (failure, expected) => {
+      const api: SessionApi = { getSession: () => Promise.reject(failure) }
+
+      const read = new BetterAuthSessionReader(api).read(new Headers())
+
+      await expect(read.catch(() => "error")).resolves.toBe(expected)
+    }
+  )
 
   it("returns null without a session", async () => {
     const { api } = apiReturning(null)

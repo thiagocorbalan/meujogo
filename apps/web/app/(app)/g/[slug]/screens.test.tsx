@@ -47,7 +47,6 @@ const SECTIONS: [string, string, () => Promise<ReactNode>][] = [
       ["members", "Membros"],
       ["settings", "Configuração"],
       ["identity", "Identidade"],
-      ["courts", "Quadras"],
     ] as const
   ).map(([section, title]): [string, string, () => Promise<ReactNode>] => [
     `manage/${section}`,
@@ -90,7 +89,7 @@ test.each(["players", "payments", "constructor", ""])("the section %j does not e
 
 test.each([
   ["members", { title: "Membros" }],
-  ["courts", { title: "Quadras" }],
+  ["identity", { title: "Identidade" }],
   ["payments", {}],
 ])("the section %j gives the document %j", async (section, metadata) => {
   expect(await generateMetadata(params({ section }))).toStrictEqual(metadata)

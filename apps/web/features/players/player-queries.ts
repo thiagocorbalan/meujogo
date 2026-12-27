@@ -86,11 +86,6 @@ export async function uploadPlayerPhoto(slug: string, id: string, photo: File): 
   return avatarUrl
 }
 
-/** Without an answer from the API itself, what was sent may have been written: repeating it could duplicate it. */
-export function mayHaveBeenWritten(error: Error): boolean {
-  return !(error instanceof ApiError && error.code !== null)
-}
-
 function isAccessRefused(error: Error | null): boolean {
   return error instanceof ApiError && [401, 403, 404].includes(error.status)
 }

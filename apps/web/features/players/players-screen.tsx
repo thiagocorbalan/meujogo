@@ -8,16 +8,16 @@ import { FilterPills } from "@meujogo/ui/components/mj/filter-pills"
 import { HeaderButton } from "@meujogo/ui/components/mj/header"
 import { ListGroup, ListRow, StatusChip } from "@meujogo/ui/components/mj/list"
 import { PlayerAvatar } from "@meujogo/ui/components/mj/player-avatar"
-import { Button, buttonVariants } from "@meujogo/ui/components/ui/button"
+import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@meujogo/ui/components/ui/empty"
 import { Input } from "@meujogo/ui/components/ui/input"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { iconPath } from "@meujogo/ui/icons"
 import { initialsOf } from "@meujogo/ui/lib/initials"
 import { useQuery } from "@tanstack/react-query"
-import { CONNECTION_ERROR_TEXT } from "../../lib/api-client"
 import { useAccess } from "../access/access-query"
 import { DetailScreen } from "../group-shell/detail-screen"
+import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
 import { tabPath } from "../group-shell/tabs"
 import { useCurrentGroup } from "../group-shell/use-current-group"
@@ -221,22 +221,6 @@ function Message({ icon, action, children }: { icon?: string; action?: ReactNode
         <EmptyTitle>{children}</EmptyTitle>
       </EmptyHeader>
       {action ? <EmptyContent>{action}</EmptyContent> : null}
-    </Empty>
-  )
-}
-
-function LoadError({ onRetry }: { onRetry: () => void }) {
-  return (
-    <Empty role="alert" className="bg-transparent">
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <Icon path={iconPath("error")} className="text-error-ink" />
-        </EmptyMedia>
-        <EmptyTitle>{CONNECTION_ERROR_TEXT}</EmptyTitle>
-      </EmptyHeader>
-      <EmptyContent>
-        <Button onClick={onRetry}>Tentar de novo</Button>
-      </EmptyContent>
     </Empty>
   )
 }

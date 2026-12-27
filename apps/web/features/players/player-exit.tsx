@@ -17,7 +17,7 @@ import { ApiError, errorText } from "../../lib/api-client"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { displayName } from "./player-names"
 import { deactivatePlayer, deletePlayer, reactivatePlayer, useIsSavingPlayers, usePlayersMutation } from "./player-queries"
-import { SaveButton } from "./save-button"
+import { SaveButton } from "../forms/save-button"
 
 type Question = "deactivate" | "delete" | "has-history"
 

@@ -1,7 +1,16 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { JoinRequestRow } from "@meujogo/ui/components/mj/join-request-row"
 import { ListGroup, SectionTitle } from "@meujogo/ui/components/mj/list"
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@meujogo/ui/components/ui/alert-dialog"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { initialsOf } from "@meujogo/ui/lib/initials"
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query"
@@ -16,7 +25,7 @@ import {
   type Answer,
   type JoinRequest,
 } from "./join-request-queries"
-import { answeredText, requestDetail, requesterName } from "./member-texts"
+import { answeredText, declineQuestion, requestDetail, requesterName } from "./member-texts"
 
 type JoinRequestsProps = { slug: string; requests: UseQueryResult<JoinRequest[]> }
 
@@ -27,25 +36,54 @@ export function JoinRequests({ slug, requests: { data: requests, isError, isFetc
   const answer = useAnswerJoinRequest(slug, access.status === "signed_in" ? access.account.email : "")
   const sectionRef = useRef<HTMLElement>(null)
   const answeredId = useRef<string>(null)
+  /** Stays while the question closes. */
+  const [declined, setDeclined] = useState<JoinRequest | null>(null)
+  const [isAsking, setIsAsking] = useState(false)
   const running = answer.isPending ? answer.variables : null
+  // What was refused for good is told by a toast, and leaves nothing to try again.
+  const failure = answer.error && !isOver(answer.error) ? answer : null
 
   useEffect(() => {
     if (answeredId.current === null || requests?.some(({ id }) => id === answeredId.current)) return
     answeredId.current = null
     // The button that had the focus went away with the row.
-    if (document.activeElement === document.body) (sectionRef.current ?? document.querySelector("h1"))?.focus()
+    if (document.activeElement === document.body) focusWhatStays()
   }, [requests])
+
+  function focusWhatStays() {
+    const stays = sectionRef.current ?? document.querySelector("h1")
+    stays?.focus()
+  }
 
   function send(next: Answer) {
     if (isAnswering(queryClient, slug)) return
     answeredId.current = next.request.id
     answer.mutate(next, {
-      onSuccess: () => toast.success(answeredText(next.request, next.type)),
+      onSuccess: () => {
+        toast.success(answeredText(next.request, next.type))
+        setIsAsking(false)
+      },
       onError: (error) => {
+        if (!isOver(error)) return
         if (error instanceof AlreadyAnsweredError) toast.info("Esse pedido já foi respondido.")
-        else if (isRefusal(error)) toast.error(errorText(error))
+        else toast.error(errorText(error))
+        setIsAsking(false)
       },
     })
+  }
+
+  function askDecline(request: JoinRequest) {
+    if (isAnswering(queryClient, slug)) return
+    answer.reset()
+    setDeclined(request)
+    setIsAsking(true)
+  }
+
+  function returnFocus() {
+    const isRowGoing = answer.isSuccess || (answer.error !== null && isOver(answer.error))
+    if (!isRowGoing) return true
+    queueMicrotask(focusWhatStays)
+    return false
   }
 
   if (!requests) {
@@ -60,37 +98,84 @@ export function JoinRequests({ slug, requests: { data: requests, isError, isFetc
       </section>
     )
   }
-  if (requests.length === 0) return null
 
-  const isShownInline = answer.error && !isRefusal(answer.error) && !(answer.error instanceof AlreadyAnsweredError)
   return (
-    <section
-      ref={sectionRef}
-      tabIndex={-1}
-      aria-label="Pedidos pendentes"
-      className="flex flex-col gap-2 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring"
-    >
-      <ListGroup title="Pendentes">
-        {requests.map((request) => (
-          <JoinRequestRow
-            key={request.id}
-            name={requesterName(request)}
-            initials={initialsOf(requesterName(request))}
-            photo={(request.choice.kind === "existing" && request.choice.player.avatarUrl) || undefined}
-            detail={requestDetail(request)}
-            answering={running?.request.id === request.id ? running.type : null}
-            disabled={running !== null}
-            onApprove={() => send({ request, type: "approve" })}
-            onDecline={() => send({ request, type: "decline" })}
-          />
-        ))}
-      </ListGroup>
-      {isShownInline ? <SaveFailure error={answer.error} /> : null}
-    </section>
+    <>
+      {requests.length > 0 ? (
+        <section
+          ref={sectionRef}
+          tabIndex={-1}
+          aria-label="Pedidos pendentes"
+          className="flex flex-col gap-2 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring"
+        >
+          <ListGroup title="Pendentes">
+            {requests.map((request) => (
+              <JoinRequestRow
+                key={request.id}
+                name={requesterName(request)}
+                initials={initialsOf(requesterName(request))}
+                photo={(request.choice.kind === "existing" && request.choice.player.avatarUrl) || undefined}
+                detail={requestDetail(request)}
+                answering={running?.request.id === request.id ? running.type : null}
+                disabled={running !== null}
+                onApprove={() => send({ request, type: "approve" })}
+                onDecline={() => askDecline(request)}
+              />
+            ))}
+          </ListGroup>
+          {failure?.variables?.type === "approve" ? <SaveFailure error={failure.error} /> : null}
+        </section>
+      ) : null}
+      {declined ? (
+        <DeclineDialog
+          request={declined}
+          isOpen={isAsking}
+          isSending={answer.isPending}
+          error={failure?.variables?.type === "decline" ? failure.error : null}
+          onCancel={() => setIsAsking(false)}
+          onConfirm={() => send({ request: declined, type: "decline" })}
+          returnFocus={returnFocus}
+        />
+      ) : null}
+    </>
   )
 }
 
-/** The API said no, and the lists that were read again show what there is now. */
-function isRefusal(error: Error): boolean {
+type DeclineDialogProps = {
+  request: JoinRequest
+  isOpen: boolean
+  isSending: boolean
+  error: Error | null
+  onCancel: () => void
+  onConfirm: () => void
+  /** Whether the focus goes back to the button that asked. */
+  returnFocus: () => boolean
+}
+
+function DeclineDialog({ request, isOpen, isSending, error, onCancel, onConfirm, returnFocus }: DeclineDialogProps) {
+  const { title, description } = declineQuestion(request)
+
+  return (
+    <AlertDialog open={isOpen} onOpenChange={(open) => (open || isSending ? undefined : onCancel())}>
+      <AlertDialogContent finalFocus={returnFocus} className="wrap-anywhere">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {error ? <SaveFailure error={error} /> : null}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={isSending}>Cancelar</AlertDialogCancel>
+          <SaveButton variant="destructive" isSaving={isSending} onClick={onConfirm}>
+            Recusar
+          </SaveButton>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
+/** The request is not here to answer any more, and the lists that were read again show what there is now. */
+function isOver(error: Error): boolean {
+  if (error instanceof AlreadyAnsweredError) return true
   return error instanceof ApiError && [403, 404, 409].includes(error.status)
 }

@@ -64,8 +64,8 @@ export function goneText(member: Member): string {
   return `${nameInSentence(member) ?? "Essa pessoa"} não está mais no grupo.`
 }
 
-export function requesterName({ accountName, choice }: JoinRequest): string {
-  return knownRequester({ accountName, choice }) ?? "Sem nome"
+export function requesterName(request: JoinRequest): string {
+  return knownRequester(request) ?? "Sem nome"
 }
 
 export function requestDetail({ choice }: JoinRequest): string {
@@ -74,14 +74,23 @@ export function requestDetail({ choice }: JoinRequest): string {
     : `Sou novo · ${POSITION_LABELS[choice.position]}`
 }
 
+export function declineQuestion(request: JoinRequest) {
+  const name = shortName(knownRequester(request))
+  return {
+    title: name ? `Recusar o pedido de ${name}?` : "Recusar esse pedido?",
+    description: "A pessoa pode pedir de novo pelo link.",
+  }
+}
+
 export function answeredText(request: JoinRequest, answer: "approve" | "decline"): string {
   const name = shortName(knownRequester(request))
   if (answer === "approve") return name ? `${name} aprovado.` : "Pedido aprovado."
   return name ? `Pedido de ${name} recusado.` : "Pedido recusado."
 }
 
-function knownRequester({ accountName, choice }: Pick<JoinRequest, "accountName" | "choice">): string | null {
-  return accountName ?? (choice.kind === "new" ? choice.name : null)
+/** Who is new enters with the name kept in the request, and not with the one the account has now. */
+function knownRequester({ accountName, choice }: JoinRequest): string | null {
+  return choice.kind === "new" ? choice.name : accountName
 }
 
 function knownName({ name, player }: Member): string | null {

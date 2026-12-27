@@ -37,6 +37,7 @@ function GroupMembers({ group }: { group: GroupSummary }) {
   const [isInviting, setIsInviting] = useState(false)
   const canInvite = isAdminRole(group.role)
   const hasRequests = canInvite && requests.data !== undefined && requests.data.length > 0
+  const isAlone = members?.length === 1 && canInvite && requests.isSuccess && !hasRequests
   const invite = () => setIsInviting(true)
 
   function retry() {
@@ -55,7 +56,7 @@ function GroupMembers({ group }: { group: GroupSummary }) {
         <div className="flex flex-1 flex-col gap-6">
           {canInvite ? <JoinRequests slug={group.slug} requests={requests} /> : null}
           <MembersList title={hasRequests ? "Membros" : undefined} group={group} members={members} />
-          {members.length === 1 && canInvite && !hasRequests ? (
+          {isAlone ? (
             <EmptyScreen
               title="Só você no grupo por enquanto."
               action={<Button onClick={invite}>Convidar para o grupo</Button>}

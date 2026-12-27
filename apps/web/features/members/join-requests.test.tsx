@@ -42,7 +42,7 @@ const nameless: JoinRequest = {
 }
 const newcomer: JoinRequest = {
   id: "22222222-2222-4222-8222-000000000003",
-  accountName: "Caio",
+  accountName: "Caio Souza Google",
   choice: { kind: "new", name: "Caio", position: "goalkeeper" },
   requestedAt,
 }
@@ -67,8 +67,24 @@ function open(requests: JoinRequest[], handlers: Parameters<typeof stubApi>[0] =
     [DECLINE]: answer("declined"),
     ...handlers,
   })
-  renderInGroup(<MembersScreen />, role)
-  return api
+  return { ...api, queryClient: renderInGroup(<MembersScreen />, role) }
+}
+
+function deferred() {
+  let answer: (response: Response) => void = () => {}
+  const response = new Promise<Response>((resolve) => (answer = resolve))
+  return { response, answer: (value: Response) => answer(value) }
+}
+
+async function askDecline(question: string) {
+  await press("Recusar Igor")
+  return within(await screen.findByRole("alertdialog", { name: question }))
+}
+
+async function confirmDecline() {
+  const question = await askDecline("Recusar o pedido de Igor?")
+  fireEvent.click(question.getByRole("button", { name: "Recusar" }))
+  return question
 }
 
 const section = () => screen.findByRole("region", { name: "Pedidos pendentes" })
@@ -77,7 +93,7 @@ const press = async (name: string) => {
   button.focus()
   fireEvent.click(button)
 }
-const count = (api: ReturnType<typeof stubApi>, route: string) => api.reads().filter((call) => call.route === route).length
+const count = (api: Pick<ReturnType<typeof stubApi>, "reads">, route: string) => api.reads().filter((call) => call.route === route).length
 
 beforeEach(() => {
   vi.mocked(authClient.getSession).mockResolvedValue({ data: SESSION, error: null })
@@ -101,6 +117,14 @@ describe("CA7: who waits to enter", () => {
     expect(screen.queryByText("Só você no grupo por enquanto.")).toBeNull()
   })
 
+  test("says nothing about being alone until the requests are read", async () => {
+    const api = open([], { [LIST]: () => new Promise(() => {}) })
+    await screen.findByText("Rodrigo")
+    await waitFor(() => expect(count(api, LIST)).toBe(1))
+
+    expect(screen.queryByText("Só você no grupo por enquanto.")).toBeNull()
+  })
+
   test("takes no space when there is nobody", async () => {
     open([])
 
@@ -120,6 +144,7 @@ describe("CA7: who waits to enter", () => {
     const api = open([igor], { [LIST]: () => new Response(null, { status: 400 }) })
     expect(await screen.findByText("Não deu para carregar os pedidos.")).toBeDefined()
     expect(screen.getByText("Rodrigo")).toBeDefined()
+    expect(screen.queryByText("Só você no grupo por enquanto.")).toBeNull()
     api.handlers[LIST] = () => Response.json({ requests: waiting })
     await press("Tentar de novo")
 
@@ -129,33 +154,78 @@ describe("CA7: who waits to enter", () => {
 
 describe("CA7: answering", () => {
   test("approving takes the request away and reads the members again", async () => {
-    const api = open([igor, newcomer])
+    const { queryClient, ...api } = open([igor, newcomer])
+    const playersKey = ["groups", SLUG, "players", "all"]
+    queryClient.setQueryData(playersKey, { players: [] })
     await press("Aprovar Igor")
 
     expect(await screen.findByText("Igor aprovado.")).toBeDefined()
     await waitFor(() => expect(screen.queryByRole("button", { name: "Aprovar Igor" })).toBeNull())
     expect(screen.getByRole("button", { name: "Aprovar Caio" })).toBeDefined()
     await waitFor(() => expect(count(api, `GET ${MEMBERS_PATH}`)).toBe(2))
+    expect(queryClient.getQueryState(playersKey)?.isInvalidated).toBe(true)
     expect(document.activeElement).toBe(await section())
+  })
+
+  test("a reading from before the answer does not bring the request back", async () => {
+    const { queryClient, ...api } = open([igor, newcomer])
+    await section()
+    const old = deferred()
+    api.handlers[LIST] = () => old.response
+    void queryClient.invalidateQueries({ queryKey: ["groups", SLUG, "join-requests"] })
+    await waitFor(() => expect(count(api, LIST)).toBe(2))
+    api.handlers[LIST] = () => new Promise(() => {})
+    await press("Aprovar Igor")
+    await screen.findByText("Igor aprovado.")
+
+    await act(async () => old.answer(Response.json({ requests: [igor, newcomer] })))
+
+    expect(screen.queryByRole("button", { name: "Aprovar Igor" })).toBeNull()
+  })
+
+  test("declining asks first, and giving up goes back to the button", async () => {
+    const api = open([igor])
+    const question = await askDecline("Recusar o pedido de Igor?")
+    expect(question.getByText("A pessoa pode pedir de novo pelo link.")).toBeDefined()
+    fireEvent.click(question.getByRole("button", { name: "Cancelar" }))
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Recusar Igor" }))
+    expect(api.writes()).toEqual([])
+  })
+
+  test("the question does without a name that nobody knows", async () => {
+    open([nameless])
+    await press("Recusar Sem nome")
+
+    expect(await screen.findByRole("alertdialog", { name: "Recusar esse pedido?" })).toBeDefined()
   })
 
   test("declining the last one takes the section away", async () => {
     const api = open([igor])
-    await press("Recusar Igor")
+    await confirmDecline()
 
     expect(await screen.findByText("Pedido de Igor recusado.")).toBeDefined()
     await waitFor(() => expect(screen.queryByText("Pendentes")).toBeNull())
-    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })))
     expect(api.writes().map(({ route }) => route)).toEqual([DECLINE])
+  })
+
+  test("declining one of them leaves the focus on the others", async () => {
+    open([igor, newcomer])
+    await confirmDecline()
+    await screen.findByText("Pedido de Igor recusado.")
+
+    const others = await section()
+    await waitFor(() => expect(document.activeElement).toBe(others))
   })
 
   test("two taps answer once", async () => {
     const api = open([igor], { [APPROVE]: () => new Promise(() => {}) })
     const approve = await screen.findByRole("button", { name: "Aprovar Igor" })
-    const decline = screen.getByRole("button", { name: "Recusar Igor" })
     act(() => {
       approve.click()
-      decline.click()
+      approve.click()
     })
 
     await waitFor(() => expect(api.writes().map(({ route }) => route)).toEqual([APPROVE]))
@@ -198,6 +268,34 @@ describe("when answering fails", () => {
 
     expect((await screen.findByRole("alert")).textContent).toBe("Sem conexão. Tenta de novo em instantes.")
     expect(screen.getByRole("button", { name: "Aprovar Igor" })).toBeDefined()
+  })
+
+  test("declining without a connection says so in the question, to try again", async () => {
+    const api = open([igor], { [DECLINE]: () => Promise.reject(new TypeError("Failed to fetch")) })
+    const question = await confirmDecline()
+
+    expect((await question.findByRole("alert")).textContent).toBe("Sem conexão. Tenta de novo em instantes.")
+    api.handlers[DECLINE] = () => {
+      waiting = []
+      return Response.json({ status: "declined" })
+    }
+    fireEvent.click(question.getByRole("button", { name: "Recusar" }))
+
+    expect(await screen.findByText("Pedido de Igor recusado.")).toBeDefined()
+  })
+
+  test("declining what was already answered closes the question", async () => {
+    open([igor], {
+      [DECLINE]: () => {
+        waiting = []
+        return refusal(409, "request_already_answered", "Esse pedido já foi respondido.")
+      },
+    })
+    await confirmDecline()
+
+    expect(await screen.findByText("Esse pedido já foi respondido.")).toBeDefined()
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })))
   })
 
   test("an account changed in another tab sends nothing", async () => {

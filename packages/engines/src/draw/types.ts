@@ -26,3 +26,26 @@ export interface TeamSummary {
   skill: number
   pace: number
 }
+
+export type DrawMode = "random"
+
+export interface DrawInput<P extends DrawPlayer> {
+  readonly mode: DrawMode
+  /** Confirmed field players, in any order. */
+  readonly players: readonly P[]
+  readonly teamCount: number
+  readonly playersPerTeam: number
+  readonly weights?: DrawWeights
+  /** Any safe integer: the same input and seed repeat the draw. */
+  readonly seed: number
+}
+
+export interface DrawnTeam<P extends DrawPlayer> {
+  players: P[]
+  summary: TeamSummary
+}
+
+export interface DrawResult<P extends DrawPlayer> {
+  teams: DrawnTeam<P>[]
+  queue: P[]
+}

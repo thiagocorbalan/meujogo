@@ -88,11 +88,28 @@ describe("DrizzleJoinRequestRepository readings", () => {
   })
 
   it("reads only the requests of the person", async () => {
-    const { db, queries } = recordingDatabase(() => [])
+    const { db, queries } = recordingDatabase(() => [
+      ["declined", "group_1", "racha", "Racha", null, null, null],
+    ])
 
     await expect(
       new DrizzleJoinRequestRepository(db).listOf("user_nina")
-    ).resolves.toEqual([])
+    ).resolves.toEqual([
+      {
+        status: "declined",
+        group: {
+          id: "group_1",
+          slug: "racha",
+          name: "Racha",
+          emblemKey: null,
+          accentColor: null,
+          suspendedAt: null,
+        },
+      },
+    ])
+    expect(queries[0]?.text).toContain(
+      `where ("group_member"."user_id" = $1 and "group_member"."status" <> $2)`
+    )
     expect(queries[0]?.params).toEqual(["user_nina", "active"])
   })
 })
@@ -178,6 +195,13 @@ describe("DrizzleJoinRequestRepository.answer", () => {
       answer.close("request", "declined")
     )
 
+    expect(queries).toHaveLength(2)
+    expect(queries[1]?.text).toBe("commit")
+    expect(queries[0]?.text).toContain(
+      `update "group_member" set "status" = $1, "requested_player_id" = $2, ` +
+        `"requested_name" = $3, "requested_position" = $4, "updated_at" = $5 ` +
+        `where ("group_member"."group_id" = $6 and "group_member"."id" = $7)`
+    )
     expect(queries[0]?.params).toEqual([
       "declined",
       null,

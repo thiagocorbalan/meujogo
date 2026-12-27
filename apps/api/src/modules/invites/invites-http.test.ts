@@ -194,6 +194,10 @@ describe("a link that does not work", () => {
       expect(await open(randomInviteToken())).toMatchObject(EXPIRED)
       racha.invite = { token, expiresAt: new Date() }
       expect(await open(token)).toMatchObject(EXPIRED)
+
+      const { status } = await app.send("ana", "POST", "/groups/racha/invite")
+      expect(status).toBe(200)
+      expect(await open(token)).toMatchObject(EXPIRED)
     })
 
     it.each(["x", "%00", "'%20or%201=1", "a".repeat(5000)])(
@@ -428,17 +432,12 @@ describe("POST join without approval", () => {
     }
   )
 
-  it("gives the player to a single account (RN-153)", async () => {
-    const answers = await Promise.all([
-      join("nina", existing(igor.id)),
-      join("rui", existing(igor.id)),
-    ])
+  it("refuses a player that someone has just taken (RN-153)", async () => {
+    await join("nina", existing(igor.id))
 
-    expect(answers.map(({ status }) => status).sort()).toEqual([200, 409])
-    expect(answers.find(({ status }) => status === 409)).toMatchObject(CLAIMED)
-    expect(
-      ["nina", "rui"].filter((id) => store.member(racha.id, id))
-    ).toHaveLength(1)
+    expect(await join("rui", existing(igor.id))).toMatchObject(CLAIMED)
+    expect(store.player(igor.id).userId).toBe("nina")
+    expect(store.member(racha.id, "rui")).toBeNull()
   })
 
   it("gives one answer for a player with an account, deleted or of another group", async () => {

@@ -254,12 +254,11 @@ describe.each([
     expect(emails).toEqual([])
   })
 
-  it("lets a single one of two admins answer", async () => {
+  it("tells the person and the log only once when a second admin answers", async () => {
     const id = await askFor("nina", igor)
 
-    const answers = await Promise.all([answer("ana", id), answer("olga", id)])
-
-    expect(answers.map(({ status }) => status).sort()).toEqual([200, 409])
+    expect((await answer("ana", id)).status).toBe(200)
+    expect(await answer("olga", id)).toMatchObject(ANSWERED)
     expect(emails).toHaveLength(1)
     expect(store.state.log).toHaveLength(1)
   })

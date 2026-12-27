@@ -23,12 +23,30 @@ describe("DrizzleInviteRepository readings", () => {
     expect(queries[0]?.params).toEqual(["group_1"])
   })
 
-  it("finds the group by the whole token", async () => {
-    const { invites, queries } = repositoryAnswering(() => [])
+  it("finds the invite and its group by the whole token", async () => {
+    const { invites, queries } = repositoryAnswering(() => [
+      [EXPIRES_AT, "group_1", "racha", "Racha", "emblem.webp", "#2E0B57", null],
+    ])
 
-    await expect(invites.findByToken("token")).resolves.toBeNull()
+    await expect(invites.findByToken("token")).resolves.toEqual({
+      expiresAt: INVITE.expiresAt,
+      group: {
+        id: "group_1",
+        slug: "racha",
+        name: "Racha",
+        emblemKey: "emblem.webp",
+        accentColor: "#2E0B57",
+        suspendedAt: null,
+      },
+    })
     expect(queries[0]?.text).toContain(`where "invite"."token" = $1`)
     expect(queries[0]?.params).toEqual(["token"])
+  })
+
+  it("finds nothing by an unknown token", async () => {
+    const { invites } = repositoryAnswering(() => [])
+
+    await expect(invites.findByToken("token")).resolves.toBeNull()
   })
 
   it("lists the players of the group without an account and without a request", async () => {

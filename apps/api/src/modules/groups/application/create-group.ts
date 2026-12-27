@@ -1,8 +1,9 @@
 import {
   DEFAULT_VEST_SET,
   INVALID_REQUEST_ID,
-  playerNameFromAccount,
+  fromFirstVisible,
 } from "@meujogo/shared"
+import { playerNameFromAccount } from "../../../kernel/player-name.js"
 import {
   AccountNameRequiredError,
   RequestIdRefusedError,
@@ -81,7 +82,9 @@ export class CreateGroup {
 }
 
 function groupFrom(input: CreateGroupInput, now: Date): Omit<NewGroup, "slug"> {
-  const playerName = playerNameFromAccount(input.owner.name)
+  const playerName = playerNameFromAccount(
+    fromFirstVisible(input.owner.name ?? "")
+  )
   if (!playerName) throw new AccountNameRequiredError()
   const settings = settingsFrom(input)
   return {

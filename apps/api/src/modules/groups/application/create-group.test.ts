@@ -1,6 +1,7 @@
 import {
   DEFAULT_VEST_SET,
   INVALID_REQUEST_ID,
+  MAX_PLAYER_NAME,
   VEST_PALETTE,
 } from "@meujogo/shared"
 import { describe, expect, it } from "vitest"
@@ -187,6 +188,18 @@ describe("CreateGroup (UC-01)", () => {
     await create(groups, { owner: { id: "user_1", name: "🔥".repeat(61) } })
 
     expect(groups.attempts[0]?.ownerPlayer.name).toBe("🔥".repeat(60))
+  })
+
+  it.each([
+    ["a".repeat(MAX_PLAYER_NAME + 1), "a".repeat(MAX_PLAYER_NAME)],
+    ["  Ana\u0000Bia ", "Ana Bia"],
+    [`${"\u200b".repeat(60)}Guga`, "Guga"],
+  ])("names the player of the account %j as %j", async (name, playerName) => {
+    const groups = new FakeGroupRepository()
+
+    await create(groups, { owner: { id: "user_1", name } })
+
+    expect(groups.attempts[0]?.ownerPlayer.name).toBe(playerName)
   })
 
   it.each([null, "", "\u200b"])(

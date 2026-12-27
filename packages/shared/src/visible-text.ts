@@ -60,17 +60,6 @@ export function fromFirstVisible(text: string): string {
   return start === -1 ? "" : clean.slice(start)
 }
 
-/**
- * The clean text, cut at `max` code points; empty when nothing shows.
- * The cut drops the invisible start, which could take the whole text.
- */
-export function clippedText(text: string, max: number): string {
-  if (isBlank(text)) return ""
-  const clean = cleanText(text)
-  if (Array.from(clean).length <= max) return clean
-  return Array.from(fromFirstVisible(clean)).slice(0, max).join("").trimEnd()
-}
-
 function cleanString(message: string) {
   return z.string(message).overwrite(cleanText)
 }

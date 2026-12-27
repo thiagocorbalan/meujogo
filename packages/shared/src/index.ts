@@ -67,7 +67,6 @@ export {
   listPlayersQuerySchema,
   playerFieldPositionSchema,
   playerListSchema,
-  playerNameFromAccount,
   playerPaceSchema,
   playerPhotoSchema,
   playerPositionSchema,

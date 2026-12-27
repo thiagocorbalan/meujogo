@@ -1,6 +1,5 @@
 import { z } from "zod"
 import {
-  clippedText,
   isBlank,
   limitedLine,
   limitedNullableText,
@@ -182,13 +181,6 @@ export type PlayerWithAttributesList = z.infer<
   typeof playerWithAttributesListSchema
 >
 export type PlayerPhoto = z.infer<typeof playerPhotoSchema>
-
-/** `null` when the account has no name that shows. */
-export function playerNameFromAccount(
-  accountName: string | null
-): string | null {
-  return clippedText(accountName ?? "", MAX_PLAYER_NAME) || null
-}
 
 function fitsInBatch(lines: readonly unknown[]): boolean {
   const filled = lines.filter(

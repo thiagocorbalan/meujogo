@@ -19,7 +19,6 @@ import {
   ratePlayersRequestSchema,
   updateMyPlayerRequestSchema,
   updatePlayerRequestSchema,
-  playerNameFromAccount,
 } from "./players.ts"
 
 const NAME_REQUIRED = "Dá um nome para o jogador."
@@ -560,28 +559,4 @@ describe("playerPhotoSchema", () => {
   it.each([null, "/uploads/abc.webp"])("rejects %j", (avatarUrl) => {
     expect(playerPhotoSchema.safeParse({ avatarUrl }).success).toBe(false)
   })
-})
-
-describe("playerNameFromAccount (RN-230)", () => {
-  it.each([
-    ["Thiago", "Thiago"],
-    ["  Thiago\u0000Corbalan ", "Thiago Corbalan"],
-    ["a".repeat(60), "a".repeat(60)],
-    ["a".repeat(61), "a".repeat(60)],
-    ["🔥".repeat(60), "🔥".repeat(60)],
-    ["🔥".repeat(61), "🔥".repeat(60)],
-    [`${"a".repeat(59)}🔥b`, `${"a".repeat(59)}🔥`],
-    [`${"a".repeat(59)} bcd`, "a".repeat(59)],
-    [`\u200b${"a".repeat(59)}`, `\u200b${"a".repeat(59)}`],
-    [`${"\u200b".repeat(60)}Guga`, "Guga"],
-  ])("turns %j into %j", (accountName, playerName) => {
-    expect(playerNameFromAccount(accountName)).toBe(playerName)
-  })
-
-  it.each([null, "", "  ", "\u0000", "\u200b\u2060", "\u3164".repeat(80)])(
-    "has no name for %j",
-    (accountName) => {
-      expect(playerNameFromAccount(accountName)).toBeNull()
-    }
-  )
 })

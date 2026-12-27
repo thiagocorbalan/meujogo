@@ -63,3 +63,25 @@ it("locks every level when disabled", () => {
 
   expect(screen.getAllByRole<HTMLButtonElement>("button").every((level) => level.disabled)).toBe(true)
 })
+
+it("reports the current level as chosen, and keeps it marked, when a tap confirms it", () => {
+  const onChange = vi.fn()
+  const value = { skill: "medium", fieldPosition: "midfield", pace: "medium" } as const
+  render(<AttributeRating label="Atributos" value={value} onChange={onChange} confirmable />)
+
+  fireEvent.click(screen.getByRole("button", { name: "Média" }))
+
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(value)
+  expect(pressedIn("Habilidade")).toEqual(["Média"])
+})
+
+it("names each attribute with the player it is about", () => {
+  render(<AttributeRating label="Atributos de Dudu" subject="Dudu" value={{}} onChange={() => {}} />)
+
+  expect(screen.getAllByRole("group").map((group) => group.getAttribute("aria-label"))).toEqual([
+    "Atributos de Dudu",
+    "Habilidade, Dudu",
+    "Posição em campo, Dudu",
+    "Velocidade, Dudu",
+  ])
+})

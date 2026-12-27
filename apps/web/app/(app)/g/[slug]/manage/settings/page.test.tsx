@@ -21,7 +21,7 @@ vi.mock("../../../../../../lib/auth-client", () => ({ authClient: session }))
 
 const PATH = `/groups/${SLUG}/settings`
 const GET = `GET ${PATH}`
-const PUT = `PUT ${PATH}`
+const PATCH = `PATCH ${PATH}`
 const LIST = `GET ${COURTS_PATH}`
 const SETTINGS_KEY = ["groups", SLUG, "settings"]
 const COURTS_SCREEN = `/g/${SLUG}/manage/courts`
@@ -100,8 +100,8 @@ function render({
   const api = stubApi({
     [GET]: () => Response.json(stored),
     [LIST]: () => Response.json({ venues: courts }),
-    [PUT]: ({ body }) => {
-      stored = { ...(body as typeof editable), initialElo }
+    [PATCH]: ({ body }) => {
+      stored = { ...stored, ...(body as Partial<GroupSettings>) }
       return Response.json(stored)
     },
     ...handlers,
@@ -225,7 +225,7 @@ describe("editing", () => {
     save()
 
     expect(await screen.findByText(SAVED)).toBeDefined()
-    expect(api.writes()).toEqual([{ route: PUT, body: { ...editable, ...otherNumbers } }])
+    expect(api.writes()).toEqual([{ route: PATCH, body: otherNumbers }])
     expect(hasSaveButton()).toBe(false)
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }))
   })
@@ -240,7 +240,7 @@ describe("editing", () => {
     save()
 
     expect(await screen.findByText(SAVED)).toBeDefined()
-    expect(api.writes()).toEqual([{ route: PUT, body: { ...editable, ...otherChoices } }])
+    expect(api.writes()).toEqual([{ route: PATCH, body: otherChoices }])
   })
 
   test("CA1: saves the switches and the default court", async () => {
@@ -252,7 +252,7 @@ describe("editing", () => {
     save()
 
     expect(await screen.findByText(SAVED)).toBeDefined()
-    expect(api.writes()).toEqual([{ route: PUT, body: { ...editable, ...otherSwitches } }])
+    expect(api.writes()).toEqual([{ route: PATCH, body: otherSwitches }])
   })
 
   test("CA1: opens with every value that was saved", async () => {
@@ -294,7 +294,7 @@ describe("editing", () => {
     expect(hasSaveButton()).toBe(false)
   })
 
-  test("without the changeover the minutes go away, and what was saved is sent", async () => {
+  test("without the changeover the minutes go away, and the ones that are saved stay", async () => {
     const { api } = await open({ initial: { ...settings, changeoverEnabled: true, changeoverMin: 7 } })
 
     type("Minutos de troca", "40")
@@ -303,7 +303,7 @@ describe("editing", () => {
     save()
 
     await screen.findByText(SAVED)
-    expect(api.writes()[0]?.body).toEqual({ ...editable, changeoverEnabled: false, changeoverMin: 7 })
+    expect(api.writes()[0]?.body).toEqual({ changeoverEnabled: false })
   })
 
   test("says that the distribution does not work yet", async () => {
@@ -357,7 +357,7 @@ describe("E1: out of the range", () => {
   test("CA2: shows the errors of the API in their fields", async () => {
     await open({
       handlers: {
-        [PUT]: () =>
+        [PATCH]: () =>
           Response.json(
             {
               code: "validation_failed",
@@ -389,7 +389,7 @@ describe("E2: more teams than default vests", () => {
     )
 
   test("CA3: shows the error in the field, with the way to the vests of the chosen court", async () => {
-    await open({ handlers: { [PUT]: lacking } })
+    await open({ handlers: { [PATCH]: lacking } })
     type("Máximo de times", "4")
     await chooseCourt("Sesc Pompeia")
     save()
@@ -401,8 +401,21 @@ describe("E2: more teams than default vests", () => {
     )
   })
 
+  test("CA3: shows the error in the number of teams even when only the court was changed", async () => {
+    const { api } = await open({ handlers: { [PATCH]: lacking } })
+    await chooseCourt("Sesc Pompeia")
+    save()
+
+    await waitFor(() => expect(messageOf(number("Máximo de times"))).toBe(LACKING))
+    expect(api.writes()[0]?.body).toEqual({ defaultVenueId: sesc.id })
+    expect(document.activeElement).toBe(number("Máximo de times"))
+    expect(screen.getByRole("link", { name: "Adicionar coletes à quadra" }).getAttribute("href")).toBe(
+      `${COURTS_SCREEN}/${sesc.id}`
+    )
+  })
+
   test("CA3: choosing another court takes the error away", async () => {
-    await open({ handlers: { [PUT]: lacking } })
+    await open({ handlers: { [PATCH]: lacking } })
     type("Máximo de times", "4")
     save()
     await screen.findByRole("link", { name: "Adicionar coletes à quadra" })
@@ -414,7 +427,7 @@ describe("E2: more teams than default vests", () => {
   })
 
   test("CA3: fixing the field leaves nothing of the refusal behind", async () => {
-    await open({ handlers: { [PUT]: lacking } })
+    await open({ handlers: { [PATCH]: lacking } })
     type("Fator K", "40")
     type("Máximo de times", "4")
     save()
@@ -427,7 +440,7 @@ describe("E2: more teams than default vests", () => {
   })
 
   test("CA3: the error goes away when another admin saves the same number", async () => {
-    const { queryClient } = await open({ handlers: { [PUT]: lacking } })
+    const { queryClient } = await open({ handlers: { [PATCH]: lacking } })
     type("Fator K", "40")
     type("Máximo de times", "4")
     save()
@@ -443,7 +456,7 @@ describe("E2: more teams than default vests", () => {
   })
 
   test("CA3: the way to the vests does not outlive its message", async () => {
-    await open({ handlers: { [PUT]: lacking } })
+    await open({ handlers: { [PATCH]: lacking } })
     type("Máximo de times", "4")
     save()
     await screen.findByRole("link", { name: "Adicionar coletes à quadra" })
@@ -458,7 +471,7 @@ describe("E2: more teams than default vests", () => {
   })
 
   test("CA3: a number out of the range does not offer the vests", async () => {
-    await open({ handlers: { [PUT]: lacking } })
+    await open({ handlers: { [PATCH]: lacking } })
     type("Máximo de times", "4")
     save()
     await screen.findByRole("link", { name: "Adicionar coletes à quadra" })
@@ -489,7 +502,7 @@ describe("the default court", () => {
     type("Fator K", "40")
     save()
     await screen.findByText(SAVED)
-    expect(api.writes()[0]?.body).toEqual({ ...editable, eloKFactor: 40, defaultVenueId: null })
+    expect(api.writes()[0]?.body).toEqual({ eloKFactor: 40 })
   })
 })
 
@@ -509,29 +522,27 @@ describe("a default court that leaves the list", () => {
 
   /** The other admin archives the court chosen here, and maybe marks another. */
   function archiveQ2(api: ReturnType<typeof stubApi>, defaultVenueId: string) {
-    const keep = api.handlers[PUT]
+    const keep = api.handlers[PATCH]
     api.handlers[LIST] = withoutQ2
     api.handlers[GET] = () => Response.json({ ...initial, defaultVenueId })
-    api.handlers[PUT] = (call) =>
+    api.handlers[PATCH] = (call) =>
       (call.body as GroupSettings).defaultVenueId === Q2.id || !keep ? refuse() : keep(call)
   }
 
-  test("the screen follows the one that is saved, and saving keeps it", async () => {
-    const { api, queryClient } = await open({ initial, courts: [Q1, Q2, Q3] })
+  test("saving something else does not send the court, and shows the one that is saved", async () => {
+    const { api } = await open({ initial, courts: [Q1, Q2, Q3] })
     await chooseCourt("Quadra 2")
     save()
     await screen.findByText(SAVED)
     archiveQ2(api, Q3.id)
+    api.handlers[PATCH] = ({ body }) => Response.json({ ...initial, defaultVenueId: Q3.id, ...(body as object) })
 
     type("Duração do jogo", "90")
     save()
-    await waitFor(() => expect(combobox().textContent).toContain("Quadra 3"))
-    await waitFor(() => expect(isHeld()).toBe(false))
-    save()
 
-    await waitFor(() => expect(hasSaveButton()).toBe(false))
-    expect(api.writes().at(-1)?.body).toMatchObject({ sessionDurationMin: 90, defaultVenueId: Q3.id })
-    expect(queryClient.getQueryData(SETTINGS_KEY)).toMatchObject({ defaultVenueId: Q3.id })
+    await waitFor(() => expect(combobox().textContent).toContain("Quadra 3"))
+    expect(hasSaveButton()).toBe(false)
+    expect(api.writes().at(-1)?.body).toEqual({ sessionDurationMin: 90 })
   })
 
   test("reading again by itself does not make a change", async () => {
@@ -589,7 +600,7 @@ describe("a default court that leaves the list", () => {
 describe("saving", () => {
   test("two taps send it once, and the fields wait", async () => {
     let answer: (response: Response) => void = () => {}
-    const { api } = await open({ handlers: { [PUT]: () => new Promise((resolve) => (answer = resolve)) } })
+    const { api } = await open({ handlers: { [PATCH]: () => new Promise((resolve) => (answer = resolve)) } })
     type("Fator K", "40")
 
     const button = screen.getByRole("button", { name: "Salvar" })
@@ -630,7 +641,19 @@ describe("saving", () => {
     expect(number("Fator K").value).toBe("40")
     save()
     await screen.findByText(SAVED)
-    expect(api.writes()[0]?.body).toEqual({ ...editable, eloKFactor: 40, matchDurationMin: 12 })
+    expect(api.writes()[0]?.body).toEqual({ eloKFactor: 40 })
+  })
+
+  test("an old screen does not turn off the approval that another admin turned on", async () => {
+    const { api, queryClient } = await open()
+    api.handlers[PATCH] = ({ body }) => Response.json({ ...settings, requiresApproval: true, ...(body as object) })
+    type("Fator K", "40")
+    save()
+    await screen.findByText(SAVED)
+
+    expect(api.writes()[0]?.body).toEqual({ eloKFactor: 40 })
+    expect(queryClient.getQueryData(SETTINGS_KEY)).toMatchObject({ requiresApproval: true })
+    expect(isOn("Aprovar quem entra")).toBe(true)
   })
 
   test("a field put back to what is saved follows the settings again", async () => {
@@ -662,7 +685,7 @@ describe("saving", () => {
 
   test("an answer that was lost after it was saved is confirmed by reading again", async () => {
     const { api } = await open()
-    api.handlers[PUT] = () => {
+    api.handlers[PATCH] = () => {
       api.handlers[GET] = () => Response.json({ ...settings, eloKFactor: 40 })
       return Promise.reject(new TypeError("Failed to fetch"))
     }
@@ -676,7 +699,7 @@ describe("saving", () => {
     expect(screen.queryByRole("alert")).toBeNull()
   })
 
-  test("the settings are read again before saving when a court was written, and the new default is the one sent", async () => {
+  test("the settings are read again before saving when a court was written, and the new default is left alone", async () => {
     const { api, queryClient } = await open()
     let answer: (response: Response) => void = () => {}
     api.handlers[GET] = () => new Promise((resolve) => (answer = resolve))
@@ -692,7 +715,7 @@ describe("saving", () => {
     await waitFor(() => expect(isHeld()).toBe(false))
     save()
     await screen.findByText(SAVED)
-    expect(api.writes()[0]?.body).toEqual({ ...editable, eloKFactor: 40, defaultVenueId: sesc.id })
+    expect(api.writes()[0]?.body).toEqual({ eloKFactor: 40 })
   })
 
   test("waits for a court that is still being written, and then reads the settings again", async () => {
@@ -717,7 +740,7 @@ describe("saving", () => {
     await waitFor(() => expect(isHeld()).toBe(false))
     save()
     await screen.findByText(SAVED)
-    expect(api.writes()[0]?.body).toMatchObject({ eloKFactor: 40, defaultVenueId: sesc.id })
+    expect(api.writes()[0]?.body).toEqual({ eloKFactor: 40 })
   })
 
   test("does not save over settings that could not be read again, and offers to try", async () => {
@@ -738,17 +761,17 @@ describe("saving", () => {
     expect(screen.queryByRole("alert")).toBeNull()
     save()
     await screen.findByText(SAVED)
-    expect(api.writes()[0]?.body).toMatchObject({ eloKFactor: 40, defaultVenueId: sesc.id })
+    expect(api.writes()[0]?.body).toEqual({ eloKFactor: 40 })
   })
 
   test("a session that ended does not hold the next try", async () => {
-    const { api } = await open({ handlers: { [PUT]: () => refusal(401, "unauthorized", "Entre de novo.") } })
+    const { api } = await open({ handlers: { [PATCH]: () => refusal(401, "unauthorized", "Entre de novo.") } })
     type("Fator K", "40")
     save()
     await screen.findByRole("link", { name: "Entrar em outra aba" })
     expect(api.reads().filter(({ route }) => route === GET)).toHaveLength(1)
 
-    api.handlers[PUT] = () => Response.json({ ...settings, eloKFactor: 40 })
+    api.handlers[PATCH] = () => Response.json({ ...settings, eloKFactor: 40 })
     save()
     await screen.findByText(SAVED)
   })
@@ -772,13 +795,13 @@ describe("saving", () => {
     ["the settings are busy", () => refusal(503, "settings_busy", "Muita coisa mudando agora."), "Muita coisa mudando agora."],
     ["there is no connection", () => Promise.reject(new TypeError("Failed to fetch")), "Sem conexão. Tenta de novo em instantes."],
   ])("when %s, says it, keeps what was typed and lets it be sent again", async (_, refuse, text) => {
-    const { api } = await open({ handlers: { [PUT]: refuse } })
+    const { api } = await open({ handlers: { [PATCH]: refuse } })
     type("Fator K", "40")
     save()
 
     expect((await screen.findByRole("alert")).textContent).toBe(text)
     expect(number("Fator K").value).toBe("40")
-    api.handlers[PUT] = () => Response.json({ ...settings, eloKFactor: 40 })
+    api.handlers[PATCH] = () => Response.json({ ...settings, eloKFactor: 40 })
     await waitFor(() => expect(isHeld()).toBe(false))
     save()
     await screen.findByText(SAVED)
@@ -786,7 +809,7 @@ describe("saving", () => {
 
   test("CA4: a role lost with the screen open shows the text of the API and reads the role again", async () => {
     const REFUSED = "Você não tem permissão para isso."
-    const { queryClient } = await open({ handlers: { [PUT]: () => refusal(403, "forbidden", REFUSED) } })
+    const { queryClient } = await open({ handlers: { [PATCH]: () => refusal(403, "forbidden", REFUSED) } })
     const readsOfAccess = session.getSession.mock.calls.length
     type("Fator K", "40")
     save()

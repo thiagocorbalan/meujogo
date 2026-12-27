@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
-import { updateGroupSettingsRequestSchema, type GroupSettings } from "@meujogo/shared"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import type { GroupSettings } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { authClient } from "../../lib/auth-client"
@@ -17,7 +17,7 @@ vi.mock("../../lib/auth-client", () => ({ authClient: { getSession: vi.fn() } })
 const READ = `GET /groups/${SLUG}/invite`
 const CREATE = `POST /groups/${SLUG}/invite`
 const READ_SETTINGS = `GET /groups/${SLUG}/settings`
-const SAVE_SETTINGS = `PUT /groups/${SLUG}/settings`
+const SAVE_SETTINGS = `PATCH /groups/${SLUG}/settings`
 const OFFLINE = "Sem conexão. Tenta de novo em instantes."
 
 const OLD = "k3VtQm8ZxR0aYpL6wNfJ2sHcTbE9uGdXoI1vKqWzM4A"
@@ -62,14 +62,13 @@ function open(token: string | null = OLD, handlers: Parameters<typeof stubApi>[0
     "GET /groups": () => Response.json({ groups: groupsAs("admin") }),
     ...handlers,
   })
-  renderInGroup(<InviteSheet slug={SLUG} open onOpenChange={() => {}} />, "admin")
-  return api
+  return { ...api, queryClient: renderInGroup(<InviteSheet slug={SLUG} open onOpenChange={() => {}} />, "admin") }
 }
 
 const link = () => screen.findByRole<HTMLInputElement>("textbox", { name: "Link do convite" })
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }))
 const lostAnswer = () => Promise.reject(new TypeError("Failed to fetch"))
-const writes = (api: ReturnType<typeof stubApi>) => api.writes().map(({ route }) => route)
+const writes = (api: Pick<ReturnType<typeof stubApi>, "writes">) => api.writes().map(({ route }) => route)
 
 async function askReplacement() {
   await link()
@@ -159,6 +158,22 @@ describe("CA7: replacing the link", () => {
     expect(writes(api)).toEqual([CREATE])
   })
 
+  test("a reading from before does not bring the old one back", async () => {
+    const { queryClient, ...api } = open()
+    const confirmation = await askReplacement()
+    let answerOld: () => void = () => {}
+    api.handlers[READ] = () =>
+      new Promise((resolve) => (answerOld = () => resolve(Response.json({ invite: inviteOf(OLD) }))))
+    void queryClient.invalidateQueries({ queryKey: ["groups", SLUG, "invite"] })
+    await waitFor(() => expect(api.reads().filter(({ route }) => route === READ)).toHaveLength(2))
+    fireEvent.click(confirmation.getByRole("button", { name: "Gerar link novo" }))
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+
+    await act(async () => answerOld())
+
+    expect((await link()).value).toBe(urlOf(NEW))
+  })
+
   test("takes the new one when only the answer was lost", async () => {
     open(OLD, {
       [CREATE]: () => {
@@ -197,16 +212,30 @@ describe("CA7: replacing the link", () => {
 describe("CA7: approving who enters", () => {
   const approval = () => screen.findByRole("switch", { name: "Aprovar quem entra" })
 
-  test("changes only that, over what another admin just saved", async () => {
+  test("sends only that, without reading the others again", async () => {
     const api = open()
     const toggle = await approval()
     server.settings = { ...settings, maxTeams: 4 }
     fireEvent.click(toggle)
 
-    await waitFor(() => expect(writes(api)).toEqual([SAVE_SETTINGS]))
-    const expected = updateGroupSettingsRequestSchema.parse({ ...settings, maxTeams: 4, requiresApproval: true })
-    expect(api.writes()[0]?.body).toEqual(expected)
     await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"))
+    await waitFor(() => expect(api.queryClient.isMutating()).toBe(0))
+    expect(api.writes()).toEqual([{ route: SAVE_SETTINGS, body: { requiresApproval: true } }])
+    expect(server.settings).toEqual({ ...settings, maxTeams: 4, requiresApproval: true })
+    expect(api.reads().filter(({ route }) => route === READ_SETTINGS)).toHaveLength(1)
+  })
+
+  test("two taps send it once", async () => {
+    const api = open(OLD, { [SAVE_SETTINGS]: () => new Promise(() => {}) })
+    const toggle = await approval()
+    act(() => {
+      toggle.click()
+      toggle.click()
+    })
+
+    await waitFor(() => expect(writes(api)).toEqual([SAVE_SETTINGS]))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(writes(api)).toEqual([SAVE_SETTINGS])
   })
 
   test("goes back and says why when it is not saved", async () => {

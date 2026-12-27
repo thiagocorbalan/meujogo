@@ -24,7 +24,7 @@ import { useCurrentGroup } from "../group-shell/use-current-group"
 import { SettingsDetails } from "./settings-details"
 import {
   applyEdit,
-  parseSettings,
+  parseChanges,
   rangeError,
   realEdits,
   type NumberSetting,
@@ -66,7 +66,7 @@ function GroupSettingsEditor({ group: { slug, role } }: { group: GroupSummary })
     clearErrors(settled)
   }
   const isChanged = settings !== undefined && Object.keys(changes).length > 0
-  // The whole of the settings is sent, so old ones would undo what somebody else changed.
+  // What changed is told from what is saved, which can be on its way.
   const isWaiting = useIsSavingCourts(slug) || isReading
   // Losing the role does not take away what was typed.
   const isEditing = canManage || isChanged
@@ -99,7 +99,7 @@ function GroupSettingsEditor({ group: { slug, role } }: { group: GroupSummary })
     event.preventDefault()
     if (!settings || !isChanged || !canManage || isWaiting || settingsError) return
     if (isSavingSettings(queryClient, slug) || isSavingCourts(queryClient, slug)) return
-    const { request, errors: found } = parseSettings({ ...settings, ...changes })
+    const { request, errors: found } = parseChanges(changes)
     setIsLackingVests(false)
     if (!request) {
       save.reset()

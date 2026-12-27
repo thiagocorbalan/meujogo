@@ -1,6 +1,6 @@
 import {
   createGroupRequestSchema,
-  updateGroupSettingsRequestSchema,
+  editableGroupSettingsSchema,
   updateMeRequestSchema,
   type CreateGroupRequest,
   type GoalkeeperMode,
@@ -42,7 +42,7 @@ const FIELDS: Record<Step, readonly (keyof GroupAnswers)[]> = {
   4: ["venue"],
 }
 
-const { goalkeeperMode, fieldPlayersPerTeam, rotationMode } = updateGroupSettingsRequestSchema.shape
+const { goalkeeperMode, fieldPlayersPerTeam, rotationMode } = editableGroupSettingsSchema.shape
 const answersSchema = createGroupRequestSchema.required().extend({
   accountName: updateMeRequestSchema.shape.name,
   goalkeeperMode,

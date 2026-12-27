@@ -1,9 +1,4 @@
-import {
-  groupSettingsSchema,
-  updateGroupSettingsRequestSchema,
-  type GroupSettings,
-  type UpdateGroupSettingsRequest,
-} from "@meujogo/shared"
+import { groupSettingsSchema, type GroupSettings, type UpdateGroupSettingsRequest } from "@meujogo/shared"
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { ApiError, apiGet, apiWrite, mayHaveBeenWritten } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
@@ -41,16 +36,14 @@ export function useSaveSettings(slug: string) {
   })
 }
 
-/** Changes only this setting. The API takes all of them at once, so the others go as they are at this moment. */
+/** Changes only this setting, from outside the form. */
 export function useRequireApproval(slug: string, email: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: settingsKey(slug),
     mutationFn: async (requiresApproval: boolean) => {
       await confirmAccount(queryClient, email)
-      const current = await readSettings(slug)
-      const isDone = current.requiresApproval === requiresApproval
-      await storeSettings(queryClient, slug, isDone ? current : await writeApproval(slug, { ...current, requiresApproval }))
+      await storeSettings(queryClient, slug, await writeApproval(slug, requiresApproval))
     },
     networkMode: "always",
     onSettled: (_output, error) => {
@@ -59,13 +52,13 @@ export function useRequireApproval(slug: string, email: string) {
   })
 }
 
-async function writeApproval(slug: string, settings: GroupSettings): Promise<GroupSettings> {
+async function writeApproval(slug: string, requiresApproval: boolean): Promise<GroupSettings> {
   try {
-    return await writeSettings(slug, updateGroupSettingsRequestSchema.parse(settings))
+    return await writeSettings(slug, { requiresApproval })
   } catch (error) {
     if (!(error instanceof Error) || !mayHaveBeenWritten(error)) throw error
     const current = await readSettings(slug).catch(() => null)
-    if (current?.requiresApproval !== settings.requiresApproval) throw error
+    if (current?.requiresApproval !== requiresApproval) throw error
     return current
   }
 }
@@ -75,7 +68,7 @@ function readSettings(slug: string): Promise<GroupSettings> {
 }
 
 function writeSettings(slug: string, request: UpdateGroupSettingsRequest): Promise<GroupSettings> {
-  return apiWrite("PUT", settingsPath(slug), groupSettingsSchema, request)
+  return apiWrite("PATCH", settingsPath(slug), groupSettingsSchema, request)
 }
 
 async function storeSettings(queryClient: QueryClient, slug: string, saved: GroupSettings): Promise<void> {

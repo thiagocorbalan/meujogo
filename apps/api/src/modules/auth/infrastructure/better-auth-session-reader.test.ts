@@ -25,6 +25,8 @@ describe("BetterAuthSessionReader", () => {
         email: "thiago@example.com",
         image: "https://lh3.googleusercontent.com/a/photo",
         emailVerified: true,
+        role: "superadmin",
+        twoFactorEnabled: true,
       },
     })
     const headers = new Headers({ cookie: "session=abc" })
@@ -36,6 +38,8 @@ describe("BetterAuthSessionReader", () => {
       name: "Thiago",
       email: "thiago@example.com",
       image: "https://lh3.googleusercontent.com/a/photo",
+      platformRole: "superadmin",
+      twoFactorEnabled: true,
     })
     expect(received).toEqual([headers])
   })
@@ -58,6 +62,25 @@ describe("BetterAuthSessionReader", () => {
     const user = await new BetterAuthSessionReader(api).read(new Headers())
 
     expect(user?.name).toBeNull()
+  })
+
+  it("reads an account from before the platform role as a user without 2FA", async () => {
+    const { api } = apiReturning({
+      user: {
+        id: "u",
+        name: "N",
+        email: "n@example.com",
+        role: null,
+        twoFactorEnabled: null,
+      },
+    })
+
+    const user = await new BetterAuthSessionReader(api).read(new Headers())
+
+    expect(user).toMatchObject({
+      platformRole: "user",
+      twoFactorEnabled: false,
+    })
   })
 
   it("returns null without a session", async () => {

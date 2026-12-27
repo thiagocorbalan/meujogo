@@ -29,6 +29,7 @@ import {
 import { BetterAuthSessionReader } from "./infrastructure/better-auth-session-reader.js"
 import { SIGN_IN_CODE_EMAIL_RATE_LIMIT } from "./domain/sign-in-code.js"
 import {
+  authDatabase,
   createAuth,
   type Auth,
 } from "./infrastructure/better-auth/create-auth.js"
@@ -102,7 +103,7 @@ const providers: Provider[] = [
       deliverSignInCode: DeliverSignInCode
     ) =>
       createAuth({
-        db,
+        database: authDatabase(db),
         env,
         consumeSignInCodeQuota,
         deliverSignInCode,

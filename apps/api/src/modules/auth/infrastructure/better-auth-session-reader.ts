@@ -1,11 +1,14 @@
 import type { SessionReader } from "../application/ports/session-reader.js"
 import type { AuthenticatedUser } from "../../../kernel/authenticated-user.js"
+import { toPlatformRole } from "../../../kernel/platform-role.js"
 
 export interface SessionUser {
   id: string
   name: string
   email: string
   image?: string | null
+  role?: string | null
+  twoFactorEnabled?: boolean | null
 }
 
 export interface SessionApi {
@@ -27,5 +30,7 @@ function toAuthenticatedUser(user: SessionUser): AuthenticatedUser {
     name: user.name || null,
     email: user.email,
     image: user.image ?? null,
+    platformRole: toPlatformRole(user.role),
+    twoFactorEnabled: user.twoFactorEnabled === true,
   }
 }

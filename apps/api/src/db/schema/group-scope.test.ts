@@ -15,6 +15,7 @@ const TABLES_OUTSIDE_A_GROUP = [
   "account",
   "verification",
   "rate_limit",
+  "two_factor",
   "group",
 ]
 

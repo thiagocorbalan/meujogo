@@ -2,8 +2,9 @@ import { drizzleAdapter } from "@better-auth/drizzle-adapter"
 import { betterAuth, type BetterAuthOptions } from "better-auth"
 import { APIError, createAuthMiddleware } from "better-auth/api"
 import { emailOTP } from "better-auth/plugins/email-otp"
-import { Logger } from "@nestjs/common"
+import { HttpStatus, Logger } from "@nestjs/common"
 import type { Env } from "../../../../config/env.js"
+import { apiErrorForStatus } from "../../../../http-error.js"
 import type { Database } from "../../../../db/database.js"
 import * as schema from "../../../../db/schema/index.js"
 import type { ConsumeSignInCodeQuota } from "../../application/consume-sign-in-code-quota.js"
@@ -15,7 +16,15 @@ import {
   SIGN_IN_CODE_TTL_MINUTES,
   type RateLimitRule,
 } from "../../domain/sign-in-code.js"
+import {
+  CLOSED_ADMIN_PATHS,
+  CLOSED_TWO_FACTOR_PATHS,
+  platformRolePlugin,
+  totpPlugin,
+} from "./platform-plugins.js"
 import { createRedactingLogger } from "./redacting-logger.js"
+
+const APP_NAME = "Meu Jogo"
 
 const SEND_SIGN_IN_CODE_PATH = "/email-otp/send-verification-otp"
 
@@ -23,6 +32,12 @@ const UNUSED_PLUGIN_PATHS = [
   "/email-otp/request-password-reset",
   "/forget-password/email-otp",
   "/email-otp/reset-password",
+]
+
+const CLOSED_PATHS = [
+  ...UNUSED_PLUGIN_PATHS,
+  ...CLOSED_ADMIN_PATHS,
+  ...CLOSED_TWO_FACTOR_PATHS,
 ]
 
 const CODE_ATTEMPTS_PER_IP: RateLimitRule = { window: 600, max: 10 }
@@ -42,15 +57,19 @@ export interface TranslatedDomainError {
 export type TranslateDomainError = (error: DomainError) => TranslatedDomainError
 
 export interface AuthDependencies {
-  db: Database
+  database: BetterAuthOptions["database"]
   env: Env
   consumeSignInCodeQuota: Pick<ConsumeSignInCodeQuota, "execute">
   deliverSignInCode: Pick<DeliverSignInCode, "execute">
   translateDomainError: TranslateDomainError
 }
 
+export function authDatabase(db: Database) {
+  return drizzleAdapter(db, { provider: "pg", schema })
+}
+
 export function createAuth({
-  db,
+  database,
   env,
   consumeSignInCodeQuota,
   deliverSignInCode,
@@ -58,14 +77,19 @@ export function createAuth({
 }: AuthDependencies) {
   const rejectingDomainErrors = domainErrorRejecter(translateDomainError)
   return betterAuth({
-    appName: "Meu Jogo",
+    appName: APP_NAME,
     logger: createRedactingLogger(new Logger("BetterAuth")),
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: [env.WEB_ORIGIN],
-    database: drizzleAdapter(db, { provider: "pg", schema }),
+    database,
     emailAndPassword: { enabled: false },
-    disabledPaths: UNUSED_PLUGIN_PATHS,
+    disabledPaths: CLOSED_PATHS,
+    session: {
+      additionalFields: {
+        totpVerifiedAt: { type: "date", required: false, input: false },
+      },
+    },
     socialProviders: socialProviders(env),
     account: { encryptOAuthTokens: true },
     databaseHooks: {
@@ -84,8 +108,10 @@ export function createAuth({
       ipAddress: { ipAddressHeaders: env.AUTH_IP_ADDRESS_HEADERS },
     },
     hooks: {
-      // The plugin stores the new code before sending it, so the quota is checked before the endpoint runs.
       before: createAuthMiddleware(async (ctx) => {
+        // disabledPaths compares the request address; this one compares the resolved route.
+        if (CLOSED_PATHS.includes(ctx.path)) throw notFound()
+        // The plugin stores the new code before sending it, so the quota is checked before the endpoint runs.
         if (ctx.path !== SEND_SIGN_IN_CODE_PATH) return
         await rejectingDomainErrors(() =>
           consumeSignInCodeQuota.execute(String(ctx.body?.email ?? ""))
@@ -93,6 +119,8 @@ export function createAuth({
       }),
     },
     plugins: [
+      platformRolePlugin(),
+      totpPlugin(APP_NAME),
       emailOTP({
         otpLength: SIGN_IN_CODE_LENGTH,
         expiresIn: SIGN_IN_CODE_TTL_MINUTES * 60,
@@ -107,6 +135,10 @@ export function createAuth({
 }
 
 export type Auth = ReturnType<typeof createAuth>
+
+function notFound() {
+  return new APIError("NOT_FOUND", apiErrorForStatus(HttpStatus.NOT_FOUND))
+}
 
 // encryptOAuthTokens leaves the ID token in plain text, and nothing reads it after sign-in.
 async function discardIdToken() {

@@ -1,11 +1,11 @@
 import { drizzle } from "drizzle-orm/node-postgres"
 import { DATABASE_CASING } from "../../../../db/database.js"
 import * as schema from "../../../../db/schema/index.js"
-import { createAuth } from "./create-auth.js"
+import { authDatabase, createAuth } from "./create-auth.js"
 
 // The Better Auth CLI reads this instance only to derive the schema, so it never connects or sends email.
 export const auth = createAuth({
-  db: drizzle.mock({ schema, casing: DATABASE_CASING }),
+  database: authDatabase(drizzle.mock({ schema, casing: DATABASE_CASING })),
   env: {
     NODE_ENV: "development",
     DATABASE_URL: "postgres://cli@localhost/cli",

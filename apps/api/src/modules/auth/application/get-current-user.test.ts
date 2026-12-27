@@ -9,6 +9,8 @@ const user: AuthenticatedUser = {
   name: "Thiago",
   email: "thiago@example.com",
   image: null,
+  platformRole: "user",
+  twoFactorEnabled: false,
 }
 
 class FakeSessionReader implements SessionReader {

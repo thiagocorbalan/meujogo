@@ -6,7 +6,7 @@ import * as schema from "../../../../db/schema/index.js"
 import type { SignInCodeRequest } from "../../application/deliver-sign-in-code.js"
 import { SignInCodeRateLimitedError } from "../../domain/auth-errors.js"
 import { SIGN_IN_CODE_EMAIL_RATE_LIMIT } from "../../domain/sign-in-code.js"
-import { IP_RATE_LIMITS, createAuth } from "./create-auth.js"
+import { IP_RATE_LIMITS, authDatabase, createAuth } from "./create-auth.js"
 
 const devEnv: Env = {
   NODE_ENV: "development",
@@ -28,7 +28,7 @@ function authWith(
   consumeQuota: ConsumeQuota = async () => {}
 ) {
   return createAuth({
-    db: drizzle.mock({ schema, casing: DATABASE_CASING }),
+    database: authDatabase(drizzle.mock({ schema, casing: DATABASE_CASING })),
     env: { ...devEnv, ...env },
     deliverSignInCode: { execute },
     consumeSignInCodeQuota: { execute: consumeQuota },

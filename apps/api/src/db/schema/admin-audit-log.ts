@@ -27,6 +27,7 @@ export const adminAuditLog = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    index("admin_audit_log_actor_id_idx").on(table.actorId),
     index("admin_audit_log_target_created_at_idx").on(
       table.targetType,
       table.targetId,

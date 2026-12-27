@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm"
 import {
   check,
   foreignKey,
+  index,
   integer,
   pgTable,
   primaryKey,
@@ -24,6 +25,7 @@ export const groupRules = pgTable(
     updatedAt: timestamp({ withTimezone: true }).notNull(),
   },
   (table) => [
+    index("group_rules_updated_by_idx").on(table.updatedBy),
     check("group_rules_version_positive", sql`${table.version} >= 1`),
     check(
       "group_rules_content_md_length",

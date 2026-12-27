@@ -165,21 +165,22 @@ describe("deleted account (RN-235, RN-236, RN-238)", () => {
     expect(schema.group.closedAt.notNull).toBe(false)
   })
 
-  it("finds its lines in the log of the groups by an index", () => {
-    const indexed = tableNamed("group_audit_log").indexes.map(({ config }) =>
-      config.columns.map((column) =>
-        is(column, SQL)
-          ? dialect.sqlToQuery(column).sql
-          : (column as IndexColumn).name
-      )
+  it.each([
+    ["player", "userId"],
+    ["invite", "createdBy"],
+    ["group_rules", "updatedBy"],
+    ["admin_audit_log", "actorId"],
+    ["group_audit_log", "actorId"],
+    ["group_audit_log", `("group_audit_log"."data" ->> 'userId')`],
+  ])("is found in %s by an index that starts at %s", (table, column) => {
+    const firstColumns = tableNamed(table).indexes.map(
+      ({ config: { columns } }) =>
+        is(columns[0], SQL)
+          ? dialect.sqlToQuery(columns[0]).sql
+          : (columns[0] as IndexColumn).name
     )
 
-    expect(indexed).toEqual(
-      expect.arrayContaining([
-        ["actorId"],
-        [`("group_audit_log"."data" ->> 'userId')`],
-      ])
-    )
+    expect(firstColumns).toContain(column)
   })
 })
 
@@ -270,7 +271,7 @@ describe("player constraints", () => {
       tableNamed("player").indexes.map(({ config }) =>
         config.columns.map((column) => (column as IndexColumn).name)
       )
-    ).toEqual([["groupId", "status"]])
+    ).toContainEqual(["groupId", "status"])
   })
 
   it("keep the player when the account goes away", () => {
@@ -487,6 +488,6 @@ describe("admin audit log (RN-192)", () => {
       log().indexes.map(({ config }) =>
         config.columns.map((column) => (column as IndexColumn).name)
       )
-    ).toEqual([["targetType", "targetId", "createdAt"]])
+    ).toContainEqual(["targetType", "targetId", "createdAt"])
   })
 })

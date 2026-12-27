@@ -1,5 +1,5 @@
 {
-  "id": "11eeb923-916c-47da-a0e0-1a381f051d0a",
+  "id": "ed70f3ac-242b-4fe3-9836-4880e85a4b0b",
   "prevId": "a6111077-58ce-4098-9f22-3f1429637e93",
   "version": "7",
   "dialect": "postgresql",
@@ -150,6 +150,21 @@
         }
       },
       "indexes": {
+        "admin_audit_log_actor_id_idx": {
+          "name": "admin_audit_log_actor_id_idx",
+          "columns": [
+            {
+              "expression": "actor_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "admin_audit_log_target_created_at_idx": {
           "name": "admin_audit_log_target_created_at_idx",
           "columns": [
@@ -1039,7 +1054,23 @@
           "notNull": true
         }
       },
-      "indexes": {},
+      "indexes": {
+        "group_rules_updated_by_idx": {
+          "name": "group_rules_updated_by_idx",
+          "columns": [
+            {
+              "expression": "updated_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "group_rules_group_id_group_id_fk": {
           "name": "group_rules_group_id_group_id_fk",
@@ -1805,7 +1836,23 @@
           "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "invite_created_by_idx": {
+          "name": "invite_created_by_idx",
+          "columns": [
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "invite_group_id_group_id_fk": {
           "name": "invite_group_id_group_id_fk",
@@ -1970,6 +2017,21 @@
             },
             {
               "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "player_user_id_idx": {
+          "name": "player_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

@@ -281,6 +281,17 @@ describe("E1: out of the range", () => {
     }
   })
 
+  test.each(["35,5", "35.5", "-35"])("CA2: %s is not a number of minutes, and is not turned into one", async (typed) => {
+    const { api } = await open()
+
+    type("Duração do jogo", typed)
+    save()
+
+    expect(messageOf(number("Duração do jogo"))).toBe("Entre 20 e 300.")
+    expect(number("Duração do jogo").value).toBe(typed)
+    expect(api.writes()).toEqual([])
+  })
+
   test("CA2: does not complain while it is being typed", async () => {
     await open()
 
@@ -425,6 +436,99 @@ describe("the default court", () => {
     save()
     await screen.findByText(SAVED)
     expect(api.writes()[0]?.body).toEqual({ ...editable, eloKFactor: 40, defaultVenueId: null })
+  })
+})
+
+describe("a default court that leaves the list", () => {
+  const Q1 = courtOf({ name: "Quadra 1", isDefault: true })
+  const Q2 = courtOf({ name: "Quadra 2" })
+  const Q3 = courtOf({ name: "Quadra 3" })
+  const REFUSED = "Escolha uma das quadras ativas do grupo."
+  const initial = { ...settings, defaultVenueId: Q1.id }
+  const combobox = () => screen.getByRole("combobox", { name: "Quadra padrão" })
+  const withoutQ2 = () => Response.json({ venues: [Q1, { ...Q2, isArchived: true }, Q3] })
+  const refuse = () =>
+    Response.json(
+      { code: "invalid_default_venue", message: "Confira.", details: { fields: { defaultVenueId: [REFUSED] } } },
+      { status: 400 }
+    )
+
+  /** The other admin archives the court chosen here, and maybe marks another. */
+  function archiveQ2(api: ReturnType<typeof stubApi>, defaultVenueId: string) {
+    const keep = api.handlers[PUT]
+    api.handlers[LIST] = withoutQ2
+    api.handlers[GET] = () => Response.json({ ...initial, defaultVenueId })
+    api.handlers[PUT] = (call) =>
+      (call.body as GroupSettings).defaultVenueId === Q2.id || !keep ? refuse() : keep(call)
+  }
+
+  test("the screen follows the one that is saved, and saving keeps it", async () => {
+    const { api, queryClient } = await open({ initial, courts: [Q1, Q2, Q3] })
+    await chooseCourt("Quadra 2")
+    save()
+    await screen.findByText(SAVED)
+    archiveQ2(api, Q3.id)
+
+    type("Duração do jogo", "90")
+    save()
+    await waitFor(() => expect(combobox().textContent).toContain("Quadra 3"))
+    await waitFor(() => expect(isHeld()).toBe(false))
+    save()
+
+    await waitFor(() => expect(hasSaveButton()).toBe(false))
+    expect(api.writes().at(-1)?.body).toMatchObject({ sessionDurationMin: 90, defaultVenueId: Q3.id })
+    expect(queryClient.getQueryData(SETTINGS_KEY)).toMatchObject({ defaultVenueId: Q3.id })
+  })
+
+  test("reading again by itself does not make a change", async () => {
+    const { api, queryClient } = await open({ initial, courts: [Q1, Q2, Q3] })
+    await chooseCourt("Quadra 2")
+    save()
+    await screen.findByText(SAVED)
+    archiveQ2(api, Q3.id)
+
+    await act(() => queryClient.refetchQueries({ queryKey: courtsKey(SLUG) }))
+    await waitFor(() => expect(combobox().textContent).toContain("Escolha a quadra"))
+    expect(hasSaveButton()).toBe(false)
+    await act(() => queryClient.refetchQueries({ queryKey: SETTINGS_KEY }))
+
+    await waitFor(() => expect(combobox().textContent).toContain("Quadra 3"))
+    expect(hasSaveButton()).toBe(false)
+  })
+
+  test("the error stays until another one is chosen", async () => {
+    const { api } = await open({ initial, courts: [Q1, Q2, Q3] })
+    await chooseCourt("Quadra 2")
+    archiveQ2(api, Q1.id)
+    save()
+
+    await waitFor(() => expect(messageOf(combobox())).toBe(REFUSED))
+    await waitFor(() => expect(isHeld()).toBe(false))
+    await waitFor(() => expect(combobox().textContent).toContain("Escolha a quadra"))
+    expect(messageOf(combobox())).toBe(REFUSED)
+    save()
+    await waitFor(() => expect(api.writes()).toHaveLength(2))
+    expect(api.writes()[1]?.body).toMatchObject({ defaultVenueId: Q2.id })
+
+    await waitFor(() => expect(messageOf(combobox())).toBe(REFUSED))
+    await waitFor(() => expect(isHeld()).toBe(false))
+    await chooseCourt("Quadra 3")
+    expect(messageOf(combobox())).toBeUndefined()
+    save()
+    await screen.findByText(SAVED)
+    expect(api.writes()[2]?.body).toMatchObject({ defaultVenueId: Q3.id })
+  })
+
+  test("typing the name on the closed list is still a choice", async () => {
+    await open({ initial, courts: [Q1, courtOf({ name: "Sesc Pompeia" })] })
+    await chooseCourt("Quadra 1")
+
+    await waitFor(() => expect(combobox().getAttribute("aria-expanded")).toBe("false"))
+    act(() => combobox().focus())
+    fireEvent.keyDown(combobox(), { key: "s" })
+
+    await waitFor(() => expect(combobox().textContent).toContain("Sesc Pompeia"))
+    expect(hasSaveButton()).toBe(true)
   })
 })
 

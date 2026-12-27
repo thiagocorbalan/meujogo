@@ -110,15 +110,70 @@ it("reports an empty field as no number", () => {
   expect(onCommit).toHaveBeenCalledExactlyOnceWith(null)
 })
 
-it.each(["abc", "4,5", "4.5", "-4", "+4", ",", "4 min"])("does not take %j, typed or pasted", (typed) => {
+const NOT_INTEGERS = ["3,5", "3.5", "-4", "+4", ",", "abc", "4 min", "9".repeat(400)]
+
+it.each(NOT_INTEGERS)("keeps %j as it was typed, and reports no number", (typed) => {
+  const { onChange, onCommit } = setUp({ value: 7 })
+
+  type("3")
+  type(typed)
+  expect(onChange).toHaveBeenLastCalledWith(null)
+  expect(onCommit).not.toHaveBeenCalled()
+  fireEvent.blur(field())
+
+  expect(field().value).toBe(typed)
+  expect(onChange).toHaveBeenLastCalledWith(null)
+  expect(onCommit).toHaveBeenCalledExactlyOnceWith(null)
+})
+
+it.each([",", ".", "-", "a"])("lets the browser type %j, instead of dropping it from the middle of a number", (key) => {
+  setUp()
+
+  expect(fireEvent.keyDown(field(), { key })).toBe(true)
+})
+
+it("lets the browser paste, so that the text goes through the same check", () => {
+  const { onChange } = setUp()
+  const paste = createEvent.paste(field(), { clipboardData: { getData: () => "3,5" } })
+
+  expect(fireEvent(field(), paste)).toBe(true)
+  expect(onChange).not.toHaveBeenCalled()
+})
+
+it("goes back to a number by erasing what is not one", () => {
+  const { onChange, onCommit } = setUp()
+
+  for (const typed of ["3,5", "3,", "3"]) type(typed)
+  fireEvent.blur(field())
+
+  expect(field().value).toBe("3")
+  expect(onChange).toHaveBeenLastCalledWith(3)
+  expect(onCommit).toHaveBeenLastCalledWith(3)
+})
+
+it("goes back to a number with the buttons and the arrows", () => {
   const { onChange } = setUp()
 
-  type(typed)
-  const paste = createEvent.paste(field(), { clipboardData: { getData: () => typed } })
-  fireEvent(field(), paste)
+  type("abc")
+  fireEvent.blur(field())
+  fireEvent.click(more())
+  expect(onChange).toHaveBeenLastCalledWith(Number(field().value))
+  expect(Number(field().value)).toBeGreaterThanOrEqual(3)
 
-  expect(field().value).toBe("4")
-  expect(onChange).not.toHaveBeenCalled()
+  type("4,5")
+  fireEvent.keyDown(field(), { key: "End" })
+  expect(field().value).toBe("11")
+})
+
+it("gives way to a number that comes from outside", () => {
+  const props = { label: LABEL, min: 3, max: 11, onChange: () => {} }
+  const { rerender } = render(<NumberStepper {...props} value={4} />)
+  type("4,5")
+  rerender(<NumberStepper {...props} value={null} />)
+  fireEvent.blur(field())
+  rerender(<NumberStepper {...props} value={6} />)
+
+  expect(field().value).toBe("6")
 })
 
 it("ties the help and the error to the field", () => {

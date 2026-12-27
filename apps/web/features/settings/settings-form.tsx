@@ -1,4 +1,4 @@
-import { useId, type FormEvent, type ReactNode, type RefObject } from "react"
+import { useId, useState, type FormEvent, type ReactNode, type RefObject } from "react"
 import Link from "next/link"
 import { GROUP_SETTINGS_RANGES, type Venue } from "@meujogo/shared"
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
@@ -277,6 +277,10 @@ type CourtFieldProps = {
 function CourtField({ courts, newCourtPath, value, onChange, error, disabled }: CourtFieldProps) {
   const id = useId()
   const active = courts.filter(({ isArchived }) => !isArchived)
+  const chosenCourt = active.find((court) => court.id === value)
+  // When the value leaves the options, Base UI chooses the one it was mounted with, as if the person had.
+  // Mounted with none, it asks for `null`, which is ignored below.
+  const [trigger, setTrigger] = useState<HTMLElement | null>(null)
 
   if (active.length === 0) {
     return (
@@ -294,24 +298,20 @@ function CourtField({ courts, newCourtPath, value, onChange, error, disabled }: 
     <Field role={undefined} data-invalid={error ? true : undefined}>
       <FieldLabel htmlFor={id}>Quadra padrão</FieldLabel>
       <Select
-        value={value}
+        value={trigger ? value : null}
         onValueChange={(chosen) => {
           if (chosen !== null) onChange(chosen)
         }}
         disabled={disabled}
       >
         <SelectTrigger
+          ref={setTrigger}
           id={id}
           className="w-full"
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
         >
-          <SelectValue>
-            {(chosen: string | null) => {
-              const court = active.find((other) => other.id === chosen)
-              return court ? courtName(court) : "Escolha a quadra"
-            }}
-          </SelectValue>
+          <SelectValue>{chosenCourt ? courtName(chosenCourt) : "Escolha a quadra"}</SelectValue>
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false}>
           {active.map((court) => (

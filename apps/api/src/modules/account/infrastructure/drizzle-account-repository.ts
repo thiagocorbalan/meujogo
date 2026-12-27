@@ -9,8 +9,11 @@ import {
   ne,
   or,
   sql,
+  type Column,
+  type SQL,
 } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
+import { lockAccount } from "../../../db/account-ownership.js"
 import type { Database } from "../../../db/database.js"
 import { isDeadlock, isLockTimeout } from "../../../db/postgres-error.js"
 import {
@@ -43,7 +46,7 @@ import { AccountBusyError } from "../domain/account-errors.js"
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0]
 type Reader = Pick<Database, "select">
 
-interface LockedAccount {
+interface AccountRow {
   readonly id: string
   readonly email: string
   readonly role: string | null
@@ -54,12 +57,7 @@ const ACCOUNT_COLUMNS = { id: user.id, email: user.email, role: user.role }
 const GROUP_COLUMNS = { id: group.id, slug: group.slug, name: group.name }
 
 /** How the code plugin names the codes that it keeps for an address. */
-const CODE_TYPES = [
-  "sign-in",
-  "email-verification",
-  "forget-password",
-  "change-email",
-]
+const CODE_TYPES = ["sign-in", "email-verification", "forget-password"]
 
 export class DrizzleAccountRepository implements AccountRepository {
   constructor(
@@ -68,10 +66,7 @@ export class DrizzleAccountRepository implements AccountRepository {
   ) {}
 
   async find(userId: string): Promise<AccountRecord | null> {
-    const [found] = await this.db
-      .select(ACCOUNT_COLUMNS)
-      .from(user)
-      .where(eq(user.id, userId))
+    const found = await findRow(this.db, userId)
     if (!found) return null
     const [google] = await this.db
       .select({ id: signInAccount.id })
@@ -100,11 +95,8 @@ export class DrizzleAccountRepository implements AccountRepository {
       return await this.db.transaction(async (tx) => {
         // Whoever waits holds a connection that the other accounts need.
         await tx.execute(sql`set local lock_timeout = '1s'`)
-        const [locked] = await tx
-          .select(ACCOUNT_COLUMNS)
-          .from(user)
-          .where(eq(user.id, userId))
-          .for("update")
+        const isHeld = await lockAccount(tx, userId, "update")
+        const locked = isHeld && (await findRow(tx, userId))
         if (!locked) throw new UnauthenticatedError()
         await lockGroupsOf(tx, userId)
         return work(
@@ -112,7 +104,8 @@ export class DrizzleAccountRepository implements AccountRepository {
             tx,
             locked,
             await isProtected(tx, locked),
-            // Who was joining has the invite, so only now everyone is in.
+            // Whoever joins holds the invite until the membership is saved, so
+            // with the invites locked nobody is left halfway in.
             await listOwnedGroups(tx, userId),
             this.now
           )
@@ -130,7 +123,7 @@ export class DrizzleAccountRepository implements AccountRepository {
 class DrizzleAccountInDeletion implements AccountInDeletion {
   constructor(
     private readonly tx: Transaction,
-    private readonly account: LockedAccount,
+    private readonly account: AccountRow,
     readonly isProtected: boolean,
     readonly ownedGroups: readonly OwnedGroup[],
     private readonly now: () => Date
@@ -184,12 +177,27 @@ class DrizzleAccountInDeletion implements AccountInDeletion {
       .where(
         or(
           inArray(verification.identifier, codeIdentifiers(email)),
-          eq(verification.value, id)
+          eq(verification.value, id),
+          keepsInJson(verification.value, "userId", id)
         )
       )
     // The foreign keys take the sessions, the logins and the memberships along.
     await this.tx.delete(user).where(eq(user.id, id))
   }
+}
+
+/** Not every value is JSON, so it looks for the pair as `JSON.stringify` writes it. */
+function keepsInJson(column: Column, key: string, value: string): SQL {
+  const pair = JSON.stringify({ [key]: value }).slice(1, -1)
+  return sql`strpos(${column}, ${pair}) > 0`
+}
+
+async function findRow(db: Reader, userId: string): Promise<AccountRow | null> {
+  const [row] = await db
+    .select(ACCOUNT_COLUMNS)
+    .from(user)
+    .where(eq(user.id, userId))
+  return row ?? null
 }
 
 function codeIdentifiers(email: string): string[] {
@@ -243,7 +251,7 @@ async function lockGroupsOf(tx: Transaction, userId: string): Promise<void> {
 /** The admin log cannot change, so who is in it cannot leave. */
 async function isProtected(
   db: Reader,
-  { id, role }: LockedAccount
+  { id, role }: AccountRow
 ): Promise<boolean> {
   if (toPlatformRole(role) === "superadmin") return true
   const [line] = await db

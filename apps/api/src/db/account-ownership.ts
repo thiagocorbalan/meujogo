@@ -10,12 +10,13 @@ type Reader = Pick<Database, "select">
 
 /**
  * `no key update` makes who changes the groups of the account take turns;
- * `key share` only keeps the account from being deleted.
+ * `key share` only keeps the account from being deleted; `update` is of who
+ * deletes it, and waits for the other two.
  */
 export async function lockAccount(
   tx: Reader,
   userId: string,
-  strength: "no key update" | "key share"
+  strength: "update" | "no key update" | "key share"
 ): Promise<boolean> {
   const locked = await tx
     .select({ id: user.id })

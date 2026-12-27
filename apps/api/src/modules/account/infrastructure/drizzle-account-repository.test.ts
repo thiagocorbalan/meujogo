@@ -85,8 +85,29 @@ describe("DrizzleAccountRepository.find", () => {
         },
       ],
     })
-    const owned = queries.find(({ text }) => READS_OWNED.test(text))
-    expect(owned?.text).toContain('"group"."closed_at" is null')
+    const [account, login, players, line, owned] = queries
+    expect(account).toEqual({
+      text: `select "id", "email", "role" from "user" where "user"."id" = $1`,
+      params: ["ana"],
+    })
+    expect(login?.text).toContain(
+      `where ("account"."user_id" = $1 and "account"."provider_id" = $2)`
+    )
+    expect(login?.params).toEqual(["ana", "google", 1])
+    expect(players?.text).toContain(
+      `inner join "group_member" on ("group_member"."group_id" = "player"."group_id" ` +
+        `and "group_member"."user_id" = "player"."user_id" and "group_member"."status" = $1) ` +
+        `where ("player"."user_id" = $2 and "group"."closed_at" is null)`
+    )
+    expect(players?.params).toEqual(["active", "ana"])
+    expect(line?.text).toContain(`where "admin_audit_log"."actor_id" = $1`)
+    expect(line?.params).toEqual(["ana", 1])
+    expect(owned?.text).toContain(
+      `left join "group_member" "other" on ("other"."group_id" = "group"."id" ` +
+        `and "other"."status" = $1 and "other"."user_id" <> $2) ` +
+        `where ("group_member"."user_id" = $3 and "group_member"."role" = $4 ` +
+        `and "group"."closed_at" is null) group by "group"."id"`
+    )
     expect(owned?.params).toEqual(["active", "ana", "ana", "owner"])
   })
 
@@ -117,23 +138,49 @@ describe("DrizzleAccountRepository.delete", () => {
       ownedGroups: account.ownedGroups,
     }))
 
-    expect(locks.map(({ text }) => text)).toEqual([
-      "begin",
-      "set local lock_timeout = '1s'",
-      expect.stringMatching(/from "user" where "user"."id" = \$1 for update$/),
-      expect.stringMatching(/^select "group_id" from "group_member"/),
-      expect.stringMatching(
-        /from "group_member" where \("group_member"."user_id" = \$1 or "group_member"."group_id" in \(\$2\)\) order by "group_member"."id" asc for update$/
-      ),
-      expect.stringMatching(
-        /from "invite" where \("invite"."created_by" = \$1 or "invite"."group_id" in \(\$2\)\) order by "invite"."group_id" asc for update$/
-      ),
-      expect.stringMatching(
-        /from "group_rules" where \("group_rules"."updated_by" = \$1 or "group_rules"."group_id" in \(\$2\)\) order by "group_rules"."group_id" asc for update$/
-      ),
-      expect.stringMatching(/from "group_settings" where .* for update$/),
-      expect.stringMatching(/from "admin_audit_log"/),
-      expect.stringMatching(READS_OWNED),
+    const inOrder = locks.map(({ text, params }) => [text, params])
+    expect(inOrder).toEqual([
+      ["begin", []],
+      ["set local lock_timeout = '1s'", []],
+      [`select "id" from "user" where "user"."id" = $1 for update`, ["ana"]],
+      [
+        `select "id", "email", "role" from "user" where "user"."id" = $1`,
+        ["ana"],
+      ],
+      [
+        `select "group_id" from "group_member" ` +
+          `where ("group_member"."user_id" = $1 and "group_member"."role" = $2)`,
+        ["ana", "owner"],
+      ],
+      [
+        `select "id" from "group_member" ` +
+          `where ("group_member"."user_id" = $1 or "group_member"."group_id" in ($2)) ` +
+          `order by "group_member"."id" asc for update`,
+        ["ana", "group_1"],
+      ],
+      [
+        `select "group_id" from "invite" ` +
+          `where ("invite"."created_by" = $1 or "invite"."group_id" in ($2)) ` +
+          `order by "invite"."group_id" asc for update`,
+        ["ana", "group_1"],
+      ],
+      [
+        `select "group_id" from "group_rules" ` +
+          `where ("group_rules"."updated_by" = $1 or "group_rules"."group_id" in ($2)) ` +
+          `order by "group_rules"."group_id" asc for update`,
+        ["ana", "group_1"],
+      ],
+      [
+        `select "group_id" from "group_settings" ` +
+          `where "group_settings"."group_id" in ($1) ` +
+          `order by "group_settings"."group_id" asc for update`,
+        ["group_1"],
+      ],
+      [
+        expect.stringContaining(`where "admin_audit_log"."actor_id" = $1`),
+        ["ana", 1],
+      ],
+      [expect.stringMatching(READS_OWNED), ["active", "ana", "ana", "owner"]],
     ])
     expect(result).toEqual({
       isProtected: false,
@@ -156,8 +203,8 @@ describe("DrizzleAccountRepository.delete", () => {
     )
 
     expect(queries).toHaveLength(2)
-    expect(queries[0]?.text).toMatch(
-      /^update "group" set "closed_at" = \$1, "updated_at" = \$2 where "group"."id" in \(\$3, \$4\)$/
+    expect(queries[0]?.text).toBe(
+      `update "group" set "closed_at" = $1, "updated_at" = $2 where "group"."id" in ($3, $4)`
     )
     expect(queries[0]?.params).toEqual([
       NOW.toISOString(),
@@ -165,7 +212,10 @@ describe("DrizzleAccountRepository.delete", () => {
       "group_1",
       "group_2",
     ])
-    expect(queries[1]?.text).toMatch(/^delete from "group_member" where/)
+    expect(queries[1]?.text).toBe(
+      `delete from "group_member" ` +
+        `where ("group_member"."group_id" in ($1, $2) and "group_member"."status" = $3)`
+    )
     expect(queries[1]?.params).toEqual(["group_1", "group_2", "pending"])
   })
 
@@ -179,42 +229,55 @@ describe("DrizzleAccountRepository.delete", () => {
     )
 
     expect(result).toEqual(["ana.webp"])
-    expect(queries[0]?.text).toMatch(/order by "player"."id" asc for update$/)
-    expect(queries[1]?.text).toMatch(/^update "player" set/)
-    expect(queries[1]?.text).toMatch(/where "player"."user_id" = \$\d+$/)
-    const [columns = ""] = queries[1]?.text.split(" where ") ?? []
-    const saved = [...columns.matchAll(/"(\w+)" = \$(\d+)/g)].map(
-      ([, column, position]) => [
-        column,
-        queries[1]?.params[Number(position) - 1],
-      ]
-    )
-    expect(Object.fromEntries(saved)).toEqual({
-      name: "Jogador removido",
-      nickname: null,
-      avatar_key: null,
-      user_id: null,
-      status: "inactive",
-      removed_at: NOW.toISOString(),
-      updated_at: expect.any(String),
-    })
+    expect(queries).toEqual([
+      {
+        text:
+          `select "avatar_key" from "player" where "player"."user_id" = $1 ` +
+          `order by "player"."id" asc for update`,
+        params: ["ana"],
+      },
+      {
+        text:
+          `update "player" set "user_id" = $1, "name" = $2, "nickname" = $3, ` +
+          `"status" = $4, "avatar_key" = $5, "removed_at" = $6, "updated_at" = $7 ` +
+          `where "player"."user_id" = $8`,
+        params: [
+          null,
+          "Jogador removido",
+          null,
+          "inactive",
+          null,
+          NOW.toISOString(),
+          expect.any(String),
+          "ana",
+        ],
+      },
+    ])
   })
 
   it("takes the account out of the log and drops its codes before it goes", async () => {
     const { queries } = await deleting((account) => account.erase())
 
-    expect(queries.map(({ text }) => text)).toEqual([
-      `update "group_audit_log" set "data" = "group_audit_log"."data" - 'userId' ` +
-        `where "group_audit_log"."data" ->> 'userId' = $1`,
-      expect.stringMatching(/^delete from "verification" where/),
-      `delete from "user" where "user"."id" = $1`,
-    ])
-    expect(queries[1]?.params).toEqual([
-      "sign-in-otp-ana@example.com",
-      "email-verification-otp-ana@example.com",
-      "forget-password-otp-ana@example.com",
-      "change-email-otp-ana@example.com",
-      "ana",
+    expect(queries).toEqual([
+      {
+        text:
+          `update "group_audit_log" set "data" = "group_audit_log"."data" - 'userId' ` +
+          `where "group_audit_log"."data" ->> 'userId' = $1`,
+        params: ["ana"],
+      },
+      {
+        text:
+          `delete from "verification" where ("verification"."identifier" in ($1, $2, $3) ` +
+          `or "verification"."value" = $4 or strpos("verification"."value", $5) > 0)`,
+        params: [
+          "sign-in-otp-ana@example.com",
+          "email-verification-otp-ana@example.com",
+          "forget-password-otp-ana@example.com",
+          "ana",
+          `"userId":"ana"`,
+        ],
+      },
+      { text: `delete from "user" where "user"."id" = $1`, params: ["ana"] },
     ])
   })
 

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Patch } from "@nestjs/common"
+import { Body, Controller, Get, Put } from "@nestjs/common"
 import {
   groupSettingsSchema,
   updateGroupSettingsRequestSchema,
@@ -27,7 +27,7 @@ export class GroupSettingsController {
     )
   }
 
-  @Patch()
+  @Put()
   @RequireGroupRole("admin")
   async update(
     @CurrentGroup() { groupId }: GroupAccess,

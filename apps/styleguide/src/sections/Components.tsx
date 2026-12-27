@@ -1,3 +1,4 @@
+import * as React from "react"
 import { toast } from "sonner"
 import { toastUndo } from "@meujogo/ui/components/ui/sonner"
 import { Section, Block, Demo, Row, Logo, Code } from "./_shared"
@@ -26,10 +27,30 @@ import { Progress, ProgressLabel, ProgressValue } from "@meujogo/ui/components/u
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { Spinner } from "@meujogo/ui/components/ui/spinner"
 import { Kbd, KbdGroup } from "@meujogo/ui/components/ui/kbd"
+import { RulesEditor } from "@meujogo/ui/components/mj/rules-editor"
+import { RulesText } from "@meujogo/ui/components/mj/rules-text"
 import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount } from "@meujogo/ui/components/ui/avatar"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@meujogo/ui/components/ui/empty"
 import symbolLogo from "@meujogo/brand/logo/meujogo-simbolo.svg?raw"
 import smallLogo from "@meujogo/brand/logo/meujogo-simbolo-pequeno.svg?raw"
+
+const GROUP_RULES = `# Horário
+
+Terça às **20h**, na [Quadra 2](https://maps.google.com). Quem chega *depois das 20h15* vai para a fila.
+
+## Na quadra
+
+1. Dois gols ou dez minutos.
+2. Empate: saem os dois.
+
+- Carrinho não vale.
+- Falta forte tira da partida.
+
+> Avisou até as 17h, não paga.
+
+---
+
+Dúvida, fala com o Rodrigo.`
 
 const TEAM_COUNTS = [
   { value: "2", label: "2 times" },
@@ -582,6 +603,32 @@ function Avatars() {
   )
 }
 
+function Rules() {
+  return (
+    <Block
+      title="Regras do grupo"
+      note="Texto formatado (RulesText) e editor (RulesEditor). Os títulos ficam um nível abaixo do título da tela. HTML, tabela e código aparecem como texto, imagem não carrega e link só abre site ou e-mail. No editor, a barra é uma parada só do teclado, com setas; o formato ligado é a pílula cheia na tinta. O contador passa para a rosa-tinta acima do limite."
+    >
+      <Demo>
+        <Card>
+          <CardContent>
+            <RulesText markdown={GROUP_RULES} />
+          </CardContent>
+        </Card>
+      </Demo>
+      <Demo>
+        <RulesEditorDemo initial={GROUP_RULES} limit={20_000} />
+        <RulesEditorDemo initial="Passou do limite." limit={10} />
+      </Demo>
+    </Block>
+  )
+}
+
+function RulesEditorDemo({ initial, limit }: { initial: string; limit: number }) {
+  const [rules, setRules] = React.useState(initial)
+  return <RulesEditor value={rules} onChange={setRules} count={rules.length} limit={limit} />
+}
+
 export function Components() {
   return (
     <Section
@@ -604,6 +651,7 @@ export function Components() {
       <Notices />
       <ProgressDemo />
       <Avatars />
+      <Rules />
       <p className="text-sm text-fg-2">
         Topos, navegação inferior, herói e placar ao vivo estão em <a className="font-semibold text-ink underline underline-offset-4" href="#screen-patterns">Padrões de tela</a>.
       </p>

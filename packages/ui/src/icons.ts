@@ -38,6 +38,13 @@ import {
   mdiEyeOff,
   mdiFilterVariant,
   mdiFlagCheckered,
+  mdiFormatBold,
+  mdiFormatHeader1,
+  mdiFormatHeader2,
+  mdiFormatItalic,
+  mdiFormatListBulleted,
+  mdiFormatListNumbered,
+  mdiFormatQuoteClose,
   mdiGoogle,
   mdiHandBackLeft,
   mdiHelpCircleOutline,
@@ -195,6 +202,13 @@ export const ICONS: IconDef[] = [
   { name: "clock", mdi: "clock-outline", path: mdiClockOutline, family: "interface", usage: "Horário" },
   { name: "location", mdi: "map-marker", path: mdiMapMarker, family: "interface", usage: "Endereço" },
   { name: "location-outline", mdi: "map-marker-outline", path: mdiMapMarkerOutline, family: "interface", usage: "Como chegar" },
+  { name: "bold", mdi: "format-bold", path: mdiFormatBold, family: "interface", usage: "Negrito" },
+  { name: "italic", mdi: "format-italic", path: mdiFormatItalic, family: "interface", usage: "Itálico" },
+  { name: "heading", mdi: "format-header-1", path: mdiFormatHeader1, family: "interface", usage: "Título no texto" },
+  { name: "subheading", mdi: "format-header-2", path: mdiFormatHeader2, family: "interface", usage: "Subtítulo no texto" },
+  { name: "bulleted-list", mdi: "format-list-bulleted", path: mdiFormatListBulleted, family: "interface", usage: "Lista no texto" },
+  { name: "numbered-list", mdi: "format-list-numbered", path: mdiFormatListNumbered, family: "interface", usage: "Lista numerada no texto" },
+  { name: "quote", mdi: "format-quote-close", path: mdiFormatQuoteClose, family: "interface", usage: "Citação no texto" },
 ]
 
 export const iconPath = (name: string): string => {

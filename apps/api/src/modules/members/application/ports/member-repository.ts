@@ -1,3 +1,4 @@
+import type { GroupOwnership } from "../../../../kernel/group-ownership.js"
 import type { GroupRole } from "../../../../kernel/group-role.js"
 import type { MemberAuditEntry } from "../../domain/member-audit.js"
 import type { Member, Membership } from "../../domain/member.js"
@@ -31,6 +32,11 @@ export interface MembersInAction {
   record(entry: MemberAuditEntry): Promise<void>
 }
 
+/** Also holds the account of the target, so that no other request changes what it owns. */
+export interface MembersInTransfer extends MembersInAction {
+  readTargetOwnership(): Promise<GroupOwnership>
+}
+
 export interface MemberRepository {
   /** Only the active ones, in no particular order. */
   list(groupId: string): Promise<MemberRecord[]>
@@ -41,5 +47,10 @@ export interface MemberRepository {
   act<Result>(
     ref: MemberActionRef,
     work: (members: MembersInAction) => Promise<Result>
+  ): Promise<Result>
+  /** Like `act`, for the action that gives the target a group. */
+  transfer<Result>(
+    ref: MemberActionRef,
+    work: (members: MembersInTransfer) => Promise<Result>
   ): Promise<Result>
 }

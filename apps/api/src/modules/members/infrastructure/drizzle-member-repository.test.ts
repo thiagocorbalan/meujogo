@@ -225,3 +225,86 @@ describe("DrizzleMemberRepository.act", () => {
     ])
   })
 })
+
+describe("DrizzleMemberRepository.transfer (RN-233)", () => {
+  const isAccount = (text: string) => text.includes('from "user"')
+  const ACCOUNTS = [
+    ["actor", "user_actor"],
+    ["target", "user_target"],
+  ]
+
+  function transferring(
+    accounts: unknown[][] = ACCOUNTS,
+    answer: (text: string) => unknown[][] = () => []
+  ) {
+    return repositoryAnswering((text) => {
+      if (text.endsWith("for update")) return LOCKED
+      if (isAccount(text)) return [["user"]]
+      if (text.startsWith('select "id", "user_id" from "group_member"')) {
+        return accounts
+      }
+      return answer(text)
+    })
+  }
+
+  it("holds the accounts before the members", async () => {
+    const { members, queries } = transferring()
+
+    await expect(
+      members.transfer(REF, async ({ actor, target }) => [
+        actor?.userId,
+        target?.userId,
+      ])
+    ).resolves.toEqual(["user_actor", "user_target"])
+
+    const [begin, timeout, read, target, actor, parties, end] = queries
+    expect(begin?.text).toBe("begin")
+    expect(timeout?.text).toBe("set local lock_timeout = '1s'")
+    expect(read?.params).toEqual(["group_1", "active", "actor", "target"])
+    expect(target?.text).toMatch(/from "user" .* for no key update$/)
+    expect(target?.params).toEqual(["user_target"])
+    expect(actor?.text).toMatch(/from "user" .* for key share$/)
+    expect(actor?.params).toEqual(["user_actor"])
+    expect(parties?.text).toMatch(/from "group_member" .* for update$/)
+    expect(end?.text).toBe("commit")
+  })
+
+  it("reads what the target owns, only after the locks", async () => {
+    const { members, queries } = transferring(ACCOUNTS, (text) =>
+      text.includes("count(*)") ? [[1]] : []
+    )
+
+    await expect(
+      members.transfer(REF, (transfer) => transfer.readTargetOwnership())
+    ).resolves.toEqual({ ownedGroups: 1, maxGroupsOwned: 1 })
+
+    const last = queries.findLastIndex(({ text }) => / for /.test(text))
+    expect(queries[last + 1]?.text).toContain("count(*)")
+    expect(queries[last + 1]?.params).toEqual(["user_target", "owner"])
+  })
+
+  it("answers null for a target whose account was not held", async () => {
+    const { members } = transferring(ACCOUNTS.slice(0, 1))
+
+    await expect(
+      members.transfer(REF, async ({ target }) => target)
+    ).resolves.toBeNull()
+  })
+
+  it.each(["for no key update", "for key share", "for update"])(
+    "takes a long wait %s for busy members",
+    async (lock) => {
+      const { members, queries } = repositoryAnswering((text) => {
+        if (text.endsWith(lock)) {
+          throw Object.assign(new Error("refused"), { code: "55P03" })
+        }
+        return isAccount(text) ? [["user"]] : ACCOUNTS
+      })
+
+      await expect(
+        members.transfer(REF, async () => null)
+      ).rejects.toBeInstanceOf(MembersBusyError)
+      expect(queries.at(-1)?.text).toBe("rollback")
+    }
+  )
+})

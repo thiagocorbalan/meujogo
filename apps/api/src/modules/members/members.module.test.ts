@@ -22,6 +22,7 @@ import {
   type MemberRecord,
   type MemberRepository,
   type MembersInAction,
+  type MembersInTransfer,
 } from "./application/ports/member-repository.js"
 import type { MemberAuditEntry } from "./domain/member-audit.js"
 import { MembersBusyError } from "./domain/member-errors.js"
@@ -122,6 +123,24 @@ class InMemoryMembers implements MemberRepository {
         this.log.push({ ...entry, groupId, actorId: actor?.userId })
       },
     })
+  }
+
+  transfer<Result>(
+    ref: MemberActionRef,
+    work: (members: MembersInTransfer) => Promise<Result>
+  ) {
+    return this.act(ref, (members) =>
+      work({
+        ...members,
+        readTargetOwnership: async () => ({
+          ownedGroups: this.rows.filter(
+            ({ userId, role }) =>
+              userId === members.target?.userId && role === "owner"
+          ).length,
+          maxGroupsOwned: 1,
+        }),
+      })
+    )
   }
 
   roles() {
@@ -595,6 +614,19 @@ describe("POST ownership-transfer (RN-233)", () => {
     expect(members.log.map(({ action }) => action)).toEqual([
       "ownership_transferred",
     ])
+  })
+
+  it("answers 409 for who already owns another group, and changes nothing", async () => {
+    const before = members.snapshot()
+
+    expect(await transfer("olga", memberId("ana"))).toEqual({
+      status: 409,
+      body: {
+        code: "already_owns_group",
+        message: "Essa pessoa já é dona de outro grupo",
+      },
+    })
+    expect(members.snapshot()).toEqual(before)
   })
 
   it.each([(id: string) => id, (id: string) => id.toUpperCase()])(

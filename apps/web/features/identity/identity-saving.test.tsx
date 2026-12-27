@@ -12,6 +12,7 @@ import {
   click,
   EMBLEM_URL,
   field,
+  openCrop,
   openIdentity,
   PATCH,
   PUT,
@@ -267,11 +268,11 @@ describe("the emblem", () => {
     const crests = () => [...document.querySelectorAll("img")].map((image) => image.getAttribute("src"))
     const before = crests()
 
-    const open = chooseEmblem()
-    await screen.findByRole("dialog")
+    await openCrop()
     click("Cancelar")
-    await open.catch(() => {})
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 
+    expect(images.drawn).toEqual([])
     expect(saveButton()).toBeNull()
     expect(crests()).toEqual(before)
   })

@@ -53,13 +53,17 @@ export const messageOf = (control: HTMLElement) =>
     .map((id) => document.getElementById(id))
     .find((element) => element?.getAttribute("role") === "alert")?.textContent
 
-/** Chooses an image and confirms the crop. Needs `stubImages`. */
-export async function chooseEmblem() {
+/** Chooses an image and waits until it can be cropped. Needs `stubImages`. */
+export async function openCrop() {
   const input = screen.getByLabelText<HTMLInputElement>(/^Emblema/)
   fireEvent.change(input, { target: { files: [new File(["foto"], "escudo.png", { type: "image/png" })] } })
   await screen.findByRole("dialog", { name: "Enquadrar o emblema" })
   fireEvent.load(document.querySelector(".reactEasyCrop_Image")!)
   await waitFor(() => expect(screen.getByRole("button", { name: "Usar imagem" }).hasAttribute("disabled")).toBe(false))
+}
+
+export async function chooseEmblem() {
+  await openCrop()
   click("Usar imagem")
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 }

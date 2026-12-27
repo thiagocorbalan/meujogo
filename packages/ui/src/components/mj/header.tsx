@@ -53,8 +53,10 @@ function HeaderButton({ icon: path, label, tone = "light", className, children, 
 
 type RootHeaderProps = {
   group: string
-  /** `primary` só no Início; nas outras abas, o símbolo. */
+  /** `primary` só no Início: a marca ao lado do grupo. */
   brand?: "symbol" | "primary"
+  /** `GroupCrest` do grupo: 24 px no Início e 28 px nas outras abas, onde toma o lugar do símbolo. */
+  crest?: React.ReactNode
   onSwitchGroup?: () => void
   notifications?: number
   /** Sem ela, o sino não aparece. */
@@ -74,6 +76,7 @@ type RootHeaderProps = {
 function RootHeader({
   group,
   brand = "symbol",
+  crest,
   onSwitchGroup,
   notifications = 0,
   onNotifications,
@@ -97,7 +100,7 @@ function RootHeader({
           sticky && "sticky top-0 z-30"
         )}
       >
-        <div className="flex min-w-0 items-center gap-3">
+        <div className={cn("flex min-w-0 items-center", crest ? "gap-2" : "gap-3")}>
           {primary ? (
             <>
               <BrandMark variant="primary" className="h-[26px] text-ink" />
@@ -111,11 +114,11 @@ function RootHeader({
             aria-label={`Trocar de grupo, ${group}`}
             className={cn(
               "relative flex h-header-btn min-w-0 items-center rounded-full text-ink before:absolute before:-inset-y-0.5 before:inset-x-0 before:content-['']",
-              primary ? "gap-0.5 pr-1 font-body text-sm font-semibold" : "-ml-1 gap-2 pr-2 pl-1 font-display text-base font-semibold",
+              primary ? "gap-1.5 pr-1 font-body text-sm font-semibold" : "-ml-1 gap-2 pr-2 pl-1 font-display text-base font-semibold",
               focusRing
             )}
           >
-            {primary ? null : <BrandMark variant="symbol" label="" className="h-7" />}
+            {crest ?? (primary ? null : <BrandMark variant="symbol" label="" className="h-7" />)}
             <span className="truncate">{group}</span>
             <Icon path={iconPath("expand")} className={primary ? "size-[18px]" : "size-5"} />
           </button>

@@ -15,7 +15,7 @@ Budget per screen (the live red badge counts as one): at most 2 distinct vivid c
 - Name: Meu Jogo (never "MatchSoccer").
 - Logo: the symbol "O Jogador" (player silhouette, arms open, ball at the foot). Only two versions exist: the principal lockup, "Meu" + symbol + "Jogo" on one line, and the symbol alone. Use the SVG files in `marca/logo/`; never type the name in a font, never draw the silhouette.
 - One ink: the logo is purple `#2E0B57` on white/neutral, or white on the purple hero. Never with outline, shadow or gradient.
-- Where it goes: the principal lockup in purple on the Login (about 48–56 px tall) and in the white top bar of the Dashboard (28–32 px tall); the symbol in purple, 28–32 px, on the left of the top bar of inner screens. In generated mockups the logo is a placeholder: an empty rectangle labeled "LOGO MEU JOGO" (lockup, about 2.7:1) or an empty square labeled "SÍMBOLO", nothing drawn inside.
+- Where it goes: the principal lockup in purple on the Login (about 48–56 px tall) and in the white top bar of the Dashboard (28–32 px tall); the symbol in purple, 28–32 px, on the left of a top bar without a group crest. In generated mockups the logo is a placeholder: an empty rectangle labeled "LOGO MEU JOGO" (lockup, about 2.7:1) or an empty square labeled "SÍMBOLO", nothing drawn inside.
 - Clear space: the ball's diameter on all sides. Minimum heights: principal 28 px, symbol 24 px.
 
 ## Colors
@@ -62,7 +62,7 @@ Budget per screen (the live red badge counts as one): at most 2 distinct vivid c
 - **Cards** only for one discrete object you act on: the next game, a player summary, the title card.
 - **Selection** is a filled purple pill; unselected chips are white or purple 10% with purple text. Date strips and segmented tabs follow the same rule. The exception is `OptionCard`, a large option with an icon and a description: the selected one has a purple border and a purple radio dot, with no fill.
 - **Headers — three types, nothing else:**
-  - *Root* (the five tabs): row 1, 56 px white — on the left the group switcher (symbol 28 px + group name Lexend 600 16 purple + chevron-down; on Início the principal lockup 24–28 px replaces the symbol), on the right the bell (outline, with a purple count badge in Rajdhani) and the 32 px avatar. Row 2: the large title Lexend 600 26 with a Manrope 14 muted meta line. On scroll the large title collapses and row 1 gains a hairline.
+  - *Root* (the five tabs): row 1, 56 px white — on the left the group switcher (group crest 28 px + group name Lexend 600 16 purple + chevron-down; on Início the principal lockup 24–28 px comes first, then the crest at 24 px and the name in Manrope 600 14), on the right the bell (outline, with a purple count badge in Rajdhani) and the 32 px avatar. Row 2: the large title Lexend 600 26 with a Manrope 14 muted meta line. On scroll the large title collapses and row 1 gains a hairline.
   - *Detail* (pushed screens): 56 px white — a 40 px round back button on `#EAE6EF` with a purple arrow, the title centered in Lexend 600 17 with an optional Manrope 12 muted subtitle, and one 40 px round action on the right (share or kebab). No symbol.
   - *Immersive* (live match, and later the session summary): the header sits inside a full-width purple block (hero gradient + pattern) that runs edge to edge from the status bar down to the content; back and kebab are 40 px circles in white 14% with white icons, the title is white and centered with a white 70% subtitle. The content below is a white sheet with 24 px top corners overlapping the purple by 24 px.
 - **Bottom nav**: white, docked, hairline on top, 4–5 items (Início, Jogo, Ranking, Grupo, Perfil). Active item: filled MDI icon in purple with a purple 10% pill behind it and the label in purple; inactive: outline icon and label in muted. No gold.
@@ -83,6 +83,7 @@ Budget per screen (the live red badge counts as one): at most 2 distinct vivid c
 - Dialog and bottom sheet: surface, radius 20, the only strong shadow.
 - Toast and alert: surface with an ink icon and text; never a vivid background.
 - Avatar: 32, 40, 56 px; photo, else initials in Lexend 600 white on purple (in mockups, a neutral `#D9D3E0` (line token) circle with purple initials stands for a photo); gold ring only for the champion of the night.
+- Group crest (`GroupCrest`): a rounded square of 24, 28, 40, 56 or 80 px with the emblem, on white when it has transparency; without one, or when it does not open, the initials in Lexend 600 over the accent color of the group, in white or `#1C1426`, whichever contrasts more; without a color, the app purple. The accent color lives only in the crest and in the identity preview, never on a button, tab, link or background.
 - Empty state: faded symbol placeholder at 64 px, Lexend title, short text, one action.
 - Score: the full-width immersive block with the impulso pattern; each team is a vest icon (MDI `tshirt-crew`, 48–56 px) in the vest color on a white 12% circle, name 14 below; score Rajdhani 64 in white; the running clock in a solid white pill with purple Rajdhani 32 right under the score (the most visible thing after the score), a 36 px white pause/play button attached to it, and a thin white progress track; paused state reads "Pausado" and the track stops; the red "Ao vivo" badge at the top of the hero; scorers' minutes in 12 px under each team. Events live in their own tab (Linha do tempo) as plain rows: minute in Rajdhani, a small purple icon, player name.
 - Live match, operator view (admin/moderator): tabs Marcar · Linha do tempo · Tabela. "Marcar" shows one panel per team (vest icon + name), the goalkeeper of that side first with the meta "goleiro" under the name, then the field players as 48 px tap rows (avatar + name); a tap is a goal for that player (a goalkeeper's goal counts for the team on that side). Below, secondary pills "Gol contra", "Pênalti" and "Desfazer último", and a pink-ink text action "Encerrar partida". After each goal a dark snackbar (`#1C1426`, white text, radius 12) says "Gol de Dudu registrado" with a lavender "Desfazer" action for about 5 s. No bottom nav.
@@ -96,7 +97,7 @@ Budget per screen (the live red badge counts as one): at most 2 distinct vivid c
 ## Notes for new screens
 
 - Use the exact hex values above. The purple tints listed are allowed; do not invent other hues.
-- Brand images come from `@meujogo/brand` (the `BrandMark` component for the logo, `BrandPattern` for patterns). Player photos fall back to initials, group crests to circles. Never draw a logo, mascot or silhouette.
+- Brand images come from `@meujogo/brand` (the `BrandMark` component for the logo, `BrandPattern` for patterns). Player photos fall back to initials, group crests to initials. Never draw a logo, mascot or silhouette.
 - Copy in Brazilian Portuguese with real-sounding names and messy numbers. Mobile screens 390 px wide.
 
 ## Motion

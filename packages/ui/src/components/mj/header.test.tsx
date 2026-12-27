@@ -44,4 +44,13 @@ describe("RootHeader", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "Grupo" })).toBeDefined()
   })
+
+  it.each(["primary", "symbol"] as const)("shows the crest of the group with the brand %s", (brand) => {
+    render(<RootHeader brand={brand} group="Racha do Bolinha" crest={<i data-testid="crest" />} avatar="RF" />)
+
+    const switcher = screen.getByRole("button", { name: "Trocar de grupo, Racha do Bolinha" })
+    expect(switcher.contains(screen.getByTestId("crest"))).toBe(true)
+    // Only the wordmark of the home tab: the crest takes the place of the symbol.
+    expect(document.querySelectorAll('[data-slot="brand-mark"]')).toHaveLength(brand === "primary" ? 1 : 0)
+  })
 })

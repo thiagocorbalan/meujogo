@@ -1,8 +1,7 @@
 import { Icon } from "@meujogo/ui/components/icon"
+import { GroupCrest } from "@meujogo/ui/components/mj/group-crest"
 import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
-import { PlayerAvatar } from "@meujogo/ui/components/mj/player-avatar"
 import { iconPath } from "@meujogo/ui/icons"
-import { initialsOf } from "@meujogo/ui/lib/initials"
 
 type SwitcherGroup = {
   id: string
@@ -11,6 +10,9 @@ type SwitcherGroup = {
   role: string
   /** Escudo do grupo; sem ele, as iniciais. */
   emblem?: string
+  /** Cor do grupo e a das iniciais sobre ela; sem elas, o roxo do app. */
+  color?: string
+  initialsColor?: string
 }
 
 type GroupSwitcherProps = {
@@ -32,7 +34,7 @@ function GroupSwitcher({ groups, current, onSelect, className }: GroupSwitcherPr
             key={group.id}
             height="tall"
             self={isCurrent}
-            start={<PlayerAvatar initials={initialsOf(group.name)} icon={iconPath("group")} photo={group.emblem} />}
+            start={<GroupCrest name={group.name} emblem={group.emblem} color={group.color} initialsColor={group.initialsColor} />}
             title={group.name}
             meta={group.role}
             end={isCurrent ? <Icon path={iconPath("check")} title="Grupo atual" className="size-5 text-ink" /> : null}

@@ -65,3 +65,60 @@ describe("DrizzleAdminAuditLog.record (RN-192)", () => {
     ])
   })
 })
+
+describe("DrizzleAdminAuditLog.list", () => {
+  const SELECT =
+    `select "id", "actor_id", "action", "target_type", "target_id", "reason", "data", "ip", "created_at" ` +
+    `from "admin_audit_log"`
+  const NEWEST_FIRST = `order by "admin_audit_log"."created_at" desc, "admin_audit_log"."id" desc`
+
+  it("reads from the newest, and the id decides a tie", async () => {
+    const { log, queries } = logAnswering([
+      [
+        "line_1",
+        "founder",
+        "admin.ping",
+        "platform",
+        "ping",
+        null,
+        {},
+        "::1",
+        "2026-12-27 12:00:00+00",
+      ],
+    ])
+
+    await expect(log.list({ offset: 50, limit: 51 })).resolves.toEqual([
+      {
+        id: "line_1",
+        actorId: "founder",
+        action: "admin.ping",
+        targetType: "platform",
+        targetId: "ping",
+        reason: null,
+        data: {},
+        ip: "::1",
+        createdAt: new Date("2026-12-27T12:00:00Z"),
+      },
+    ])
+    expect(queries).toEqual([
+      {
+        text: `${SELECT} ${NEWEST_FIRST} limit $1 offset $2`,
+        params: [51, 50],
+      },
+    ])
+  })
+
+  it("filters by the type, and by the id with it", async () => {
+    const { log, queries } = logAnswering()
+    const page = { offset: 0, limit: 51 }
+
+    await log.list({ ...page, targetType: "group" })
+    await log.list({ ...page, targetType: "group", targetId: "g1" })
+
+    expect(queries.map(({ text }) => text)).toEqual([
+      `${SELECT} where "admin_audit_log"."target_type" = $1 ${NEWEST_FIRST} limit $2`,
+      `${SELECT} where ("admin_audit_log"."target_type" = $1 and "admin_audit_log"."target_id" = $2) ${NEWEST_FIRST} limit $3`,
+    ])
+    expect(queries[1]?.params).toEqual(["group", "g1", 51])
+  })
+})

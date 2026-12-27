@@ -321,7 +321,11 @@ describe("AppModule admin routes (RN-191)", () => {
       .map(({ method, path }) => `${method} ${path}`)
 
     expect(scanned).toEqual(
-      expect.arrayContaining(["GET /admin/ping", "POST /admin/ping"])
+      expect.arrayContaining([
+        "GET /admin/audit",
+        "GET /admin/ping",
+        "POST /admin/ping",
+      ])
     )
     expect(scanned.sort()).toEqual(expressRoutes().sort())
   })
@@ -409,11 +413,15 @@ describe("AppModule admin routes (RN-191)", () => {
     expect(isCaught(Fine)).toBe(false)
   })
 
-  it.each(["GET", "POST"])(
-    "answer %s /admin/ping without a session like an unknown route",
-    async (method) => {
+  it.each([
+    ["GET", "/admin/ping"],
+    ["POST", "/admin/ping"],
+    ["GET", "/admin/audit"],
+  ])(
+    "answer %s %s without a session like an unknown route",
+    async (method, path) => {
       const unknown = await fetch(new URL("/admin/unknown", url), { method })
-      const response = await fetch(new URL("/admin/ping", url), { method })
+      const response = await fetch(new URL(path, url), { method })
 
       expect(response.status).toBe(404)
       expect(await response.text()).toBe(await unknown.text())

@@ -3,6 +3,7 @@ import {
   adminAuditTargetIdSchema,
   adminPingSchema,
   adminReasonRequestSchema,
+  listAdminAuditQuerySchema,
 } from "./admin.ts"
 
 const messagesOf = (result: {
@@ -64,4 +65,57 @@ describe("adminAuditTargetIdSchema", () => {
       expect(adminAuditTargetIdSchema.safeParse(id).success).toBe(false)
     }
   )
+})
+
+describe("listAdminAuditQuerySchema", () => {
+  it.each([
+    [{}, { page: 1 }],
+    [{ page: "3" }, { page: 3 }],
+    [{ page: "10000" }, { page: 10_000 }],
+    [{ targetType: "group" }, { targetType: "group", page: 1 }],
+    [
+      { targetType: "group", targetId: "ABC", page: "2", other: "x" },
+      { targetType: "group", targetId: "ABC", page: 2 },
+    ],
+  ])("reads %j as %j", (query, read) => {
+    expect(listAdminAuditQuerySchema.parse(query)).toEqual(read)
+  })
+
+  it.each([
+    "",
+    "0",
+    "-1",
+    "1.5",
+    "1e3",
+    "0x10",
+    " 1",
+    "01",
+    "1\u0000",
+    "10001",
+    "9".repeat(400),
+    "Infinity",
+    ["1", "2"],
+    { a: "1" },
+  ])("refuses page %j", (page) => {
+    expect(messagesOf(listAdminAuditQuerySchema.safeParse({ page }))).toEqual([
+      "Página inválida.",
+    ])
+  })
+
+  it.each(["", "a\u0000", "a\tb", "a".repeat(61), ["group", "account"]])(
+    "refuses the target type %j",
+    (targetType) => {
+      expect(
+        messagesOf(listAdminAuditQuerySchema.safeParse({ targetType }))
+      ).toEqual(["Tipo de alvo inválido."])
+    }
+  )
+
+  it("refuses an id without the type", () => {
+    const { error } = listAdminAuditQuerySchema.safeParse({ targetId: "ping" })
+
+    expect(error?.issues).toMatchObject([
+      { path: ["targetType"], message: "Informe o tipo do alvo." },
+    ])
+  })
 })

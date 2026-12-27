@@ -245,7 +245,8 @@ describe("RN-017: a new version of the rules", () => {
   })
 
   test("stays quiet about a version already seen", async () => {
-    renderSignedIn(<GroupHome />)
+    const { queryClient } = renderSignedIn(<GroupHome />)
+    await waitFor(() => expect(queryClient.getQueryState(["groups", RACHA, "rules"])?.status).toBe("success"))
     await waitFor(() => expect(hero()?.textContent).toContain("19"))
 
     expect(screen.queryByText(NOTICE)).toBeNull()

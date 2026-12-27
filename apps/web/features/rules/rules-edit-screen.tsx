@@ -1,13 +1,12 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useEffect, useEffectEvent, useId, useState } from "react"
 import {
   countGroupRulesCharacters,
   MAX_GROUP_RULES,
   saveGroupRulesRequestSchema,
   type GroupSummary,
 } from "@meujogo/shared"
-import { Icon } from "@meujogo/ui/components/icon"
 import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import {
@@ -20,18 +19,17 @@ import {
   AlertDialogTitle,
 } from "@meujogo/ui/components/ui/alert-dialog"
 import { Button, buttonVariants } from "@meujogo/ui/components/ui/button"
-import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@meujogo/ui/components/ui/empty"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { toast } from "@meujogo/ui/components/ui/sonner"
-import { iconPath } from "@meujogo/ui/icons"
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { fieldErrorsOf } from "../../lib/api-client"
-import { useAccess } from "../access/access-query"
+import { accessQuery, useAccess } from "../access/access-query"
 import { SaveFailure } from "../courts/save-failure"
 import { SaveButton } from "../forms/save-button"
 import { DetailScreen } from "../group-shell/detail-screen"
+import { EmptyScreen } from "../group-shell/empty-screen"
 import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
 import { isPreviousScreen } from "../group-shell/screen-history"
@@ -50,26 +48,38 @@ const editorQuery = queryOptions({
 })
 
 export function RulesEditScreen() {
-  const { group } = useCurrentGroup()
+  const { group, signedIn } = useCurrentGroup()
 
-  return group ? <GroupRulesEditing key={group.slug} group={group} /> : null
+  return group && signedIn ? (
+    <GroupRulesEditing key={group.slug} group={group} email={signedIn.account.email} />
+  ) : null
 }
 
-function GroupRulesEditing({ group: { slug, role } }: { group: GroupSummary }) {
+function GroupRulesEditing({ group: { slug, role }, email }: { group: GroupSummary; email: string }) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { reload: reloadAccess } = useAccess()
   const errorId = useId()
+  const [read, setRead] = useState<string | null>(null)
   const [draft, setDraft] = useState<string | null>(null)
   const [isLeaving, setIsLeaving] = useState(false)
   const [wasRefused, setWasRefused] = useState(false)
   const canManage = isAdminRole(role)
   // Another read has nothing to give who is writing, and a refused one would take the screen away.
-  const rules = useQuery({ ...rulesQuery(slug), enabled: canManage && draft === null })
+  const rules = useQuery({
+    ...rulesQuery(slug),
+    enabled: canManage && draft === null,
+    // The text in the cache can be older than what another admin just saved.
+    ...(read === null ? { staleTime: 0 } : {}),
+  })
   const editor = useQuery({ ...editorQuery, enabled: canManage })
-  const save = useSaveRules(slug)
+  const save = useSaveRules(slug, email)
 
-  const saved = rules.data?.rules?.contentMd ?? ""
+  if (draft === null && rules.isSuccess && rules.isFetchedAfterMount) {
+    const latest = rules.data.rules?.contentMd ?? ""
+    if (latest !== read) setRead(latest)
+  }
+  const saved = read ?? ""
   const text = draft ?? saved
   const isChanged = text !== saved
   const count = countGroupRulesCharacters(text)
@@ -78,6 +88,15 @@ function GroupRulesEditing({ group: { slug, role } }: { group: GroupSummary }) {
   const problem =
     isTooLong || wasRefused ? problemOf(text) : (fieldErrorsOf(save.error).contentMd ?? null)
   const readingPath = rulesPath(slug)
+
+  const warnLostText = useEffectEvent((writer: string) => {
+    const access = queryClient.getQueryData(accessQuery.queryKey)
+    if (isChanged && access?.status === "signed_in" && access.account.email !== writer) {
+      toast.error("Outra conta entrou neste navegador. O que você escreveu não foi salvo.")
+    }
+  })
+  // Another account takes this screen away, with what was typed on it.
+  useEffect(() => () => warnLostText(email), [email])
 
   function edit(markdown: string) {
     setDraft(markdown === saved ? null : markdown)
@@ -113,13 +132,20 @@ function GroupRulesEditing({ group: { slug, role } }: { group: GroupSummary }) {
   if (!canManage && !isChanged) {
     return (
       <DetailScreen title="Editar regras" parentPath={readingPath}>
-        <Refused path={readingPath} />
+        <EmptyScreen
+          title="Só quem é admin edita as regras."
+          action={
+            <Link href={readingPath} replace className={buttonVariants()}>
+              Ver regras
+            </Link>
+          }
+        />
       </DetailScreen>
     )
   }
 
   const Editor = editor.data
-  const isReady = Editor !== undefined && rules.data !== undefined
+  const isReady = Editor !== undefined && read !== null
   return (
     <DetailScreen
       title="Editar regras"
@@ -188,24 +214,6 @@ function LeaveDialog({ open, onStay, onLeave }: { open: boolean; onStay: () => v
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  )
-}
-
-function Refused({ path }: { path: string }) {
-  return (
-    <Empty className="bg-transparent">
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <Icon path={iconPath("rules")} />
-        </EmptyMedia>
-        <EmptyTitle>Só quem é admin edita as regras.</EmptyTitle>
-      </EmptyHeader>
-      <EmptyContent>
-        <Link href={path} replace className={buttonVariants()}>
-          Ver regras
-        </Link>
-      </EmptyContent>
-    </Empty>
   )
 }
 

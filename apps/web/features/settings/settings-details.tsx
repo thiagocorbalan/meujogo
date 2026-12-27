@@ -1,6 +1,6 @@
 import type { GroupSettings, Venue } from "@meujogo/shared"
+import { DetailList, DetailRow } from "@meujogo/ui/components/mj/detail-list"
 import { SectionTitle } from "@meujogo/ui/components/mj/list"
-import { cn } from "@meujogo/ui/lib/utils"
 import { courtName } from "../courts/court-names"
 import type { NumberSetting } from "./settings-draft"
 import {
@@ -71,24 +71,13 @@ export function SettingsDetails({ settings, courts }: SettingsDetailsProps) {
   return sections.map(({ title, rows }) => (
     <section key={title} className="flex flex-col gap-2">
       <SectionTitle title={title} />
-      <dl className="rounded-xl bg-surface">
+      <DetailList>
         {rows.map(({ label, value, isNumber }) => (
-          <div
-            key={label}
-            className="ml-4 flex min-h-row items-center justify-between gap-4 border-b border-line py-2 pr-4 last:border-b-0"
-          >
-            <dt className="min-w-0 text-[15px] leading-snug font-medium text-fg-2">{label}</dt>
-            <dd
-              className={cn(
-                "max-w-1/2 min-w-0 text-right leading-snug wrap-anywhere text-foreground",
-                isNumber ? "font-num text-base font-semibold tabular-nums" : "text-[15px] font-bold"
-              )}
-            >
-              {value}
-            </dd>
-          </div>
+          <DetailRow key={label} label={label} isNumber={isNumber}>
+            {value}
+          </DetailRow>
         ))}
-      </dl>
+      </DetailList>
     </section>
   ))
 }

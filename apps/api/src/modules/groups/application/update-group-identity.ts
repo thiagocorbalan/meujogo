@@ -13,7 +13,7 @@ import type { GroupSummary } from "../domain/group.js"
 import type {
   EditorRef,
   GroupIdentityRepository,
-  IdentityInEdition,
+  LockedGroupIdentity,
 } from "./ports/group-identity-repository.js"
 
 export class UpdateGroupIdentity {
@@ -41,7 +41,7 @@ function requireContrast(color: string): void {
 
 async function moveTo(
   slug: string,
-  identity: IdentityInEdition
+  identity: LockedGroupIdentity
 ): Promise<void> {
   if (!(await identity.takeSlug(slug))) throw new SlugTakenError()
   // Counted after the change, because going back to an old address frees its place.

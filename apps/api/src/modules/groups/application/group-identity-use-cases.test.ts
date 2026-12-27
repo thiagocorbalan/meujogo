@@ -12,7 +12,7 @@ import { ChangeGroupEmblem } from "./change-group-emblem.js"
 import type {
   EditorRef,
   GroupIdentityRepository,
-  IdentityInEdition,
+  LockedGroupIdentity,
 } from "./ports/group-identity-repository.js"
 import { UpdateGroupIdentity } from "./update-group-identity.js"
 
@@ -40,7 +40,7 @@ class FakeIdentities implements GroupIdentityRepository {
 
   async edit<Result>(
     { groupId }: EditorRef,
-    work: (identity: IdentityInEdition) => Promise<Result>
+    work: (identity: LockedGroupIdentity) => Promise<Result>
   ) {
     this.editions += 1
     const row = { ...this.row }

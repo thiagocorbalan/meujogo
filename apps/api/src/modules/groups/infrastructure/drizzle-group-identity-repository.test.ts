@@ -3,7 +3,7 @@ import type { Pool } from "pg"
 import { describe, expect, it } from "vitest"
 import { DATABASE_CASING } from "../../../db/database.js"
 import * as schema from "../../../db/schema/index.js"
-import type { IdentityInEdition } from "../application/ports/group-identity-repository.js"
+import type { LockedGroupIdentity } from "../application/ports/group-identity-repository.js"
 import { IdentityBusyError } from "../domain/group-identity-errors.js"
 import { DrizzleGroupIdentityRepository } from "./drizzle-group-identity-repository.js"
 
@@ -25,7 +25,7 @@ function refusing(code: string): never {
 }
 
 async function editing<Result>(
-  work: (identity: IdentityInEdition) => Promise<Result>,
+  work: (identity: LockedGroupIdentity) => Promise<Result>,
   answer: Answer = () => []
 ) {
   const queries: { text: string; params: unknown[] }[] = []

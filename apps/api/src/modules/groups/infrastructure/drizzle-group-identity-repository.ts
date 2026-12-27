@@ -14,7 +14,7 @@ import type { GroupRole } from "../../../kernel/group-role.js"
 import type {
   EditorRef,
   GroupIdentityRepository,
-  IdentityInEdition,
+  LockedGroupIdentity,
 } from "../application/ports/group-identity-repository.js"
 import { IdentityBusyError } from "../domain/group-identity-errors.js"
 import type { GroupIdentityChanges } from "../domain/group-identity.js"
@@ -29,7 +29,7 @@ export class DrizzleGroupIdentityRepository implements GroupIdentityRepository {
 
   async edit<Result>(
     editor: EditorRef,
-    work: (identity: IdentityInEdition) => Promise<Result>
+    work: (identity: LockedGroupIdentity) => Promise<Result>
   ): Promise<Result> {
     try {
       return await this.db.transaction(async (tx) => {
@@ -37,7 +37,7 @@ export class DrizzleGroupIdentityRepository implements GroupIdentityRepository {
         await tx.execute(sql`set local lock_timeout = '1s'`)
         const editorRole = await lockRole(tx, editor)
         const saved = await lockGroup(tx, editor.groupId)
-        return work(new DrizzleIdentityInEdition(tx, saved, editorRole))
+        return work(new DrizzleLockedGroupIdentity(tx, saved, editorRole))
       })
     } catch (error) {
       // Two groups that want the address of each other wait in a circle.
@@ -49,7 +49,7 @@ export class DrizzleGroupIdentityRepository implements GroupIdentityRepository {
   }
 }
 
-class DrizzleIdentityInEdition implements IdentityInEdition {
+class DrizzleLockedGroupIdentity implements LockedGroupIdentity {
   constructor(
     private readonly tx: Transaction,
     private readonly before: SavedGroup,

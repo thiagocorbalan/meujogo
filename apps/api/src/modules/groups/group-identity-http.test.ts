@@ -22,7 +22,7 @@ import {
   GROUP_IDENTITY_REPOSITORY,
   type EditorRef,
   type GroupIdentityRepository,
-  type IdentityInEdition,
+  type LockedGroupIdentity,
 } from "./application/ports/group-identity-repository.js"
 import {
   GROUP_MEMBERSHIP_READER,
@@ -69,7 +69,7 @@ class InMemoryIdentity
 
   async edit<Result>(
     { memberId }: EditorRef,
-    work: (identity: IdentityInEdition) => Promise<Result>
+    work: (identity: LockedGroupIdentity) => Promise<Result>
   ) {
     if (this.isBusy) throw new IdentityBusyError()
     const { row, oldSlugs } = this

@@ -10,7 +10,7 @@ export interface EditorRef {
 }
 
 /** The identity of one group, while nobody else can change it or the role of who edits. */
-export interface IdentityInEdition {
+export interface LockedGroupIdentity {
   /** `null` when the editor is no longer in the group. */
   readonly editorRole: GroupRole | null
   readonly slug: string
@@ -33,6 +33,6 @@ export interface GroupIdentityRepository {
    */
   edit<Result>(
     editor: EditorRef,
-    work: (identity: IdentityInEdition) => Promise<Result>
+    work: (identity: LockedGroupIdentity) => Promise<Result>
   ): Promise<Result>
 }

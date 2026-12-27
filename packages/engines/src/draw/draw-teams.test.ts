@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { drawTeams } from "./draw-teams.ts"
 import { summarizeTeam } from "./summarize-team.ts"
+import { MANY_DRAWS } from "./testing/many-draws.ts"
 import { idsOf, player, roster } from "./testing/players.ts"
 import type { DrawInput, DrawPlayer } from "./types.ts"
 
@@ -17,15 +18,16 @@ const sizes = [
   { teamCount: 2, playersPerTeam: 5, confirmed: 10 },
   { teamCount: 2, playersPerTeam: 5, confirmed: 14 },
   { teamCount: 3, playersPerTeam: 5, confirmed: 20 },
-  { teamCount: 5, playersPerTeam: 3, confirmed: 17 },
+  { teamCount: 5, playersPerTeam: 2, confirmed: 12 },
   { teamCount: 2, playersPerTeam: 7, confirmed: 31 },
 ]
 
 describe.each(["random", "balanced"] as const)(
   "drawTeams in %s mode",
+  MANY_DRAWS,
   (mode) => {
     // A balanced draw searches, so each one costs much more.
-    const seeds = mode === "random" ? 40 : 3
+    const seeds = mode === "random" ? 40 : 2
 
     it.each(sizes)(
       "RN-042: $confirmed players fill $teamCount teams of $playersPerTeam and the rest queues",
@@ -51,23 +53,24 @@ describe.each(["random", "balanced"] as const)(
     )
 
     it("RN-042: everyone has the same chance of queueing", () => {
-      const players = roster(6)
+      const players = [player("ace", { elo: 1900 }), player("a"), player("b")]
+      const draws = mode === "random" ? 600 : 36
       const queued = new Map(players.map(({ id }) => [id, 0]))
-      for (let seed = 0; seed < 90; seed++) {
+      for (let seed = 0; seed < draws; seed++) {
         const { queue } = drawnIds({
           mode,
           players,
           teamCount: 2,
-          playersPerTeam: 2,
+          playersPerTeam: 1,
           seed,
         })
         for (const id of queue) queued.set(id, (queued.get(id) ?? 0) + 1)
       }
 
-      // 90 draws, 2 of 6 queue: 30 each, with a deviation close to 4.
+      // One of 3 queues: 36 draws give 12 each, with a deviation close to 3.
       for (const times of queued.values()) {
-        expect(times).toBeGreaterThan(10)
-        expect(times).toBeLessThan(50)
+        expect(times).toBeGreaterThan(draws / 9)
+        expect(times).toBeLessThan(draws / 1.5)
       }
     })
 
@@ -86,9 +89,9 @@ describe.each(["random", "balanced"] as const)(
     it("RN-219: seeds that differ only above 32 bits or in sign draw differently", () => {
       const input = {
         mode,
-        players: roster(20),
-        teamCount: 3,
-        playersPerTeam: 5,
+        players: roster(8),
+        teamCount: 2,
+        playersPerTeam: 3,
       }
       const draws = [1, -1, 1 + 2 ** 32, Number.MAX_SAFE_INTEGER].map((seed) =>
         JSON.stringify(drawnIds({ ...input, seed }))

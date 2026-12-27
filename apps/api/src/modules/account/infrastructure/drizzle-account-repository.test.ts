@@ -97,7 +97,8 @@ describe("DrizzleAccountRepository.find", () => {
     expect(players?.text).toContain(
       `inner join "group_member" on ("group_member"."group_id" = "player"."group_id" ` +
         `and "group_member"."user_id" = "player"."user_id" and "group_member"."status" = $1) ` +
-        `where ("player"."user_id" = $2 and "group"."closed_at" is null)`
+        `where ("player"."user_id" = $2 and "group"."closed_at" is null ` +
+        `and "group"."suspended_at" is null)`
     )
     expect(players?.params).toEqual(["active", "ana"])
     expect(line?.text).toContain(`where "admin_audit_log"."actor_id" = $1`)

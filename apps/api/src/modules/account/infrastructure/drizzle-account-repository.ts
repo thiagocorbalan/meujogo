@@ -312,6 +312,12 @@ function listPlayers(db: Reader, userId: string): Promise<AccountPlayer[]> {
         eq(groupMember.status, "active")
       )
     )
-    .where(and(eq(player.userId, userId), isNull(group.closedAt)))
+    .where(
+      and(
+        eq(player.userId, userId),
+        isNull(group.closedAt),
+        isNull(group.suspendedAt)
+      )
+    )
     .orderBy(asc(group.name), asc(group.id))
 }

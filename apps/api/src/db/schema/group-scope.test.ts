@@ -21,6 +21,7 @@ const TABLES_OUTSIDE_A_GROUP = [
   "admin_audit_log",
   "account_limit",
   "pro_waitlist",
+  "feature_flag",
 ]
 
 const tables = Object.values(schema as Record<string, unknown>)
@@ -52,6 +53,7 @@ describe("group scope (RN-002, RN-004)", () => {
   it("covers the tables of the group", () => {
     expect(domainTables.map(({ name }) => name)).toEqual(
       expect.arrayContaining([
+        "feature_flag_override",
         "group_audit_log",
         "group_member",
         "group_rules",
@@ -108,6 +110,36 @@ describe("account constraints", () => {
         ({ value }) => dialect.sqlToQuery(value).sql
       )
     ).toEqual([`"account_limit"."max_groups_owned" >= 0`])
+  })
+})
+
+describe("feature flag constraints (RN-200, RN-202)", () => {
+  it("let a new flag be born off", () => {
+    const { enabledByDefault } = schema.featureFlag
+
+    expect(schema.featureFlag.key.primary).toBe(true)
+    expect(enabledByDefault.notNull).toBe(true)
+    expect(enabledByDefault.default).toBe(false)
+  })
+
+  it("allow a single exception per flag and group, without a default", () => {
+    expect(
+      tableNamed("feature_flag_override").primaryKeys.map(({ columns }) =>
+        columns.map(({ name }) => name)
+      )
+    ).toEqual([["flagKey", "groupId"]])
+    expect(schema.featureFlagOverride.enabled.notNull).toBe(true)
+  })
+
+  it("remove the exceptions with the flag, and keep them without their author", () => {
+    const onDeleteOf = (target: PgTable) =>
+      tableNamed("feature_flag_override").foreignKeys.find(
+        (key) => key.reference().foreignTable === target
+      )?.onDelete
+
+    expect(onDeleteOf(schema.featureFlag)).toBe("cascade")
+    expect(onDeleteOf(schema.user)).toBe("set null")
+    expect(schema.featureFlagOverride.updatedBy.notNull).toBe(false)
   })
 })
 

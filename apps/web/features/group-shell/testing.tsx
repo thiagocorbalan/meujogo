@@ -43,7 +43,11 @@ export function groupsAs(role: GroupRole) {
 
 export function groupDetail(slug: string, seasonName: string) {
   const group = groupsAs("owner").find((candidate) => candidate.slug === slug)
-  return { ...group, season: { id: "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f", name: seasonName, startsOn: "2026-01-06" } }
+  return {
+    ...group,
+    season: { id: "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f", name: seasonName, startsOn: "2026-01-06" },
+    enabledFlags: [],
+  }
 }
 
 export function renderSignedIn(children: ReactNode, { role = "owner" }: { role?: GroupRole } = {}) {

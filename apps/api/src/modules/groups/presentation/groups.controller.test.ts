@@ -122,11 +122,13 @@ const ACCOUNT_NAMES: Record<string, string> = {
 }
 
 let groups: InMemoryGroups
+let enabledFlags: Record<string, string[]>
 let app: INestApplication
 let url: string
 
 beforeEach(async () => {
   groups = new InMemoryGroups()
+  enabledFlags = {}
   const moduleRef = await Test.createTestingModule({
     controllers: [GroupsController],
     providers: [
@@ -157,7 +159,12 @@ beforeEach(async () => {
         ),
       },
       { provide: ListMyGroups, useValue: new ListMyGroups(groups) },
-      { provide: GetGroup, useValue: new GetGroup(groups) },
+      {
+        provide: GetGroup,
+        useValue: new GetGroup(groups, {
+          listEnabled: async (groupId) => enabledFlags[groupId] ?? [],
+        }),
+      },
       GroupPresenter,
       {
         provide: IMAGE_STORE,
@@ -478,7 +485,22 @@ describe("GET /groups/:slug (RN-001, RN-002)", () => {
       emblemUrl: "https://api.test/uploads/emblem.webp",
       accentColor: "#2F6FD6",
       season: SEASON,
+      enabledFlags: [],
     })
+  })
+
+  it("answers only the keys that are on for the group (RN-201)", async () => {
+    const { id } = (await (await createGroup("Racha", "ana")).json()) as {
+      id: string
+    }
+    await createGroup("Pelada", "bia")
+    enabledFlags = { [id]: ["novo_sorteio"] }
+
+    const racha = await (await get("/groups/racha", "ana")).json()
+    const pelada = await (await get("/groups/pelada", "bia")).json()
+
+    expect(racha).toMatchObject({ enabledFlags: ["novo_sorteio"] })
+    expect(pelada).toMatchObject({ enabledFlags: [] })
   })
 
   it("answers the same 404 for a missing group and for a group of others", async () => {

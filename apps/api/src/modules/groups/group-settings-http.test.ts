@@ -12,6 +12,7 @@ import { DATABASE } from "../../db/database.js"
 import { DomainErrorFilter } from "../../http/domain-error.filter.js"
 import { AUTHENTICATE_REQUEST } from "../../kernel/authenticate-request.js"
 import { UnauthenticatedError } from "../../kernel/domain-error.js"
+import { FEATURE_FLAGS } from "../../kernel/feature-flags.js"
 import type { GroupRole } from "../../kernel/group-role.js"
 import { IMAGE_STORE } from "../../kernel/image-store.js"
 import { UnexpectedErrorFilter } from "../../unexpected-error.filter.js"
@@ -124,6 +125,7 @@ beforeEach(async () => {
   settings = new InMemorySettings()
   const shared = [
     { provide: DATABASE, useValue: null },
+    { provide: FEATURE_FLAGS, useValue: null },
     { provide: IMAGE_STORE, useValue: null },
     {
       provide: AUTHENTICATE_REQUEST,

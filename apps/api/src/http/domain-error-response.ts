@@ -49,11 +49,19 @@ export function toDomainErrorResponse(
   error: DomainError,
   responses: DomainErrorResponses = {}
 ): DomainErrorResponse {
-  const { code, details } = error
+  const { code } = error
   const { status, message } =
     responses[code] ?? COMMON_RESPONSES[code] ?? FALLBACK
-  const text = typeof message === "string" ? message : message(details)
+  const text = typeof message === "string" ? message : message(error.details)
+  const details = detailsWithText(error, text)
   return { status, body: { code, message: text, ...(details && { details }) } }
+}
+
+function detailsWithText(
+  { field, details }: DomainError,
+  text: string
+): DomainError["details"] {
+  return field ? { fields: { [field]: [text] }, ...details } : details
 }
 
 function responseForStatus(status: HttpStatus) {

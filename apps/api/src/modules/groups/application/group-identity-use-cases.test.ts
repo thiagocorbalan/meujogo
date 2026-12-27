@@ -164,11 +164,11 @@ describe("UpdateGroupIdentity (UC-31)", () => {
   })
 
   it.each([
-    ["#FFFFFF", "light", "#8D8D8D", "Essa cor some no fundo claro."],
-    ["#000000", "dark", "#616161", "Essa cor some no fundo escuro."],
+    ["#FFFFFF", "light", "#8D8D8D"],
+    ["#000000", "dark", "#616161"],
   ])(
     "refuses %s, which fades on %s, with the nearest tone",
-    async (accentColor, background, suggestedColor, text) => {
+    async (accentColor, background, suggestedColor) => {
       const { identities, update } = setup()
 
       const error = await update({ name: "Outro", accentColor }).catch(
@@ -177,11 +177,8 @@ describe("UpdateGroupIdentity (UC-31)", () => {
 
       expect(error).toBeInstanceOf(LowContrastError)
       expect(error).toMatchObject({
-        details: {
-          background,
-          suggestedColor,
-          fields: { accentColor: [`${text} Que tal esta?`] },
-        },
+        field: "accentColor",
+        details: { background, suggestedColor },
       })
       expect(identities.editions).toBe(0)
     }

@@ -1,5 +1,4 @@
 import { HttpStatus } from "@nestjs/common"
-import { lowContrastErrorSchema } from "@meujogo/shared"
 import type { DomainErrorResponses } from "../../../http/domain-error-response.js"
 import { AccountNameRequiredError } from "../domain/create-group-errors.js"
 import {
@@ -38,9 +37,9 @@ export const GROUP_ERROR_RESPONSES: DomainErrorResponses = {
   [new LowContrastError("light", "").code]: {
     status: HttpStatus.BAD_REQUEST,
     message: (details) =>
-      lowContrastErrorSchema.shape.details
-        .parse(details)
-        .fields.accentColor.join(" "),
+      details?.background === "dark"
+        ? "Essa cor some no fundo escuro. Que tal esta?"
+        : "Essa cor some no fundo claro. Que tal esta?",
   },
   [new IdentityBusyError().code]: {
     status: HttpStatus.SERVICE_UNAVAILABLE,

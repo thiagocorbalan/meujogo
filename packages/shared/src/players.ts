@@ -1,14 +1,24 @@
 import { z } from "zod"
-import { nullableText, requiredText, visibleTexts } from "./visible-text.ts"
+import {
+  isBlank,
+  limitedLine,
+  limitedNullableText,
+  limitedRequiredText,
+} from "./visible-text.ts"
+
+export const MAX_PLAYER_NAME = 60
+export const MAX_NICKNAME = 30
+// Keeps the batch insert within a single statement.
+export const MAX_BATCH_NAMES = 200
 
 const OPTION_REQUIRED = "Escolha uma das opções."
 const PLAYER_NAME_REQUIRED = "Dá um nome para o jogador."
+const PLAYER_NAME_TOO_LONG = `O nome tem no máximo ${String(MAX_PLAYER_NAME)} caracteres.`
 const NICKNAME_REQUIRED = "Escreva o apelido."
+const NICKNAME_TOO_LONG = `O apelido tem no máximo ${String(MAX_NICKNAME)} caracteres.`
 const NAMES_REQUIRED = "Coloque pelo menos um nome."
+const TOO_MANY_NAMES = `São no máximo ${String(MAX_BATCH_NAMES)} nomes por vez.`
 const CHANGE_REQUIRED = "Mude pelo menos um campo."
-
-// Keeps the batch insert within a single statement.
-const MAX_BATCH_NAMES = 200
 
 export const playerPositionSchema = z.enum(
   ["outfield", "goalkeeper"],
@@ -32,8 +42,20 @@ export const playerPaceSchema = z.enum(
   OPTION_REQUIRED
 )
 
-const playerNameSchema = requiredText(PLAYER_NAME_REQUIRED)
-const nicknameSchema = nullableText(NICKNAME_REQUIRED)
+const PLAYER_NAME_MESSAGES = {
+  invalid: PLAYER_NAME_REQUIRED,
+  tooLong: PLAYER_NAME_TOO_LONG,
+}
+
+const playerNameSchema = limitedRequiredText(
+  MAX_PLAYER_NAME,
+  PLAYER_NAME_MESSAGES
+)
+const batchLineSchema = limitedLine(MAX_PLAYER_NAME, PLAYER_NAME_MESSAGES)
+const nicknameSchema = limitedNullableText(MAX_NICKNAME, {
+  invalid: NICKNAME_REQUIRED,
+  tooLong: NICKNAME_TOO_LONG,
+})
 
 export const createPlayerRequestSchema = z.object({
   name: playerNameSchema,
@@ -47,12 +69,15 @@ export const createPlayerRequestSchema = z.object({
 
 export const createPlayersBatchRequestSchema = z.object({
   names: z
-    .array(z.string(PLAYER_NAME_REQUIRED), NAMES_REQUIRED)
-    .overwrite(visibleTexts)
-    .min(1, NAMES_REQUIRED)
-    .max(
-      MAX_BATCH_NAMES,
-      `São no máximo ${String(MAX_BATCH_NAMES)} nomes por vez.`
+    .array(z.unknown(), NAMES_REQUIRED)
+    // Before the lines, so that a huge list does not answer with an error per line.
+    .refine(fitsInBatch, { error: TOO_MANY_NAMES, abort: true })
+    .pipe(
+      z
+        .array(batchLineSchema)
+        // After the lines, so that an error keeps the position of its line.
+        .overwrite((lines) => lines.filter((line) => line !== ""))
+        .min(1, NAMES_REQUIRED)
     ),
 })
 
@@ -119,3 +144,10 @@ export type PlayerWithAttributesList = z.infer<
   typeof playerWithAttributesListSchema
 >
 export type PlayerPhoto = z.infer<typeof playerPhotoSchema>
+
+function fitsInBatch(lines: readonly unknown[]): boolean {
+  const filled = lines.filter(
+    (line) => typeof line !== "string" || !isBlank(line)
+  )
+  return filled.length <= MAX_BATCH_NAMES
+}

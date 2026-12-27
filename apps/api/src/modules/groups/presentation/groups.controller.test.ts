@@ -180,6 +180,31 @@ describe("POST /groups (UC-01)", () => {
     expect(groups.count).toBe(0)
   })
 
+  it("accepts a name of 40 characters", async () => {
+    const name = "🔥".repeat(39) + "a"
+
+    const response = await createGroup(` ${name} `, "ana")
+
+    expect(response.status).toBe(201)
+    expect(await response.json()).toMatchObject({ name })
+  })
+
+  it.each(["a".repeat(41), "🔥".repeat(41)])(
+    "answers 400 to the longer name %s and saves nothing",
+    async (name) => {
+      const response = await createGroup(name, "ana")
+
+      expect(response.status).toBe(400)
+      expect(await response.json()).toMatchObject({
+        code: "validation_failed",
+        details: {
+          fields: { name: ["O nome do grupo tem no máximo 40 caracteres."] },
+        },
+      })
+      expect(groups.count).toBe(0)
+    }
+  )
+
   it("keeps malformed JSON as bad_request", async () => {
     const response = await postGroup("{", "ana")
 
@@ -219,6 +244,18 @@ describe("GET /groups (RN-002)", () => {
     expect(groupListSchema.parse(body).groups.map(({ slug }) => slug)).toEqual([
       "racha",
     ])
+  })
+
+  it("shows a group whose name is over the current maximum", async () => {
+    const name = "a".repeat(80)
+    await groups.create({ name, slug: "old", ownerId: "ana" } as NewGroup)
+
+    const list = await get("/groups", "ana")
+    const detail = await get("/groups/old", "ana")
+
+    expect([list.status, detail.status]).toEqual([200, 200])
+    expect(await list.json()).toMatchObject({ groups: [{ name }] })
+    expect(await detail.json()).toMatchObject({ name })
   })
 
   it("answers an empty list to who has no group", async () => {

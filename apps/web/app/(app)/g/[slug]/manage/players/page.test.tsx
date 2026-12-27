@@ -48,6 +48,13 @@ function openList(role: GroupRole, players: PlayerWithAttributes[] = everyone, h
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }))
 const rows = () => screen.getAllByRole("listitem").map((row) => row.textContent)
 const type = (label: string, value: string) => fireEvent.change(screen.getByRole("textbox", { name: label }), { target: { value } })
+const textbox = (label: string) => screen.getByRole<HTMLInputElement>("textbox", { name: label })
+/** The error linked to the field, or null when the field is not marked as wrong. */
+function errorOf(label: string) {
+  const input = textbox(label)
+  if (input.getAttribute("aria-invalid") !== "true") return null
+  return document.getElementById(input.getAttribute("aria-describedby") ?? "")?.textContent
+}
 const pressed = (group: string) =>
   within(screen.getByRole("group", { name: group }))
     .queryAllByRole("button", { pressed: true })
@@ -228,6 +235,40 @@ describe("a new player", () => {
     expect(api.writes()).toEqual([])
   })
 
+  test("shows each text over the maximum in its own field, whole, and sends nothing", async () => {
+    const { api } = openList("admin")
+    await openNewPlayer()
+
+    type("Nome", "a".repeat(61))
+    type("Apelido", "b".repeat(31))
+    click("Adicionar")
+
+    expect(errorOf("Nome")).toBe("O nome tem no máximo 60 caracteres.")
+    expect(errorOf("Apelido")).toBe("O apelido tem no máximo 30 caracteres.")
+    expect(document.activeElement).toBe(textbox("Nome"))
+    expect(textbox("Nome").value).toBe("a".repeat(61))
+    expect(textbox("Apelido").value).toBe("b".repeat(31))
+    expect(api.writes()).toEqual([])
+  })
+
+  test("takes the focus to the nickname when only it is wrong, and creates once it fits", async () => {
+    const { api } = openList("admin", everyone, { [CREATE]: () => Response.json(dudu, { status: 201 }) })
+    await openNewPlayer()
+
+    type("Nome", "🔥".repeat(60))
+    type("Apelido", "b".repeat(31))
+    click("Adicionar")
+
+    expect(errorOf("Nome")).toBeNull()
+    expect(document.activeElement).toBe(textbox("Apelido"))
+    expect(api.writes()).toEqual([])
+
+    type("Apelido", "b".repeat(30))
+    click("Adicionar")
+    expect(errorOf("Apelido")).toBeNull()
+    await waitFor(() => expect(api.writes()[0]?.body).toMatchObject({ name: "🔥".repeat(60), nickname: "b".repeat(30) }))
+  })
+
   test("CA5: starts without a rating, and sends only the level that was chosen", async () => {
     const { api } = openList("admin", everyone, { [CREATE]: () => Response.json(dudu, { status: 201 }) })
     await openNewPlayer()
@@ -351,6 +392,50 @@ describe("editing a player", () => {
     click("Salvar")
 
     await waitFor(() => expect(api.writes()).toEqual([{ route: PATCH, body: { nickname: null } }]))
+  })
+
+  describe("with a name and a nickname from before the maximums", () => {
+    const old = { ...lucao, name: "a".repeat(80), nickname: "b".repeat(40) }
+
+    test.each([
+      ["position", () => click("Goleiro"), { position: "goalkeeper" }],
+      ["type", () => click("Convidado"), { type: "guest" }],
+      ["nickname", () => type("Apelido", "Lucaço"), { nickname: "Lucaço" }],
+      ["name", () => type("Nome", "Lucas"), { name: "Lucas" }],
+    ])("changes the %s without touching the rest", async (_, change, body) => {
+      const { api } = openList("admin", [old], { [PATCH]: () => Response.json({ ...old, ...body }) })
+      await openPlayer(/^b+/)
+
+      change()
+      click("Salvar")
+
+      await waitFor(() => expect(api.writes()).toEqual([{ route: PATCH, body }]))
+    })
+
+    test("changes the photo", async () => {
+      const { api } = openList("admin", [old], { [PHOTO]: () => Response.json({ avatarUrl: "https://api.test/uploads/a.webp" }) })
+      const sheet = await openPlayer(/^b+/)
+
+      fireEvent.change(sheet.getByLabelText(/^Foto/), { target: { files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] } })
+      click("Salvar")
+
+      await waitFor(() => expect(api.writes().map(({ route }) => route)).toEqual([PHOTO]))
+    })
+
+    test("refuses another long name, and accepts the old one back", async () => {
+      const { api } = openList("admin", [old])
+      await openPlayer(/^b+/)
+
+      type("Nome", "c".repeat(61))
+      click("Salvar")
+      expect(errorOf("Nome")).toBe("O nome tem no máximo 60 caracteres.")
+      expect(errorOf("Apelido")).toBeNull()
+
+      type("Nome", `${old.name} `)
+      click("Salvar")
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+      expect(api.writes()).toEqual([])
+    })
   })
 
   test("saving without a change closes the sheet and asks nothing of the API", async () => {

@@ -1,0 +1,34 @@
+import { createPlayersBatchRequestSchema, fromFirstVisible, MAX_PLAYER_NAME } from "@meujogo/shared"
+
+const EXCERPT_LENGTH = 24
+
+type BatchReading = {
+  /** One name per filled line. With an error, they are only for the preview, and a longer one comes cut. */
+  names: string[]
+  error: string | null
+}
+
+export function readBatch(text: string): BatchReading {
+  const lines = text.split("\n")
+  const parsed = createPlayersBatchRequestSchema.safeParse({ names: lines })
+  if (parsed.success) return { names: parsed.data.names, error: null }
+
+  const longLines = parsed.error.issues.flatMap(({ path }) => (typeof path[1] === "number" ? [path[1]] : []))
+  if (longLines.length === 0) return { names: [], error: parsed.error.issues[0].message }
+
+  const cutLines = [...lines]
+  for (const index of longLines) cutLines[index] = startOf(lines[index], MAX_PLAYER_NAME)
+  const preview = createPlayersBatchRequestSchema.safeParse({ names: cutLines })
+  return {
+    names: preview.success ? preview.data.names : [],
+    error: `O nome “${startOf(lines[longLines[0]], EXCERPT_LENGTH)}…” tem mais de ${String(MAX_PLAYER_NAME)} caracteres.`,
+  }
+}
+
+/** A code point takes at most two units, so a huge text is not split whole. */
+function startOf(text: string, length: number): string {
+  return Array.from(fromFirstVisible(text).slice(0, length * 2))
+    .slice(0, length)
+    .join("")
+    .trimEnd()
+}

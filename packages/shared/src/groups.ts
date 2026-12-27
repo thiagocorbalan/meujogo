@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { requiredText } from "./visible-text.ts"
+import { limitedRequiredText } from "./visible-text.ts"
 
 export const groupRoleSchema = z.enum(["owner", "admin", "moderator", "player"])
 export const memberStatusSchema = z.enum(["active", "pending", "declined"])
@@ -14,10 +14,16 @@ export const leftoverPolicySchema = z.enum([
 ])
 export const drawModeSchema = z.enum(["random", "balanced"])
 
+export const MAX_GROUP_NAME = 40
+
 const GROUP_NAME_REQUIRED = "Dá um nome para o grupo."
+const GROUP_NAME_TOO_LONG = `O nome do grupo tem no máximo ${String(MAX_GROUP_NAME)} caracteres.`
 
 export const createGroupRequestSchema = z.object({
-  name: requiredText(GROUP_NAME_REQUIRED),
+  name: limitedRequiredText(MAX_GROUP_NAME, {
+    invalid: GROUP_NAME_REQUIRED,
+    tooLong: GROUP_NAME_TOO_LONG,
+  }),
 })
 
 export const groupSummarySchema = z.object({

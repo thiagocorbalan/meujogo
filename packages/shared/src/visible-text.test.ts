@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest"
-import { nullableText, requiredText, visibleTexts } from "./visible-text.ts"
+import {
+  fromFirstVisible,
+  limitedLine,
+  nullableText,
+  requiredText,
+} from "./visible-text.ts"
 
 const INVISIBLE_TEXTS = [
   "",
@@ -59,10 +64,45 @@ describe("nullableText", () => {
   })
 })
 
-describe("visibleTexts", () => {
-  it("cleans each text, keeps the order and drops the invisible ones", () => {
-    expect(
-      visibleTexts([" Guga ", ...INVISIBLE_TEXTS, "Lu\u0000cão", "Guga"])
-    ).toEqual(["Guga", "Lu cão", "Guga"])
+describe("limitedLine", () => {
+  const schema = limitedLine(4, {
+    invalid: "Não é texto.",
+    tooLong: "Passou do máximo.",
+  })
+
+  it.each(CLEANED_TEXTS)("cleans %j", (text, clean) => {
+    expect(schema.parse(text)).toBe(clean)
+  })
+
+  it.each([...INVISIBLE_TEXTS, "\u200b".repeat(5)])(
+    "turns %j into an empty line",
+    (text) => {
+      expect(schema.parse(text)).toBe("")
+    }
+  )
+
+  it.each([
+    [null, "Não é texto."],
+    ["🔥".repeat(5), "Passou do máximo."],
+  ])("rejects %j", (text, message) => {
+    const issues = schema.safeParse(text).error?.issues
+    expect(issues?.map((issue) => issue.message)).toEqual([message])
+  })
+})
+
+describe("fromFirstVisible", () => {
+  it.each([
+    ["Guga", "Guga"],
+    ["  Guga Silva", "Guga Silva"],
+    [`${"\u200b".repeat(60)}Guga`, "Guga"],
+    ["\u0000\u2800\u200b Guga", "Guga"],
+    ["Gu\u200bga", "Gu\u200bga"],
+    ["🔥 Guga", "🔥 Guga"],
+  ])("starts %j at the first character that shows", (text, expected) => {
+    expect(fromFirstVisible(text)).toBe(expected)
+  })
+
+  it.each(["", "  ", "\u200b\u2800"])("has nothing left of %j", (text) => {
+    expect(fromFirstVisible(text)).toBe("")
   })
 })

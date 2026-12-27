@@ -89,10 +89,27 @@ describe("createGroupRequestSchema", () => {
     }
   )
 
-  it("does not limit the name length", () => {
-    const name = "a".repeat(500)
-    expect(createGroupRequestSchema.parse({ name })).toEqual({ name })
-  })
+  it.each(["a".repeat(40), "🔥".repeat(40)])(
+    "accepts 40 characters, not counting the spaces around: %s",
+    (name) => {
+      expect(createGroupRequestSchema.parse({ name: `  ${name}  ` })).toEqual({
+        name,
+      })
+    }
+  )
+
+  it.each(["a".repeat(41), "🔥".repeat(41), "a".repeat(1_000_000)])(
+    "rejects a name over 40 characters with a single message",
+    (name) => {
+      const issues = createGroupRequestSchema.safeParse({ name }).error?.issues
+      expect(issues?.map(({ path, message }) => ({ path, message }))).toEqual([
+        {
+          path: ["name"],
+          message: "O nome do grupo tem no máximo 40 caracteres.",
+        },
+      ])
+    }
+  )
 
   it.each([
     ["empty", { name: "" }],
@@ -104,6 +121,7 @@ describe("createGroupRequestSchema", () => {
     ["only an emoji variation selector", { name: "\ufe0f" }],
     ["only a blank letter", { name: "\u3164" }],
     ["only a blank symbol", { name: "\u2800" }],
+    ["invisible and long", { name: "\u200b".repeat(500) }],
     ["missing", {}],
     ["null", { name: null }],
     ["a number", { name: 10 }],
@@ -118,6 +136,11 @@ describe("createGroupRequestSchema", () => {
 describe("groupSummarySchema", () => {
   it("accepts a group with emblem and accent color", () => {
     expect(groupSummarySchema.parse(summary)).toEqual(summary)
+  })
+
+  it("accepts a name saved before the maximum existed", () => {
+    const old = { ...summary, name: "a".repeat(500) }
+    expect(groupSummarySchema.parse(old)).toEqual(old)
   })
 
   it("accepts a group without emblem and accent color", () => {

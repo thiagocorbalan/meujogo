@@ -116,7 +116,7 @@ test.each(["![foto](https://a.com/a.png)", "![foto][a]\n\n[a]: https://a.com/a.p
 describe("a hostile text", () => {
   const fill = (piece: string) => piece.repeat(Math.ceil(20_000 / piece.length)).slice(0, 20_000)
 
-  test.each([">", "> - ", "1. ", "*[_", "- *\n", ">>>>>a\n\n", "*a ", "[", "[a]("])("full of %j shows without formatting", (piece) => {
+  test.each([">", "> - ", "> - > - > - > - > a\n", "1. ", "*[_", "- *\n", ">>>>>a\n\n", "a* ", "[a]("])("full of %j shows without formatting", (piece) => {
     const text = fill(piece)
     const container = show(text)
 
@@ -124,8 +124,9 @@ describe("a hostile text", () => {
     expect(container.querySelectorAll("*").length).toBeLessThan(5)
   })
 
-  test.each(["*", "- ", "a", "<a ", "&", "\\"])("full of %j shows", (piece) => {
-    expect(show(fill(piece)).childElementCount).toBe(1)
+  test.each(["*", "- ", "a", "<a ", "&", "\\", "[", "*a "])("full of %j keeps the formatting of the rest", (piece) => {
+    const container = show(`${fill(piece).slice(0, 19_900)}\n\n**Chegar cedo**`)
+    expect(container.querySelector("strong")?.textContent).toBe("Chegar cedo")
   })
 
   test("nested by indentation shows without formatting", () => {

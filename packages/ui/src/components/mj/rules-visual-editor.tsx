@@ -66,7 +66,7 @@ function RulesVisualEditor({ rules, onWrite, label, describedBy, isInvalid, isRe
       ...(isReadOnly ? { "aria-readonly": "true" } : {}),
       class: cn(
         rulesTextStyles,
-        "relative min-h-[50svh] rounded-xl bg-surface p-4 whitespace-break-spaces outline-none [font-variant-ligatures:none] focus-visible:ring-2 focus-visible:ring-ring aria-invalid:ring-2 aria-invalid:ring-destructive [&_li]:relative",
+        "relative min-h-[50svh] rounded-lg bg-surface-2 p-4 whitespace-break-spaces outline-none [font-variant-ligatures:none] focus-visible:ring-2 focus-visible:ring-ring aria-invalid:ring-2 aria-invalid:ring-destructive [&_li]:relative",
         "[&_.ProseMirror-selectednode]:outline-2 [&_.ProseMirror-selectednode]:outline-ring",
         "[&_.ProseMirror-separator]:m-0! [&_.ProseMirror-separator]:inline! [&_.ProseMirror-separator]:border-0!"
       ),
@@ -129,7 +129,7 @@ function RulesVisualEditor({ rules, onWrite, label, describedBy, isInvalid, isRe
         ))}
         <FormatButton icon="link" label="Link" isOn={linkAt(state) !== null} hasDialog onClick={() => askLink()} />
       </Toolbar.Root>
-      <div ref={holder} />
+      <div ref={holder} className="rounded-xl bg-surface p-2" />
       <RulesLinkDialog
         open={isAsking}
         question={question}

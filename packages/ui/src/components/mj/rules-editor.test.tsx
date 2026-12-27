@@ -1,15 +1,18 @@
 import { useState } from "react"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
+import { stubLayout } from "../../lib/testing"
 import { RulesEditor } from "./rules-editor"
 
+// A dialog takes longer than the usual second to open on a slow machine.
+const SLOW = { timeout: 4_000 }
+
+// jsdom has no layout, which the editor reads to keep the cursor in sight.
+let restoreLayout: () => void
 beforeAll(() => {
-  // jsdom has no layout, which the editor reads to keep the cursor in sight.
-  const nowhere = () => ({ length: 0, item: () => null, [Symbol.iterator]: [][Symbol.iterator] }) as unknown as DOMRectList
-  Range.prototype.getClientRects = nowhere
-  Range.prototype.getBoundingClientRect = () => new DOMRect()
-  Element.prototype.getClientRects = nowhere
+  restoreLayout = stubLayout()
 })
+afterAll(() => restoreLayout())
 
 const onChange = vi.fn<(markdown: string) => void>()
 beforeEach(() => onChange.mockClear())
@@ -132,7 +135,7 @@ describe("the toolbar", () => {
 
     act(() => buttons[0].focus())
     fireEvent.keyDown(buttons[0], { key: "ArrowRight" })
-    await waitFor(() => expect(document.activeElement).toBe(buttons[1]))
+    await waitFor(() => expect(document.activeElement).toBe(buttons[1]), SLOW)
   })
 
   test("undoes with the keyboard", () => {
@@ -146,7 +149,7 @@ describe("the toolbar", () => {
 })
 
 describe("the link", () => {
-  const dialog = () => screen.findByRole("dialog")
+  const dialog = () => screen.findByRole("dialog", {}, SLOW)
   const address = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Endereço" })
 
   test("goes over the selected text, also without https", async () => {
@@ -224,6 +227,19 @@ describe("a hostile text in the visual mode", () => {
     expect(screen.getByRole("note").textContent).toContain("Edite no modo Markdown.")
     show("Markdown")
     expect((field() as HTMLTextAreaElement).value).toBe(text)
+  })
+
+  test("too tangled, the Markdown mode says that it shows without formatting", async () => {
+    const notice = "Este texto é complexo demais e vai aparecer sem formatação."
+    open("# Horário")
+    show("Markdown")
+    expect(screen.queryByText(notice)).toBeNull()
+
+    fireEvent.change(field(), { target: { value: ">".repeat(11) } })
+    expect((await screen.findByText(notice, {}, SLOW)).closest('[role="status"]')).not.toBeNull()
+
+    fireEvent.change(field(), { target: { value: ">".repeat(10) } })
+    await waitFor(() => expect(screen.queryByText(notice)).toBeNull(), SLOW)
   })
 })
 

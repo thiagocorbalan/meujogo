@@ -607,7 +607,7 @@ function Rules() {
   return (
     <Block
       title="Regras do grupo"
-      note="Texto formatado (RulesText) e editor (RulesEditor). Os títulos ficam um nível abaixo do título da tela. HTML, tabela e código aparecem como texto, imagem não carrega e link só abre site ou e-mail. No editor, a barra é uma parada só do teclado, com setas; o formato ligado é a pílula cheia na tinta. O contador passa para a rosa-tinta acima do limite."
+      note="Texto formatado (RulesText) e editor (RulesEditor). Os títulos ficam um nível abaixo do título da tela. HTML, tabela e código aparecem como texto, imagem não carrega e link só abre site ou e-mail. No editor, a barra é uma parada só do teclado, com setas; o formato ligado é a pílula cheia na tinta. O contador passa para a rosa-tinta acima do limite. Texto complexo demais só abre no modo Markdown, com o aviso de que vai aparecer sem formatação."
     >
       <Demo>
         <Card>
@@ -619,6 +619,7 @@ function Rules() {
       <Demo>
         <RulesEditorDemo initial={GROUP_RULES} limit={20_000} />
         <RulesEditorDemo initial="Passou do limite." limit={10} />
+        <RulesEditorDemo initial={`${">".repeat(11)} Complexo demais`} limit={20_000} />
       </Demo>
     </Block>
   )

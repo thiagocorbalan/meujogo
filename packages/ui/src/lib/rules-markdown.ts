@@ -12,13 +12,20 @@ const DIALECT: Options["extensions"] = [
 
 // The parser takes quadratic time on some texts, and a deep tree overflows the stack of who walks it.
 const MAX_LINES = 2_000
+const MAX_CONTAINERS = 3_000
 const MAX_CONTAINERS_PER_LINE = 10
-const MAX_DELIMITERS_PER_BLOCK = 1_000
+const MAX_MATCHING_COST = 2_000_000
+const CHARACTERS_PER_STEP = 4
 const MAX_DEPTH = 40
 
 const CONTAINER_MARKER = /[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t]))/y
 const DIVIDER = /^[ \t]*(?:(?:-[ \t]*)+|(?:\*[ \t]*)+)$/
+const LINE_BREAK = /\r\n?|\n/
+const BLANK_LINE = /(?:\r\n?|\n)[ \t]*(?:\r\n?|\n)/
+const MARKS = /\*+|_+|[[\]]/g
 const LINK_PROTOCOLS = ["http:", "https:", "mailto:"]
+
+export const RULES_LINK_ATTRIBUTES = { target: "_blank", rel: "noopener nofollow" } as const
 
 /** Text from a single line break, which shows as one but is not a hard break in the source. */
 export type SoftBreak = Break & { data: { isSoft: true } }
@@ -45,31 +52,68 @@ export function safeLink(address: string): string | null {
 
 function isTooTangled(markdown: string): boolean {
   let lines = 0
-  let delimiters = 0
-  for (const line of markdown.split(/\r\n?|\n/)) {
-    if (line.trim() === "") {
-      delimiters = 0
-      continue
-    }
+  let containers = 0
+  for (const line of markdown.split(LINE_BREAK)) {
+    if (line.trim() === "") continue
     lines += 1
-    delimiters += line.match(/\*+|_+|\[/g)?.length ?? 0
-    if (lines > MAX_LINES || delimiters > MAX_DELIMITERS_PER_BLOCK) return true
-    if (hasTooManyContainers(line)) return true
+    const opened = countContainers(line)
+    containers += opened
+    if (lines > MAX_LINES || opened > MAX_CONTAINERS_PER_LINE || containers > MAX_CONTAINERS) return true
   }
-  return false
+  return isCostlyToMatch(markdown)
 }
 
-function hasTooManyContainers(line: string): boolean {
+function countContainers(line: string): number {
+  if (DIVIDER.test(line)) return 0
   let containers = 0
   CONTAINER_MARKER.lastIndex = 0
-  while (CONTAINER_MARKER.test(line)) {
-    containers += 1
-    if (containers > MAX_CONTAINERS_PER_LINE) {
-      CONTAINER_MARKER.lastIndex = 0
-      return !DIVIDER.test(line)
+  while (CONTAINER_MARKER.test(line)) containers += 1
+  return containers
+}
+
+/**
+ * A mark that closes makes the parser walk back to the one that opened it, or to the start of the block when
+ * there is none, and a link walks ahead to its end. Bold, italic and links that close right away are cheap,
+ * however many there are.
+ */
+function isCostlyToMatch(markdown: string): boolean {
+  let cost = 0
+  for (const block of markdown.split(BLANK_LINE)) {
+    const open: { mark: string; index: number; length: number }[] = []
+    let index = 0
+    for (const { 0: run, index: start } of block.matchAll(MARKS)) {
+      if (cost > MAX_MATCHING_COST) return true
+      index += 1
+      const mark = run[0]
+      if (mark === "[") continue
+      if (mark === "]") {
+        if (block[start + 1] === "(") cost += lengthOfLink(block, start) / CHARACTERS_PER_STEP
+        continue
+      }
+      const canClose = /\S/.test(block[start - 1] ?? " ")
+      const canOpen = /\S/.test(block[start + run.length] ?? " ")
+      let { length } = run
+      while (canClose && length > 0) {
+        const position = open.findLastIndex((other) => other.mark === mark)
+        const opener = open[position]
+        cost += index - (opener?.index ?? 0)
+        if (!opener) break
+        const matched = Math.min(length, opener.length)
+        // Each pair of a long run is one more level.
+        cost += matched ** 2
+        length -= matched
+        opener.length -= matched
+        open.length = opener.length > 0 ? position + 1 : position
+      }
+      if (canOpen && length > 0) open.push({ mark, index, length })
     }
   }
-  return false
+  return cost > MAX_MATCHING_COST
+}
+
+function lengthOfLink(block: string, start: number): number {
+  const end = block.indexOf(")", start)
+  return (end === -1 ? block.length : end) - start
 }
 
 function isTooDeep(root: Root): boolean {

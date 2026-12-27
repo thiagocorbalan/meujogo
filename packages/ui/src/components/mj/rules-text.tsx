@@ -2,7 +2,7 @@ import { memo } from "react"
 import type { Root } from "mdast"
 import Markdown, { type Components, type Options } from "react-markdown"
 import { cn } from "@meujogo/ui/lib/utils"
-import { parseRules, safeLink } from "@meujogo/ui/lib/rules-markdown"
+import { parseRules, RULES_LINK_ATTRIBUTES, safeLink } from "@meujogo/ui/lib/rules-markdown"
 import { rulesTextStyles } from "@meujogo/ui/lib/rules-styles"
 
 type Processor = ThisParameterType<Extract<NonNullable<Options["remarkPlugins"]>[number], (...args: never[]) => unknown>>
@@ -18,7 +18,7 @@ const COMPONENTS: Components = {
   h5: ({ children }) => <h6>{children}</h6>,
   a: ({ href, title, children }) =>
     href ? (
-      <a href={href} title={title} target="_blank" rel="noopener nofollow">
+      <a href={href} title={title} {...RULES_LINK_ATTRIBUTES}>
         {children}
       </a>
     ) : (

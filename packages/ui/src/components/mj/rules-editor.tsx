@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@meujogo/ui/components
 import { Textarea } from "@meujogo/ui/components/ui/textarea"
 import { iconPath } from "@meujogo/ui/icons"
 import { readRules } from "@meujogo/ui/lib/rules-document"
+import { parseRules } from "@meujogo/ui/lib/rules-markdown"
 import { cn } from "@meujogo/ui/lib/utils"
 
 type RulesEditorProps = {
@@ -45,15 +46,18 @@ function RulesEditor({ value, onChange, count, limit, label = "Regras", errorId,
           <VisualMode value={value} onChange={onChange} {...field} />
         </TabsContent>
         <TabsContent value="markdown">
-          <Textarea
-            aria-label={field.label}
-            aria-describedby={field.describedBy}
-            aria-invalid={field.isInvalid || undefined}
-            readOnly={readOnly}
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            className="min-h-[50svh] rounded-xl bg-surface p-4 leading-relaxed"
-          />
+          <PlainTextNotice markdown={value} />
+          <div className="rounded-xl bg-surface p-2">
+            <Textarea
+              aria-label={field.label}
+              aria-describedby={field.describedBy}
+              aria-invalid={field.isInvalid || undefined}
+              readOnly={readOnly}
+              value={value}
+              onChange={(event) => onChange(event.target.value)}
+              className="min-h-[50svh] p-4 leading-relaxed"
+            />
+          </div>
         </TabsContent>
       </Tabs>
       <p
@@ -68,6 +72,28 @@ function RulesEditor({ value, onChange, count, limit, label = "Regras", errorId,
 
 function Count({ value }: { value: number }) {
   return <span className="font-num text-base font-semibold">{value.toLocaleString("pt-BR")}</span>
+}
+
+function PlainTextNotice({ markdown }: { markdown: string }) {
+  // Typing does not wait for the reading of a long text.
+  const settled = React.useDeferredValue(markdown)
+  const isPlain = React.useMemo(() => parseRules(settled) === null, [settled])
+  return (
+    <div role="status">
+      {isPlain ? (
+        <Notice className="mb-3">Este texto é complexo demais e vai aparecer sem formatação.</Notice>
+      ) : null}
+    </div>
+  )
+}
+
+function Notice({ children, className }: { children: string; className?: string }) {
+  return (
+    <Alert role="note" className={className}>
+      <Icon path={iconPath("info")} />
+      <AlertDescription>{children}</AlertDescription>
+    </Alert>
+  )
 }
 
 type VisualModeProps = {
@@ -86,10 +112,7 @@ function VisualMode({ value, onChange, ...field }: VisualModeProps) {
 
   if (!opened.rules) {
     return (
-      <Alert role="note">
-        <Icon path={iconPath("info")} />
-        <AlertDescription>Este texto é complexo demais para o modo visual. Edite no modo Markdown.</AlertDescription>
-      </Alert>
+      <Notice>Este texto é complexo demais para o modo visual. Edite no modo Markdown.</Notice>
     )
   }
   return (

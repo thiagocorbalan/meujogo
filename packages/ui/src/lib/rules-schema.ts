@@ -1,7 +1,5 @@
 import { Schema, type Attrs, type DOMOutputSpec } from "prosemirror-model"
-import { safeLink } from "./rules-markdown"
-
-export const RULES_LINK_ATTRIBUTES = { target: "_blank", rel: "noopener nofollow" } as const
+import { RULES_LINK_ATTRIBUTES, safeLink } from "./rules-markdown"
 
 /** Everything the rules can be made of. What is pasted and is not here loses the formatting and keeps the text. */
 export const rulesSchema = new Schema({

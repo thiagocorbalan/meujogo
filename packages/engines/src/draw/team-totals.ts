@@ -1,12 +1,14 @@
-import { FIELD_POSITIONS, PACE_LEVELS, SKILL_LEVELS } from "./levels.ts"
-import type { DrawFieldPosition, DrawPlayer, DrawWeights } from "./types.ts"
+import { PACE_LEVELS, SKILL_LEVELS } from "./levels.ts"
+import type { DrawPlayer, DrawWeights } from "./types.ts"
 
 export interface TeamTotals {
   elo: number
   skill: number
   pace: number
   goals: number
-  positions: Record<DrawFieldPosition, number>
+  defense: number
+  midfield: number
+  attack: number
 }
 
 export function emptyTotals(): TeamTotals {
@@ -15,67 +17,104 @@ export function emptyTotals(): TeamTotals {
     skill: 0,
     pace: 0,
     goals: 0,
-    positions: { defense: 0, midfield: 0, attack: 0 },
+    defense: 0,
+    midfield: 0,
+    attack: 0,
   }
 }
 
-export function addPlayer(totals: TeamTotals, player: DrawPlayer): void {
-  totals.elo += player.elo
-  totals.skill += SKILL_LEVELS[player.skill]
-  totals.pace += PACE_LEVELS[player.pace]
-  totals.goals += player.goalsPerMatch
-  totals.positions[player.fieldPosition] += 1
+/** What one player adds to a team. */
+export function shareOf(player: DrawPlayer): TeamTotals {
+  const share = emptyTotals()
+  share.elo = player.elo
+  share.skill = SKILL_LEVELS[player.skill]
+  share.pace = PACE_LEVELS[player.pace]
+  share.goals = player.goalsPerMatch
+  share[player.fieldPosition] = 1
+  return share
 }
 
-export function removePlayer(totals: TeamTotals, player: DrawPlayer): void {
-  totals.elo -= player.elo
-  totals.skill -= SKILL_LEVELS[player.skill]
-  totals.pace -= PACE_LEVELS[player.pace]
-  totals.goals -= player.goalsPerMatch
-  totals.positions[player.fieldPosition] -= 1
+export function addShare(totals: TeamTotals, share: TeamTotals): void {
+  totals.elo += share.elo
+  totals.skill += share.skill
+  totals.pace += share.pace
+  totals.goals += share.goals
+  totals.defense += share.defense
+  totals.midfield += share.midfield
+  totals.attack += share.attack
+}
+
+export function replaceShare(
+  totals: TeamTotals,
+  leaving: TeamTotals,
+  arriving: TeamTotals
+): void {
+  totals.elo += arriving.elo - leaving.elo
+  totals.skill += arriving.skill - leaving.skill
+  totals.pace += arriving.pace - leaving.pace
+  totals.goals += arriving.goals - leaving.goals
+  totals.defense += arriving.defense - leaving.defense
+  totals.midfield += arriving.midfield - leaving.midfield
+  totals.attack += arriving.attack - leaving.attack
 }
 
 export function totalsOf(players: readonly DrawPlayer[]): TeamTotals {
   const totals = emptyTotals()
-  for (const player of players) addPlayer(totals, player)
+  for (const player of players) addShare(totals, shareOf(player))
   return totals
 }
 
+/**
+ * The search calls this for every swap it tries: a helper that receives the
+ * field name would read better, but dynamic access is too slow for that.
+ */
 export function costOfTotals(
   teams: readonly TeamTotals[],
   playersPerTeam: number,
   weights: DrawWeights
 ): number {
-  return (
-    (weights.elo * amplitude(teams, "elo")) / playersPerTeam / 100 +
-    weights.skill * amplitude(teams, "skill") +
-    weights.pace * amplitude(teams, "pace") +
-    weights.goals * amplitude(teams, "goals") +
-    weights.position * positionGap(teams)
-  )
-}
-
-function amplitude(
-  teams: readonly TeamTotals[],
-  part: "elo" | "skill" | "pace" | "goals"
-): number {
-  let highest = Number.NEGATIVE_INFINITY
-  let lowest = Number.POSITIVE_INFINITY
+  const first = teams[0]
+  let highestElo = first.elo
+  let lowestElo = first.elo
+  let highestSkill = first.skill
+  let lowestSkill = first.skill
+  let highestPace = first.pace
+  let lowestPace = first.pace
+  let highestGoals = first.goals
+  let lowestGoals = first.goals
+  let defense = 0
+  let midfield = 0
+  let attack = 0
   for (const team of teams) {
-    const value = team[part]
-    if (value > highest) highest = value
-    if (value < lowest) lowest = value
+    if (team.elo > highestElo) highestElo = team.elo
+    else if (team.elo < lowestElo) lowestElo = team.elo
+    if (team.skill > highestSkill) highestSkill = team.skill
+    else if (team.skill < lowestSkill) lowestSkill = team.skill
+    if (team.pace > highestPace) highestPace = team.pace
+    else if (team.pace < lowestPace) lowestPace = team.pace
+    if (team.goals > highestGoals) highestGoals = team.goals
+    else if (team.goals < lowestGoals) lowestGoals = team.goals
+    defense += team.defense
+    midfield += team.midfield
+    attack += team.attack
   }
-  return highest - lowest
-}
 
-function positionGap(teams: readonly TeamTotals[]): number {
-  let gap = 0
-  for (const position of FIELD_POSITIONS) {
-    let total = 0
-    for (const team of teams) total += team.positions[position]
-    const ideal = total / teams.length
-    for (const team of teams) gap += Math.abs(team.positions[position] - ideal)
+  const idealDefense = defense / teams.length
+  const idealMidfield = midfield / teams.length
+  const idealAttack = attack / teams.length
+  let positionGap = 0
+  for (const team of teams) {
+    positionGap +=
+      Math.abs(team.defense - idealDefense) +
+      Math.abs(team.midfield - idealMidfield) +
+      Math.abs(team.attack - idealAttack)
   }
-  return gap
+
+  return (
+    (weights.elo * (highestElo - lowestElo)) / playersPerTeam / 100 +
+    weights.skill * (highestSkill - lowestSkill) +
+    weights.pace * (highestPace - lowestPace) +
+    weights.goals * (highestGoals - lowestGoals) +
+    weights.position * positionGap
+  )
 }

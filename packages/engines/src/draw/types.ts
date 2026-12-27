@@ -27,7 +27,7 @@ export interface TeamSummary {
   pace: number
 }
 
-export type DrawMode = "random"
+export type DrawMode = "random" | "balanced"
 
 export interface DrawInput<P extends DrawPlayer> {
   readonly mode: DrawMode

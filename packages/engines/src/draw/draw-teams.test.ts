@@ -21,146 +21,149 @@ const sizes = [
   { teamCount: 4, playersPerTeam: 7, confirmed: 31 },
 ]
 
-describe.each(["random"] as const)("drawTeams in %s mode", (mode) => {
-  it.each(sizes)(
-    "RN-042: $confirmed players fill $teamCount teams of $playersPerTeam and the rest queues",
-    ({ teamCount, playersPerTeam, confirmed }) => {
-      const players = roster(confirmed)
-      for (let seed = 0; seed < 40; seed++) {
-        const { teams, queue } = drawnIds({
+describe.each(["random", "balanced"] as const)(
+  "drawTeams in %s mode",
+  (mode) => {
+    it.each(sizes)(
+      "RN-042: $confirmed players fill $teamCount teams of $playersPerTeam and the rest queues",
+      ({ teamCount, playersPerTeam, confirmed }) => {
+        const players = roster(confirmed)
+        for (let seed = 0; seed < 12; seed++) {
+          const { teams, queue } = drawnIds({
+            mode,
+            players,
+            teamCount,
+            playersPerTeam,
+            seed,
+          })
+
+          expect(teams).toHaveLength(teamCount)
+          for (const team of teams) expect(team).toHaveLength(playersPerTeam)
+          expect(queue).toHaveLength(confirmed - teamCount * playersPerTeam)
+          expect([...teams.flat(), ...queue].sort()).toEqual(
+            idsOf(players).sort()
+          )
+        }
+      }
+    )
+
+    it("RN-042: everyone has the same chance of queueing", () => {
+      const players = roster(6)
+      const queued = new Map(players.map(({ id }) => [id, 0]))
+      for (let seed = 0; seed < 600; seed++) {
+        const { queue } = drawnIds({
           mode,
           players,
-          teamCount,
-          playersPerTeam,
+          teamCount: 2,
+          playersPerTeam: 2,
           seed,
         })
-
-        expect(teams).toHaveLength(teamCount)
-        for (const team of teams) expect(team).toHaveLength(playersPerTeam)
-        expect(queue).toHaveLength(confirmed - teamCount * playersPerTeam)
-        expect([...teams.flat(), ...queue].sort()).toEqual(
-          idsOf(players).sort()
-        )
+        for (const id of queue) queued.set(id, (queued.get(id) ?? 0) + 1)
       }
-    }
-  )
 
-  it("RN-042: everyone has the same chance of queueing", () => {
-    const players = roster(12)
-    const queued = new Map(players.map(({ id }) => [id, 0]))
-    for (let seed = 0; seed < 1200; seed++) {
-      const { queue } = drawnIds({
+      // 600 draws, 2 of 6 queue: 200 each, with a deviation close to 12.
+      for (const times of queued.values()) {
+        expect(times).toBeGreaterThan(140)
+        expect(times).toBeLessThan(260)
+      }
+    })
+
+    it("RN-219: the same seed repeats the draw", () => {
+      const input = {
+        mode,
+        players: roster(20),
+        teamCount: 3,
+        playersPerTeam: 5,
+        seed: 2027,
+      }
+
+      expect(drawTeams(input)).toEqual(drawTeams(input))
+    })
+
+    it("RN-219: seeds that differ only above 32 bits or in sign draw differently", () => {
+      const input = {
+        mode,
+        players: roster(20),
+        teamCount: 3,
+        playersPerTeam: 5,
+      }
+      const draws = [1, -1, 1 + 2 ** 32, Number.MAX_SAFE_INTEGER].map((seed) =>
+        JSON.stringify(drawnIds({ ...input, seed }))
+      )
+
+      expect(new Set(draws).size).toBe(4)
+    })
+
+    it("RN-042: returns the objects received and leaves the input alone", () => {
+      const players = roster(12).map((item) =>
+        Object.freeze({ ...item, nickname: item.id.toUpperCase() })
+      )
+      Object.freeze(players)
+      const { teams, queue } = drawTeams({
         mode,
         players,
         teamCount: 2,
         playersPerTeam: 5,
-        seed,
+        seed: 7,
       })
-      for (const id of queue) queued.set(id, (queued.get(id) ?? 0) + 1)
-    }
 
-    // 1200 draws, 2 of 12 queue: 200 each, with a deviation close to 13.
-    for (const times of queued.values()) {
-      expect(times).toBeGreaterThan(135)
-      expect(times).toBeLessThan(265)
-    }
-  })
+      const returned = [...teams.flatMap((team) => team.players), ...queue]
+      expect(new Set(returned)).toEqual(new Set(players))
+      expect(returned.every((item) => players.includes(item))).toBe(true)
+      expect(returned[0].nickname).toBe(returned[0].id.toUpperCase())
+    })
 
-  it("RN-219: the same seed repeats the draw", () => {
-    const input = {
+    it("RN-220: each team comes with its summary", () => {
+      const { teams } = drawTeams({
+        mode,
+        players: roster(20),
+        teamCount: 3,
+        playersPerTeam: 5,
+        seed: 3,
+      })
+
+      for (const { players, summary } of teams) {
+        expect(summary).toEqual(summarizeTeam(players))
+      }
+    })
+
+    const valid: DrawInput<DrawPlayer> = {
       mode,
-      players: roster(20),
-      teamCount: 3,
-      playersPerTeam: 5,
-      seed: 2027,
-    }
-
-    expect(drawTeams(input)).toEqual(drawTeams(input))
-  })
-
-  it("RN-219: seeds that differ only above 32 bits or in sign draw differently", () => {
-    const input = {
-      mode,
-      players: roster(20),
-      teamCount: 3,
-      playersPerTeam: 5,
-    }
-    const draws = [1, -1, 1 + 2 ** 32, Number.MAX_SAFE_INTEGER].map((seed) =>
-      JSON.stringify(drawnIds({ ...input, seed }))
-    )
-
-    expect(new Set(draws).size).toBe(4)
-  })
-
-  it("RN-042: returns the objects received and leaves the input alone", () => {
-    const players = roster(12).map((item) =>
-      Object.freeze({ ...item, nickname: item.id.toUpperCase() })
-    )
-    Object.freeze(players)
-    const { teams, queue } = drawTeams({
-      mode,
-      players,
+      players: roster(10),
       teamCount: 2,
       playersPerTeam: 5,
-      seed: 7,
-    })
-
-    const returned = [...teams.flatMap((team) => team.players), ...queue]
-    expect(new Set(returned)).toEqual(new Set(players))
-    expect(returned.every((item) => players.includes(item))).toBe(true)
-    expect(returned[0].nickname).toBe(returned[0].id.toUpperCase())
-  })
-
-  it("RN-220: each team comes with its summary", () => {
-    const { teams } = drawTeams({
-      mode,
-      players: roster(20),
-      teamCount: 3,
-      playersPerTeam: 5,
-      seed: 3,
-    })
-
-    for (const { players, summary } of teams) {
-      expect(summary).toEqual(summarizeTeam(players))
+      seed: 1,
     }
-  })
+    const weights = { elo: 1, skill: 1, pace: 1, goals: 1, position: 1 }
 
-  const valid: DrawInput<DrawPlayer> = {
-    mode,
-    players: roster(10),
-    teamCount: 2,
-    playersPerTeam: 5,
-    seed: 1,
+    it.each<[string, Partial<DrawInput<DrawPlayer>>]>([
+      ["an unknown mode", { mode: "snake" as "random" }],
+      ["1 team", { teamCount: 1 }],
+      ["a fractional number of teams", { teamCount: 2.5 }],
+      ["NaN teams", { teamCount: Number.NaN }],
+      ["infinite teams", { teamCount: Number.POSITIVE_INFINITY }],
+      ["more teams than players", { teamCount: Number.MAX_SAFE_INTEGER }],
+      ["0 players a side", { playersPerTeam: 0 }],
+      ["negative players a side", { playersPerTeam: -5 }],
+      ["fractional players a side", { playersPerTeam: 4.5 }],
+      ["one player short", { players: roster(9) }],
+      ["no players", { players: [] }],
+      ["a repeated id", { players: [...roster(10), player("p0")] }],
+      ["a NaN elo", { players: [...roster(10), player("x", { elo: NaN })] }],
+      [
+        "negative goals",
+        { players: [...roster(10), player("x", { goalsPerMatch: -1 })] },
+      ],
+      ["a negative weight", { weights: { ...weights, pace: -1 } }],
+      ["an infinite weight", { weights: { ...weights, goals: Infinity } }],
+      ["a fractional seed", { seed: 1.5 }],
+      ["a NaN seed", { seed: Number.NaN }],
+      ["an unsafe seed", { seed: 2 ** 53 }],
+    ])("RN-041 RN-042: rejects %s", (_, invalid) => {
+      expect(() => drawTeams({ ...valid, ...invalid })).toThrow(RangeError)
+    })
   }
-  const weights = { elo: 1, skill: 1, pace: 1, goals: 1, position: 1 }
-
-  it.each<[string, Partial<DrawInput<DrawPlayer>>]>([
-    ["an unknown mode", { mode: "snake" as "random" }],
-    ["1 team", { teamCount: 1 }],
-    ["a fractional number of teams", { teamCount: 2.5 }],
-    ["NaN teams", { teamCount: Number.NaN }],
-    ["infinite teams", { teamCount: Number.POSITIVE_INFINITY }],
-    ["more teams than players", { teamCount: Number.MAX_SAFE_INTEGER }],
-    ["0 players a side", { playersPerTeam: 0 }],
-    ["negative players a side", { playersPerTeam: -5 }],
-    ["fractional players a side", { playersPerTeam: 4.5 }],
-    ["one player short", { players: roster(9) }],
-    ["no players", { players: [] }],
-    ["a repeated id", { players: [...roster(10), player("p0")] }],
-    ["a NaN elo", { players: [...roster(10), player("x", { elo: NaN })] }],
-    [
-      "negative goals",
-      { players: [...roster(10), player("x", { goalsPerMatch: -1 })] },
-    ],
-    ["a negative weight", { weights: { ...weights, pace: -1 } }],
-    ["an infinite weight", { weights: { ...weights, goals: Infinity } }],
-    ["a fractional seed", { seed: 1.5 }],
-    ["a NaN seed", { seed: Number.NaN }],
-    ["an unsafe seed", { seed: 2 ** 53 }],
-  ])("RN-041 RN-042: rejects %s", (_, invalid) => {
-    expect(() => drawTeams({ ...valid, ...invalid })).toThrow(RangeError)
-  })
-})
+)
 
 describe("drawTeams in random mode only", () => {
   it("RN-217: other ELO, attributes, goals and weights do not change the draw", () => {

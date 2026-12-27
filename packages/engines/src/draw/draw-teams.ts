@@ -1,3 +1,4 @@
+import { balancedDivision } from "./balanced-division.ts"
 import { DEFAULT_DRAW_WEIGHTS } from "./imbalance-cost.ts"
 import { seededRandom } from "./seeded-random.ts"
 import { summarizeTeam } from "./summarize-team.ts"
@@ -12,14 +13,26 @@ export function drawTeams<P extends DrawPlayer>(
   input: DrawInput<P>
 ): DrawResult<P> {
   assertInput(input)
-  const { players, teamCount, playersPerTeam, seed } = input
+  const {
+    mode,
+    players,
+    teamCount,
+    playersPerTeam,
+    weights = DEFAULT_DRAW_WEIGHTS,
+    seed,
+  } = input
   const random = seededRandom(seed)
   const shuffled = random.shuffle(players)
   const drawnCount = teamCount * playersPerTeam
   const drawn = shuffled.slice(0, drawnCount)
 
+  const teams =
+    mode === "random"
+      ? dealInTurns(drawn, teamCount)
+      : balancedDivision(drawn, teamCount, weights, random)
+
   return {
-    teams: dealInTurns(drawn, teamCount).map((team) => ({
+    teams: teams.map((team) => ({
       players: team,
       summary: summarizeTeam(team),
     })),
@@ -41,7 +54,7 @@ function assertInput({
   weights = DEFAULT_DRAW_WEIGHTS,
   seed,
 }: DrawInput<DrawPlayer>): void {
-  if (mode !== "random") {
+  if (mode !== "random" && mode !== "balanced") {
     throw new RangeError(`unknown draw mode: ${String(mode)}`)
   }
   assertIntegerAtLeast("teamCount", teamCount, 2)

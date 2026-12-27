@@ -32,6 +32,8 @@ Troque o `EMAIL` pelo seu. O arquivo de `COOKIES` guarda a sua sessão: apague n
 
 ## 2. Entrar
 
+Na primeira vez, este passo cria a conta.
+
 ```sh
 post /api/auth/email-otp/send-verification-otp "{\"email\":\"$EMAIL\",\"type\":\"sign-in\"}"
 ```
@@ -52,11 +54,13 @@ corepack pnpm build --filter=@meujogo/api
 corepack pnpm --filter @meujogo/api admin:promote "$EMAIL"
 ```
 
+A promoção encerra todas as sessões da conta. Repita o passo 2 antes de seguir.
+
 Se a API estiver no ar em modo de desenvolvimento, pule o `build`: ela já está compilada.
 
 ## 4. Cadastrar o autenticador
 
-Faça isto até 15 minutos depois de entrar. Passou disso, a resposta é `reauth_required`: repita o passo 2.
+Faça isto até 15 minutos depois de entrar de novo. Passou disso, a resposta é `reauth_required`: repita o passo 2.
 
 ```sh
 post /api/auth/two-factor/enable '{}' | grep -o 'secret=[A-Z2-7]*'
@@ -127,6 +131,8 @@ Encerra todas as sessões da conta, inclusive a sua:
 ```sh
 post /api/auth/revoke-sessions '{}'
 ```
+
+O limite de 10 tentativas do código é da conta, não da sessão. Se ele já estourou, continua valendo depois disso e vence em até 15 minutos.
 
 ## No fim
 

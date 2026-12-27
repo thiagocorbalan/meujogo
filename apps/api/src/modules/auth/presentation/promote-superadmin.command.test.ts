@@ -3,7 +3,7 @@ import {
   AccountNotFoundError,
   AnotherSuperadminError,
   InvalidEmailAddressError,
-} from "./domain/auth-errors.js"
+} from "../domain/auth-errors.js"
 import { promoteSuperadminCommand } from "./promote-superadmin.command.js"
 
 const URL = "postgres://owner:secret-password@db.example/app"
@@ -24,6 +24,14 @@ describe("promoteSuperadminCommand", () => {
       expect(result.exitCode).toBe(0)
     }
   )
+
+  it("tells to sign in again only after promoting", async () => {
+    const messageOf = async (outcome: string) =>
+      (await run(["founder@example.com"], async () => outcome)).message
+
+    expect(await messageOf("promoted")).toMatch(/Entre de novo/)
+    expect(await messageOf("already_superadmin")).not.toMatch(/Entre de novo/)
+  })
 
   it.each([
     [new AccountNotFoundError(), /Não há conta/],

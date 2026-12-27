@@ -5,7 +5,7 @@ import { createPool } from "./db/database.providers.js"
 import * as schema from "./db/schema/index.js"
 import { PromoteSuperadmin } from "./modules/auth/application/promote-superadmin.js"
 import { DrizzlePlatformAccountsLock } from "./modules/auth/infrastructure/drizzle-platform-accounts.js"
-import { promoteSuperadminCommand } from "./modules/auth/promote-superadmin.command.js"
+import { promoteSuperadminCommand } from "./modules/auth/presentation/promote-superadmin.command.js"
 
 const env = envShape.pick({ DATABASE_URL: true }).safeParse(process.env)
 

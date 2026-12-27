@@ -1,12 +1,12 @@
 import type {
   PromoteSuperadmin,
   PromotionOutcome,
-} from "./application/promote-superadmin.js"
+} from "../application/promote-superadmin.js"
 import {
   AccountNotFoundError,
   AnotherSuperadminError,
   InvalidEmailAddressError,
-} from "./domain/auth-errors.js"
+} from "../domain/auth-errors.js"
 
 export interface CommandResult {
   exitCode: number
@@ -16,7 +16,8 @@ export interface CommandResult {
 const USAGE = "Uso: corepack pnpm --filter @meujogo/api admin:promote <e-mail>"
 
 const SUCCESS: Record<PromotionOutcome, string> = {
-  promoted: "Pronto: a conta é superadmin. Agora cadastre o autenticador.",
+  promoted:
+    "Pronto: a conta é superadmin, e as sessões dela foram encerradas. Entre de novo e cadastre o autenticador.",
   already_superadmin: "A conta já era superadmin. Nada mudou.",
 }
 

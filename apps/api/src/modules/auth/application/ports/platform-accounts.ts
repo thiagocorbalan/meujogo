@@ -4,6 +4,7 @@ export interface PlatformAccounts {
   findIdByEmail(email: EmailAddress): Promise<string | null>
   listSuperadminIds(): Promise<string[]>
   makeSuperadmin(id: string): Promise<void>
+  endSessions(id: string): Promise<void>
 }
 
 export interface PlatformAccountsLock {

@@ -21,6 +21,7 @@ interface Account {
 class FakeAccounts implements PlatformAccounts, PlatformAccountsLock {
   accounts: Account[] = []
   writes = 0
+  readonly signedIn = new Set(["founder", "player"])
 
   async exclusively<T>(run: (accounts: PlatformAccounts) => Promise<T>) {
     return run(this)
@@ -34,6 +35,10 @@ class FakeAccounts implements PlatformAccounts, PlatformAccountsLock {
     return this.accounts
       .filter(({ role }) => role === "superadmin")
       .map(({ id }) => id)
+  }
+
+  async endSessions(id: string) {
+    this.signedIn.delete(id)
   }
 
   async makeSuperadmin(id: string) {
@@ -63,13 +68,21 @@ describe("PromoteSuperadmin (RN-190)", () => {
     await expect(accounts.listSuperadminIds()).resolves.toEqual(["founder"])
   })
 
+  it("ends the sessions from before the promotion, only of that account", async () => {
+    await promote("founder@example.com")
+
+    expect([...accounts.signedIn]).toEqual(["player"])
+  })
+
   it("changes nothing when repeated for the same account", async () => {
     await promote("founder@example.com")
+    accounts.signedIn.add("founder")
 
     await expect(promote("founder@example.com")).resolves.toBe(
       "already_superadmin"
     )
     expect(accounts.writes).toBe(1)
+    expect(accounts.signedIn).toContain("founder")
   })
 
   it("refuses an account that does not exist", async () => {
@@ -85,6 +98,7 @@ describe("PromoteSuperadmin (RN-190)", () => {
       AnotherSuperadminError
     )
     await expect(accounts.listSuperadminIds()).resolves.toEqual(["founder"])
+    expect(accounts.signedIn).toContain("player")
   })
 
   it("refuses an invalid address", async () => {

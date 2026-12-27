@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
-import { user } from "../../../db/schema/index.js"
+import { session, user } from "../../../db/schema/index.js"
 import type { PlatformRole } from "../../../kernel/platform-role.js"
 import type {
   PlatformAccounts,
@@ -49,5 +49,9 @@ class DrizzlePlatformAccounts implements PlatformAccounts {
       .update(user)
       .set({ role: SUPERADMIN })
       .where(eq(user.id, id))
+  }
+
+  async endSessions(id: string): Promise<void> {
+    await this.transaction.delete(session).where(eq(session.userId, id))
   }
 }

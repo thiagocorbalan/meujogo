@@ -31,5 +31,7 @@ async function promote(
   }
   if (superadmins.includes(id)) return "already_superadmin"
   await accounts.makeSuperadmin(id)
+  // Someone else may hold an older session, and it would be enough to enroll an authenticator.
+  await accounts.endSessions(id)
   return "promoted"
 }

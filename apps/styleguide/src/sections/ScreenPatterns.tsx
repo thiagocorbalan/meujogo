@@ -459,7 +459,7 @@ function PlayersToRate({ disabled }: { disabled?: boolean }) {
   )
 }
 
-function Upload(props: Pick<React.ComponentProps<typeof ImageUpload>, "label" | "initials" | "shape" | "error" | "disabled">) {
+function Upload(props: Pick<React.ComponentProps<typeof ImageUpload>, "label" | "initials" | "error" | "disabled">) {
   const [file, setFile] = React.useState<File | null>(null)
   return <ImageUpload {...props} file={file} onFileChange={setFile} />
 }
@@ -961,11 +961,10 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Envio de imagem" note="A prévia usa o corte quadrado e central que o servidor faz: redonda para jogador, quadrada para emblema. Aceita JPEG, PNG e WebP de até 5 MB; o erro fica ligado ao campo.">
+      <Block title="Envio de imagem" note="A foto do jogador: a prévia redonda usa o corte quadrado e central que o servidor faz. O emblema do grupo tem recorte próprio, abaixo. Aceita JPEG, PNG e WebP de até 5 MB; o erro fica ligado ao campo.">
         <Demo>
           <div className="flex flex-col gap-6 rounded-xl bg-surface p-4">
             <Upload label="Foto" initials="DU" />
-            <Upload label="Emblema" initials="RB" shape="square" />
             <Upload label="Foto" initials="LU" error="Só imagem, até 5 MB." />
             <Upload label="Foto" initials="GU" disabled />
           </div>

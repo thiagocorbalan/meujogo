@@ -21,7 +21,6 @@ type ImageUploadProps = {
   /** Arquivo escolhido e ainda não enviado; aparece no lugar da imagem salva. */
   file: File | null
   onFileChange: (file: File) => void
-  shape?: "round" | "square"
   /** No lugar da prévia comum. */
   preview?: React.ReactNode
   description?: React.ReactNode
@@ -37,7 +36,6 @@ function ImageUpload({
   currentUrl,
   file,
   onFileChange,
-  shape = "round",
   preview,
   description,
   error,
@@ -68,10 +66,7 @@ function ImageUpload({
         {preview ?? (
           <span
             aria-hidden="true"
-            className={cn(
-              "relative flex size-20 shrink-0 items-center justify-center overflow-hidden bg-purple font-display text-2xl font-semibold text-white",
-              shape === "round" ? "rounded-full" : "rounded-xl"
-            )}
+            className="relative flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-purple font-display text-2xl font-semibold text-white"
           >
             {initials || <Icon path={iconPath("photo")} className="size-8" />}
             {source ? <Preview source={source} /> : null}

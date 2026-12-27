@@ -64,24 +64,37 @@ const players: DrawPlayer[] = rows.map(
   })
 )
 
-const seed = Number(process.argv[2] ?? 1)
-if (Number.isSafeInteger(seed)) {
-  showDraw(seed)
-} else {
-  console.error("A semente precisa ser um número inteiro. Exemplo: 7")
+const [firstSeed = 1, secondSeed] = process.argv.slice(2, 4).map(Number)
+if (![firstSeed, secondSeed ?? 0].every(Number.isSafeInteger)) {
+  console.error("Cada semente precisa ser um número inteiro. Exemplo: 7 8")
   process.exitCode = 1
+} else {
+  const previousTeams = showDraw("Sorteio equilibrado", firstSeed)
+  if (secondSeed !== undefined) {
+    console.log("")
+    showDraw("Ressorteio equilibrado", secondSeed, previousTeams)
+  }
 }
 
-function showDraw(seed: number): void {
-  const { teams, queue } = drawTeams({
+/** Returns the ids of each team drawn. */
+function showDraw(
+  title: string,
+  seed: number,
+  previousTeams?: string[][]
+): string[][] {
+  const { teams, queue, repeated } = drawTeams({
     mode: "balanced",
     players,
     teamCount: TEAM_COUNT,
     playersPerTeam: PLAYERS_PER_TEAM,
     seed,
+    previousTeams,
   })
 
-  console.log(`Sorteio equilibrado, semente ${String(seed)}`)
+  console.log(`${title}, semente ${String(seed)}`)
+  if (repeated) {
+    console.log("Não há outra divisão possível: os times se repetiram.")
+  }
   teams.forEach(({ players: team, summary }, index) => {
     const { defense, midfield, attack } = summary.positions
     console.log(`\nTime ${String(index + 1)}`)
@@ -101,6 +114,7 @@ function showDraw(seed: number): void {
 
   const cost = imbalanceCost(teams.map((team) => team.players))
   console.log(`\nCusto de desequilíbrio: ${decimal(cost, 2)}`)
+  return teams.map((team) => team.players.map(({ id }) => id))
 }
 
 function describe(player: DrawPlayer): string {

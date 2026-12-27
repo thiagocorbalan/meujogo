@@ -32,20 +32,34 @@ interface Search {
 /**
  * Starts from random divisions and swaps players between teams while the cost
  * drops, nudging each result to try again nearby. Then picks one of the
- * divisions seen close to the lowest cost.
+ * divisions seen close to the lowest cost, never the avoided one.
  */
 export function balancedDivision<P extends DrawPlayer>(
   players: readonly P[],
   teamCount: number,
   weights: DrawWeights,
-  random: SeededRandom
+  random: SeededRandom,
+  avoided?: readonly number[]
 ): P[][] {
+  const shares = players.map(shareOf)
+  const playersPerTeam = players.length / teamCount
+  const searchWeights = withHighestAtOne(weights)
   const search: Search = {
-    shares: players.map(shareOf),
+    shares,
     teamCount,
-    playersPerTeam: players.length / teamCount,
-    weights: withHighestAtOne(weights),
-    near: new NearDivisions(COST_ROUNDING),
+    playersPerTeam,
+    weights: searchWeights,
+    near: new NearDivisions(
+      COST_ROUNDING,
+      avoided && {
+        cost: costOfTotals(
+          totalsByTeam(shares, avoided, teamCount),
+          playersPerTeam,
+          searchWeights
+        ),
+        teamOf: avoided,
+      }
+    ),
     stepsLeft: MAX_STEPS,
   }
   const evenTeams = players.map((_, index) => index % teamCount)
@@ -100,8 +114,7 @@ function withHighestAtOne(weights: DrawWeights): DrawWeights {
  */
 function descend(search: Search, teamOf: number[]): number {
   const { shares, teamCount } = search
-  const totals = Array.from({ length: teamCount }, emptyTotals)
-  shares.forEach((share, index) => addShare(totals[teamOf[index]], share))
+  const totals = totalsByTeam(shares, teamOf, teamCount)
   search.stepsLeft -= shares.length
   let cost = evaluate(search, totals, teamOf)
 
@@ -130,6 +143,16 @@ function descend(search: Search, teamOf: number[]): number {
   return cost
 }
 
+function totalsByTeam(
+  shares: readonly TeamTotals[],
+  teamOf: readonly number[],
+  teamCount: number
+): TeamTotals[] {
+  const totals = Array.from({ length: teamCount }, emptyTotals)
+  shares.forEach((share, index) => addShare(totals[teamOf[index]], share))
+  return totals
+}
+
 /** The two players may be teammates, and then nothing changes. */
 function swapAtRandom(teamOf: number[], random: SeededRandom): void {
   const one = random.below(teamOf.length)
@@ -139,6 +162,7 @@ function swapAtRandom(teamOf: number[], random: SeededRandom): void {
   teamOf[other] = teamOfOne
 }
 
+/** The avoided division costs too much to settle on, so the search moves past it. */
 function evaluate(
   search: Search,
   totals: readonly TeamTotals[],
@@ -147,8 +171,8 @@ function evaluate(
   const cost = costOfTotals(totals, search.playersPerTeam, search.weights)
   search.stepsLeft -= search.teamCount
   if (search.near.accepts(cost)) {
-    search.near.add(cost, teamOf)
     search.stepsLeft -= teamOf.length
+    if (!search.near.add(cost, teamOf)) return Number.POSITIVE_INFINITY
   }
   return cost
 }

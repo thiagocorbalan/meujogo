@@ -277,23 +277,31 @@ describe("drawTeams in balanced mode", MANY_DRAWS, () => {
     expect(balancedTeams(players, 2, 1, weights).flat()).toHaveLength(10)
   })
 
-  it("RN-044: 3 teams of 5 from 20 players take under 200 ms on an idle machine", () => {
-    // Weighed against fixed work done right after, so that a busy machine slows
-    // both: 8 times 25 ms. Tries again only while over the limit.
-    let lowestRatio = Number.POSITIVE_INFINITY
-    for (let seed = 0; seed < TIMED_ATTEMPTS && lowestRatio >= 8; seed++) {
-      const draw = timeInMs(() =>
-        drawTeams({
-          mode: "balanced",
+  it.each([
+    { draw: "first", again: false },
+    { draw: "second", again: true },
+  ])(
+    "RN-044 RN-219: a $draw draw of 3 teams of 5 from 20 players takes under 200 ms on an idle machine",
+    ({ again }) => {
+      // Weighed against fixed work done right after, so that a busy machine
+      // slows both: 8 times 25 ms. Tries again only while over the limit.
+      let lowestRatio = Number.POSITIVE_INFINITY
+      for (let seed = 0; seed < TIMED_ATTEMPTS && lowestRatio >= 8; seed++) {
+        const input = {
+          mode: "balanced" as const,
           players: roster(20),
           teamCount: 3,
           playersPerTeam: 5,
           seed,
-        })
-      )
-      lowestRatio = Math.min(lowestRatio, draw / timeInMs(fixedWork))
-    }
+        }
+        const previousTeams = again
+          ? drawTeams(input).teams.map((team) => idsOf(team.players))
+          : undefined
+        const draw = timeInMs(() => drawTeams({ ...input, previousTeams }))
+        lowestRatio = Math.min(lowestRatio, draw / timeInMs(fixedWork))
+      }
 
-    expect(lowestRatio).toBeLessThan(8)
-  })
+      expect(lowestRatio).toBeLessThan(8)
+    }
+  )
 })

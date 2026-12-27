@@ -38,6 +38,11 @@ export interface DrawInput<P extends DrawPlayer> {
   readonly weights?: DrawWeights
   /** Any safe integer: the same input and seed repeat the draw. */
   readonly seed: number
+  /**
+   * The ids of each team on screen, even if changed by hand. The balanced mode
+   * does not repeat them; the random mode ignores them.
+   */
+  readonly previousTeams?: readonly (readonly string[])[]
 }
 
 export interface DrawnTeam<P extends DrawPlayer> {
@@ -48,4 +53,6 @@ export interface DrawnTeam<P extends DrawPlayer> {
 export interface DrawResult<P extends DrawPlayer> {
   teams: DrawnTeam<P>[]
   queue: P[]
+  /** The previous teams came back because no other division is possible. */
+  repeated: boolean
 }

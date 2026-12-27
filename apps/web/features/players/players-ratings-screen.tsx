@@ -12,14 +12,12 @@ import { FilterPills } from "@meujogo/ui/components/mj/filter-pills"
 import { ListGroup } from "@meujogo/ui/components/mj/list"
 import { PlayerRatingRow } from "@meujogo/ui/components/mj/player-rating-row"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
-import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@meujogo/ui/components/ui/empty"
 import { Input } from "@meujogo/ui/components/ui/input"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
 import { initialsOf } from "@meujogo/ui/lib/initials"
 import { useQuery } from "@tanstack/react-query"
-import { ApiError } from "../../lib/api-client"
 import { useAccess } from "../access/access-query"
 import { SaveFailure } from "../courts/save-failure"
 import { SaveButton } from "../forms/save-button"
@@ -28,53 +26,71 @@ import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
 import { useCurrentGroup } from "../group-shell/use-current-group"
 import { displayName, matchesSearch } from "./player-names"
-import { playerAttributesQuery, useRatePlayers } from "./player-queries"
-import {
-  countTouched,
-  EMPTY_BOARD,
-  forgetSaved,
-  ratingsToSave,
-  receive,
-  touch,
-  type RatingBoard,
-} from "./rating-board"
+import { playerAttributesQuery, statusOf, useAttributesCleanup, useRatePlayers } from "./player-queries"
+import { PlayersMessage } from "./players-message"
+import { countTouched, forgetSaved, ratingsToSave, touch, type RatingBoard } from "./rating-board"
+import { useRatingBoard } from "./use-rating-board"
 
 type Filter = "all" | "unrated"
 
 export function PlayersRatingsScreen() {
-  const { group } = useCurrentGroup()
+  const { group, signedIn } = useCurrentGroup()
 
-  return group ? <GroupRatings group={group} /> : null
+  return group && signedIn ? <GroupRatings group={group} email={signedIn.account.email} /> : null
 }
 
-function GroupRatings({ group: { slug, role } }: { group: GroupSummary }) {
-  const canManage = isAdminRole(role)
+function GroupRatings({ group: { slug, role }, email }: { group: GroupSummary; email: string }) {
   const { reload: reloadAccess } = useAccess()
-  const { data, error: loadError, refetch } = useQuery({ ...playerAttributesQuery(slug), enabled: canManage })
+  const [wasRefused, setWasRefused] = useState(false)
+  const [isSessionOver, setIsSessionOver] = useState(false)
+  const canRate = isAdminRole(role) && !wasRefused
+  const {
+    data,
+    error: loadError,
+    refetch,
+  } = useQuery({
+    ...playerAttributesQuery(slug),
+    // Another refusal of the session would take the screen away before the person signs in again.
+    enabled: canRate && !isSessionOver,
+  })
   const save = useRatePlayers(slug)
   // A second tap can come before the screen is drawn again.
   const isSending = useRef(false)
-  const [board, setBoard] = useState(EMPTY_BOARD)
+  const { board, setBoard, wereMarksLost } = useRatingBoard({ slug, email, canRate, players: data?.players })
   const [wasEmptySave, setWasEmptySave] = useState(false)
+  const [search, setSearch] = useState("")
+  const filter: Filter = useSearchParams().get("filter") === "unrated" ? "unrated" : "all"
   const rate = useCallback(
     (id: string, values: AttributeValues) => setBoard((current) => touch(current, id, values)),
-    []
+    [setBoard]
   )
+  useAttributesCleanup(slug, canRate)
 
-  if (data && data.players !== board.source) setBoard(receive(board, data.players))
+  // The API knows of a lost role before the access is read again.
+  if (!wasRefused && [save.error, loadError].some((error) => statusOf(error) === 403)) setWasRefused(true)
 
   const listPath = `/g/${slug}/manage/players`
-  const touchedCount = countTouched(board)
-  const unratedCount = board.players.filter(isUnrated).length
-  const hasBoard = data !== undefined && (board.players.length > 0 || board.missing.length > 0)
-
-  if (!canManage && board.touched.size === 0) {
+  if (!canRate) {
     return (
       <DetailScreen title="Atributos de jogo" parentPath={listPath}>
-        <Message action={<PlayersLink path={listPath} />}>Só quem é admin avalia os atributos.</Message>
+        <PlayersMessage
+          description={wereMarksLost ? "O que você marcou não foi salvo." : undefined}
+          action={<PlayersLink path={listPath} />}
+          isAlert={wereMarksLost}
+        >
+          Só quem é admin avalia os atributos.
+        </PlayersMessage>
       </DetailScreen>
     )
   }
+
+  const { players, touched, missing } = board
+  const unrated = players.filter(isUnrated)
+  const filtered = filter === "unrated" ? unrated : players
+  const found = filtered.filter((player) => matchesSearch(player, search))
+  const touchedCount = countTouched(board)
+  const hiddenCount = touchedCount - found.filter(({ id }) => touched.has(id)).length
+  const hasBoard = data !== undefined && (players.length > 0 || missing.length > 0)
 
   function submit() {
     if (isSending.current) return
@@ -84,9 +100,14 @@ function GroupRatings({ group: { slug, role } }: { group: GroupSummary }) {
     isSending.current = true
     save.mutate(ratings, {
       onSuccess: () => {
+        setIsSessionOver(false)
         setBoard((current) => forgetSaved(current, ratings))
         const news = ratings.length === 1 ? "1 jogador avaliado." : `${String(ratings.length)} jogadores avaliados.`
         toast.success(touchedCount > ratings.length ? `${news} Salve de novo para gravar o que falta.` : news)
+      },
+      onError: (error) => {
+        const status = statusOf(error)
+        if (status !== null) setIsSessionOver(status === 401)
       },
       onSettled: () => {
         isSending.current = false
@@ -103,9 +124,9 @@ function GroupRatings({ group: { slug, role } }: { group: GroupSummary }) {
     <DetailScreen
       title="Atributos de jogo"
       subtitle={
-        unratedCount > 0 ? (
+        unrated.length > 0 ? (
           <>
-            <span className="font-num font-semibold">{unratedCount}</span> sem avaliação
+            <span className="font-num font-semibold">{unrated.length}</span> sem avaliação
           </>
         ) : undefined
       }
@@ -113,23 +134,9 @@ function GroupRatings({ group: { slug, role } }: { group: GroupSummary }) {
       footer={
         hasBoard ? (
           <ActionBar>
-            <SaveNotice
-              board={board}
-              canManage={canManage}
-              error={save.error}
-              wasEmptySave={wasEmptySave && touchedCount === 0}
-            />
-            <p role="status" className="text-center text-sm font-semibold text-foreground">
-              {touchedCount === 0 ? (
-                "Ninguém marcado ainda"
-              ) : (
-                <>
-                  <span className="font-num text-base">{touchedCount}</span>{" "}
-                  {touchedCount === 1 ? "jogador" : "jogadores"} para salvar
-                </>
-              )}
-            </p>
-            <SaveButton isSaving={save.isPending} disabled={!canManage} onClick={submit}>
+            <SaveNotice board={board} error={save.error} wasEmptySave={wasEmptySave && touchedCount === 0} />
+            <TouchedCount count={touchedCount} hiddenCount={hiddenCount} />
+            <SaveButton isSaving={save.isPending} onClick={submit}>
               Salvar
             </SaveButton>
           </ActionBar>
@@ -142,93 +149,108 @@ function GroupRatings({ group: { slug, role } }: { group: GroupSummary }) {
         ) : (
           <RatingsLoading />
         )
-      ) : board.players.length === 0 ? (
-        <Message action={<PlayersLink path={listPath} />}>Ninguém para avaliar ainda.</Message>
+      ) : players.length === 0 ? (
+        <PlayersMessage
+          icon="group"
+          description="Quem joga na linha aparece aqui depois do cadastro."
+          action={<PlayersLink path={listPath} />}
+        >
+          Ninguém para avaliar ainda.
+        </PlayersMessage>
       ) : (
-        <Ratings board={board} unratedCount={unratedCount} onRate={rate} isLocked={save.isPending || !canManage} />
+        <div className="flex flex-1 flex-col gap-6">
+          <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+            <p>Só você e os admins veem isso. Vale para os próximos sorteios.</p>
+            <p>Se o nível marcado já está certo, toque nele para confirmar.</p>
+          </div>
+          <div className="flex flex-col gap-3">
+            <Input
+              type="search"
+              icon={iconPath("search")}
+              aria-label="Buscar jogador"
+              placeholder="Buscar jogador"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              className="bg-surface"
+            />
+            <FilterPills<Filter>
+              label="Filtrar jogadores"
+              options={[
+                { value: "all", label: "Todos" },
+                { value: "unrated", label: "Não avaliados", count: unrated.length },
+              ]}
+              value={filter}
+              onChange={writeFilter}
+            />
+          </div>
+          {found.length > 0 ? (
+            <RatingRows players={found} touched={touched} onRate={rate} isLocked={save.isPending} />
+          ) : (
+            <PlayersMessage>
+              {filtered.length === 0 ? "Todo mundo já foi avaliado." : "Ninguém com esse nome."}
+            </PlayersMessage>
+          )}
+        </div>
       )}
     </DetailScreen>
   )
 }
 
-type RatingsProps = {
-  board: RatingBoard
-  unratedCount: number
+type RatingRowsProps = Pick<RatingBoard, "players" | "touched"> & {
   onRate: (id: string, values: AttributeValues) => void
   isLocked: boolean
 }
 
-function Ratings({ board: { players, touched }, unratedCount, onRate, isLocked }: RatingsProps) {
-  const filter: Filter = useSearchParams().get("filter") === "unrated" ? "unrated" : "all"
-  const [search, setSearch] = useState("")
-  const filtered = filter === "unrated" ? players.filter(isUnrated) : players
-  const found = filtered.filter((player) => matchesSearch(player, search))
-
+function RatingRows({ players, touched, onRate, isLocked }: RatingRowsProps) {
   return (
-    <div className="flex flex-1 flex-col gap-6">
-      <div className="flex flex-col gap-1 text-sm text-muted-foreground">
-        <p>Só você e os admins veem isso. Vale para os próximos sorteios.</p>
-        <p>Se o nível marcado já está certo, toque nele para confirmar.</p>
-      </div>
-      <div className="flex flex-col gap-3">
-        <Input
-          type="search"
-          icon={iconPath("search")}
-          aria-label="Buscar jogador"
-          placeholder="Buscar jogador"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className="bg-surface"
+    // The margins keep the focused level clear of the header and of the action bar, which stay over the list.
+    <ListGroup aria-label="Jogadores para avaliar" className="[&_button]:scroll-mt-20 [&_button]:scroll-mb-40">
+      {players.map((player) => (
+        <PlayerRatingRow
+          key={player.id}
+          id={player.id}
+          name={displayName(player)}
+          initials={initialsOf(displayName(player))}
+          photo={player.avatarUrl ?? undefined}
+          value={touched.get(player.id) ?? player}
+          status={touched.has(player.id) ? "to-save" : isUnrated(player) ? "unrated" : "rated"}
+          onRate={onRate}
+          disabled={isLocked}
         />
-        <FilterPills<Filter>
-          label="Filtrar jogadores"
-          options={[
-            { value: "all", label: "Todos" },
-            { value: "unrated", label: "Não avaliados", count: unratedCount },
-          ]}
-          value={filter}
-          onChange={writeFilter}
-        />
-      </div>
-      {found.length > 0 ? (
-        // The margins keep the focused level clear of the header and of the action bar, which stay over the list.
-        <ListGroup aria-label="Jogadores para avaliar" className="[&_button]:scroll-mt-20 [&_button]:scroll-mb-40">
-          {found.map((player) => (
-            <PlayerRatingRow
-              key={player.id}
-              id={player.id}
-              name={displayName(player)}
-              initials={initialsOf(displayName(player))}
-              photo={player.avatarUrl ?? undefined}
-              value={touched.get(player.id) ?? player}
-              status={touched.has(player.id) ? "to-save" : isUnrated(player) ? "unrated" : "rated"}
-              onRate={onRate}
-              disabled={isLocked}
-            />
-          ))}
-        </ListGroup>
+      ))}
+    </ListGroup>
+  )
+}
+
+/** Also counts the marked players that the filter or the search hides, because they are saved too. */
+function TouchedCount({ count, hiddenCount }: { count: number; hiddenCount: number }) {
+  return (
+    <p role="status" className="text-center text-sm font-semibold text-foreground">
+      {count === 0 ? (
+        "Ninguém marcado ainda"
       ) : (
-        <Message>{filtered.length === 0 ? "Todo mundo já foi avaliado." : "Ninguém com esse nome."}</Message>
+        <>
+          <span className="font-num text-base">{count}</span> {count === 1 ? "jogador" : "jogadores"} para salvar
+        </>
       )}
-    </div>
+      {hiddenCount > 0 ? (
+        <>
+          , <span className="font-num text-base">{hiddenCount}</span>{" "}
+          {hiddenCount === 1 ? "não aparece agora" : "não aparecem agora"}
+        </>
+      ) : null}
+    </p>
   )
 }
 
 type SaveNoticeProps = {
   board: RatingBoard
-  canManage: boolean
   error: Error | null
   wasEmptySave: boolean
 }
 
-function SaveNotice({ board, canManage, error, wasEmptySave }: SaveNoticeProps) {
-  if (!canManage) {
-    return (
-      <ErrorMessage>Você não é mais admin. O que você marcou continua aqui, mas só um admin pode salvar.</ErrorMessage>
-    )
-  }
-
-  const isSomeoneGone = error instanceof ApiError && error.status === 404
+function SaveNotice({ board, error, wasEmptySave }: SaveNoticeProps) {
+  const isSomeoneGone = statusOf(error) === 404
   const canSaveOthers = isSomeoneGone && countTouched(board) > 0
   return (
     <>
@@ -254,17 +276,6 @@ function Warning({ children }: { children: ReactNode }) {
       <Icon path={iconPath("warning")} className="mt-px size-[18px] shrink-0 text-ink" />
       <span className="min-w-0 wrap-anywhere">{children}</span>
     </p>
-  )
-}
-
-function Message({ action, children }: { action?: ReactNode; children: string }) {
-  return (
-    <Empty className="bg-transparent">
-      <EmptyHeader>
-        <EmptyTitle>{children}</EmptyTitle>
-      </EmptyHeader>
-      {action ? <EmptyContent>{action}</EmptyContent> : null}
-    </Empty>
   )
 }
 

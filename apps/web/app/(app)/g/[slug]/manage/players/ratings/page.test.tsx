@@ -44,6 +44,7 @@ function onAddressChange(listener: () => void) {
 
 beforeEach(() => {
   navigation.slug = SLUG
+  stillSignedIn()
   window.history.replaceState(null, "", PATH)
   const replaceState = window.history.replaceState.bind(window.history)
   vi.spyOn(window.history, "replaceState").mockImplementation((...change) => {
@@ -76,10 +77,12 @@ function openRatings({
         if (!player) throw new Error("Unknown player")
         return { ...player, ...attributes, attributesRatedAt: NOW }
       })
-      const rest = server.players.map((player) => saved.find(({ id }) => id === player.id) ?? player)
+      const byName = server.players
+        .map((player) => saved.find(({ id }) => id === player.id) ?? player)
+        .toSorted((one, other) => (one.nickname ?? one.name).localeCompare(other.nickname ?? other.name, "pt-BR"))
       server.players = [
-        ...rest.filter(({ attributesRatedAt }) => !attributesRatedAt),
-        ...rest.filter(({ attributesRatedAt }) => attributesRatedAt),
+        ...byName.filter(({ attributesRatedAt }) => !attributesRatedAt),
+        ...byName.filter(({ attributesRatedAt }) => attributesRatedAt),
       ]
       return Response.json({ players: saved })
     },
@@ -170,6 +173,7 @@ describe("the list", () => {
     openRatings({ players: [] })
 
     expect(await screen.findByText("Ninguém para avaliar ainda.")).toBeDefined()
+    expect(screen.getByText("Quem joga na linha aparece aqui depois do cadastro.")).toBeDefined()
     expect(screen.getByRole("link", { name: "Ver jogadores" }).getAttribute("href")).toBe(`/g/${SLUG}/manage/players`)
     expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull()
   })
@@ -218,7 +222,6 @@ describe("who can rate", () => {
   })
 
   test("someone who lost the role before the list came sees that it is not allowed", async () => {
-    stillSignedIn()
     openRatings({
       handlers: {
         [LIST]: () => refusal(403, "forbidden", "Você não tem permissão."),
@@ -254,7 +257,7 @@ describe("saving", () => {
     ])
     await waitFor(() => expect(names()).toEqual(["Igor"]))
     click("Todos")
-    expect(names()).toEqual(["Igor", "Dudu", "Lucão", "Bia"])
+    expect(names()).toEqual(["Igor", "Bia", "Dudu", "Lucão"])
     expect(screen.queryByText("Vai ser salvo")).toBeNull()
     expect(pressed("Lucão")).toEqual(["Alta", "Meio", "Rápido"])
   })
@@ -275,6 +278,25 @@ describe("saving", () => {
     expect(sent(api)).toEqual([
       players.map(({ id }) => ({ playerId: id, skill: "high", fieldPosition: "defense", pace: "slow" })),
     ])
+  })
+
+  test("tells how many of the marked ones are out of sight, by the filter or the search", async () => {
+    openRatings()
+    await loaded()
+    const summary = () => screen.getByText(/para salvar/).textContent
+    tap("Bia", "Média")
+    tap("Dudu", "Alta")
+    tap("Lucão", "Alta")
+    expect(summary()).toBe("3 jogadores para salvar")
+
+    click("Não avaliados 2")
+    expect(summary()).toBe("3 jogadores para salvar, 1 não aparece agora")
+    search("dudu")
+    expect(summary()).toBe("3 jogadores para salvar, 2 não aparecem agora")
+
+    click("Todos")
+    search("")
+    expect(summary()).toBe("3 jogadores para salvar")
   })
 
   test("asks for a touch instead of sending nothing", async () => {
@@ -409,23 +431,70 @@ describe("saving", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Dudu e Lucão saíram da lista e não vão ser salvos.")
   })
 
-  test("keeps what was marked when the role is lost, and does not let it be sent again", async () => {
-    stillSignedIn()
-    const { api } = openRatings({
-      handlers: {
-        [SAVE]: () => refusal(403, "forbidden", "Você não tem permissão para fazer isso."),
-        "GET /groups": () => Response.json({ groups: groupsAs("moderator") }),
-      },
-    })
-    await loaded()
-    tap("Dudu", "Alta")
-    fireEvent.click(saveButton())
+  describe("when the role is lost", () => {
+    const REFUSED = "Só quem é admin avalia os atributos."
+    const NOT_SAVED = "O que você marcou não foi salvo."
+    const expectNoAttributes = (queryClient: ReturnType<typeof renderInGroup>) => {
+      expect(names()).toEqual([])
+      const cached = JSON.stringify(queryClient.getQueriesData({ queryKey: ["groups", SLUG, "players"] }))
+      expect(cached).not.toMatch(/skill|fieldPosition|pace|attributesRatedAt/)
+    }
 
-    const lost = "Você não é mais admin. O que você marcou continua aqui, mas só um admin pode salvar."
-    expect(await screen.findByText(lost)).toBeDefined()
-    expect(pressed("Dudu")).toEqual(["Alta", "Meio", "Normal"])
-    expect(saveButton().disabled).toBe(true)
-    expect(api.writes()).toHaveLength(1)
+    test("by a save refused, takes every attribute away, the marked ones and the cache included", async () => {
+      const { api, queryClient } = openRatings({
+        handlers: {
+          [SAVE]: () => refusal(403, "forbidden", "Você não tem permissão para fazer isso."),
+          // Even if the access takes long to tell the new role.
+          "GET /groups": () => new Promise(() => {}),
+        },
+      })
+      await loaded()
+      queryClient.setQueryData(["groups", SLUG, "players", "with-attributes"], { players: everyone })
+      tap("Dudu", "Alta")
+      fireEvent.click(saveButton())
+
+      expect(await screen.findByText(REFUSED)).toBeDefined()
+      expect(screen.getByText(NOT_SAVED)).toBeDefined()
+      expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull()
+      expectNoAttributes(queryClient)
+      expect(api.reads().filter(({ route }) => route === LIST)).toHaveLength(1)
+    })
+
+    test("by a list refused behind the screen", async () => {
+      const { api, queryClient } = openRatings({ handlers: { "GET /groups": () => new Promise(() => {}) } })
+      await loaded()
+      tap("Dudu", "Alta")
+      api.handlers[LIST] = () => refusal(403, "forbidden", "Você não tem permissão para fazer isso.")
+      await refresh(queryClient)
+
+      expect(await screen.findByText(NOT_SAVED)).toBeDefined()
+      expectNoAttributes(queryClient)
+    })
+
+    test("by the access, and does not bring the marks back with the role", async () => {
+      const { queryClient } = openRatings()
+      await loaded()
+      tap("Dudu", "Alta")
+      const signedIn = queryClient.getQueryData<object>(ACCESS_QUERY_KEY)
+
+      act(() => void queryClient.setQueryData(ACCESS_QUERY_KEY, { ...signedIn, groups: groupsAs("moderator") }))
+      expect(await screen.findByText(NOT_SAVED)).toBeDefined()
+      expectNoAttributes(queryClient)
+
+      act(() => void queryClient.setQueryData(ACCESS_QUERY_KEY, { ...signedIn, groups: groupsAs("admin") }))
+      await loaded()
+      expect(screen.queryByText("Vai ser salvo")).toBeNull()
+    })
+
+    test("says nothing about marks when there were none", async () => {
+      const { api, queryClient } = openRatings({ handlers: { "GET /groups": () => new Promise(() => {}) } })
+      await loaded()
+      api.handlers[LIST] = () => refusal(403, "forbidden", "Você não tem permissão para fazer isso.")
+      await refresh(queryClient)
+
+      expect(await screen.findByText(REFUSED)).toBeDefined()
+      expect(screen.queryByText(NOT_SAVED)).toBeNull()
+    })
   })
 
   test("offers the sign-in in another tab when the session is over, without leaving the screen", async () => {
@@ -441,6 +510,89 @@ describe("saving", () => {
     expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
     expect(api.reads()).toHaveLength(1)
     expect(queryClient.getQueryState(ACCESS_QUERY_KEY)?.isInvalidated).toBe(false)
+  })
+})
+
+describe("when the session is over", () => {
+  const signedOut = () => refusal(401, "unauthenticated", "Entre para continuar.")
+
+  test("does not read the list again until a save works, so that the screen stays up", async () => {
+    const { api, queryClient } = openRatings()
+    await loaded()
+    const [save, list] = [api.handlers[SAVE], api.handlers[LIST]]
+    api.handlers[SAVE] = signedOut
+    api.handlers[LIST] = signedOut
+    tap("Dudu", "Alta")
+    fireEvent.click(saveButton())
+    await screen.findByRole("link", { name: "Entrar em outra aba" })
+
+    await refresh(queryClient)
+    expect(api.reads()).toHaveLength(1)
+    expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+
+    if (save && list) Object.assign(api.handlers, { [SAVE]: save, [LIST]: list })
+    fireEvent.click(saveButton())
+    expect(await screen.findByText("1 jogador avaliado.")).toBeDefined()
+    await waitFor(() => expect(api.reads()).toHaveLength(2))
+  })
+
+  /** What the access gate does on the way to the sign-in and back. */
+  async function leaveAndComeBack(queryClient: ReturnType<typeof renderInGroup>, access: object, back: object) {
+    act(() => void queryClient.setQueryData(ACCESS_QUERY_KEY, access))
+    await waitFor(() => expect(names()).toEqual([]))
+    act(() => void queryClient.setQueryData(ACCESS_QUERY_KEY, back))
+  }
+
+  test("gives the marks back when the same account signs in again", async () => {
+    const { api, queryClient } = openRatings()
+    await loaded()
+    const signedIn = queryClient.getQueryData<object>(ACCESS_QUERY_KEY) ?? {}
+    tap("Dudu", "Alta")
+
+    await leaveAndComeBack(queryClient, { status: "signed_out" }, signedIn)
+
+    await loaded()
+    expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(sent(api)).toEqual([[{ playerId: dudu.id, ...MEDIUM, skill: "high" }]]))
+  })
+
+  test("does not give them to another account, nor to who only left the screen", async () => {
+    const { queryClient } = openRatings()
+    await loaded()
+    const signedIn = queryClient.getQueryData<object>(ACCESS_QUERY_KEY) ?? {}
+    tap("Dudu", "Alta")
+    await leaveAndComeBack(
+      queryClient,
+      { status: "signed_out" },
+      { ...signedIn, account: { name: "Marta", email: "marta@example.com", image: null } }
+    )
+    await loaded()
+    expect(screen.queryByText("Vai ser salvo")).toBeNull()
+
+    tap("Dudu", "Alta")
+    await leaveAndComeBack(queryClient, { ...signedIn, groups: [] }, signedIn)
+    await loaded()
+    expect(screen.queryByText("Vai ser salvo")).toBeNull()
+  })
+
+  test("does not save as somebody else who signed in on another tab", async () => {
+    const { api, queryClient } = openRatings({
+      handlers: { "GET /groups": () => Response.json({ groups: groupsAs("admin") }) },
+    })
+    await loaded()
+    tap("Dudu", "Alta")
+    session.getSession.mockResolvedValue({
+      data: { ...SESSION, user: { ...SESSION.user, id: "u2", name: "Marta", email: "marta@example.com" } },
+      error: null,
+    })
+    fireEvent.click(saveButton())
+
+    await waitFor(() =>
+      expect(queryClient.getQueryData(ACCESS_QUERY_KEY)).toMatchObject({ account: { email: "marta@example.com" } })
+    )
+    await waitFor(() => expect(saveButton().getAttribute("aria-busy")).toBeNull())
+    expect(api.writes()).toEqual([])
   })
 })
 

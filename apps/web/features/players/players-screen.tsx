@@ -9,7 +9,6 @@ import { HeaderButton } from "@meujogo/ui/components/mj/header"
 import { ListGroup, ListRow, StatusChip } from "@meujogo/ui/components/mj/list"
 import { PlayerAvatar } from "@meujogo/ui/components/mj/player-avatar"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
-import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@meujogo/ui/components/ui/empty"
 import { Input } from "@meujogo/ui/components/ui/input"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { iconPath } from "@meujogo/ui/icons"
@@ -23,7 +22,8 @@ import { tabPath } from "../group-shell/tabs"
 import { useCurrentGroup } from "../group-shell/use-current-group"
 import { PlayerEditor } from "./player-editor"
 import { displayName, matchesSearch } from "./player-names"
-import { playersQuery } from "./player-queries"
+import { playersQuery, useAttributesCleanup } from "./player-queries"
+import { PlayersMessage } from "./players-message"
 
 const FILTERS: readonly { value: PlayerStatus; label: string; empty: string }[] = [
   { value: "active", label: "Ativos", empty: "Nenhum jogador ativo." },
@@ -43,6 +43,7 @@ function GroupPlayers({ group }: { group: GroupSummary }) {
   const { reload: reloadAccess } = useAccess()
   const canManage = isAdminRole(group.role)
   const { data, error, refetch } = useQuery(playersQuery(group.slug, canManage))
+  useAttributesCleanup(group.slug, canManage)
   const listRef = useRef<HTMLElement>(null)
   const [editing, setEditing] = useState<Editing>({ isOpen: false, player: null })
 
@@ -120,6 +121,7 @@ function PlayersList({ players, onEdit, ratingsPath, listRef, whenEmpty }: Playe
         <div className="flex flex-col gap-3">
           {ratingsPath ? (
             <Link href={ratingsPath} className={buttonVariants({ variant: "secondary" })}>
+              <Icon path={iconPath("attributes")} />
               Avaliar atributos
             </Link>
           ) : null}
@@ -163,7 +165,7 @@ function PlayersList({ players, onEdit, ratingsPath, listRef, whenEmpty }: Playe
         ))}
         {players.length === 0 ? whenEmpty : null}
         {players.length > 0 && sections.length === 0 ? (
-          <Message>{withStatus.length === 0 ? filter.empty : "Ninguém com esse nome."}</Message>
+          <PlayersMessage>{withStatus.length === 0 ? filter.empty : "Ninguém com esse nome."}</PlayersMessage>
         ) : null}
       </section>
     </>
@@ -202,7 +204,7 @@ function Counted({ count, one, many }: { count: number; one: string; many: strin
 
 function NoPlayers({ slug, canManage }: { slug: string; canManage: boolean }) {
   return (
-    <Message
+    <PlayersMessage
       icon="group"
       action={
         canManage ? (
@@ -213,23 +215,7 @@ function NoPlayers({ slug, canManage }: { slug: string; canManage: boolean }) {
       }
     >
       Ninguém cadastrado ainda.
-    </Message>
-  )
-}
-
-function Message({ icon, action, children }: { icon?: string; action?: ReactNode; children: string }) {
-  return (
-    <Empty className="bg-transparent">
-      <EmptyHeader>
-        {icon ? (
-          <EmptyMedia variant="icon">
-            <Icon path={iconPath(icon)} />
-          </EmptyMedia>
-        ) : null}
-        <EmptyTitle>{children}</EmptyTitle>
-      </EmptyHeader>
-      {action ? <EmptyContent>{action}</EmptyContent> : null}
-    </Empty>
+    </PlayersMessage>
   )
 }
 

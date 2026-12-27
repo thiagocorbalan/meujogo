@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import type { GroupRole, PlayerWithAttributes } from "@meujogo/shared"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
+import { groupsAs } from "../../../../../../features/group-shell/testing"
 import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
 import Page from "./page"
 
@@ -199,6 +200,17 @@ describe("the list", () => {
     expect(links.map((link) => link.getAttribute("href"))).toEqual(
       Array.from({ length: count }, () => `/g/${SLUG}/manage/players/ratings`)
     )
+  })
+
+  test("drops the attributes from the cache when the role is lost", async () => {
+    const { queryClient } = openList("admin")
+    await screen.findByText("Marcão")
+    const signedIn = queryClient.getQueryData<object>(["access"])
+
+    act(() => void queryClient.setQueryData(["access"], { ...signedIn, groups: groupsAs("player") }))
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Novo jogador" })).toBeNull())
+    expect(queryClient.getQueryData(["groups", SLUG, "players", "with-attributes"])).toBeUndefined()
   })
 
   test("does not offer the batch to who cannot register", async () => {

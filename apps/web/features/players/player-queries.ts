@@ -10,11 +10,14 @@ import {
   type PlayerWithAttributes,
   type UpdatePlayerRequest,
 } from "@meujogo/shared"
+import { useEffect } from "react"
 import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { apiDelete, ApiError, apiGet, apiUpload, apiWrite } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
+import { checkAccountChange } from "../access/access-query"
 import { isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
 import { compareForRating } from "./player-attributes"
+import type { RatingBoard } from "./rating-board"
 
 const playersPath = (slug: string) => `/groups/${slug}/players`
 const attributesPath = (slug: string) => `${playersPath(slug)}/attributes`
@@ -53,6 +56,38 @@ export function playerAttributesQuery(slug: string) {
   })
 }
 
+/** Only the owner and the admins see the attributes: who is neither any more keeps no copy of them. */
+export function useAttributesCleanup(slug: string, canManage: boolean): void {
+  const queryClient = useQueryClient()
+
+  useEffect(() => {
+    if (canManage) return
+    queryClient.removeQueries({ queryKey: playersQuery(slug, true).queryKey })
+    queryClient.removeQueries({ queryKey: playerAttributesQuery(slug).queryKey })
+    dropUnsavedRatings(queryClient, slug)
+  }, [queryClient, slug, canManage])
+}
+
+type UnsavedRatings = { email: string; board: RatingBoard }
+
+const unsavedRatingsKey = (slug: string) => [...playersKey(slug), "unsaved-ratings"]
+
+export function keepUnsavedRatings(queryClient: QueryClient, slug: string, unsaved: UnsavedRatings): void {
+  // Signing in can take longer than a query without a screen lasts.
+  queryClient.setQueryDefaults(unsavedRatingsKey(slug), { gcTime: Infinity })
+  queryClient.setQueryData(unsavedRatingsKey(slug), unsaved)
+}
+
+/** What the same account had marked when its session ended. */
+export function readUnsavedRatings(queryClient: QueryClient, slug: string, email: string): RatingBoard | null {
+  const unsaved = queryClient.getQueryData<UnsavedRatings>(unsavedRatingsKey(slug))
+  return unsaved?.email === email ? unsaved.board : null
+}
+
+export function dropUnsavedRatings(queryClient: QueryClient, slug: string): void {
+  queryClient.removeQueries({ queryKey: unsavedRatingsKey(slug) })
+}
+
 export async function countActivePlayers(queryClient: QueryClient, slug: string): Promise<number> {
   const { players } = await queryClient.fetchQuery(playersQuery(slug, true))
   return players.filter(({ status }) => status === "active").length
@@ -72,12 +107,14 @@ export function usePlayersMutation<Input, Output>(slug: string, write: (input: I
   })
 }
 
-/** Rates many players at once, all or none. What was marked on the screen outlives every failure. */
+/** Rates many players at once, all or none. */
 export function useRatePlayers(slug: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: playersKey(slug),
     mutationFn: async (ratings: PlayerRating[]) => {
+      // The cookie is of whoever signed in last, on any tab, and would sign what another person marked.
+      if (await checkAccountChange(queryClient)) throw new Error("The session is of another account")
       const { players } = await apiWrite("PUT", attributesPath(slug), playerWithAttributesListSchema, { ratings })
       await storePlayers(queryClient, slug, players)
       return players
@@ -148,6 +185,6 @@ function isAccessRefused(error: Error | null): boolean {
   return [401, 403, 404].includes(statusOf(error) ?? 0)
 }
 
-function statusOf(error: unknown): number | null {
+export function statusOf(error: unknown): number | null {
   return error instanceof ApiError ? error.status : null
 }

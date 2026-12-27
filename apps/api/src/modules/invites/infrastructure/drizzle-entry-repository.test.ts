@@ -143,10 +143,11 @@ describe("what an entry reads of the group", () => {
 
 describe("the player of an entry", () => {
   it.each([
-    ["free", [[null]], [], true],
-    ["linked to an account", [["user_2"]], [], false],
+    ["free", [[null, null]], [], true],
+    ["linked to an account", [["user_2", null]], [], false],
+    ["removed (RN-236)", [[null, EXPIRES_AT]], [], false],
     ["deleted, or of another group", [], [], false],
-    ["requested", [[null]], [["member_2"]], false],
+    ["requested", [[null, null]], [["member_2"]], false],
   ])(
     "is looked up in the group under the lock: %s",
     async (_what, player, requests, isFree) => {

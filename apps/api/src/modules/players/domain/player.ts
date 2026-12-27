@@ -1,4 +1,5 @@
 import { NEW_PLAYER_DEFAULTS } from "../../../kernel/new-player.js"
+import { PlayerRemovedError } from "./player-errors.js"
 
 export type PlayerStatus = "active" | "injured" | "inactive"
 
@@ -32,6 +33,8 @@ export interface Player extends NewPlayer {
   readonly id: string
   readonly userId: string | null
   readonly avatarKey: string | null
+  /** When the account behind the player was deleted. */
+  readonly removedAt: Date | null
 }
 
 export type PlayerInput = Partial<PlayerProfile> & Pick<PlayerProfile, "name">
@@ -39,6 +42,12 @@ export type PlayerInput = Partial<PlayerProfile> & Pick<PlayerProfile, "name">
 export type PlayerChanges = Partial<
   Omit<NewPlayer, "elo" | "attributesRatedAt"> & { attributesRatedAt: Date }
 >
+
+/** What the person behind the player changes alone. */
+export interface OwnPlayerChanges {
+  readonly name?: string | undefined
+  readonly nickname?: string | null | undefined
+}
 
 const PORTUGUESE_ORDER = new Intl.Collator("pt-BR")
 
@@ -59,6 +68,13 @@ export function playerChanges(
   now: Date
 ): PlayerChanges {
   return ratesAttributes(input) ? { ...input, attributesRatedAt: now } : input
+}
+
+/** To decide by it, lock the player first. */
+export function requireNotRemoved({
+  removedAt,
+}: Pick<Player, "removedAt">): void {
+  if (removedAt) throw new PlayerRemovedError()
 }
 
 /** Without a goalkeeper strategy, goalkeepers are drawn as outfield players. */

@@ -15,6 +15,7 @@ function player(name: string, extra: Partial<Player> = {}): Player {
     id: name,
     userId: null,
     avatarKey: null,
+    removedAt: null,
     ...extra,
   }
 }

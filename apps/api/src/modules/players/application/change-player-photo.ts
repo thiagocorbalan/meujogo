@@ -1,6 +1,7 @@
 import { ForbiddenError, NotFoundError } from "../../../kernel/domain-error.js"
 import { hasMinimumRole, type GroupRole } from "../../../kernel/group-role.js"
 import type { ImageStore } from "../../../kernel/image-store.js"
+import { requireNotRemoved } from "../domain/player.js"
 import type { PlayerRef, PlayerRepository } from "./ports/player-repository.js"
 
 export class ChangePlayerPhoto {
@@ -31,6 +32,7 @@ export class ChangePlayerPhoto {
     const isAllowed =
       hasMinimumRole(input.role, "admin") || player.userId === input.userId
     if (!isAllowed) throw new ForbiddenError()
+    requireNotRemoved(player)
   }
 
   private async replace(ref: PlayerRef, key: string): Promise<string | null> {

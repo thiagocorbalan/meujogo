@@ -1,6 +1,7 @@
 import type {
   GoalkeeperMode,
   NewPlayer,
+  OwnPlayerChanges,
   Player,
   PlayerChanges,
   PlayerRating,
@@ -14,7 +15,15 @@ export interface PlayerRef {
   readonly playerId: string
 }
 
-/** `null` always means that the group has no such player. */
+export interface PlayerOwner {
+  readonly groupId: string
+  readonly userId: string
+}
+
+/**
+ * `null` always means that the group has no such player. Every change by id throws
+ * `PlayerRemovedError` when the account behind the player was deleted.
+ */
 export interface PlayerRepository {
   findInitialElo(groupId: string): Promise<number>
   findGoalkeeperMode(groupId: string): Promise<GoalkeeperMode>
@@ -29,11 +38,10 @@ export interface PlayerRepository {
     ratings: readonly PlayerRating[],
     attributesRatedAt: Date
   ): Promise<Player[] | null>
-  updateNickname(input: {
-    groupId: string
-    userId: string
-    nickname: string | null
-  }): Promise<Player | null>
+  updateOwn(
+    owner: PlayerOwner,
+    changes: OwnPlayerChanges
+  ): Promise<Player | null>
   /** Two calls at the same time never return the same previous key. */
   replaceAvatar(
     ref: PlayerRef,

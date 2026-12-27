@@ -42,7 +42,7 @@ import { ListPlayerAttributes } from "../application/list-player-attributes.js"
 import { ListPlayers } from "../application/list-players.js"
 import { RatePlayers } from "../application/rate-players.js"
 import { ReactivatePlayer } from "../application/reactivate-player.js"
-import { UpdateMyNickname } from "../application/update-my-nickname.js"
+import { UpdateMyPlayer } from "../application/update-my-player.js"
 import { UpdatePlayer } from "../application/update-player.js"
 import { PlayerPresenter } from "./player-presenter.js"
 
@@ -55,7 +55,7 @@ export class PlayersController {
     private readonly createPlayersBatch: CreatePlayersBatch,
     private readonly ratePlayers: RatePlayers,
     private readonly updatePlayer: UpdatePlayer,
-    private readonly updateMyNickname: UpdateMyNickname,
+    private readonly updateMyPlayer: UpdateMyPlayer,
     private readonly deactivatePlayer: DeactivatePlayer,
     private readonly reactivatePlayer: ReactivatePlayer,
     private readonly deletePlayer: DeletePlayer,
@@ -144,13 +144,12 @@ export class PlayersController {
     @CurrentGroup() group: GroupAccess,
     @CurrentUser() user: AuthenticatedUser,
     @Body(new ZodValidationPipe(updateMyPlayerRequestSchema))
-    { nickname }: UpdateMyPlayerRequest
+    changes: UpdateMyPlayerRequest
   ) {
-    const updated = await this.updateMyNickname.execute({
-      groupId: group.groupId,
-      userId: user.id,
-      nickname,
-    })
+    const updated = await this.updateMyPlayer.execute(
+      { groupId: group.groupId, userId: user.id },
+      changes
+    )
     return this.presenter.one(updated, { group, user })
   }
 

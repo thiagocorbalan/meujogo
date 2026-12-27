@@ -5,6 +5,7 @@ import { DATABASE_CASING } from "../../../db/database.js"
 import * as schema from "../../../db/schema/index.js"
 import {
   PlayerHasHistoryError,
+  PlayerRemovedError,
   PlayerRequestedError,
 } from "../domain/player-errors.js"
 import { newPlayer } from "../domain/player.js"
@@ -49,7 +50,10 @@ const ROW = [
   "fast",
   "2026-12-26 18:00:00+00",
   "a.webp",
+  null,
 ]
+
+const REMOVED_AT = "2026-12-27 12:00:00+00"
 
 const guga = {
   id: "player_1",
@@ -65,6 +69,7 @@ const guga = {
   pace: "fast",
   attributesRatedAt: now,
   avatarKey: "a.webp",
+  removedAt: null,
 }
 
 describe("DrizzlePlayerRepository.findInitialElo (RN-010)", () => {
@@ -167,7 +172,11 @@ describe("DrizzlePlayerRepository.rate (RN-002, RN-215)", () => {
   it("locks the rows in a fixed order before writing, all in the group", async () => {
     const { players, queries } = repositoryAnswering(({ text }) =>
       text.startsWith("select")
-        ? [["player_1"], ["player_2"], ["player_3"]]
+        ? [
+            ["player_1", null],
+            ["player_2", null],
+            ["player_3", null],
+          ]
         : []
     )
 
@@ -190,7 +199,11 @@ describe("DrizzlePlayerRepository.rate (RN-002, RN-215)", () => {
   it("writes only the attributes and the date, once per set of values", async () => {
     const { players, queries } = repositoryAnswering(({ text }) =>
       text.startsWith("select")
-        ? [["player_1"], ["player_2"], ["player_3"]]
+        ? [
+            ["player_1", null],
+            ["player_2", null],
+            ["player_3", null],
+          ]
         : [ROW]
     )
 
@@ -220,7 +233,12 @@ describe("DrizzlePlayerRepository.rate (RN-002, RN-215)", () => {
 
   it("writes nothing when the group misses one of the players", async () => {
     const { players, queries } = repositoryAnswering(({ text }) =>
-      text.startsWith("select") ? [["player_1"], ["player_2"]] : []
+      text.startsWith("select")
+        ? [
+            ["player_1", null],
+            ["player_2", null],
+          ]
+        : []
     )
 
     await expect(players.rate("group_1", ratings, now)).resolves.toBeNull()
@@ -230,6 +248,16 @@ describe("DrizzlePlayerRepository.rate (RN-002, RN-215)", () => {
 
 describe("DrizzlePlayerRepository by id (RN-002)", () => {
   const IN_GROUP = `where ("player"."group_id" = $1 and "player"."id" = $2)`
+  const verbsOf = (queries: Query[]) =>
+    queries.map(({ text }) => text.split(" ")[0])
+
+  /** The lock reads only when the player was removed, last in every selection. */
+  const answeringPlayer = (removedAt: string | null) =>
+    repositoryAnswering(({ text }) => {
+      if (!text.startsWith("select")) return [ROW]
+      const columns = text.slice(0, text.indexOf(" from ")).split(",").length
+      return [[...ROW.slice(0, columns - 1), removedAt]]
+    })
 
   it("finds only inside the group", async () => {
     const { players, queries } = repositoryAnswering(() => [ROW])
@@ -239,15 +267,17 @@ describe("DrizzlePlayerRepository by id (RN-002)", () => {
     expect(queries[0]?.params).toEqual(["group_1", "player_1"])
   })
 
-  it("updates only what changed, and only inside the group", async () => {
-    const { players, queries } = repositoryAnswering(() => [ROW])
+  it("locks the row and updates only what changed, only inside the group", async () => {
+    const { players, queries } = answeringPlayer(null)
 
     await expect(players.update(ref, { nickname: null })).resolves.toEqual(guga)
-    expect(queries[0]?.text).toContain(
+    expect(verbsOf(queries)).toEqual(["begin", "select", "update", "commit"])
+    expect(queries[1]?.text).toContain(`${IN_GROUP} for no key update`)
+    expect(queries[2]?.text).toContain(
       `set "nickname" = $1, "updated_at" = $2 ` +
         `where ("player"."group_id" = $3 and "player"."id" = $4)`
     )
-    expect(queries[0]?.params).toEqual([
+    expect(queries[2]?.params).toEqual([
       null,
       expect.any(String),
       "group_1",
@@ -255,17 +285,43 @@ describe("DrizzlePlayerRepository by id (RN-002)", () => {
     ])
   })
 
-  it("updates the nickname by account", async () => {
+  it("refuses a player removed before the lock (RN-236)", async () => {
+    const { players, queries } = answeringPlayer(REMOVED_AT)
+
+    await expect(players.update(ref, { name: "x" })).rejects.toBeInstanceOf(
+      PlayerRemovedError
+    )
+    await expect(players.replaceAvatar(ref, "b.webp")).rejects.toBeInstanceOf(
+      PlayerRemovedError
+    )
+    await expect(
+      players.rate(
+        "group_1",
+        [
+          {
+            playerId: "player_1",
+            skill: "high",
+            fieldPosition: "attack",
+            pace: "fast",
+          },
+        ],
+        now
+      )
+    ).rejects.toBeInstanceOf(PlayerRemovedError)
+    expect(verbsOf(queries)).not.toContain("update")
+  })
+
+  it("updates the player of the account, without touching what did not come", async () => {
     const { players, queries } = repositoryAnswering(() => [ROW])
 
-    await players.updateNickname({
-      groupId: "group_1",
-      userId: "user_1",
-      nickname: "Guga",
-    })
+    await players.updateOwn(
+      { groupId: "group_1", userId: "user_1" },
+      { name: undefined, nickname: "Guga" }
+    )
 
     expect(queries[0]?.text).toContain(
-      `where ("player"."group_id" = $3 and "player"."user_id" = $4)`
+      `set "nickname" = $1, "updated_at" = $2 ` +
+        `where ("player"."group_id" = $3 and "player"."user_id" = $4)`
     )
     expect(queries[0]?.params.slice(2)).toEqual(["group_1", "user_1"])
   })
@@ -276,7 +332,7 @@ describe("DrizzlePlayerRepository by id (RN-002)", () => {
     await expect(players.find(ref)).resolves.toBeNull()
     await expect(players.update(ref, { name: "x" })).resolves.toBeNull()
     await expect(
-      players.updateNickname({ groupId: "g", userId: "u", nickname: null })
+      players.updateOwn({ groupId: "g", userId: "u" }, { nickname: null })
     ).resolves.toBeNull()
     await expect(players.replaceAvatar(ref, "b.webp")).resolves.toBeNull()
     await expect(players.delete(ref)).resolves.toBeNull()
@@ -284,7 +340,7 @@ describe("DrizzlePlayerRepository by id (RN-002)", () => {
 
   it("locks the row to change the photo and returns the old key (RN-240)", async () => {
     const { players, queries } = repositoryAnswering(({ text }) =>
-      text.startsWith("select") ? [["a.webp"]] : []
+      text.startsWith("select") ? [["a.webp", null]] : []
     )
 
     await expect(players.replaceAvatar(ref, "b.webp")).resolves.toEqual({

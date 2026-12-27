@@ -66,6 +66,7 @@ export function playerOf(fields: Partial<PlayerWithAttributes>): PlayerWithAttri
     avatarUrl: null,
     hasAccount: false,
     isMe: false,
+    isRemoved: false,
     skill: "medium",
     fieldPosition: "midfield",
     pace: "medium",

@@ -39,6 +39,7 @@ const player = {
   avatarUrl: "https://api.meujogo.app/uploads/abc.webp",
   hasAccount: true,
   isMe: false,
+  isRemoved: false,
 }
 
 const attributes = {
@@ -298,14 +299,47 @@ describe("updatePlayerRequestSchema", () => {
 })
 
 describe("updateMyPlayerRequestSchema", () => {
-  it("keeps only the nickname, cleaned", () => {
+  it("keeps only the name and the nickname, cleaned (UC-04)", () => {
     expect(
       updateMyPlayerRequestSchema.parse({
+        ...everyField,
+        name: " Gus\u0000tavo ",
         nickname: " Gu\u0000ga ",
-        name: "Outro",
-        skill: "high",
       })
-    ).toEqual({ nickname: "Gu ga" })
+    ).toEqual({ name: "Gus tavo", nickname: "Gu ga" })
+  })
+
+  it.each([{ name: "Gustavo" }, { nickname: "Guga" }])(
+    "accepts only %o",
+    (changes) => {
+      expect(updateMyPlayerRequestSchema.parse(changes)).toEqual(changes)
+    }
+  )
+
+  it.each([{}, { position: "goalkeeper", type: "guest", skill: "high" }])(
+    "refuses %o, which changes nothing of the person's own",
+    (changes) => {
+      expect(issuesOf(updateMyPlayerRequestSchema, changes)).toEqual([
+        { path: [], message: "Mude pelo menos um campo." },
+      ])
+    }
+  )
+
+  it("accepts a name of 60 characters and refuses 61 (RN-151)", () => {
+    const longest = "a".repeat(60)
+
+    expect(updateMyPlayerRequestSchema.parse({ name: longest })).toEqual({
+      name: longest,
+    })
+    expect(
+      issuesOf(updateMyPlayerRequestSchema, { name: `${longest}a` })
+    ).toEqual([{ path: ["name"], message: NAME_TOO_LONG }])
+  })
+
+  it.each(["", "  ", "\u200b", null])("rejects the name %j", (name) => {
+    expect(issuesOf(updateMyPlayerRequestSchema, { name })).toEqual([
+      { path: ["name"], message: NAME_REQUIRED },
+    ])
   })
 
   it.each([null, " ", "\u200b"])("clears the nickname with %j", (nickname) => {
@@ -332,8 +366,8 @@ describe("updateMyPlayerRequestSchema", () => {
     }
   )
 
-  it.each([undefined, 10])("rejects the nickname %j", (nickname) => {
-    expect(issuesOf(updateMyPlayerRequestSchema, { nickname })).toEqual([
+  it("rejects a nickname that is not a text", () => {
+    expect(issuesOf(updateMyPlayerRequestSchema, { nickname: 10 })).toEqual([
       { path: ["nickname"], message: "Escreva o apelido." },
     ])
   })
@@ -498,6 +532,7 @@ describe("playerSchema", () => {
     ["missing photo", { avatarUrl: undefined }],
     ["missing hasAccount", { hasAccount: undefined }],
     ["missing isMe", { isMe: undefined }],
+    ["missing isRemoved", { isRemoved: undefined }],
   ])("rejects %s", (_case, change) => {
     expect(playerSchema.safeParse({ ...player, ...change }).success).toBe(false)
   })

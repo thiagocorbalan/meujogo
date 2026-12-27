@@ -11,6 +11,7 @@ import { envShape, type Env } from "../../config/env.js"
 import { DATABASE, type Database } from "../../db/database.js"
 import { toDomainErrorResponse } from "../../http/domain-error-response.js"
 import { AUTHENTICATE_REQUEST } from "../../kernel/authenticate-request.js"
+import { AUTHORIZE_SUPERADMIN } from "../../kernel/superadmin-access.js"
 import { ConsumeSignInCodeQuota } from "./application/consume-sign-in-code-quota.js"
 import { DeliverSignInCode } from "./application/deliver-sign-in-code.js"
 import { GetCurrentUser } from "./application/get-current-user.js"
@@ -27,6 +28,7 @@ import {
   type SignInCodeRateLimiter,
 } from "./application/ports/sign-in-code-rate-limiter.js"
 import { AcceptTotpCode } from "./application/accept-totp-code.js"
+import { AuthorizeSuperadmin } from "./application/authorize-superadmin.js"
 import { AuthorizeTotpEnrollment } from "./application/authorize-totp-enrollment.js"
 import { ConsumeTotpAttempt } from "./application/consume-totp-attempt.js"
 import { AccessWindow } from "./domain/access-window.js"
@@ -181,13 +183,19 @@ const providers: Provider[] = [
       withApiErrorBody(concealTwoFactorRoutes(auth.handler, sessions)),
   },
   { provide: AUTHENTICATE_REQUEST, useExisting: GetCurrentUser },
+  {
+    provide: AUTHORIZE_SUPERADMIN,
+    inject: [SESSION_READER, AccessWindow],
+    useFactory: (sessions: SessionReader, window: AccessWindow) =>
+      new AuthorizeSuperadmin(sessions, window),
+  },
 ]
 
 @Global()
 @Module({
   controllers: [MeController],
   providers,
-  exports: [AUTHENTICATE_REQUEST],
+  exports: [AUTHENTICATE_REQUEST, AUTHORIZE_SUPERADMIN],
 })
 export class AuthModule {
   static httpHandler(app: INestApplicationContext): FetchHandler {

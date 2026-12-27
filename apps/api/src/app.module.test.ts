@@ -1,7 +1,27 @@
-import type { INestApplication } from "@nestjs/common"
+import {
+  Controller,
+  Get,
+  Post,
+  RequestMethod,
+  type INestApplication,
+  type Type,
+} from "@nestjs/common"
+import {
+  GUARDS_METADATA,
+  METHOD_METADATA,
+  PATH_METADATA,
+} from "@nestjs/common/constants.js"
+import { ModulesContainer } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
 import type { AddressInfo } from "node:net"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { AdminController } from "./http/admin-controller.decorator.js"
+import { AdminThrottlerGuard } from "./http/admin-throttler.guard.js"
+import { AdminGuard } from "./http/admin.guard.js"
+import {
+  RecentSignInGuard,
+  RequireRecentSignIn,
+} from "./http/recent-sign-in.guard.js"
 import { AUTHENTICATE_REQUEST } from "./kernel/authenticate-request.js"
 import { UnauthenticatedError } from "./kernel/domain-error.js"
 import {
@@ -122,4 +142,152 @@ describe("AppModule error filters", () => {
 
     expect(await (await fetch(url)).json()).toMatchObject({ message })
   })
+})
+
+interface Route {
+  method: string
+  path: string
+  classGuards: unknown[]
+  handlerGuards: unknown[]
+}
+
+const listOf = (value: unknown): unknown[] =>
+  Array.isArray(value) ? value : value === undefined ? [] : [value]
+
+const read = (key: string, target: object) =>
+  listOf(Reflect.getMetadata(key, target))
+
+function joinPath(...parts: unknown[]): string {
+  const segments = parts.flatMap((part) => String(part).split("/"))
+  return `/${segments.filter(Boolean).join("/")}`
+}
+
+function routesOf(controller: Type): Route[] {
+  const prototype = controller.prototype as Record<string, unknown>
+  return Object.getOwnPropertyNames(prototype).flatMap((name) => {
+    const handler = prototype[name]
+    if (typeof handler !== "function") return []
+    const [verb] = read(METHOD_METADATA, handler)
+    if (verb === undefined) return []
+    return read(PATH_METADATA, controller).flatMap((prefix) =>
+      read(PATH_METADATA, handler).map((path) => ({
+        method: RequestMethod[verb as RequestMethod],
+        path: joinPath(prefix, path),
+        classGuards: read(GUARDS_METADATA, controller),
+        handlerGuards: read(GUARDS_METADATA, handler),
+      }))
+    )
+  })
+}
+
+function registeredControllers(): Type[] {
+  return [...app.get(ModulesContainer).values()].flatMap((module) =>
+    [...module.controllers.values()].map(({ metatype }) => metatype as Type)
+  )
+}
+
+/** The router ignores case, and a leading param or wildcard also takes /admin. */
+function reachesAdmin({ path }: Pick<Route, "path">): boolean {
+  const [first = ""] = decodeURIComponent(path)
+    .toLowerCase()
+    .split("/")
+    .slice(1)
+  return first === "admin" || /[:*{(]/.test(first)
+}
+
+function isProtected({ method, classGuards, handlerGuards }: Route): boolean {
+  const isGuarded =
+    classGuards[0] === AdminGuard && classGuards[1] === AdminThrottlerGuard
+  return (
+    isGuarded && (method === "GET" || handlerGuards.includes(RecentSignInGuard))
+  )
+}
+
+function expressRoutes(): string[] {
+  const { router } = app.getHttpAdapter().getInstance() as {
+    router: {
+      stack: { route?: { path: string; methods: Record<string, boolean> } }[]
+    }
+  }
+  return router.stack.flatMap(({ route }) =>
+    route
+      ? Object.keys(route.methods).map(
+          (method) => `${method.toUpperCase()} ${joinPath(route.path)}`
+        )
+      : []
+  )
+}
+
+describe("AppModule admin routes (RN-191)", () => {
+  it("are all known to the scan", () => {
+    const scanned = registeredControllers()
+      .flatMap(routesOf)
+      .map(({ method, path }) => `${method} ${path}`)
+
+    expect(scanned).toEqual(
+      expect.arrayContaining(["GET /admin/ping", "POST /admin/ping"])
+    )
+    expect(scanned.sort()).toEqual(expressRoutes().sort())
+  })
+
+  it("all have the admin guard, and the recent login to write", () => {
+    const open = registeredControllers()
+      .flatMap(routesOf)
+      .filter(reachesAdmin)
+      .filter((route) => !isProtected(route))
+
+    expect(open).toEqual([])
+  })
+
+  it("would be caught without protection", () => {
+    @Controller("admin/bare")
+    class Bare {
+      @Get()
+      read() {}
+    }
+    @Controller()
+    class PrefixInHandler {
+      @Get("Admin/x")
+      read() {}
+    }
+    @Controller(":anything")
+    class Param {
+      @Get("ping")
+      read() {}
+    }
+    @AdminController("stale")
+    class WriteWithoutRecentSignIn {
+      @Post()
+      write() {}
+    }
+    @AdminController("fine")
+    class Fine {
+      @Get()
+      read() {}
+
+      @Post()
+      @RequireRecentSignIn()
+      write() {}
+    }
+    const isCaught = (controller: Type) =>
+      routesOf(controller).some(
+        (route) => reachesAdmin(route) && !isProtected(route)
+      )
+
+    expect(
+      [Bare, PrefixInHandler, Param, WriteWithoutRecentSignIn].map(isCaught)
+    ).toEqual([true, true, true, true])
+    expect(isCaught(Fine)).toBe(false)
+  })
+
+  it.each(["GET", "POST"])(
+    "answer %s /admin/ping without a session like an unknown route",
+    async (method) => {
+      const unknown = await fetch(new URL("/admin/unknown", url), { method })
+      const response = await fetch(new URL("/admin/ping", url), { method })
+
+      expect(response.status).toBe(404)
+      expect(await response.text()).toBe(await unknown.text())
+    }
+  )
 })

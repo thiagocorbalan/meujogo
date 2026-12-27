@@ -1,10 +1,13 @@
 import { Module } from "@nestjs/common"
 import { ConfigModule } from "@nestjs/config"
 import { APP_FILTER } from "@nestjs/core"
+import { ThrottlerModule } from "@nestjs/throttler"
 import { validateEnv } from "./config/env.js"
 import { DbModule } from "./db/db.module.js"
 import { HealthModule } from "./health/health.module.js"
+import { ADMIN_THROTTLERS } from "./http/admin-throttler.guard.js"
 import { DomainErrorFilter } from "./http/domain-error.filter.js"
+import { AdminModule } from "./modules/admin/admin.module.js"
 import { AuthModule } from "./modules/auth/auth.module.js"
 import { SIGN_IN_ERROR_RESPONSES } from "./modules/auth/presentation/sign-in-error-responses.js"
 import { GroupsModule } from "./modules/groups/groups.module.js"
@@ -24,8 +27,10 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
       ignoreEnvFile: true,
       validate: validateEnv,
     }),
+    ThrottlerModule.forRoot(ADMIN_THROTTLERS),
     DbModule,
     HealthModule,
+    AdminModule,
     AuthModule,
     GroupsModule,
     ImagesModule,

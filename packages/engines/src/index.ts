@@ -1,6 +1,4 @@
 export {
-  APP_BACKGROUNDS,
-  INITIALS_COLORS,
   accentColorFadesOn,
   initialsColorOn,
   suggestAccentColor,

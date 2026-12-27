@@ -1,5 +1,6 @@
 export { apiErrorSchema, type ApiError } from "./api-error.ts"
 export {
+  MAX_GROUP_NAME,
   createGroupRequestSchema,
   drawModeSchema,
   goalkeeperModeSchema,
@@ -28,6 +29,9 @@ export {
 export { healthResponseSchema, type HealthResponse } from "./health.ts"
 export { meSchema, type Me } from "./me.ts"
 export {
+  MAX_BATCH_NAMES,
+  MAX_NICKNAME,
+  MAX_PLAYER_NAME,
   createPlayerRequestSchema,
   createPlayersBatchRequestSchema,
   listPlayersQuerySchema,

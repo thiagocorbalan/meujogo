@@ -20,6 +20,11 @@ import {
 } from "./players.ts"
 
 const NAME_REQUIRED = "Dá um nome para o jogador."
+const NAME_TOO_LONG = "O nome tem no máximo 60 caracteres."
+const NICKNAME_TOO_LONG = "O apelido tem no máximo 30 caracteres."
+
+const namesUpTo = (count: number) =>
+  Array.from({ length: count }, (_, index) => `J${index}`)
 
 const player = {
   id: "3f0c2b1e-8a4d-4c6f-9b7e-1d2a3c4b5e6f",
@@ -116,9 +121,10 @@ describe("createPlayerRequestSchema", () => {
     }
   )
 
-  it("does not limit the name length", () => {
-    const name = "a".repeat(500)
-    expect(createPlayerRequestSchema.parse({ name })).toEqual({ name })
+  it("rejects a long invisible name only as missing", () => {
+    expect(
+      issuesOf(createPlayerRequestSchema, { name: "\u200b".repeat(500) })
+    ).toEqual([{ path: ["name"], message: NAME_REQUIRED }])
   })
 
   it.each(["position", "type", "skill", "fieldPosition", "pace"])(
@@ -146,6 +152,43 @@ describe("createPlayerRequestSchema", () => {
   })
 })
 
+describe.each([
+  ["createPlayerRequestSchema", createPlayerRequestSchema, { name: "Guga" }],
+  ["updatePlayerRequestSchema", updatePlayerRequestSchema, {}],
+])("%s maximums (RN-151)", (_name, schema, base) => {
+  it.each([
+    ["name", "a".repeat(60)],
+    ["name", "🔥".repeat(60)],
+    ["nickname", "a".repeat(30)],
+    ["nickname", "🔥".repeat(30)],
+  ])("accepts the %s %s, not counting the spaces around", (field, text) => {
+    expect(schema.parse({ ...base, [field]: `  ${text}  ` })).toEqual({
+      ...base,
+      [field]: text,
+    })
+  })
+
+  it.each([
+    ["name", "a".repeat(61), NAME_TOO_LONG],
+    ["name", "🔥".repeat(61), NAME_TOO_LONG],
+    ["name", "a".repeat(1_000_000), NAME_TOO_LONG],
+    ["nickname", "a".repeat(31), NICKNAME_TOO_LONG],
+    ["nickname", "🔥".repeat(31), NICKNAME_TOO_LONG],
+    ["nickname", "a".repeat(1_000_000), NICKNAME_TOO_LONG],
+  ])("rejects a longer %s", (field, text, message) => {
+    expect(issuesOf(schema, { ...base, [field]: text })).toEqual([
+      { path: [field], message },
+    ])
+  })
+
+  it("clears the nickname with a long invisible text", () => {
+    expect(schema.parse({ ...base, nickname: "\u200b".repeat(500) })).toEqual({
+      ...base,
+      nickname: null,
+    })
+  })
+})
+
 describe("createPlayersBatchRequestSchema", () => {
   it("cleans the names, drops blank lines and keeps order and repetition", () => {
     expect(
@@ -167,21 +210,56 @@ describe("createPlayersBatchRequestSchema", () => {
     ])
   })
 
-  it("rejects an item that is not a text", () => {
+  it.each([10, null])("rejects the item %j, not a text", (item) => {
     expect(
-      issuesOf(createPlayersBatchRequestSchema, { names: ["Guga", 10] })
+      issuesOf(createPlayersBatchRequestSchema, { names: ["Guga", item] })
     ).toEqual([{ path: ["names", 1], message: NAME_REQUIRED }])
   })
 
+  it("accepts names of 60 characters, not counting the spaces around", () => {
+    const names = ["a".repeat(60), "🔥".repeat(60)]
+    expect(
+      createPlayersBatchRequestSchema.parse({
+        names: names.map((name) => `  ${name}  `),
+      })
+    ).toEqual({ names })
+  })
+
+  it("points at each longer name by its position in what was sent", () => {
+    const names = ["Guga", "", "a".repeat(61), "Lucão", "🔥".repeat(61)]
+    expect(issuesOf(createPlayersBatchRequestSchema, { names })).toEqual([
+      { path: ["names", 2], message: NAME_TOO_LONG },
+      { path: ["names", 4], message: NAME_TOO_LONG },
+    ])
+  })
+
+  it("drops a long invisible line", () => {
+    expect(
+      createPlayersBatchRequestSchema.parse({
+        names: ["Guga", "\u200b".repeat(500)],
+      })
+    ).toEqual({ names: ["Guga"] })
+  })
+
+  it.each([
+    ["long names", "a".repeat(61)],
+    ["items that are not a text", 10],
+  ])("answers a huge list of %s with a single error", (_case, item) => {
+    const names = Array.from({ length: 50_000 }, () => item)
+    expect(issuesOf(createPlayersBatchRequestSchema, { names })).toEqual([
+      { path: ["names"], message: "São no máximo 200 nomes por vez." },
+    ])
+  })
+
   it("accepts 200 names, not counting blank lines", () => {
-    const names = Array.from({ length: 200 }, (_, index) => `J${index}`)
+    const names = namesUpTo(200)
     expect(
       createPlayersBatchRequestSchema.parse({ names: [...names, "", " "] })
     ).toEqual({ names })
   })
 
   it("rejects 201 names", () => {
-    const names = Array.from({ length: 201 }, (_, index) => `J${index}`)
+    const names = namesUpTo(201)
     expect(issuesOf(createPlayersBatchRequestSchema, { names })).toEqual([
       { path: ["names"], message: "São no máximo 200 nomes por vez." },
     ])
@@ -234,6 +312,24 @@ describe("updateMyPlayerRequestSchema", () => {
     })
   })
 
+  it.each(["a".repeat(30), "🔥".repeat(30)])(
+    "accepts the nickname %s, not counting the spaces around",
+    (nickname) => {
+      expect(
+        updateMyPlayerRequestSchema.parse({ nickname: `  ${nickname}  ` })
+      ).toEqual({ nickname })
+    }
+  )
+
+  it.each(["a".repeat(31), "🔥".repeat(31)])(
+    "rejects the longer nickname %s",
+    (nickname) => {
+      expect(issuesOf(updateMyPlayerRequestSchema, { nickname })).toEqual([
+        { path: ["nickname"], message: NICKNAME_TOO_LONG },
+      ])
+    }
+  )
+
   it.each([undefined, 10])("rejects the nickname %j", (nickname) => {
     expect(issuesOf(updateMyPlayerRequestSchema, { nickname })).toEqual([
       { path: ["nickname"], message: "Escreva o apelido." },
@@ -263,6 +359,15 @@ describe("listPlayersQuerySchema", () => {
 describe("playerSchema", () => {
   it("accepts a player", () => {
     expect(playerSchema.parse(player)).toEqual(player)
+  })
+
+  it("accepts texts saved before the maximums existed", () => {
+    const old = {
+      ...player,
+      name: "a".repeat(500),
+      nickname: "b".repeat(500),
+    }
+    expect(playerSchema.parse(old)).toEqual(old)
   })
 
   it("accepts a player without nickname, photo and account", () => {

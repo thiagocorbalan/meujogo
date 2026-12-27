@@ -237,6 +237,81 @@ async function register(name: string, extra: Partial<Row> = {}) {
   return Object.assign(row as Row, extra)
 }
 
+describe("maximum lengths (RN-151)", () => {
+  const LONG_NAME = "a".repeat(61)
+  const LONG_NICKNAME = "🔥".repeat(31)
+  const NAME_ERROR = ["O nome tem no máximo 60 caracteres."]
+  const NICKNAME_ERROR = ["O apelido tem no máximo 30 caracteres."]
+
+  it.each([
+    ["POST", "", { name: LONG_NAME }, { name: NAME_ERROR }],
+    [
+      "POST",
+      "",
+      { name: "Guga", nickname: LONG_NICKNAME },
+      { nickname: NICKNAME_ERROR },
+    ],
+    [
+      "POST",
+      "/batch",
+      { names: ["Guga", "", LONG_NAME] },
+      { "names.2": NAME_ERROR },
+    ],
+    ["PATCH", "/:id", { name: LONG_NAME }, { name: NAME_ERROR }],
+    [
+      "PATCH",
+      "/:id",
+      { nickname: LONG_NICKNAME },
+      { nickname: NICKNAME_ERROR },
+    ],
+    ["PATCH", "/me", { nickname: LONG_NICKNAME }, { nickname: NICKNAME_ERROR }],
+  ])(
+    "%s %s answers 400 to %j and saves nothing",
+    async (method, path, body, fields) => {
+      const { id } = await register("Ana", { userId: "ana" })
+      const before = structuredClone(players.rows)
+
+      const answer = await send("ana", method, path.replace(":id", id), body)
+
+      expect(answer).toMatchObject({
+        status: 400,
+        body: { code: "validation_failed" },
+      })
+      expect(answer.body.details.fields).toEqual(fields)
+      expect(players.rows).toEqual(before)
+    }
+  )
+
+  it("accepts texts at the maximum in every route", async () => {
+    const name = "🔥".repeat(60)
+    const nickname = "🔥".repeat(30)
+    const { id } = await register("Ana", { userId: "ana" })
+
+    for (const [method, path, body] of [
+      ["POST", "", { name, nickname }],
+      ["POST", "/batch", { names: [name] }],
+      ["PATCH", `/${id}`, { name, nickname }],
+      ["PATCH", "/me", { nickname }],
+    ] as const) {
+      expect((await send("ana", method, path, body)).status).toBeLessThan(300)
+    }
+    expect(players.rows.map((row) => row.name)).toEqual([name, name, name])
+  })
+
+  it("lists an older player over the maximum and changes the other fields", async () => {
+    const old = { name: "a".repeat(80), nickname: "b".repeat(50) }
+    const { id } = await register("Guga", old)
+
+    expect((await send("ana", "GET", "")).body.players).toMatchObject([old])
+    expect(
+      await send("ana", "PATCH", `/${id}`, { position: "goalkeeper" })
+    ).toMatchObject({ status: 200, body: { ...old, position: "goalkeeper" } })
+    expect(
+      await send("ana", "PATCH", `/${id}`, { nickname: "Guga" })
+    ).toMatchObject({ status: 200, body: { name: old.name, nickname: "Guga" } })
+  })
+})
+
 describe("roles (RN-001, RN-002)", () => {
   const ADMIN_ROUTES = [
     ["POST", "", { name: "Guga" }],
@@ -440,6 +515,18 @@ describe("POST players/batch (UC-04 A1)", () => {
       "Guga",
     ])
     expect(players.rows).toHaveLength(3)
+  })
+
+  it.each([
+    [200, 201],
+    [201, 400],
+  ])("answers a batch of %i names with %i", async (count, expected) => {
+    const names = Array.from({ length: count }, (_, index) => `J${index}`)
+
+    const { status } = await send("ana", "POST", "/batch", { names })
+
+    expect(status).toBe(expected)
+    expect(players.rows).toHaveLength(expected === 201 ? count : 0)
   })
 
   it("answers 400 in names when no line is left", async () => {

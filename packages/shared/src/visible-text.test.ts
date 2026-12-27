@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { nullableText, requiredText, visibleTexts } from "./visible-text.ts"
+import { limitedLine, nullableText, requiredText } from "./visible-text.ts"
 
 const INVISIBLE_TEXTS = [
   "",
@@ -59,10 +59,28 @@ describe("nullableText", () => {
   })
 })
 
-describe("visibleTexts", () => {
-  it("cleans each text, keeps the order and drops the invisible ones", () => {
-    expect(
-      visibleTexts([" Guga ", ...INVISIBLE_TEXTS, "Lu\u0000cão", "Guga"])
-    ).toEqual(["Guga", "Lu cão", "Guga"])
+describe("limitedLine", () => {
+  const schema = limitedLine(4, {
+    invalid: "Não é texto.",
+    tooLong: "Passou do máximo.",
+  })
+
+  it.each(CLEANED_TEXTS)("cleans %j", (text, clean) => {
+    expect(schema.parse(text)).toBe(clean)
+  })
+
+  it.each([...INVISIBLE_TEXTS, "\u200b".repeat(5)])(
+    "turns %j into an empty line",
+    (text) => {
+      expect(schema.parse(text)).toBe("")
+    }
+  )
+
+  it.each([
+    [null, "Não é texto."],
+    ["🔥".repeat(5), "Passou do máximo."],
+  ])("rejects %j", (text, message) => {
+    const issues = schema.safeParse(text).error?.issues
+    expect(issues?.map((issue) => issue.message)).toEqual([message])
   })
 })

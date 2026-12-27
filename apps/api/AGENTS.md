@@ -41,6 +41,7 @@ flowchart LR
 - **Rotas do Better Auth:** plugin novo pode abrir rotas próprias. As que o app não usa entram em `CLOSED_PATHS`, no `create-auth.ts`.
 - **Imagem enviada:** a rota usa `@ReceiveImage()` e `@UploadedImage()`, de `src/http`, e o caso de uso recebe o `ImageStore` do kernel pelo token `IMAGE_STORE`. O banco guarda só a chave; o endereço sai de `urlOf`.
 - **E-mail:** o caso de uso escreve o texto por um port próprio, e o adapter dele envia pelo `EmailSender` do kernel, no token `EMAIL_SENDER`. Só o módulo `email` conhece o Resend. Nenhum log leva endereço, nome ou conteúdo, menos o do adapter de desenvolvimento.
+- **Resposta com segredo na URL ou no corpo:** o módulo aplica o middleware `privateResponse` aos controllers, para nada ser guardado nem indexado, nem nas recusas. Limite por conta é do `AccountThrottlerGuard`, depois do `SessionGuard`.
 - **Entre módulos:** um módulo nunca importa outro. O que ele oferece aos demais é uma interface com token em `src/kernel`, ligada na composition root dele, que é `@Global()` e exporta só esse token (molde: `AUTHENTICATE_REQUEST`).
 - **Fora dos módulos**, como infraestrutura compartilhada:
   - `src/kernel`: erros comuns, tipos e portas que mais de um módulo usa, em TypeScript puro. Só importa de si mesmo;

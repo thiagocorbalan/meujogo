@@ -41,7 +41,7 @@ function InviteCard({ crest, group, detail, lead = "Você foi convidado para o",
       className={cn("flex items-center gap-3.5 rounded-xl bg-white/[0.08] p-4", className)}
       {...props}
     >
-      {/* The purple of a group without a color would sink into this background. */}
+      {/* O roxo de um grupo sem cor sumiria neste fundo. */}
       <span className="flex shrink-0 rounded-lg ring-1 ring-white/20">{crest}</span>
       <span className="flex min-w-0 flex-col">
         <span className="text-sm leading-snug font-medium text-white/80">{lead}</span>

@@ -25,6 +25,7 @@ export const WAIT = `${INVITE}/pending?group=${GROUP.id}`
 export const INVITED: InvitedGroup = { name: GROUP.name, emblemUrl: null, accentColor: "#2F6FD6" }
 
 export const OPTIONS = `GET /invites/${TOKEN}/options`
+export const GROUP_OF_LINK = `GET /invites/${TOKEN}`
 export const JOIN = `POST /invites/${TOKEN}/join`
 export const REQUESTS = "GET /me/join-requests"
 
@@ -82,6 +83,7 @@ export function openInvite({ address = INVITE, options = visitor(), name = ME.na
   const server = { options, name, groups: [] as ReturnType<typeof groupsAs> }
   const api = stubApi({
     [OPTIONS]: () => Response.json(server.options),
+    [GROUP_OF_LINK]: () => Response.json(INVITED),
     "GET /me": () => Response.json({ ...ME, name: server.name }),
     "PATCH /me": ({ body }) => {
       server.name = (body as { name: string }).name

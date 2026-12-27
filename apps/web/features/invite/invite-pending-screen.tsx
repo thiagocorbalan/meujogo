@@ -28,7 +28,7 @@ import { LoadError } from "../group-shell/load-error"
 import { ClosedInviteInApp } from "./closed-invite-in-app"
 import { InviteFrame } from "./invite-frame"
 import { invitePath } from "./invite-paths"
-import { requestStatusQuery } from "./invite-queries"
+import { closedReasonOf, invitedGroupQuery, requestStatusQuery, useIsReadHere } from "./invite-queries"
 import { GroupEntry } from "./settled-invite"
 
 type InvitePendingScreenProps = {
@@ -38,11 +38,13 @@ type InvitePendingScreenProps = {
 }
 
 export function InvitePendingScreen({ token, groupId }: InvitePendingScreenProps) {
-  return groupId ? <JoinRequest token={token} groupId={groupId} /> : <InviteStart token={token} />
+  return groupId ? <JoinRequest key={groupId} token={token} groupId={groupId} /> : <InviteStart token={token} />
 }
 
 function JoinRequest({ token, groupId }: { token: string; groupId: string }) {
-  const { data: request, isError, isFetching, isFetchedAfterMount, refetch } = useQuery(requestStatusQuery(groupId))
+  const status = useQuery(requestStatusQuery(groupId))
+  const { data: request, isError, isFetching, refetch } = status
+  const isRead = useIsReadHere(requestStatusQuery(groupId).queryKey, status)
 
   async function check() {
     const { data, error } = await refetch()
@@ -50,7 +52,7 @@ function JoinRequest({ token, groupId }: { token: string; groupId: string }) {
     else if (data?.status === "pending") toast.info("Ainda falta o organizador aprovar.")
   }
 
-  if (!request || !isFetchedAfterMount) {
+  if (!request || !isRead) {
     if (!isError) return <LoadingScreen />
     return (
       <InviteFrame title="Convite" action={<SignOutHeaderButton />}>
@@ -94,6 +96,10 @@ function Waiting({ group, isChecking, onCheck }: { group: InvitedGroup; isChecki
 }
 
 function Declined({ group, token }: { group: InvitedGroup; token: string }) {
+  // The link can have expired, or been replaced, since the request.
+  const link = useQuery({ ...invitedGroupQuery(token), staleTime: 0 })
+  const canAskAgain = !link.isPending && closedReasonOf(link.error) === null
+
   return (
     <RequestFrame group={group}>
       <EmptyHeader>
@@ -103,11 +109,13 @@ function Declined({ group, token }: { group: InvitedGroup; token: string }) {
         </EmptyTitle>
         <EmptyDescription>Fala com ele no grupo do WhatsApp.</EmptyDescription>
       </EmptyHeader>
-      <EmptyContent>
-        <Link href={invitePath(token)} className={buttonVariants({ variant: "secondary" })}>
-          Pedir de novo
-        </Link>
-      </EmptyContent>
+      {canAskAgain ? (
+        <EmptyContent>
+          <Link href={invitePath(token)} className={buttonVariants({ variant: "secondary" })}>
+            Pedir de novo
+          </Link>
+        </EmptyContent>
+      ) : null}
     </RequestFrame>
   )
 }

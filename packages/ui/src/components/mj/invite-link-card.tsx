@@ -10,11 +10,10 @@ type InviteLinkCardProps = {
   onCopy: () => void
   /** Pede outro link, que anula este. */
   onReplace: () => void
-  disabled?: boolean
 }
 
 /** O link de convite do grupo: compartilhar, copiar e trocar. */
-function InviteLinkCard({ url, shareHref, onCopy, onReplace, disabled }: InviteLinkCardProps) {
+function InviteLinkCard({ url, shareHref, onCopy, onReplace }: InviteLinkCardProps) {
   return (
     <div data-slot="invite-link-card" className="flex flex-col gap-2">
       <TextField
@@ -33,7 +32,7 @@ function InviteLinkCard({ url, shareHref, onCopy, onReplace, disabled }: InviteL
         <Icon path={iconPath("copy")} />
         Copiar link
       </Button>
-      <Button variant="ghost" disabled={disabled} onClick={onReplace}>
+      <Button variant="ghost" onClick={onReplace}>
         <Icon path={iconPath("refresh")} />
         Gerar link novo
       </Button>

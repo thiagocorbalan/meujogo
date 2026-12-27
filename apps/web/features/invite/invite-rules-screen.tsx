@@ -46,7 +46,13 @@ export function InviteRulesScreen({ token }: { token: string }) {
 }
 
 function RulesToAccept({ token, email, choice }: { token: string; email: string; choice: Choice }) {
-  const options = useQuery(inviteOptionsQuery(token))
+  // Read again only by an answer to a tap, so that the text never changes under who is about to agree with it.
+  const options = useQuery({
+    ...inviteOptionsQuery(token),
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })
   const join = useJoin(token, email)
   const settled = join.data ?? (options.isFetchedAfterMount ? settledOf(options.data) : null)
   const closed = closedReasonOf(options.error) ?? closedReasonOf(join.error)
@@ -57,9 +63,9 @@ function RulesToAccept({ token, email, choice }: { token: string; email: string;
   if (openOptions?.situation === "visitor" && openOptions.rules && codeOf(join.error) !== "account_name_required") {
     return <RulesReading token={token} group={openOptions.group} rules={openOptions.rules} choice={choice} join={join} />
   }
+  if (options.isPending) return <LoadingScreen />
   // The choice is still marked there, and what is missing gets asked again.
-  if (options.isFetchedAfterMount) return <BackToChoice token={token} />
-  return <LoadingScreen />
+  return <BackToChoice token={token} />
 }
 
 type Visitor = Extract<OpenOptions, { situation: "visitor" }>

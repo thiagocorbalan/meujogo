@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { authClient } from "../../lib/auth-client"
@@ -70,6 +70,36 @@ describe("CA1: a link that does not open", () => {
 
     const link = await screen.findByRole("link", { name: /Racha do Bolinha.*Pendente/ })
     expect(link.getAttribute("href")).toBe(WAIT)
+  })
+
+  test("says that the requests are being read, and lets a failure be tried again", async () => {
+    const requests = [{ groupId: GROUP.id, status: "declined", group: INVITED }]
+    let fail: () => void = () => {}
+    const { api } = openInvite({
+      handlers: {
+        [OPTIONS]: expired,
+        [REQUESTS]: () => new Promise((resolve) => (fail = () => resolve(new Response(null, { status: 400 })))),
+      },
+    })
+    expect(await screen.findByRole("status", { name: "Carregando seus pedidos" })).toBeDefined()
+
+    act(() => fail())
+    expect(await screen.findByText("Não deu para carregar seus pedidos.")).toBeDefined()
+    api.handlers[REQUESTS] = () => Response.json({ requests })
+    fireEvent.click(button("Tentar de novo"))
+
+    expect(await screen.findByRole("link", { name: /Racha do Bolinha.*Recusado/ })).toBeDefined()
+  })
+
+  test("does not fall back on an old situation when it cannot be read", async () => {
+    const { queryClient } = openInvite({ address: "/outra", handlers: { [OPTIONS]: () => new Response(null, { status: 400 }) } })
+    await screen.findByText("Outra tela")
+    queryClient.setQueryData(["invite-options", INVITE.slice("/invite/".length)], pending)
+    window.history.pushState(null, "", INVITE)
+    window.dispatchEvent(new PopStateEvent("popstate"))
+
+    expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeDefined()
+    expect(address()).toBe(INVITE)
   })
 
   test("shows the failure of the network and reads again on request", async () => {
@@ -230,7 +260,9 @@ describe("when sending fails", () => {
     api.handlers[OPTIONS] = expired
     await choosePlayer("Dudu")
 
-    expect(await screen.findByRole("heading", { name: /^Convite expirado/ })).toBeDefined()
+    const notice = await screen.findByRole("alert")
+    expect(within(notice).getByRole("heading", { name: /^Convite expirado/ })).toBeDefined()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })))
   })
 
   test("a session that ended goes to the sign-in, which comes back", async () => {
@@ -271,6 +303,24 @@ describe("CA6: an account without a name", () => {
     expect(await row("Dudu")).toBeDefined()
     expect(api.writes()).toEqual([{ route: "PATCH /me", body: { name: "Digão" } }])
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }))
+  })
+
+  test("is not asked again by a reading from before the answer", async () => {
+    const { api, queryClient } = openInvite({ name: null })
+    const input = await field()
+    let answerOld: () => void = () => {}
+    const old = api.handlers["GET /me"]?.({ route: "GET /me", body: undefined })
+    api.handlers["GET /me"] = () => new Promise((resolve) => (answerOld = () => resolve(old as Response)))
+    void queryClient.invalidateQueries({ queryKey: ["me"] })
+    await waitFor(() => expect(api.reads().filter(({ route }) => route === "GET /me")).toHaveLength(2))
+    fireEvent.change(input, { target: { value: "Digão" } })
+    fireEvent.click(button("Continuar"))
+    await row("Dudu")
+
+    await act(async () => answerOld())
+
+    expect(await row("Dudu")).toBeDefined()
+    expect(screen.queryByRole("textbox")).toBeNull()
   })
 
   test.each([

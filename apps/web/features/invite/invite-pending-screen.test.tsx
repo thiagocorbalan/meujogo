@@ -7,6 +7,7 @@ import {
   button,
   expired,
   GROUP,
+  GROUP_OF_LINK,
   INVITE,
   INVITED,
   lostAnswer,
@@ -15,6 +16,7 @@ import {
   pending,
   REQUESTS,
   row,
+  unavailable,
   WAIT,
   waitForAddress,
 } from "./testing"
@@ -81,7 +83,18 @@ describe("a request that was declined", () => {
 
     expect(await screen.findByRole("heading", { name: "O organizador não aprovou sua entrada." })).toBeDefined()
     expect(screen.getByText("Fala com ele no grupo do WhatsApp.")).toBeDefined()
-    expect(screen.getByRole("link", { name: "Pedir de novo" }).getAttribute("href")).toBe(INVITE)
+    expect((await screen.findByRole("link", { name: "Pedir de novo" })).getAttribute("href")).toBe(INVITE)
+  })
+
+  test.each([
+    ["expired", expired],
+    ["unavailable", unavailable],
+  ])("does not offer a link that is %s", async (_, closed) => {
+    const { api } = openInvite({ address: WAIT, handlers: { [REQUESTS]: answer("declined"), [GROUP_OF_LINK]: closed } })
+
+    expect(await screen.findByText("Fala com ele no grupo do WhatsApp.")).toBeDefined()
+    await waitFor(() => expect(api.reads().map(({ route }) => route)).toContain(GROUP_OF_LINK))
+    expect(screen.queryByRole("link", { name: "Pedir de novo" })).toBeNull()
   })
 
   test("does not go back to an old wait that is still in the cache", async () => {
@@ -100,6 +113,30 @@ test("a request that is gone, with no group, says the group is unavailable", asy
 
   expect(await screen.findByRole("heading", { name: "Este grupo está indisponível." })).toBeDefined()
   expect(document.body.textContent).not.toContain(INVITED.name)
+})
+
+describe("what is in the cache from before", () => {
+  async function openOver(handler: () => Response | Promise<Response>) {
+    const { queryClient } = openInvite({ address: "/outra", handlers: { [REQUESTS]: handler } })
+    await screen.findByText("Outra tela")
+    queryClient.setQueryData(["my-join-requests", GROUP.id], { status: "declined", group: INVITED })
+    window.history.pushState(null, "", WAIT)
+    window.dispatchEvent(new PopStateEvent("popstate"))
+  }
+
+  test("is not shown while it is read again", async () => {
+    await openOver(() => new Promise(() => {}))
+    await waitFor(() => expect(screen.queryByText("Outra tela")).toBeNull())
+
+    expect(screen.queryByText("O organizador não aprovou sua entrada.")).toBeNull()
+  })
+
+  test("is not shown when it cannot be read again", async () => {
+    await openOver(() => new Response(null, { status: 400 }))
+
+    expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeDefined()
+    expect(screen.queryByText("O organizador não aprovou sua entrada.")).toBeNull()
+  })
 })
 
 test("a failure to read offers to try again", async () => {

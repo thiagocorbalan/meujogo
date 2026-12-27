@@ -11,7 +11,8 @@ import {
   type JoinGroupResult,
   type MyJoinRequests,
 } from "@meujogo/shared"
-import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { queryOptions, useMutation, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query"
+import { useState } from "react"
 import { ApiError, apiGet, apiWrite, isSessionOver, mayHaveBeenWritten } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import { accessQuery, AccountNotConfirmedError, confirmAccount, rereadAccess } from "../access/access-query"
@@ -117,6 +118,17 @@ export type OpenOptions = Extract<InviteOptions, { players: unknown }>
 /** What is left to choose from, for who is not settled yet. */
 export function openOptionsOf(options: InviteOptions): OpenOptions | null {
   return "players" in options ? options : null
+}
+
+/**
+ * Whether the data was read since the screen opened. Before that, it is from the cache, and can be from before
+ * an answer of the organizer. React Query counts a failed reading as a fetch, so its own flag is not enough.
+ */
+export function useIsReadHere(queryKey: QueryKey, { isFetchedAfterMount }: { isFetchedAfterMount: boolean }): boolean {
+  const queryClient = useQueryClient()
+  const countReadings = () => queryClient.getQueryState(queryKey)?.dataUpdateCount ?? 0
+  const [readBefore] = useState(countReadings)
+  return isFetchedAfterMount && countReadings() > readBefore
 }
 
 type MyJoinRequest = MyJoinRequests["requests"][number]

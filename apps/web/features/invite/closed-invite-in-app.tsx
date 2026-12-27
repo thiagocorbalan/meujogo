@@ -1,8 +1,11 @@
-import { ListGroup, ListRow, StatusChip } from "@meujogo/ui/components/mj/list"
+import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
+import { ListGroup, ListRow, SectionTitle, StatusChip } from "@meujogo/ui/components/mj/list"
 import { GroupCrest } from "@meujogo/ui/components/mj/group-crest"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
+import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { useQuery } from "@tanstack/react-query"
 import Link from "next/link"
+import { SaveButton } from "../forms/save-button"
 import { crestColors } from "../group-shell/crest-colors"
 import { ClosedInvite } from "./closed-invite"
 import { invitePendingPath } from "./invite-paths"
@@ -21,7 +24,26 @@ export function ClosedInviteInApp({ reason, token }: { reason: ClosedReason; tok
 }
 
 function MyRequests({ token }: { token: string }) {
-  const requests = useQuery(myJoinRequestsQuery).data ?? []
+  const { data: requests, isError, isFetching, refetch } = useQuery(myJoinRequestsQuery)
+
+  if (isError) {
+    return (
+      <div className="flex w-full flex-col gap-2 text-left">
+        <SectionTitle title="Seus pedidos" />
+        <ErrorMessage>Não deu para carregar seus pedidos.</ErrorMessage>
+        <SaveButton variant="secondary" isSaving={isFetching} onClick={() => void refetch()}>
+          Tentar de novo
+        </SaveButton>
+      </div>
+    )
+  }
+  if (!requests) {
+    return (
+      <div role="status" aria-label="Carregando seus pedidos" className="w-full">
+        <Skeleton className="h-16 rounded-xl" />
+      </div>
+    )
+  }
   if (requests.length === 0) return null
 
   return (

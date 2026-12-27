@@ -16,6 +16,7 @@ import {
   MARCAO,
   memberWithoutPlayer,
   openInvite,
+  OPTIONS,
   openRules,
   row,
   RULES,
@@ -104,13 +105,21 @@ describe("rules that changed", () => {
     expect(joins(api).map(({ acceptedRulesVersion }) => acceptedRulesVersion)).toEqual([3, 4])
   })
 
-  test("are noticed when they change under who is still reading", async () => {
-    const { server, queryClient } = openInvite({ options: visitor(RULES) })
-    await openRules()
+  test("never change under who is still reading", async () => {
+    const { api, server } = openInvite({ options: visitor(RULES) })
+    const reads = () => api.reads().filter(({ route }) => route === OPTIONS).length
+    await row("Dudu")
     server.options = visitor({ contentMd: "Pagar antes.", version: 4 })
-    await act(() => queryClient.invalidateQueries({ queryKey: ["invite-options"] }))
+    await openRules()
+    await act(async () => {
+      window.dispatchEvent(new Event("visibilitychange"))
+      window.dispatchEvent(new Event("offline"))
+      window.dispatchEvent(new Event("online"))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
 
-    expect(await screen.findByText(CHANGED)).toBeDefined()
+    expect(reads()).toBe(1)
+    expect(screen.getByText("Chegar cedo.")).toBeDefined()
   })
 })
 

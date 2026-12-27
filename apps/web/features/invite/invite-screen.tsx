@@ -10,7 +10,7 @@ import { LoadError } from "../group-shell/load-error"
 import { AccountNameForm } from "./account-name-form"
 import { ClosedInviteInApp } from "./closed-invite-in-app"
 import { InviteFrame } from "./invite-frame"
-import { accountQuery, closedReasonOf, inviteOptionsQuery, openOptionsOf, settledOf, useJoin } from "./invite-queries"
+import { accountQuery, closedReasonOf, inviteOptionsQuery, openOptionsOf, settledOf, useIsReadHere, useJoin } from "./invite-queries"
 import { PlayerChoice } from "./player-choice"
 import { SettledInvite } from "./settled-invite"
 
@@ -26,8 +26,8 @@ function Invite({ token, email }: { token: string; email: string }) {
   const options = useQuery(inviteOptionsQuery(token))
   const account = useQuery(accountQuery)
   const join = useJoin(token, email)
-  // What is in the cache can be from before an answer of the organizer.
-  const settled = join.data ?? (options.isFetchedAfterMount ? settledOf(options.data) : null)
+  const isRead = useIsReadHere(inviteOptionsQuery(token).queryKey, options)
+  const settled = join.data ?? (isRead ? settledOf(options.data) : null)
   const closed = closedReasonOf(options.error) ?? closedReasonOf(join.error)
   const isNameless = account.data?.name === null
   useTitleFocusAfter(isNameless)
@@ -36,10 +36,12 @@ function Invite({ token, email }: { token: string; email: string }) {
 
   if (settled) return <SettledInvite token={token} settled={settled} />
   if (closed) return <ClosedInviteInApp reason={closed} token={token} />
-  const openOptions = options.data && openOptionsOf(options.data)
-  if (options.data && !openOptions) return <LoadingScreen />
 
-  const failed = [options, account].filter(({ data, isError }) => data === undefined && isError)
+  const isUnreadable = options.isError && !isRead
+  const openOptions = options.data && !isUnreadable ? openOptionsOf(options.data) : null
+  if (options.data && !openOptions && !isUnreadable) return <LoadingScreen />
+
+  const failed = [...(isUnreadable ? [options] : []), ...(account.isError && !account.data ? [account] : [])]
   if (!openOptions || !account.data) {
     return (
       <InviteFrame title={openOptions?.group.name ?? "Convite"} onBack={leave}>

@@ -6,16 +6,11 @@ import { PlayerAvatar } from "@meujogo/ui/components/mj/player-avatar"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@meujogo/ui/components/ui/sheet"
 import { initialsOf } from "@meujogo/ui/lib/initials"
 import { SaveButton } from "../forms/save-button"
-import { displayName, POSITION_LABELS } from "../players/player-names"
+import { displayName, POSITION_LABELS, POSITIONS } from "../players/player-names"
 import type { Choice } from "./invite-flow"
 import { sendErrorText } from "./send-error-text"
 
 export type Candidate = { kind: "existing"; player: ClaimablePlayer } | { kind: "new" }
-
-const POSITIONS = [
-  { value: "outfield", label: POSITION_LABELS.outfield },
-  { value: "goalkeeper", label: POSITION_LABELS.goalkeeper },
-] as const
 
 type ChoiceSheetProps = {
   candidate: Candidate

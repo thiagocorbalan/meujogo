@@ -30,6 +30,18 @@ export {
 export { healthResponseSchema, type HealthResponse } from "./health.ts"
 export { meSchema, type Me } from "./me.ts"
 export {
+  assignableRoleSchema,
+  memberListSchema,
+  memberSchema,
+  transferOwnershipRequestSchema,
+  updateMemberRequestSchema,
+  type AssignableRole,
+  type Member,
+  type MemberList,
+  type TransferOwnershipRequest,
+  type UpdateMemberRequest,
+} from "./members.ts"
+export {
   MAX_BATCH_NAMES,
   MAX_NICKNAME,
   MAX_PLAYER_NAME,

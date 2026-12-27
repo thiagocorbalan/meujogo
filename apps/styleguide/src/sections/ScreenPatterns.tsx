@@ -25,7 +25,9 @@ import { AddressField } from "@meujogo/ui/components/mj/address-field"
 import { AttributeRating, type AttributeRatingProps, type AttributeValues } from "@meujogo/ui/components/mj/attribute-rating"
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ColorPicker } from "@meujogo/ui/components/mj/color-picker"
+import { DetailList, DetailRow } from "@meujogo/ui/components/mj/detail-list"
 import { EmblemUpload } from "@meujogo/ui/components/mj/emblem-upload"
+import { TextField } from "@meujogo/ui/components/mj/text-field"
 import { GroupCrest } from "@meujogo/ui/components/mj/group-crest"
 import { IdentityPreview } from "@meujogo/ui/components/mj/identity-preview"
 import { FilterPills } from "@meujogo/ui/components/mj/filter-pills"
@@ -575,6 +577,11 @@ function Emblem({ currentUrl }: { currentUrl?: string }) {
   return <EmblemUpload label="Emblema" {...CREST} currentUrl={currentUrl} file={file} onFileChange={setFile} />
 }
 
+function GroupAddress({ initialValue, error }: { initialValue: string; error?: string }) {
+  const [slug, setSlug] = React.useState(initialValue)
+  return <TextField label="Endereço do grupo" leading="meujogo.app/g/" value={slug} onChange={setSlug} error={error} />
+}
+
 /** No app a conta do contraste, a sugestão e a cor das iniciais vêm de `@meujogo/engines`. */
 function GroupColor({ initialValue = "#F2C200", disabled }: { initialValue?: string; disabled?: boolean }) {
   const [color, setColor] = React.useState(initialValue)
@@ -972,7 +979,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Escudo do grupo" note="O emblema ou, sem ele, as iniciais sobre a cor do grupo; sem cor, o roxo do app. Quadrado, em 24, 28, 40, 56 e 80 px. O emblema com transparência ganha fundo branco. A cor do grupo só existe aqui e na prévia.">
+      <Block title="Escudo do grupo" note="O emblema ou, sem ele, as iniciais sobre a cor do grupo; sem cor, o roxo do app. Quadrado, em 24, 28, 40, 56 e 80 px. O emblema com transparência ganha fundo branco. A cor do grupo só existe aqui, na prévia e na amostra pequena de onde ela é escolhida ou lida.">
         <Demo>
           <div className="flex flex-wrap items-center gap-4 rounded-xl bg-surface p-4">
             <GroupCrest {...CREST} size={24} />
@@ -992,6 +999,25 @@ export function ScreenPatterns() {
             <Emblem />
             <Emblem currentUrl={EMBLEM} />
           </div>
+        </Demo>
+      </Block>
+
+      <Block title="Texto com começo fixo" note={<>O <Code>leading</Code> do <Code>TextField</Code> fica dentro do campo, em muted, e não se edita. O anel de foco e o de erro envolvem os dois.</>}>
+        <Demo>
+          <div className="flex flex-col gap-5 rounded-xl bg-surface p-4">
+            <GroupAddress initialValue="racha-do-bolinha" />
+            <GroupAddress initialValue="pelada-de-quinta" error="Esse endereço já tem dono. Tenta outro." />
+          </div>
+        </Demo>
+      </Block>
+
+      <Block title="Dados para leitura" note="O que está salvo, para quem não edita: rótulo à esquerda e valor à direita, em até metade da linha. Número em Rajdhani.">
+        <Demo>
+          <DetailList>
+            <DetailRow label="Quem fica depois da 2ª partida">Quem ganhou</DetailRow>
+            <DetailRow label="Times no máximo" isNumber>4</DetailRow>
+            <DetailRow label="Endereço do grupo">meujogo.app/g/racha-do-bolinha</DetailRow>
+          </DetailList>
         </Demo>
       </Block>
 

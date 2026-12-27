@@ -57,6 +57,7 @@ describe("group scope (RN-002, RN-004)", () => {
         "group_rules",
         "group_settings",
         "group_slug_history",
+        "invite",
         "player",
         "rules_ack",
         "season",
@@ -114,6 +115,10 @@ describe("group constraints", () => {
   it("allow a single owner and a single membership per account", () => {
     expect(uniqueIndexes("group_member")).toEqual([
       { columns: ["groupId"], where: `"group_member"."role" = 'owner'` },
+      {
+        columns: ["requestedPlayerId"],
+        where: `"group_member"."requested_player_id" is not null`,
+      },
     ])
     expect(
       tableNamed("group_member").uniqueConstraints.map(({ columns }) =>
@@ -213,6 +218,59 @@ describe("player constraints", () => {
       "nickname",
       "userId",
     ])
+  })
+})
+
+describe("invite constraints (RN-154)", () => {
+  it("allow a single link per group, and a single group per link", () => {
+    expect(schema.invite.groupId.primary).toBe(true)
+    expect(schema.invite.token.isUnique).toBe(true)
+  })
+
+  it("keep the link when the account of its author goes away", () => {
+    const account = tableNamed("invite").foreignKeys.find(
+      (key) => key.reference().foreignTable === schema.user
+    )
+    expect(account?.onDelete).toBe("set null")
+    expect(schema.invite.createdBy.notNull).toBe(false)
+  })
+})
+
+describe("join request constraints (RN-231)", () => {
+  it("tie the requested player to the group, and keep it while requested", () => {
+    const key = tableNamed("group_member").foreignKeys.find(
+      (candidate) => candidate.reference().foreignTable === schema.player
+    )
+    const names = (columns: { name: string }[] = []) =>
+      columns.map(({ name }) => name)
+
+    expect(key?.getName()).toBe(schema.REQUESTED_PLAYER_KEY)
+    expect(names(key?.reference().columns)).toEqual([
+      "groupId",
+      "requestedPlayerId",
+    ])
+    expect(names(key?.reference().foreignColumns)).toEqual(["groupId", "id"])
+    expect(key?.onDelete).toBe("no action")
+  })
+
+  it("fill the choice only while pending, with a player or a name and a position", () => {
+    const [choice, ...others] = tableNamed("group_member").checks.map(
+      ({ value }) =>
+        dialect
+          .sqlToQuery(value)
+          .sql.replaceAll('"group_member".', "")
+          .replace(/\s+/g, " ")
+          .trim()
+    )
+
+    expect(others).toEqual([])
+    expect(choice).toBe(
+      `case when "status" <> 'pending' ` +
+        `then num_nonnulls("requested_player_id", "requested_name", "requested_position") = 0 ` +
+        `when "requested_player_id" is null ` +
+        `then num_nonnulls("requested_name", "requested_position") = 2 ` +
+        `else num_nonnulls("requested_name", "requested_position") = 0 end`
+    )
   })
 })
 

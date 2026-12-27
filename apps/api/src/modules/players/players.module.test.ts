@@ -238,6 +238,8 @@ async function register(name: string, extra: Partial<Row> = {}) {
 }
 
 describe("maximum lengths (RN-151)", () => {
+  const MAX_NAME = "🔥".repeat(60)
+  const MAX_NICKNAME = "🔥".repeat(30)
   const LONG_NAME = "a".repeat(61)
   const LONG_NICKNAME = "🔥".repeat(31)
   const NAME_ERROR = ["O nome tem no máximo 60 caracteres."]
@@ -282,20 +284,20 @@ describe("maximum lengths (RN-151)", () => {
     }
   )
 
-  it("accepts texts at the maximum in every route", async () => {
-    const name = "🔥".repeat(60)
-    const nickname = "🔥".repeat(30)
+  it.each([
+    ["POST", "", { name: MAX_NAME, nickname: MAX_NICKNAME }],
+    ["POST", "/batch", { names: [MAX_NAME] }],
+    ["PATCH", "/:id", { name: MAX_NAME, nickname: MAX_NICKNAME }],
+    ["PATCH", "/me", { nickname: MAX_NICKNAME }],
+  ])("%s %s saves texts at the maximum", async (method, path, body) => {
     const { id } = await register("Ana", { userId: "ana" })
 
-    for (const [method, path, body] of [
-      ["POST", "", { name, nickname }],
-      ["POST", "/batch", { names: [name] }],
-      ["PATCH", `/${id}`, { name, nickname }],
-      ["PATCH", "/me", { nickname }],
-    ] as const) {
-      expect((await send("ana", method, path, body)).status).toBeLessThan(300)
-    }
-    expect(players.rows.map((row) => row.name)).toEqual([name, name, name])
+    const answer = await send("ana", method, path.replace(":id", id), body)
+
+    expect(answer.status).toBeLessThan(300)
+    expect(players.rows.at(-1)).toMatchObject(
+      "names" in body ? { name: MAX_NAME } : body
+    )
   })
 
   it("lists an older player over the maximum and changes the other fields", async () => {

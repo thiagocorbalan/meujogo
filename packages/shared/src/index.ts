@@ -1,3 +1,4 @@
+export { adminPingSchema, type AdminPing } from "./admin.ts"
 export { apiErrorSchema, type ApiError } from "./api-error.ts"
 export {
   MAX_GROUP_NAME,

@@ -21,11 +21,15 @@ export function createPool(connectionString: string): Pool {
     connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
   })
   const logger = new Logger("Database")
-  // Without a listener, an idle client dropped by the server crashes the process.
   // The driver message can carry connection details, so only the code is logged.
-  pool.on("error", (error: Error & { code?: string }) => {
-    logger.warn(`Idle database client failed (${error.code ?? "unknown"})`)
-  })
+  const logFailure = (error: Error & { code?: string }) => {
+    logger.warn(`Database client failed (${error.code ?? "unknown"})`)
+  }
+  // Without a listener, a connection dropped by the server crashes the process.
+  // The pool only listens to the idle ones; one in use also fails its own query.
+  pool.on("error", logFailure)
+  pool.on("acquire", (client) => client.on("error", logFailure))
+  pool.on("release", (_error, client) => client.off("error", logFailure))
   return pool
 }
 

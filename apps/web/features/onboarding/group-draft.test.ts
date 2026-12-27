@@ -12,8 +12,6 @@ import {
   type GroupAnswers,
 } from "./group-draft"
 
-const REQUEST_ID = "3f0c2b1e-8a4d-4c6f-9b7e-1d2a3c4b5e6f"
-
 const answers: GroupAnswers = {
   accountName: "Guga",
   name: "Racha do Bolinha",
@@ -25,25 +23,24 @@ const answers: GroupAnswers = {
 
 describe("toRequest", () => {
   test("sends every answer, and what was left empty in the court as nothing", () => {
-    expect(toRequest(answers, REQUEST_ID)).toEqual({
+    expect(toRequest(answers)).toEqual({
       name: "Racha do Bolinha",
       goalkeeperMode: "per_team",
       fieldPlayersPerTeam: 6,
       rotationMode: "winner_stays",
       venue: { name: "Arena", address: null, mapsUrl: null, vestSet: DEFAULT_VEST_SET },
-      requestId: REQUEST_ID,
     })
   })
 
   test("leaves out the steps without an answer, for the API to use its defaults", () => {
-    const request = toRequest(answersOf([1], answers), REQUEST_ID)
+    const request = toRequest(answersOf([1], answers))
 
-    expect(JSON.parse(JSON.stringify(request))).toEqual({ name: "Racha do Bolinha", requestId: REQUEST_ID })
+    expect(JSON.parse(JSON.stringify(request))).toEqual({ name: "Racha do Bolinha" })
     expect(createGroupRequestSchema.safeParse(request).success).toBe(true)
   })
 
   test("takes the answers of the steps that are done", () => {
-    expect(toRequest(answersOf([1, 2], answers), REQUEST_ID)).toMatchObject({ goalkeeperMode: "per_team" })
+    expect(toRequest(answersOf([1, 2], answers))).toMatchObject({ goalkeeperMode: "per_team" })
     expect(answersOf([3], answers)).toEqual({ fieldPlayersPerTeam: 6, rotationMode: "winner_stays" })
   })
 })

@@ -1,7 +1,10 @@
+import type { ReactNode } from "react"
 import { groupSummarySchema, type CreateGroupRequest } from "@meujogo/shared"
 import { Toaster } from "@meujogo/ui/components/ui/sonner"
 import { act, fireEvent, screen, waitFor } from "@testing-library/react"
 import { expect, vi } from "vitest"
+import { ACCESS_QUERY_KEY } from "../../lib/query-client"
+import { useAccess } from "../access/access-query"
 import { renderSignedIn } from "../group-shell/testing"
 import { stubApi } from "../players/test-support"
 import { NewGroupScreen } from "./new-group-screen"
@@ -38,7 +41,8 @@ export function renderFlow({ address = "/new-group", me = ME, handlers = {} as H
   vi.stubGlobal("scrollTo", vi.fn())
   visits += 1
   window.history.pushState(null, "", `/came-from?visit=${String(visits)}`)
-  window.history.pushState(null, "", address)
+  const enter = () => window.history.pushState(null, "", address)
+  enter()
   const api = stubApi({
     "GET /me": () => Response.json(me),
     "GET /groups": () => Response.json({ groups: [GROUP] }),
@@ -46,13 +50,35 @@ export function renderFlow({ address = "/new-group", me = ME, handlers = {} as H
     "POST /groups": () => Response.json(GROUP, { status: 201 }),
     ...handlers,
   })
-  const { queryClient, unmount } = renderSignedIn(
+  const app = (screenOfFlow: ReactNode) => (
     <>
-      <NewGroupScreen />
+      <AccessReader />
+      {screenOfFlow}
       <Toaster />
     </>
   )
-  return { api, queryClient, unmount }
+  const { queryClient, unmount, rerender } = renderSignedIn(app(<NewGroupScreen />))
+  return {
+    api,
+    queryClient,
+    unmount,
+    slugs: () =>
+      queryClient.getQueryData<{ groups: { slug: string }[] }>(ACCESS_QUERY_KEY)?.groups.map(({ slug }) => slug),
+    /** To another screen of the app, which stays open. */
+    leave: () => rerender(app(null)),
+    reopen: async () => {
+      enter()
+      rerender(app(<NewGroupScreen />))
+      await screen.findByRole("textbox", { name: "Como se chama o grupo?" })
+      pause()
+    },
+  }
+}
+
+/** The gate of the app keeps the access in use on every screen. */
+function AccessReader() {
+  useAccess()
+  return null
 }
 
 export async function openFlow(options?: Parameters<typeof renderFlow>[0]) {
@@ -72,6 +98,11 @@ export function creations(api: ReturnType<typeof stubApi>): CreateGroupRequest[]
 /** The buttons ignore a tap that comes right after a change of step. */
 export function pause() {
   vi.setSystemTime(Date.now() + 1000)
+}
+
+/** Time enough for a request that should not have been sent to show up. */
+export async function quiet() {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
 }
 
 export const field = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name })

@@ -10,6 +10,7 @@ import { fieldsOf, type CourtFields } from "../courts/court-draft"
 
 export const STEPS = [1, 2, 3, 4] as const
 export type Step = (typeof STEPS)[number]
+export const LAST_STEP: Step = STEPS[STEPS.length - 1]
 
 export interface GroupAnswers {
   /** What the person is called; asked only when the account has no name. */
@@ -65,12 +66,12 @@ export function errorsOf(step: Step, answers: GroupAnswers, asksAccountName: boo
 }
 
 export function firstMissingStep(answers: GroupAnswers, asksAccountName: boolean): Step {
-  return STEPS.find((step) => Object.keys(errorsOf(step, answers, asksAccountName)).length > 0) ?? 4
+  return STEPS.find((step) => Object.keys(errorsOf(step, answers, asksAccountName)).length > 0) ?? LAST_STEP
 }
 
 /** Refuses invalid answers: the steps check them before. */
-export function toRequest(answers: Partial<GroupAnswers>, requestId: string): CreateGroupRequest {
-  return createGroupRequestSchema.parse({ ...answers, requestId })
+export function toRequest(answers: Partial<GroupAnswers>): CreateGroupRequest {
+  return createGroupRequestSchema.parse(answers)
 }
 
 export function stepOfError(path: string): Step | null {

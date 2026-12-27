@@ -19,6 +19,7 @@ import {
   NAMELESS,
   next,
   openFlow,
+  quiet,
   type,
   waitForStep,
 } from "./testing"
@@ -142,9 +143,22 @@ test("stays locked until the screen changes", async () => {
   fireEvent.submit(form)
   click("Pular")
   click("Voltar")
+  await quiet()
 
   expect(creations(api)).toHaveLength(1)
   expect(router.replace).toHaveBeenCalledTimes(1)
+})
+
+test("a double tap on Continuar does not skip the rest, though Pular shows up under it", async () => {
+  const { api } = await openFlow()
+  type("Como se chama o grupo?", "Racha da firma")
+
+  click("Continuar")
+  click("Pular")
+  await quiet()
+
+  expect(creations(api)).toEqual([])
+  expect(window.location.search).toBe("?step=2")
 })
 
 test("shows which of the two buttons is working", async () => {
@@ -172,15 +186,9 @@ test("skipping uses the defaults for the rest, and what was touched in the step 
   ])
 })
 
-test("skipping keeps what a step had when it was left", async () => {
+test("skipping keeps what the step had when it was left", async () => {
   const { api } = await openFlow()
   await goToFormat()
-  type("Quantos jogam na linha por time?", "7")
-  await next(4)
-  type("Nome da quadra", "Arena")
-  click("Voltar")
-  await waitForStep(3)
-  type("Quantos jogam na linha por time?", "9")
   click("Voltar")
   await waitForStep(2)
   choose("Sem goleiro fixo")
@@ -188,7 +196,32 @@ test("skipping keeps what a step had when it was left", async () => {
   click("Pular")
 
   await leaves()
-  expect(creations(api)).toMatchObject([{ goalkeeperMode: "per_team", fieldPlayersPerTeam: 7 }])
+  expect(creations(api)).toMatchObject([{ goalkeeperMode: "per_team" }])
+})
+
+test("skipping from an earlier step keeps what the later one had when it was left", async () => {
+  const { api } = await openFlow()
+  await goToFormat()
+  type("Quantos jogam na linha por time?", "7")
+  await next(4)
+  await browserGo(-1, 3)
+  type("Quantos jogam na linha por time?", "9")
+  await browserGo(-1, 2)
+
+  click("Pular")
+
+  await leaves()
+  expect(creations(api)).toMatchObject([{ fieldPlayersPerTeam: 7 }])
+})
+
+test("skipping never sends the court", async () => {
+  const { api } = await openFlow()
+  await goToCourt()
+  type("Nome da quadra", "Arena")
+
+  click("Pular")
+
+  await leaves()
   expect(creations(api)[0]).not.toHaveProperty("venue")
 })
 

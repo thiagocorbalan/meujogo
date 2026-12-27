@@ -26,7 +26,6 @@ const session = vi.hoisted(() => ({ getSession: vi.fn() }))
 vi.mock("next/navigation", async () => (await import("./navigation-testing")).nextNavigation)
 vi.mock("../../lib/auth-client", () => ({ authClient: session }))
 
-const OFFLINE = "Sem conexão. Tenta de novo em instantes."
 const created = () => Response.json(GROUP, { status: 201 })
 
 beforeEach(() => {
@@ -65,24 +64,6 @@ test("shows the words of the API, keeps the answers and tries again", async () =
 
   await leaves()
   expect(creations(api)).toHaveLength(2)
-})
-
-test("a lost answer is sent again as the same request, by the notice or by the button", async () => {
-  const lose = () => Promise.reject(new TypeError("Failed to fetch"))
-  const { api } = await openFlow({ handlers: { "POST /groups": lose } })
-  await goToGoalkeeper()
-  click("Pular")
-  await screen.findByText(OFFLINE)
-  click("Tentar de novo")
-  await waitFor(() => expect(creations(api)).toHaveLength(2))
-  await waitFor(() => expect(screen.getByRole("button", { name: "Pular" }).getAttribute("aria-busy")).toBeNull())
-  api.handlers["POST /groups"] = created
-
-  click("Pular")
-
-  await leaves()
-  expect(new Set(creations(api).map(({ requestId }) => requestId)).size).toBe(1)
-  expect(creations(api)).toHaveLength(3)
 })
 
 test("each flow has a request of its own", async () => {
@@ -126,8 +107,18 @@ describe("an error of a field", () => {
     expect(editor.contains(alert)).toBe(true)
     expect(document.activeElement).toBe(editor)
     expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull()
+  })
+
+  test("of the missing vests goes away when the vests change", async () => {
+    const lacking = "Faltam cores: o grupo joga com até 3 times."
+    await openFlow({ handlers: { "POST /groups": () => invalid({ "venue.vestSet": [lacking] }) } })
+    await goToCourt()
+    type("Nome da quadra", "Arena")
+    click("Criar grupo")
+    await screen.findByText(lacking)
 
     click("Passar Amarelo para extras")
+
     expect(screen.queryByText(lacking)).toBeNull()
   })
 
@@ -165,8 +156,8 @@ describe("an error of a field", () => {
 })
 
 describe("the name of the person", () => {
-  test("stays asked and answered when only the group failed", async () => {
-    const { api } = await openFlow({
+  async function failOnlyTheGroup() {
+    const flow = await openFlow({
       me: NAMELESS,
       handlers: { "POST /groups": () => refusal(500, "internal_error", "Algo deu errado do nosso lado.") },
     })
@@ -174,19 +165,29 @@ describe("the name of the person", () => {
     await goToGoalkeeper()
     click("Pular")
     await screen.findByText("Algo deu errado do nosso lado.")
+    return flow
+  }
+
+  test("stays asked and answered when only the group failed", async () => {
+    await failOnlyTheGroup()
 
     click("Voltar")
     await waitForStep(1)
+
     expect(field("Como te chamam?").value).toBe("Digão")
+  })
+
+  test("does not stop a new try when only the group failed", async () => {
+    const { api } = await failOnlyTheGroup()
     api.handlers["POST /groups"] = created
-    await next(2)
-    click("Pular")
+
+    click("Tentar de novo")
 
     await leaves()
   })
 
-  test("is asked when the API finds the account without one", async () => {
-    const { api } = await openFlow({
+  async function beFoundNameless() {
+    const flow = await openFlow({
       handlers: {
         "POST /groups": () => refusal(409, "account_name_required", "Antes de criar o grupo, diga como te chamam."),
       },
@@ -195,8 +196,18 @@ describe("the name of the person", () => {
     click("Pular")
 
     await waitForStep(1)
+    return flow
+  }
+
+  test("is asked when the API finds the account without one", async () => {
+    await beFoundNameless()
+
     expect(alerts()).toEqual(["Escreva como te chamam."])
     expect(document.activeElement).toBe(field("Como te chamam?"))
+  })
+
+  test("asked by the API is written before the new try", async () => {
+    const { api } = await beFoundNameless()
 
     type("Como te chamam?", "Digão")
     api.handlers["POST /groups"] = created
@@ -237,9 +248,17 @@ describe("the session", () => {
     // Reading it again would take the person to the sign-in, and the answers with it.
     expect(queryClient.getQueryState(ACCESS_QUERY_KEY)?.isInvalidated).toBe(false)
     expect(api.writes()).toEqual([])
+  })
 
-    session.getSession.mockResolvedValue({ data: { user: { name: "Rodrigo", email: EMAIL } }, error: null })
-    click("Criar grupo")
+  test("that came back creates the group", async () => {
+    session.getSession.mockResolvedValueOnce({ data: null, error: null })
+    await openFlow()
+    await goToGoalkeeper()
+    click("Pular")
+    await screen.findByRole("link", { name: "Entrar em outra aba" })
+
+    click("Pular")
+
     await leaves()
   })
 })

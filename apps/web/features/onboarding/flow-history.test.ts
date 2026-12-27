@@ -5,8 +5,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function stubEntries(paths: string[], index: number) {
-  const entries = paths.map((path, position) => ({ index: position, url: `http://localhost${path}` }))
+function stubEntries(paths: string[], index: number, otherDocuments: number[] = []) {
+  const entries = paths.map((path, position) => ({
+    index: position,
+    url: `http://localhost${path}`,
+    sameDocument: !otherDocuments.includes(position),
+  }))
   vi.stubGlobal("navigation", { currentEntry: entries[index], entries: () => entries })
 }
 
@@ -15,6 +19,13 @@ describe("countEntriesBehind", () => {
     stubEntries(["/new-group", "/g/racha", "/new-group", "/new-group?step=2", "/new-group?step=3", "/new-group?step=4"], 4)
 
     expect(countEntriesBehind("/new-group", 0)).toBe(2)
+  })
+
+  test("stops at an entry of another document, which would be loaded again", () => {
+    stubEntries(["/new-group", "/new-group?step=2", "/new-group?step=1", "/new-group?step=2"], 3, [0, 1])
+
+    expect(countEntriesBehind("/new-group", 0)).toBe(1)
+    expect(countEntriesBehind("/new-group", 0, { acrossDocuments: true })).toBe(3)
   })
 
   test("is zero when the screen was opened by its address", () => {

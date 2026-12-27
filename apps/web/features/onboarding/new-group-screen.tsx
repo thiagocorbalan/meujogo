@@ -2,53 +2,42 @@
 
 import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent } from "react"
 import { flushSync } from "react-dom"
-import { useRouter, useSearchParams } from "next/navigation"
+import type { GroupSummary } from "@meujogo/shared"
 import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
 import { DetailHeader } from "@meujogo/ui/components/mj/header"
 import { Progress } from "@meujogo/ui/components/ui/progress"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
-import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQuery } from "@tanstack/react-query"
-import { ApiError, errorText, fieldErrorsOf } from "../../lib/api-client"
+import { ApiError, fieldErrorsOf, isSessionOver } from "../../lib/api-client"
 import { useAccess } from "../access/access-query"
 import type { CourtEdits } from "../courts/court-draft"
 import { SaveFailure } from "../courts/save-failure"
 import { SaveButton } from "../forms/save-button"
 import { LoadError } from "../group-shell/load-error"
-import { hasPreviousScreen } from "../group-shell/screen-history"
-import { countEntriesBehind, rewind } from "./flow-history"
-import { meQuery, useGroupCreation } from "./group-creation"
+import { meQuery } from "./group-creation"
 import {
   answersOf,
   errorsOf,
   firstMissingStep,
   INITIAL_ANSWERS,
-  readStep,
+  LAST_STEP,
   stepOfError,
   STEPS,
-  toRequest,
   withoutErrorsOf,
   type GroupAnswers,
   type GroupErrors,
-  type Step,
 } from "./group-draft"
 import { CourtStep, FormatStep, GoalkeeperStep, NameStep } from "./new-group-steps"
-
-const FLOW_PATH = "/new-group"
-const LAST_STEP = 4
-/** A second tap of the same gesture would land on a button of the next step. */
-const DOUBLE_TAP_MS = 400
-
-type CreationKind = "answered" | "skipped"
+import { useFlowSteps } from "./use-flow-steps"
+import { useGroupCreation } from "./use-group-creation"
 
 export function NewGroupScreen() {
   const { access } = useAccess()
 
-  return access.status === "signed_in" ? <NewGroupFlow email={access.account.email} /> : null
+  return access.status === "signed_in" ? <NewGroupFlow email={access.account.email} groups={access.groups} /> : null
 }
 
-function NewGroupFlow({ email }: { email: string }) {
-  const router = useRouter()
+function NewGroupFlow({ email, groups }: { email: string; groups: readonly GroupSummary[] }) {
   const formId = useId()
   const formRef = useRef<HTMLFormElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
@@ -59,39 +48,25 @@ function NewGroupFlow({ email }: { email: string }) {
   /** The answers of each step as they were when the person went on from it. */
   const [settled, setSettled] = useState<Partial<GroupAnswers>>({})
   const [errors, setErrors] = useState<GroupErrors>({})
-  const [requestId] = useState(() => crypto.randomUUID())
-  const [kind, setKind] = useState<CreationKind>("answered")
-  const [isLeaving, setIsLeaving] = useState(false)
-  const creation = useGroupCreation(email)
-  // Read at the moment of a tap, because a second one can come before the screen is drawn again.
-  const isCreating = useRef(false)
-  const movedAt = useRef(0)
-  const failureToast = useRef<string | number | null>(null)
 
   if (me && asksAccountName === null) setAsksAccountName(me.name === null)
 
-  const addressStep = readStep(useSearchParams().get("step"))
-  const reachableStep = Math.min(addressStep ?? 1, firstMissingStep(answers, asksAccountName ?? true)) as Step
-  const [lastStep, setLastStep] = useState(reachableStep)
-  // On the way out the history goes back over the steps, and the screen stays as it was.
-  const step = isLeaving ? lastStep : reachableStep
-  if (step !== lastStep) {
-    setLastStep(step)
-    const passed = STEPS.filter((candidate) => candidate >= lastStep && candidate < step)
-    setSettled({ ...settled, ...answersOf(passed, answers) })
-  }
-  const isLocked = creation.isPending || isLeaving
-
-  const isOpen = useRef(false)
-  useEffect(() => {
-    if (isLeaving) return
-    keepAddressAt(step, { routedStep: addressStep, hasStepsBehind: isOpen.current })
-    isOpen.current = true
-  }, [step, addressStep, isLeaving])
+  const flow = useFlowSteps({
+    missingStep: firstMissingStep(answers, asksAccountName ?? true),
+    onPass: (steps) => setSettled({ ...settled, ...answersOf(steps, answers) }),
+  })
+  const { step } = flow
+  const creation = useGroupCreation({
+    email,
+    groups,
+    onCreated: ({ slug }) => flow.leaveTo(`/g/${slug}/manage/players/new?batch`),
+    onRefused: showRefusal,
+  })
+  const isLocked = creation.isPending || flow.isLeaving
 
   const shownStep = useRef(step)
   const showStep = useEffectEvent(() => {
-    dismissFailure()
+    creation.dismissFailure()
     window.scrollTo(0, 0)
     if (!focusError()) (titleRef.current ?? document.querySelector("h1"))?.focus()
   })
@@ -100,13 +75,6 @@ function NewGroupFlow({ email }: { email: string }) {
     shownStep.current = step
     showStep()
   }, [step])
-
-  useEffect(() => dismissFailure, [])
-
-  function dismissFailure() {
-    if (failureToast.current !== null) toast.dismiss(failureToast.current)
-    failureToast.current = null
-  }
 
   function edit(change: Partial<GroupAnswers>) {
     setAnswers((current) => ({ ...current, ...change }))
@@ -120,7 +88,7 @@ function NewGroupFlow({ email }: { email: string }) {
 
   function forgetErrors(fields: readonly string[]) {
     setErrors((current) => withoutErrorsOf(current, fields))
-    dismissFailure()
+    creation.dismissFailure()
   }
 
   function checkPlayers(fieldPlayersPerTeam: number | null) {
@@ -135,9 +103,7 @@ function NewGroupFlow({ email }: { email: string }) {
     return field !== null && field !== undefined
   }
 
-  function isBusy(): boolean {
-    return isCreating.current || Date.now() - movedAt.current < DOUBLE_TAP_MS
-  }
+  const isBusy = () => creation.isCreating() || flow.hasJustMoved()
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -145,83 +111,32 @@ function NewGroupFlow({ email }: { email: string }) {
     const found = errorsOf(step, answers, asksAccountName ?? true)
     flushSync(() => setErrors(found))
     if (focusError()) return
-    if (step === LAST_STEP) {
-      create("answered", answers)
-      return
-    }
-    movedAt.current = Date.now()
-    window.history.pushState(null, "", addressOf(step + 1))
+    if (step === LAST_STEP) creation.create("answered", answers, asksAccountName ?? true)
+    else flow.goForward()
+  }
+
+  function skip() {
+    if (!isBusy()) creation.create("skipped", settled, asksAccountName ?? true)
   }
 
   function goBack() {
-    if (isBusy()) return
-    movedAt.current = Date.now()
-    if (step > 1) {
-      window.history.back()
-      return
-    }
-    // After a reload there are steps behind the first one.
-    const stepsBehind = countEntriesBehind(FLOW_PATH, 0)
-    if (hasPreviousScreen() && window.navigation.currentEntry?.index !== stepsBehind) window.history.go(-stepsBehind - 1)
-    else rewind(stepsBehind, () => router.replace("/"))
+    if (!isBusy()) flow.goBack()
   }
 
-  function create(chosenKind: CreationKind, source: Partial<GroupAnswers>) {
-    if (isCreating.current) return
-    isCreating.current = true
-    dismissFailure()
-    setKind(chosenKind)
-    creation.mutate(
-      {
-        accountName: asksAccountName ? (source.accountName ?? null) : null,
-        request: toRequest(source, requestId),
-      },
-      {
-        onSuccess: ({ slug, name }) => {
-          setIsLeaving(true)
-          toast.success(
-            chosenKind === "skipped"
-              ? "Criamos com o padrão. Você ajusta tudo em Configuração."
-              : `${name} criado. Agora, quem joga?`
-          )
-          const stepInAddress = readAddress().step ?? 1
-          rewind(countEntriesBehind(FLOW_PATH, stepInAddress - 1), () =>
-            router.replace(`/g/${slug}/manage/players/new?batch`)
-          )
-        },
-        onError: (error) => {
-          isCreating.current = false
-          showFailure(error, () => create(chosenKind, source))
-        },
-      }
-    )
-  }
-
-  function showFailure(error: Error, retry: () => void) {
+  function showRefusal(error: Error): boolean {
     if (error instanceof ApiError && error.code === "account_name_required" && !asksAccountName) {
+      flow.holdTaps()
       setErrors(errorsOf(1, answers, true))
       // The first step has an answer missing now, so the screen goes back to it.
-      movedAt.current = Date.now()
       setAsksAccountName(true)
-      return
+      return true
     }
     const found = Object.fromEntries(Object.entries(fieldErrorsOf(error)).filter(([path]) => stepOfError(path) !== null))
     const target = STEPS.find((candidate) => Object.keys(found).some((path) => stepOfError(path) === candidate))
-    if (target !== undefined) {
-      flushSync(() => setErrors(found))
-      const { step: stepInAddress } = readAddress()
-      if (target === (stepInAddress ?? 1)) focusError()
-      else {
-        movedAt.current = Date.now()
-        window.history.go(target - (stepInAddress ?? 1))
-      }
-      return
-    }
-    if (isSessionOver(error)) return
-    failureToast.current = toast.error(errorText(error), {
-      duration: Infinity,
-      action: { label: "Tentar de novo", onClick: retry },
-    })
+    if (target === undefined) return false
+    flushSync(() => setErrors(found))
+    if (!flow.goTo(target)) focusError()
+    return true
   }
 
   const stepProps = { answers, errors, isLocked, titleRef }
@@ -261,17 +176,15 @@ function NewGroupFlow({ email }: { email: string }) {
       {asksAccountName === null ? null : (
         <ActionBar>
           {isSessionOver(creation.error) ? <SaveFailure error={creation.error} /> : null}
-          <SaveButton type="submit" form={formId} isSaving={isLocked && kind === "answered"} disabled={isLocked}>
+          <SaveButton type="submit" form={formId} isSaving={isLocked && creation.kind === "answered"} disabled={isLocked}>
             {step === LAST_STEP ? "Criar grupo" : "Continuar"}
           </SaveButton>
           {step > 1 ? (
             <SaveButton
               variant="ghost"
-              isSaving={isLocked && kind === "skipped"}
+              isSaving={isLocked && creation.kind === "skipped"}
               disabled={isLocked}
-              onClick={() => {
-                if (!isBusy()) create("skipped", settled)
-              }}
+              onClick={skip}
             >
               Pular
             </SaveButton>
@@ -289,28 +202,4 @@ function FlowLoading() {
       <Skeleton className="h-input rounded-lg" />
     </div>
   )
-}
-
-const addressOf = (step: number) => `?step=${String(step)}`
-
-function readAddress(): { step: Step | null; hasStep: boolean } {
-  const value = new URLSearchParams(window.location.search).get("step")
-  return { step: readStep(value), hasStep: value !== null }
-}
-
-/** Takes the address back to `step` when it asks for one that is invalid or still out of reach. */
-function keepAddressAt(
-  step: Step,
-  { routedStep, hasStepsBehind }: { routedStep: Step | null; hasStepsBehind: boolean }
-): void {
-  const { step: current, hasStep } = readAddress()
-  // The router is still on its way to the address.
-  if (current !== routedStep) return
-  if (current === step || (!hasStep && step === 1)) return
-  if (current !== null && hasStepsBehind) window.history.go(step - current)
-  else window.history.replaceState(null, "", addressOf(step))
-}
-
-function isSessionOver(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 401
 }

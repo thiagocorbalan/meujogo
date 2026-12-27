@@ -117,7 +117,7 @@ describe("the answers", () => {
 })
 
 describe("going back", () => {
-  test("by the header keeps every answer", async () => {
+  test("by the header keeps the court", async () => {
     await openFlow()
     await goToCourt()
     type("Nome da quadra", "Arena")
@@ -126,20 +126,22 @@ describe("going back", () => {
 
     click("Voltar")
     await waitForStep(3)
+    await next(4)
+
+    expect([field("Nome da quadra").value, field("Endereço").value]).toEqual(["Arena", "Rua Clélia, 93"])
+    expect(screen.queryByText("Preto")).toBeNull()
+  })
+
+  test("by the header keeps the goalkeeper and the format", async () => {
+    await openFlow()
+    await goToFormat()
     click("Vencedor fica")
+
     click("Voltar")
     await waitForStep(2)
     expect(screen.getByRole("radio", { name: "Um por time" }).getAttribute("aria-checked")).toBe("true")
-    click("Voltar")
-    await waitForStep(1)
-    expect(field(GROUP_NAME).value).toBe("Racha da firma")
-
-    await next(2)
     await next(3)
     expect(screen.getByRole("button", { name: "Vencedor fica" }).getAttribute("aria-pressed")).toBe("true")
-    await next(4)
-    expect([field("Nome da quadra").value, field("Endereço").value]).toEqual(["Arena", "Rua Clélia, 93"])
-    expect(screen.queryByText("Preto")).toBeNull()
   })
 
   test("and forward by the browser keeps them too", async () => {
@@ -165,12 +167,48 @@ describe("going back", () => {
     expect(field(GROUP_NAME).value).toBe("")
   })
 
-  test("leaves the flow from the first step", async () => {
-    await openFlow()
+  describe("from the first step", () => {
+    const entry = (path: string, index: number, sameDocument = true) => ({
+      index,
+      url: `http://localhost${path}`,
+      sameDocument,
+    })
 
-    click("Voltar")
+    function stubEntries(entries: ReturnType<typeof entry>[]) {
+      const currentEntry = entries.at(-1)
+      vi.stubGlobal("navigation", { canGoBack: entries.length > 1, currentEntry, entries: () => entries })
+      return vi.spyOn(window.history, "go").mockImplementation(() => {})
+    }
 
-    expect(router.replace).toHaveBeenCalledExactlyOnceWith("/")
+    test("goes home in a browser that does not tell what is behind", async () => {
+      await openFlow()
+
+      click("Voltar")
+
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith("/")
+    })
+
+    test("goes to the screen before the flow, over the steps a reload left behind", async () => {
+      await openFlow()
+      const go = stubEntries([entry("/g/racha", 0), entry("/new-group", 1, false), entry("/new-group?step=2", 2), entry("/new-group?step=1", 3)])
+
+      click("Voltar")
+
+      expect(go).toHaveBeenCalledExactlyOnceWith(-3)
+      expect(router.replace).not.toHaveBeenCalled()
+      go.mockRestore()
+    })
+
+    test("goes home when only the flow is behind, without opening another document", async () => {
+      await openFlow()
+      const go = stubEntries([entry("/new-group", 0, false), entry("/new-group?step=1", 1)])
+
+      click("Voltar")
+
+      expect(go).not.toHaveBeenCalled()
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith("/")
+      go.mockRestore()
+    })
   })
 })
 
@@ -198,31 +236,30 @@ describe("the focus", () => {
   })
 })
 
-test("a double tap moves a single step", async () => {
-  const { api } = await openFlow()
-  type(GROUP_NAME, "Racha da firma")
+describe("right after a change of step", () => {
+  test("a second tap does not answer for the next step", async () => {
+    await openFlow()
+    type(GROUP_NAME, "Racha da firma")
 
-  click("Continuar")
-  click("Pular")
-  click("Continuar")
+    click("Continuar")
+    click("Continuar")
 
-  expect(window.location.search).toBe("?step=2")
-  expect(alerts()).toEqual([])
-  expect(creations(api)).toEqual([])
-})
+    expect(window.location.search).toBe("?step=2")
+    expect(alerts()).toEqual([])
+  })
 
-test("a held Enter moves a single step", async () => {
-  await openFlow()
-  type(GROUP_NAME, "Racha da firma")
-  const before = window.history.length
-  const form = field(GROUP_NAME).closest("form")
-  if (!form) throw new Error("There is no form")
+  test("a held Enter does not either", async () => {
+    await openFlow()
+    type(GROUP_NAME, "Racha da firma")
+    const form = field(GROUP_NAME).closest("form")
+    if (!form) throw new Error("There is no form")
 
-  fireEvent.submit(form)
-  fireEvent.submit(form)
+    fireEvent.submit(form)
+    fireEvent.submit(form)
 
-  expect(window.location.search).toBe("?step=2")
-  expect(window.history.length).toBe(before + 1)
+    expect(window.location.search).toBe("?step=2")
+    expect(alerts()).toEqual([])
+  })
 })
 
 test("waits for the account, and offers to read it again when it fails", async () => {

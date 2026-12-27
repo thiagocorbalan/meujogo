@@ -1,0 +1,111 @@
+import * as React from "react"
+import { cn } from "@meujogo/ui/lib/utils"
+import { iconPath } from "@meujogo/ui/icons"
+import { Icon } from "@meujogo/ui/components/icon"
+import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
+import { Vest } from "@meujogo/ui/components/mj/vest"
+import { Field, FieldLabel, FieldTitle } from "@meujogo/ui/components/ui/field"
+import { Input } from "@meujogo/ui/components/ui/input"
+
+type NamedColor = { name: string; hex: string }
+
+type ColorPickerProps = {
+  label: string
+  palette: readonly NamedColor[]
+  /** Cores da paleta, em `#RRGGBB`, que já estão em uso. */
+  taken?: readonly string[]
+  /** O texto do campo, que pode ainda não ser uma cor: `toHex` o converte. */
+  value: string
+  onChange: (value: string) => void
+  error?: string
+}
+
+/** Cor da paleta, com o nome escrito, ou qualquer outra pelo código ou pelo seletor do aparelho. */
+function ColorPicker({ label, palette, taken = [], value, onChange, error }: ColorPickerProps) {
+  const id = React.useId()
+  const hex = toHex(value)
+  const isColor = HEX.test(hex)
+
+  return (
+    <div role="group" aria-labelledby={`${id}-label`} data-slot="color-picker" className="flex flex-col gap-5">
+      <div className="flex flex-col gap-2">
+        <FieldTitle id={`${id}-label`}>{label}</FieldTitle>
+        <div className="grid grid-cols-2 gap-2">
+          {palette.map((color) => (
+            <PaletteColor
+              key={color.hex}
+              color={color}
+              isChosen={color.hex === hex}
+              isTaken={taken.includes(color.hex)}
+              onChoose={() => onChange(color.hex)}
+            />
+          ))}
+        </div>
+      </div>
+      <Field data-invalid={error ? true : undefined}>
+        <FieldLabel htmlFor={id}>Cor personalizada</FieldLabel>
+        <div className="flex gap-2">
+          <span
+            style={isColor ? { backgroundColor: hex } : undefined}
+            className="relative flex size-13 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-2 text-ink ring-1 ring-muted-foreground/70 ring-inset has-focus-visible:ring-3 has-focus-visible:ring-ring"
+          >
+            {isColor ? null : <Icon path={iconPath("identity")} className="size-5" />}
+            <input
+              type="color"
+              aria-label="Escolher no seletor de cores"
+              value={isColor ? hex.toLowerCase() : "#8e8a99"}
+              onChange={(event) => onChange(event.target.value.toUpperCase())}
+              className="absolute inset-0 size-full cursor-pointer opacity-0"
+            />
+          </span>
+          <Input
+            id={id}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            placeholder="#2E9E4F"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `${id}-error` : undefined}
+            className="font-num text-lg font-semibold"
+          />
+        </div>
+        {error ? <ErrorMessage id={`${id}-error`}>{error}</ErrorMessage> : null}
+      </Field>
+    </div>
+  )
+}
+
+type PaletteColorProps = { color: NamedColor; isChosen: boolean; isTaken: boolean; onChoose: () => void }
+
+function PaletteColor({ color, isChosen, isTaken, onChoose }: PaletteColorProps) {
+  return (
+    <button
+      type="button"
+      aria-pressed={isChosen}
+      disabled={isTaken}
+      onClick={onChoose}
+      className={cn(
+        "flex min-h-11 items-center gap-2 rounded-lg bg-surface-2 px-3 text-left text-sm font-semibold text-foreground transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring disabled:text-muted-foreground",
+        isChosen ? "bg-tint-10 inset-ring-2 inset-ring-ink" : "enabled:hover:bg-tint-10"
+      )}
+    >
+      <Vest hex={color.hex} size="lg" />
+      <span className="min-w-0 flex-1 wrap-anywhere">{color.name}</span>
+      {isTaken ? <> <span className="shrink-0 text-xs font-medium">Na lista</span></> : null}
+      {isChosen && !isTaken ? <Icon path={iconPath("check")} className="size-[18px] text-ink" /> : null}
+    </button>
+  )
+}
+
+const HEX = /^#[0-9A-F]{6}$/
+
+/** `#RRGGBB` when the text is a color, with or without the `#`; otherwise the text as it is. */
+function toHex(text: string): string {
+  const hex = `#${text.trim().replace(/^#/, "").toUpperCase()}`
+  return HEX.test(hex) ? hex : text
+}
+
+export { ColorPicker, toHex }
+export type { ColorPickerProps, NamedColor }

@@ -16,7 +16,7 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
 import { initialsOf } from "@meujogo/ui/lib/initials"
 import { ApiError, errorText } from "../../lib/api-client"
-import { ErrorMessage } from "./error-message"
+import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { PlayerExit } from "./player-exit"
 import { displayName } from "./player-names"
 import {

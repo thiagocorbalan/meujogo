@@ -21,10 +21,13 @@ import { BarChart, LineChart } from "@meujogo/ui/components/mj/chart"
 import { InviteCard, LoginBackground, LoginButton, LoginCodeInput, LoginField } from "@meujogo/ui/components/mj/login"
 import { BrandMark } from "@meujogo/ui/components/mj/brand-mark"
 import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
+import { AddressField } from "@meujogo/ui/components/mj/address-field"
 import { AttributeRating, type AttributeValues } from "@meujogo/ui/components/mj/attribute-rating"
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
+import { ColorPicker } from "@meujogo/ui/components/mj/color-picker"
 import { FilterPills } from "@meujogo/ui/components/mj/filter-pills"
 import { ImageUpload } from "@meujogo/ui/components/mj/image-upload"
+import { VestSetEditor, type VestItem, type VestSetErrors } from "@meujogo/ui/components/mj/vest-set-editor"
 import { Section, Block, Demo, Code } from "./_shared"
 
 /* ------------------------------------------------------------------ */
@@ -423,6 +426,68 @@ function Upload(props: Pick<React.ComponentProps<typeof ImageUpload>, "label" | 
   return <ImageUpload {...props} file={file} onFileChange={setFile} />
 }
 
+const VEST_PALETTE = [
+  { name: "Amarelo", hex: "#F2C200" },
+  { name: "Vermelho", hex: "#D93636" },
+  { name: "Preto", hex: "#1C1426" },
+  { name: "Azul", hex: "#2F6FD6" },
+  { name: "Branco", hex: "#FFFFFF" },
+  { name: "Verde", hex: "#2E9E4F" },
+  { name: "Laranja", hex: "#F07A1A" },
+  { name: "Rosa", hex: "#E85AA0" },
+  { name: "Roxo", hex: "#7A3FC2" },
+  { name: "Azul-claro", hex: "#6CC5F0" },
+  { name: "Cinza", hex: "#8E8A99" },
+]
+
+const FREE_VESTS = [
+  { name: "Creme", hex: "#FFF6D6" },
+  { name: "Azul-marinho", hex: "#0A1A3A" },
+  { name: "Verde-limão", hex: "#B6E02E" },
+]
+
+const VEST_SET: VestItem[] = [
+  { name: "Amarelo", hex: "#F2C200", isDefault: true },
+  { name: "Vermelho", hex: "#D93636", isDefault: true },
+  { name: "Preto", hex: "#1C1426", isDefault: true },
+  { name: "Creme do colete velho que o Sandro trouxe em 2019", hex: "#FFF6D6", isDefault: false },
+  { name: "Rosadochurrascodofimdeanodapeladadequintanaquadradovizinho", hex: "#E85AA0", isDefault: false },
+]
+
+function Vests({ initialValue, errors, disabled }: { initialValue: VestItem[]; errors?: VestSetErrors; disabled?: boolean }) {
+  const [value, setValue] = React.useState(initialValue)
+  return (
+    <VestSetEditor
+      label="Coletes"
+      palette={VEST_PALETTE}
+      value={value}
+      onChange={setValue}
+      validate={checkNewVest}
+      errors={errors}
+      disabled={disabled}
+    />
+  )
+}
+
+/** No app quem confere é o contrato da API. */
+function checkNewVest(vests: VestItem[]): VestSetErrors {
+  const last = vests.length - 1
+  const { name, hex } = vests[last]
+  const isHex = /^#[0-9A-F]{6}$/.test(hex)
+  if (name && isHex) return {}
+  return { items: { [last]: { name: name ? undefined : "Dá um nome para a cor.", hex: isHex ? undefined : "Escolha uma cor válida." } } }
+}
+
+function Address({ initialValue, errors }: { initialValue: { address: string; mapsUrl: string }; errors?: { mapsUrl: string } }) {
+  const [value, setValue] = React.useState(initialValue)
+  return <AddressField {...value} onChange={(change) => setValue({ ...value, ...change })} errors={errors} />
+}
+
+function FreeColor() {
+  const [color, setColor] = React.useState("#0A1A3A")
+  return <ColorPicker label="Cor" palette={VEST_PALETTE} taken={["#F2C200", "#D93636"]} value={color} onChange={setColor} />
+}
+
 /* ------------------------------------------------------------------ */
 /* Seção                                                               */
 /* ------------------------------------------------------------------ */
@@ -578,7 +643,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Selo ao vivo e colete" note="O vermelho ao vivo só existe no selo e no ponto da linha ao vivo. O colete é sempre o ícone na cor real, ao lado do nome; o branco leva fio, o preto ganha fio no escuro.">
+      <Block title="Selo ao vivo e colete" note="O vermelho ao vivo só existe no selo e no ponto da linha ao vivo. O colete é sempre o ícone na cor real, ao lado do nome; o branco leva fio, o preto ganha fio no escuro. Uma cor livre, em hex, ganha fio só no tema em que ela some.">
         <Demo>
           <div className="flex flex-wrap items-center gap-4">
             <LiveBadge />
@@ -591,6 +656,12 @@ export function ScreenPatterns() {
               <span key={c} className="flex items-center gap-2 text-[15px] font-semibold text-foreground">
                 <Vest color={c} />
                 {VEST_NAMES[c]}
+              </span>
+            ))}
+            {FREE_VESTS.map(({ name, hex }) => (
+              <span key={hex} className="flex items-center gap-2 text-[15px] font-semibold text-foreground">
+                <Vest hex={hex} />
+                {name}
               </span>
             ))}
           </div>
@@ -759,6 +830,36 @@ export function ScreenPatterns() {
             <Upload label="Foto" initials="LU" error="Só imagem, até 5 MB." />
             <Upload label="Foto" initials="GU" disabled />
           </div>
+        </Demo>
+      </Block>
+
+      <Block title="Endereço" note="Endereço em texto e link do mapa colado, sem busca nem pino. Cada erro fica ligado ao seu campo.">
+        <Demo>
+          <div className="flex flex-col gap-5 rounded-xl bg-surface p-4">
+            <Address initialValue={{ address: "Rua Fradique Coutinho, 1187, Vila Madalena", mapsUrl: "https://maps.app.goo.gl/7kQ2" }} />
+          </div>
+          <div className="flex flex-col gap-5 rounded-xl bg-surface p-4">
+            <Address initialValue={{ address: "", mapsUrl: "maps.app" }} errors={{ mapsUrl: "Cole um link que comece com http:// ou https://." }} />
+          </div>
+        </Demo>
+      </Block>
+
+      <Block title="Seletor de cor" note="A paleta com o nome escrito e uma cor livre pelo código ou pelo seletor do aparelho. A cor que já está em uso aparece, mas não se escolhe.">
+        <Demo>
+          <div className="rounded-xl bg-surface p-4">
+            <FreeColor />
+          </div>
+        </Demo>
+      </Block>
+
+      <Block title="Jogo de coletes" note="As cores dos times, numeradas na ordem de uso, e as extras. Subir, descer, trocar de grupo e remover são botões, sem arrastar, e o foco acompanha a cor.">
+        <Demo>
+          <Vests initialValue={VEST_SET} />
+          <Vests
+            initialValue={VEST_SET.slice(0, 2)}
+            errors={{ list: "Faltam cores: o grupo joga com até 3 times.", items: { 1: { name: "Já tem uma cor com esse nome." } } }}
+          />
+          <Vests initialValue={[]} disabled />
         </Demo>
       </Block>
 

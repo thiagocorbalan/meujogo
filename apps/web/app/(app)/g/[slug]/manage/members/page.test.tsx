@@ -592,6 +592,21 @@ describe("handing the group over", () => {
     expect(row("Rodrigo Ferraz")).toBeDefined()
   })
 
+  test("409: who was chosen already owns another group, and the list stays as it was", async () => {
+    open("owner", everyone, {
+      [TRANSFER]: () => refusal(409, "already_owns_group", "Essa pessoa já é dona de outro grupo"),
+    })
+    await screen.findByText("Guga")
+    const before = rows()
+    const dialog = await askTransferTo("Guga")
+    fireEvent.click(dialog.getByRole("button", { name: "Passar o grupo" }))
+
+    expect(await screen.findByText("Essa pessoa já é dona de outro grupo")).toBeDefined()
+    await noOverlay()
+    expect(rows()).toEqual(before)
+    expect(row("Rodrigo Ferraz")).toBeDefined()
+  })
+
   test("shows the screen of an admin afterwards, even before the access is read again", async () => {
     const { api } = open("owner", everyone, {
       [TRANSFER]: () => Response.json(handOver()),

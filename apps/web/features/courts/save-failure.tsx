@@ -1,6 +1,6 @@
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
-import { ApiError, errorText } from "../../lib/api-client"
+import { errorText, isSessionOver } from "../../lib/api-client"
 
 type SaveFailureProps = {
   error: unknown
@@ -10,13 +10,13 @@ type SaveFailureProps = {
 
 /** Why a write failed. The sign-in opens in another tab, because leaving this one loses what was typed. */
 export function SaveFailure({ error, context }: SaveFailureProps) {
-  const isSessionOver = error instanceof ApiError && error.status === 401
-  const reason = isSessionOver ? "Sua sessão acabou. Entre em outra aba e volte aqui para tentar de novo." : errorText(error)
+  const needsSignIn = isSessionOver(error)
+  const reason = needsSignIn ? "Sua sessão acabou. Entre em outra aba e volte aqui para tentar de novo." : errorText(error)
 
   return (
     <>
       <ErrorMessage>{context ? `${context} ${reason}` : reason}</ErrorMessage>
-      {isSessionOver ? (
+      {needsSignIn ? (
         <a href="/sign-in" target="_blank" rel="noopener" className={buttonVariants({ variant: "secondary" })}>
           Entrar em outra aba
         </a>

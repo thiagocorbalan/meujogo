@@ -105,6 +105,10 @@ export function mayHaveBeenWritten(error: Error): boolean {
   return !(error instanceof ApiError && error.code !== null)
 }
 
+export function isSessionOver(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401
+}
+
 /** Turns what `fetch` rejects with into the errors of this module: a bare `TypeError` means no connection. */
 export async function reach<T>(call: () => Promise<T>): Promise<T> {
   try {

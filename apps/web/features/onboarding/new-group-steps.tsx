@@ -1,15 +1,15 @@
-import type { ReactNode, Ref } from "react"
-import { GROUP_SETTINGS_RANGES, VEST_PALETTE } from "@meujogo/shared"
-import { AddressField } from "@meujogo/ui/components/mj/address-field"
+import type { Ref } from "react"
+import { GROUP_SETTINGS_RANGES } from "@meujogo/shared"
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { NumberStepper } from "@meujogo/ui/components/mj/number-stepper"
 import { OptionCard, OptionCardGroup } from "@meujogo/ui/components/mj/option-card"
 import { TextField } from "@meujogo/ui/components/mj/text-field"
-import { VestSetEditor } from "@meujogo/ui/components/mj/vest-set-editor"
 import { FieldDescription } from "@meujogo/ui/components/ui/field"
 import { iconPath } from "@meujogo/ui/icons"
-import { checkVests, vestErrorsOf, type CourtEdits } from "../courts/court-draft"
+import type { CourtEdits } from "../courts/court-draft"
+import { CourtInputs } from "../courts/court-inputs"
+import { Panel } from "../forms/panel"
 import { GOALKEEPER_MODES, NUMBER_LABELS, ROTATION_MODES } from "../settings/settings-labels"
 import { STEPS, type GroupAnswers, type GroupErrors, type Step } from "./group-draft"
 
@@ -126,31 +126,12 @@ export function CourtStep({ answers: { venue }, errors, onEdit, isLocked, titleR
       <StepTitle ref={titleRef} step={4}>
         Onde vocês jogam?
       </StepTitle>
-      <Panel>
-        <TextField
-          label="Nome da quadra"
-          aria-required="true"
-          value={venue.name}
-          onChange={(name) => onEdit({ name })}
-          error={courtErrors.name ?? errors.venue}
-          readOnly={isLocked}
-        />
-        <AddressField
-          address={venue.address}
-          mapsUrl={venue.mapsUrl}
-          onChange={onEdit}
-          errors={courtErrors}
-          readOnly={isLocked}
-        />
-      </Panel>
-      <VestSetEditor
-        label="Coletes"
-        palette={VEST_PALETTE}
-        value={venue.vestSet}
-        onChange={(vestSet) => onEdit({ vestSet })}
-        validate={checkVests}
-        errors={vestErrorsOf(courtErrors)}
-        disabled={isLocked}
+      <CourtInputs
+        nameLabel="Nome da quadra"
+        fields={venue}
+        errors={{ ...(errors.venue ? { name: errors.venue } : null), ...courtErrors }}
+        onEdit={onEdit}
+        isLocked={isLocked}
       />
     </>
   )
@@ -167,8 +148,4 @@ function StepTitle({ ref, step, children }: { ref: Ref<HTMLHeadingElement>; step
       {children}
     </h2>
   )
-}
-
-function Panel({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-5 rounded-xl bg-surface p-4">{children}</div>
 }

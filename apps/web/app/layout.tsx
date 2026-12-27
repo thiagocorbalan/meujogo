@@ -5,7 +5,7 @@ import { Providers } from "./providers"
 import "./globals.css"
 
 export const metadata: Metadata = {
-  title: "Meu Jogo",
+  title: { template: "%s · Meu Jogo", default: "Meu Jogo" },
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {

@@ -24,8 +24,9 @@ const { groups } = groupListSchema.parse({
 })
 
 const signedOut: Access = { status: "signed_out" }
-const withGroups: Access = { status: "signed_in", groups }
-const withoutGroup: Access = { status: "signed_in", groups: [] }
+const account = { name: "Rodrigo", email: "rodrigo@email.com", image: null }
+const withGroups: Access = { status: "signed_in", account, groups }
+const withoutGroup: Access = { status: "signed_in", account, groups: [] }
 
 const ROUTES = ["/", "/sign-in", "/sign-in/code", "/welcome", "/g/racha-do-bolinha"]
 
@@ -67,6 +68,42 @@ describe("RN-150: where each person goes", () => {
 
     test("ignores an external next path", () => {
       expect(resolveRedirect({ access: withGroups, pathname, next: "//mal.com" })).toBe("/g/racha-do-bolinha")
+    })
+  })
+
+  test("remembers the whole query of the route", () => {
+    expect(
+      resolveRedirect({ access: signedOut, pathname: "/g/racha/manage/players/new", search: "?batch", next: null })
+    ).toBe("/sign-in?next=%2Fg%2Fracha%2Fmanage%2Fplayers%2Fnew%3Fbatch")
+  })
+
+  test("does not turn the home page into a destination because of its query", () => {
+    expect(resolveRedirect({ access: signedOut, pathname: "/", search: "?utm=1", next: null })).toBe("/sign-in")
+  })
+
+  describe("with a last used group", () => {
+    test.each(["/", "/sign-in", "/sign-in/code", "/welcome"])("opens it from %s", (pathname) => {
+      expect(resolveRedirect({ access: withGroups, pathname, next: null, lastGroup: "pelada-de-quinta" })).toBe(
+        "/g/pelada-de-quinta"
+      )
+    })
+
+    test("opens the first group when the last one left the list", () => {
+      expect(resolveRedirect({ access: withGroups, pathname: "/", next: null, lastGroup: "de-outra-pessoa" })).toBe(
+        "/g/racha-do-bolinha"
+      )
+    })
+
+    test("prefers the next path", () => {
+      expect(
+        resolveRedirect({ access: withGroups, pathname: "/sign-in", next: "/account", lastGroup: "pelada-de-quinta" })
+      ).toBe("/account")
+    })
+
+    test("still sends a person without a group to welcome", () => {
+      expect(resolveRedirect({ access: withoutGroup, pathname: "/", next: null, lastGroup: "racha-do-bolinha" })).toBe(
+        "/welcome"
+      )
     })
   })
 

@@ -6,6 +6,7 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { CONNECTION_ERROR_TEXT } from "../../lib/api-client"
 import { authClient } from "../../lib/auth-client"
 import { clearPendingCode } from "../sign-in/pending-code"
+import { clearLastGroup } from "./last-group"
 import { leaveApp } from "./leave-app"
 
 export function SignOutButton() {
@@ -16,9 +17,14 @@ export function SignOutButton() {
     const failure = await endSession()
     if (failure === null) {
       clearPendingCode()
+      clearLastGroup()
       return leaveApp()
     }
-    toast.error(failure)
+    if (failure.kind === "refused") {
+      toast.error(failure.text)
+    } else {
+      toast.error(CONNECTION_ERROR_TEXT, { action: { label: "Tentar de novo", onClick: () => void signOut() } })
+    }
     setIsLeaving(false)
   }
 
@@ -29,11 +35,14 @@ export function SignOutButton() {
   )
 }
 
-async function endSession(): Promise<string | null> {
+type SignOutFailure = { kind: "no_answer" } | { kind: "refused"; text: string }
+
+async function endSession(): Promise<SignOutFailure | null> {
   try {
     const { error } = await authClient.signOut()
-    return error ? error.message || CONNECTION_ERROR_TEXT : null
+    if (!error) return null
+    return error.message ? { kind: "refused", text: error.message } : { kind: "no_answer" }
   } catch {
-    return CONNECTION_ERROR_TEXT
+    return { kind: "no_answer" }
   }
 }

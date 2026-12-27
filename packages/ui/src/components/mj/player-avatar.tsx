@@ -1,4 +1,6 @@
 import { cn } from "@meujogo/ui/lib/utils"
+import { iconPath } from "@meujogo/ui/icons"
+import { Icon } from "@meujogo/ui/components/icon"
 import { Avatar, AvatarFallback, AvatarImage } from "@meujogo/ui/components/ui/avatar"
 
 const SIZES = {
@@ -9,6 +11,8 @@ const SIZES = {
 
 type PlayerAvatarProps = {
   initials: string
+  /** Path MDI que entra quando não há iniciais: um nome só com emoji ou pontuação. */
+  icon?: string
   photo?: string
   /** Texto alternativo da foto; sem ele o avatar é decorativo, porque o nome já está ao lado. */
   alt?: string
@@ -18,7 +22,7 @@ type PlayerAvatarProps = {
   className?: string
 }
 
-function PlayerAvatar({ initials, photo, alt, size = 40, tone = "purple", className }: PlayerAvatarProps) {
+function PlayerAvatar({ initials, icon = iconPath("account"), photo, alt, size = 40, tone = "purple", className }: PlayerAvatarProps) {
   return (
     <Avatar
       aria-hidden={alt ? undefined : true}
@@ -32,7 +36,7 @@ function PlayerAvatar({ initials, photo, alt, size = 40, tone = "purple", classN
           tone === "purple" ? "bg-purple text-white" : "bg-line text-ink"
         )}
       >
-        {initials}
+        {initials || <Icon path={icon} className="size-3/5" />}
       </AvatarFallback>
     </Avatar>
   )

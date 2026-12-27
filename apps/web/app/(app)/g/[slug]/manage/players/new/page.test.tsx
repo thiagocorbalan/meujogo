@@ -1,11 +1,16 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
-import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
 import Page from "./page"
 
-const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn() }))
+const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
 
-vi.mock("next/navigation", () => ({ useParams: () => ({ slug: navigation.slug }), useRouter: () => navigation }))
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ slug: navigation.slug }),
+  useRouter: () => navigation,
+  useSelectedLayoutSegments: () => ["manage", "players", "new"],
+}))
 vi.mock("../../../../../../../lib/auth-client", () => ({ authClient: { getSession: vi.fn() } }))
 
 const LIST = `GET ${PLAYERS_PATH}`
@@ -18,7 +23,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
-  navigation.push.mockReset()
+  vi.clearAllMocks()
 })
 
 const field = () => screen.getByRole("textbox", { name: "Nomes" })
@@ -55,7 +60,7 @@ test("CA2: previews one player per line that is not empty, and creates exactly t
 
   expect(await screen.findByText("3 jogadores no grupo. Agora é mandar o convite.")).toBeDefined()
   expect(api.writes()).toEqual([{ route: BATCH, body: { names } }])
-  expect(navigation.push).toHaveBeenCalledExactlyOnceWith(`/g/${SLUG}/manage/players`)
+  expect(navigation.replace).toHaveBeenCalledExactlyOnceWith(`/g/${SLUG}/manage/players`)
 })
 
 test("speaks of a single player in the singular", async () => {
@@ -117,7 +122,7 @@ test("locks the action while saving and after it, so the list is not created twi
   await waitFor(() => expect(screen.getByRole("button", { name: "Adicionar 1 jogador" }).getAttribute("aria-busy")).toBe("true"))
   add("Adicionar 1 jogador")
   finish(Response.json({ players: [playerOf({ name: "Guga" })] }, { status: 201 }))
-  await waitFor(() => expect(navigation.push).toHaveBeenCalled())
+  await waitFor(() => expect(navigation.replace).toHaveBeenCalled())
   add("Adicionar 1 jogador")
 
   expect(api.writes()).toHaveLength(1)
@@ -163,7 +168,7 @@ test("keeps the names when the API refuses, and tries again", async () => {
 
   api.handlers[BATCH] = () => Response.json({ players: [playerOf({ name: "Guga" })] }, { status: 201 })
   add("Adicionar 1 jogador")
-  await waitFor(() => expect(navigation.push).toHaveBeenCalled())
+  await waitFor(() => expect(navigation.replace).toHaveBeenCalled())
 })
 
 test.each([
@@ -198,7 +203,70 @@ test("says the group is unavailable when the person is not in it", () => {
   stubApi({})
   renderInGroup(<Page />, "owner")
 
-  expect(screen.getByRole("heading", { level: 1, name: "Este grupo está indisponível." })).toBeDefined()
+  expect(screen.getByRole("heading", { name: "Este grupo está indisponível." })).toBeDefined()
+})
+
+test("keeps the action at the foot of the screen, with no bottom navigation over it", () => {
+  stubApi({})
+  renderInGroup(<Page />, "owner")
+
+  const bar = screen.getByRole("button", { name: "Adicionar jogadores" }).closest('[data-slot="action-bar"]')
+  expect(bar).not.toBeNull()
+  expect(bar?.closest("main")).toBeNull()
+  expect(screen.queryByRole("navigation")).toBeNull()
+})
+
+/** The history of the tab, with the batch as the last screen. */
+function arriveFrom(previousPath: string) {
+  const urlOf = (path: string) => ({ url: new URL(path, window.location.origin).href })
+  const entries = [urlOf(previousPath), urlOf(`/g/${SLUG}/manage/players/new?batch`)]
+  vi.stubGlobal("navigation", { canGoBack: true, currentEntry: { index: 1 }, entries: () => entries })
+}
+
+describe("on the way out to the list", () => {
+  const LIST_PATH = `/g/${SLUG}/manage/players`
+
+  async function create() {
+    const players = [playerOf({ name: "Guga" })]
+    stubApi({ [BATCH]: () => Response.json({ players }, { status: 201 }), [LIST]: () => Response.json({ players }) })
+    renderInGroup(<Page />, "admin")
+    write("Guga")
+    add("Adicionar 1 jogador")
+    await screen.findByText("1 jogador no grupo. Agora é mandar o convite.")
+  }
+
+  async function loseTheAnswer() {
+    stubApi({ [BATCH]: () => Promise.reject(new TypeError("Failed to fetch")) })
+    // Outside a build of Next, its link only navigates with this router.
+    const page = (
+      <RouterContext.Provider value={navigation as never}>
+        <Page />
+      </RouterContext.Provider>
+    )
+    renderInGroup(page, "admin")
+    write("Guga")
+    add("Adicionar 1 jogador")
+    fireEvent.click(await screen.findByRole("link", { name: "Ver a lista" }))
+  }
+
+  test.each([
+    ["creating", create],
+    ["losing the answer", loseTheAnswer],
+  ])("goes back to the list it came from after %s, instead of opening a second one", async (_, leave) => {
+    arriveFrom(LIST_PATH)
+    await leave()
+
+    expect(navigation.back).toHaveBeenCalledTimes(1)
+    expect(navigation.replace).not.toHaveBeenCalled()
+  })
+
+  test.each([`/g/${SLUG}/manage`, "/g/outro/manage/players"])("takes the place of the form when it came from %s", async (path) => {
+    arriveFrom(path)
+    await create()
+
+    expect(navigation.replace).toHaveBeenCalledExactlyOnceWith(LIST_PATH)
+    expect(navigation.back).not.toHaveBeenCalled()
+  })
 })
 
 test("goes back to the group management", () => {
@@ -207,5 +275,5 @@ test("goes back to the group management", () => {
 
   add("Voltar")
 
-  expect(navigation.push).toHaveBeenCalledWith(`/g/${SLUG}/manage`)
+  expect(navigation.replace).toHaveBeenCalledWith(`/g/${SLUG}/manage`)
 })

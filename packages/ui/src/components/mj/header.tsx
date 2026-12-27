@@ -57,6 +57,7 @@ type RootHeaderProps = {
   brand?: "symbol" | "primary"
   onSwitchGroup?: () => void
   notifications?: number
+  /** Sem ela, o sino não aparece. */
   onNotifications?: () => void
   /** Normalmente um `PlayerAvatar` de 32 px. */
   avatar: React.ReactNode
@@ -65,6 +66,8 @@ type RootHeaderProps = {
   meta?: React.ReactNode
   /** Na rolagem o título grande sai e a linha de cima ganha hairline. */
   collapsed?: boolean
+  /** Prende a linha de cima no topo da página. O título rola junto com o conteúdo, então `collapsed` só liga a hairline. */
+  sticky?: boolean
   className?: string
 }
 
@@ -79,17 +82,19 @@ function RootHeader({
   title,
   meta,
   collapsed = false,
+  sticky = false,
   className,
 }: RootHeaderProps) {
   const primary = brand === "primary"
   const count = notifications > 9 ? "9+" : String(notifications)
 
   return (
-    <div data-slot="root-header" className={className}>
+    <div data-slot="root-header" className={cn(sticky && "contents", className)}>
       <header
         className={cn(
-          "flex h-topbar items-center justify-between gap-2 bg-surface px-4",
-          collapsed && "border-b border-line"
+          "flex h-topbar shrink-0 items-center justify-between gap-2 border-b bg-surface px-4",
+          collapsed ? "border-line" : "border-transparent",
+          sticky && "sticky top-0 z-30"
         )}
       >
         <div className="flex min-w-0 items-center gap-3">
@@ -102,6 +107,7 @@ function RootHeader({
           <button
             type="button"
             onClick={onSwitchGroup}
+            aria-haspopup="dialog"
             aria-label={`Trocar de grupo, ${group}`}
             className={cn(
               "relative flex h-header-btn min-w-0 items-center rounded-full text-ink before:absolute before:-inset-y-0.5 before:inset-x-0 before:content-['']",
@@ -115,26 +121,28 @@ function RootHeader({
           </button>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <HeaderButton
-            tone="bare"
-            icon={iconPath("notification-outline")}
-            label={notifications > 0 ? `Notificações, ${notifications} novas` : "Notificações"}
-            onClick={onNotifications}
-          >
-            {notifications > 0 ? (
-              <span
-                aria-hidden="true"
-                className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-purple px-1 font-num text-[11px] leading-none font-bold text-white dark:bg-lavender dark:text-purple"
-              >
-                {count}
-              </span>
-            ) : null}
-          </HeaderButton>
+          {onNotifications ? (
+            <HeaderButton
+              tone="bare"
+              icon={iconPath("notification-outline")}
+              label={notifications > 0 ? `Notificações, ${notifications} novas` : "Notificações"}
+              onClick={onNotifications}
+            >
+              {notifications > 0 ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-purple px-1 font-num text-[11px] leading-none font-bold text-white dark:bg-lavender dark:text-purple"
+                >
+                  {count}
+                </span>
+              ) : null}
+            </HeaderButton>
+          ) : null}
           {onProfile ? (
             <button
               type="button"
               onClick={onProfile}
-              aria-label="Perfil"
+              aria-label="Minha conta"
               className={cn("relative rounded-full before:absolute before:-inset-1.5 before:content-['']", focusRing)}
             >
               {avatar}
@@ -144,9 +152,9 @@ function RootHeader({
           )}
         </div>
       </header>
-      {title && !collapsed ? (
+      {title && (sticky || !collapsed) ? (
         <div className="px-4 pt-3">
-          <h1 className="font-display text-[26px] leading-tight font-semibold text-foreground">{title}</h1>
+          <h1 tabIndex={-1} className={cn("w-fit max-w-full rounded-sm font-display text-[26px] leading-tight font-semibold text-foreground", focusRing)}>{title}</h1>
           {meta ? <div className="mt-0.5 text-sm font-medium text-muted-foreground">{meta}</div> : null}
         </div>
       ) : null}
@@ -181,7 +189,14 @@ function CenteredHeader({
     <header className={cn("flex h-topbar items-center justify-between gap-3", className)}>
       <HeaderButton tone={immersive ? "immersive" : "light"} icon={iconPath("back")} label={backLabel} onClick={onBack} />
       <div className="flex min-w-0 flex-col items-center text-center">
-        <h1 className={cn("truncate font-display text-[17px] leading-tight font-semibold", immersive ? "text-white" : "text-foreground")}>
+        <h1
+          tabIndex={-1}
+          className={cn(
+            "max-w-full truncate rounded-sm font-display text-[17px] leading-tight font-semibold",
+            immersive ? "text-white" : "text-foreground",
+            focusRing
+          )}
+        >
           {title}
         </h1>
         {subtitle ? (

@@ -1,15 +1,14 @@
 import { groupListSchema } from "@meujogo/shared"
 import { queryOptions, useQuery } from "@tanstack/react-query"
-import { ApiError, apiGet, NetworkError, reach } from "../../lib/api-client"
+import { ApiError, apiGet, reach } from "../../lib/api-client"
 import { authClient } from "../../lib/auth-client"
+import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import type { Access, SettledAccess } from "./resolve-redirect"
 
 export const accessQuery = queryOptions({
-  queryKey: ["access"],
+  queryKey: ACCESS_QUERY_KEY,
   queryFn: fetchAccess,
-  networkMode: "always",
-  staleTime: 60_000,
-  retry: (failures, error) => failures < 1 && isTemporary(error),
+  ...apiQueryDefaults,
 })
 
 export function useAccess() {
@@ -25,14 +24,11 @@ async function fetchAccess(): Promise<SettledAccess> {
     if (session.error) throw new ApiError(session.error.status, session.error.code, session.error.message)
     if (!session.data) return { status: "signed_out" }
 
+    const { name, email, image = null } = session.data.user
     const { groups } = await apiGet("/groups", groupListSchema)
-    return { status: "signed_in", groups }
+    return { status: "signed_in", account: { name, email, image }, groups }
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return { status: "signed_out" }
     throw error
   }
-}
-
-function isTemporary(error: Error): boolean {
-  return error instanceof NetworkError || (error instanceof ApiError && error.status >= 500)
 }

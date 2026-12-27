@@ -71,11 +71,13 @@ type ListRowProps = {
   /** 48, 56 ou 64 px; 64 com avatar e meta. */
   height?: keyof typeof HEIGHTS
   href?: string
+  /** Link do roteador do app, para navegar sem recarregar a página. */
+  linkComponent?: React.ElementType
   onClick?: () => void
   className?: string
 }
 
-function ListRow({ start, title, meta, end, chevron, self, height = "default", href, onClick, className }: ListRowProps) {
+function ListRow({ start, title, meta, end, chevron, self, height = "default", href, linkComponent: Link = "a", onClick, className }: ListRowProps) {
   const body = (
     <>
       {start ? <span className="flex shrink-0 items-center">{start}</span> : null}
@@ -104,9 +106,9 @@ function ListRow({ start, title, meta, end, chevron, self, height = "default", h
   return (
     <li data-slot="list-row" data-self={self || undefined} className={cn("group/row", className)}>
       {href ? (
-        <a href={href} onClick={onClick} className={interactiveClass}>
+        <Link href={href} onClick={onClick} className={interactiveClass}>
           {body}
-        </a>
+        </Link>
       ) : onClick ? (
         <button type="button" onClick={onClick} className={interactiveClass}>
           {body}

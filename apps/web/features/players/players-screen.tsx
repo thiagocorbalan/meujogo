@@ -2,11 +2,10 @@
 
 import { useRef, useState, type ReactNode, type RefObject } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import type { GroupSummary, Player, PlayerStatus, PlayerWithAttributes } from "@meujogo/shared"
 import { Icon } from "@meujogo/ui/components/icon"
 import { FilterPills } from "@meujogo/ui/components/mj/filter-pills"
-import { DetailHeader, HeaderButton } from "@meujogo/ui/components/mj/header"
+import { HeaderButton } from "@meujogo/ui/components/mj/header"
 import { ListGroup, ListRow, StatusChip } from "@meujogo/ui/components/mj/list"
 import { PlayerAvatar } from "@meujogo/ui/components/mj/player-avatar"
 import { Button, buttonVariants } from "@meujogo/ui/components/ui/button"
@@ -14,12 +13,16 @@ import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@meujo
 import { Input } from "@meujogo/ui/components/ui/input"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { iconPath } from "@meujogo/ui/icons"
+import { initialsOf } from "@meujogo/ui/lib/initials"
 import { useQuery } from "@tanstack/react-query"
-import { ApiError, CONNECTION_ERROR_TEXT } from "../../lib/api-client"
+import { CONNECTION_ERROR_TEXT } from "../../lib/api-client"
 import { useAccess } from "../access/access-query"
-import { canManagePlayers, GroupUnavailable } from "./group-screen"
+import { DetailScreen } from "../group-shell/detail-screen"
+import { isAdminRole } from "../group-shell/roles"
+import { tabPath } from "../group-shell/tabs"
+import { useCurrentGroup } from "../group-shell/use-current-group"
 import { PlayerEditor } from "./player-editor"
-import { displayName, initialsOf, matchesSearch } from "./player-names"
+import { displayName, matchesSearch } from "./player-names"
 import { playersQuery } from "./player-queries"
 
 const FILTERS: readonly { value: PlayerStatus; label: string; empty: string }[] = [
@@ -30,15 +33,18 @@ const FILTERS: readonly { value: PlayerStatus; label: string; empty: string }[] 
 
 type Editing = { isOpen: boolean; player: PlayerWithAttributes | null }
 
-export function PlayersScreen({ group }: { group: GroupSummary }) {
-  const router = useRouter()
+export function PlayersScreen() {
+  const { group } = useCurrentGroup()
+
+  return group ? <GroupPlayers group={group} /> : null
+}
+
+function GroupPlayers({ group }: { group: GroupSummary }) {
   const { reload: reloadAccess } = useAccess()
-  const canManage = canManagePlayers(group)
+  const canManage = isAdminRole(group.role)
   const { data, error, refetch } = useQuery(playersQuery(group.slug, canManage))
   const listRef = useRef<HTMLElement>(null)
   const [editing, setEditing] = useState<Editing>({ isOpen: false, player: null })
-
-  if (error instanceof ApiError && error.status === 404) return <GroupUnavailable />
 
   const players = data?.players
   const activeCount = players?.filter(({ status }) => status === "active").length
@@ -51,16 +57,15 @@ export function PlayersScreen({ group }: { group: GroupSummary }) {
   }
 
   return (
-    <div className="flex min-h-svh flex-col">
-      <DetailHeader
-        title="Jogadores"
-        subtitle={activeCount ? <Counted count={activeCount} one="ativo" many="ativos" /> : undefined}
-        onBack={() => router.push(`/g/${group.slug}/manage`)}
-        action={
-          canManage ? <HeaderButton icon={iconPath("add")} label="Novo jogador" onClick={() => edit(null)} /> : undefined
-        }
-      />
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-6">
+    <DetailScreen
+      title="Jogadores"
+      subtitle={activeCount ? <Counted count={activeCount} one="ativo" many="ativos" /> : undefined}
+      action={
+        canManage ? <HeaderButton icon={iconPath("add")} label="Novo jogador" onClick={() => edit(null)} /> : undefined
+      }
+      parentPath={tabPath(group.slug, "group")}
+    >
+      <div className="flex flex-1 flex-col gap-6">
         {players ? (
           <PlayersList
             players={players}
@@ -73,7 +78,7 @@ export function PlayersScreen({ group }: { group: GroupSummary }) {
         ) : (
           <PlayersLoading />
         )}
-      </main>
+      </div>
       {canManage ? (
         <PlayerEditor
           slug={group.slug}
@@ -83,7 +88,7 @@ export function PlayersScreen({ group }: { group: GroupSummary }) {
           onClose={() => setEditing((current) => ({ ...current, isOpen: false }))}
         />
       ) : null}
-    </div>
+    </DetailScreen>
   )
 }
 

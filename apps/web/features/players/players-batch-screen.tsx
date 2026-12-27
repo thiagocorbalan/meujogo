@@ -1,12 +1,11 @@
 "use client"
 
-import { useId, useRef, useState, type FormEvent } from "react"
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { createPlayersBatchRequestSchema, type GroupSummary } from "@meujogo/shared"
+import { createPlayersBatchRequestSchema } from "@meujogo/shared"
 import { useQueryClient } from "@tanstack/react-query"
 import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
-import { DetailHeader } from "@meujogo/ui/components/mj/header"
 import { ListGroup, ListRow, StatusChip } from "@meujogo/ui/components/mj/list"
 import { PlayerAvatar } from "@meujogo/ui/components/mj/player-avatar"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
@@ -15,21 +14,30 @@ import { Field, FieldDescription, FieldLabel } from "@meujogo/ui/components/ui/f
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { Textarea } from "@meujogo/ui/components/ui/textarea"
 import { iconPath } from "@meujogo/ui/icons"
+import { initialsOf } from "@meujogo/ui/lib/initials"
 import { errorText } from "../../lib/api-client"
+import { DetailScreen } from "../group-shell/detail-screen"
+import { isAdminRole } from "../group-shell/roles"
+import { isPreviousScreen } from "../group-shell/screen-history"
+import { tabPath } from "../group-shell/tabs"
+import { useCurrentGroup } from "../group-shell/use-current-group"
 import { ErrorMessage } from "./error-message"
-import { canManagePlayers } from "./group-screen"
-import { initialsOf, plain, repeatedNames } from "./player-names"
+import { plain, repeatedNames } from "./player-names"
 import { countActivePlayers, createPlayersBatch, mayHaveBeenWritten, usePlayersMutation } from "./player-queries"
 import { SaveButton } from "./save-button"
 
-export function PlayersBatchScreen({ group }: { group: GroupSummary }) {
-  const router = useRouter()
+export function PlayersBatchScreen() {
+  const { group } = useCurrentGroup()
+  if (!group) return null
 
+  return isAdminRole(group.role) ? <BatchForm slug={group.slug} /> : <NotAllowed slug={group.slug} />
+}
+
+function BatchFrame({ slug, footer, children }: { slug: string; footer?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex min-h-svh flex-col">
-      <DetailHeader title="Quem joga?" onBack={() => router.push(`/g/${group.slug}/manage`)} />
-      {canManagePlayers(group) ? <BatchForm slug={group.slug} /> : <NotAllowed slug={group.slug} />}
-    </div>
+    <DetailScreen title="Quem joga?" parentPath={tabPath(slug, "group")} footer={footer}>
+      {children}
+    </DetailScreen>
   )
 }
 
@@ -62,6 +70,12 @@ function BatchForm({ slug }: { slug: string }) {
     toast.success(`${news} Agora é mandar o convite.`)
   }
 
+  /** Leaves a single list in the history, and no way back to the form that was sent. */
+  function leaveToList() {
+    if (isPreviousScreen(listPath)) router.back()
+    else router.replace(listPath)
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault()
     if (isLocked) return
@@ -72,15 +86,45 @@ function BatchForm({ slug }: { slug: string }) {
     }
     creation.mutate(names, {
       onSuccess: (players) => {
-        router.push(listPath)
+        leaveToList()
         void announce(players.length)
       },
     })
   }
 
+  const actions = (
+    <ActionBar>
+      {creation.error ? (
+        <ErrorMessage>
+          {isUnsure
+            ? "Não deu para confirmar se os jogadores entraram. Confira a lista antes de tentar de novo."
+            : errorText(creation.error)}
+        </ErrorMessage>
+      ) : null}
+      {isUnsure ? (
+        <Link
+          href={listPath}
+          onNavigate={(event) => {
+            event.preventDefault()
+            leaveToList()
+          }}
+          className={buttonVariants({ variant: "secondary" })}
+        >
+          Ver a lista
+        </Link>
+      ) : null}
+      <SaveButton type="submit" form={`${id}-form`} isSaving={isLocked}>
+        {names.length > 0 ? `Adicionar ${countOf(names.length)}` : "Adicionar jogadores"}
+      </SaveButton>
+      <Link href={`/g/${slug}`} className={buttonVariants({ variant: "ghost" })}>
+        Pular
+      </Link>
+    </ActionBar>
+  )
+
   return (
-    <form noValidate onSubmit={submit} className="flex flex-1 flex-col">
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-6">
+    <BatchFrame slug={slug} footer={actions}>
+      <form id={`${id}-form`} noValidate onSubmit={submit} className="flex flex-1 flex-col gap-6">
         <Field data-invalid={fieldError ? true : undefined}>
           <FieldLabel htmlFor={id}>Nomes</FieldLabel>
           <FieldDescription id={`${id}-help`}>
@@ -127,34 +171,14 @@ function BatchForm({ slug }: { slug: string }) {
             ))}
           </ListGroup>
         ) : null}
-      </main>
-      <ActionBar>
-        {creation.error ? (
-          <ErrorMessage>
-            {isUnsure
-              ? "Não deu para confirmar se os jogadores entraram. Confira a lista antes de tentar de novo."
-              : errorText(creation.error)}
-          </ErrorMessage>
-        ) : null}
-        {isUnsure ? (
-          <Link href={listPath} className={buttonVariants({ variant: "secondary" })}>
-            Ver a lista
-          </Link>
-        ) : null}
-        <SaveButton type="submit" isSaving={isLocked}>
-          {names.length > 0 ? `Adicionar ${countOf(names.length)}` : "Adicionar jogadores"}
-        </SaveButton>
-        <Link href={`/g/${slug}`} className={buttonVariants({ variant: "ghost" })}>
-          Pular
-        </Link>
-      </ActionBar>
-    </form>
+      </form>
+    </BatchFrame>
   )
 }
 
 function NotAllowed({ slug }: { slug: string }) {
   return (
-    <main className="flex flex-1 flex-col p-4">
+    <BatchFrame slug={slug}>
       <Empty className="bg-transparent">
         <EmptyHeader>
           <EmptyTitle>Só quem é admin adiciona jogadores.</EmptyTitle>
@@ -165,7 +189,7 @@ function NotAllowed({ slug }: { slug: string }) {
           </Link>
         </EmptyContent>
       </Empty>
-    </main>
+    </BatchFrame>
   )
 }
 

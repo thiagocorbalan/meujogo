@@ -16,6 +16,7 @@ export function DesignSystemShowcase() {
         brand="primary"
         group="Racha do Bolinha"
         notifications={3}
+        onNotifications={() => {}}
         avatar={<PlayerAvatar initials="RF" size={32} />}
         onProfile={() => {}}
         title="Fala, Rodrigo"

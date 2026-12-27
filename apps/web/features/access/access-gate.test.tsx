@@ -7,6 +7,7 @@ import { ApiError, apiGet } from "../../lib/api-client"
 import { authClient } from "../../lib/auth-client"
 import { readPendingCode, savePendingCode } from "../sign-in/pending-code"
 import { AccessGate } from "./access-gate"
+import { saveLastGroup } from "./last-group"
 
 const navigation = vi.hoisted(() => ({ pathname: "/", replace: vi.fn() }))
 const router = vi.hoisted(() => ({ replace: navigation.replace }))
@@ -45,6 +46,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.resetAllMocks()
+  localStorage.clear()
+  window.history.replaceState(null, "", "/")
 })
 
 describe("AccessGate", () => {
@@ -81,6 +84,35 @@ describe("AccessGate", () => {
     renderGate("/sign-in", <AccessGate next="/g/racha-do-bolinha?tab=1">conteúdo</AccessGate>)
 
     await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith("/g/racha-do-bolinha?tab=1"))
+  })
+
+  test("RN-150: asks for sign-in and keeps the whole address, except the fragment", async () => {
+    getSession.mockResolvedValue({ data: null, error: null })
+    window.history.replaceState(null, "", "/g/racha-do-bolinha/manage/players/new?batch#lista")
+    renderGate("/g/racha-do-bolinha/manage/players/new", <AccessGate>conteúdo</AccessGate>)
+
+    await waitFor(() =>
+      expect(navigation.replace).toHaveBeenCalledWith(
+        "/sign-in?next=%2Fg%2Fracha-do-bolinha%2Fmanage%2Fplayers%2Fnew%3Fbatch"
+      )
+    )
+  })
+
+  test("opens the last used group", async () => {
+    const [first] = list.groups
+    vi.mocked(apiGet).mockResolvedValue({ groups: [first, { ...first, slug: "pelada-de-quinta" }] })
+    saveLastGroup("pelada-de-quinta")
+    renderGate("/", <AccessGate />)
+
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith("/g/pelada-de-quinta"))
+  })
+
+  test("asks to try again when the API never answers", async () => {
+    getSession.mockRejectedValue(new DOMException("The API took too long", "TimeoutError"))
+    renderGate("/g/racha-do-bolinha", <AccessGate>conteúdo</AccessGate>)
+
+    expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeDefined()
+    expect(getSession).toHaveBeenCalledTimes(1)
   })
 
   test("forgets the code request of whoever got in, with Google included", async () => {
@@ -123,6 +155,17 @@ describe("AccessGate", () => {
   })
 
   describe("restored by the browser from its page cache", () => {
+    test("drops the group data of whoever had left", async () => {
+      await openAccount()
+      queryClient.setQueryData(["groups", "racha-do-bolinha"], { name: "Racha do Bolinha" })
+
+      go("pagehide")
+      go("pageshow")
+
+      await screen.findByText("conteúdo")
+      expect(queryClient.getQueryData(["groups", "racha-do-bolinha"])).toBeUndefined()
+    })
+
     const go = (type: "pagehide" | "pageshow", persisted = true) =>
       act(() => void window.dispatchEvent(new PageTransitionEvent(type, { persisted })))
 

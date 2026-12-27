@@ -44,7 +44,7 @@ export function failureFromUrl(search: string): SignInFailure | null {
   return FAILURES_BY_CODE.get(code.toLowerCase()) === BANNED ? BANNED : GOOGLE_FAILED
 }
 
-/** The API answers with a plain object; an `Error` means the call broke before that. */
+/** The API answers with a plain object; an exception means the call broke before that. */
 function gotNoAnswer(error: unknown): boolean {
-  return error instanceof Error || typeof error !== "object" || error === null
+  return error instanceof Error || error instanceof DOMException || typeof error !== "object" || error === null
 }

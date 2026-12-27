@@ -21,4 +21,12 @@ describe("ICONS", () => {
     expect(back).toBeDefined()
     expect(iconPath("back")).toBe(back?.path)
   })
+
+  it.each([
+    ["rules", "book-open-variant"],
+    ["identity", "palette"],
+    ["roles", "shield-account"],
+  ])("draws %s with the MDI icon %s", (name, mdi) => {
+    expect(ICONS.find((icon) => icon.name === name)?.mdi).toBe(mdi)
+  })
 })

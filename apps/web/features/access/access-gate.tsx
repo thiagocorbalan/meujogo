@@ -11,6 +11,7 @@ import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@meujo
 import { CONNECTION_ERROR_TEXT } from "../../lib/api-client"
 import { clearPendingCode } from "../sign-in/pending-code"
 import { accessQuery, useAccess } from "./access-query"
+import { readLastGroup } from "./last-group"
 import { LoadingSpinner } from "./loading-spinner"
 import { resolveRedirect } from "./resolve-redirect"
 
@@ -31,17 +32,21 @@ export function AccessGate({ next = null, fallback = <AccessLoading />, contentO
   const { access, hasFailed, reload } = useAccess()
   const isSignedIn = access.status === "signed_in"
   const isHidden = useRestoredPageCheck(isSignedIn)
-  const destination = resolveRedirect({ access, pathname, next })
+  const isLeaving = resolveRedirect({ access, pathname, next }) !== null
 
   useEffect(() => {
+    if (!isLeaving) return
+    // The address bar and the storage only exist in the browser, so they are read here and not while rendering.
+    const { search } = window.location
+    const destination = resolveRedirect({ access, pathname, search, next, lastGroup: readLastGroup() })
     if (destination) router.replace(destination)
-  }, [destination, router])
+  }, [isLeaving, access, pathname, next, router])
 
   useEffect(() => {
     if (isSignedIn) clearPendingCode()
   }, [isSignedIn])
 
-  if (isHidden || destination) return fallback
+  if (isHidden || isLeaving) return fallback
   // Once a failure put the content on screen, a refresh must not take it away.
   if (contentOnError && hasFailed) return children
   if (access.status === "loading") return fallback
@@ -67,6 +72,7 @@ function useRestoredPageCheck(isSignedIn: boolean): boolean {
       if (!event.persisted) return
       if (!isSignedIn) return void queryClient.refetchQueries({ queryKey })
       flushSync(() => setIsHidden(true))
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== queryKey[0] })
       await queryClient.resetQueries({ queryKey })
       setIsHidden(false)
     }

@@ -1,8 +1,8 @@
-"use client"
-
-import { GroupScreen } from "../../../../../../../features/players/group-screen"
+import type { Metadata } from "next"
 import { PlayersBatchScreen } from "../../../../../../../features/players/players-batch-screen"
 
+export const metadata: Metadata = { title: "Quem joga?" }
+
 export default function Page() {
-  return <GroupScreen>{(group) => <PlayersBatchScreen group={group} />}</GroupScreen>
+  return <PlayersBatchScreen />
 }

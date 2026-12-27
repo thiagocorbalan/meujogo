@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest"
-import { limitedLine, nullableText, requiredText } from "./visible-text.ts"
+import {
+  fromFirstVisible,
+  limitedLine,
+  nullableText,
+  requiredText,
+} from "./visible-text.ts"
 
 const INVISIBLE_TEXTS = [
   "",
@@ -82,5 +87,22 @@ describe("limitedLine", () => {
   ])("rejects %j", (text, message) => {
     const issues = schema.safeParse(text).error?.issues
     expect(issues?.map((issue) => issue.message)).toEqual([message])
+  })
+})
+
+describe("fromFirstVisible", () => {
+  it.each([
+    ["Guga", "Guga"],
+    ["  Guga Silva", "Guga Silva"],
+    [`${"\u200b".repeat(60)}Guga`, "Guga"],
+    ["\u0000\u2800\u200b Guga", "Guga"],
+    ["Gu\u200bga", "Gu\u200bga"],
+    ["🔥 Guga", "🔥 Guga"],
+  ])("starts %j at the first character that shows", (text, expected) => {
+    expect(fromFirstVisible(text)).toBe(expected)
+  })
+
+  it.each(["", "  ", "\u200b\u2800"])("has nothing left of %j", (text) => {
+    expect(fromFirstVisible(text)).toBe("")
   })
 })

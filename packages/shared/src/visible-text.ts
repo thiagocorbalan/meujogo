@@ -53,6 +53,13 @@ export function isBlank(text: string): boolean {
   return !VISIBLE_CHARACTER.test(cleanText(text))
 }
 
+/** The clean text without the invisible characters at its start; empty when nothing shows. */
+export function fromFirstVisible(text: string): string {
+  const clean = cleanText(text)
+  const start = clean.search(VISIBLE_CHARACTER)
+  return start === -1 ? "" : clean.slice(start)
+}
+
 function cleanString(message: string) {
   return z.string(message).overwrite(cleanText)
 }

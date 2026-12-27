@@ -79,3 +79,4 @@ export {
   type Vest,
   type VestColor,
 } from "./venues.ts"
+export { fromFirstVisible } from "./visible-text.ts"

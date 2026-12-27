@@ -1,8 +1,6 @@
-import { createPlayersBatchRequestSchema, MAX_PLAYER_NAME } from "@meujogo/shared"
+import { createPlayersBatchRequestSchema, fromFirstVisible, MAX_PLAYER_NAME } from "@meujogo/shared"
 
 const EXCERPT_LENGTH = 24
-// The same characters that the contract takes as nothing to show.
-const VISIBLE_CHARACTER = /[^\p{White_Space}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u
 
 type BatchReading = {
   /** One name per filled line. With an error, they are only for the preview, and a longer one comes cut. */
@@ -27,10 +25,9 @@ export function readBatch(text: string): BatchReading {
   }
 }
 
-/** From the first visible character on. A code point takes at most two units, so a huge text is not split whole. */
+/** A code point takes at most two units, so a huge text is not split whole. */
 function startOf(text: string, length: number): string {
-  const start = Math.max(text.search(VISIBLE_CHARACTER), 0)
-  return Array.from(text.slice(start, start + length * 2))
+  return Array.from(fromFirstVisible(text).slice(0, length * 2))
     .slice(0, length)
     .join("")
     .trimEnd()

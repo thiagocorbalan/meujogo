@@ -27,3 +27,7 @@ export class VenueHasSessionsError extends DomainError {
 export class VenueArchivedError extends DomainError {
   readonly code = "venue_archived"
 }
+
+export class VenuesBusyError extends DomainError {
+  readonly code = "venues_busy"
+}

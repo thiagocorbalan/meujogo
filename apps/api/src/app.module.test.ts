@@ -20,6 +20,7 @@ import {
   NotEnoughDefaultVestsError,
   VenueArchivedError,
   VenueHasSessionsError,
+  VenuesBusyError,
 } from "./modules/venues/domain/venue-errors.js"
 
 const ENV = {
@@ -85,6 +86,7 @@ describe("AppModule error filters", () => {
     [new DefaultVenueRequiredError(), 409, "default_venue_required"],
     [new VenueHasSessionsError(), 409, "venue_has_sessions"],
     [new VenueArchivedError(), 409, "venue_archived"],
+    [new VenuesBusyError(), 503, "venues_busy"],
     [new Error("boom"), 500, "internal_error"],
   ])("answer %o with %i and %s", async (error, status, code) => {
     failure = error
@@ -110,6 +112,10 @@ describe("AppModule error filters", () => {
     [
       new NotEnoughDefaultVestsError(3),
       "Faltam cores para o máximo de times do grupo.",
+    ],
+    [
+      new VenuesBusyError(),
+      "Muita coisa mudando nas quadras agora. Tenta de novo.",
     ],
   ])("use the text of %o", async (error, message) => {
     failure = error

@@ -1,12 +1,18 @@
-import { and, asc, eq, type SQL } from "drizzle-orm"
+import { and, asc, eq, sql, type SQL } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
-import { isForeignKeyViolation } from "../../../db/postgres-error.js"
+import {
+  isForeignKeyViolation,
+  isLockTimeout,
+} from "../../../db/postgres-error.js"
 import { groupSettings, venue } from "../../../db/schema/index.js"
 import type {
   GroupVenues,
   VenueRepository,
 } from "../application/ports/venue-repository.js"
-import { VenueHasSessionsError } from "../domain/venue-errors.js"
+import {
+  VenueHasSessionsError,
+  VenuesBusyError,
+} from "../domain/venue-errors.js"
 import type { NewVenue, Venue, VenueChanges } from "../domain/venue.js"
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0]
@@ -32,14 +38,21 @@ export class DrizzleVenueRepository implements VenueRepository {
       .orderBy(asc(venue.name), asc(venue.id))
   }
 
-  change<Result>(
+  async change<Result>(
     groupId: string,
     work: (venues: GroupVenues) => Promise<Result>
   ): Promise<Result> {
-    return this.db.transaction(async (tx) => {
-      const maxTeams = await lockMaxTeams(tx, groupId)
-      return work(new DrizzleGroupVenues(tx, groupId, maxTeams))
-    })
+    try {
+      return await this.db.transaction(async (tx) => {
+        // Whoever waits holds a connection that the other groups need.
+        await tx.execute(sql`set local lock_timeout = '1s'`)
+        const maxTeams = await lockMaxTeams(tx, groupId)
+        return work(new DrizzleGroupVenues(tx, groupId, maxTeams))
+      })
+    } catch (error) {
+      if (isLockTimeout(error)) throw new VenuesBusyError()
+      throw error
+    }
   }
 }
 

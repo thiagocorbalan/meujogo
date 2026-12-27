@@ -22,7 +22,10 @@ export interface GroupVenues {
 
 export interface VenueRepository {
   list(groupId: string): Promise<Venue[]>
-  /** One change at a time in each group, saved whole or not at all. */
+  /**
+   * One change at a time in each group, saved whole or not at all.
+   * Throws `VenuesBusyError` when the turn takes too long to come.
+   */
   change<Result>(
     groupId: string,
     work: (venues: GroupVenues) => Promise<Result>

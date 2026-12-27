@@ -5,6 +5,7 @@ import {
   NotEnoughDefaultVestsError,
   VenueArchivedError,
   VenueHasSessionsError,
+  VenuesBusyError,
 } from "../domain/venue-errors.js"
 
 export const VENUE_ERROR_RESPONSES: DomainErrorResponses = {
@@ -23,5 +24,9 @@ export const VENUE_ERROR_RESPONSES: DomainErrorResponses = {
   [new VenueArchivedError().code]: {
     status: HttpStatus.CONFLICT,
     message: "Essa quadra está arquivada. Desarquive antes.",
+  },
+  [new VenuesBusyError().code]: {
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    message: "Muita coisa mudando nas quadras agora. Tenta de novo.",
   },
 }

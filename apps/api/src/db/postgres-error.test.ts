@@ -1,6 +1,6 @@
 import { DrizzleQueryError } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
-import { isForeignKeyViolation } from "./postgres-error.js"
+import { isForeignKeyViolation, isLockTimeout } from "./postgres-error.js"
 
 function failedWith(code: string) {
   const driverError = Object.assign(new Error("refused"), { code })
@@ -23,5 +23,15 @@ describe("isForeignKeyViolation", () => {
     undefined,
   ])("does not take %o for it", (error) => {
     expect(isForeignKeyViolation(error)).toBe(false)
+  })
+})
+
+describe("isLockTimeout", () => {
+  it.each([
+    ["55P03", true],
+    ["23503", false],
+    ["57014", false],
+  ])("answers the code %s with %s", (code, expected) => {
+    expect(isLockTimeout(failedWith(code))).toBe(expected)
   })
 })

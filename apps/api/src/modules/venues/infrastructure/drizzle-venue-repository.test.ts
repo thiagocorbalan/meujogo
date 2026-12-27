@@ -4,7 +4,10 @@ import { describe, expect, it } from "vitest"
 import { DATABASE_CASING } from "../../../db/database.js"
 import * as schema from "../../../db/schema/index.js"
 import type { GroupVenues } from "../application/ports/venue-repository.js"
-import { VenueHasSessionsError } from "../domain/venue-errors.js"
+import {
+  VenueHasSessionsError,
+  VenuesBusyError,
+} from "../domain/venue-errors.js"
 import { DrizzleVenueRepository } from "./drizzle-venue-repository.js"
 
 const VEST_SET = [{ name: "Amarelo", hex: "#F2C200", isDefault: true }]
@@ -60,8 +63,8 @@ async function changing<Result>(
     (result) => ({ result, error: undefined }),
     (error: unknown) => ({ result: undefined, error })
   )
-  const [begin, lock, ...rest] = queries
-  return { ...outcome, begin, lock, end: rest.pop(), queries: rest }
+  const [begin, timeout, lock, ...rest] = queries
+  return { ...outcome, begin, timeout, lock, end: rest.pop(), queries: rest }
 }
 
 describe("DrizzleVenueRepository.list (RN-002)", () => {
@@ -78,12 +81,13 @@ describe("DrizzleVenueRepository.list (RN-002)", () => {
 
 describe("DrizzleVenueRepository.change", () => {
   it("locks the settings of the group before anything else", async () => {
-    const { result, begin, lock, end } = await changing(
+    const { result, begin, timeout, lock, end } = await changing(
       async ({ maxTeams }) => maxTeams
     )
 
     expect(result).toBe(4)
     expect(begin?.text).toBe("begin")
+    expect(timeout?.text).toBe("set local lock_timeout = '1s'")
     expect(lock?.text).toMatch(
       /from "group_settings" where "group_settings"."group_id" = \$1 for update$/
     )
@@ -97,6 +101,24 @@ describe("DrizzleVenueRepository.change", () => {
 
     expect(error).toBe(failure)
     expect(end?.text).toBe("rollback")
+  })
+
+  it.each([
+    ["55P03", true],
+    ["57014", false],
+  ])("takes the failure %s for a busy group: %s", async (code, isBusy) => {
+    const { venues, queries } = repositoryAnswering((text) => {
+      if (!text.endsWith("for update")) return []
+      throw Object.assign(new Error("refused"), { code })
+    })
+
+    const error = await venues
+      .change("group_1", async () => null)
+      .catch((reason: unknown) => reason)
+
+    expect(error).toBeInstanceOf(Error)
+    expect(error instanceof VenuesBusyError).toBe(isBusy)
+    expect(queries.at(-1)?.text).toBe("rollback")
   })
 
   it("fails on a group without settings", async () => {

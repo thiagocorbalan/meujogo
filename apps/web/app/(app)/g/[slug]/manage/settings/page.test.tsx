@@ -53,6 +53,28 @@ const { initialElo, ...editable }: GroupSettings = {
 }
 const settings: GroupSettings = { ...editable, initialElo }
 
+/** Every parameter that can be edited, with another value. */
+const otherNumbers = {
+  fieldPlayersPerTeam: 5,
+  maxTeams: 2,
+  sessionDurationMin: 90,
+  matchDurationMin: 8,
+  changeoverEnabled: true,
+  changeoverMin: 0,
+  eloKFactor: 24,
+}
+const otherChoices = {
+  goalkeeperMode: "none",
+  rotationMode: "winner_stays",
+  leftoverPolicy: "distribute",
+  drawMode: "random",
+} as const
+const otherSwitches = {
+  assistsEnabled: false,
+  requiresApproval: true,
+  defaultVenueId: sesc.id,
+}
+
 beforeEach(() => {
   navigation.slug = SLUG
   session.getSession.mockReturnValue(new Promise(() => {}))
@@ -93,6 +115,13 @@ async function open(options: Parameters<typeof render>[0] = {}) {
   return rendered
 }
 
+/** The screen as a new visit finds it, with an empty cache and the same API. */
+async function reopen() {
+  cleanup()
+  renderInGroup(<Page />, "admin")
+  await screen.findByRole("heading", { level: 2, name: "Partida" })
+}
+
 const number = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name })
 const toggle = (name: string) => screen.getByRole("switch", { name })
 const isOn = (name: string) => toggle(name).getAttribute("aria-checked") === "true"
@@ -107,8 +136,12 @@ const messageOf = (control: HTMLElement) =>
     .find((element) => element?.getAttribute("role") === "alert")?.textContent
 
 function type(name: string, value: string) {
-  fireEvent.change(number(name), { target: { value } })
-  fireEvent.blur(number(name))
+  fill(number(name), value)
+}
+
+function fill(field: HTMLInputElement, value: string) {
+  fireEvent.change(field, { target: { value } })
+  fireEvent.blur(field)
 }
 
 async function chooseCourt(name: string) {
@@ -179,7 +212,7 @@ describe("editing", () => {
     expect(screen.queryByRole("textbox", { name: "ELO inicial" })).toBeNull()
   })
 
-  test("CA1: saves every parameter, and shows them when it is opened again", async () => {
+  test("CA1: saves every number", async () => {
     const { api } = await open()
 
     type("Jogadores de linha por time", "5")
@@ -188,46 +221,66 @@ describe("editing", () => {
     type("Duração da partida", "8")
     fireEvent.click(toggle("Tempo de troca"))
     type("Minutos de troca", "0")
+    type("Fator K", "24")
+    save()
+
+    expect(await screen.findByText(SAVED)).toBeDefined()
+    expect(api.writes()).toEqual([{ route: PUT, body: { ...editable, ...otherNumbers } }])
+    expect(hasSaveButton()).toBe(false)
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }))
+  })
+
+  test("CA1: saves every choice", async () => {
+    const { api } = await open()
+
     fireEvent.click(screen.getByRole("radio", { name: "Sem goleiro fixo" }))
     click("Vencedor fica")
     fireEvent.click(screen.getByRole("radio", { name: "Distribuir" }))
     click("Aleatório")
+    save()
+
+    expect(await screen.findByText(SAVED)).toBeDefined()
+    expect(api.writes()).toEqual([{ route: PUT, body: { ...editable, ...otherChoices } }])
+  })
+
+  test("CA1: saves the switches and the default court", async () => {
+    const { api } = await open()
+
     fireEvent.click(toggle("Marcar assistência"))
-    type("Fator K", "24")
     await chooseCourt("Sesc Pompeia")
     fireEvent.click(toggle("Aprovar quem entra"))
     save()
 
     expect(await screen.findByText(SAVED)).toBeDefined()
-    expect(api.writes()).toEqual([
-      {
-        route: PUT,
-        body: {
-          fieldPlayersPerTeam: 5,
-          maxTeams: 2,
-          sessionDurationMin: 90,
-          matchDurationMin: 8,
-          changeoverEnabled: true,
-          changeoverMin: 0,
-          goalkeeperMode: "none",
-          rotationMode: "winner_stays",
-          leftoverPolicy: "distribute",
-          assistsEnabled: false,
-          drawMode: "random",
-          eloKFactor: 24,
-          requiresApproval: true,
-          defaultVenueId: sesc.id,
-        },
-      },
-    ])
-    expect(hasSaveButton()).toBe(false)
-    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }))
+    expect(api.writes()).toEqual([{ route: PUT, body: { ...editable, ...otherSwitches } }])
+  })
 
-    cleanup()
-    renderInGroup(<Page />, "admin")
-    await screen.findByRole("heading", { level: 2, name: "Partida" })
+  test("CA1: opens with every value that was saved", async () => {
+    const saved = { ...otherNumbers, ...otherChoices, ...otherSwitches }
+    expect(Object.keys(saved).toSorted()).toEqual(Object.keys(editable).toSorted())
+    await open({ initial: { ...saved, initialElo } })
+
     expect(NUMBERS.map(([label]) => number(label).value)).toEqual(["5", "2", "90", "8", "0", "24"])
+    const isChosen = (role: "radio" | "button", name: string) => {
+      const option = screen.getByRole(role, { name })
+      return (option.getAttribute("aria-checked") ?? option.getAttribute("aria-pressed")) === "true"
+    }
+    expect([isChosen("radio", "Sem goleiro fixo"), isChosen("radio", "Distribuir")]).toEqual([true, true])
+    expect([isChosen("button", "Vencedor fica"), isChosen("button", "Aleatório")]).toEqual([true, true])
+    expect([isOn("Tempo de troca"), isOn("Marcar assistência"), isOn("Aprovar quem entra")]).toEqual([true, false, true])
     expect(screen.getByRole("combobox", { name: "Quadra padrão" }).textContent).toContain("Sesc Pompeia")
+  })
+
+  test("CA1: what was saved is there when it is opened again", async () => {
+    await open()
+    type("Fator K", "24")
+    save()
+    await screen.findByText(SAVED)
+
+    await reopen()
+
+    expect(number("Fator K").value).toBe("24")
+    expect(hasSaveButton()).toBe(false)
   })
 
   test("the action bar is there only while something is different", async () => {
@@ -264,20 +317,21 @@ describe("editing", () => {
 describe("E1: out of the range", () => {
   test.each(NUMBERS)("CA2: %s keeps what was typed, with the error", async (label, _field, min, max) => {
     const { api } = await open({ initial: { ...settings, changeoverEnabled: true } })
+    const field = number(label)
     const text = `Entre ${String(min)} e ${String(max)}.`
 
     for (const typed of [String(max + 1), min > 0 ? String(min - 1) : ""]) {
-      type(label, typed)
-      expect(messageOf(number(label))).toBe(text)
-      expect(number(label).value).toBe(typed)
+      fill(field, typed)
+      expect(messageOf(field)).toBe(text)
+      expect(field.value).toBe(typed)
     }
     save()
     expect(api.writes()).toEqual([])
-    expect(document.activeElement).toBe(number(label))
+    expect(document.activeElement).toBe(field)
 
     for (const limit of [min, max]) {
-      type(label, String(limit))
-      expect(messageOf(number(label))).toBeUndefined()
+      fill(field, String(limit))
+      expect(messageOf(field)).toBeUndefined()
     }
   })
 

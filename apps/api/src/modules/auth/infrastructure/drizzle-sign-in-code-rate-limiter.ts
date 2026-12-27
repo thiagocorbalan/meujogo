@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import type { Database } from "../../../db/database.js"
 import type { SignInCodeRateLimiter } from "../application/ports/sign-in-code-rate-limiter.js"
 import type { EmailAddress } from "../domain/email-address.js"
-import type { RateLimitRule } from "../domain/sign-in-code.js"
+import type { RateLimitRule } from "../domain/rate-limit-rule.js"
 import { RateLimitCounter } from "./rate-limit-counter.js"
 
 export class DrizzleSignInCodeRateLimiter implements SignInCodeRateLimiter {

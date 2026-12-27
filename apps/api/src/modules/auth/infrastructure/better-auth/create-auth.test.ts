@@ -143,12 +143,14 @@ describe("createAuth", () => {
     expect(SIGN_IN_CODE_EMAIL_RATE_LIMIT.window).toBeLessThanOrEqual(longest)
   })
 
-  it("keeps the TOTP limits inside the windows Better Auth retains", () => {
+  it("retains the TOTP rows for their whole 15 minutes", () => {
     const longest = Math.max(
       ...Object.values(IP_RATE_LIMITS).map((rule) => rule.window)
     )
-    expect(TOTP_ATTEMPT_RATE_LIMIT.window).toBeLessThanOrEqual(longest)
-    expect(TOTP_CODE_USE_LIMIT.window).toBeLessThanOrEqual(longest)
+
+    expect(longest).toBeGreaterThanOrEqual(15 * 60)
+    expect(TOTP_ATTEMPT_RATE_LIMIT).toEqual({ window: 15 * 60, max: 10 })
+    expect(TOTP_CODE_USE_LIMIT).toEqual({ window: 90, max: 1 })
   })
 
   it("stores rate limits in the database and encrypts OAuth tokens", () => {

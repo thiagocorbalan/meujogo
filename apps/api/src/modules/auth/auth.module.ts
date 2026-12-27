@@ -57,9 +57,9 @@ import { ResendSignInCodeMailer } from "./infrastructure/resend-sign-in-code-mai
 import {
   withApiErrorBody,
   type FetchHandler,
-} from "./presentation/auth-error-response.js"
+} from "./presentation/with-api-error-body.js"
 import { MeController } from "./presentation/me.controller.js"
-import { SIGN_IN_ERROR_RESPONSES } from "./presentation/sign-in-error-responses.js"
+import { AUTH_ERROR_RESPONSES } from "./presentation/auth-error-responses.js"
 
 const BETTER_AUTH = Symbol("BetterAuth")
 export const AUTH_HTTP_HANDLER = Symbol("AuthHttpHandler")
@@ -163,7 +163,7 @@ const providers: Provider[] = [
         deliverSignInCode,
         totp,
         translateDomainError: (error) =>
-          toDomainErrorResponse(error, SIGN_IN_ERROR_RESPONSES),
+          toDomainErrorResponse(error, AUTH_ERROR_RESPONSES),
       }),
   },
   {

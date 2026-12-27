@@ -1,4 +1,4 @@
-import type { RateLimitRule } from "./sign-in-code.js"
+import type { RateLimitRule } from "./rate-limit-rule.js"
 
 export const TOTP_ATTEMPT_RATE_LIMIT: RateLimitRule = { window: 900, max: 10 }
 

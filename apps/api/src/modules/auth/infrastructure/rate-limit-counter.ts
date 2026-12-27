@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import { eq, lt, lte, or, sql } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
 import { rateLimit } from "../../../db/schema/index.js"
-import type { RateLimitRule } from "../domain/sign-in-code.js"
+import type { RateLimitRule } from "../domain/rate-limit-rule.js"
 
 export class RateLimitCounter {
   constructor(

@@ -9,7 +9,7 @@ import { ADMIN_THROTTLERS } from "./http/admin-throttler.guard.js"
 import { DomainErrorFilter } from "./http/domain-error.filter.js"
 import { AdminModule } from "./modules/admin/admin.module.js"
 import { AuthModule } from "./modules/auth/auth.module.js"
-import { SIGN_IN_ERROR_RESPONSES } from "./modules/auth/presentation/sign-in-error-responses.js"
+import { AUTH_ERROR_RESPONSES } from "./modules/auth/presentation/auth-error-responses.js"
 import { GroupsModule } from "./modules/groups/groups.module.js"
 import { ImagesModule } from "./modules/images/images.module.js"
 import { IMAGE_ERROR_RESPONSES } from "./modules/images/presentation/image-error-responses.js"
@@ -44,7 +44,7 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
       provide: APP_FILTER,
       useFactory: () =>
         new DomainErrorFilter({
-          ...SIGN_IN_ERROR_RESPONSES,
+          ...AUTH_ERROR_RESPONSES,
           ...IMAGE_ERROR_RESPONSES,
           ...PLAYER_ERROR_RESPONSES,
           ...VENUE_ERROR_RESPONSES,

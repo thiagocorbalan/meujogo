@@ -7,11 +7,11 @@ import { apiErrorForStatus } from "../../../../http-error.js"
 import type { ConsumeSignInCodeQuota } from "../../application/consume-sign-in-code-quota.js"
 import type { DeliverSignInCode } from "../../application/deliver-sign-in-code.js"
 import { DomainError } from "../../../../kernel/domain-error.js"
+import type { RateLimitRule } from "../../domain/rate-limit-rule.js"
 import {
   SIGN_IN_CODE_ALLOWED_ATTEMPTS,
   SIGN_IN_CODE_LENGTH,
   SIGN_IN_CODE_TTL_MINUTES,
-  type RateLimitRule,
 } from "../../domain/sign-in-code.js"
 import {
   CLOSED_ADMIN_PATHS,

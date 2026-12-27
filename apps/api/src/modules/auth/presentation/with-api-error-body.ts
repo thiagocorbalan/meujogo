@@ -3,7 +3,7 @@ import { apiErrorForStatus } from "../../../http-error.js"
 import { UnauthenticatedError } from "../../../kernel/domain-error.js"
 import { toDomainErrorResponse } from "../../../http/domain-error-response.js"
 import { InvalidTotpCodeError } from "../domain/auth-errors.js"
-import { SIGN_IN_ERROR_RESPONSES } from "./sign-in-error-responses.js"
+import { AUTH_ERROR_RESPONSES } from "./auth-error-responses.js"
 
 export type FetchHandler = (request: Request) => Promise<Response>
 
@@ -17,7 +17,7 @@ const BETTER_AUTH_ERRORS: Record<string, ApiError> = {
   },
   INVALID_CODE: toDomainErrorResponse(
     new InvalidTotpCodeError(),
-    SIGN_IN_ERROR_RESPONSES
+    AUTH_ERROR_RESPONSES
   ).body,
   OTP_EXPIRED: {
     code: "sign_in_code_expired",

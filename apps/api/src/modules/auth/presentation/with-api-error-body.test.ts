@@ -1,6 +1,6 @@
 import { apiErrorSchema } from "@meujogo/shared"
 import { describe, expect, it } from "vitest"
-import { withApiErrorBody } from "./auth-error-response.js"
+import { withApiErrorBody } from "./with-api-error-body.js"
 
 function answering(response: Response) {
   return withApiErrorBody(async () => response)

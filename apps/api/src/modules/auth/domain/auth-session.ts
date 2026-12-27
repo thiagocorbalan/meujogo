@@ -7,8 +7,14 @@ export interface AuthSession {
   readonly totpVerifiedAt: Date | null
 }
 
+export function isSuperadmin(
+  session: AuthSession | null
+): session is AuthSession {
+  return session?.user.platformRole === "superadmin"
+}
+
 /** Anyone else gets the error of a route that does not exist. */
 export function requireSuperadmin(session: AuthSession | null): AuthSession {
-  if (session?.user.platformRole !== "superadmin") throw new NotFoundError()
+  if (!isSuperadmin(session)) throw new NotFoundError()
   return session
 }

@@ -12,8 +12,8 @@ import { AccessWindow } from "./domain/access-window.js"
 import { TOTP_ATTEMPT_RATE_LIMIT } from "./domain/totp.js"
 import { BetterAuthSessionReader } from "./infrastructure/better-auth-session-reader.js"
 import { concealTwoFactorRoutes } from "./presentation/conceal-two-factor-routes.js"
-import { SIGN_IN_ERROR_RESPONSES } from "./presentation/sign-in-error-responses.js"
-import { withApiErrorBody } from "./presentation/auth-error-response.js"
+import { AUTH_ERROR_RESPONSES } from "./presentation/auth-error-responses.js"
+import { withApiErrorBody } from "./presentation/with-api-error-body.js"
 import { withSingleAuthenticator } from "./infrastructure/better-auth/auth-database.js"
 import { createAuth } from "./infrastructure/better-auth/create-auth.js"
 
@@ -92,7 +92,7 @@ function serveWith(database: AuthDatabase) {
     },
     totp: totpUseCases(),
     translateDomainError: (error) =>
-      toDomainErrorResponse(error, SIGN_IN_ERROR_RESPONSES),
+      toDomainErrorResponse(error, AUTH_ERROR_RESPONSES),
   })
   handler = withApiErrorBody(
     concealTwoFactorRoutes(auth.handler, new BetterAuthSessionReader(auth.api))
@@ -517,7 +517,7 @@ describe("TOTP", () => {
     expect(response.status).toBe(429)
     expect(await response.json()).toEqual({
       code: "totp_rate_limited",
-      message: "Muitas tentativas. Espera um pouco e tenta de novo.",
+      message: "Muitas tentativas. Espere um pouco e tente de novo.",
     })
   })
 
@@ -572,8 +572,11 @@ describe("TOTP", () => {
 
     const { secret, cookie } = await enroll()
     await verify(cookie, wrongCode(secret))
+    // An unknown provider makes the library log through the same path.
+    await request("/link-social", { cookie, body: { provider: "google" } })
 
     const log = lines.join("\n")
+    expect(log).toContain("Provider not found")
     expect(log).not.toContain(secret)
     expect(log).not.toContain(decodeBase32(secret).toString())
     expect(log).not.toContain(totpAt(secret))
@@ -613,12 +616,23 @@ describe("TOTP routes for anyone else", () => {
     }
   )
 
-  it.each(OPEN_TOTP_PATHS)(
+  // The pause clears the common limit of an unknown route, but not the 15 minutes of verify-totp.
+  it.each([
+    ["/two-factor/enable", 4, 0],
+    ["/two-factor/verify-totp", 101, 11_000],
+  ])(
     "%s never gives itself away by its own rate limit",
-    async (path) => {
-      for (let attempt = 0; attempt < 12; attempt += 1) {
-        expect((await request(path, { body: { code: "1" } })).status).toBe(404)
+    async (path, requests, pause) => {
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
+      const statuses = new Set<number>()
+
+      for (let sent = 0; sent < requests; sent += 1) {
+        statuses.add((await request(path, { body: { code: "1" } })).status)
+        advance(pause)
       }
+      vi.useRealTimers()
+
+      expect([...statuses]).toEqual([404])
       expect(attempts.size).toBe(0)
     }
   )

@@ -17,7 +17,6 @@ export class RecentSignInGuard implements CanActivate {
   }
 }
 
-/** Every admin route that changes state needs it. */
 export function RequireRecentSignIn() {
   return UseGuards(RecentSignInGuard)
 }

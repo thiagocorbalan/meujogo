@@ -7,7 +7,7 @@ import {
   TotpRateLimitedError,
 } from "../domain/auth-errors.js"
 
-export const SIGN_IN_ERROR_RESPONSES: DomainErrorResponses = {
+export const AUTH_ERROR_RESPONSES: DomainErrorResponses = {
   [new SignInCodeRateLimitedError().code]: {
     status: HttpStatus.TOO_MANY_REQUESTS,
     message:
@@ -19,7 +19,7 @@ export const SIGN_IN_ERROR_RESPONSES: DomainErrorResponses = {
   },
   [new TotpRateLimitedError().code]: {
     status: HttpStatus.TOO_MANY_REQUESTS,
-    message: "Muitas tentativas. Espera um pouco e tenta de novo.",
+    message: "Muitas tentativas. Espere um pouco e tente de novo.",
   },
   [new InvalidTotpCodeError().code]: {
     status: HttpStatus.UNAUTHORIZED,

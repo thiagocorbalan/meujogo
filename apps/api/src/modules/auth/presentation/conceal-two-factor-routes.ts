@@ -1,5 +1,6 @@
 import type { SessionReader } from "../application/ports/session-reader.js"
-import type { FetchHandler } from "./auth-error-response.js"
+import { isSuperadmin } from "../domain/auth-session.js"
+import type { FetchHandler } from "./with-api-error-body.js"
 
 const AUTH_BASE_PATH = "/api/auth"
 
@@ -14,8 +15,7 @@ export function concealTwoFactorRoutes(
   return async (request) => {
     if (!isTwoFactorRoute(request)) return handler(request)
     const session = await sessions.read(request.headers)
-    const isSuperadmin = session?.user.platformRole === "superadmin"
-    return handler(isSuperadmin ? request : asUnknownRoute(request))
+    return handler(isSuperadmin(session) ? request : asUnknownRoute(request))
   }
 }
 

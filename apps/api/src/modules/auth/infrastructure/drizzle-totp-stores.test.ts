@@ -1,73 +1,96 @@
+import { createHash } from "node:crypto"
+import { drizzle } from "drizzle-orm/node-postgres"
+import type { Client } from "pg"
 import { describe, expect, it } from "vitest"
-import type { Database } from "../../../db/database.js"
+import { DATABASE_CASING } from "../../../db/database.js"
+import * as schema from "../../../db/schema/index.js"
 import { DrizzleTotpAttemptLimiter } from "./drizzle-totp-attempt-limiter.js"
 import { DrizzleUsedTotpCodes } from "./drizzle-used-totp-codes.js"
 
 const NOW = 1_800_000_000_000
+const COUNTED = [[1]]
+const REFUSED: number[][] = []
 
-function databaseReturning(rows: { count: number }[]) {
-  const inserted: Record<string, unknown>[] = []
-  const deleted: unknown[] = []
-  const chain = {
-    values(row: Record<string, unknown>) {
-      inserted.push(row)
-      return chain
+function databaseAnswering(rows: number[][]) {
+  const statements: { sql: string; params: unknown[] }[] = []
+  const client = {
+    async query({ text }: { text: string }, params: unknown[]) {
+      statements.push({ sql: text, params })
+      return { rows }
     },
-    onConflictDoUpdate: () => chain,
-    returning: async () => rows,
-  }
-  const db = {
-    insert: () => chain,
-    delete: () => ({ where: async (filter: unknown) => deleted.push(filter) }),
-  } as unknown as Database
-  return { db, inserted, deleted }
+  } as unknown as Client
+  const db = drizzle({ client, schema, casing: DATABASE_CASING })
+  return { db, statements }
 }
+
+/** The row to insert, and then the update allowed only on an old or unspent row. */
+function countingParams(key: string, windowSeconds: number, max: number) {
+  const windowStart = NOW - windowSeconds * 1000
+  return [expect.any(String), key, 1, NOW, windowStart, NOW, windowStart, max]
+}
+
+const GUARDED_UPDATE =
+  /on conflict \("key"\) do update set .* where \("rate_limit"\."last_request" <= \$7 or "rate_limit"\."count" < \$8\)/
 
 describe("DrizzleTotpAttemptLimiter", () => {
   it.each([
-    [[{ count: 3 }], true],
-    [[], false],
+    [COUNTED, true],
+    [REFUSED, false],
   ])("with the counted rows %o answers %s", async (rows, allowed) => {
-    const { db, inserted } = databaseReturning(rows)
+    const { db } = databaseAnswering(rows)
 
-    const limiter = new DrizzleTotpAttemptLimiter(db, () => NOW)
-
-    await expect(limiter.consume("user_1")).resolves.toBe(allowed)
-    expect(inserted).toEqual([
-      expect.objectContaining({
-        key: "totp-attempts:user_1",
-        lastRequest: NOW,
-      }),
-    ])
+    await expect(
+      new DrizzleTotpAttemptLimiter(db).consume("user_1")
+    ).resolves.toBe(allowed)
   })
 
-  it("deletes the count of the account on reset", async () => {
-    const { db, deleted } = databaseReturning([])
+  it("counts up to 10 attempts of the account in 15 minutes", async () => {
+    const { db, statements } = databaseAnswering(COUNTED)
+
+    await new DrizzleTotpAttemptLimiter(db, () => NOW).consume("user_1")
+
+    expect(statements).toHaveLength(1)
+    expect(statements[0]?.sql).toMatch(GUARDED_UPDATE)
+    expect(statements[0]?.params).toEqual(
+      countingParams("totp-attempts:user_1", 900, 10)
+    )
+  })
+
+  it("resets the same row it counts, and no other", async () => {
+    const { db, statements } = databaseAnswering([])
 
     await new DrizzleTotpAttemptLimiter(db).reset("user_1")
 
-    expect(deleted).toHaveLength(1)
+    expect(statements).toEqual([
+      {
+        sql: 'delete from "rate_limit" where "rate_limit"."key" = $1',
+        params: ["totp-attempts:user_1"],
+      },
+    ])
   })
 })
 
 describe("DrizzleUsedTotpCodes", () => {
   it.each([
-    [[{ count: 1 }], true],
-    [[], false],
+    [COUNTED, true],
+    [REFUSED, false],
   ])("with the counted rows %o answers %s", async (rows, claimed) => {
-    const { db } = databaseReturning(rows)
+    const { db } = databaseAnswering(rows)
 
     await expect(
       new DrizzleUsedTotpCodes(db).claim("user_1", "482913")
     ).resolves.toBe(claimed)
   })
 
-  it("never stores the code itself", async () => {
-    const { db, inserted } = databaseReturning([{ count: 1 }])
+  it("claims a code once in 90 seconds, storing only its hash", async () => {
+    const { db, statements } = databaseAnswering(COUNTED)
 
-    await new DrizzleUsedTotpCodes(db).claim("user_1", "482913")
+    await new DrizzleUsedTotpCodes(db, () => NOW).claim("user_1", "482913")
 
-    expect(String(inserted[0]?.key)).toMatch(/^totp-used:[0-9a-f]{64}$/)
-    expect(inserted[0]?.key).not.toContain("482913")
+    const digest = createHash("sha256").update("user_1:482913").digest("hex")
+    expect(statements[0]?.sql).toMatch(GUARDED_UPDATE)
+    expect(statements[0]?.params).toEqual(
+      countingParams(`totp-used:${digest}`, 90, 1)
+    )
   })
 })

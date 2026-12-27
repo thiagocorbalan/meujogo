@@ -1,22 +1,10 @@
-import { drizzle } from "drizzle-orm/node-postgres"
-import type { Pool } from "pg"
 import { describe, expect, it } from "vitest"
-import { DATABASE_CASING } from "../../../db/database.js"
-import * as schema from "../../../db/schema/index.js"
 import { UnauthenticatedError } from "../../../kernel/domain-error.js"
+import { databaseAnswering } from "../../../testing/fake-database.js"
 import { DrizzleAccountPlanRepository } from "./drizzle-account-plan-repository.js"
 
 function repositoryAnswering(answer: (text: string) => unknown[][]) {
-  const queries: { text: string; params: unknown[] }[] = []
-  const query = async ({ text }: { text: string }, params: unknown[]) => {
-    queries.push({ text, params })
-    return { rows: answer(text) }
-  }
-  const db = drizzle({
-    client: { query } as unknown as Pool,
-    schema,
-    casing: DATABASE_CASING,
-  })
+  const { db, queries } = databaseAnswering(answer)
   return { plans: new DrizzleAccountPlanRepository(db), queries }
 }
 

@@ -1,23 +1,6 @@
-import { drizzle } from "drizzle-orm/node-postgres"
-import type { Pool } from "pg"
 import { describe, expect, it } from "vitest"
+import { databaseAnswering } from "../testing/fake-database.js"
 import { lockAccount, readGroupOwnership } from "./account-ownership.js"
-import { DATABASE_CASING } from "./database.js"
-import * as schema from "./schema/index.js"
-
-function databaseAnswering(answer: (text: string) => unknown[][]) {
-  const queries: { text: string; params: unknown[] }[] = []
-  const query = async ({ text }: { text: string }, params: unknown[]) => {
-    queries.push({ text, params })
-    return { rows: answer(text) }
-  }
-  const db = drizzle({
-    client: { query } as unknown as Pool,
-    schema,
-    casing: DATABASE_CASING,
-  })
-  return { db, queries }
-}
 
 const owning = (total: number, limit?: number) => (text: string) => {
   if (text.includes('from "group_member"')) return [[total]]

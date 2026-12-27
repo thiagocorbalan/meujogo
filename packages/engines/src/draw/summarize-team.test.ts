@@ -51,6 +51,11 @@ describe("summarizeTeam with invalid players", () => {
     { skill: "expert" as "high" },
     { fieldPosition: "goalkeeper" as "attack" },
     { pace: "toString" as "fast" },
+    { skill: ["high"] as unknown as "high" },
+    { pace: ["fast"] as unknown as "fast" },
+    { fieldPosition: ["attack"] as unknown as "attack" },
+    { id: 7 as unknown as string },
+    { id: undefined as unknown as string },
   ])("RN-220: rejects %o", (attributes) => {
     expect(() => summarizeTeam([player("a", attributes)])).toThrow(RangeError)
   })

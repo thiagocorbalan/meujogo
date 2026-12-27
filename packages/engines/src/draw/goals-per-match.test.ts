@@ -48,4 +48,12 @@ describe("goalsPerMatchOf", () => {
 
     expect(() => goalsPerMatchOf([record, record])).toThrow(RangeError)
   })
+
+  it("RN-218: rejects an id that is not text", () => {
+    const id = 7 as unknown as string
+
+    expect(() => goalsPerMatchOf([{ id, goals: 1, matches: 5 }])).toThrow(
+      RangeError
+    )
+  })
 })

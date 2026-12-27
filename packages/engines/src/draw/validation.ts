@@ -18,6 +18,7 @@ export function assertIntegerAtLeast(
 export function assertUniqueIds(items: readonly { readonly id: string }[]) {
   const seen = new Set<string>()
   for (const { id } of items) {
+    if (typeof id !== "string") throw new RangeError("id must be a string")
     if (seen.has(id)) throw new RangeError(`duplicate id: ${id}`)
     seen.add(id)
   }
@@ -39,8 +40,8 @@ export function assertPlayers(players: readonly DrawPlayer[]): void {
     }
     assertNotNegative(`goalsPerMatch of ${player.id}`, player.goalsPerMatch)
     if (
-      !Object.hasOwn(SKILL_LEVELS, player.skill) ||
-      !Object.hasOwn(PACE_LEVELS, player.pace) ||
+      !isLevelOf(SKILL_LEVELS, player.skill) ||
+      !isLevelOf(PACE_LEVELS, player.pace) ||
       !FIELD_POSITIONS.includes(player.fieldPosition)
     ) {
       throw new RangeError(`unknown attribute value for ${player.id}`)
@@ -52,6 +53,11 @@ export function assertPlayers(players: readonly DrawPlayer[]): void {
   if (!Number.isFinite(eloMagnitude) || !Number.isFinite(goals)) {
     throw new RangeError("elo and goalsPerMatch must add up to finite totals")
   }
+}
+
+// `hasOwn` alone would turn ["high"] into the key "high".
+function isLevelOf(levels: object, value: unknown): boolean {
+  return typeof value === "string" && Object.hasOwn(levels, value)
 }
 
 function assertNotNegative(name: string, value: number): void {

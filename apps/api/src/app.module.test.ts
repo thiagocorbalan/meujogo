@@ -34,6 +34,11 @@ import {
   SignInCodeRateLimitedError,
 } from "./modules/auth/domain/auth-errors.js"
 
+import {
+  MembersBusyError,
+  OnlyOwnerManagesAdminsError,
+  OwnerIsProtectedError,
+} from "./modules/members/domain/member-errors.js"
 import { PlayerHasHistoryError } from "./modules/players/domain/player-errors.js"
 import {
   DefaultVenueRequiredError,
@@ -93,6 +98,24 @@ describe("AppModule venues", () => {
   })
 })
 
+describe("AppModule members", () => {
+  it.each([
+    ["GET", "members"],
+    ["PATCH", "members/1"],
+    ["DELETE", "members/1"],
+    ["DELETE", "members/1/player"],
+    ["POST", "ownership-transfer"],
+  ])("asks for a session on %s %s of a group", async (method, path) => {
+    failure = new UnauthenticatedError()
+
+    const response = await fetch(new URL(`/groups/racha/${path}`, url), {
+      method,
+    })
+
+    expect(response.status).toBe(401)
+  })
+})
+
 describe("AppModule error filters", () => {
   it.each([
     [new UnauthenticatedError(), 401, "unauthenticated"],
@@ -107,6 +130,9 @@ describe("AppModule error filters", () => {
     [new VenueHasSessionsError(), 409, "venue_has_sessions"],
     [new VenueArchivedError(), 409, "venue_archived"],
     [new VenuesBusyError(), 503, "venues_busy"],
+    [new OwnerIsProtectedError(), 409, "owner_is_protected"],
+    [new OnlyOwnerManagesAdminsError(), 403, "only_owner_manages_admins"],
+    [new MembersBusyError(), 503, "members_busy"],
     [new Error("boom"), 500, "internal_error"],
   ])("answer %o with %i and %s", async (error, status, code) => {
     failure = error
@@ -136,6 +162,15 @@ describe("AppModule error filters", () => {
     [
       new VenuesBusyError(),
       "Muita coisa mudando nas quadras agora. Tenta de novo.",
+    ],
+    [
+      new OwnerIsProtectedError(),
+      "O dono não pode ser alterado nem removido. Antes, ele precisa passar o grupo.",
+    ],
+    [new OnlyOwnerManagesAdminsError(), "Só o dono mexe em admins."],
+    [
+      new MembersBusyError(),
+      "Muita coisa mudando nos membros agora. Tenta de novo.",
     ],
   ])("use the text of %o", async (error, message) => {
     failure = error

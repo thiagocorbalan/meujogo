@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 import type { GroupSummary } from "@meujogo/shared"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import { useRouter, useSelectedLayoutSegments } from "next/navigation"
 import { GroupCrest } from "@meujogo/ui/components/mj/group-crest"
@@ -27,10 +27,12 @@ import { useCurrentGroup } from "./use-current-group"
 /** Everything below `/g/[slug]`. It only picks what to show: the API decides who reads the group. */
 export function GroupShell({ children }: { children: ReactNode }) {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const segments = useSelectedLayoutSegments()
   const { tab, isRoot } = locate(segments)
   const { slug, currentSlug, group, signedIn } = useCurrentGroup()
-  const { data: detail, error, refetch } = useQuery({ ...groupQuery(slug), enabled: signedIn !== undefined })
+  const isSignedIn = signedIn !== undefined
+  const { data: detail, error, refetch } = useQuery({ ...groupQuery(slug), enabled: isSignedIn })
   const { isReloading } = useAccess()
   // The list can be older than a suspension or a removal.
   const openGroup = detail === null ? undefined : group
@@ -48,6 +50,11 @@ export function GroupShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (openId) saveLastGroup(openId)
   }, [openId])
+
+  useEffect(() => {
+    // The query stays mounted from one screen to the next, so an old answer would never be read again.
+    if (isSignedIn) void queryClient.prefetchQuery(groupQuery(slug))
+  }, [isSignedIn, screen, slug, queryClient])
 
   useEffect(() => {
     if (hasMoved && !isHeld) router.replace(currentPathAt(currentSlug))

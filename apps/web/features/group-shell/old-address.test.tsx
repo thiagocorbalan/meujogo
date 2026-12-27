@@ -62,6 +62,7 @@ afterEach(() => {
   localStorage.clear()
   window.history.replaceState(null, "", "/")
   vi.unstubAllGlobals()
+  vi.useRealTimers()
   vi.clearAllMocks()
 })
 
@@ -122,7 +123,7 @@ test("without a connection, offers to try again instead of saying that the group
 async function openBeforeTheChange(path: string) {
   let answer: StubbedAnswer = () => Response.json({ ...RENAMED, slug: OLD })
   let list = listFrom(OLD)
-  stubApi({
+  const fetch = stubApi({
     "/api/auth/get-session": () => Response.json(SESSION),
     "/groups": () => Response.json({ groups: list }),
     [`/groups/${OLD}`]: () => answer(),
@@ -149,7 +150,18 @@ async function openBeforeTheChange(path: string) {
     list = groups
     await act(() => view.queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY }))
   }
-  return { ...view, change, changeOnTheList }
+  /** Another admin changes it and nothing here asks the API again until the person moves. */
+  function changeUnnoticed(next: StubbedAnswer = () => Response.json(RENAMED)) {
+    answer = next
+    list = listFrom(RACHA)
+    fetch.mockClear()
+  }
+  function goTo(rest: string) {
+    open(`/g/${OLD}${rest}`)
+    view.rerender(shell())
+  }
+  const groupReads = () => fetch.mock.calls.filter(([url]) => String(url).endsWith(`/groups/${OLD}`)).length
+  return { ...view, change, changeOnTheList, changeUnnoticed, goTo, groupReads }
 }
 
 test("CA3: with a tab open when another admin changes the address, moves without a flash", async () => {
@@ -177,6 +189,57 @@ test("CA3: a screen with something typed goes on at the old address, and the nex
   open(`/g/${OLD}/manage`)
   rerender(shell())
   await waitFor(() => expect(router.replace.mock.calls).toEqual([[`/g/${RACHA}/manage`]]))
+})
+
+/** The clock alone, with the screen still mounted. */
+const pass = (seconds: number) => vi.setSystemTime(Date.now() + seconds * 1000)
+
+test("CA3: going to another tab after a while reads the group again, and moves with the tab on the screen", async () => {
+  const { changeUnnoticed, goTo, groupReads } = await openBeforeTheChange("")
+  let answer: (response: Response) => void = () => {}
+  changeUnnoticed(() => new Promise((resolve) => (answer = resolve)))
+  pass(62)
+
+  goTo("/ranking")
+  goTo("/me")
+
+  await waitFor(() => expect(groupReads()).toBe(1))
+  expect(screen.getByRole("textbox", { name: "Nome" })).toBeDefined()
+  expect(screen.queryByRole("status", { name: "Carregando" })).toBeNull()
+
+  await act(async () => answer(Response.json(RENAMED)))
+  await waitFor(() => expect(router.replace.mock.calls).toEqual([[`/g/${RACHA}/me`]]))
+  expect(groupReads()).toBe(1)
+})
+
+test("going to another tab right away asks nothing", async () => {
+  const { changeUnnoticed, goTo, groupReads, queryClient } = await openBeforeTheChange("")
+  changeUnnoticed()
+  pass(50)
+
+  goTo("/ranking")
+  goTo("/manage/settings")
+
+  await act(() => Promise.resolve())
+  expect(queryClient.isFetching()).toBe(0)
+  expect(groupReads()).toBe(0)
+})
+
+test("a tab stays on the screen when reading the group again fails, and the next one tries again", async () => {
+  const { changeUnnoticed, goTo, groupReads, queryClient } = await openBeforeTheChange("")
+  changeUnnoticed(() => apiFailure(400, "bad", "Não deu."))
+  pass(62)
+
+  goTo("/ranking")
+  await waitFor(() => expect(groupReads()).toBe(1))
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+
+  expect(screen.getByRole("textbox", { name: "Nome" })).toBeDefined()
+  expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull()
+
+  changeUnnoticed()
+  goTo("/me")
+  await waitFor(() => expect(router.replace.mock.calls).toEqual([[`/g/${RACHA}/me`]]))
 })
 
 test("CA3: when the list tells the new address before the group does, a tab moves without a flash", async () => {

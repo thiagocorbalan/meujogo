@@ -1,4 +1,5 @@
 import { accentColorFadesOn, suggestAccentColor } from "@meujogo/engines"
+import { requireAdmin } from "../../../kernel/require-admin.js"
 import {
   LowContrastError,
   SlugLimitReachedError,
@@ -14,7 +15,6 @@ import type {
   GroupIdentityRepository,
   IdentityInEdition,
 } from "./ports/group-identity-repository.js"
-import { requireAdmin } from "./require-admin.js"
 
 export class UpdateGroupIdentity {
   constructor(private readonly identities: GroupIdentityRepository) {}

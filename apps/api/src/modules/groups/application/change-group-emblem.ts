@@ -1,9 +1,9 @@
 import type { ImageStore } from "../../../kernel/image-store.js"
+import { requireAdmin } from "../../../kernel/require-admin.js"
 import type {
   EditorRef,
   GroupIdentityRepository,
 } from "./ports/group-identity-repository.js"
-import { requireAdmin } from "./require-admin.js"
 
 export class ChangeGroupEmblem {
   constructor(

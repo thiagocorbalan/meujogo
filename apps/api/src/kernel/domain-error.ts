@@ -14,3 +14,7 @@ export class ForbiddenError extends DomainError {
 export class NotFoundError extends DomainError {
   readonly code = "not_found"
 }
+
+export class ReauthRequiredError extends DomainError {
+  readonly code = "reauth_required"
+}

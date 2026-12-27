@@ -6,6 +6,10 @@ import * as schema from "../../../../db/schema/index.js"
 import type { SignInCodeRequest } from "../../application/deliver-sign-in-code.js"
 import { SignInCodeRateLimitedError } from "../../domain/auth-errors.js"
 import { SIGN_IN_CODE_EMAIL_RATE_LIMIT } from "../../domain/sign-in-code.js"
+import {
+  TOTP_ATTEMPT_RATE_LIMIT,
+  TOTP_CODE_USE_LIMIT,
+} from "../../domain/totp.js"
 import { IP_RATE_LIMITS, authDatabase, createAuth } from "./create-auth.js"
 
 const devEnv: Env = {
@@ -17,6 +21,7 @@ const devEnv: Env = {
   WEB_ORIGIN: "http://localhost:8080",
   AUTH_IP_ADDRESS_HEADERS: ["x-forwarded-for"],
   UPLOADS_DIR: "uploads",
+  ADMIN_ACCESS_WINDOW_SECONDS: 900,
 }
 
 type Execute = (request: SignInCodeRequest) => Promise<void>
@@ -32,6 +37,11 @@ function authWith(
     env: { ...devEnv, ...env },
     deliverSignInCode: { execute },
     consumeSignInCodeQuota: { execute: consumeQuota },
+    totp: {
+      authorizeEnrollment: { execute: () => {} },
+      consumeAttempt: { execute: async () => {} },
+      acceptCode: { execute: async () => {} },
+    },
     translateDomainError: (error) => ({
       status: 429,
       body: { code: error.code, message: "Espere." },
@@ -130,6 +140,14 @@ describe("createAuth", () => {
       ...Object.values(IP_RATE_LIMITS).map((rule) => rule.window)
     )
     expect(SIGN_IN_CODE_EMAIL_RATE_LIMIT.window).toBeLessThanOrEqual(longest)
+  })
+
+  it("keeps the TOTP limits inside the windows Better Auth retains", () => {
+    const longest = Math.max(
+      ...Object.values(IP_RATE_LIMITS).map((rule) => rule.window)
+    )
+    expect(TOTP_ATTEMPT_RATE_LIMIT.window).toBeLessThanOrEqual(longest)
+    expect(TOTP_CODE_USE_LIMIT.window).toBeLessThanOrEqual(longest)
   })
 
   it("stores rate limits in the database and encrypts OAuth tokens", () => {

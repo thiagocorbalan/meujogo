@@ -26,6 +26,22 @@ import {
   SIGN_IN_CODE_RATE_LIMITER,
   type SignInCodeRateLimiter,
 } from "./application/ports/sign-in-code-rate-limiter.js"
+import { AcceptTotpCode } from "./application/accept-totp-code.js"
+import { AuthorizeTotpEnrollment } from "./application/authorize-totp-enrollment.js"
+import { ConsumeTotpAttempt } from "./application/consume-totp-attempt.js"
+import { AccessWindow } from "./domain/access-window.js"
+import {
+  TOTP_ATTEMPT_LIMITER,
+  type TotpAttemptLimiter,
+} from "./application/ports/totp-attempt-limiter.js"
+import {
+  USED_TOTP_CODES,
+  type UsedTotpCodes,
+} from "./application/ports/used-totp-codes.js"
+import { DrizzleTotpAttemptLimiter } from "./infrastructure/drizzle-totp-attempt-limiter.js"
+import { DrizzleUsedTotpCodes } from "./infrastructure/drizzle-used-totp-codes.js"
+import type { TotpUseCases } from "./infrastructure/better-auth/totp-hooks.js"
+import { concealTwoFactorRoutes } from "./presentation/conceal-two-factor-routes.js"
 import { BetterAuthSessionReader } from "./infrastructure/better-auth-session-reader.js"
 import { SIGN_IN_CODE_EMAIL_RATE_LIMIT } from "./domain/sign-in-code.js"
 import {
@@ -46,6 +62,7 @@ import { SIGN_IN_ERROR_RESPONSES } from "./presentation/sign-in-error-responses.
 const BETTER_AUTH = Symbol("BetterAuth")
 export const AUTH_HTTP_HANDLER = Symbol("AuthHttpHandler")
 const ENV = Symbol("Env")
+const TOTP_USE_CASES = Symbol("TotpUseCases")
 
 export function createSignInCodeMailer(env: Env): SignInCodeMailer {
   if (env.RESEND_API_KEY && env.EMAIL_FROM) {
@@ -94,19 +111,55 @@ const providers: Provider[] = [
     useFactory: (mailer: SignInCodeMailer) => new DeliverSignInCode(mailer),
   },
   {
+    provide: AccessWindow,
+    inject: [ENV],
+    useFactory: (env: Env) => new AccessWindow(env.ADMIN_ACCESS_WINDOW_SECONDS),
+  },
+  {
+    provide: TOTP_ATTEMPT_LIMITER,
+    inject: [DATABASE],
+    useFactory: (db: Database) => new DrizzleTotpAttemptLimiter(db),
+  },
+  {
+    provide: USED_TOTP_CODES,
+    inject: [DATABASE],
+    useFactory: (db: Database) => new DrizzleUsedTotpCodes(db),
+  },
+  {
+    provide: TOTP_USE_CASES,
+    inject: [AccessWindow, TOTP_ATTEMPT_LIMITER, USED_TOTP_CODES],
+    useFactory: (
+      window: AccessWindow,
+      attempts: TotpAttemptLimiter,
+      usedCodes: UsedTotpCodes
+    ): TotpUseCases => ({
+      authorizeEnrollment: new AuthorizeTotpEnrollment(window),
+      consumeAttempt: new ConsumeTotpAttempt(attempts),
+      acceptCode: new AcceptTotpCode(attempts, usedCodes),
+    }),
+  },
+  {
     provide: BETTER_AUTH,
-    inject: [DATABASE, ENV, ConsumeSignInCodeQuota, DeliverSignInCode],
+    inject: [
+      DATABASE,
+      ENV,
+      ConsumeSignInCodeQuota,
+      DeliverSignInCode,
+      TOTP_USE_CASES,
+    ],
     useFactory: (
       db: Database,
       env: Env,
       consumeSignInCodeQuota: ConsumeSignInCodeQuota,
-      deliverSignInCode: DeliverSignInCode
+      deliverSignInCode: DeliverSignInCode,
+      totp: TotpUseCases
     ) =>
       createAuth({
         database: authDatabase(db),
         env,
         consumeSignInCodeQuota,
         deliverSignInCode,
+        totp,
         translateDomainError: (error) =>
           toDomainErrorResponse(error, SIGN_IN_ERROR_RESPONSES),
       }),
@@ -123,8 +176,9 @@ const providers: Provider[] = [
   },
   {
     provide: AUTH_HTTP_HANDLER,
-    inject: [BETTER_AUTH],
-    useFactory: (auth: Auth): FetchHandler => withApiErrorBody(auth.handler),
+    inject: [BETTER_AUTH, SESSION_READER],
+    useFactory: (auth: Auth, sessions: SessionReader): FetchHandler =>
+      withApiErrorBody(concealTwoFactorRoutes(auth.handler, sessions)),
   },
   { provide: AUTHENTICATE_REQUEST, useExisting: GetCurrentUser },
 ]

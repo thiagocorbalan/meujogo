@@ -22,6 +22,13 @@ import {
   platformRolePlugin,
   totpPlugin,
 } from "./platform-plugins.js"
+import {
+  VERIFY_TOTP_PATH,
+  guardTotpRoute,
+  recordTotpVerification,
+  type TotpUseCases,
+} from "./totp-hooks.js"
+import { TOTP_ATTEMPT_RATE_LIMIT } from "../../domain/totp.js"
 import { createRedactingLogger } from "./redacting-logger.js"
 
 const APP_NAME = "Meu Jogo"
@@ -34,8 +41,12 @@ const UNUSED_PLUGIN_PATHS = [
   "/email-otp/reset-password",
 ]
 
+// Google hands out a new ID token on refresh, and signing in with it would pass for a recent login.
+const PROVIDER_TOKEN_PATHS = ["/refresh-token", "/get-access-token"]
+
 const CLOSED_PATHS = [
   ...UNUSED_PLUGIN_PATHS,
+  ...PROVIDER_TOKEN_PATHS,
   ...CLOSED_ADMIN_PATHS,
   ...CLOSED_TWO_FACTOR_PATHS,
 ]
@@ -47,6 +58,7 @@ export const IP_RATE_LIMITS = {
   [SEND_SIGN_IN_CODE_PATH]: { window: 60, max: 3 },
   "/sign-in/email-otp": CODE_ATTEMPTS_PER_IP,
   "/email-otp/check-verification-otp": CODE_ATTEMPTS_PER_IP,
+  [VERIFY_TOTP_PATH]: { window: TOTP_ATTEMPT_RATE_LIMIT.window, max: 100 },
 } satisfies Record<string, RateLimitRule>
 
 export interface TranslatedDomainError {
@@ -61,6 +73,7 @@ export interface AuthDependencies {
   env: Env
   consumeSignInCodeQuota: Pick<ConsumeSignInCodeQuota, "execute">
   deliverSignInCode: Pick<DeliverSignInCode, "execute">
+  totp: TotpUseCases
   translateDomainError: TranslateDomainError
 }
 
@@ -73,6 +86,7 @@ export function createAuth({
   env,
   consumeSignInCodeQuota,
   deliverSignInCode,
+  totp,
   translateDomainError,
 }: AuthDependencies) {
   const rejectingDomainErrors = domainErrorRejecter(translateDomainError)
@@ -111,12 +125,16 @@ export function createAuth({
       before: createAuthMiddleware(async (ctx) => {
         // disabledPaths compares the request address; this one compares the resolved route.
         if (CLOSED_PATHS.includes(ctx.path)) throw notFound()
+        await rejectingDomainErrors(() => guardTotpRoute(ctx, totp))
         // The plugin stores the new code before sending it, so the quota is checked before the endpoint runs.
         if (ctx.path !== SEND_SIGN_IN_CODE_PATH) return
         await rejectingDomainErrors(() =>
           consumeSignInCodeQuota.execute(String(ctx.body?.email ?? ""))
         )
       }),
+      after: createAuthMiddleware((ctx) =>
+        rejectingDomainErrors(() => recordTotpVerification(ctx, totp))
+      ),
     },
     plugins: [
       platformRolePlugin(),

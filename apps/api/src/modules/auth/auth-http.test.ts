@@ -1,6 +1,17 @@
 import { memoryAdapter } from "better-auth/adapters/memory"
-import { beforeEach, describe, expect, it } from "vitest"
+import { Logger } from "@nestjs/common"
+import { createHmac } from "node:crypto"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Env } from "../../config/env.js"
+import { toDomainErrorResponse } from "../../http/domain-error-response.js"
+import { AcceptTotpCode } from "./application/accept-totp-code.js"
+import { AuthorizeTotpEnrollment } from "./application/authorize-totp-enrollment.js"
+import { ConsumeTotpAttempt } from "./application/consume-totp-attempt.js"
+import { AccessWindow } from "./domain/access-window.js"
+import { TOTP_ATTEMPT_RATE_LIMIT } from "./domain/totp.js"
+import { BetterAuthSessionReader } from "./infrastructure/better-auth-session-reader.js"
+import { concealTwoFactorRoutes } from "./presentation/conceal-two-factor-routes.js"
+import { SIGN_IN_ERROR_RESPONSES } from "./presentation/sign-in-error-responses.js"
 import { withApiErrorBody } from "./presentation/auth-error-response.js"
 import { createAuth } from "./infrastructure/better-auth/create-auth.js"
 
@@ -16,6 +27,7 @@ const env: Env = {
   WEB_ORIGIN: ORIGIN,
   AUTH_IP_ADDRESS_HEADERS: ["x-forwarded-for"],
   UPLOADS_DIR: "uploads",
+  ADMIN_ACCESS_WINDOW_SECONDS: 900,
 }
 
 type Row = Record<string, unknown>
@@ -33,10 +45,42 @@ function emptyTables(): Record<string, Row[]> {
 
 let tables: Record<string, Row[]>
 let codes: Map<string, string>
+let attempts: Map<string, number>
 let auth: ReturnType<typeof createAuth>
+let handler: (request: Request) => Promise<Response>
+
+function totpUseCases() {
+  const usedCodes = new Set<string>()
+  const limiter = {
+    async consume(userId: string) {
+      const count = (attempts.get(userId) ?? 0) + 1
+      if (count > TOTP_ATTEMPT_RATE_LIMIT.max) return false
+      attempts.set(userId, count)
+      return true
+    },
+    async reset(userId: string) {
+      attempts.delete(userId)
+    },
+  }
+  const codes = {
+    async claim(userId: string, code: string) {
+      const isNew = !usedCodes.has(`${userId}:${code}`)
+      usedCodes.add(`${userId}:${code}`)
+      return isNew
+    },
+  }
+  return {
+    authorizeEnrollment: new AuthorizeTotpEnrollment(
+      new AccessWindow(900, () => Date.now())
+    ),
+    consumeAttempt: new ConsumeTotpAttempt(limiter),
+    acceptCode: new AcceptTotpCode(limiter, codes),
+  }
+}
 
 beforeEach(() => {
   tables = emptyTables()
+  attempts = new Map()
   codes = new Map()
   auth = createAuth({
     database: memoryAdapter(tables),
@@ -45,24 +89,34 @@ beforeEach(() => {
     deliverSignInCode: {
       execute: async ({ email, code }) => void codes.set(email, code),
     },
-    translateDomainError: (error) => ({
-      status: 400,
-      body: { code: error.code, message: error.message },
-    }),
+    totp: totpUseCases(),
+    translateDomainError: (error) =>
+      toDomainErrorResponse(error, SIGN_IN_ERROR_RESPONSES),
   })
+  handler = withApiErrorBody(
+    concealTwoFactorRoutes(auth.handler, new BetterAuthSessionReader(auth.api))
+  )
 })
 
 async function request(
   path: string,
-  { cookie, body, method = "POST" }: RequestOptions = {}
+  {
+    cookie,
+    body,
+    method = "POST",
+    ip = "203.0.113.1",
+    headers,
+  }: RequestOptions = {}
 ): Promise<Response> {
-  return withApiErrorBody(auth.handler)(
+  return handler(
     new Request(`${AUTH_URL}${path}`, {
       method,
       headers: {
         "Content-Type": "application/json",
         Origin: ORIGIN,
+        "X-Forwarded-For": ip,
         ...(cookie && { Cookie: cookie }),
+        ...headers,
       },
       ...(method !== "GET" && { body: JSON.stringify(body ?? {}) }),
     })
@@ -73,6 +127,8 @@ interface RequestOptions {
   cookie?: string
   body?: Row
   method?: "GET" | "POST"
+  ip?: string
+  headers?: Record<string, string>
 }
 
 function cookieOf(response: Response): string {
@@ -94,10 +150,15 @@ async function signIn(email: string, extra: Row = {}): Promise<Response> {
 async function signInAsSuperadmin(): Promise<string> {
   const email = "founder@example.com"
   const cookie = cookieOf(await signIn(email))
-  const account = tables.user?.find((row) => row.email === email)
-  Object.assign(account ?? {}, { role: "superadmin" })
+  Object.assign(accountOf(email), { role: "superadmin" })
   return cookie
 }
+
+function accountOf(email: string): Row {
+  return tables.user?.find((row) => row.email === email) ?? {}
+}
+
+const OPEN_TOTP_PATHS = ["/two-factor/enable", "/two-factor/verify-totp"]
 
 interface PluginEndpoint {
   path?: string
@@ -175,6 +236,7 @@ describe("plugin endpoints", () => {
       const notFound = await unknown.text()
 
       for (const [path, method] of endpointsOf(pluginId)) {
+        if (OPEN_TOTP_PATHS.includes(path)) continue
         const response = await request(path, { cookie, method })
 
         expect(response.status, path).toBe(404)
@@ -218,6 +280,315 @@ describe("plugin endpoints", () => {
         body: { userId: String(tables.user?.[0]?.id) },
         headers: new Headers({ cookie }),
       })
+    ).rejects.toMatchObject({ statusCode: 404, body: { code: "not_found" } })
+  })
+})
+
+const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+const STEP_MS = 30_000
+const MINUTE = 60_000
+
+function decodeBase32(text: string): Buffer {
+  const bits = [...text]
+    .map((letter) => BASE32.indexOf(letter).toString(2).padStart(5, "0"))
+    .join("")
+  const bytes = bits.match(/.{8}/g) ?? []
+  return Buffer.from(bytes.map((byte) => Number.parseInt(byte, 2)))
+}
+
+/** RFC 6238, written apart from the library under test. */
+function totpAt(secret: string, moment = Date.now()): string {
+  const counter = Buffer.alloc(8)
+  counter.writeBigUInt64BE(BigInt(Math.floor(moment / STEP_MS)))
+  const digest = createHmac("sha1", decodeBase32(secret))
+    .update(counter)
+    .digest()
+  const offset = (digest.at(-1) ?? 0) & 15
+  const number = digest.readUInt32BE(offset) & 0x7fffffff
+  return String(number % 1_000_000).padStart(6, "0")
+}
+
+function wrongCode(secret: string): string {
+  const valid = [-1, 0, 1].map((step) =>
+    totpAt(secret, Date.now() + step * STEP_MS)
+  )
+  return ["000000", "111111", "222222", "333333"].find(
+    (code) => !valid.includes(code)
+  ) as string
+}
+
+const verify = (cookie: string, code: string, ip?: string) =>
+  request("/two-factor/verify-totp", { cookie, body: { code }, ip })
+
+async function startEnrollment(cookie: string): Promise<string> {
+  const response = await request("/two-factor/enable", { cookie })
+  expect(response.status).toBe(200)
+  const { totpURI } = (await response.json()) as { totpURI: string }
+  expect(new URL(totpURI).searchParams.get("issuer")).toBe("Meu Jogo")
+  return new URL(totpURI).searchParams.get("secret") ?? ""
+}
+
+async function enroll() {
+  const signedIn = await signInAsSuperadmin()
+  const secret = await startEnrollment(signedIn)
+  const confirmed = await verify(signedIn, totpAt(secret))
+  expect(confirmed.status).toBe(200)
+  return { secret, cookie: cookieOf(confirmed), replaced: signedIn }
+}
+
+const sessions = () => tables.session ?? []
+
+function advance(milliseconds: number) {
+  vi.setSystemTime(Date.now() + milliseconds)
+}
+
+describe("TOTP", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it("marks the new session when the enrollment is confirmed, keeping the login date", async () => {
+    const signedIn = await signInAsSuperadmin()
+    const signedInAt = sessions()[0]?.createdAt
+    advance(5 * MINUTE)
+    const secret = await startEnrollment(signedIn)
+
+    const response = await verify(signedIn, totpAt(secret))
+
+    expect(response.status).toBe(200)
+    expect(accountOf("founder@example.com").twoFactorEnabled).toBe(true)
+    expect(sessions()).toEqual([
+      expect.objectContaining({
+        createdAt: signedInAt,
+        totpVerifiedAt: new Date(),
+      }),
+    ])
+    const me = await request("/get-session", {
+      cookie: cookieOf(response),
+      method: "GET",
+    })
+    expect(await me.json()).toMatchObject({
+      user: { twoFactorEnabled: true },
+    })
+  })
+
+  it("marks only the session of the request", async () => {
+    const { secret, cookie } = await enroll()
+    const other = cookieOf(await signIn("founder@example.com"))
+    const verifiedAt = sessions()[0]?.totpVerifiedAt
+    expect(sessions()[1]?.totpVerifiedAt ?? null).toBeNull()
+
+    advance(2 * MINUTE)
+    expect((await verify(other, totpAt(secret))).status).toBe(200)
+
+    expect(sessions()[0]?.totpVerifiedAt).toEqual(verifiedAt)
+    expect(sessions()[1]?.totpVerifiedAt).toEqual(new Date())
+    expect(cookie).not.toBe(other)
+  })
+
+  it("does not mark the session on a wrong code", async () => {
+    const { secret, cookie } = await enroll()
+    const verifiedAt = sessions()[0]?.totpVerifiedAt
+    advance(2 * MINUTE)
+
+    const response = await verify(cookie, wrongCode(secret))
+
+    expect(response.status).toBe(401)
+    expect(await response.json()).toEqual({
+      code: "invalid_totp_code",
+      message: "Código errado.",
+    })
+    expect(sessions()[0]?.totpVerifiedAt).toEqual(verifiedAt)
+  })
+
+  it("refuses a code already used, in any session (RFC 6238 §5.2)", async () => {
+    const { secret } = await enroll()
+    const stolen = cookieOf(await signIn("founder@example.com"))
+
+    const response = await verify(stolen, totpAt(secret))
+
+    expect(response.status).toBe(401)
+    expect(await response.json()).toMatchObject({ code: "invalid_totp_code" })
+    expect(sessions()[1]?.totpVerifiedAt ?? null).toBeNull()
+  })
+
+  it("does not confirm the enrollment with a wrong code", async () => {
+    const cookie = await signInAsSuperadmin()
+    const secret = await startEnrollment(cookie)
+
+    expect((await verify(cookie, wrongCode(secret))).status).toBe(401)
+    expect(accountOf("founder@example.com").twoFactorEnabled).toBe(false)
+  })
+
+  it("asks for a new login to enroll after 15 minutes", async () => {
+    const cookie = await signInAsSuperadmin()
+    advance(15 * MINUTE)
+
+    const response = await request("/two-factor/enable", { cookie })
+
+    expect(response.status).toBe(401)
+    expect(await response.json()).toMatchObject({ code: "reauth_required" })
+    expect(tables.twoFactor).toEqual([])
+  })
+
+  it("never replaces a confirmed authenticator", async () => {
+    const { cookie } = await enroll()
+    const stored = tables.twoFactor?.[0]?.secret
+
+    const response = await request("/two-factor/enable", { cookie })
+
+    expect(response.status).toBe(400)
+    expect(tables.twoFactor).toHaveLength(1)
+    expect(tables.twoFactor?.[0]?.secret).toBe(stored)
+  })
+
+  it("never enables a second factor without the authenticator", async () => {
+    const cookie = await signInAsSuperadmin()
+
+    const response = await request("/two-factor/enable", {
+      cookie,
+      body: { method: "otp" },
+    })
+
+    expect(response.status).toBe(400)
+    expect(accountOf("founder@example.com").twoFactorEnabled).toBe(false)
+  })
+
+  it("limits the codes per account, even from other addresses and sessions", async () => {
+    const { secret, cookie } = await enroll()
+    const other = cookieOf(await signIn("founder@example.com"))
+    advance(2 * MINUTE)
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const from = attempt % 2 ? cookie : other
+      const ip = `203.0.113.${attempt + 10}`
+      expect((await verify(from, wrongCode(secret), ip)).status).toBe(401)
+    }
+
+    const response = await verify(cookie, totpAt(secret), "203.0.113.99")
+
+    expect(response.status).toBe(429)
+    expect(await response.json()).toEqual({
+      code: "totp_rate_limited",
+      message: "Muitas tentativas. Espera um pouco e tenta de novo.",
+    })
+  })
+
+  it("starts the count again after a right code", async () => {
+    const { secret, cookie } = await enroll()
+    advance(2 * MINUTE)
+    await verify(cookie, wrongCode(secret))
+
+    await verify(cookie, totpAt(secret))
+
+    expect(attempts.size).toBe(0)
+  })
+
+  it.each([
+    ["/update-session", { totpVerifiedAt: "2026-12-26T12:00:00Z" }],
+    ["/update-session", { totpVerifiedAt: new Date(), name: "x" }],
+    ["/update-session", { createdAt: new Date() }],
+    ["/update-user", { totpVerifiedAt: new Date() }],
+  ])("keeps the session dates out of %s", async (path, body) => {
+    const cookie = await signInAsSuperadmin()
+    const { createdAt } = sessions()[0] ?? {}
+    advance(MINUTE)
+
+    await request(path, { cookie, body })
+
+    expect(sessions()[0]?.createdAt).toEqual(createdAt)
+    expect(sessions()[0]?.totpVerifiedAt ?? null).toBeNull()
+  })
+
+  it.each(["/refresh-token", "/get-access-token"])(
+    "keeps %s closed, so a session never yields a new Google login",
+    async (path) => {
+      const cookie = await signInAsSuperadmin()
+
+      const response = await request(path, {
+        cookie,
+        body: { providerId: "google" },
+      })
+
+      expect(response.status).toBe(404)
+      expect(await response.json()).toMatchObject({ code: "not_found" })
+    }
+  )
+
+  it("keeps the secret and the codes out of the log", async () => {
+    const lines: string[] = []
+    const capture = (...parts: unknown[]) => void lines.push(parts.join(" "))
+    for (const level of ["debug", "log", "warn", "error"] as const) {
+      vi.spyOn(Logger.prototype, level).mockImplementation(capture)
+      vi.spyOn(console, level).mockImplementation(capture)
+    }
+
+    const { secret, cookie } = await enroll()
+    await verify(cookie, wrongCode(secret))
+
+    const log = lines.join("\n")
+    expect(log).not.toContain(secret)
+    expect(log).not.toContain(decodeBase32(secret).toString())
+    expect(log).not.toContain(totpAt(secret))
+    expect(log).not.toContain(wrongCode(secret))
+  })
+})
+
+describe("TOTP routes for anyone else", () => {
+  const VARIANTS: [string, RequestOptions][] = [
+    ["a valid body", { body: { code: "123456" } }],
+    ["an invalid body", { body: { code: 1 } }],
+    ["another content type", { headers: { "Content-Type": "text/plain" } }],
+    ["a foreign origin", { headers: { Origin: "http://evil.example" } }],
+  ]
+  const CASES = OPEN_TOTP_PATHS.flatMap((path) =>
+    VARIANTS.flatMap(([name, options]) =>
+      ["signed out", "a player"].map(
+        (who) => [path, who, name, options] as const
+      )
+    )
+  )
+
+  it.each(CASES)(
+    "%s to %s with %s is an unknown route",
+    async (path, who, _name, options) => {
+      const cookie =
+        who === "a player"
+          ? cookieOf(await signIn("player@example.com"))
+          : undefined
+
+      const unknown = await request("/two-factor-x", { cookie, ...options })
+      const response = await request(path, { cookie, ...options })
+
+      expect(response.status).toBe(404)
+      expect([...response.headers]).toEqual([...unknown.headers])
+      expect(await response.text()).toBe(await unknown.text())
+    }
+  )
+
+  it.each(OPEN_TOTP_PATHS)(
+    "%s never gives itself away by its own rate limit",
+    async (path) => {
+      for (let attempt = 0; attempt < 12; attempt += 1) {
+        expect((await request(path, { body: { code: "1" } })).status).toBe(404)
+      }
+      expect(attempts.size).toBe(0)
+    }
+  )
+
+  it.each([
+    ["enableTwoFactor", {}],
+    ["verifyTOTP", { code: "123456" }],
+  ] as const)("%s is also refused by the route itself", async (name, body) => {
+    const cookie = cookieOf(await signIn("player@example.com"))
+    const call = auth.api[name] as (input: object) => Promise<unknown>
+
+    await expect(
+      call({ body, headers: new Headers({ cookie }) })
     ).rejects.toMatchObject({ statusCode: 404, body: { code: "not_found" } })
   })
 })

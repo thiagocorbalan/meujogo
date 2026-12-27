@@ -2,6 +2,8 @@ import type { ApiError } from "@meujogo/shared"
 import { apiErrorForStatus } from "../../../http-error.js"
 import { UnauthenticatedError } from "../../../kernel/domain-error.js"
 import { toDomainErrorResponse } from "../../../http/domain-error-response.js"
+import { InvalidTotpCodeError } from "../domain/auth-errors.js"
+import { SIGN_IN_ERROR_RESPONSES } from "./sign-in-error-responses.js"
 
 export type FetchHandler = (request: Request) => Promise<Response>
 
@@ -13,6 +15,10 @@ const BETTER_AUTH_ERRORS: Record<string, ApiError> = {
     code: "invalid_sign_in_code",
     message: "Código incorreto. Confira e tente de novo.",
   },
+  INVALID_CODE: toDomainErrorResponse(
+    new InvalidTotpCodeError(),
+    SIGN_IN_ERROR_RESPONSES
+  ).body,
   OTP_EXPIRED: {
     code: "sign_in_code_expired",
     message: "Este código venceu. Peça um novo.",

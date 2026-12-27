@@ -15,9 +15,15 @@ export const auth = createAuth({
     WEB_ORIGIN: "http://localhost:8080",
     AUTH_IP_ADDRESS_HEADERS: ["x-forwarded-for"],
     UPLOADS_DIR: "uploads",
+    ADMIN_ACCESS_WINDOW_SECONDS: 900,
   },
   consumeSignInCodeQuota: { execute: async () => {} },
   deliverSignInCode: { execute: async () => {} },
+  totp: {
+    authorizeEnrollment: { execute: () => {} },
+    consumeAttempt: { execute: async () => {} },
+    acceptCode: { execute: async () => {} },
+  },
   translateDomainError: (error) => ({
     status: 400,
     body: { code: error.code, message: error.message },

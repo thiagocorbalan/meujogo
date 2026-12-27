@@ -6,8 +6,8 @@ export class GetCurrentUser {
   constructor(private readonly sessions: SessionReader) {}
 
   async execute(headers: Headers): Promise<AuthenticatedUser> {
-    const user = await this.sessions.read(headers)
-    if (!user) throw new UnauthenticatedError()
-    return user
+    const session = await this.sessions.read(headers)
+    if (!session) throw new UnauthenticatedError()
+    return session.user
   }
 }

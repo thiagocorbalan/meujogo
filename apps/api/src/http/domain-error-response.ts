@@ -4,6 +4,7 @@ import { apiErrorForStatus } from "../http-error.js"
 import {
   ForbiddenError,
   NotFoundError,
+  ReauthRequiredError,
   UnauthenticatedError,
   type DomainError,
 } from "../kernel/domain-error.js"
@@ -22,6 +23,10 @@ const COMMON_RESPONSES: DomainErrorResponses = {
   [new UnauthenticatedError().code]: responseForStatus(HttpStatus.UNAUTHORIZED),
   [new ForbiddenError().code]: responseForStatus(HttpStatus.FORBIDDEN),
   [new NotFoundError().code]: responseForStatus(HttpStatus.NOT_FOUND),
+  [new ReauthRequiredError().code]: {
+    status: HttpStatus.UNAUTHORIZED,
+    message: "Entre de novo para continuar.",
+  },
   [new ValidationFailedError({}).code]: {
     status: HttpStatus.BAD_REQUEST,
     message: "Confira os campos e tente de novo.",

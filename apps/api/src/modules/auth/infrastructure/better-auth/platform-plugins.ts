@@ -23,8 +23,6 @@ export const CLOSED_ADMIN_PATHS = [
 ]
 
 export const CLOSED_TWO_FACTOR_PATHS = [
-  "/two-factor/enable",
-  "/two-factor/verify-totp",
   "/two-factor/get-totp-uri",
   "/two-factor/disable",
   "/two-factor/send-otp",

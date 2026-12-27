@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest"
 import {
   BetterAuthSessionReader,
   type SessionApi,
-  type SessionUser,
 } from "./better-auth-session-reader.js"
+import type { SessionUser } from "./auth-session-mapper.js"
+
+const session = { createdAt: new Date("2026-12-26T12:00:00Z") }
 
 function apiReturning(session: Awaited<ReturnType<SessionApi["getSession"]>>) {
   const received: Headers[] = []
@@ -19,6 +21,7 @@ function apiReturning(session: Awaited<ReturnType<SessionApi["getSession"]>>) {
 describe("BetterAuthSessionReader", () => {
   it("maps the session user to the authenticated user", async () => {
     const { api, received } = apiReturning({
+      session,
       user: <SessionUser>{
         id: "user_1",
         name: "Thiago",
@@ -33,39 +36,44 @@ describe("BetterAuthSessionReader", () => {
 
     await expect(
       new BetterAuthSessionReader(api).read(headers)
-    ).resolves.toEqual({
-      id: "user_1",
-      name: "Thiago",
-      email: "thiago@example.com",
-      image: "https://lh3.googleusercontent.com/a/photo",
-      platformRole: "superadmin",
-      twoFactorEnabled: true,
+    ).resolves.toMatchObject({
+      user: {
+        id: "user_1",
+        name: "Thiago",
+        email: "thiago@example.com",
+        image: "https://lh3.googleusercontent.com/a/photo",
+        platformRole: "superadmin",
+        twoFactorEnabled: true,
+      },
     })
     expect(received).toEqual([headers])
   })
 
   it("gives a null image when the user has no photo", async () => {
     const { api } = apiReturning({
+      session,
       user: { id: "u", name: "N", email: "n@example.com" },
     })
 
-    const user = await new BetterAuthSessionReader(api).read(new Headers())
+    const read = await new BetterAuthSessionReader(api).read(new Headers())
 
-    expect(user?.image).toBeNull()
+    expect(read?.user.image).toBeNull()
   })
 
   it("gives a null name when the user signed up without one", async () => {
     const { api } = apiReturning({
+      session,
       user: { id: "u", name: "", email: "n@example.com" },
     })
 
-    const user = await new BetterAuthSessionReader(api).read(new Headers())
+    const read = await new BetterAuthSessionReader(api).read(new Headers())
 
-    expect(user?.name).toBeNull()
+    expect(read?.user.name).toBeNull()
   })
 
   it("reads an account from before the platform role as a user without 2FA", async () => {
     const { api } = apiReturning({
+      session,
       user: {
         id: "u",
         name: "N",
@@ -75,12 +83,29 @@ describe("BetterAuthSessionReader", () => {
       },
     })
 
-    const user = await new BetterAuthSessionReader(api).read(new Headers())
+    const read = await new BetterAuthSessionReader(api).read(new Headers())
 
-    expect(user).toMatchObject({
+    expect(read?.user).toMatchObject({
       platformRole: "user",
       twoFactorEnabled: false,
     })
+  })
+
+  it("reads when the login and the code happened", async () => {
+    const totpVerifiedAt = new Date("2026-12-26T12:05:00Z")
+    const user = { id: "u", name: "N", email: "n@example.com" }
+    const verified = apiReturning({
+      user,
+      session: { ...session, totpVerifiedAt },
+    })
+    const unverified = apiReturning({ user, session })
+
+    await expect(
+      new BetterAuthSessionReader(verified.api).read(new Headers())
+    ).resolves.toMatchObject({ signedInAt: session.createdAt, totpVerifiedAt })
+    await expect(
+      new BetterAuthSessionReader(unverified.api).read(new Headers())
+    ).resolves.toMatchObject({ totpVerifiedAt: null })
   })
 
   it("returns null without a session", async () => {

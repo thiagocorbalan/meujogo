@@ -3,6 +3,7 @@ import type { GroupRole, GroupSettings } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { ACCESS_QUERY_KEY } from "../../../../../../lib/query-client"
+import { courtsKey, refreshAfterWrite } from "../../../../../../features/courts/court-queries"
 import { COURTS_PATH, courtOf } from "../../../../../../features/courts/test-support"
 import { groupsAs } from "../../../../../../features/group-shell/testing"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
@@ -98,6 +99,7 @@ const isOn = (name: string) => toggle(name).getAttribute("aria-checked") === "tr
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }))
 const save = () => click("Salvar")
 const hasSaveButton = () => screen.queryByRole("button", { name: "Salvar" }) !== null
+const isHeld = () => screen.getByRole("button", { name: "Salvar" }).getAttribute("aria-disabled") === "true"
 const messageOf = (control: HTMLElement) =>
   (control.getAttribute("aria-describedby") ?? "")
     .split(" ")
@@ -293,7 +295,7 @@ describe("E1: out of the range", () => {
         [PUT]: () =>
           Response.json(
             {
-              code: "validation_error",
+              code: "validation_failed",
               message: "Confira os dados.",
               details: { fields: { eloKFactor: ["Entre 8 e 64."], defaultVenueId: ["Escolha uma das quadras ativas do grupo."] } },
             },
@@ -342,6 +344,50 @@ describe("E2: more teams than default vests", () => {
 
     await chooseCourt("Sesc Pompeia")
 
+    expect(messageOf(number("Máximo de times"))).toBeUndefined()
+    expect(screen.queryByRole("link", { name: "Adicionar coletes à quadra" })).toBeNull()
+  })
+
+  test("CA3: fixing the field leaves nothing of the refusal behind", async () => {
+    await open({ handlers: { [PUT]: lacking } })
+    type("Fator K", "40")
+    type("Máximo de times", "4")
+    save()
+    await screen.findByRole("link", { name: "Adicionar coletes à quadra" })
+
+    type("Máximo de times", "2")
+
+    expect(hasSaveButton()).toBe(true)
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("CA3: the error goes away when another admin saves the same number", async () => {
+    const { queryClient } = await open({ handlers: { [PUT]: lacking } })
+    type("Fator K", "40")
+    type("Máximo de times", "4")
+    save()
+    await screen.findByRole("link", { name: "Adicionar coletes à quadra" })
+    await waitFor(() => expect(isHeld()).toBe(false))
+
+    act(() => {
+      queryClient.setQueryData(SETTINGS_KEY, { ...settings, maxTeams: 4 })
+    })
+
+    await waitFor(() => expect(messageOf(number("Máximo de times"))).toBeUndefined())
+    expect(screen.queryByRole("link", { name: "Adicionar coletes à quadra" })).toBeNull()
+  })
+
+  test("CA3: the way to the vests does not outlive its message", async () => {
+    await open({ handlers: { [PUT]: lacking } })
+    type("Máximo de times", "4")
+    save()
+    await screen.findByRole("link", { name: "Adicionar coletes à quadra" })
+    await waitFor(() => expect(isHeld()).toBe(false))
+
+    type("Fator K", "7")
+    save()
+
+    expect(messageOf(number("Fator K"))).toBe("Entre 8 e 64.")
     expect(messageOf(number("Máximo de times"))).toBeUndefined()
     expect(screen.queryByRole("link", { name: "Adicionar coletes à quadra" })).toBeNull()
   })
@@ -429,6 +475,141 @@ describe("saving", () => {
     expect(api.writes()[0]?.body).toEqual({ ...editable, eloKFactor: 40, matchDurationMin: 12 })
   })
 
+  test("a field put back to what is saved follows the settings again", async () => {
+    const { queryClient } = await open()
+    click("Aumentar Máximo de times")
+    click("Diminuir Máximo de times")
+
+    act(() => {
+      queryClient.setQueryData(SETTINGS_KEY, { ...settings, maxTeams: 5 })
+    })
+
+    await waitFor(() => expect(number("Máximo de times").value).toBe("5"))
+    expect(hasSaveButton()).toBe(false)
+  })
+
+  test("a field that the settings reach by themselves follows them from then on", async () => {
+    const { queryClient } = await open()
+    type("Máximo de times", "5")
+
+    for (const maxTeams of [5, 2]) {
+      act(() => {
+        queryClient.setQueryData(SETTINGS_KEY, { ...settings, maxTeams })
+      })
+      await waitFor(() => expect(hasSaveButton()).toBe(false))
+    }
+
+    await waitFor(() => expect(number("Máximo de times").value).toBe("2"))
+  })
+
+  test("an answer that was lost after it was saved is confirmed by reading again", async () => {
+    const { api } = await open()
+    api.handlers[PUT] = () => {
+      api.handlers[GET] = () => Response.json({ ...settings, eloKFactor: 40 })
+      return Promise.reject(new TypeError("Failed to fetch"))
+    }
+    type("Fator K", "40")
+    save()
+
+    expect(await screen.findByText(SAVED)).toBeDefined()
+    expect(hasSaveButton()).toBe(false)
+    expect(number("Fator K").value).toBe("40")
+    type("Fator K", "41")
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("the settings are read again before saving when a court was written, and the new default is the one sent", async () => {
+    const { api, queryClient } = await open()
+    let answer: (response: Response) => void = () => {}
+    api.handlers[GET] = () => new Promise((resolve) => (answer = resolve))
+    type("Fator K", "40")
+
+    act(() => refreshAfterWrite(queryClient, SLUG, null))
+    await waitFor(() => expect(isHeld()).toBe(true))
+    save()
+    fireEvent.submit(number("Fator K"))
+    expect(api.writes()).toEqual([])
+
+    act(() => answer(Response.json({ ...settings, defaultVenueId: sesc.id })))
+    await waitFor(() => expect(isHeld()).toBe(false))
+    save()
+    await screen.findByText(SAVED)
+    expect(api.writes()[0]?.body).toEqual({ ...editable, eloKFactor: 40, defaultVenueId: sesc.id })
+  })
+
+  test("waits for a court that is still being written, and then reads the settings again", async () => {
+    const { api, queryClient } = await open()
+    type("Fator K", "40")
+    let finish: (value: null) => void = () => {}
+    act(() => {
+      const writing = queryClient.getMutationCache().build(queryClient, {
+        mutationKey: courtsKey(SLUG),
+        mutationFn: () => new Promise<null>((resolve) => (finish = resolve)),
+        onSettled: () => refreshAfterWrite(queryClient, SLUG, null),
+      })
+      void writing.execute(undefined)
+    })
+
+    await waitFor(() => expect(isHeld()).toBe(true))
+    save()
+    expect(api.writes()).toEqual([])
+
+    api.handlers[GET] = () => Response.json({ ...settings, defaultVenueId: sesc.id })
+    act(() => finish(null))
+    await waitFor(() => expect(isHeld()).toBe(false))
+    save()
+    await screen.findByText(SAVED)
+    expect(api.writes()[0]?.body).toMatchObject({ eloKFactor: 40, defaultVenueId: sesc.id })
+  })
+
+  test("does not save over settings that could not be read again, and offers to try", async () => {
+    const { api, queryClient } = await open()
+    type("Fator K", "40")
+    api.handlers[GET] = () => refusal(400, "bad", "Não deu.")
+
+    act(() => refreshAfterWrite(queryClient, SLUG, null))
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Não deu para conferir o que já está salvo. Não deu.")
+    fireEvent.submit(number("Fator K"))
+    expect(isHeld()).toBe(true)
+    expect(api.writes()).toEqual([])
+
+    api.handlers[GET] = () => Response.json({ ...settings, defaultVenueId: sesc.id })
+    click("Tentar de novo")
+    await waitFor(() => expect(isHeld()).toBe(false))
+    expect(screen.queryByRole("alert")).toBeNull()
+    save()
+    await screen.findByText(SAVED)
+    expect(api.writes()[0]?.body).toMatchObject({ eloKFactor: 40, defaultVenueId: sesc.id })
+  })
+
+  test("a session that ended does not hold the next try", async () => {
+    const { api } = await open({ handlers: { [PUT]: () => refusal(401, "unauthorized", "Entre de novo.") } })
+    type("Fator K", "40")
+    save()
+    await screen.findByRole("link", { name: "Entrar em outra aba" })
+    expect(api.reads().filter(({ route }) => route === GET)).toHaveLength(1)
+
+    api.handlers[PUT] = () => Response.json({ ...settings, eloKFactor: 40 })
+    save()
+    await screen.findByText(SAVED)
+  })
+
+  test("CA4: says that the role is gone, and keeps what was typed", async () => {
+    const { queryClient } = await open()
+    type("Fator K", "40")
+
+    act(() => {
+      queryClient.setQueryData(ACCESS_QUERY_KEY, (access: object) => ({ ...access, groups: groupsAs("player") }))
+    })
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Você não é mais admin. O que você mudou continua aqui, mas só um admin pode salvar."
+    )
+    expect(number("Fator K").value).toBe("40")
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Salvar" }).disabled).toBe(true)
+  })
+
   test.each([
     ["the settings are busy", () => refusal(503, "settings_busy", "Muita coisa mudando agora."), "Muita coisa mudando agora."],
     ["there is no connection", () => Promise.reject(new TypeError("Failed to fetch")), "Sem conexão. Tenta de novo em instantes."],
@@ -440,6 +621,7 @@ describe("saving", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(text)
     expect(number("Fator K").value).toBe("40")
     api.handlers[PUT] = () => Response.json({ ...settings, eloKFactor: 40 })
+    await waitFor(() => expect(isHeld()).toBe(false))
     save()
     await screen.findByText(SAVED)
   })
@@ -474,15 +656,25 @@ describe.each(["moderator", "player"] as const)("CA4: the %s", (role) => {
       ["Duração do jogo", "60 min"],
       ["Duração da partida", "10 min"],
       ["Tempo de troca", "2 min"],
-      ["Goleiros", "Fixo por lado"],
-      ["Rotação", "2 seguidas"],
-      ["Sobras", "Rodízio no perdedor"],
+      ["Como funciona o gol", "Fixo por lado"],
+      ["Quem fica depois da 2ª partida", "2 seguidas"],
+      ["Quem sobra", "Rodízio no perdedor"],
       ["Modo padrão", "Aleatório"],
       ["Marcar assistência", "Ligado"],
       ["Fator K", "32"],
       ["ELO inicial", "1200"],
       ["Quadra padrão", "Arena"],
       ["Aprovar quem entra", "Desligado"],
+    ])
+    expect(screen.getAllByRole("heading", { level: 2 }).map((title) => title.textContent)).toEqual([
+      "Partida",
+      "Goleiros",
+      "Rotação",
+      "Sobras",
+      "Sorteio",
+      "ELO",
+      "Quadra",
+      "Entrada",
     ])
     for (const control of ["textbox", "switch", "radio", "combobox"]) expect(screen.queryByRole(control)).toBeNull()
     expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Voltar"])

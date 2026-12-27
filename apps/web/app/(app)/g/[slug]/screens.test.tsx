@@ -44,7 +44,6 @@ test.each([
 const SECTIONS: [string, string, () => Promise<ReactNode>][] = [
   ...(
     [
-      ["settings", "Configuração"],
       ["identity", "Identidade"],
     ] as const
   ).map(([section, title]): [string, string, () => Promise<ReactNode>] => [
@@ -87,7 +86,6 @@ test.each(["players", "payments", "constructor", ""])("the section %j does not e
 })
 
 test.each([
-  ["settings", { title: "Configuração" }],
   ["identity", { title: "Identidade" }],
   ["payments", {}],
 ])("the section %j gives the document %j", async (section, metadata) => {

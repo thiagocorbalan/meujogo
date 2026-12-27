@@ -42,12 +42,16 @@ export function SettingsDetails({ settings, courts }: SettingsDetailsProps) {
       ],
     },
     {
-      title: "Goleiros, rotação e sobras",
-      rows: [
-        { label: "Goleiros", value: optionLabel(GOALKEEPER_MODES, settings.goalkeeperMode) },
-        { label: "Rotação", value: optionLabel(ROTATION_MODES, settings.rotationMode) },
-        { label: "Sobras", value: optionLabel(LEFTOVER_POLICIES, settings.leftoverPolicy) },
-      ],
+      title: "Goleiros",
+      rows: [{ label: "Como funciona o gol", value: optionLabel(GOALKEEPER_MODES, settings.goalkeeperMode) }],
+    },
+    {
+      title: "Rotação",
+      rows: [{ label: "Quem fica depois da 2ª partida", value: optionLabel(ROTATION_MODES, settings.rotationMode) }],
+    },
+    {
+      title: "Sobras",
+      rows: [{ label: "Quem sobra", value: optionLabel(LEFTOVER_POLICIES, settings.leftoverPolicy) }],
     },
     {
       title: "Sorteio",
@@ -77,7 +81,7 @@ export function SettingsDetails({ settings, courts }: SettingsDetailsProps) {
             <dd
               className={cn(
                 "max-w-1/2 min-w-0 text-right leading-snug wrap-anywhere text-foreground",
-                isNumber ? "font-num text-lg font-bold" : "text-[15px] font-bold"
+                isNumber ? "font-num text-base font-semibold tabular-nums" : "text-[15px] font-bold"
               )}
             >
               {value}

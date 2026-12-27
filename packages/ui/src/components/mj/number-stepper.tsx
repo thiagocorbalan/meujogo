@@ -76,7 +76,7 @@ function NumberStepper({
             }}
             // The browser then pastes on its own and the text goes through the check above.
             onPaste={(event) => event.preventBaseUIHandler()}
-            className={cn(fieldBase, "h-11 w-16 px-1 text-center font-num text-2xl font-bold aria-invalid:focus-visible:ring-ring")}
+            className={cn(fieldBase, "h-11 w-16 px-1 text-center font-num text-[28px] font-bold aria-invalid:focus-visible:ring-ring")}
           />
           <NumberField.Increment
             render={<Button variant="secondary" size="icon" />}

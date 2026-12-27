@@ -11,9 +11,9 @@ import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { ApiError, fieldErrorsOf } from "../../lib/api-client"
+import { ApiError, fieldErrorsOf, mayHaveBeenWritten } from "../../lib/api-client"
 import { useAccess } from "../access/access-query"
-import { courtsQuery } from "../courts/court-queries"
+import { courtsQuery, isSavingCourts, useIsSavingCourts } from "../courts/court-queries"
 import { SaveFailure } from "../courts/save-failure"
 import { SaveButton } from "../forms/save-button"
 import { DetailScreen } from "../group-shell/detail-screen"
@@ -24,9 +24,9 @@ import { useCurrentGroup } from "../group-shell/use-current-group"
 import { SettingsDetails } from "./settings-details"
 import {
   applyEdit,
-  hasChanges,
   parseSettings,
   rangeError,
+  realEdits,
   type NumberSetting,
   type SettingsEdits,
   type SettingsErrors,
@@ -43,7 +43,12 @@ export function SettingsScreen() {
 function GroupSettingsEditor({ group: { slug, role } }: { group: GroupSummary }) {
   const queryClient = useQueryClient()
   const { reload: reloadAccess } = useAccess()
-  const { data: settings, error: settingsError, refetch: refetchSettings } = useQuery(settingsQuery(slug))
+  const {
+    data: settings,
+    error: settingsError,
+    isFetching: isReading,
+    refetch: refetchSettings,
+  } = useQuery(settingsQuery(slug))
   const { data: courts, error: courtsError, refetch: refetchCourts } = useQuery(courtsQuery(slug))
   const formId = useId()
   const formRef = useRef<HTMLFormElement>(null)
@@ -53,11 +58,21 @@ function GroupSettingsEditor({ group: { slug, role } }: { group: GroupSummary })
   const save = useSaveSettings(slug)
 
   const canManage = isAdminRole(role)
-  const isChanged = settings !== undefined && hasChanges(settings, edits)
+  const changes = settings ? realEdits(settings, edits) : edits
+  // Kept, an edit equal to what is saved would come back as a change when the settings move on.
+  const settled = Object.keys(edits).filter((field) => !(field in changes))
+  if (settled.length > 0) {
+    setEdits(changes)
+    clearErrors(settled)
+  }
+  const isChanged = settings !== undefined && Object.keys(changes).length > 0
+  // The whole of the settings is sent, so old ones would undo what somebody else changed.
+  const isWaiting = useIsSavingCourts(slug) || isReading
   // Losing the role does not take away what was typed.
   const isEditing = canManage || isChanged
 
   function edit(change: SettingsEdits) {
+    if (Object.keys(fieldErrorsOf(save.error)).length > 0) save.reset()
     setEdits((current) => applyEdit(current, change))
     // Whether the vests are enough depends on the two of them.
     const isAboutVests = "maxTeams" in change || "defaultVenueId" in change
@@ -82,26 +97,37 @@ function GroupSettingsEditor({ group: { slug, role } }: { group: GroupSummary })
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (!settings || !isChanged || !canManage || isSavingSettings(queryClient, slug)) return
-    const { request, errors: found } = parseSettings({ ...settings, ...edits })
+    if (!settings || !isChanged || !canManage || isWaiting || settingsError) return
+    if (isSavingSettings(queryClient, slug) || isSavingCourts(queryClient, slug)) return
+    const { request, errors: found } = parseSettings({ ...settings, ...changes })
+    setIsLackingVests(false)
     if (!request) {
+      save.reset()
       showErrors(found)
       return
     }
     setErrors({})
-    setIsLackingVests(false)
     save.mutate(request, {
-      onSuccess: () => {
-        setEdits({})
-        toast.success("Configuração salva. Vale para as sessões criadas daqui para frente.")
-        // The button goes away with the action bar, and the browser would drop the keyboard with it.
-        document.querySelector("h1")?.focus({ preventScroll: true })
-      },
+      onSuccess: confirmSaved,
       onError: (error) => {
         setIsLackingVests(error instanceof ApiError && error.code === "not_enough_default_vests")
         showErrors(fieldErrorsOf(error))
+        if (mayHaveBeenWritten(error)) void checkIfWritten(changes)
       },
     })
+  }
+
+  function confirmSaved() {
+    toast.success("Configuração salva. Vale para as sessões criadas daqui para frente.")
+    // The button goes away with the action bar, and the browser would drop the keyboard with it.
+    document.querySelector("h1")?.focus({ preventScroll: true })
+  }
+
+  async function checkIfWritten(sent: SettingsEdits) {
+    const { data, isSuccess } = await refetchSettings({ cancelRefetch: false })
+    if (!isSuccess || Object.keys(realEdits(data, sent)).length > 0) return
+    save.reset()
+    confirmSaved()
   }
 
   function retry() {
@@ -127,11 +153,11 @@ function GroupSettingsEditor({ group: { slug, role } }: { group: GroupSummary })
             id={formId}
             ref={formRef}
             slug={slug}
-            fields={{ ...settings, ...edits }}
+            fields={{ ...settings, ...changes }}
             initialElo={settings.initialElo}
             courts={courts}
             errors={errors}
-            isLackingVests={isLackingVests}
+            isLackingVests={isLackingVests && errors.maxTeams !== undefined}
             onEdit={edit}
             onNumberCommit={checkRange}
             isSaving={save.isPending}
@@ -153,14 +179,27 @@ function GroupSettingsEditor({ group: { slug, role } }: { group: GroupSummary })
       footer={
         courts && isChanged ? (
           <ActionBar>
-            {save.error && !hasFieldErrors ? (
+            {settingsError ? (
+              <>
+                <SaveFailure error={settingsError} context="Não deu para conferir o que já está salvo." />
+                <SaveButton variant="secondary" isSaving={isReading} onClick={() => void refetchSettings()}>
+                  Tentar de novo
+                </SaveButton>
+              </>
+            ) : save.error && !hasFieldErrors ? (
               <SaveFailure error={save.error} />
             ) : !canManage ? (
               <ErrorMessage>
                 Você não é mais admin. O que você mudou continua aqui, mas só um admin pode salvar.
               </ErrorMessage>
             ) : null}
-            <SaveButton type="submit" form={formId} isSaving={save.isPending} disabled={!canManage}>
+            <SaveButton
+              type="submit"
+              form={formId}
+              isSaving={save.isPending || (isWaiting && !settingsError)}
+              disabled={!canManage || settingsError !== null}
+              focusableWhenDisabled={canManage}
+            >
               Salvar
             </SaveButton>
           </ActionBar>

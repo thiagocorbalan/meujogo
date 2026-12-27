@@ -21,7 +21,7 @@ import type { RatingBoard } from "./rating-board"
 
 const playersPath = (slug: string) => `/groups/${slug}/players`
 const attributesPath = (slug: string) => `${playersPath(slug)}/attributes`
-const playersKey = (slug: string) => ["groups", slug, "players"] as const
+export const playersKey = (slug: string) => ["groups", slug, "players"] as const
 
 /** Every player of the group; the attributes come only for who can manage them. */
 export function playersQuery(slug: string, canManage: boolean) {

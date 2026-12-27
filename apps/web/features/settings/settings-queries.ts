@@ -2,7 +2,9 @@ import { groupSettingsSchema, type GroupSettings, type UpdateGroupSettingsReques
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { ApiError, apiGet, apiWrite } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { groupQuery, isNotFound, markGroupUnavailable, settingsKey } from "../group-shell/group-queries"
+import { courtsKey } from "../courts/court-queries"
+import { isNotFound, markGroupUnavailable, settingsKey } from "../group-shell/group-queries"
+import { playersKey } from "../players/player-queries"
 
 const settingsPath = (slug: string) => `/groups/${slug}/settings`
 
@@ -45,11 +47,11 @@ export function isSavingSettings(queryClient: QueryClient, slug: string): boolea
 function refreshAfterSave(queryClient: QueryClient, slug: string, error: Error | null): void {
   const status = error instanceof ApiError ? error.status : null
   // Reading again would be refused too, and that takes the screen away with what was typed on it.
-  const refetchType = status === 401 || status === 404 ? "none" : "active"
-  const groupKey = groupQuery(slug).queryKey
-  if (error) void queryClient.invalidateQueries({ queryKey: settingsKey(slug), refetchType })
+  const isScreenAtRisk = status === 401 || status === 404
+  const refetchType = isScreenAtRisk ? "none" : "active"
+  if (error && !isScreenAtRisk) void queryClient.invalidateQueries({ queryKey: settingsKey(slug) })
   // The settings say which court is the default one, and whether goalkeepers are rated.
-  void queryClient.invalidateQueries({ queryKey: [...groupKey, "courts"], refetchType })
-  void queryClient.invalidateQueries({ queryKey: [...groupKey, "players"], refetchType })
+  void queryClient.invalidateQueries({ queryKey: courtsKey(slug), refetchType })
+  void queryClient.invalidateQueries({ queryKey: playersKey(slug), refetchType })
   if (status === 403) void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
 }

@@ -170,7 +170,7 @@ export function SettingsForm({
                 ELO inicial
                 <span className="block font-normal text-muted-foreground">Todo mundo começa com ele. Não muda.</span>
               </dt>
-              <dd className="font-num text-2xl font-bold text-foreground">{initialElo}</dd>
+              <dd className="font-num text-[28px] leading-none font-bold text-foreground">{initialElo}</dd>
             </div>
           </dl>
         </Panel>

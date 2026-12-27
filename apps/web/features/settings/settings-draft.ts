@@ -28,8 +28,11 @@ export function applyEdit(edits: SettingsEdits, change: SettingsEdits): Settings
   return next
 }
 
-export function hasChanges(settings: GroupSettings, edits: SettingsEdits): boolean {
-  return Object.entries(edits).some(([field, value]) => value !== settings[field as keyof SettingsEdits])
+/** The edits that do not leave the field as it is saved. */
+export function realEdits(settings: GroupSettings, edits: SettingsEdits): SettingsEdits {
+  return Object.fromEntries(
+    Object.entries(edits).filter(([field, value]) => value !== settings[field as keyof SettingsEdits])
+  )
 }
 
 export function parseSettings(fields: SettingsFields): Parsed {

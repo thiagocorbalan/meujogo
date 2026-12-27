@@ -11,7 +11,7 @@ import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import { isNotFound, markGroupUnavailable, settingsKey } from "../group-shell/group-queries"
 
 const courtsPath = (slug: string) => `/groups/${slug}/venues`
-const courtsKey = (slug: string) => ["groups", slug, "courts"] as const
+export const courtsKey = (slug: string) => ["groups", slug, "courts"] as const
 
 /** Every court of the group, archived ones included. */
 export function courtsQuery(slug: string) {
@@ -51,7 +51,7 @@ export function refreshAfterWrite(queryClient: QueryClient, slug: string, error:
   const isScreenAtRisk = status === 401 || status === 404
   void queryClient.invalidateQueries({ queryKey: courtsKey(slug), refetchType: isScreenAtRisk ? "none" : "active" })
   // The default court is one of the settings.
-  void queryClient.invalidateQueries({ queryKey: settingsKey(slug), refetchType: "none" })
+  if (!isScreenAtRisk) void queryClient.invalidateQueries({ queryKey: settingsKey(slug) })
   if (status === 403) void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
 }
 

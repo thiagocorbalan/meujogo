@@ -5,9 +5,15 @@ import { IMAGE_STORE, type ImageStore } from "../../kernel/image-store.js"
 import { AuthorizeGroupMember } from "./application/authorize-group-member.js"
 import { ChangeGroupEmblem } from "./application/change-group-emblem.js"
 import { CreateGroup } from "./application/create-group.js"
+import { GetGroupLimit } from "./application/get-group-limit.js"
 import { GetGroupSettings } from "./application/get-group-settings.js"
 import { GetGroup } from "./application/get-group.js"
+import { JoinProWaitlist } from "./application/join-pro-waitlist.js"
 import { ListMyGroups } from "./application/list-my-groups.js"
+import {
+  ACCOUNT_PLAN_REPOSITORY,
+  type AccountPlanRepository,
+} from "./application/ports/account-plan-repository.js"
 import {
   GROUP_IDENTITY_REPOSITORY,
   type GroupIdentityRepository,
@@ -26,11 +32,13 @@ import {
 } from "./application/ports/group-settings-repository.js"
 import { UpdateGroupIdentity } from "./application/update-group-identity.js"
 import { UpdateGroupSettings } from "./application/update-group-settings.js"
+import { DrizzleAccountPlanRepository } from "./infrastructure/drizzle-account-plan-repository.js"
 import { DrizzleGroupIdentityRepository } from "./infrastructure/drizzle-group-identity-repository.js"
 import { DrizzleGroupMembershipReader } from "./infrastructure/drizzle-group-membership-reader.js"
 import { DrizzleGroupRepository } from "./infrastructure/drizzle-group-repository.js"
 import { DrizzleGroupSettingsRepository } from "./infrastructure/drizzle-group-settings-repository.js"
 import { GroupIdentityController } from "./presentation/group-identity.controller.js"
+import { GroupLimitController } from "./presentation/group-limit.controller.js"
 import { GroupPresenter } from "./presentation/group-presenter.js"
 import { GroupSettingsController } from "./presentation/group-settings.controller.js"
 import { GroupsController } from "./presentation/groups.controller.js"
@@ -96,6 +104,21 @@ const providers: Provider[] = [
     useFactory: (identities: GroupIdentityRepository, images: ImageStore) =>
       new ChangeGroupEmblem(identities, images),
   },
+  {
+    provide: ACCOUNT_PLAN_REPOSITORY,
+    inject: [DATABASE],
+    useFactory: (db: Database) => new DrizzleAccountPlanRepository(db),
+  },
+  {
+    provide: GetGroupLimit,
+    inject: [ACCOUNT_PLAN_REPOSITORY],
+    useFactory: (plans: AccountPlanRepository) => new GetGroupLimit(plans),
+  },
+  {
+    provide: JoinProWaitlist,
+    inject: [ACCOUNT_PLAN_REPOSITORY],
+    useFactory: (plans: AccountPlanRepository) => new JoinProWaitlist(plans),
+  },
   GroupPresenter,
   {
     provide: AUTHORIZE_GROUP_MEMBER,
@@ -110,6 +133,7 @@ const providers: Provider[] = [
   controllers: [
     GroupsController,
     GroupIdentityController,
+    GroupLimitController,
     GroupSettingsController,
   ],
   providers,

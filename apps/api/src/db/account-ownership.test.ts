@@ -25,7 +25,7 @@ describe("lockAccount", () => {
 })
 
 describe("readGroupOwnership (RN-175, RN-208)", () => {
-  it("counts only the groups that the account owns and that are not suspended", async () => {
+  it("counts only the groups that the account owns and that are neither suspended nor closed", async () => {
     const { db, queries } = databaseAnswering(owning(1))
 
     await readGroupOwnership(db, "user_1")
@@ -34,7 +34,7 @@ describe("readGroupOwnership (RN-175, RN-208)", () => {
       `select count(*) from "group_member" ` +
         `inner join "group" on "group"."id" = "group_member"."group_id" ` +
         `where ("group_member"."user_id" = $1 and "group_member"."role" = $2 ` +
-        `and "group"."suspended_at" is null)`
+        `and "group"."suspended_at" is null and "group"."closed_at" is null)`
     )
     expect(queries[0]?.params).toEqual(["user_1", "owner"])
   })

@@ -14,6 +14,7 @@ const RACHA: InvitedGroup = {
   emblemKey: null,
   accentColor: null,
   suspendedAt: null,
+  closedAt: null,
 }
 
 describe("the invite", () => {
@@ -27,6 +28,14 @@ describe("the invite", () => {
 
   it("opens a group that takes people in", () => {
     expect(requireOpen({ expiresAt: LATER, group: RACHA }, NOW)).toBe(RACHA)
+  })
+
+  it("is unavailable to everyone once the group was closed (RN-238)", () => {
+    const group = { ...RACHA, closedAt: NOW }
+
+    expect(() => requireOpen({ expiresAt: LATER, group }, NOW)).toThrow(
+      GroupUnavailableError
+    )
   })
 
   it("says that it expired before anything about the group", () => {

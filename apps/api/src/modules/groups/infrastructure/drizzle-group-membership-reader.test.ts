@@ -45,7 +45,7 @@ describe("DrizzleGroupMembershipReader (RN-002)", () => {
     ).resolves.toBeNull()
   })
 
-  it("filters by current or old slug, account and active membership", async () => {
+  it("filters by current or old slug, account and active membership, never in a closed group (RN-238)", async () => {
     const { memberships, queries } = readerAnswering([])
 
     await memberships.findActive({ slug: "racha", userId: "user_1" })
@@ -57,7 +57,7 @@ describe("DrizzleGroupMembershipReader (RN-002)", () => {
     expect(queries[0]?.text).toContain(
       `where (("group"."slug" = $1 or "group"."id" in ` +
         `(select "group_id" from "group_slug_history" where "group_slug_history"."slug" = $2)) ` +
-        `and "group_member"."user_id" = $3 and "group_member"."status" = $4)`
+        `and "group_member"."user_id" = $3 and "group_member"."status" = $4 and "group"."closed_at" is null)`
     )
     expect(queries[0]?.params).toEqual(["racha", "racha", "user_1", "active"])
   })

@@ -1,4 +1,4 @@
-import { and, eq, inArray, or } from "drizzle-orm"
+import { and, eq, inArray, isNull, or } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
 import {
   group,
@@ -37,7 +37,8 @@ export class DrizzleGroupMembershipReader implements GroupMembershipReader {
             )
           ),
           eq(groupMember.userId, input.userId),
-          eq(groupMember.status, "active")
+          eq(groupMember.status, "active"),
+          isNull(group.closedAt)
         )
       )
     return access ?? null

@@ -18,6 +18,7 @@ export const INVITED_GROUP_COLUMNS = {
   emblemKey: group.emblemKey,
   accentColor: group.accentColor,
   suspendedAt: group.suspendedAt,
+  closedAt: group.closedAt,
 }
 
 export const CLAIMABLE_PLAYER_COLUMNS = {

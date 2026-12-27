@@ -10,12 +10,13 @@ type Reader = Pick<Database, "select">
 
 /**
  * `no key update` makes who changes the groups of the account take turns;
- * `key share` only keeps the account from being deleted.
+ * `key share` only keeps the account from being deleted, and `update` is for
+ * who deletes it, which waits for both.
  */
 export async function lockAccount(
   tx: Reader,
   userId: string,
-  strength: "no key update" | "key share"
+  strength: "update" | "no key update" | "key share"
 ): Promise<boolean> {
   const locked = await tx
     .select({ id: user.id })
@@ -38,7 +39,8 @@ export async function readGroupOwnership(
       and(
         eq(groupMember.userId, userId),
         eq(groupMember.role, "owner"),
-        isNull(group.suspendedAt)
+        isNull(group.suspendedAt),
+        isNull(group.closedAt)
       )
     )
   const [limit] = await db

@@ -28,6 +28,8 @@ const LOCKED = [
   ["target", "user_target", "player"],
 ]
 
+const READS_ACCOUNTS = 'select "id", "user_id" from "group_member"'
+
 function repositoryAnswering(answer: (text: string) => unknown[][]) {
   const queries: { text: string; params: unknown[] }[] = []
   const query = async (
@@ -51,15 +53,25 @@ async function acting<Result>(
   answer: (text: string) => unknown[][] = () => [ROW],
   locked: unknown[][] = LOCKED
 ) {
-  const { members, queries } = repositoryAnswering((text) =>
-    text.endsWith("for update") ? locked : answer(text)
-  )
+  const { members, queries } = repositoryAnswering((text) => {
+    if (text.endsWith("for update")) return locked
+    if (text.includes('from "user"')) return [["user_actor"]]
+    return text.startsWith(READS_ACCOUNTS) ? locked : answer(text)
+  })
   const outcome = await members.act(REF, work).then(
     (result) => ({ result, error: undefined }),
     (error: unknown) => ({ result: undefined, error })
   )
-  const [begin, timeout, lock, ...rest] = queries
-  return { ...outcome, begin, timeout, lock, end: rest.pop(), queries: rest }
+  const [begin, timeout, read, account, lock, ...rest] = queries
+  const locks = { read, account, lock }
+  return {
+    ...outcome,
+    begin,
+    timeout,
+    ...locks,
+    end: rest.pop(),
+    queries: rest,
+  }
 }
 
 describe("DrizzleMemberRepository.list (RN-002)", () => {
@@ -87,8 +99,8 @@ describe("DrizzleMemberRepository.list (RN-002)", () => {
 })
 
 describe("DrizzleMemberRepository.act", () => {
-  it("locks the two active members of the group, always in the same order", async () => {
-    const { result, begin, timeout, lock, end } = await acting(
+  it("locks the account of the actor, which the log refers to, and then the two active members in a fixed order", async () => {
+    const { result, begin, timeout, account, lock, end } = await acting(
       async ({ actor, target }) => ({ actor, target })
     )
 
@@ -98,6 +110,8 @@ describe("DrizzleMemberRepository.act", () => {
     })
     expect(begin?.text).toBe("begin")
     expect(timeout?.text).toBe("set local lock_timeout = '1s'")
+    expect(account?.text).toMatch(/from "user" .* for key share$/)
+    expect(account?.params).toEqual(["user_actor"])
     expect(lock?.text).toMatch(
       /from "group_member" where \(\("group_member"."group_id" = \$1 and "group_member"."status" = \$2\) and "group_member"."id" in \(\$3, \$4\)\) order by "group_member"."id" asc for update$/
     )
@@ -128,6 +142,7 @@ describe("DrizzleMemberRepository.act", () => {
 
   it.each([
     ["55P03", true],
+    ["40P01", true],
     ["57014", false],
   ])("takes the failure %s for busy members: %s", async (code, isBusy) => {
     const { members, queries } = repositoryAnswering((text) => {
@@ -240,7 +255,7 @@ describe("DrizzleMemberRepository.transfer (RN-233)", () => {
     return repositoryAnswering((text) => {
       if (text.endsWith("for update")) return LOCKED
       if (isAccount(text)) return [["user"]]
-      if (text.startsWith('select "id", "user_id" from "group_member"')) {
+      if (text.startsWith(READS_ACCOUNTS)) {
         return accounts
       }
       return answer(text)

@@ -89,7 +89,7 @@ describe("DrizzleJoinRequestRepository readings", () => {
 
   it("reads only the requests of the person", async () => {
     const { db, queries } = databaseAnswering(() => [
-      ["declined", "group_1", "racha", "Racha", null, null, null],
+      ["declined", "group_1", "racha", "Racha", null, null, null, null],
     ])
 
     await expect(
@@ -104,6 +104,7 @@ describe("DrizzleJoinRequestRepository readings", () => {
           emblemKey: null,
           accentColor: null,
           suspendedAt: null,
+          closedAt: null,
         },
       },
     ])

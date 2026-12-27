@@ -25,7 +25,16 @@ describe("DrizzleInviteRepository readings", () => {
 
   it("finds the invite and its group by the whole token", async () => {
     const { invites, queries } = repositoryAnswering(() => [
-      [EXPIRES_AT, "group_1", "racha", "Racha", "emblem.webp", "#2E0B57", null],
+      [
+        EXPIRES_AT,
+        "group_1",
+        "racha",
+        "Racha",
+        "emblem.webp",
+        "#2E0B57",
+        null,
+        null,
+      ],
     ])
 
     await expect(invites.findByToken("token")).resolves.toEqual({
@@ -37,6 +46,7 @@ describe("DrizzleInviteRepository readings", () => {
         emblemKey: "emblem.webp",
         accentColor: "#2E0B57",
         suspendedAt: null,
+        closedAt: null,
       },
     })
     expect(queries[0]?.text).toContain(`where "invite"."token" = $1`)

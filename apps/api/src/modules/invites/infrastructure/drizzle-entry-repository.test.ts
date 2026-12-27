@@ -6,7 +6,7 @@ import { DrizzleEntryRepository } from "./drizzle-entry-repository.js"
 
 const NINA = { token: "token", userId: "user_1" }
 const EXPIRES_AT = "2027-01-03 12:00:00+00"
-const GROUP_ROW = ["group_1", "racha", "Racha", null, null, null]
+const GROUP_ROW = ["group_1", "racha", "Racha", null, null, null, EXPIRES_AT]
 
 /** What each reading answers when nobody else is around. */
 function usualAnswer(text: string): unknown[][] {
@@ -76,6 +76,7 @@ describe("DrizzleEntryRepository.enter", () => {
           emblemKey: null,
           accentColor: null,
           suspendedAt: null,
+          closedAt: new Date("2027-01-03T12:00:00Z"),
         },
       },
     })

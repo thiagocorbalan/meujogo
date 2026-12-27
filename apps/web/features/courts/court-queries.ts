@@ -8,7 +8,7 @@ import {
 import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { apiDelete, ApiError, apiGet, apiWrite } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
+import { isNotFound, markGroupUnavailable, settingsKey } from "../group-shell/group-queries"
 
 const courtsPath = (slug: string) => `/groups/${slug}/venues`
 const courtsKey = (slug: string) => ["groups", slug, "courts"] as const
@@ -50,6 +50,8 @@ export function refreshAfterWrite(queryClient: QueryClient, slug: string, error:
   // Reading again would be refused too, and that takes the screen away with what was typed on it.
   const isScreenAtRisk = status === 401 || status === 404
   void queryClient.invalidateQueries({ queryKey: courtsKey(slug), refetchType: isScreenAtRisk ? "none" : "active" })
+  // The default court is one of the settings.
+  void queryClient.invalidateQueries({ queryKey: settingsKey(slug), refetchType: "none" })
   if (status === 403) void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
 }
 

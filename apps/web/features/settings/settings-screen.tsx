@@ -1,0 +1,195 @@
+"use client"
+
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { flushSync } from "react-dom"
+import type { GroupSummary } from "@meujogo/shared"
+import { Icon } from "@meujogo/ui/components/icon"
+import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
+import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
+import { Alert, AlertDescription } from "@meujogo/ui/components/ui/alert"
+import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
+import { toast } from "@meujogo/ui/components/ui/sonner"
+import { iconPath } from "@meujogo/ui/icons"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { ApiError, fieldErrorsOf } from "../../lib/api-client"
+import { useAccess } from "../access/access-query"
+import { courtsQuery } from "../courts/court-queries"
+import { SaveFailure } from "../courts/save-failure"
+import { SaveButton } from "../forms/save-button"
+import { DetailScreen } from "../group-shell/detail-screen"
+import { LoadError } from "../group-shell/load-error"
+import { isAdminRole } from "../group-shell/roles"
+import { tabPath } from "../group-shell/tabs"
+import { useCurrentGroup } from "../group-shell/use-current-group"
+import { SettingsDetails } from "./settings-details"
+import {
+  applyEdit,
+  hasChanges,
+  parseSettings,
+  rangeError,
+  type NumberSetting,
+  type SettingsEdits,
+  type SettingsErrors,
+} from "./settings-draft"
+import { SettingsForm } from "./settings-form"
+import { isSavingSettings, settingsQuery, useSaveSettings } from "./settings-queries"
+
+export function SettingsScreen() {
+  const { group } = useCurrentGroup()
+
+  return group ? <GroupSettingsEditor key={group.slug} group={group} /> : null
+}
+
+function GroupSettingsEditor({ group: { slug, role } }: { group: GroupSummary }) {
+  const queryClient = useQueryClient()
+  const { reload: reloadAccess } = useAccess()
+  const { data: settings, error: settingsError, refetch: refetchSettings } = useQuery(settingsQuery(slug))
+  const { data: courts, error: courtsError, refetch: refetchCourts } = useQuery(courtsQuery(slug))
+  const formId = useId()
+  const formRef = useRef<HTMLFormElement>(null)
+  const [edits, setEdits] = useState<SettingsEdits>({})
+  const [errors, setErrors] = useState<SettingsErrors>({})
+  const [isLackingVests, setIsLackingVests] = useState(false)
+  const save = useSaveSettings(slug)
+
+  const canManage = isAdminRole(role)
+  const isChanged = settings !== undefined && hasChanges(settings, edits)
+  // Losing the role does not take away what was typed.
+  const isEditing = canManage || isChanged
+
+  function edit(change: SettingsEdits) {
+    setEdits((current) => applyEdit(current, change))
+    // Whether the vests are enough depends on the two of them.
+    const isAboutVests = "maxTeams" in change || "defaultVenueId" in change
+    if (isAboutVests) setIsLackingVests(false)
+    clearErrors([...Object.keys(change), ...(isAboutVests && isLackingVests ? ["maxTeams"] : [])])
+    if (change.changeoverEnabled === false) clearErrors(["changeoverMin"])
+  }
+
+  function clearErrors(fields: readonly string[]) {
+    setErrors((current) => Object.fromEntries(Object.entries(current).filter(([field]) => !fields.includes(field))))
+  }
+
+  function checkRange(field: NumberSetting, value: number | null) {
+    const error = rangeError(field, value)
+    if (error) setErrors((current) => ({ ...current, [field]: error }))
+  }
+
+  function showErrors(found: SettingsErrors) {
+    flushSync(() => setErrors(found))
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!settings || !isChanged || !canManage || isSavingSettings(queryClient, slug)) return
+    const { request, errors: found } = parseSettings({ ...settings, ...edits })
+    if (!request) {
+      showErrors(found)
+      return
+    }
+    setErrors({})
+    setIsLackingVests(false)
+    save.mutate(request, {
+      onSuccess: () => {
+        setEdits({})
+        toast.success("Configuração salva. Vale para as sessões criadas daqui para frente.")
+        // The button goes away with the action bar, and the browser would drop the keyboard with it.
+        document.querySelector("h1")?.focus({ preventScroll: true })
+      },
+      onError: (error) => {
+        setIsLackingVests(error instanceof ApiError && error.code === "not_enough_default_vests")
+        showErrors(fieldErrorsOf(error))
+      },
+    })
+  }
+
+  function retry() {
+    reloadAccess()
+    if (settingsError) void refetchSettings()
+    if (courtsError) void refetchCourts()
+  }
+
+  let content: ReactNode
+  if (!settings || !courts) {
+    content = settingsError || courtsError ? <LoadError onRetry={retry} /> : <SettingsLoading />
+  } else {
+    content = (
+      <div className="flex flex-col gap-6">
+        <Alert role="note">
+          <Icon path={iconPath("info")} />
+          <AlertDescription>
+            As mudanças valem para as sessões criadas daqui para frente. As que já existem continuam como estão.
+          </AlertDescription>
+        </Alert>
+        {isEditing ? (
+          <SettingsForm
+            id={formId}
+            ref={formRef}
+            slug={slug}
+            fields={{ ...settings, ...edits }}
+            initialElo={settings.initialElo}
+            courts={courts}
+            errors={errors}
+            isLackingVests={isLackingVests}
+            onEdit={edit}
+            onNumberCommit={checkRange}
+            isSaving={save.isPending}
+            onSubmit={submit}
+          />
+        ) : (
+          <SettingsDetails settings={settings} courts={courts} />
+        )}
+      </div>
+    )
+  }
+
+  const hasFieldErrors = settings !== undefined && Object.keys(errors).some((field) => field in settings)
+
+  return (
+    <DetailScreen
+      title="Configuração"
+      parentPath={tabPath(slug, "group")}
+      footer={
+        courts && isChanged ? (
+          <ActionBar>
+            {save.error && !hasFieldErrors ? (
+              <SaveFailure error={save.error} />
+            ) : !canManage ? (
+              <ErrorMessage>
+                Você não é mais admin. O que você mudou continua aqui, mas só um admin pode salvar.
+              </ErrorMessage>
+            ) : null}
+            <SaveButton type="submit" form={formId} isSaving={save.isPending} disabled={!canManage}>
+              Salvar
+            </SaveButton>
+          </ActionBar>
+        ) : undefined
+      }
+    >
+      {content}
+    </DetailScreen>
+  )
+}
+
+function SettingsLoading() {
+  return (
+    <div role="status" aria-label="Carregando" className="flex flex-col gap-6">
+      <Skeleton className="h-16 rounded-xl" />
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-5 w-20" />
+        <div className="flex flex-col gap-5 rounded-xl bg-surface p-4">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className="flex items-center justify-between gap-3">
+              <div className="flex flex-col gap-2">
+                <Skeleton className="h-4 w-36" />
+                <Skeleton className="h-3 w-24" />
+              </div>
+              <Skeleton className="h-11 w-40 rounded-full" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}

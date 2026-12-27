@@ -23,6 +23,9 @@ export function groupQuery(slug: string) {
   })
 }
 
+/** Here because the courts, which the settings read, also make them old. */
+export const settingsKey = (slug: string) => ["groups", slug, "settings"] as const
+
 export async function markGroupUnavailable(client: QueryClient, slug: string): Promise<void> {
   const { queryKey } = groupQuery(slug)
   // An answer from before the group was gone could still arrive and bring it back.

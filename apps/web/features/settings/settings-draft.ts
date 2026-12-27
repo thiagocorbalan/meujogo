@@ -1,0 +1,46 @@
+import {
+  GROUP_SETTINGS_RANGES,
+  updateGroupSettingsRequestSchema,
+  type GroupSettings,
+  type UpdateGroupSettingsRequest,
+} from "@meujogo/shared"
+
+export type NumberSetting = keyof typeof GROUP_SETTINGS_RANGES
+
+/** A number is `null` while its field is empty. */
+export type SettingsFields = Omit<UpdateGroupSettingsRequest, NumberSetting> & Record<NumberSetting, number | null>
+
+/** Only what the person touched: the other fields follow the settings, even when they change behind the form. */
+export type SettingsEdits = Partial<SettingsFields>
+
+export type SettingsErrors = Record<string, string>
+
+type Parsed =
+  | { request: UpdateGroupSettingsRequest; errors: null }
+  | { request: null; errors: SettingsErrors }
+
+export function applyEdit(edits: SettingsEdits, change: SettingsEdits): SettingsEdits {
+  const next = { ...edits, ...change }
+  // The field goes away with the switch, and nobody could fix an error in it.
+  const isHiddenError =
+    change.changeoverEnabled === false && next.changeoverMin !== undefined && rangeError("changeoverMin", next.changeoverMin)
+  if (isHiddenError) delete next.changeoverMin
+  return next
+}
+
+export function hasChanges(settings: GroupSettings, edits: SettingsEdits): boolean {
+  return Object.entries(edits).some(([field, value]) => value !== settings[field as keyof SettingsEdits])
+}
+
+export function parseSettings(fields: SettingsFields): Parsed {
+  const result = updateGroupSettingsRequestSchema.safeParse(fields)
+  if (result.success) return { request: result.data, errors: null }
+  const errors: SettingsErrors = {}
+  for (const { path, message } of result.error.issues) errors[path.join(".")] ??= message
+  return { request: null, errors }
+}
+
+export function rangeError(field: NumberSetting, value: number | null): string | null {
+  const result = updateGroupSettingsRequestSchema.shape[field].safeParse(value)
+  return result.success ? null : (result.error.issues[0]?.message ?? null)
+}

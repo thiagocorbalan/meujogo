@@ -68,7 +68,7 @@ function readSettings(slug: string): Promise<GroupSettings> {
 }
 
 function writeSettings(slug: string, request: UpdateGroupSettingsRequest): Promise<GroupSettings> {
-  return apiWrite("PATCH", settingsPath(slug), groupSettingsSchema, request)
+  return apiWrite("PUT", settingsPath(slug), groupSettingsSchema, request)
 }
 
 async function storeSettings(queryClient: QueryClient, slug: string, saved: GroupSettings): Promise<void> {

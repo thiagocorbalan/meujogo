@@ -17,7 +17,7 @@ vi.mock("../../lib/auth-client", () => ({ authClient: { getSession: vi.fn() } })
 const READ = `GET /groups/${SLUG}/invite`
 const CREATE = `POST /groups/${SLUG}/invite`
 const READ_SETTINGS = `GET /groups/${SLUG}/settings`
-const SAVE_SETTINGS = `PATCH /groups/${SLUG}/settings`
+const SAVE_SETTINGS = `PUT /groups/${SLUG}/settings`
 const OFFLINE = "Sem conexão. Tenta de novo em instantes."
 
 const OLD = "k3VtQm8ZxR0aYpL6wNfJ2sHcTbE9uGdXoI1vKqWzM4A"

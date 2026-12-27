@@ -21,7 +21,7 @@ vi.mock("../../../../../../lib/auth-client", () => ({ authClient: session }))
 
 const PATH = `/groups/${SLUG}/settings`
 const GET = `GET ${PATH}`
-const PATCH = `PATCH ${PATH}`
+const PUT = `PUT ${PATH}`
 const LIST = `GET ${COURTS_PATH}`
 const SETTINGS_KEY = ["groups", SLUG, "settings"]
 const COURTS_SCREEN = `/g/${SLUG}/manage/courts`
@@ -100,7 +100,7 @@ function render({
   const api = stubApi({
     [GET]: () => Response.json(stored),
     [LIST]: () => Response.json({ venues: courts }),
-    [PATCH]: ({ body }) => {
+    [PUT]: ({ body }) => {
       stored = { ...stored, ...(body as Partial<GroupSettings>) }
       return Response.json(stored)
     },
@@ -225,7 +225,7 @@ describe("editing", () => {
     save()
 
     expect(await screen.findByText(SAVED)).toBeDefined()
-    expect(api.writes()).toEqual([{ route: PATCH, body: otherNumbers }])
+    expect(api.writes()).toEqual([{ route: PUT, body: otherNumbers }])
     expect(hasSaveButton()).toBe(false)
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }))
   })
@@ -240,7 +240,7 @@ describe("editing", () => {
     save()
 
     expect(await screen.findByText(SAVED)).toBeDefined()
-    expect(api.writes()).toEqual([{ route: PATCH, body: otherChoices }])
+    expect(api.writes()).toEqual([{ route: PUT, body: otherChoices }])
   })
 
   test("CA1: saves the switches and the default court", async () => {
@@ -252,7 +252,7 @@ describe("editing", () => {
     save()
 
     expect(await screen.findByText(SAVED)).toBeDefined()
-    expect(api.writes()).toEqual([{ route: PATCH, body: otherSwitches }])
+    expect(api.writes()).toEqual([{ route: PUT, body: otherSwitches }])
   })
 
   test("CA1: opens with every value that was saved", async () => {
@@ -357,7 +357,7 @@ describe("E1: out of the range", () => {
   test("CA2: shows the errors of the API in their fields", async () => {
     await open({
       handlers: {
-        [PATCH]: () =>
+        [PUT]: () =>
           Response.json(
             {
               code: "validation_failed",
@@ -389,7 +389,7 @@ describe("E2: more teams than default vests", () => {
     )
 
   test("CA3: shows the error in the field, with the way to the vests of the chosen court", async () => {
-    await open({ handlers: { [PATCH]: lacking } })
+    await open({ handlers: { [PUT]: lacking } })
     type("Máximo de times", "4")
     await chooseCourt("Sesc Pompeia")
     save()
@@ -402,7 +402,7 @@ describe("E2: more teams than default vests", () => {
   })
 
   test("CA3: shows the error in the number of teams even when only the court was changed", async () => {
-    const { api } = await open({ handlers: { [PATCH]: lacking } })
+    const { api } = await open({ handlers: { [PUT]: lacking } })
     await chooseCourt("Sesc Pompeia")
     save()
 
@@ -415,7 +415,7 @@ describe("E2: more teams than default vests", () => {
   })
 
   test("CA3: choosing another court takes the error away", async () => {
-    await open({ handlers: { [PATCH]: lacking } })
+    await open({ handlers: { [PUT]: lacking } })
     type("Máximo de times", "4")
     save()
     await screen.findByRole("link", { name: "Adicionar coletes à quadra" })
@@ -427,7 +427,7 @@ describe("E2: more teams than default vests", () => {
   })
 
   test("CA3: fixing the field leaves nothing of the refusal behind", async () => {
-    await open({ handlers: { [PATCH]: lacking } })
+    await open({ handlers: { [PUT]: lacking } })
     type("Fator K", "40")
     type("Máximo de times", "4")
     save()
@@ -440,7 +440,7 @@ describe("E2: more teams than default vests", () => {
   })
 
   test("CA3: the error goes away when another admin saves the same number", async () => {
-    const { queryClient } = await open({ handlers: { [PATCH]: lacking } })
+    const { queryClient } = await open({ handlers: { [PUT]: lacking } })
     type("Fator K", "40")
     type("Máximo de times", "4")
     save()
@@ -456,7 +456,7 @@ describe("E2: more teams than default vests", () => {
   })
 
   test("CA3: the way to the vests does not outlive its message", async () => {
-    await open({ handlers: { [PATCH]: lacking } })
+    await open({ handlers: { [PUT]: lacking } })
     type("Máximo de times", "4")
     save()
     await screen.findByRole("link", { name: "Adicionar coletes à quadra" })
@@ -471,7 +471,7 @@ describe("E2: more teams than default vests", () => {
   })
 
   test("CA3: a number out of the range does not offer the vests", async () => {
-    await open({ handlers: { [PATCH]: lacking } })
+    await open({ handlers: { [PUT]: lacking } })
     type("Máximo de times", "4")
     save()
     await screen.findByRole("link", { name: "Adicionar coletes à quadra" })
@@ -522,10 +522,10 @@ describe("a default court that leaves the list", () => {
 
   /** The other admin archives the court chosen here, and maybe marks another. */
   function archiveQ2(api: ReturnType<typeof stubApi>, defaultVenueId: string) {
-    const keep = api.handlers[PATCH]
+    const keep = api.handlers[PUT]
     api.handlers[LIST] = withoutQ2
     api.handlers[GET] = () => Response.json({ ...initial, defaultVenueId })
-    api.handlers[PATCH] = (call) =>
+    api.handlers[PUT] = (call) =>
       (call.body as GroupSettings).defaultVenueId === Q2.id || !keep ? refuse() : keep(call)
   }
 
@@ -535,7 +535,7 @@ describe("a default court that leaves the list", () => {
     save()
     await screen.findByText(SAVED)
     archiveQ2(api, Q3.id)
-    api.handlers[PATCH] = ({ body }) => Response.json({ ...initial, defaultVenueId: Q3.id, ...(body as object) })
+    api.handlers[PUT] = ({ body }) => Response.json({ ...initial, defaultVenueId: Q3.id, ...(body as object) })
 
     type("Duração do jogo", "90")
     save()
@@ -600,7 +600,7 @@ describe("a default court that leaves the list", () => {
 describe("saving", () => {
   test("two taps send it once, and the fields wait", async () => {
     let answer: (response: Response) => void = () => {}
-    const { api } = await open({ handlers: { [PATCH]: () => new Promise((resolve) => (answer = resolve)) } })
+    const { api } = await open({ handlers: { [PUT]: () => new Promise((resolve) => (answer = resolve)) } })
     type("Fator K", "40")
 
     const button = screen.getByRole("button", { name: "Salvar" })
@@ -646,7 +646,7 @@ describe("saving", () => {
 
   test("an old screen does not turn off the approval that another admin turned on", async () => {
     const { api, queryClient } = await open()
-    api.handlers[PATCH] = ({ body }) => Response.json({ ...settings, requiresApproval: true, ...(body as object) })
+    api.handlers[PUT] = ({ body }) => Response.json({ ...settings, requiresApproval: true, ...(body as object) })
     type("Fator K", "40")
     save()
     await screen.findByText(SAVED)
@@ -685,7 +685,7 @@ describe("saving", () => {
 
   test("an answer that was lost after it was saved is confirmed by reading again", async () => {
     const { api } = await open()
-    api.handlers[PATCH] = () => {
+    api.handlers[PUT] = () => {
       api.handlers[GET] = () => Response.json({ ...settings, eloKFactor: 40 })
       return Promise.reject(new TypeError("Failed to fetch"))
     }
@@ -765,13 +765,13 @@ describe("saving", () => {
   })
 
   test("a session that ended does not hold the next try", async () => {
-    const { api } = await open({ handlers: { [PATCH]: () => refusal(401, "unauthorized", "Entre de novo.") } })
+    const { api } = await open({ handlers: { [PUT]: () => refusal(401, "unauthorized", "Entre de novo.") } })
     type("Fator K", "40")
     save()
     await screen.findByRole("link", { name: "Entrar em outra aba" })
     expect(api.reads().filter(({ route }) => route === GET)).toHaveLength(1)
 
-    api.handlers[PATCH] = () => Response.json({ ...settings, eloKFactor: 40 })
+    api.handlers[PUT] = () => Response.json({ ...settings, eloKFactor: 40 })
     save()
     await screen.findByText(SAVED)
   })
@@ -795,13 +795,13 @@ describe("saving", () => {
     ["the settings are busy", () => refusal(503, "settings_busy", "Muita coisa mudando agora."), "Muita coisa mudando agora."],
     ["there is no connection", () => Promise.reject(new TypeError("Failed to fetch")), "Sem conexão. Tenta de novo em instantes."],
   ])("when %s, says it, keeps what was typed and lets it be sent again", async (_, refuse, text) => {
-    const { api } = await open({ handlers: { [PATCH]: refuse } })
+    const { api } = await open({ handlers: { [PUT]: refuse } })
     type("Fator K", "40")
     save()
 
     expect((await screen.findByRole("alert")).textContent).toBe(text)
     expect(number("Fator K").value).toBe("40")
-    api.handlers[PATCH] = () => Response.json({ ...settings, eloKFactor: 40 })
+    api.handlers[PUT] = () => Response.json({ ...settings, eloKFactor: 40 })
     await waitFor(() => expect(isHeld()).toBe(false))
     save()
     await screen.findByText(SAVED)
@@ -809,7 +809,7 @@ describe("saving", () => {
 
   test("CA4: a role lost with the screen open shows the text of the API and reads the role again", async () => {
     const REFUSED = "Você não tem permissão para isso."
-    const { queryClient } = await open({ handlers: { [PATCH]: () => refusal(403, "forbidden", REFUSED) } })
+    const { queryClient } = await open({ handlers: { [PUT]: () => refusal(403, "forbidden", REFUSED) } })
     const readsOfAccess = session.getSession.mock.calls.length
     type("Fator K", "40")
     save()

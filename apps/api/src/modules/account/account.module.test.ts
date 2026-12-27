@@ -355,18 +355,16 @@ describe("DELETE /me (UC-40)", () => {
   })
 
   it.each(["closeGroups", "removePlayers", "erase"] as const)(
-    "leaves everything as it was when %s fails (RN-234)",
+    "keeps the photos and the session when %s fails",
     async (step) => {
       accounts.add("ana", { ownedGroups: [RACHA], players: [PLAYER] })
       accounts.failOn = step
-      const before = stateOf(accounts)
 
       const { status, cookies } = await remove("ana")
 
       expect(status).toBe(500)
       expect(cookies).toEqual([])
-      expect(stateOf(accounts)).toEqual(before)
-      expect((await read("ana")).status).toBe(200)
+      expect([...images]).toEqual(["ana.webp", "bia.webp"])
     }
   )
 

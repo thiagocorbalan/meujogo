@@ -1,4 +1,4 @@
-import { and, asc, eq, type SQL } from "drizzle-orm"
+import { and, asc, eq, inArray, type SQL } from "drizzle-orm"
 import { randomUUID } from "node:crypto"
 import type { Database } from "../../../db/database.js"
 import { isForeignKeyViolation } from "../../../db/postgres-error.js"
@@ -9,9 +9,12 @@ import type {
 } from "../application/ports/player-repository.js"
 import { PlayerHasHistoryError } from "../domain/player-errors.js"
 import type {
+  GoalkeeperMode,
   NewPlayer,
   Player,
+  PlayerAttributes,
   PlayerChanges,
+  PlayerRating,
   PlayerStatus,
 } from "../domain/player.js"
 
@@ -35,12 +38,11 @@ export class DrizzlePlayerRepository implements PlayerRepository {
   constructor(private readonly db: Database) {}
 
   async findInitialElo(groupId: string): Promise<number> {
-    const [settings] = await this.db
-      .select({ initialElo: groupSettings.initialElo })
-      .from(groupSettings)
-      .where(eq(groupSettings.groupId, groupId))
-    if (!settings) throw new Error("Group without settings")
-    return settings.initialElo
+    return (await this.findSettings(groupId)).initialElo
+  }
+
+  async findGoalkeeperMode(groupId: string): Promise<GoalkeeperMode> {
+    return (await this.findSettings(groupId)).goalkeeperMode
   }
 
   async create(
@@ -80,6 +82,34 @@ export class DrizzlePlayerRepository implements PlayerRepository {
 
   update(ref: PlayerRef, changes: PlayerChanges): Promise<Player | null> {
     return this.updateWhere(isPlayer(ref), changes)
+  }
+
+  rate(
+    groupId: string,
+    ratings: readonly PlayerRating[],
+    attributesRatedAt: Date
+  ): Promise<Player[] | null> {
+    return this.db.transaction(async (tx) => {
+      // The fixed order keeps two batches from waiting for each other's rows.
+      const locked = await tx
+        .select({ id: player.id })
+        .from(player)
+        .where(isOneOf(groupId, ratings))
+        .orderBy(asc(player.id))
+        .for("update")
+      if (locked.length < ratings.length) return null
+
+      const rated: Player[] = []
+      for (const { attributes, players } of byAttributes(ratings)) {
+        const updated = await tx
+          .update(player)
+          .set({ ...attributes, attributesRatedAt })
+          .where(isOneOf(groupId, players))
+          .returning(PLAYER_COLUMNS)
+        rated.push(...updated)
+      }
+      return rated
+    })
   }
 
   updateNickname(input: {
@@ -123,6 +153,20 @@ export class DrizzlePlayerRepository implements PlayerRepository {
     }
   }
 
+  private async findSettings(
+    groupId: string
+  ): Promise<{ initialElo: number; goalkeeperMode: GoalkeeperMode }> {
+    const [settings] = await this.db
+      .select({
+        initialElo: groupSettings.initialElo,
+        goalkeeperMode: groupSettings.goalkeeperMode,
+      })
+      .from(groupSettings)
+      .where(eq(groupSettings.groupId, groupId))
+    if (!settings) throw new Error("Group without settings")
+    return settings
+  }
+
   private async updateWhere(
     condition: SQL | undefined,
     changes: PlayerChanges
@@ -138,4 +182,33 @@ export class DrizzlePlayerRepository implements PlayerRepository {
 
 function isPlayer({ groupId, playerId }: PlayerRef): SQL | undefined {
   return and(eq(player.groupId, groupId), eq(player.id, playerId))
+}
+
+function isOneOf(
+  groupId: string,
+  players: readonly Pick<PlayerRef, "playerId">[]
+): SQL | undefined {
+  const ids = players.map(({ playerId }) => playerId)
+  return and(eq(player.groupId, groupId), inArray(player.id, ids))
+}
+
+interface SameAttributes {
+  attributes: PlayerAttributes
+  players: PlayerRating[]
+}
+
+/** One update per set of values, at most 27, instead of one per player. */
+function byAttributes(ratings: readonly PlayerRating[]): SameAttributes[] {
+  const groups = new Map<string, SameAttributes>()
+  for (const rating of ratings) {
+    const { skill, fieldPosition, pace } = rating
+    const key = [skill, fieldPosition, pace].join()
+    const group = groups.get(key) ?? {
+      attributes: { skill, fieldPosition, pace },
+      players: [],
+    }
+    group.players.push(rating)
+    groups.set(key, group)
+  }
+  return [...groups.values()]
 }

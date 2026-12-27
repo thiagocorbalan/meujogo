@@ -8,17 +8,22 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
 } from "@nestjs/common"
 import {
   createPlayerRequestSchema,
   createPlayersBatchRequestSchema,
+  listPlayerAttributesQuerySchema,
   listPlayersQuerySchema,
+  ratePlayersRequestSchema,
   updateMyPlayerRequestSchema,
   updatePlayerRequestSchema,
   type CreatePlayerRequest,
   type CreatePlayersBatchRequest,
+  type ListPlayerAttributesQuery,
   type ListPlayersQuery,
+  type RatePlayersRequest,
   type UpdateMyPlayerRequest,
   type UpdatePlayerRequest,
 } from "@meujogo/shared"
@@ -33,7 +38,9 @@ import { CreatePlayer } from "../application/create-player.js"
 import { CreatePlayersBatch } from "../application/create-players-batch.js"
 import { DeactivatePlayer } from "../application/deactivate-player.js"
 import { DeletePlayer } from "../application/delete-player.js"
+import { ListPlayerAttributes } from "../application/list-player-attributes.js"
 import { ListPlayers } from "../application/list-players.js"
+import { RatePlayers } from "../application/rate-players.js"
 import { ReactivatePlayer } from "../application/reactivate-player.js"
 import { UpdateMyNickname } from "../application/update-my-nickname.js"
 import { UpdatePlayer } from "../application/update-player.js"
@@ -43,8 +50,10 @@ import { PlayerPresenter } from "./player-presenter.js"
 export class PlayersController {
   constructor(
     private readonly listPlayers: ListPlayers,
+    private readonly listPlayerAttributes: ListPlayerAttributes,
     private readonly createPlayer: CreatePlayer,
     private readonly createPlayersBatch: CreatePlayersBatch,
+    private readonly ratePlayers: RatePlayers,
     private readonly updatePlayer: UpdatePlayer,
     private readonly updateMyNickname: UpdateMyNickname,
     private readonly deactivatePlayer: DeactivatePlayer,
@@ -98,7 +107,37 @@ export class PlayersController {
     return this.presenter.many(created, { group, user })
   }
 
-  // Declared before `:id`, which would otherwise take `me` as an id.
+  // The fixed paths come before `:id`, which would otherwise take them as an id.
+  @Get("attributes")
+  @RequireGroupRole("admin")
+  async listAttributes(
+    @CurrentGroup() group: GroupAccess,
+    @CurrentUser() user: AuthenticatedUser,
+    @Query(new ZodValidationPipe(listPlayerAttributesQuerySchema))
+    { rated }: ListPlayerAttributesQuery
+  ) {
+    const players = await this.listPlayerAttributes.execute({
+      groupId: group.groupId,
+      rated,
+    })
+    return this.presenter.many(players, { group, user })
+  }
+
+  @Put("attributes")
+  @RequireGroupRole("admin")
+  async rate(
+    @CurrentGroup() group: GroupAccess,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(ratePlayersRequestSchema))
+    { ratings }: RatePlayersRequest
+  ) {
+    const rated = await this.ratePlayers.execute({
+      groupId: group.groupId,
+      ratings,
+    })
+    return this.presenter.many(rated, { group, user })
+  }
+
   @Patch("me")
   @RequireGroupRole("player")
   async updateMine(

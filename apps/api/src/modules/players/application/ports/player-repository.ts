@@ -1,7 +1,9 @@
 import type {
+  GoalkeeperMode,
   NewPlayer,
   Player,
   PlayerChanges,
+  PlayerRating,
   PlayerStatus,
 } from "../../domain/player.js"
 
@@ -15,11 +17,18 @@ export interface PlayerRef {
 /** `null` always means that the group has no such player. */
 export interface PlayerRepository {
   findInitialElo(groupId: string): Promise<number>
+  findGoalkeeperMode(groupId: string): Promise<GoalkeeperMode>
   /** Saves all or none and returns them in the order received. */
   create(groupId: string, players: readonly NewPlayer[]): Promise<Player[]>
   list(filter: { groupId: string; status?: PlayerStatus }): Promise<Player[]>
   find(ref: PlayerRef): Promise<Player | null>
   update(ref: PlayerRef, changes: PlayerChanges): Promise<Player | null>
+  /** Saves all or none, in any order; `null` when the group misses one of them. */
+  rate(
+    groupId: string,
+    ratings: readonly PlayerRating[],
+    attributesRatedAt: Date
+  ): Promise<Player[] | null>
   updateNickname(input: {
     groupId: string
     userId: string

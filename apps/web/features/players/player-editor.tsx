@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useRef, useState, type FormEvent, type RefObject } from "react"
+import { useRef, useState, type FormEvent, type RefObject } from "react"
 import Link from "next/link"
 import { createPlayerRequestSchema, type PlayerWithAttributes, type UpdatePlayerRequest } from "@meujogo/shared"
 import { Icon } from "@meujogo/ui/components/icon"
@@ -8,9 +8,8 @@ import { AttributeRating, type AttributeValues } from "@meujogo/ui/components/mj
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ImageUpload } from "@meujogo/ui/components/mj/image-upload"
 import { SectionTitle, StatusChip } from "@meujogo/ui/components/mj/list"
+import { TextField } from "@meujogo/ui/components/mj/text-field"
 import { Button, buttonVariants } from "@meujogo/ui/components/ui/button"
-import { Field, FieldLabel } from "@meujogo/ui/components/ui/field"
-import { Input } from "@meujogo/ui/components/ui/input"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@meujogo/ui/components/ui/sheet"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
@@ -88,6 +87,8 @@ export function PlayerEditor({ slug, player, isOpen, onClose, listRef }: PlayerE
 
 type Details = Pick<PlayerWithAttributes, "name" | "nickname" | "position" | "type">
 
+type Texts = { name: string; nickname: string }
+
 type Saving = {
   details: Details
   /** Only for a new player; the ones left out are up to the API. */
@@ -105,11 +106,11 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
   const [type, setType] = useState(player?.type ?? "regular")
   const [attributes, setAttributes] = useState<Partial<AttributeValues>>(player ? attributesOf(player) : {})
   const [photo, setPhoto] = useState<File | null>(null)
-  const [nameError, setNameError] = useState<string | null>(null)
+  const [textErrors, setTextErrors] = useState<Partial<Texts>>({})
   const [photoError, setPhotoError] = useState<string | null>(null)
   const [wasRatingLeft, setWasRatingLeft] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
-  const id = useId()
+  const nicknameRef = useRef<HTMLInputElement>(null)
   const isSaving = useIsSavingPlayers(slug)
   const save = usePlayersMutation(slug, (saving: Saving) => savePlayer(slug, player, saving))
   const rate = usePlayersMutation(slug, updateThisPlayer)
@@ -124,15 +125,15 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
   function submit(event: FormEvent) {
     event.preventDefault()
     if (isSaving) return
-    const parsed = createPlayerRequestSchema.safeParse({ name, nickname })
-    if (!parsed.success) {
-      setNameError(parsed.error.issues[0].message)
-      nameRef.current?.focus()
+    const { texts, errors } = readTexts(player, { name, nickname })
+    setTextErrors(errors)
+    if (!texts) {
+      const firstWrong = errors.name ? nameRef : nicknameRef
+      firstWrong.current?.focus()
       return
     }
-    setNameError(null)
     setPhotoError(null)
-    const details = { name: parsed.data.name, nickname: parsed.data.nickname ?? null, position, type }
+    const details = { ...texts, position, type }
     if (player && !photo && !hasChanges(changesOf(player, details))) {
       // The failure of a previous try no longer applies.
       save.reset()
@@ -218,29 +219,21 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
           error={photoError ?? undefined}
           disabled={isSaving}
         />
-        <Field data-invalid={nameError ? true : undefined}>
-          <FieldLabel htmlFor={`${id}-name`}>Nome</FieldLabel>
-          <Input
-            ref={nameRef}
-            id={`${id}-name`}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            autoComplete="off"
-            aria-required="true"
-            aria-invalid={nameError ? true : undefined}
-            aria-describedby={nameError ? `${id}-name-error` : undefined}
-          />
-          {nameError ? <ErrorMessage id={`${id}-name-error`}>{nameError}</ErrorMessage> : null}
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={`${id}-nickname`}>Apelido</FieldLabel>
-          <Input
-            id={`${id}-nickname`}
-            value={nickname}
-            onChange={(event) => setNickname(event.target.value)}
-            autoComplete="off"
-          />
-        </Field>
+        <TextField
+          ref={nameRef}
+          label="Nome"
+          aria-required="true"
+          value={name}
+          onChange={setName}
+          error={textErrors.name}
+        />
+        <TextField
+          ref={nicknameRef}
+          label="Apelido"
+          value={nickname}
+          onChange={setNickname}
+          error={textErrors.nickname}
+        />
         <ChoiceField label="Posição" options={POSITIONS} value={position} onChange={setPosition} disabled={isSaving} />
         <ChoiceField label="Tipo" options={TYPES} value={type} onChange={setType} disabled={isSaving} />
         {player ? null : rating}
@@ -285,6 +278,32 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
       ) : null}
     </div>
   )
+}
+
+type TextsReading = {
+  texts: Pick<Details, "name" | "nickname"> | null
+  errors: Partial<Texts>
+}
+
+/** Checks only what was changed: a player from before the maximums can have a longer text, and keep it. */
+function readTexts(player: PlayerWithAttributes | null, { name, nickname }: Texts): TextsReading {
+  const current = { name: player?.name ?? "", nickname: player?.nickname ?? null }
+  const parsed = player
+    ? createPlayerRequestSchema.partial().safeParse({
+        name: isSameText(name, current.name) ? undefined : name,
+        nickname: isSameText(nickname, current.nickname ?? "") ? undefined : nickname,
+      })
+    : createPlayerRequestSchema.safeParse({ name, nickname })
+  if (!parsed.success) {
+    const messageOf = (field: keyof Texts) => parsed.error.issues.find(({ path }) => path[0] === field)?.message
+    return { texts: null, errors: { name: messageOf("name"), nickname: messageOf("nickname") } }
+  }
+  const { name: newName = current.name, nickname: newNickname = current.nickname } = parsed.data
+  return { texts: { name: newName, nickname: newNickname }, errors: {} }
+}
+
+function isSameText(typed: string, saved: string): boolean {
+  return typed.trim() === saved.trim()
 }
 
 /** The photo goes last, because it needs the player to exist; its failure does not undo the rest. */

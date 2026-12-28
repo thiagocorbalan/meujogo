@@ -54,8 +54,8 @@ export async function apiPost(path: string, body?: unknown): Promise<void> {
   await send(path, { method: "POST", ...jsonOf(body) })
 }
 
-export async function apiDelete(path: string): Promise<void> {
-  await send(path, { method: "DELETE" })
+export async function apiDelete(path: string, body?: unknown): Promise<void> {
+  await send(path, { method: "DELETE", ...jsonOf(body) })
 }
 
 export async function apiUpload<T>(path: string, file: File, schema: Schema<T>): Promise<T> {

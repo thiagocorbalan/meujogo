@@ -1,16 +1,23 @@
-import { ownerMustTransferGroupErrorSchema, type AccountDeletion } from "@meujogo/shared"
+import {
+  ownerMustTransferGroupErrorSchema,
+  type Account,
+  type AccountDeletion,
+  type DeleteAccountRequest,
+} from "@meujogo/shared"
 import { useRef, type RefObject } from "react"
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { apiDelete, ApiError, isSessionOver, mayHaveBeenWritten } from "../../lib/api-client"
-import { ACCESS_QUERY_KEY } from "../../lib/query-client"
 import { AccountChangedError, confirmAccount } from "../access/access-query"
-import { forgetAccount } from "../access/sign-out"
-import { accountQuery } from "./account-queries"
+import { forgetAccount, forgetSignedOutAccount } from "../access/sign-out"
+import { accountQuery, rereadAccount } from "./account-queries"
 
-export const NOTHING_DELETED_TEXT = "Outra conta entrou neste navegador. Nenhuma conta foi excluída."
+const NOTHING_DELETED_TEXT = "Outra conta entrou neste navegador. Nenhuma conta foi excluída."
 const MAYBE_DELETED_TEXT = "Outra conta entrou neste navegador. Não deu para confirmar se a sua foi excluída."
-export const SESSION_OVER_TEXT = "Sua sessão acabou, e a conta não foi excluída. Entre de novo para tentar."
+const SESSION_OVER_TEXT = "Sua sessão acabou antes da exclusão. Entre de novo para conferir a conta."
+const CHANGED_TEXT = "Sua conta mudou desde que você abriu esta tela. Confere de novo."
+
+export type AskableDeletion = Exclude<AccountDeletion, { outcome: "protected" }>
 
 /** The request may have worked: the account was still there, or could not be looked for, when it was last checked. */
 export class DeletionNotConfirmedError extends Error {
@@ -20,56 +27,113 @@ export class DeletionNotConfirmedError extends Error {
   }
 }
 
+/** Nothing was deleted, because it would not be what the person agreed to. The message is for them. */
+export class DeletionChangedError extends Error {
+  /** `null` when it could not be read. */
+  readonly latest: Account | null
+
+  constructor(latest: Account | null, message = CHANGED_TEXT) {
+    super(message)
+    this.name = "DeletionChangedError"
+    this.latest = latest
+  }
+}
+
+type Confirmation = {
+  shown: Account
+  /** Otherwise the account is read again, and what changed has to be agreed to before anything is sent. */
+  isUpToDate: boolean
+}
+
 const DELETION_KEY = ["delete-account"]
 
-/** Read at the moment of a tap, because a second one can come before the screen is drawn again. */
-export function isDeletingAccount(client: QueryClient): boolean {
-  return client.isMutating({ mutationKey: DELETION_KEY }) > 0
-}
-
-export function useDeleteAccount(email: string) {
+export function useAccountDeletion(email: string) {
   const queryClient = useQueryClient()
+  /** The answer of a try was lost, so a missing session tells that it worked. */
   const mayBeDeleted = useRef(false)
-  return useMutation({
+
+  // For the whole mutation, and not where it is called, because the new access takes the screen away.
+  function onError(error: Error) {
+    if (error instanceof AccountChangedError) {
+      toast.error(mayBeDeleted.current ? MAYBE_DELETED_TEXT : NOTHING_DELETED_TEXT)
+    } else if (isSessionOver(error)) {
+      if (mayBeDeleted.current) {
+        forgetAccount()
+        return
+      }
+      toast.error(SESSION_OVER_TEXT)
+      forgetSignedOutAccount(queryClient)
+    } else {
+      storeRefusal(queryClient, email, error)
+    }
+  }
+
+  const reading = useMutation({
+    mutationFn: () => rereadAccount(queryClient, email),
+    networkMode: "always",
+    onError,
+  })
+  const deletion = useMutation({
     mutationKey: DELETION_KEY,
-    mutationFn: () => deleteAccount(queryClient, email, mayBeDeleted),
+    mutationFn: (confirmation: Confirmation) => deleteAccount(queryClient, email, confirmation, mayBeDeleted),
     networkMode: "always",
     onSuccess: forgetAccount,
-    // Here, and not where it is called, because the new access takes the screen away.
-    onError: (error) => {
-      if (error instanceof AccountChangedError) {
-        toast.error(mayBeDeleted.current ? MAYBE_DELETED_TEXT : NOTHING_DELETED_TEXT)
-      } else if (isSessionOver(error)) {
-        toast.error(SESSION_OVER_TEXT)
-        void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
-      }
-    },
+    onError,
   })
+
+  return {
+    reading,
+    deletion,
+    /** Read at the moment of a tap, because a second one can come before the screen is drawn again. */
+    isDeletingNow: () => queryClient.isMutating({ mutationKey: DELETION_KEY }) > 0,
+  }
 }
 
-/** Resolves only when the account is gone. */
-async function deleteAccount(client: QueryClient, email: string, mayBeDeleted: RefObject<boolean>): Promise<void> {
-  try {
-    await confirmAccount(client, email)
-  } catch (error) {
-    // The answer of an earlier try was lost, and the missing session tells what became of it.
-    if (mayBeDeleted.current && isSessionOver(error)) return
-    throw error
+async function deleteAccount(
+  client: QueryClient,
+  email: string,
+  { shown, isUpToDate }: Confirmation,
+  mayBeDeleted: RefObject<boolean>
+): Promise<void> {
+  await confirmAccount(client, email)
+  if (!isUpToDate) {
+    const latest = await rereadAccount(client, email)
+    if (!isSameDeletion(shown, latest)) throw new DeletionChangedError(latest)
   }
   try {
-    await apiDelete("/me")
+    await apiDelete("/me", requestFor(shown))
   } catch (error) {
-    if (isSessionOver(error)) return
-    mayBeDeleted.current = isOutcomeUnknown(error)
-    if (!mayBeDeleted.current) throw error
-    try {
-      await confirmAccount(client, email)
-    } catch (sessionError) {
-      if (isSessionOver(sessionError)) return
-      throw sessionError instanceof AccountChangedError ? sessionError : new DeletionNotConfirmedError(error)
+    if (error instanceof ApiError && error.code === "account_deletion_changed") {
+      const latest = await rereadAccount(client, email).catch(unlessSessionChanged)
+      throw new DeletionChangedError(latest, error.message)
     }
+    if (!isOutcomeUnknown(error)) throw error
+    mayBeDeleted.current = true
+    await confirmAccount(client, email).catch(unlessSessionChanged)
     throw new DeletionNotConfirmedError(error)
   }
+}
+
+/** A session that is over, or of another account, matters more than what was being done. */
+function unlessSessionChanged(error: unknown): null {
+  if (isSessionOver(error) || error instanceof AccountChangedError) throw error
+  return null
+}
+
+function requestFor({ id, deletion }: Account): DeleteAccountRequest {
+  return {
+    accountId: id,
+    closingGroupIds: deletion.outcome === "closes_groups" ? deletion.groups.map((group) => group.id) : [],
+  }
+}
+
+function isSameDeletion(one: Account, other: Account): boolean {
+  return describe(one) === describe(other)
+}
+
+function describe({ id, deletion }: Account): string {
+  const groupIds = "groups" in deletion ? deletion.groups.map((group) => group.id).toSorted() : []
+  return [id, deletion.outcome, ...groupIds].join()
 }
 
 /** The API can also fail after the deletion, while it takes the cookie away. */
@@ -78,14 +142,21 @@ function isOutcomeUnknown(error: unknown): boolean {
   return mayHaveBeenWritten(error) || (error instanceof ApiError && error.status >= 500 && error.code !== "account_busy")
 }
 
-/** What the refusal says that the deletion would do now, or `null` when it is not about that. */
-export function deletionRefusedAs(error: unknown): AccountDeletion | null {
+/** The account as the refusal tells that it is now, or `null` when it does not tell. */
+export function latestAfter(error: unknown, shown: Account): Account | null {
+  if (error instanceof DeletionChangedError) return error.latest
+  const deletion = deletionRefusedAs(error)
+  return deletion && { ...shown, deletion }
+}
+
+function deletionRefusedAs(error: unknown): AccountDeletion | null {
   if (!(error instanceof ApiError)) return null
   if (error.code === "superadmin_is_protected") return { outcome: "protected" }
   const refusal = ownerMustTransferGroupErrorSchema.safeParse(error)
   return refusal.success ? { outcome: "must_transfer", groups: refusal.data.details.groups } : null
 }
 
-export function storeDeletion(client: QueryClient, email: string, deletion: AccountDeletion): void {
-  client.setQueryData(accountQuery(email).queryKey, (account) => account && { ...account, deletion })
+function storeRefusal(client: QueryClient, email: string, error: unknown): void {
+  const deletion = deletionRefusedAs(error)
+  if (deletion) client.setQueryData(accountQuery(email).queryKey, (account) => account && { ...account, deletion })
 }

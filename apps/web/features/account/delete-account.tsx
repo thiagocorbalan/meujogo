@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import type { Account, AccountDeletion, AccountGroup } from "@meujogo/shared"
+import type { Account, AccountGroup } from "@meujogo/shared"
 import { Icon } from "@meujogo/ui/components/icon"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import {
@@ -15,25 +15,22 @@ import {
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { errorText, isSessionOver } from "../../lib/api-client"
 import { AccountChangedError } from "../access/access-query"
 import { SaveButton } from "../forms/save-button"
 import { focusTitle } from "../navigation/focus-title"
-import { rereadAccount } from "./account-queries"
 import {
-  deletionRefusedAs,
+  DeletionChangedError,
   DeletionNotConfirmedError,
-  isDeletingAccount,
-  NOTHING_DELETED_TEXT,
-  SESSION_OVER_TEXT,
-  storeDeletion,
-  useDeleteAccount,
+  latestAfter,
+  useAccountDeletion,
+  type AskableDeletion,
 } from "./account-deletion"
 
 const PROTECTED_TEXT = "Esta conta não pode ser excluída por aqui."
 
-type Question = Exclude<AccountDeletion, { outcome: "protected" }>
+/** What the open question says, which is what the person agrees to. */
+type Shown = Account & { deletion: AskableDeletion }
 
 type DeleteAccountProps = {
   email: string
@@ -42,64 +39,62 @@ type DeleteAccountProps = {
 }
 
 export function DeleteAccount({ email, isProtected }: DeleteAccountProps) {
-  const queryClient = useQueryClient()
-  const [question, setQuestion] = useState<Question>({ outcome: "free" })
+  const [shown, setShown] = useState<Shown | null>(null)
   const [isAsking, setIsAsking] = useState(false)
   const [wasRefused, setWasRefused] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const isGone = useRef(false)
-  const reading = useMutation({
-    mutationFn: () => rereadAccount(queryClient, email),
-    networkMode: "always",
-    // Here, and not where it is called, because the new access takes the screen away.
-    onError: (error) => {
-      if (error instanceof AccountChangedError) toast.error(NOTHING_DELETED_TEXT)
-    },
-  })
-  const deletion = useDeleteAccount(email)
+  const { reading, deletion, isDeletingNow } = useAccountDeletion(email)
   // The browser still takes a moment to open the sign-in.
-  const isDeleting = deletion.isPending || deletion.isSuccess
+  const isDeleting = deletion.isPending || deletion.isSuccess || isSessionOver(deletion.error)
+  const question = shown?.deletion ?? { outcome: "free" }
+  const mustTransfer = question.outcome === "must_transfer"
 
   // The button that was tapped goes away, and the keyboard with it.
   useEffect(() => {
-    if (wasRefused && !isDeleting) cancelRef.current?.focus()
-  }, [wasRefused, isDeleting])
+    if (wasRefused && mustTransfer && !isDeleting) cancelRef.current?.focus()
+  }, [wasRefused, mustTransfer, isDeleting])
 
   function ask() {
     if (reading.isPending) return
-    reading.mutate(undefined, { onSuccess: open })
+    reading.mutate(undefined, {
+      onSuccess: (account) => {
+        deletion.reset()
+        setWasRefused(false)
+        show(account)
+      },
+    })
   }
 
-  function open({ deletion: latest }: Account) {
+  function show(account: Account) {
+    const { deletion: latest } = account
     if (latest.outcome === "protected") {
-      toast.info(PROTECTED_TEXT)
-      focusTitle()
-      return
-    }
-    deletion.reset()
-    setWasRefused(false)
-    setQuestion(latest)
-    setIsAsking(true)
-  }
-
-  function confirm() {
-    if (isDeletingAccount(queryClient)) return
-    deletion.mutate(undefined, { onError: showRefusal })
-  }
-
-  function showRefusal(error: Error) {
-    const refusedAs = deletionRefusedAs(error)
-    if (!refusedAs) return
-    storeDeletion(queryClient, email, refusedAs)
-    if (refusedAs.outcome === "protected") {
-      isGone.current = true
+      // An open question decides where the focus goes when it closes.
+      isGone.current = isAsking
+      if (!isAsking) focusTitle()
       setIsAsking(false)
       toast.info(PROTECTED_TEXT)
       return
     }
-    setQuestion(refusedAs)
+    setShown({ ...account, deletion: latest })
+    setIsAsking(true)
+  }
+
+  function confirm() {
+    if (!shown || isDeletingNow()) return
+    const { error } = deletion
+    // What was just read again is already on the screen.
+    const isUpToDate = error === null || (error instanceof DeletionChangedError && error.latest !== null)
+    deletion.mutate({ shown, isUpToDate }, { onError: (failure) => showRefusal(shown, failure) })
+  }
+
+  function showRefusal(confirmed: Shown, error: Error) {
+    if (error instanceof AccountChangedError) setIsAsking(false)
+    const latest = latestAfter(error, confirmed)
+    if (!latest) return
     setWasRefused(true)
+    show(latest)
   }
 
   function returnFocus() {
@@ -108,8 +103,10 @@ export function DeleteAccount({ email, isProtected }: DeleteAccountProps) {
     return false
   }
 
-  const mustTransfer = question.outcome === "must_transfer"
-  const failure = mustTransfer ? null : deletion.error
+  const readingFailure = failureText(reading.error)
+  // A refusal to pass the group on is already what the question says.
+  const failure = mustTransfer && !(deletion.error instanceof DeletionChangedError) ? null : failureText(deletion.error)
+  const alertRole = wasRefused ? "alert" : undefined
 
   return (
     <>
@@ -119,7 +116,7 @@ export function DeleteAccount({ email, isProtected }: DeleteAccountProps) {
             <Icon path={iconPath("delete")} />
             Excluir minha conta
           </SaveButton>
-          {reading.error ? <ErrorMessage>{errorText(reading.error)}</ErrorMessage> : null}
+          {readingFailure ? <ErrorMessage>{readingFailure}</ErrorMessage> : null}
         </>
       )}
       <AlertDialog open={isAsking} onOpenChange={(isOpen) => (isOpen || isDeleting ? undefined : setIsAsking(false))}>
@@ -128,12 +125,12 @@ export function DeleteAccount({ email, isProtected }: DeleteAccountProps) {
             <AlertDialogTitle>{titleOf(question)}</AlertDialogTitle>
             <AlertDialogDescription render={<div />} className="flex flex-col gap-3">
               {mustTransfer ? (
-                // The question changed under the person's hands, so it is read out.
-                <p role={wasRefused ? "alert" : undefined}>{transferText(question.groups)}</p>
+                // It changed under the person's hands, so it is read out.
+                <p role={alertRole}>{transferText(question.groups)}</p>
               ) : (
                 <>
                   {question.outcome === "closes_groups" ? (
-                    <p className="font-semibold text-foreground">{closingText(question.groups)}</p>
+                    <p role={alertRole} className="font-semibold text-foreground">{closingText(question.groups)}</p>
                   ) : null}
                   <p>
                     Seus dados de conta são apagados, sem volta. Nos grupos, seu jogador fica no histórico como Jogador
@@ -143,7 +140,7 @@ export function DeleteAccount({ email, isProtected }: DeleteAccountProps) {
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {failure ? <ErrorMessage>{failureText(failure)}</ErrorMessage> : null}
+          {failure ? <ErrorMessage>{failure}</ErrorMessage> : null}
           <AlertDialogFooter className={mustTransfer && question.groups.length > 1 ? "sm:flex-col-reverse" : undefined}>
             <AlertDialogCancel ref={cancelRef} disabled={isDeleting}>
               {mustTransfer ? "Fechar" : "Cancelar"}
@@ -174,7 +171,7 @@ export function DeleteAccount({ email, isProtected }: DeleteAccountProps) {
   )
 }
 
-function titleOf(question: Question): string {
+function titleOf(question: AskableDeletion): string {
   if (question.outcome !== "must_transfer") return "Excluir sua conta?"
   return question.groups.length > 1 ? "Passe os grupos antes" : "Passe o grupo antes"
 }
@@ -194,9 +191,12 @@ function listed(groups: readonly AccountGroup[], article: "o" | "no"): string {
   return new Intl.ListFormat("pt-BR", { type: "conjunction" }).format(names)
 }
 
-function failureText(error: Error): string {
+/** `null` for what a notice already said. */
+function failureText(error: Error | null): string | null {
+  if (!error || error instanceof AccountChangedError || isSessionOver(error)) return null
+  if (error instanceof DeletionChangedError) return error.message
   if (error instanceof DeletionNotConfirmedError) {
     return "Não deu para confirmar se a conta foi excluída. Tenta de novo em instantes."
   }
-  return isSessionOver(error) ? SESSION_OVER_TEXT : errorText(error)
+  return errorText(error)
 }

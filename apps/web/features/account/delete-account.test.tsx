@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
-import type { AccountDeletion } from "@meujogo/shared"
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import type { Account, AccountDeletion } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { authClient } from "../../lib/auth-client"
@@ -35,6 +35,9 @@ const WARNING =
   "Seus dados de conta são apagados, sem volta. Nos grupos, seu jogador fica no histórico como Jogador removido."
 const PASS_ON = "Passe o Racha do Bolinha para outra pessoa antes de excluir a conta."
 const UNCONFIRMED = "Não deu para confirmar se a conta foi excluída. Tenta de novo em instantes."
+const CHANGED = "Sua conta mudou desde que você abriu esta tela. Confere de novo."
+const SESSION_OVER = "Sua sessão acabou antes da exclusão. Entre de novo para conferir a conta."
+const CLOSING = "Só você tem conta no Racha do Bolinha. Ao excluir a sua, o grupo é encerrado."
 const SIGNED_IN = { data: SESSION, error: null }
 const SIGNED_OUT = { data: null, error: null }
 const OTHER = { data: { ...SESSION, user: { ...SESSION.user, email: "bia@email.com" } }, error: null }
@@ -63,6 +66,12 @@ async function ask(title = TITLE) {
   await screen.findByRole("alertdialog", { name: title })
   return button
 }
+
+const changed = () => refusal(409, "account_deletion_changed", CHANGED)
+const closes = (...groups: Extract<AccountDeletion, { outcome: "closes_groups" }>["groups"]): Partial<Account> => ({
+  deletion: { outcome: "closes_groups", groups },
+})
+const notices = () => screen.queryAllByText(/navegador|sessão|conexão/i).map((notice) => notice.textContent)
 
 const deletes = (api: ReturnType<typeof openAccount>["api"]) => api.writes().map(({ route }) => route)
 
@@ -240,13 +249,19 @@ describe("the deletion", () => {
     await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
   })
 
-  test("goes to the sign-in when the account is already gone", async () => {
-    openAccount(accountOf(), { [DELETE]: () => refusal(401, "unauthenticated", "Entre para continuar.") })
+  test("a session that ends with the request is not taken for a deletion", async () => {
+    const { queryClient } = openAccount(accountOf(), {
+      [DELETE]: () => refusal(401, "unauthenticated", "Entre para continuar."),
+    })
+    saveLastGroup("racha-do-bolinha")
     await ask()
 
     answer("Excluir conta")
 
-    await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
+    expect(await screen.findByText(SESSION_OVER)).toBeDefined()
+    expect(queryClient.getQueryData(["access"])).toEqual({ status: "signed_out" })
+    expect(readLastGroup()).toBeNull()
+    expect(leaveApp).not.toHaveBeenCalled()
   })
 })
 
@@ -295,6 +310,123 @@ describe("a lost answer", () => {
     await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
     expect(deletes(api)).toEqual([DELETE])
   })
+
+  test("still remembers the lost answer after a try that found the account busy", async () => {
+    const { api } = openAccount(accountOf(), { [DELETE]: lostAnswer })
+    await ask()
+    answer("Excluir conta")
+    await question().findByText(UNCONFIRMED)
+    api.handlers[DELETE] = () => refusal(503, "account_busy", "Muita coisa mudando na sua conta agora. Tenta de novo.")
+    answer("Excluir conta")
+    await question().findByText("Muita coisa mudando na sua conta agora. Tenta de novo.")
+
+    getSession.mockResolvedValue(SIGNED_OUT)
+    answer("Excluir conta")
+
+    await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
+  })
+
+  test.each([
+    ["reading the account", ACCOUNT],
+    ["the second request", DELETE],
+  ])("on another try, a refused session in %s is the deletion that worked", async (_, route) => {
+    const { api } = openAccount(accountOf(), { [DELETE]: lostAnswer })
+    await ask()
+    answer("Excluir conta")
+    await question().findByText(UNCONFIRMED)
+
+    api.handlers[route] = () => refusal(401, "unauthenticated", "Entre para continuar.")
+    answer("Excluir conta")
+
+    await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe("only what the screen showed", () => {
+  test.each([
+    ["no group", accountOf(), []],
+    ["the groups of the warning", accountOf(closes(RACHA_GROUP, PELADA_GROUP)), [RACHA_GROUP.id, PELADA_GROUP.id]],
+  ])("sends the account and %s", async (_, account, closingGroupIds) => {
+    const { api } = openAccount(account, { [DELETE]: deleted })
+    await ask()
+
+    answer("Excluir conta")
+
+    await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
+    expect(api.writes()).toEqual([{ route: DELETE, body: { accountId: account.id, closingGroupIds } }])
+  })
+
+  test("sends what the question says, even when a newer reading says something else", async () => {
+    const { api, server, queryClient } = openAccount(accountOf(), { [DELETE]: changed })
+    await ask()
+    server.account = accountOf(closes(RACHA_GROUP))
+    await act(() => queryClient.refetchQueries({ queryKey: ["account"] }))
+
+    answer("Excluir conta")
+
+    await question().findByText(CHANGED)
+    expect(api.writes()[0]?.body).toEqual({ accountId: accountOf().id, closingGroupIds: [] })
+  })
+
+  test("a refusal because something changed shows the new state and asks again", async () => {
+    const { api, server } = openAccount(accountOf(), { [DELETE]: changed })
+    await ask()
+    server.account = accountOf(closes(RACHA_GROUP))
+
+    answer("Excluir conta")
+
+    expect(await question().findByText(CHANGED)).toBeDefined()
+    expect(question().getByText(CLOSING)).toBeDefined()
+    expect(api.writes()).toHaveLength(1)
+
+    api.handlers[DELETE] = deleted
+    answer("Excluir conta")
+    await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
+    expect(api.writes()[1]?.body).toEqual({ accountId: accountOf().id, closingGroupIds: [RACHA_GROUP.id] })
+  })
+
+  test("another try reads the account again, and asks again when it changed", async () => {
+    const { api, server } = openAccount(accountOf(), {
+      [DELETE]: () => refusal(503, "account_busy", "Muita coisa mudando na sua conta agora. Tenta de novo."),
+    })
+    await ask()
+    answer("Excluir conta")
+    await question().findByRole("alert")
+    server.account = accountOf(closes(RACHA_GROUP))
+
+    answer("Excluir conta")
+
+    expect(await question().findByText(CHANGED)).toBeDefined()
+    expect(question().getByText(CLOSING)).toBeDefined()
+    expect(api.writes()).toHaveLength(1)
+  })
+
+  test("asks to pass the group on when that is what changed", async () => {
+    const { server } = openAccount(accountOf(closes(RACHA_GROUP)), { [DELETE]: changed })
+    await ask()
+    server.account = accountOf({ deletion: mustTransfer(RACHA_GROUP) })
+
+    answer("Excluir conta")
+
+    await screen.findByRole("alertdialog", { name: "Passe o grupo antes" })
+    expect(question().getByText(PASS_ON)).toBeDefined()
+    expect(question().getByText(CHANGED)).toBeDefined()
+  })
+
+  test("reads again on the next try when the new state could not be read", async () => {
+    const { api, server } = openAccount(accountOf(), { [DELETE]: changed })
+    await ask()
+    api.handlers[ACCOUNT] = lostAnswer
+    answer("Excluir conta")
+    expect((await question().findByRole("alert")).textContent).toBe(CHANGED)
+
+    server.account = accountOf(closes(RACHA_GROUP))
+    api.handlers[ACCOUNT] = () => Response.json(server.account)
+    answer("Excluir conta")
+
+    expect(await question().findByText(CLOSING)).toBeDefined()
+    expect(api.writes()).toHaveLength(1)
+  })
 })
 
 describe("whose account it is", () => {
@@ -310,7 +442,7 @@ describe("whose account it is", () => {
 
     expect(await screen.findByText("Outra conta entrou neste navegador. Nenhuma conta foi excluída.")).toBeDefined()
     expect(await screen.findByText("bia@email.com")).toBeDefined()
-    expect(screen.queryByRole("alertdialog")).toBeNull()
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
     expect(api.writes()).toEqual([])
     expect(leaveApp).not.toHaveBeenCalled()
   })
@@ -323,19 +455,48 @@ describe("whose account it is", () => {
     fireEvent.click(await opener())
 
     expect(await screen.findByText("Outra conta entrou neste navegador. Nenhuma conta foi excluída.")).toBeDefined()
+    expect(notices()).toHaveLength(1)
     expect(screen.queryByRole("alertdialog")).toBeNull()
   })
 
-  test("says that nothing was deleted when the session ended before the request", async () => {
+  test("says it once, and closes the question, when the access cannot be read either", async () => {
+    openAccount(accountOf(), { [DELETE]: deleted })
+    await ask()
+    getSession.mockResolvedValue(OTHER)
+
+    answer("Excluir conta")
+
+    expect(await screen.findByText("Outra conta entrou neste navegador. Nenhuma conta foi excluída.")).toBeDefined()
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    expect(notices()).toHaveLength(1)
+  })
+
+  test("forgets the account when the session is over before the question opens", async () => {
+    const { api, queryClient } = openAccount(accountOf(), {}, (page) => <AccessGate>{page}</AccessGate>)
+    saveLastGroup("racha-do-bolinha")
+    await opener()
+    queryClient.setQueryData(["groups", "racha-do-bolinha", "players", "all"], { players: [] })
+    api.handlers[ACCOUNT] = () => refusal(401, "unauthenticated", "Entre para continuar.")
+
+    fireEvent.click(await opener())
+
+    expect(await screen.findByText(SESSION_OVER)).toBeDefined()
+    expect(notices()).toHaveLength(1)
+    expect(readLastGroup()).toBeNull()
+    const stored = queryClient.getQueryCache().getAll().filter(({ state }) => state.data !== undefined)
+    expect(stored.map(({ queryKey }) => queryKey)).toEqual([["access"]])
+    expect(queryClient.getQueryData(["access"])).toEqual({ status: "signed_out" })
+  })
+
+  test("does not say that it deleted when the session ended before the request", async () => {
     const { api, queryClient } = openAccount(accountOf(), { [DELETE]: deleted })
     await ask()
     getSession.mockResolvedValue(SIGNED_OUT)
 
     answer("Excluir conta")
 
-    expect(
-      (await screen.findAllByText("Sua sessão acabou, e a conta não foi excluída. Entre de novo para tentar.")).length
-    ).toBeGreaterThan(0)
+    expect(await screen.findByText(SESSION_OVER)).toBeDefined()
+    expect(notices()).toHaveLength(1)
     await waitFor(() => expect(queryClient.getQueryData(["access"])).toMatchObject({ status: "signed_out" }))
     expect(api.writes()).toEqual([])
     expect(leaveApp).not.toHaveBeenCalled()

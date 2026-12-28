@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react"
+import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it } from "vitest"
 import { BrandMark } from "./brand-mark.tsx"
 
@@ -42,10 +43,17 @@ describe("BrandMark", () => {
     expect(ratio).toBeCloseTo(0.88, 2)
   })
 
-  it("does not wait for the scroll to load", () => {
-    render(<BrandMark />)
+  it.each(["primary", "symbol"] as const)("%s does not wait for the scroll to load", (variant) => {
+    render(<BrandMark variant={variant} />)
 
     expect(image()?.getAttribute("loading")).not.toBe("lazy")
+  })
+
+  it.each([
+    ["primary", true],
+    ["symbol", false],
+  ] as const)("%s asks for its file ahead in the HTML of the server: %s", (variant, expected) => {
+    expect(renderToString(<BrandMark variant={variant} />).includes('rel="preload"')).toBe(expected)
   })
 
   it("takes the class and the props of the span", () => {

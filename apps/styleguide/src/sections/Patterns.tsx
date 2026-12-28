@@ -17,7 +17,7 @@ type Pattern = {
   ink: string
   use: string
   avoid: string
-  mark: "center" | "corner"
+  hasMark: boolean
 }
 
 const PATTERNS: Record<string, Pattern> = {
@@ -30,7 +30,7 @@ const PATTERNS: Record<string, Pattern> = {
     ink: "rosa e ciano",
     use: "capa, story, abertura de tela, hero",
     avoid: "atrás de texto corrido",
-    mark: "center",
+    hasMark: true,
   },
   rhythm: {
     name: "Ritmo",
@@ -41,7 +41,7 @@ const PATTERNS: Record<string, Pattern> = {
     ink: "roxo e rosa",
     use: "partida ao vivo, placar, transição, camisa",
     avoid: "tamanhos pequenos: as faixas viram listra",
-    mark: "corner",
+    hasMark: false,
   },
   energy: {
     name: "Energia",
@@ -52,7 +52,7 @@ const PATTERNS: Record<string, Pattern> = {
     ink: "roxo e ouro",
     use: "gol, campeão, celebração, convite",
     avoid: "fundo de dados",
-    mark: "center",
+    hasMark: true,
   },
   quartered: {
     name: "Aquartelado",
@@ -63,7 +63,7 @@ const PATTERNS: Record<string, Pattern> = {
     ink: "roxo e ciano",
     use: "ranking, carta ouro, troféu, pódio",
     avoid: "header e rodapé: pede altura",
-    mark: "center",
+    hasMark: true,
   },
 }
 
@@ -80,9 +80,9 @@ function Tile({ p, className, band }: { p: Pattern; className?: string; band?: b
           className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-[1.03] [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
           dangerouslySetInnerHTML={{ __html: band ? slice(p.svg) : p.svg }}
         />
-        <BrandMark
-          className={cn("absolute", p.mark === "corner" ? "top-[7%] left-[7%] h-[34%]" : "top-1/2 left-1/2 h-[44%] -translate-x-1/2 -translate-y-1/2")}
-        />
+        {p.hasMark ? (
+          <BrandMark className={cn("absolute top-1/2 left-1/2 min-h-12 -translate-x-1/2 -translate-y-1/2", band ? "h-[44%]" : "h-[40%]")} />
+        ) : null}
       </div>
       <figcaption className="grid gap-x-6 gap-y-1 text-sm leading-snug sm:grid-cols-[1fr_1fr]">
         <div className="flex flex-col gap-1">
@@ -124,7 +124,7 @@ export function Patterns() {
       id="patterns"
       n="02 · Padrões"
       title="Os ângulos da silhueta, em escala de fundo."
-      lead="Os quatro padrões vêm do que a silhueta já tem: os ângulos, o corte e a bola. Nenhum é textura decorativa. A marca mora no campo vazio, nunca sobre as barras; o texto fica no campo liso e o padrão entra por máscara num lado só. Nunca mudam de cor fora da paleta e nunca levam degradê."
+      lead="Os quatro padrões vêm do que a silhueta já tem: os ângulos, o corte e a bola. Nenhum é textura decorativa. A marca mora no campo vazio, nunca sobre as barras, e por isso o ritmo vai sem ela; o texto fica no campo liso e o padrão entra por máscara num lado só. Nunca mudam de cor fora da paleta e nunca levam degradê."
     >
       <div className="grid gap-x-4 gap-y-8 lg:grid-cols-3">
         <Tile p={PATTERNS.impulse} className="lg:col-span-2 lg:row-span-2" />
@@ -144,7 +144,7 @@ export function Patterns() {
         <ul className="grid gap-2 text-sm leading-snug text-fg-2 sm:grid-cols-2">
           <li className="rounded-xl border border-border bg-card p-4">
             <b className="font-display text-base font-semibold text-ink">No campo vazio</b>
-            <p>O escudo no centro sobre impulso, energia e aquartelado; sobre ritmo, no canto calmo. Área de proteção de um diâmetro de bola até a primeira barra.</p>
+            <p>O escudo no centro sobre impulso, energia e aquartelado; ritmo não tem campo vazio e vai sem o escudo. Área de proteção de um diâmetro de bola até a primeira barra.</p>
           </li>
           <li className="rounded-xl border border-border bg-card p-4">
             <b className="font-display text-base font-semibold text-ink">Story e social</b>

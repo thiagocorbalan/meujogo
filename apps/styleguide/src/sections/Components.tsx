@@ -563,7 +563,7 @@ function ProgressDemo() {
 
 function Avatars() {
   return (
-    <Block title="Avatar e estado vazio" note="24, 32, 40 e 56 px. Sem foto, iniciais em Lexend 600 brancas sobre roxo; tom lavanda com iniciais na tinta fica no lugar de uma foto. O anel ouro é só do campeão da noite. Estado vazio em superfície branca: símbolo esmaecido a 64 px, título em Lexend, texto curto e uma ação.">
+    <Block title="Avatar e estado vazio" note="24, 32, 40 e 56 px. Sem foto, iniciais em Lexend 600 brancas sobre roxo; tom lavanda com iniciais na tinta fica no lugar de uma foto. O anel ouro é só do campeão da noite. Estado vazio em superfície branca: o logo a 80 px, título em Lexend, texto curto e uma ação.">
       <Demo>
         <Row>
           <Avatar size="sm">

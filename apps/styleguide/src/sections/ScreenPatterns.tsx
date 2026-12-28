@@ -669,7 +669,7 @@ export function ScreenPatterns() {
         </div>
       </Block>
 
-      <Block title="Topo raiz" note={<>Nas cinco abas. <Code>brand="primary"</Code> só no Início. O escudo do grupo vai em <Code>crest</Code>: 24 px ao lado do nome no Início, 28 px no lugar da marca nas outras. Recolhido na rolagem: o título sai e a linha ganha hairline. O sino só existe com <Code>onNotifications</Code>; na página, <Code>sticky</Code> prende a linha de cima e deixa o título rolar.</>}>
+      <Block title="Topo raiz" note={<>Nas cinco abas. <Code>brand="primary"</Code> só no Início. O escudo do grupo vai em <Code>crest</Code>: 24 px ao lado do nome no Início, 28 px no lugar da marca nas outras; sem ele, a marca aparece. Recolhido na rolagem: o título sai e a linha ganha hairline. O sino só existe com <Code>onNotifications</Code>; na página, <Code>sticky</Code> prende a linha de cima e deixa o título rolar.</>}>
         <Demo>
           <Phone>
             <RootHeader
@@ -713,6 +713,9 @@ export function ScreenPatterns() {
               meta="Temporada 2026"
             />
             <div className="h-4" />
+          </Phone>
+          <Phone>
+            <RootHeader group={LONG_NAME} avatar={<PlayerAvatar initials="RF" size={32} />} onProfile={() => {}} collapsed />
           </Phone>
         </Demo>
       </Block>

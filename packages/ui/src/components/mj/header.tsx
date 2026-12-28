@@ -133,8 +133,10 @@ function RootHeader({
             aria-haspopup="dialog"
             aria-label={`Trocar de grupo, ${group}`}
             className={cn(
-              "relative flex h-header-btn min-w-0 items-center rounded-full text-ink before:absolute before:-inset-y-0.5 before:inset-x-0 before:content-['']",
+              "relative flex min-w-0 items-center rounded-full text-ink before:absolute before:-inset-y-0.5 before:inset-x-0 before:content-['']",
               primary ? "gap-1.5 pr-1 font-body text-sm font-semibold" : "-ml-1 gap-2 pr-2 pl-1 font-display text-base font-semibold",
+              // Sem esta altura e esta folga, o canto do escudo de 48 px cruzaria o anel de foco.
+              !primary && !crest ? "-ml-3 h-12 pl-3" : "h-header-btn",
               focusRing
             )}
           >

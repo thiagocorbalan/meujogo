@@ -72,7 +72,7 @@ describe("the five tabs", () => {
     ])
   })
 
-  test("shows the wordmark only on the home tab, and never a bell", () => {
+  test("shows the logo only on the home tab, and never a bell", () => {
     const { rerender } = renderSignedIn(SHELL)
     expect(screen.getByRole("img", { name: "Meu Jogo" })).toBeDefined()
 

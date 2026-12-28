@@ -3,23 +3,15 @@ import { Section, Block, Demo, Row } from "./_shared"
 import { Button } from "@meujogo/ui/components/ui/button"
 import { Icon } from "@meujogo/ui/components/icon"
 import { iconPath } from "@meujogo/ui/icons"
-import symbolLogo from "@meujogo/brand/logo/meujogo-simbolo.svg?raw"
-
-const D = / d="([^"]+)"/.exec(symbolLogo)?.[1] ?? ""
-const cut = D.indexOf("Z") + 1
-const BALL = D.slice(0, cut)
-const FIGURE = D.slice(cut)
+import { BrandMark } from "@meujogo/ui/components/mj/brand-mark"
 
 function Appear() {
   const [k, setK] = React.useState(0)
   return (
     <div className="flex items-center gap-6">
-      <svg key={k} viewBox="0 0 256 256" className="h-24 w-24 text-ink" aria-hidden="true">
-        <path d={FIGURE} fill="currentColor" className="mj-figure" />
-        <path d={BALL} fill="currentColor" className="mj-ball" />
-      </svg>
+      <BrandMark key={k} label="" className="mj-appear h-24" />
       <div className="flex flex-col gap-2">
-        <p className="max-w-[32ch] text-sm text-fg-2">A figura entra com os braços abrindo, escala em X a partir do centro, 400 ms. A bola cai por último, de 20% acima, 150 ms.</p>
+        <p className="max-w-[32ch] text-sm text-fg-2">O escudo entra inteiro: aparece e cresce de 90% a 100%, a partir do centro, em 400 ms.</p>
         <Button size="sm" variant="outline" onClick={() => setK((x) => x + 1)}>
           <Icon path={iconPath("refresh")} /> Repetir
         </Button>

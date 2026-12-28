@@ -14,7 +14,7 @@ export function Icons() {
       title="Material Design Icons, do Pictogrammers."
       lead={
         <>
-          O conjunto da interface é o <a className="font-semibold text-ink underline underline-offset-4" href="https://pictogrammers.com/library/mdi/" target="_blank" rel="noreferrer">Material Design Icons</a> (MDI), um ícone por função, em <Code>currentColor</Code>. A gramática do símbolo (15°, 60°, 75° e o corte) fica para o logo e os padrões; os ícones são de mercado e não se redesenham. No código: <Code>@mdi/js</Code> com o componente <Code>Icon</Code>.
+          O conjunto da interface é o <a className="font-semibold text-ink underline underline-offset-4" href="https://pictogrammers.com/library/mdi/" target="_blank" rel="noreferrer">Material Design Icons</a> (MDI), um ícone por função, em <Code>currentColor</Code>. A gramática do jogador (15°, 60°, 75° e o corte) fica para o logo e os padrões; os ícones são de mercado e não se redesenham. No código: <Code>@mdi/js</Code> com o componente <Code>Icon</Code>.
         </>
       }
     >

@@ -4,7 +4,7 @@ import NotFound from "./not-found"
 
 afterEach(cleanup)
 
-test("says the page does not exist, under the faded symbol, and leads to the start", () => {
+test("says the page does not exist, under the logo, and leads to the start", () => {
   render(<NotFound />)
 
   expect(screen.getByRole("heading", { level: 1, name: "Esta página não existe." })).toBeDefined()

@@ -9,8 +9,13 @@ import shield480 from "@meujogo/brand/logo/meujogo-escudo-480.webp?url"
 /** `primary` até 160 px de altura, `symbol` até 80 px. */
 const FILES = {
   primary: { src: shield160, srcSet: `${shield160} 1x, ${shield320} 2x, ${shield480} 3x` },
-  symbol: { src: shield80, srcSet: `${shield80} 1x, ${shield160} 2x, ${shield240} 3x` },
-}
+  symbol: {
+    src: shield80,
+    srcSet: `${shield80} 1x, ${shield160} 2x, ${shield240} 3x`,
+    // O React pré-carrega toda imagem do HTML, até a da tela de não encontrado que o Next embute em cada rota; `low` o impede.
+    fetchPriority: "low",
+  },
+} as const
 
 type BrandMarkProps = Omit<React.ComponentProps<"span">, "children" | "dangerouslySetInnerHTML"> & {
   variant?: keyof typeof FILES

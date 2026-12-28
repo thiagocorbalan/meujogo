@@ -131,6 +131,20 @@ describe("the question", () => {
     expect(question().getAllByRole("link").filter((link) => link.classList.contains("bg-primary"))).toEqual([])
   })
 
+  test.each([
+    ["one group", [RACHA_GROUP], "Passe o grupo antes"],
+    ["two groups", [RACHA_GROUP, PELADA_GROUP], "Passe os grupos antes"],
+  ])("the links to the members grow with a long name: %s", async (_, groups, title) => {
+    openAccount(accountOf({ deletion: mustTransfer(...groups) }))
+    await ask(title)
+
+    for (const { classList } of question().getAllByRole("link")) {
+      expect([...classList].filter((name) => name.startsWith("h-"))).toEqual([])
+      expect([...classList]).toEqual(expect.arrayContaining(["min-h-button", "whitespace-normal"]))
+      expect([...classList]).not.toContain("whitespace-nowrap")
+    }
+  })
+
   test("CA14: is not offered to a protected account", async () => {
     openAccount(accountOf({ deletion: { outcome: "protected" } }))
 

@@ -15,6 +15,7 @@ import {
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
+import { cn } from "@meujogo/ui/lib/utils"
 import { errorText, isSessionOver } from "../../lib/api-client"
 import { AccountChangedError } from "../access/access-query"
 import { SaveButton } from "../forms/save-button"
@@ -50,6 +51,7 @@ export function DeleteAccount({ email, isProtected }: DeleteAccountProps) {
   const isDeleting = deletion.isPending || deletion.isSuccess || isSessionOver(deletion.error)
   const question = shown?.deletion ?? { outcome: "free" }
   const mustTransfer = question.outcome === "must_transfer"
+  const hasManyToTransfer = mustTransfer && question.groups.length > 1
 
   // The button that was tapped goes away, and the keyboard with it.
   useEffect(() => {
@@ -141,7 +143,14 @@ export function DeleteAccount({ email, isProtected }: DeleteAccountProps) {
             </AlertDialogDescription>
           </AlertDialogHeader>
           {failure ? <ErrorMessage>{failure}</ErrorMessage> : null}
-          <AlertDialogFooter className={mustTransfer && question.groups.length > 1 ? "sm:flex-col-reverse" : undefined}>
+          <AlertDialogFooter
+            className={
+              hasManyToTransfer
+                ? // Many groups scroll under the title, with room at the edges for the focus ring.
+                  "-mx-1 -mb-1 max-h-[55dvh] overflow-y-auto p-1 sm:flex-col-reverse sm:justify-start"
+                : undefined
+            }
+          >
             <AlertDialogCancel ref={cancelRef} disabled={isDeleting}>
               {mustTransfer ? "Fechar" : "Cancelar"}
             </AlertDialogCancel>
@@ -152,11 +161,17 @@ export function DeleteAccount({ email, isProtected }: DeleteAccountProps) {
                   href={`/g/${slug}/manage/members`}
                   className={buttonVariants({
                     // Only one primary button per screen.
-                    variant: question.groups.length > 1 ? "secondary" : "default",
-                    className: "h-auto min-h-button py-2 text-center whitespace-normal",
+                    variant: hasManyToTransfer ? "secondary" : "default",
+                    // Every size fixes the height, and the name of a group can take several lines.
+                    size: null,
+                    className: cn(
+                      "min-h-button rounded-3xl px-5 py-2 text-center text-base whitespace-normal",
+                      // Next to the other button it gives way; in the list that scrolls it must not.
+                      !hasManyToTransfer && "shrink"
+                    ),
                   })}
                 >
-                  {question.groups.length > 1 ? `Membros do ${name}` : "Ver membros"}
+                  {hasManyToTransfer ? `Membros do ${name}` : "Ver membros"}
                 </Link>
               ))
             ) : (

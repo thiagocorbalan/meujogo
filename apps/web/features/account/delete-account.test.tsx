@@ -118,6 +118,8 @@ describe("the question", () => {
       "Membros do Racha do Bolinha",
       "Membros do Pelada de quinta",
     ])
+    // Only one primary button per screen, so none of them is.
+    expect(question().getAllByRole("link").filter((link) => link.classList.contains("bg-primary"))).toEqual([])
   })
 
   test("CA14: is not offered to a protected account", async () => {

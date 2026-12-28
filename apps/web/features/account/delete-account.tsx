@@ -153,7 +153,11 @@ export function DeleteAccount({ email, isProtected }: DeleteAccountProps) {
                 <Link
                   key={id}
                   href={`/g/${slug}/manage/members`}
-                  className={buttonVariants({ className: "h-auto min-h-button py-2 text-center whitespace-normal" })}
+                  className={buttonVariants({
+                    // Only one primary button per screen.
+                    variant: question.groups.length > 1 ? "secondary" : "default",
+                    className: "h-auto min-h-button py-2 text-center whitespace-normal",
+                  })}
                 >
                   {question.groups.length > 1 ? `Membros do ${name}` : "Ver membros"}
                 </Link>

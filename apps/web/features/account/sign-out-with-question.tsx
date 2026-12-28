@@ -41,6 +41,7 @@ export function SignOutWithQuestion({ email }: { email: string }) {
     onError: (error) => {
       if (error instanceof AccountChangedError) {
         toast.error("Outra conta entrou neste navegador. A sessão dela continua aberta.")
+        setIsAsking(false)
       }
     },
   })
@@ -63,7 +64,7 @@ export function SignOutWithQuestion({ email }: { email: string }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Sair do Meu Jogo?</AlertDialogTitle>
           </AlertDialogHeader>
-          {leaving.error ? (
+          {leaving.error && !(leaving.error instanceof AccountChangedError) ? (
             <ErrorMessage>
               {leaving.error instanceof SignOutFailedError ? leaving.error.message : CONNECTION_ERROR_TEXT}
             </ErrorMessage>

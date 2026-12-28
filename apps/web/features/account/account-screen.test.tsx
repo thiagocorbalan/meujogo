@@ -153,6 +153,8 @@ describe("CA5: signing out", () => {
     answer("Sair")
 
     expect(await screen.findByText("Outra conta entrou neste navegador. A sessão dela continua aberta.")).toBeDefined()
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    expect(screen.queryByText(OFFLINE)).toBeNull()
     expect(signOut).not.toHaveBeenCalled()
     expect(leaveApp).not.toHaveBeenCalled()
   })

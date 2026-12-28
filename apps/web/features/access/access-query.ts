@@ -1,6 +1,6 @@
 import { groupListSchema, type GroupSummary } from "@meujogo/shared"
 import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query"
-import { ApiError, apiGet, NetworkError, reach } from "../../lib/api-client"
+import { ApiError, apiGet, reach } from "../../lib/api-client"
 import { authClient } from "../../lib/auth-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import type { Access, SettledAccess } from "./resolve-redirect"
@@ -63,9 +63,9 @@ function dropDataOfOthers(client: QueryClient, email: string): void {
 }
 
 /** The write was not sent, because the session is not, or may not be, of the account that asked for it. */
-export class AccountNotConfirmedError extends NetworkError {
+export class AccountNotConfirmedError extends Error {
   constructor(cause?: unknown) {
-    super(cause)
+    super("The session is not known to be of the account that asked", { cause })
     this.name = "AccountNotConfirmedError"
   }
 }

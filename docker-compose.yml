@@ -19,6 +19,9 @@ services:
 
   mailpit:
     image: axllent/mailpit:v1.32
+    environment:
+      # The lookup runs before the greeting: a slow DNS would time out the API.
+      MP_SMTP_DISABLE_RDNS: "true"
     ports:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"

@@ -13,10 +13,10 @@ Budget per screen (the live red badge counts as one): at most 2 distinct vivid c
 ## Brand
 
 - Name: Meu Jogo (never "MatchSoccer").
-- Logo: the symbol "O Jogador" (player silhouette, arms open, ball at the foot). Only two versions exist: the principal lockup, "Meu" + symbol + "Jogo" on one line, and the symbol alone. Use the SVG files in `marca/logo/`; never type the name in a font, never draw the silhouette.
-- One ink: the logo is purple `#2E0B57` on white/neutral, or white on the purple hero. Never with outline, shadow or gradient.
-- Where it goes: the principal lockup in purple on the Login (about 48–56 px tall) and in the white top bar of the Dashboard (28–32 px tall); the symbol in purple, 28–32 px, on the left of a top bar without a group crest. In generated mockups the logo is a placeholder: an empty rectangle labeled "LOGO MEU JOGO" (lockup, about 2.7:1) or an empty square labeled "SÍMBOLO", nothing drawn inside.
-- Clear space: the ball's diameter on all sides. Minimum heights: principal 28 px, symbol 24 px.
+- Logo: a full-color shield, taller than wide (0.88:1), with the player, the ball and "MEU JOGO" at the bottom. There is one version, always through `BrandMark`. The image files are provisional until the vector arrives; never type the name in a font, never redraw the shield.
+- Its own colors: the same shield on white, on dark and on the purple hero. Never recolor or fade it. The white outline is part of the drawing; never add another outline, a shadow or a gradient.
+- Where it goes: 160 px tall on the Login; 48 px in the 56 px top bar, on Início and wherever the group has no crest; 80 px on empty screens. In generated mockups the logo is a placeholder: an empty rectangle labeled "LOGO MEU JOGO" (0.88:1), nothing drawn inside.
+- Clear space: the ball's diameter on all sides, which the 4 px left in the top bar already gives. Minimum height: 48 px. Only the tab icon goes below that.
 
 ## Colors
 
@@ -53,7 +53,7 @@ Budget per screen (the live red badge counts as one): at most 2 distinct vivid c
 - Spacing base 4 px. Page gutter 16. 24 between sections, 12 between cards. Card padding 16, hero padding 20–24. List rows 56 px (64 with an avatar). Touch target 44 × 44.
 - Radius: chips, tabs and buttons full (pill); inputs and nested blocks 12; cards 16; hero and bottom sheets 20; dialog 20.
 - Elevation by tone only: white surface on the `#F6F4F8` page. No shadows except the dialog and a sticky bottom CTA. No glow, no glass, no blur (the login's translucent fields are the exception).
-- Login: full-screen dark purple gradient (`#1A0633` to `#2E0B57`) with a soft radial glow at the top and the impulso pattern at about 6%; the white lockup; an invite card in white 8%; "Entrar com Google" as a white pill; e-mail field as a white 8% pill with white text; "Receber código" as a white-outline pill (1.5 px white 70%, white text), secondary to the Google pill. Lavender `#C9B6EE` is the action color inside the dark snackbar.
+- Login: full-screen dark purple gradient (`#1A0633` to `#2E0B57`) with a soft radial glow at the top and the impulso pattern at about 6%; the logo; an invite card in white 8%; "Entrar com Google" as a white pill; e-mail field as a white 8% pill with white text; "Receber código" as a white-outline pill (1.5 px white 70%, white text), secondary to the Google pill. Lavender `#C9B6EE` is the action color inside the dark snackbar.
 
 ## Layout patterns
 
@@ -62,8 +62,8 @@ Budget per screen (the live red badge counts as one): at most 2 distinct vivid c
 - **Cards** only for one discrete object you act on: the next game, a player summary, the title card.
 - **Selection** is a filled purple pill; unselected chips are white or purple 10% with purple text. Date strips and segmented tabs follow the same rule. The exception is `OptionCard`, a large option with an icon and a description: the selected one has a purple border and a purple radio dot, with no fill.
 - **Headers — three types, nothing else:**
-  - *Root* (the five tabs): row 1, 56 px white — on the left the group switcher (group crest 28 px + group name Lexend 600 16 purple + chevron-down; on Início the principal lockup 24–28 px comes first, then the crest at 24 px and the name in Manrope 600 14), on the right the bell (outline, with a purple count badge in Rajdhani) and the 32 px avatar. Row 2: the large title Lexend 600 26 with a Manrope 14 muted meta line. On scroll the large title collapses and row 1 gains a hairline.
-  - *Detail* (pushed screens): 56 px white — a 40 px round back button on `#EAE6EF` with a purple arrow, the title centered in Lexend 600 17 with an optional Manrope 12 muted subtitle, and one 40 px round action on the right (share or kebab). No symbol.
+  - *Root* (the five tabs): row 1, 56 px white — on the left the group switcher (group crest 28 px + group name Lexend 600 16 purple + chevron-down; on Início the 48 px logo comes first, then the crest at 24 px and the name in Manrope 600 14), on the right the bell (outline, with a purple count badge in Rajdhani) and the 32 px avatar. Row 2: the large title Lexend 600 26 with a Manrope 14 muted meta line. On scroll the large title collapses and row 1 gains a hairline.
+  - *Detail* (pushed screens): 56 px white — a 40 px round back button on `#EAE6EF` with a purple arrow, the title centered in Lexend 600 17 with an optional Manrope 12 muted subtitle, and one 40 px round action on the right (share or kebab). No logo.
   - *Immersive* (live match, and later the session summary): the header sits inside a full-width purple block (hero gradient + pattern) that runs edge to edge from the status bar down to the content; back and kebab are 40 px circles in white 14% with white icons, the title is white and centered with a white 70% subtitle. The content below is a white sheet with 24 px top corners overlapping the purple by 24 px.
 - **Bottom nav**: white, docked, hairline on top, 4–5 items (Início, Jogo, Ranking, Grupo, Perfil). Active item: filled MDI icon in purple with a purple 10% pill behind it and the label in purple; inactive: outline icon and label in muted. No gold.
 - **Buttons**: primary purple pill 48 px, Manrope 700 16, white text, no shadow; secondary purple 10% pill with purple text; ghost and link in purple. Only one primary button per screen. Destructive is a pink-ink text button, confirmed in a dialog.

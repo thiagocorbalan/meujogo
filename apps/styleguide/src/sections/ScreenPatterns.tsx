@@ -339,7 +339,7 @@ function Login() {
       <LoginBackground className="min-h-0">
         <div className="flex flex-col px-4 pt-14 pb-10">
           <div className="flex justify-center">
-            <BrandMark variant="primary" className="h-12 text-white" />
+            <BrandMark variant="primary" className="h-40" />
           </div>
           <div className="mt-10 text-center">
             <h1 className="font-display text-[28px] leading-tight font-semibold text-white">Entre para jogar</h1>
@@ -669,7 +669,7 @@ export function ScreenPatterns() {
         </div>
       </Block>
 
-      <Block title="Topo raiz" note={<>Nas cinco abas. <Code>brand="primary"</Code> só no Início. O escudo vai em <Code>crest</Code>: 24 px ao lado do nome no Início, 28 px no lugar do símbolo nas outras. Recolhido na rolagem: o título sai e a linha ganha hairline. O sino só existe com <Code>onNotifications</Code>; na página, <Code>sticky</Code> prende a linha de cima e deixa o título rolar.</>}>
+      <Block title="Topo raiz" note={<>Nas cinco abas. <Code>brand="primary"</Code> só no Início. O escudo do grupo vai em <Code>crest</Code>: 24 px ao lado do nome no Início, 28 px no lugar da marca nas outras. Recolhido na rolagem: o título sai e a linha ganha hairline. O sino só existe com <Code>onNotifications</Code>; na página, <Code>sticky</Code> prende a linha de cima e deixa o título rolar.</>}>
         <Demo>
           <Phone>
             <RootHeader

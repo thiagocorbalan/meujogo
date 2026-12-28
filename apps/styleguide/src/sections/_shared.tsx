@@ -129,16 +129,6 @@ export function Sw2({ name, light, dark, note }: { name: string; light: string; 
   )
 }
 
-export function Logo({ svg, className, style }: { svg: string; className?: string; style?: React.CSSProperties }) {
-  return (
-    <span
-      className={cn("inline-block leading-none [&>svg]:h-full [&>svg]:w-auto", className)}
-      style={style}
-      dangerouslySetInnerHTML={{ __html: svg }}
-    />
-  )
-}
-
 export function Code({ children }: { children: React.ReactNode }) {
   return <code className="rounded-md bg-muted px-1.5 py-0.5 font-num text-[0.95em] font-semibold text-ink">{children}</code>
 }

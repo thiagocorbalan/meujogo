@@ -73,9 +73,9 @@ function ProfileButton({ avatar, onClick }: ProfileButtonProps) {
 
 type RootHeaderProps = {
   group: string
-  /** `primary` só no Início: a marca ao lado do grupo. */
+  /** `primary` só no Início: a marca antes do grupo. */
   brand?: "symbol" | "primary"
-  /** `GroupCrest` do grupo: 24 px no Início e 28 px nas outras abas, onde toma o lugar do símbolo. */
+  /** `GroupCrest` do grupo: 24 px no Início e 28 px nas outras abas, onde toma o lugar da marca. */
   crest?: React.ReactNode
   onSwitchGroup?: () => void
   notifications?: number
@@ -123,7 +123,7 @@ function RootHeader({
         <div className={cn("flex min-w-0 items-center", crest ? "gap-2" : "gap-3")}>
           {primary ? (
             <>
-              <BrandMark variant="primary" className="h-[26px] text-ink" />
+              <BrandMark variant="symbol" className="h-12" />
               <span aria-hidden="true" className="h-6 w-px shrink-0 bg-line" />
             </>
           ) : null}
@@ -138,7 +138,7 @@ function RootHeader({
               focusRing
             )}
           >
-            {crest ?? (primary ? null : <BrandMark variant="symbol" label="" className="h-7" />)}
+            {crest ?? (primary ? null : <BrandMark variant="symbol" label="" className="h-12" />)}
             <span className="truncate">{group}</span>
             <Icon path={iconPath("expand")} className={primary ? "size-[18px]" : "size-5"} />
           </button>

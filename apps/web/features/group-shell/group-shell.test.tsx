@@ -283,7 +283,7 @@ describe("an unavailable group", () => {
     expect(screen.queryByText("conteúdo")).toBeNull()
   })
 
-  test("has the faded symbol of the empty screens", async () => {
+  test("has the logo of the empty screens", async () => {
     open("de-outra-pessoa")
     renderSignedIn(SHELL)
     await screen.findByRole("heading", { name: "Este grupo está indisponível." })

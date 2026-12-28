@@ -34,6 +34,7 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   vi.resetAllMocks()
+  vi.restoreAllMocks()
 })
 
 const row = () => screen.findByRole("button", { name: /^Digão/ })
@@ -106,14 +107,21 @@ describe("saving", () => {
     expect(api.writes()).toEqual([])
   })
 
-  test("sends the photo and shows it", async () => {
+  test("sends the photo and shows it in the row", async () => {
+    // jsdom loads no picture, and the avatar waits for it.
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true)
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(1)
     const { api, queryClient } = openAccount(accountOf(), { [PHOTO]: savesPhoto })
+    const members = ["groups", RACHA, "members"]
+    queryClient.setQueryData(members, [])
     await openPlayer()
 
     choose(photo())
     click("Salvar")
 
     await waitForClose()
+    await waitFor(async () => expect((await row()).querySelector("img")?.getAttribute("src")).toBe(NEW_PHOTO))
+    expect(queryClient.getQueryState(members)?.isInvalidated).toBe(true)
     expect(api.writes().map(({ route }) => route)).toEqual([PHOTO])
     expect(queryClient.getQueryData<ReturnType<typeof accountOf>>(["account", "rodrigo@email.com"])?.players).toEqual([
       { ...inRacha, player: { ...inRacha.player, avatarUrl: NEW_PHOTO } },
@@ -191,6 +199,40 @@ describe("what goes wrong", () => {
     expect(api.writes().map(({ route }) => route)).toEqual([PHOTO, PATCH, PATCH])
   })
 
+  test("does not say that the photo was saved when the one that failed is another", async () => {
+    const { api } = openAccount(accountOf(), { [PHOTO]: savesPhoto, [PATCH]: lostAnswer })
+    await openPlayer()
+    type("Nome", "Rodrigo Neto")
+    choose(photo())
+    click("Salvar")
+    await screen.findByText(/^A foto foi salva/)
+    api.handlers[PHOTO] = lostAnswer
+
+    choose(photo(4))
+    click("Salvar")
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Sem conexão. Tenta de novo em instantes.")
+  })
+
+  test.each([
+    ["only the name was left", false, "Outra conta entrou neste navegador. Só a foto foi salva."],
+    ["there was a newer photo", true, "Outra conta entrou neste navegador. A última mudança não foi salva."],
+  ])("remembers the photo of an earlier try when another account signs in: %s", async (_, choosesAnother, text) => {
+    openAccount(accountOf(), { [PHOTO]: savesPhoto, [PATCH]: lostAnswer })
+    await openPlayer()
+    type("Nome", "Rodrigo Neto")
+    choose(photo())
+    click("Salvar")
+    await screen.findByText(/^A foto foi salva/)
+    getSession.mockResolvedValue(OTHER)
+
+    if (choosesAnother) choose(photo(4))
+    click("Salvar")
+
+    expect(await screen.findByText(text)).toBeDefined()
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
   test("does not close while it is saving", async () => {
     openAccount(accountOf(), { [PATCH]: () => new Promise(() => {}) })
     await openPlayer()
@@ -237,6 +279,7 @@ describe("what goes wrong", () => {
     click("Salvar")
 
     expect(await screen.findByText("Outra conta entrou neste navegador. Nada foi salvo.")).toBeDefined()
+    expect(screen.queryByRole("alert")).toBeNull()
     expect(api.writes()).toEqual([])
   })
 

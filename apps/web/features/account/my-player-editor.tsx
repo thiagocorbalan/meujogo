@@ -6,6 +6,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { initialsOf } from "@meujogo/ui/lib/initials"
 import { useQueryClient } from "@tanstack/react-query"
+import { AccountChangedError } from "../access/access-query"
 import { SaveFailure } from "../courts/save-failure"
 import { SaveButton } from "../forms/save-button"
 import { focusTitle } from "../navigation/focus-title"
@@ -71,7 +72,10 @@ function MyPlayerForm({ email, entry, onDone }: MyPlayerFormProps) {
   const nicknameRef = useRef<HTMLInputElement>(null)
   const save = useSaveMyPlayer({ email, entry, onPhotoSaved: () => setSavedPhoto(photo) })
   const photoError = save.error instanceof PhotoRefusedError ? save.error.message : undefined
-  const newPhoto = photo === savedPhoto ? null : photo
+  const isPhotoSaved = photo !== null && photo === savedPhoto
+  const newPhoto = isPhotoSaved ? null : photo
+  // The refusal of the photo is in its field, and the change of account in a notice.
+  const failure = photoError || save.error instanceof AccountChangedError ? null : save.error
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -93,7 +97,7 @@ function MyPlayerForm({ email, entry, onDone }: MyPlayerFormProps) {
       return
     }
     save.mutate(
-      { changes: hasChanges ? changes : null, photo: newPhoto },
+      { changes: hasChanges ? changes : null, photo: newPhoto, hasSavedPhoto: savedPhoto !== null },
       {
         onSuccess: () => {
           toast.success("Seus dados foram salvos.")
@@ -143,8 +147,8 @@ function MyPlayerForm({ email, entry, onDone }: MyPlayerFormProps) {
         error={errors.nickname}
         readOnly={save.isPending}
       />
-      {save.error && !photoError ? (
-        <SaveFailure error={save.error} context={savedPhoto ? "A foto foi salva, mas o resto não." : undefined} />
+      {failure ? (
+        <SaveFailure error={failure} context={isPhotoSaved ? "A foto foi salva, mas o resto não." : undefined} />
       ) : null}
       <SaveButton type="submit" isSaving={save.isPending}>
         Salvar

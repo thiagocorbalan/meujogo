@@ -11,7 +11,12 @@ import { accountQuery } from "./account-queries"
 
 const PLAYER_GONE_TEXT = "Este jogador não está mais disponível."
 
-type Saving = { changes: UpdateMyPlayerRequest | null; photo: File | null }
+type Saving = {
+  changes: UpdateMyPlayerRequest | null
+  photo: File | null
+  /** An earlier try, on the same form, saved a photo. */
+  hasSavedPhoto: boolean
+}
 
 /** The photo was refused for what it is, so nothing at all was saved. */
 export class PhotoRefusedError extends Error {
@@ -36,6 +41,7 @@ type SaveMyPlayerOptions = {
 /** The photo goes first: only the API can tell that a file is no image, and then nothing else is saved. */
 export function useSaveMyPlayer({ email, entry: { group, player }, onPhotoSaved }: SaveMyPlayerOptions) {
   const queryClient = useQueryClient()
+  /** In the try that is running, or was the last. */
   const wasPhotoSaved = useRef(false)
   const { slug } = group
 
@@ -66,10 +72,9 @@ export function useSaveMyPlayer({ email, entry: { group, player }, onPhotoSaved 
       }
     },
     networkMode: "always",
-    onError: (error) => {
+    onError: (error, saving) => {
       if (error instanceof AccountChangedError) {
-        const news = wasPhotoSaved.current ? "Só a foto foi salva." : "Nada foi salvo."
-        toast.error(`Outra conta entrou neste navegador. ${news}`)
+        toast.error(`Outra conta entrou neste navegador. ${savedSoFar(wasPhotoSaved.current, saving)}`)
         return
       }
       // Reading again without the session would take the screen away, with what was typed on it.
@@ -83,6 +88,11 @@ export function useSaveMyPlayer({ email, entry: { group, player }, onPhotoSaved 
       refreshPlayers(queryClient, slug)
     },
   })
+}
+
+function savedSoFar(wasPhotoSaved: boolean, { photo, hasSavedPhoto }: Saving): string {
+  if (wasPhotoSaved || (hasSavedPhoto && !photo)) return "Só a foto foi salva."
+  return hasSavedPhoto ? "A última mudança não foi salva." : "Nada foi salvo."
 }
 
 export function isMyPlayerGone(error: unknown): boolean {

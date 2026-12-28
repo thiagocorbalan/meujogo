@@ -4,10 +4,7 @@ function emptyAsUnset(value: unknown): unknown {
   return value === "" ? undefined : value
 }
 
-const optionalText = z.preprocess(
-  emptyAsUnset,
-  z.string().min(1).optional()
-)
+const optionalText = z.preprocess(emptyAsUnset, z.string().min(1).optional())
 
 const DEFAULT_UPLOADS_DIR = "uploads"
 

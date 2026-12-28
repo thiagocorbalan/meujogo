@@ -1,7 +1,11 @@
 import { z } from "zod"
 
+function emptyAsUnset(value: unknown): unknown {
+  return value === "" ? undefined : value
+}
+
 const optionalText = z.preprocess(
-  (value) => (value === "" ? undefined : value),
+  emptyAsUnset,
   z.string().min(1).optional()
 )
 
@@ -35,7 +39,7 @@ const adminAccessWindow = z.preprocess(
 )
 
 const optionalPort = z.preprocess(
-  (value) => (value === "" ? undefined : value),
+  emptyAsUnset,
   z.coerce.number().int().min(1).max(65535).optional()
 )
 
@@ -75,24 +79,25 @@ export const envShape = z.object({
   ADMIN_ACCESS_WINDOW_SECONDS: adminAccessWindow,
 })
 
+type EnvInput = z.output<typeof envShape>
+
+function requireSmtpPair(env: EnvInput, ctx: z.RefinementCtx): void {
+  if (Boolean(env.SMTP_HOST) === Boolean(env.SMTP_PORT)) return
+  const missing = env.SMTP_HOST ? "SMTP_PORT" : "SMTP_HOST"
+  ctx.addIssue({ code: "custom", path: [missing], message: "required" })
+}
+
+function refuseDevelopmentOnly(env: EnvInput, ctx: z.RefinementCtx): void {
+  for (const name of DEVELOPMENT_ONLY) {
+    if (!env[name]) continue
+    ctx.addIssue({ code: "custom", path: [name], message: "development only" })
+  }
+}
+
 export const envSchema = envShape
   .superRefine((env, ctx) => {
-    if (env.NODE_ENV !== "production") {
-      if (Boolean(env.SMTP_HOST) !== Boolean(env.SMTP_PORT)) {
-        const missing = env.SMTP_HOST ? "SMTP_PORT" : "SMTP_HOST"
-        ctx.addIssue({ code: "custom", path: [missing], message: "required" })
-      }
-      return
-    }
-    for (const name of DEVELOPMENT_ONLY) {
-      if (env[name]) {
-        ctx.addIssue({
-          code: "custom",
-          path: [name],
-          message: "development only",
-        })
-      }
-    }
+    if (env.NODE_ENV !== "production") return requireSmtpPair(env, ctx)
+    refuseDevelopmentOnly(env, ctx)
     for (const name of HTTPS_IN_PRODUCTION) {
       if (!env[name].startsWith("https://")) {
         ctx.addIssue({ code: "custom", path: [name], message: "https" })

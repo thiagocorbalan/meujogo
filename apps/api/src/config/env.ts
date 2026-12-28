@@ -34,6 +34,11 @@ const adminAccessWindow = z.preprocess(
     .default(MAX_ADMIN_ACCESS_WINDOW_SECONDS)
 )
 
+const optionalPort = z.preprocess(
+  (value) => (value === "" ? undefined : value),
+  z.coerce.number().int().min(1).max(65535).optional()
+)
+
 const httpUrl = z.url({ protocol: /^https?$/ })
 
 const PRODUCTION_REQUIRED = [
@@ -44,6 +49,8 @@ const PRODUCTION_REQUIRED = [
   "AUTH_IP_ADDRESS_HEADERS",
   "UPLOADS_DIR",
 ] as const
+
+const DEVELOPMENT_ONLY = ["SMTP_HOST", "SMTP_PORT"] as const
 
 const HTTPS_IN_PRODUCTION = ["BETTER_AUTH_URL", "WEB_ORIGIN"] as const
 
@@ -61,6 +68,8 @@ export const envShape = z.object({
   GOOGLE_CLIENT_SECRET: optionalText,
   RESEND_API_KEY: optionalText,
   EMAIL_FROM: optionalText,
+  SMTP_HOST: optionalText,
+  SMTP_PORT: optionalPort,
   AUTH_IP_ADDRESS_HEADERS: headerList,
   UPLOADS_DIR: optionalText,
   ADMIN_ACCESS_WINDOW_SECONDS: adminAccessWindow,
@@ -68,7 +77,22 @@ export const envShape = z.object({
 
 export const envSchema = envShape
   .superRefine((env, ctx) => {
-    if (env.NODE_ENV !== "production") return
+    if (env.NODE_ENV !== "production") {
+      if (Boolean(env.SMTP_HOST) !== Boolean(env.SMTP_PORT)) {
+        const missing = env.SMTP_HOST ? "SMTP_PORT" : "SMTP_HOST"
+        ctx.addIssue({ code: "custom", path: [missing], message: "required" })
+      }
+      return
+    }
+    for (const name of DEVELOPMENT_ONLY) {
+      if (env[name]) {
+        ctx.addIssue({
+          code: "custom",
+          path: [name],
+          message: "development only",
+        })
+      }
+    }
     for (const name of HTTPS_IN_PRODUCTION) {
       if (!env[name].startsWith("https://")) {
         ctx.addIssue({ code: "custom", path: [name], message: "https" })

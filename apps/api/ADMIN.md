@@ -38,7 +38,7 @@ Na primeira vez, este passo cria a conta.
 post /api/auth/email-otp/send-verification-otp "{\"email\":\"$EMAIL\",\"type\":\"sign-in\"}"
 ```
 
-O código chega por e-mail. Sem `RESEND_API_KEY`, ele aparece no log da API.
+O código chega por e-mail. Em desenvolvimento, sem `RESEND_API_KEY`, ele aparece no Mailpit (http://localhost:8025) quando `SMTP_HOST` e `SMTP_PORT` estão preenchidas, ou no log da API quando estão vazias.
 
 ```sh
 CODE=000000

@@ -28,6 +28,14 @@ pnpm --filter @meujogo/web dev        # só o web: http://localhost:8080
 pnpm lint && pnpm typecheck && pnpm test && pnpm build   # o gate
 ```
 
+Para ver os e-mails do app local, suba o Mailpit e abra http://localhost:8025:
+
+```sh
+docker compose up -d mailpit
+```
+
+A API envia para ele com `SMTP_HOST=localhost` e `SMTP_PORT=1025` no `apps/api/.env`, só em desenvolvimento e sem o Resend configurado (`RESEND_API_KEY` e `EMAIL_FROM`). Com as duas vazias, o e-mail sai no log da API.
+
 `engines` e `shared` são compilados para `dist/`; o `dev` de cada app compila as dependências antes de subir. Depois de editar um desses pacotes, rode `pnpm build` (ou reinicie o `dev`).
 
 O protótipo NestJS + Nuxt está congelado na branch `prototype-final` (tag `prototype-v1`).

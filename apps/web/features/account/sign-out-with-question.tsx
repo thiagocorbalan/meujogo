@@ -21,8 +21,7 @@ import { SaveButton } from "../forms/save-button"
 /** Its message is for the person. */
 class SignOutFailedError extends Error {}
 
-/** Signs out after a question. */
-export function SignOut({ email }: { email: string }) {
+export function SignOutWithQuestion({ email }: { email: string }) {
   const [isAsking, setIsAsking] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const queryClient = useQueryClient()

@@ -19,16 +19,17 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { errorText, isSessionOver } from "../../lib/api-client"
 import { AccountChangedError } from "../access/access-query"
 import { SaveButton } from "../forms/save-button"
+import { focusTitle } from "../navigation/focus-title"
+import { rereadAccount } from "./account-queries"
 import {
   deletionRefusedAs,
   DeletionNotConfirmedError,
   isDeletingAccount,
   NOTHING_DELETED_TEXT,
-  rereadAccount,
   SESSION_OVER_TEXT,
   storeDeletion,
   useDeleteAccount,
-} from "./account-queries"
+} from "./account-deletion"
 
 const PROTECTED_TEXT = "Esta conta não pode ser excluída por aqui."
 
@@ -167,10 +168,6 @@ export function DeleteAccount({ email, isProtected }: DeleteAccountProps) {
       </AlertDialog>
     </>
   )
-}
-
-function focusTitle() {
-  document.querySelector("h1")?.focus({ preventScroll: true })
 }
 
 function titleOf(question: Question): string {

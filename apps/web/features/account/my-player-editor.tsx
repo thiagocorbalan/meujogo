@@ -8,8 +8,9 @@ import { initialsOf } from "@meujogo/ui/lib/initials"
 import { useQueryClient } from "@tanstack/react-query"
 import { SaveFailure } from "../courts/save-failure"
 import { SaveButton } from "../forms/save-button"
+import { focusTitle } from "../navigation/focus-title"
 import { displayName, readNames, type NameTexts } from "../players/player-names"
-import { isMyPlayerGone, isSavingMyPlayer, PhotoRefusedError, useSaveMyPlayer } from "./account-queries"
+import { isMyPlayerGone, isSavingMyPlayer, PhotoRefusedError, useSaveMyPlayer } from "./my-player-saving"
 
 type MyPlayerEditorProps = {
   email: string
@@ -31,7 +32,7 @@ export function MyPlayerEditor({ email, entry, isOpen, onClose }: MyPlayerEditor
 
   function returnFocus() {
     if (!isRowGone.current) return true
-    queueMicrotask(() => document.querySelector("h1")?.focus({ preventScroll: true }))
+    queueMicrotask(focusTitle)
     return false
   }
 

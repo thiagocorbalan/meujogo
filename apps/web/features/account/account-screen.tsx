@@ -15,7 +15,7 @@ import { displayName } from "../players/player-names"
 import { accountQuery } from "./account-queries"
 import { DeleteAccount } from "./delete-account"
 import { MyPlayerEditor } from "./my-player-editor"
-import { SignOut } from "./sign-out"
+import { SignOutWithQuestion } from "./sign-out-with-question"
 
 const SIGN_IN_METHODS: Record<Account["signInMethod"], string> = {
   google: "Google",
@@ -52,7 +52,7 @@ function AccountDetails({ email }: { email: string }) {
           <ThemeSwitcher className="flex-wrap" />
         </section>
         <div className="flex flex-col items-center gap-2 border-t border-line pt-6">
-          <SignOut email={email} />
+          <SignOutWithQuestion email={email} />
           {account ? <DeleteAccount email={email} isProtected={account.deletion.outcome === "protected"} /> : null}
         </div>
       </div>

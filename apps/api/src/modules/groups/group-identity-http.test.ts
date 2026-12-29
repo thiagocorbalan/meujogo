@@ -263,6 +263,16 @@ describe("PATCH /groups/:slug/identity (UC-31)", () => {
     })
   })
 
+  it("takes the color off", async () => {
+    await patch({ accentColor: "#2F6FD6" })
+
+    const { status, body } = await patch({ accentColor: null })
+
+    expect(status).toBe(200)
+    expect(groupSummarySchema.parse(body)).toMatchObject({ accentColor: null })
+    expect(identity.row.accentColor).toBeNull()
+  })
+
   it("accepts the old address and answers the current one", async () => {
     await patch({ slug: "racha-do-ze" })
 
@@ -347,7 +357,7 @@ describe("PATCH /groups/:slug/identity (UC-31)", () => {
     ["an accent", { slug: "bolão" }, "slug"],
     ["a NUL", { slug: "a\u0000b" }, "slug"],
     ["a huge slug", { slug: "a".repeat(50_000) }, "slug"],
-    ["no color", { accentColor: null }, "accentColor"],
+    ["an empty color", { accentColor: "" }, "accentColor"],
   ])("answers 400 to %s", async (_case, body, field) => {
     const before = structuredClone(identity.row)
 

@@ -58,7 +58,7 @@ class FakeIdentities implements GroupIdentityRepository {
       countOldSlugs: async () => oldSlugs.size,
       save: async ({ name, accentColor }) => {
         row.name = name ?? row.name
-        row.accentColor = accentColor ?? row.accentColor
+        if (accentColor !== undefined) row.accentColor = accentColor
         return { id: groupId, ...row }
       },
       replaceEmblem: async (emblemKey) => {
@@ -104,6 +104,43 @@ describe("UpdateGroupIdentity (UC-31)", () => {
       emblemKey: "old.webp",
     })
     expect(identities.oldSlugs).toEqual(new Set())
+  })
+
+  it("takes the color off alone and keeps the rest", async () => {
+    const { identities, update } = setup()
+    identities.row.accentColor = "#2F6FD6"
+
+    await expect(update({ accentColor: null })).resolves.toMatchObject({
+      accentColor: null,
+    })
+    expect(identities.row).toEqual({
+      name: "Racha",
+      slug: "racha",
+      accentColor: null,
+      emblemKey: "old.webp",
+    })
+  })
+
+  it("takes the color off along with a new name and address", async () => {
+    const { identities, update } = setup()
+    identities.row.accentColor = "#2F6FD6"
+
+    await update({ name: "Outro", slug: "outro", accentColor: null })
+
+    expect(identities.row).toEqual({
+      name: "Outro",
+      slug: "outro",
+      accentColor: null,
+      emblemKey: "old.webp",
+    })
+  })
+
+  it("takes no color off a group without one", async () => {
+    const { update } = setup()
+
+    await expect(update({ accentColor: null })).resolves.toMatchObject({
+      accentColor: null,
+    })
   })
 
   it("keeps the old address of the group when it changes (RN-015)", async () => {

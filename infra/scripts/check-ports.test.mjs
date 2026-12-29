@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:net"
 import { networkInterfaces, tmpdir } from "node:os"
@@ -32,8 +32,8 @@ function fakeCommand(name, body) {
 /** Answers `docker ps --filter publish=PORT` with the containers that hold that port. */
 function fakeDocker(containers) {
   const cases = containers.map(
-    ({ port, name, project = "" }) =>
-      `*publish=${port}" "*) printf '%s\\t%s\\n' '${name}' '${project}' ;;`
+    ({ port, name, project = "", service = "" }) =>
+      `*publish=${port}" "*) printf '%s\\t%s\\t%s\\n' '${name}' '${project}' '${service}' ;;`
   )
   fakeCommand("docker", `case "$* " in\n${cases.join("\n")}\nesac`)
 }
@@ -95,16 +95,44 @@ test("a port held by a container of another project names it and gives both ways
   assert.notEqual(suggestedPort(output, "HTTP_PORT"), port)
 })
 
-test("a port held by this project passes, even with the listener there", async () => {
-  const port = await listen()
-  fakeDocker([{ port, name: "meujogo-nginx-1", project: "meujogo" }])
+for (const [variable, service] of [
+  ["HTTP_PORT", "nginx"],
+  ["WEB_PORT", "nginx"],
+  ["API_PORT", "nginx"],
+  ["DB_PORT", "db"],
+  ["MAILPIT_SMTP_PORT", "mailpit"],
+  ["MAILPIT_UI_PORT", "mailpit"],
+]) {
+  test(`${variable} held by the ${service} of this project passes, even with the listener there`, async () => {
+    const port = await listen()
+    fakeDocker([
+      { port, name: `meujogo-${service}-1`, project: "meujogo", service },
+    ])
 
-  assert.deepEqual(await check({ HTTP_PORT: port }), { status: 0, output: "" })
+    assert.deepEqual(await check({ [variable]: port }), {
+      status: 0,
+      output: "",
+    })
+  })
+}
+
+test("a port held by another service of this project is busy", async () => {
+  const port = await listen()
+  fakeDocker([
+    { port, name: "meujogo-db-1", project: "meujogo", service: "db" },
+  ])
+
+  const { status, output } = await check({ HTTP_PORT: port })
+
+  assert.equal(status, 1)
+  assert.match(output, /em uso pelo container meujogo-db-1/)
 })
 
 test("COMPOSE_PROJECT_NAME says which project is this one", async () => {
   const port = await listen()
-  fakeDocker([{ port, name: "meujogo-db-1", project: "meujogo" }])
+  fakeDocker([
+    { port, name: "meujogo-db-1", project: "meujogo", service: "db" },
+  ])
 
   const { status, output } = await check(
     { DB_PORT: port },
@@ -170,6 +198,7 @@ test("two busy ports end in one command that keeps what was typed", async () => 
     { WEB_PORT: web, DB_PORT: db, API_PORT: await freePort() },
     {
       env: {
+        API_ENV_FILE: "/tmp/x.env",
         OVERRIDES: `API_ENV_FILE=/tmp/x.env WEB_PORT=${web} API_PORT=5001 TOKEN=secret`,
       },
     }
@@ -196,11 +225,70 @@ test("the suggestion skips a port that is also busy", async () => {
   assert.ok(suggestedPort(output, "WEB_PORT") > port + 1)
 })
 
-test("a value that is not a port is refused", async () => {
-  const { status, output } = await check({ HTTP_PORT: "abc" })
+test("the suggested command quotes a path with spaces and quotes", async () => {
+  const port = await listen()
+  const file = "/tmp/my files/it's/.env"
+
+  const { output } = await check(
+    { WEB_PORT: port },
+    {
+      env: {
+        API_ENV_FILE: file,
+        OVERRIDES: "API_ENV_FILE=/tmp/my\\ files/it's/.env",
+      },
+    }
+  )
+
+  const words = spawnSync(
+    "sh",
+    [
+      "-c",
+      `${output.match(/make up (.*)/)[1].replace(/^/, "printf '%s\\n' ")}`,
+    ],
+    { encoding: "utf8" }
+  ).stdout.split("\n")
+  assert.equal(words[0], `API_ENV_FILE=${file}`)
+  assert.match(words[1], /^WEB_PORT=\d+$/)
+})
+
+for (const value of ["abc", "", "0", "080", "65536", "99999999999999999999"]) {
+  test(`the value "${value}" is refused`, async () => {
+    const { status, output } = await check({ HTTP_PORT: value })
+
+    assert.equal(status, 1)
+    assert.match(output, new RegExp(`HTTP_PORT=${value} não é uma porta`))
+    assert.match(output, /de 1 a 65535/)
+  })
+}
+
+test("the first and the last port are accepted", async () => {
+  fakeCommand("ss", "")
+
+  assert.equal((await check({ HTTP_PORT: 1, DB_PORT: 65535 })).status, 0)
+})
+
+test("the same port in two variables is refused", async () => {
+  const port = await freePort()
+
+  const { status, output } = await check({
+    HTTP_PORT: port,
+    DB_PORT: await freePort(),
+    MAILPIT_UI_PORT: port,
+  })
 
   assert.equal(status, 1)
-  assert.match(output, /HTTP_PORT=abc não é uma porta/)
+  assert.match(
+    output,
+    new RegExp(`HTTP_PORT e MAILPIT_UI_PORT estão com a mesma porta, ${port}`)
+  )
+})
+
+test("the suggestion for the last port is still a port", async () => {
+  fakeDocker([{ port: 65535, name: "other" }])
+
+  const { output } = await check({ HTTP_PORT: 65535 })
+
+  assert.ok(suggestedPort(output, "HTTP_PORT") < 65535)
 })
 
 test("without Docker running it says so", async () => {

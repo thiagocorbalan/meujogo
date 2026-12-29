@@ -1,5 +1,5 @@
 import { QueryCache, QueryClient } from "@tanstack/react-query"
-import { ApiError, ApiTimeoutError, NetworkError } from "./api-client"
+import { ApiError, ApiTimeoutError, isSessionOver, NetworkError } from "./api-client"
 
 export const ACCESS_QUERY_KEY = ["access"]
 
@@ -24,8 +24,7 @@ function createQueryClient(): QueryClient {
   const queryClient: QueryClient = new QueryClient({
     queryCache: new QueryCache({
       onError: (error) => {
-        const isSessionOver = error instanceof ApiError && error.status === 401
-        if (isSessionOver) void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
+        if (isSessionOver(error)) void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
       },
     }),
   })

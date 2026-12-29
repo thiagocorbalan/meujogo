@@ -16,6 +16,10 @@ import { ConsumeSignInCodeQuota } from "./application/consume-sign-in-code-quota
 import { DeliverSignInCode } from "./application/deliver-sign-in-code.js"
 import { GetCurrentUser } from "./application/get-current-user.js"
 import {
+  ACCOUNT_NAMES,
+  type AccountNames,
+} from "./application/ports/account-names.js"
+import {
   SESSION_READER,
   type SessionReader,
 } from "./application/ports/session-reader.js"
@@ -31,6 +35,7 @@ import { AcceptTotpCode } from "./application/accept-totp-code.js"
 import { AuthorizeSuperadmin } from "./application/authorize-superadmin.js"
 import { AuthorizeTotpEnrollment } from "./application/authorize-totp-enrollment.js"
 import { ConsumeTotpAttempt } from "./application/consume-totp-attempt.js"
+import { RenameAccount } from "./application/rename-account.js"
 import { AccessWindow } from "./domain/access-window.js"
 import {
   TOTP_ATTEMPT_LIMITER,
@@ -40,6 +45,7 @@ import {
   USED_TOTP_CODES,
   type UsedTotpCodes,
 } from "./application/ports/used-totp-codes.js"
+import { DrizzleAccountNames } from "./infrastructure/drizzle-account-names.js"
 import { DrizzleTotpAttemptLimiter } from "./infrastructure/drizzle-totp-attempt-limiter.js"
 import { DrizzleUsedTotpCodes } from "./infrastructure/drizzle-used-totp-codes.js"
 import type { TotpUseCases } from "./infrastructure/better-auth/totp-hooks.js"
@@ -175,6 +181,16 @@ const providers: Provider[] = [
     provide: GetCurrentUser,
     inject: [SESSION_READER],
     useFactory: (sessions: SessionReader) => new GetCurrentUser(sessions),
+  },
+  {
+    provide: ACCOUNT_NAMES,
+    inject: [DATABASE],
+    useFactory: (db: Database) => new DrizzleAccountNames(db),
+  },
+  {
+    provide: RenameAccount,
+    inject: [ACCOUNT_NAMES],
+    useFactory: (accounts: AccountNames) => new RenameAccount(accounts),
   },
   {
     provide: AUTH_HTTP_HANDLER,

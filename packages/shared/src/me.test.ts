@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { meSchema } from "./me.ts"
+import { meSchema, updateMeRequestSchema } from "./me.ts"
 
 const me = {
   id: "user_1",
@@ -58,5 +58,43 @@ describe("meSchema", () => {
 
   it("rejects a missing name", () => {
     expect(meSchema.safeParse({ ...me, name: undefined }).success).toBe(false)
+  })
+})
+
+describe("updateMeRequestSchema (RN-230)", () => {
+  const messagesOf = (body: unknown) =>
+    updateMeRequestSchema
+      .safeParse(body)
+      .error?.issues.map(({ path, message }) => [path.join("."), message])
+
+  it.each(["a".repeat(60), "🔥".repeat(60)])(
+    "accepts 60 characters, not counting the spaces around: %s",
+    (name) => {
+      expect(updateMeRequestSchema.parse({ name: `  ${name} ` })).toEqual({
+        name,
+      })
+    }
+  )
+
+  it.each(["a".repeat(61), "🔥".repeat(61)])("refuses 61: %s", (name) => {
+    expect(messagesOf({ name })).toEqual([
+      ["name", "O nome tem no máximo 60 caracteres."],
+    ])
+  })
+
+  it.each([
+    [{}],
+    [{ name: null }],
+    [{ name: 1 }],
+    [{ name: "" }],
+    [{ name: "  " }],
+    [{ name: "\u200b".repeat(100) }],
+  ])("asks for the name in %j", (body) => {
+    expect(messagesOf(body)).toEqual([["name", "Escreva como te chamam."]])
+  })
+
+  it("takes nothing but the name", () => {
+    const body = { ...me, name: "Guga", platformRole: "superadmin", role: "x" }
+    expect(updateMeRequestSchema.parse(body)).toEqual({ name: "Guga" })
   })
 })

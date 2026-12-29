@@ -32,6 +32,8 @@ const APP_NAME = "Meu Jogo"
 
 const SEND_SIGN_IN_CODE_PATH = "/email-otp/send-verification-otp"
 
+const SIGN_IN_WITH_CODE_PATH = "/sign-in/email-otp"
+
 const UNUSED_PLUGIN_PATHS = [
   "/email-otp/request-password-reset",
   "/forget-password/email-otp",
@@ -41,7 +43,11 @@ const UNUSED_PLUGIN_PATHS = [
 // Google hands out a new ID token on refresh, and signing in with it would pass for a recent login.
 const PROVIDER_TOKEN_PATHS = ["/refresh-token", "/get-access-token"]
 
+// It saves a name of any size; the account changes only through the API's own route.
+const UPDATE_ACCOUNT_PATH = "/update-user"
+
 const CLOSED_PATHS = [
+  UPDATE_ACCOUNT_PATH,
   ...UNUSED_PLUGIN_PATHS,
   ...PROVIDER_TOKEN_PATHS,
   ...CLOSED_ADMIN_PATHS,
@@ -53,7 +59,7 @@ const CODE_ATTEMPTS_PER_IP: RateLimitRule = { window: 600, max: 10 }
 // Better Auth prunes rate_limit rows idle longer than its longest window, the per-address rows included.
 export const IP_RATE_LIMITS = {
   [SEND_SIGN_IN_CODE_PATH]: { window: 60, max: 3 },
-  "/sign-in/email-otp": CODE_ATTEMPTS_PER_IP,
+  [SIGN_IN_WITH_CODE_PATH]: CODE_ATTEMPTS_PER_IP,
   "/email-otp/check-verification-otp": CODE_ATTEMPTS_PER_IP,
   [VERIFY_TOTP_PATH]: { window: TOTP_ATTEMPT_RATE_LIMIT.window, max: 100 },
 } satisfies Record<string, RateLimitRule>
@@ -100,6 +106,7 @@ export function createAuth({
     socialProviders: socialProviders(env),
     account: { encryptOAuthTokens: true },
     databaseHooks: {
+      user: { create: { before: discardProfileSentWithCode } },
       account: {
         create: { before: discardIdToken },
         update: { before: discardIdToken },
@@ -154,6 +161,15 @@ function notFound() {
 // encryptOAuthTokens leaves the ID token in plain text, and nothing reads it after sign-in.
 async function discardIdToken() {
   return { data: { idToken: null } }
+}
+
+// The plugin copies the name and the image of the request into a new account, without validating them.
+async function discardProfileSentWithCode(
+  _account: unknown,
+  context: { path?: string } | null
+) {
+  if (context?.path !== SIGN_IN_WITH_CODE_PATH) return
+  return { data: { name: "", image: null } }
 }
 
 function socialProviders(env: Env): BetterAuthOptions["socialProviders"] {

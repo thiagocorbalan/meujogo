@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@meujogo/ui/components/ui/switch"
 import { iconPath } from "@meujogo/ui/icons"
 import { courtName, courtsScreenPath } from "../courts/court-names"
+import { Panel } from "../forms/panel"
 import type { NumberSetting, SettingsEdits, SettingsErrors, SettingsFields } from "./settings-draft"
 import { DRAW_MODES, GOALKEEPER_MODES, LEFTOVER_POLICIES, NUMBER_LABELS, ROTATION_MODES } from "./settings-labels"
 
@@ -211,10 +212,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       {children}
     </section>
   )
-}
-
-function Panel({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-5 rounded-xl bg-surface p-4">{children}</div>
 }
 
 type SwitchFieldProps = {

@@ -33,10 +33,10 @@ export class GroupsController {
   async create(
     @CurrentUser() user: AuthenticatedUser,
     @Body(new ZodValidationPipe(createGroupRequestSchema))
-    { name }: CreateGroupRequest
+    request: CreateGroupRequest
   ): Promise<GroupSummary> {
     return groupSummarySchema.parse(
-      await this.createGroup.execute({ name, ownerId: user.id })
+      await this.createGroup.execute({ ...request, owner: user })
     )
   }
 

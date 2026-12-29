@@ -1,9 +1,13 @@
 "use client"
 
 import type { GroupSummary } from "@meujogo/shared"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { Icon } from "@meujogo/ui/components/icon"
 import { GroupSwitcher } from "@meujogo/ui/components/mj/group-switcher"
+import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@meujogo/ui/components/ui/sheet"
+import { iconPath } from "@meujogo/ui/icons"
 import { ROLE_LABELS } from "./roles"
 import { tabPath, type TabId } from "./tabs"
 
@@ -30,7 +34,7 @@ export function GroupSwitcherSheet({ groups, currentSlug, tab, open, onOpenChang
         <SheetHeader>
           <SheetTitle>Seus grupos</SheetTitle>
         </SheetHeader>
-        <div className="min-h-0 overflow-y-auto pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+        <div className="min-h-0 overflow-y-auto">
           <GroupSwitcher
             groups={groups.map((group) => ({
               id: group.slug,
@@ -41,6 +45,16 @@ export function GroupSwitcherSheet({ groups, currentSlug, tab, open, onOpenChang
             current={currentSlug}
             onSelect={choose}
           />
+        </div>
+        <div className="px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+          <Link
+            href="/new-group"
+            onClick={() => onOpenChange(false)}
+            className={buttonVariants({ variant: "secondary", className: "w-full" })}
+          >
+            <Icon path={iconPath("add")} />
+            Criar grupo
+          </Link>
         </div>
       </SheetContent>
     </Sheet>

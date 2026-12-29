@@ -4,12 +4,19 @@ import {
   group,
   groupMember,
   groupSettings,
+  player,
   season,
+  venue,
 } from "../../../db/schema/index.js"
 import type { GroupAccess } from "../../../kernel/group-access.js"
 import type { GroupRole } from "../../../kernel/group-role.js"
 import type { GroupRepository } from "../application/ports/group-repository.js"
-import type { GroupDetail, GroupSummary, NewGroup } from "../domain/group.js"
+import type {
+  GroupDetail,
+  GroupSummary,
+  NewGroup,
+  OwnedGroup,
+} from "../domain/group.js"
 
 const GROUP_COLUMNS = { id: group.id, slug: group.slug, name: group.name }
 
@@ -26,13 +33,27 @@ export class DrizzleGroupRepository implements GroupRepository {
     return new Set(rows.map(({ slug }) => slug))
   }
 
+  async findOwned(groupId: string): Promise<OwnedGroup | null> {
+    const [row] = await this.db
+      .select({ ...GROUP_COLUMNS, ownerId: groupMember.userId })
+      .from(group)
+      .leftJoin(
+        groupMember,
+        and(eq(groupMember.groupId, group.id), eq(groupMember.role, "owner"))
+      )
+      .where(eq(group.id, groupId))
+    if (!row) return null
+    const { ownerId, ...found } = row
+    return { ownerId, group: toSummary(found, "owner") }
+  }
+
   create(newGroup: NewGroup): Promise<GroupSummary | null> {
-    const { name, slug, plan, settings, ownerId } = newGroup
+    const { id, name, slug, plan, settings, ownerId } = newGroup
     return this.db.transaction(async (tx) => {
       const [created] = await tx
         .insert(group)
-        .values({ name, slug, ...plan })
-        .onConflictDoNothing({ target: group.slug })
+        .values({ id, name, slug, ...plan })
+        .onConflictDoNothing()
         .returning(GROUP_COLUMNS)
       if (!created) return null
 
@@ -44,6 +65,10 @@ export class DrizzleGroupRepository implements GroupRepository {
       await tx
         .insert(groupMember)
         .values({ groupId, userId: ownerId, role: "owner", status: "active" })
+      await tx
+        .insert(player)
+        .values({ groupId, userId: ownerId, ...newGroup.ownerPlayer })
+      await tx.insert(venue).values({ groupId, ...newGroup.venue })
       return toSummary(created, "owner")
     })
   }

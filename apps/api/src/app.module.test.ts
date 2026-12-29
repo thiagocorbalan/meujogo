@@ -34,6 +34,7 @@ import {
   InvalidEmailAddressError,
   SignInCodeRateLimitedError,
 } from "./modules/auth/domain/auth-errors.js"
+import { AccountNameRequiredError } from "./modules/groups/domain/create-group-errors.js"
 import {
   InvalidDefaultVenueError,
   SettingsBusyError,
@@ -140,6 +141,7 @@ describe("AppModule error filters", () => {
     [new ImageTooLargeError(), 413, "image_too_large"],
     [new ImageQueueFullError(), 503, "image_queue_full"],
     [new PlayerHasHistoryError(), 409, "player_has_history"],
+    [new AccountNameRequiredError(), 409, "account_name_required"],
     [new InvalidDefaultVenueError(), 400, "invalid_default_venue"],
     [new SettingsBusyError(), 503, "settings_busy"],
     [new NotEnoughDefaultVestsError({}), 400, "not_enough_default_vests"],

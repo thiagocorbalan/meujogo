@@ -1,11 +1,8 @@
 import { useId, type FormEvent, type RefObject } from "react"
-import { VEST_PALETTE } from "@meujogo/shared"
-import { AddressField } from "@meujogo/ui/components/mj/address-field"
-import { TextField } from "@meujogo/ui/components/mj/text-field"
-import { VestSetEditor } from "@meujogo/ui/components/mj/vest-set-editor"
 import { Field, FieldDescription, FieldLabel } from "@meujogo/ui/components/ui/field"
 import { Switch } from "@meujogo/ui/components/ui/switch"
-import { checkVests, vestErrorsOf, type CourtEdits, type CourtErrors, type CourtFields } from "./court-draft"
+import type { CourtEdits, CourtErrors, CourtFields } from "./court-draft"
+import { CourtInputs } from "./court-inputs"
 
 type CourtFormProps = {
   id: string
@@ -25,22 +22,7 @@ export function CourtForm({ id, ref, fields, errors, onEdit, defaultSwitch, isSa
   return (
     // The margins keep the field that takes the focus clear of the header and of the action bar.
     <form ref={ref} id={id} noValidate onSubmit={onSubmit} className="flex flex-col gap-6 **:scroll-my-24">
-      <div className="flex flex-col gap-5 rounded-xl bg-surface p-4">
-        <TextField
-          label="Nome"
-          aria-required="true"
-          value={fields.name}
-          onChange={(name) => onEdit({ name })}
-          error={errors.name}
-          readOnly={isSaving}
-        />
-        <AddressField
-          address={fields.address}
-          mapsUrl={fields.mapsUrl}
-          onChange={onEdit}
-          errors={errors}
-          readOnly={isSaving}
-        />
+      <CourtInputs nameLabel="Nome" fields={fields} errors={errors} onEdit={onEdit} isLocked={isSaving}>
         {defaultSwitch ? (
           <Field orientation="horizontal" className="flex-wrap border-t border-line pt-3">
             <FieldLabel htmlFor={switchId} className="min-h-11 items-center">
@@ -61,16 +43,7 @@ export function CourtForm({ id, ref, fields, errors, onEdit, defaultSwitch, isSa
             ) : null}
           </Field>
         ) : null}
-      </div>
-      <VestSetEditor
-        label="Coletes"
-        palette={VEST_PALETTE}
-        value={fields.vestSet}
-        onChange={(vestSet) => onEdit({ vestSet })}
-        validate={checkVests}
-        errors={vestErrorsOf(errors)}
-        disabled={isSaving}
-      />
+      </CourtInputs>
     </form>
   )
 }

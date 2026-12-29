@@ -2,6 +2,7 @@ import type { INestApplication } from "@nestjs/common"
 import { APP_FILTER } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
 import {
+  DEFAULT_VEST_SET,
   apiErrorSchema,
   groupDetailSchema,
   groupListSchema,
@@ -24,6 +25,7 @@ import { ListMyGroups } from "../application/list-my-groups.js"
 import type { GroupMembershipReader } from "../application/ports/group-membership-reader.js"
 import type { GroupRepository } from "../application/ports/group-repository.js"
 import type { GroupDetail, GroupSummary, NewGroup } from "../domain/group.js"
+import { GROUP_ERROR_RESPONSES } from "./group-error-responses.js"
 import { GroupsController } from "./groups.controller.js"
 
 const SEASON = {
@@ -36,6 +38,8 @@ const SEASON = {
 class InMemoryGroups implements GroupRepository, GroupMembershipReader {
   private readonly saved: { ownerId: string; summary: GroupSummary }[] = []
 
+  lastCreated: NewGroup | undefined
+
   get count() {
     return this.saved.length
   }
@@ -44,9 +48,16 @@ class InMemoryGroups implements GroupRepository, GroupMembershipReader {
     return new Set(this.saved.map(({ summary }) => summary.slug))
   }
 
-  async create({ name, slug, ownerId }: NewGroup) {
+  async findOwned(id: string) {
+    const found = this.saved.find(({ summary }) => summary.id === id)
+    return found ? { ownerId: found.ownerId, group: found.summary } : null
+  }
+
+  async create(group: NewGroup) {
+    const { name, slug, ownerId } = group
+    this.lastCreated = group
     const summary = {
-      id: `3f0c2b1e-8a4d-4c6f-9b7e-00000000000${this.saved.length}`,
+      id: group.id ?? `3f0c2b1e-8a4d-4c6f-9b7e-00000000000${this.saved.length}`,
       slug,
       name,
       role: "owner" as const,
@@ -82,6 +93,11 @@ class InMemoryGroups implements GroupRepository, GroupMembershipReader {
   }
 }
 
+const ACCOUNT_NAMES: Record<string, string> = {
+  nameless: "",
+  long: "🔥".repeat(61),
+}
+
 let groups: InMemoryGroups
 let app: INestApplication
 let url: string
@@ -97,7 +113,12 @@ beforeEach(async () => {
           execute: async (headers: Headers) => {
             const id = headers.get("cookie")
             if (!id) throw new UnauthenticatedError()
-            return { id, name: null, email: `${id}@example.com`, image: null }
+            return {
+              id,
+              name: ACCOUNT_NAMES[id] ?? id,
+              email: `${id}@example.com`,
+              image: null,
+            }
           },
         },
       },
@@ -115,7 +136,10 @@ beforeEach(async () => {
       { provide: ListMyGroups, useValue: new ListMyGroups(groups) },
       { provide: GetGroup, useValue: new GetGroup(groups) },
       { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
-      { provide: APP_FILTER, useFactory: () => new DomainErrorFilter() },
+      {
+        provide: APP_FILTER,
+        useFactory: () => new DomainErrorFilter(GROUP_ERROR_RESPONSES),
+      },
     ],
   }).compile()
   app = moduleRef.createNestApplication({ logger: false })
@@ -228,6 +252,111 @@ describe("POST /groups with control characters", () => {
 
     expect(response.status).toBe(201)
     expect(await response.json()).toMatchObject({ name: "a b", slug: "a-b" })
+  })
+})
+
+describe("POST /groups with the answers (UC-01)", () => {
+  const REQUEST_ID = "7b9d4e2a-5c1f-4a8b-8e3d-6f0a1b2c3d4f"
+
+  const post = async (body: unknown, account = "ana") => {
+    const response = await postGroup(JSON.stringify(body), account)
+    return { status: response.status, body: await response.json() }
+  }
+
+  it("creates the group with them", async () => {
+    const venue = { name: "Arena", vestSet: [...DEFAULT_VEST_SET] }
+
+    const { status } = await post({
+      name: "Racha",
+      goalkeeperMode: "per_team",
+      fieldPlayersPerTeam: 5,
+      rotationMode: "winner_stays",
+      venue,
+      ownerId: "bia",
+      maxTeams: 6,
+    })
+
+    expect(status).toBe(201)
+    expect(groups.lastCreated).toMatchObject({
+      ownerId: "ana",
+      ownerPlayer: { name: "ana" },
+      settings: {
+        goalkeeperMode: "per_team",
+        fieldPlayersPerTeam: 5,
+        rotationMode: "winner_stays",
+        maxTeams: 3,
+      },
+      venue: { ...venue, isDefault: true },
+    })
+  })
+
+  it("answers 409 to an account without a name and saves nothing", async () => {
+    await expect(post({ name: "Racha" }, "nameless")).resolves.toEqual({
+      status: 409,
+      body: {
+        code: "account_name_required",
+        message: "Antes de criar o grupo, diga como te chamam.",
+      },
+    })
+    expect(groups.count).toBe(0)
+  })
+
+  it("creates for a long account name, cut in the player", async () => {
+    expect((await post({ name: "Racha" }, "long")).status).toBe(201)
+    expect(groups.lastCreated?.ownerPlayer.name).toBe("🔥".repeat(60))
+  })
+
+  it("answers 400 in the vests field when a team has no color", async () => {
+    const vestSet = DEFAULT_VEST_SET.slice(0, 2)
+
+    await expect(
+      post({ name: "Racha", venue: { name: "Arena", vestSet } })
+    ).resolves.toMatchObject({
+      status: 400,
+      body: {
+        code: "not_enough_default_vests",
+        details: { fields: { "venue.vestSet": [expect.any(String)] } },
+      },
+    })
+    expect(groups.count).toBe(0)
+  })
+
+  it.each([
+    ["venue", null],
+    ["fieldPlayersPerTeam", "4"],
+    ["fieldPlayersPerTeam", 4.5],
+    ["fieldPlayersPerTeam", 0],
+    ["goalkeeperMode", null],
+    ["requestId", "x"],
+  ])("answers 400 to %s as %j and saves nothing", async (field, value) => {
+    await expect(
+      post({ name: "Racha", [field]: value })
+    ).resolves.toMatchObject({
+      status: 400,
+      body: {
+        code: "validation_failed",
+        details: { fields: { [field]: [expect.any(String)] } },
+      },
+    })
+    expect(groups.count).toBe(0)
+  })
+
+  it("answers the same group to a repeated request", async () => {
+    const first = await post({ name: "Racha", requestId: REQUEST_ID })
+    const again = await post({ name: "Outro", requestId: REQUEST_ID })
+
+    expect(first).toMatchObject({ status: 201, body: { id: REQUEST_ID } })
+    expect(again).toEqual(first)
+    expect(groups.count).toBe(1)
+  })
+
+  it("answers the id of the group of others like an invalid id", async () => {
+    await post({ name: "Racha", requestId: REQUEST_ID }, "bia")
+
+    const theirs = await post({ name: "Racha", requestId: REQUEST_ID })
+
+    expect(theirs).toEqual(await post({ name: "Racha", requestId: "x" }))
+    expect(groups.count).toBe(1)
   })
 })
 

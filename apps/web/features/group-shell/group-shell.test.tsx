@@ -123,7 +123,18 @@ describe("switching groups", () => {
 
     expect(dialog.getByRole("button", { name: /Racha do Bolinha.*Moderador.*Grupo atual/ })).toBeDefined()
     expect(dialog.getByRole("button", { name: /Pelada de quinta.*Jogador$/ })).toBeDefined()
-    expect(dialog.queryByRole("button", { name: "Criar grupo" })).toBeNull()
+  })
+
+  test("offers to create another group", async () => {
+    renderSignedIn(SHELL)
+    const dialog = await openSwitcher()
+
+    const link = dialog.getByRole("link", { name: "Criar grupo" })
+    expect(link.getAttribute("href")).toBe("/new-group")
+    link.addEventListener("click", (event) => event.preventDefault())
+    fireEvent.click(link)
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
 
   test.each([

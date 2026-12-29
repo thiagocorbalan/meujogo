@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   pgTable,
@@ -20,10 +21,14 @@ import {
   groupRole,
   leftoverPolicy,
   memberStatus,
+  playerPosition,
   rotationMode,
   seasonStatus,
 } from "./enums.js"
+import { player } from "./players.js"
 import { timestamps } from "./timestamps.js"
+
+export const REQUESTED_PLAYER_KEY = "group_member_requested_player_fk"
 
 export const group = pgTable(
   "group",
@@ -74,6 +79,9 @@ export const groupMember = pgTable(
     role: groupRole().notNull(),
     status: memberStatus().notNull(),
     rulesSeenVersion: integer(),
+    requestedPlayerId: uuid(),
+    requestedName: text(),
+    requestedPosition: playerPosition(),
     ...timestamps,
   },
   (table) => [
@@ -87,6 +95,25 @@ export const groupMember = pgTable(
       .on(table.groupId)
       .where(sql`${table.role} = 'owner'`),
     index("group_member_user_id_idx").on(table.userId),
+    foreignKey({
+      name: REQUESTED_PLAYER_KEY,
+      columns: [table.groupId, table.requestedPlayerId],
+      foreignColumns: [player.groupId, player.id],
+    }),
+    // Partial, so that answering a request does not lock its row against the foreign keys.
+    uniqueIndex("group_member_requested_player_idx")
+      .on(table.requestedPlayerId)
+      .where(sql`${table.requestedPlayerId} is not null`),
+    check(
+      "group_member_requested_choice",
+      sql`case
+        when ${table.status} <> 'pending'
+          then num_nonnulls(${table.requestedPlayerId}, ${table.requestedName}, ${table.requestedPosition}) = 0
+        when ${table.requestedPlayerId} is null
+          then num_nonnulls(${table.requestedName}, ${table.requestedPosition}) = 2
+        else num_nonnulls(${table.requestedName}, ${table.requestedPosition}) = 0
+      end`
+    ),
   ]
 )
 

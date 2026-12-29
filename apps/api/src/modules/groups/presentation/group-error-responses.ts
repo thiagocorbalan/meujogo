@@ -1,7 +1,6 @@
 import { HttpStatus } from "@nestjs/common"
 import type { DomainErrorResponses } from "../../../http/domain-error-response.js"
 import {
-  AccountNameRequiredError,
   GroupLimitReachedError,
   GroupsBusyError,
 } from "../domain/create-group-errors.js"
@@ -17,10 +16,6 @@ import {
 } from "../domain/group-settings-errors.js"
 
 export const GROUP_ERROR_RESPONSES: DomainErrorResponses = {
-  [new AccountNameRequiredError().code]: {
-    status: HttpStatus.CONFLICT,
-    message: "Antes de criar o grupo, diga como te chamam.",
-  },
   [new GroupLimitReachedError().code]: {
     status: HttpStatus.CONFLICT,
     message: "O 2º grupo faz parte do plano Pro, que chega em breve",

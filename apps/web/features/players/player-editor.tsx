@@ -18,7 +18,7 @@ import { ApiError, errorText, mayHaveBeenWritten } from "../../lib/api-client"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { attributesOf } from "./player-attributes"
 import { PlayerExit } from "./player-exit"
-import { displayName } from "./player-names"
+import { displayName, POSITIONS } from "./player-names"
 import {
   createPlayer,
   updatePlayer,
@@ -27,11 +27,6 @@ import {
   usePlayersMutation,
 } from "./player-queries"
 import { SaveButton } from "../forms/save-button"
-
-const POSITIONS = [
-  { value: "outfield", label: "Linha" },
-  { value: "goalkeeper", label: "Goleiro" },
-] as const
 
 const TYPES = [
   { value: "regular", label: "Fixo" },

@@ -123,4 +123,18 @@ describe("RN-150: where each person goes", () => {
   test("leaves a person with a group on any group route", () => {
     expect(resolveRedirect({ access: withGroups, pathname: "/g/de-outra-pessoa", next: null })).toBeNull()
   })
+
+  describe("with an invite", () => {
+    test("a signed-out person signs in and comes back to it", () => {
+      expect(resolveRedirect({ access: signedOut, pathname: "/invite/abc", next: null })).toBe("/sign-in?invite=abc")
+    })
+
+    test.each([
+      ["without a group", withoutGroup],
+      ["with another group", withGroups],
+    ])("a person %s stays on it", (_, access) => {
+      expect(resolveRedirect({ access, pathname: "/invite/abc", next: null, lastGroup: PELADA_ID })).toBeNull()
+      expect(resolveRedirect({ access, pathname: "/sign-in", next: "/invite/abc", lastGroup: PELADA_ID })).toBe("/invite/abc")
+    })
+  })
 })

@@ -172,6 +172,7 @@ function RootHeader({
 type CenteredHeaderProps = {
   title: React.ReactNode
   subtitle?: React.ReactNode
+  /** Sem ela, o botão de voltar não aparece. */
   onBack?: () => void
   backLabel?: string
   /** No máximo uma ação: um `HeaderButton` (compartilhar ou mais). */
@@ -190,7 +191,11 @@ function CenteredHeader({
 }: CenteredHeaderProps & { immersive: boolean }) {
   return (
     <header className={cn("flex h-topbar items-center justify-between gap-3", className)}>
-      <HeaderButton tone={immersive ? "immersive" : "light"} icon={iconPath("back")} label={backLabel} onClick={onBack} />
+      {onBack ? (
+        <HeaderButton tone={immersive ? "immersive" : "light"} icon={iconPath("back")} label={backLabel} onClick={onBack} />
+      ) : (
+        <span aria-hidden="true" className="size-header-btn shrink-0" />
+      )}
       <div className="flex min-w-0 flex-col items-center text-center">
         <h1
           tabIndex={-1}

@@ -32,10 +32,10 @@ export class GroupSettingsController {
   async update(
     @CurrentGroup() { groupId }: GroupAccess,
     @Body(new ZodValidationPipe(updateGroupSettingsRequestSchema))
-    settings: UpdateGroupSettingsRequest
+    changes: UpdateGroupSettingsRequest
   ): Promise<GroupSettings> {
     return groupSettingsSchema.parse(
-      await this.updateGroupSettings.execute({ groupId, settings })
+      await this.updateGroupSettings.execute({ groupId, changes })
     )
   }
 }

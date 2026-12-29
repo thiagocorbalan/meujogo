@@ -1,7 +1,8 @@
 import * as React from "react"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { LoginBackground, LoginButton, LoginCodeInput, LoginError, LoginField } from "./login.tsx"
+import { GroupCrest } from "./group-crest.tsx"
+import { InviteCard, LoginBackground, LoginButton, LoginCodeInput, LoginError, LoginField } from "./login.tsx"
 
 afterEach(cleanup)
 
@@ -10,6 +11,16 @@ describe("LoginBackground", () => {
     render(<LoginBackground data-testid="background">conteúdo</LoginBackground>)
 
     expect(screen.getByTestId("background").classList.contains("dark")).toBe(true)
+  })
+})
+
+describe("InviteCard", () => {
+  it("says which group invites, with its crest", () => {
+    render(<InviteCard crest={<GroupCrest name="Racha do Bolinha" />} group="Racha do Bolinha" />)
+
+    const card = document.querySelector('[data-slot="invite-card"]')
+    expect(card?.textContent).toBe("RBVocê foi convidado para oRacha do Bolinha")
+    expect(card?.querySelector('[data-slot="group-crest"]')).not.toBeNull()
   })
 })
 

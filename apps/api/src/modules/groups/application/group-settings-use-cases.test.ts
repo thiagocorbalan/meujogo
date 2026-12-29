@@ -48,7 +48,9 @@ class FakeSettings implements GroupSettingsRepository {
   ) {
     this.requireGroup(groupId)
     return work({
-      hasDefaultVenue: async () => this.defaults.length > 0,
+      current: this.saved,
+      findDefaultVenue: async () =>
+        this.venues.find(({ isDefault }) => isDefault) ?? null,
       findActiveVenue: async (venueId) =>
         this.venues.find(({ id }) => id === venueId) ?? null,
       makeVenueDefault: async (venueId) => {
@@ -58,7 +60,7 @@ class FakeSettings implements GroupSettingsRepository {
           isDefault: row.id === venueId,
         }))
       },
-      save: async (settings: EditableGroupSettings) => {
+      save: async (settings: Partial<EditableGroupSettings>) => {
         this.writes.push("settings")
         this.saved = { ...this.saved, ...settings }
         return this.saved
@@ -93,11 +95,11 @@ beforeEach(() => {
   settings = new FakeSettings()
 })
 
-const update = (changes: Partial<GroupSettingsUpdate> = {}) =>
-  new UpdateGroupSettings(settings).execute({
-    groupId: "group_1",
-    settings: { ...PARAMETERS, defaultVenueId: null, ...changes },
-  })
+const change = (changes: GroupSettingsUpdate) =>
+  new UpdateGroupSettings(settings).execute({ groupId: "group_1", changes })
+
+const update = (changes: GroupSettingsUpdate = {}) =>
+  change({ ...PARAMETERS, defaultVenueId: null, ...changes })
 
 describe("GetGroupSettings (RN-010)", () => {
   it("reads the settings and the default venue of the group", async () => {
@@ -162,6 +164,72 @@ describe("UpdateGroupSettings (UC-05)", () => {
     await expect(update({ maxTeams: 6 })).resolves.toMatchObject({
       maxTeams: 6,
       defaultVenueId: null,
+    })
+  })
+
+  it("changes only what came, and answers everything", async () => {
+    settings.given(venue("a", 3, true))
+
+    await expect(change({ eloKFactor: 40 })).resolves.toEqual({
+      ...DEFAULT_GROUP_SETTINGS,
+      eloKFactor: 40,
+      defaultVenueId: "a",
+    })
+    await change({ requiresApproval: true })
+
+    expect(settings.saved).toEqual({
+      ...DEFAULT_GROUP_SETTINGS,
+      eloKFactor: 40,
+      requiresApproval: true,
+    })
+    expect(settings.defaults).toEqual(["a"])
+  })
+
+  it("moves the default venue alone, without writing the parameters", async () => {
+    settings.given(venue("a", 3, true), venue("b", 3))
+
+    await expect(change({ defaultVenueId: "b" })).resolves.toEqual({
+      ...DEFAULT_GROUP_SETTINGS,
+      defaultVenueId: "b",
+    })
+    expect(settings.writes).toEqual(["default b"])
+  })
+
+  it.each([
+    ["the teams, with the venue that is there", { maxTeams: 4 }],
+    ["the venue, with the teams that are there", { defaultVenueId: "b" }],
+  ])(
+    "checks the colors when only one side changes: %s (RN-014)",
+    async (_what, changes) => {
+      settings.given(venue("a", 3, true), venue("b", 2))
+
+      await expect(change(changes)).rejects.toBeInstanceOf(
+        NotEnoughDefaultVestsError
+      )
+      expect(settings.writes).toEqual([])
+    }
+  )
+
+  it("accepts the same change when the result has enough colors", async () => {
+    settings.given(venue("a", 4, true), venue("b", 3))
+
+    await expect(change({ defaultVenueId: "b" })).resolves.toMatchObject({
+      maxTeams: 3,
+      defaultVenueId: "b",
+    })
+    await change({ defaultVenueId: "a" })
+    await expect(change({ maxTeams: 4 })).resolves.toMatchObject({
+      maxTeams: 4,
+      defaultVenueId: "a",
+    })
+  })
+
+  it("does not check the colors for who changed neither side", async () => {
+    settings.given(venue("a", 2, true))
+
+    await expect(change({ requiresApproval: true })).resolves.toMatchObject({
+      requiresApproval: true,
+      defaultVenueId: "a",
     })
   })
 })

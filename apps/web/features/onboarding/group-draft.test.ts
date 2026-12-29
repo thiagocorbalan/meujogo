@@ -46,6 +46,16 @@ describe("toRequest", () => {
 })
 
 describe("errorsOf", () => {
+  test.each([
+    [2, "goalkeeperMode"],
+    [3, "fieldPlayersPerTeam"],
+    [3, "rotationMode"],
+  ] as const)("step %i does not go on without %s", (step, field) => {
+    const incomplete = { ...answers, [field]: undefined } as unknown as GroupAnswers
+
+    expect(Object.keys(errorsOf(step, incomplete, false))).toEqual([field])
+  })
+
   test("has none for the answers of every step", () => {
     for (const step of [1, 2, 3, 4] as const) expect(errorsOf(step, answers, true)).toEqual({})
   })

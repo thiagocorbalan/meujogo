@@ -42,6 +42,8 @@ export const player = pgTable(
   },
   (table) => [
     unique("player_group_id_user_id_unique").on(table.groupId, table.userId),
+    // Target of the foreign key that ties a join request to a player of its own group.
+    unique("player_group_id_id_unique").on(table.groupId, table.id),
     index("player_group_id_status_idx").on(table.groupId, table.status),
   ]
 )

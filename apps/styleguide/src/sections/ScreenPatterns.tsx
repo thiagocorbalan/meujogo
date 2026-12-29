@@ -31,6 +31,9 @@ import { TextField } from "@meujogo/ui/components/mj/text-field"
 import { GroupCrest } from "@meujogo/ui/components/mj/group-crest"
 import { IdentityPreview } from "@meujogo/ui/components/mj/identity-preview"
 import { FilterPills } from "@meujogo/ui/components/mj/filter-pills"
+import { InviteLinkCard } from "@meujogo/ui/components/mj/invite-link-card"
+import { JoinRequestRow } from "@meujogo/ui/components/mj/join-request-row"
+import { SwitchField } from "@meujogo/ui/components/mj/switch-field"
 import { ImageUpload } from "@meujogo/ui/components/mj/image-upload"
 import { NumberStepper } from "@meujogo/ui/components/mj/number-stepper"
 import { OptionCard, OptionCardGroup } from "@meujogo/ui/components/mj/option-card"
@@ -344,7 +347,7 @@ function Login() {
               Use sua conta Google ou receba um código no e-mail.
             </p>
           </div>
-          <InviteCard className="mt-7" initials="RB" group="Racha do Bolinha" detail="Arena Vila Madalena · terça 20h" />
+          <InviteCard className="mt-7" crest={<GroupCrest {...CREST} />} group="Racha do Bolinha" detail="Arena Vila Madalena · terça 20h" />
           <div className="mt-7 flex flex-col gap-5">
             <LoginButton icon={iconPath("google")}>Entrar com Google</LoginButton>
             <div className="flex items-center gap-3">
@@ -391,6 +394,7 @@ function LoginStates() {
   return (
     <LoginBackground className="min-h-0 rounded-[28px]">
       <div className="flex flex-col gap-5 px-4 py-7">
+        <InviteCard crest={<GroupCrest name={LONG_NAME} />} group={LONG_NAME} />
         <LoginButton loading>Entrar com Google</LoginButton>
         <LoginButton variant="outline" loading>
           Receber código
@@ -600,6 +604,40 @@ function GroupColor({ initialValue = "#F2C200", disabled }: { initialValue?: str
   )
 }
 
+const INVITE_URL = "https://meujogo.app/invite/k3VtQm8ZxR0aYpL6wNfJ2sHcTbE9uGdXoI1vKqWzM4A"
+
+function ApprovalSwitch({ disabled }: { disabled?: boolean }) {
+  const [isOn, setIsOn] = React.useState(true)
+  return (
+    <SwitchField
+      label="Aprovar quem entra"
+      description="Novos membros esperam você liberar."
+      isOn={isOn}
+      onChange={setIsOn}
+      disabled={disabled}
+    />
+  )
+}
+
+function ChosenPlayer() {
+  const [chosen, setChosen] = React.useState("Dudu")
+  return (
+    <ListGroup title="Qual desses é você?">
+      {["Dudu", "Guga", "Marcão"].map((name) => (
+        <ListRow
+          key={name}
+          height="tall"
+          start={<PlayerAvatar initials={name[0] ?? ""} />}
+          title={name}
+          meta={name === "Marcão" ? "Goleiro" : "Linha"}
+          selected={chosen === name}
+          onClick={() => setChosen(name)}
+        />
+      ))}
+    </ListGroup>
+  )
+}
+
 const GROUP_PALETTE = [
   { name: "Vermelho", hex: "#D93636" },
   { name: "Mostarda", hex: "#A67C00" },
@@ -691,7 +729,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Topo de detalhe" note="Telas empilhadas: voltar redondo em roxo 10%, título centrado, no máximo uma ação.">
+      <Block title="Topo de detalhe" note={<>Telas empilhadas: voltar redondo em roxo 10%, título centrado, no máximo uma ação. Sem <Code>onBack</Code>, o voltar não aparece.</>}>
         <Demo>
           <Phone>
             <DetailHeader
@@ -699,6 +737,13 @@ export function ScreenPatterns() {
               subtitle="10/11 · Arena Vila Madalena"
               onBack={() => {}}
               action={<HeaderButton icon={iconPath("share-outline")} label="Compartilhar" />}
+            />
+          </Phone>
+          <Phone>
+            <DetailHeader
+              title="Racha do Bolinha"
+              subtitle="Convite"
+              action={<HeaderButton icon={iconPath("sign-out")} label="Sair" />}
             />
           </Phone>
         </Demo>
@@ -922,6 +967,42 @@ export function ScreenPatterns() {
               <ListRow start={<Icon path={iconPath("group")} className="size-5 text-ink" />} title="Jogadores" end={<Num className="text-muted-foreground">19</Num>} chevron onClick={() => {}} />
               <ListRow start={<Icon path={iconPath("invite")} className="size-5 text-ink" />} title="Convidar para o grupo" chevron href="#screen-patterns" />
             </ListGroup>
+          </div>
+        </Demo>
+      </Block>
+
+      <Block title="Linha escolhida" note={<>Com <Code>selected</Code>, a linha fica em roxo 6% com o check no fim.</>}>
+        <Demo>
+          <ChosenPlayer />
+        </Demo>
+      </Block>
+
+      <Block title="Pedidos de entrada" note="Quem pede, como quem, e as duas respostas na linha: Aprovar secundário e Recusar em rosa-tinta. No celular os botões descem para baixo do nome. Enquanto uma resposta está a caminho, as outras esperam.">
+        <Demo>
+          <ListGroup title="Pendentes">
+            <JoinRequestRow name="Igor Matos" initials="IM" detail="Jogador: Igão" onApprove={() => {}} onDecline={() => {}} />
+            <JoinRequestRow name={LONG_NAME} initials="O" detail="Sou novo · Goleiro" onApprove={() => {}} onDecline={() => {}} />
+          </ListGroup>
+          <ListGroup title="Pendentes">
+            <JoinRequestRow name="Igor Matos" initials="IM" detail="Jogador: Igão" onApprove={() => {}} onDecline={() => {}} answering="approve" disabled />
+            <JoinRequestRow name="Bia Rocha" initials="BR" detail="Sou novo · Linha" onApprove={() => {}} onDecline={() => {}} disabled />
+          </ListGroup>
+        </Demo>
+      </Block>
+
+      <Block title="Link de convite" note="O link só se lê e fica todo marcado com o foco. Compartilhar é a ação principal; gerar outro anula este, e a tela pede confirmação.">
+        <Demo>
+          <div className="rounded-xl bg-surface p-4">
+            <InviteLinkCard url={INVITE_URL} shareHref="https://wa.me/" onCopy={() => {}} onReplace={() => {}} />
+          </div>
+        </Demo>
+      </Block>
+
+      <Block title="Liga e desliga" note="O rótulo e a explicação à esquerda, o interruptor à direita.">
+        <Demo>
+          <div className="flex flex-col gap-5 rounded-xl bg-surface p-4">
+            <ApprovalSwitch />
+            <ApprovalSwitch disabled />
           </div>
         </Demo>
       </Block>

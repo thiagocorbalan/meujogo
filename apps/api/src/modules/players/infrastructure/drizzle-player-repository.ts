@@ -2,12 +2,19 @@ import { and, asc, eq, inArray, type SQL } from "drizzle-orm"
 import { randomUUID } from "node:crypto"
 import type { Database } from "../../../db/database.js"
 import { isForeignKeyViolation } from "../../../db/postgres-error.js"
-import { groupSettings, player } from "../../../db/schema/index.js"
+import {
+  REQUESTED_PLAYER_KEY,
+  groupSettings,
+  player,
+} from "../../../db/schema/index.js"
 import type {
   PlayerRef,
   PlayerRepository,
 } from "../application/ports/player-repository.js"
-import { PlayerHasHistoryError } from "../domain/player-errors.js"
+import {
+  PlayerHasHistoryError,
+  PlayerRequestedError,
+} from "../domain/player-errors.js"
 import type {
   GoalkeeperMode,
   NewPlayer,
@@ -148,6 +155,9 @@ export class DrizzlePlayerRepository implements PlayerRepository {
         .returning({ avatarKey: player.avatarKey })
       return deleted ?? null
     } catch (error) {
+      if (isForeignKeyViolation(error, REQUESTED_PLAYER_KEY)) {
+        throw new PlayerRequestedError()
+      }
       if (isForeignKeyViolation(error)) throw new PlayerHasHistoryError()
       throw error
     }

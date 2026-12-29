@@ -8,13 +8,18 @@ interface Query {
   params: unknown[]
 }
 
-/** Answers each statement with the rows that the test chooses, and keeps what was asked. */
+/** Answers each statement with the rows that the test chooses, or throws, and keeps what was asked. */
 export function databaseAnswering(answer: (text: string) => unknown[][]): {
   db: Database
   queries: Query[]
 } {
   const queries: Query[] = []
-  const query = async ({ text }: { text: string }, params: unknown[]) => {
+  // The statements of a transaction, such as `begin`, come as plain text.
+  const query = async (
+    input: string | { text: string },
+    params: unknown[] = []
+  ) => {
+    const text = typeof input === "string" ? input : input.text
     queries.push({ text, params })
     return { rows: answer(text) }
   }

@@ -1,0 +1,1 @@
+ALTER TABLE "player" ADD CONSTRAINT "player_group_id_id_unique" UNIQUE("group_id","id");

@@ -26,30 +26,26 @@ function LoginBackground({ className, style, children, ...props }: React.Compone
 }
 
 type InviteCardProps = Omit<React.ComponentProps<"section">, "children"> & {
-  /** Escudo do grupo; sem ele, as iniciais. */
-  crest?: React.ReactNode
-  initials?: string
+  /** `GroupCrest` do grupo, de 40 px. */
+  crest: React.ReactNode
   group: string
   detail?: React.ReactNode
   lead?: React.ReactNode
 }
 
 /** Convite para o grupo, em branco 8% sobre o fundo do login. */
-function InviteCard({ crest, initials, group, detail, lead = "Você foi convidado para o", className, ...props }: InviteCardProps) {
+function InviteCard({ crest, group, detail, lead = "Você foi convidado para o", className, ...props }: InviteCardProps) {
   return (
     <section
       data-slot="invite-card"
       className={cn("flex items-center gap-3.5 rounded-xl bg-white/[0.08] p-4", className)}
       {...props}
     >
-      {crest ?? (
-        <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white/[0.16] font-display text-[13px] font-semibold text-white">
-          {initials}
-        </span>
-      )}
+      {/* O roxo de um grupo sem cor sumiria neste fundo. */}
+      <span className="flex shrink-0 rounded-lg ring-1 ring-white/20">{crest}</span>
       <span className="flex min-w-0 flex-col">
         <span className="text-sm leading-snug font-medium text-white/80">{lead}</span>
-        <span className="text-[15px] leading-snug font-bold text-white">{group}</span>
+        <span className="text-[15px] leading-snug font-bold wrap-anywhere text-white">{group}</span>
         {detail ? <span className="mt-0.5 text-[13px] leading-snug text-white/60">{detail}</span> : null}
       </span>
     </section>

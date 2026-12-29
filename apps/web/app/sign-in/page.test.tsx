@@ -48,3 +48,13 @@ test.each([
 
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith(destination))
 })
+
+test("the invite comes before the last group and before having none", async () => {
+  await renderPage({ invite: "abc" }, {
+    status: "signed_in",
+    account: { name: "Rodrigo", email: "rodrigo@email.com", image: null },
+    groups: [],
+  })
+
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/invite/abc"))
+})

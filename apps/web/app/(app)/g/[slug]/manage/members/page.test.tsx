@@ -59,6 +59,8 @@ function open(role: GroupRole, members: Member[] = everyone, handlers: Handlers 
   const api = stubApi({
     [LIST]: () => Response.json({ members: server.members }),
     [GROUPS]: () => Response.json({ groups: groupsAs(server.role) }),
+    [`GET /groups/${SLUG}/join-requests`]: () => Response.json({ requests: [] }),
+    [`GET /groups/${SLUG}/invite`]: () => Response.json({ invite: null }),
     ...handlers,
   })
   return { api, queryClient: renderInGroup(<Page />, role) }
@@ -168,7 +170,7 @@ describe("the owner alone in the group", () => {
     expect(screen.queryByRole("button", { name: /^Rodrigo/ })).toBeNull()
     fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Convidar para o grupo" }))
 
-    expect(await screen.findByText("O link de convite chega em breve.")).toBeDefined()
+    expect(await screen.findByRole("dialog", { name: "Convidar para o grupo" })).toBeDefined()
   })
 })
 
@@ -197,7 +199,7 @@ describe("who can do what", () => {
     open(role)
     fireEvent.click(await screen.findByRole("button", { name: "Convidar para o grupo" }))
 
-    expect(await screen.findByText("O link de convite chega em breve.")).toBeDefined()
+    expect(await screen.findByRole("dialog", { name: "Convidar para o grupo" })).toBeDefined()
   })
 
   test.each([

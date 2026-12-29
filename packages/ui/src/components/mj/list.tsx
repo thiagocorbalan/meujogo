@@ -68,6 +68,8 @@ type ListRowProps = {
   chevron?: boolean
   /** A linha do próprio usuário, em roxo 6%. */
   self?: boolean
+  /** A linha escolhida, em roxo 6% com o check. */
+  selected?: boolean
   /** 48, 56 ou 64 px; 64 com avatar e meta. */
   height?: keyof typeof HEIGHTS
   href?: string
@@ -77,7 +79,7 @@ type ListRowProps = {
   className?: string
 }
 
-function ListRow({ start, title, meta, end, chevron, self, height = "default", href, linkComponent: Link = "a", onClick, className }: ListRowProps) {
+function ListRow({ start, title, meta, end, chevron, self, selected, height = "default", href, linkComponent: Link = "a", onClick, className }: ListRowProps) {
   const body = (
     <>
       {start ? <span className="flex shrink-0 items-center">{start}</span> : null}
@@ -91,16 +93,17 @@ function ListRow({ start, title, meta, end, chevron, self, height = "default", h
           <span className="truncate text-[15px] leading-snug font-bold text-foreground">{title}</span>
           {meta ? <span className="truncate text-[13px] leading-tight font-medium text-muted-foreground">{meta}</span> : null}
         </span>
-        {end || chevron ? (
+        {end || chevron || selected ? (
           <span className="flex shrink-0 items-center gap-2">
             {end}
+            {selected ? <Icon path={iconPath("check")} title="Escolhido" className="size-5 text-ink" /> : null}
             {chevron ? <Icon path={iconPath("next")} className="size-5 text-muted-foreground" /> : null}
           </span>
         ) : null}
       </span>
     </>
   )
-  const rowClass = cn("flex w-full items-center pl-4", HEIGHTS[height], self && "bg-tint-6")
+  const rowClass = cn("flex w-full items-center pl-4", HEIGHTS[height], (self || selected) && "bg-tint-6")
   const interactiveClass = cn(rowClass, "outline-none transition-colors duration-150 hover:bg-tint-6 focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset")
 
   return (
@@ -110,7 +113,7 @@ function ListRow({ start, title, meta, end, chevron, self, height = "default", h
           {body}
         </Link>
       ) : onClick ? (
-        <button type="button" onClick={onClick} className={interactiveClass}>
+        <button type="button" aria-current={selected || undefined} onClick={onClick} className={interactiveClass}>
           {body}
         </button>
       ) : (

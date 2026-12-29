@@ -1,6 +1,8 @@
 import {
+  editableGroupSettingsSchema,
   GROUP_SETTINGS_RANGES,
   updateGroupSettingsRequestSchema,
+  type EditableGroupSettings,
   type GroupSettings,
   type UpdateGroupSettingsRequest,
 } from "@meujogo/shared"
@@ -8,7 +10,7 @@ import {
 export type NumberSetting = keyof typeof GROUP_SETTINGS_RANGES
 
 /** A number is `null` while its field is empty. */
-export type SettingsFields = Omit<UpdateGroupSettingsRequest, NumberSetting> & Record<NumberSetting, number | null>
+export type SettingsFields = Omit<EditableGroupSettings, NumberSetting> & Record<NumberSetting, number | null>
 
 /** Only what the person touched: the other fields follow the settings, even when they change behind the form. */
 export type SettingsEdits = Partial<SettingsFields>
@@ -35,8 +37,8 @@ export function realEdits(settings: GroupSettings, edits: SettingsEdits): Settin
   )
 }
 
-export function parseSettings(fields: SettingsFields): Parsed {
-  const result = updateGroupSettingsRequestSchema.safeParse(fields)
+export function parseChanges(changes: SettingsEdits): Parsed {
+  const result = updateGroupSettingsRequestSchema.safeParse(changes)
   if (result.success) return { request: result.data, errors: null }
   const errors: SettingsErrors = {}
   for (const { path, message } of result.error.issues) errors[path.join(".")] ??= message
@@ -44,6 +46,6 @@ export function parseSettings(fields: SettingsFields): Parsed {
 }
 
 export function rangeError(field: NumberSetting, value: number | null): string | null {
-  const result = updateGroupSettingsRequestSchema.shape[field].safeParse(value)
+  const result = editableGroupSettingsSchema.shape[field].safeParse(value)
   return result.success ? null : (result.error.issues[0]?.message ?? null)
 }

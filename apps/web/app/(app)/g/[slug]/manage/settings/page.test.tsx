@@ -101,7 +101,7 @@ function render({
     [GET]: () => Response.json(stored),
     [LIST]: () => Response.json({ venues: courts }),
     [PUT]: ({ body }) => {
-      stored = { ...(body as typeof editable), initialElo }
+      stored = { ...stored, ...(body as Partial<GroupSettings>) }
       return Response.json(stored)
     },
     ...handlers,
@@ -225,7 +225,7 @@ describe("editing", () => {
     save()
 
     expect(await screen.findByText(SAVED)).toBeDefined()
-    expect(api.writes()).toEqual([{ route: PUT, body: { ...editable, ...otherNumbers } }])
+    expect(api.writes()).toEqual([{ route: PUT, body: otherNumbers }])
     expect(hasSaveButton()).toBe(false)
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }))
   })
@@ -240,7 +240,7 @@ describe("editing", () => {
     save()
 
     expect(await screen.findByText(SAVED)).toBeDefined()
-    expect(api.writes()).toEqual([{ route: PUT, body: { ...editable, ...otherChoices } }])
+    expect(api.writes()).toEqual([{ route: PUT, body: otherChoices }])
   })
 
   test("CA1: saves the switches and the default court", async () => {
@@ -252,7 +252,7 @@ describe("editing", () => {
     save()
 
     expect(await screen.findByText(SAVED)).toBeDefined()
-    expect(api.writes()).toEqual([{ route: PUT, body: { ...editable, ...otherSwitches } }])
+    expect(api.writes()).toEqual([{ route: PUT, body: otherSwitches }])
   })
 
   test("CA1: opens with every value that was saved", async () => {
@@ -294,7 +294,7 @@ describe("editing", () => {
     expect(hasSaveButton()).toBe(false)
   })
 
-  test("without the changeover the minutes go away, and what was saved is sent", async () => {
+  test("without the changeover the minutes go away, and the ones that are saved stay", async () => {
     const { api } = await open({ initial: { ...settings, changeoverEnabled: true, changeoverMin: 7 } })
 
     type("Minutos de troca", "40")
@@ -303,7 +303,7 @@ describe("editing", () => {
     save()
 
     await screen.findByText(SAVED)
-    expect(api.writes()[0]?.body).toEqual({ ...editable, changeoverEnabled: false, changeoverMin: 7 })
+    expect(api.writes()[0]?.body).toEqual({ changeoverEnabled: false })
   })
 
   test("says that the distribution does not work yet", async () => {
@@ -401,6 +401,19 @@ describe("E2: more teams than default vests", () => {
     )
   })
 
+  test("CA3: shows the error in the number of teams even when only the court was changed", async () => {
+    const { api } = await open({ handlers: { [PUT]: lacking } })
+    await chooseCourt("Sesc Pompeia")
+    save()
+
+    await waitFor(() => expect(messageOf(number("Máximo de times"))).toBe(LACKING))
+    expect(api.writes()[0]?.body).toEqual({ defaultVenueId: sesc.id })
+    expect(document.activeElement).toBe(number("Máximo de times"))
+    expect(screen.getByRole("link", { name: "Adicionar coletes à quadra" }).getAttribute("href")).toBe(
+      `${COURTS_SCREEN}/${sesc.id}`
+    )
+  })
+
   test("CA3: choosing another court takes the error away", async () => {
     await open({ handlers: { [PUT]: lacking } })
     type("Máximo de times", "4")
@@ -489,7 +502,7 @@ describe("the default court", () => {
     type("Fator K", "40")
     save()
     await screen.findByText(SAVED)
-    expect(api.writes()[0]?.body).toEqual({ ...editable, eloKFactor: 40, defaultVenueId: null })
+    expect(api.writes()[0]?.body).toEqual({ eloKFactor: 40 })
   })
 })
 
@@ -516,22 +529,20 @@ describe("a default court that leaves the list", () => {
       (call.body as GroupSettings).defaultVenueId === Q2.id || !keep ? refuse() : keep(call)
   }
 
-  test("the screen follows the one that is saved, and saving keeps it", async () => {
-    const { api, queryClient } = await open({ initial, courts: [Q1, Q2, Q3] })
+  test("saving something else does not send the court, and shows the one that is saved", async () => {
+    const { api } = await open({ initial, courts: [Q1, Q2, Q3] })
     await chooseCourt("Quadra 2")
     save()
     await screen.findByText(SAVED)
     archiveQ2(api, Q3.id)
+    api.handlers[PUT] = ({ body }) => Response.json({ ...initial, defaultVenueId: Q3.id, ...(body as object) })
 
     type("Duração do jogo", "90")
     save()
-    await waitFor(() => expect(combobox().textContent).toContain("Quadra 3"))
-    await waitFor(() => expect(isHeld()).toBe(false))
-    save()
 
-    await waitFor(() => expect(hasSaveButton()).toBe(false))
-    expect(api.writes().at(-1)?.body).toMatchObject({ sessionDurationMin: 90, defaultVenueId: Q3.id })
-    expect(queryClient.getQueryData(SETTINGS_KEY)).toMatchObject({ defaultVenueId: Q3.id })
+    await waitFor(() => expect(combobox().textContent).toContain("Quadra 3"))
+    expect(hasSaveButton()).toBe(false)
+    expect(api.writes().at(-1)?.body).toEqual({ sessionDurationMin: 90 })
   })
 
   test("reading again by itself does not make a change", async () => {
@@ -630,7 +641,19 @@ describe("saving", () => {
     expect(number("Fator K").value).toBe("40")
     save()
     await screen.findByText(SAVED)
-    expect(api.writes()[0]?.body).toEqual({ ...editable, eloKFactor: 40, matchDurationMin: 12 })
+    expect(api.writes()[0]?.body).toEqual({ eloKFactor: 40 })
+  })
+
+  test("an old screen does not turn off the approval that another admin turned on", async () => {
+    const { api, queryClient } = await open()
+    api.handlers[PUT] = ({ body }) => Response.json({ ...settings, requiresApproval: true, ...(body as object) })
+    type("Fator K", "40")
+    save()
+    await screen.findByText(SAVED)
+
+    expect(api.writes()[0]?.body).toEqual({ eloKFactor: 40 })
+    expect(queryClient.getQueryData(SETTINGS_KEY)).toMatchObject({ requiresApproval: true })
+    expect(isOn("Aprovar quem entra")).toBe(true)
   })
 
   test("a field put back to what is saved follows the settings again", async () => {
@@ -676,7 +699,7 @@ describe("saving", () => {
     expect(screen.queryByRole("alert")).toBeNull()
   })
 
-  test("the settings are read again before saving when a court was written, and the new default is the one sent", async () => {
+  test("the settings are read again before saving when a court was written, and the new default is left alone", async () => {
     const { api, queryClient } = await open()
     let answer: (response: Response) => void = () => {}
     api.handlers[GET] = () => new Promise((resolve) => (answer = resolve))
@@ -692,7 +715,7 @@ describe("saving", () => {
     await waitFor(() => expect(isHeld()).toBe(false))
     save()
     await screen.findByText(SAVED)
-    expect(api.writes()[0]?.body).toEqual({ ...editable, eloKFactor: 40, defaultVenueId: sesc.id })
+    expect(api.writes()[0]?.body).toEqual({ eloKFactor: 40 })
   })
 
   test("waits for a court that is still being written, and then reads the settings again", async () => {
@@ -717,7 +740,7 @@ describe("saving", () => {
     await waitFor(() => expect(isHeld()).toBe(false))
     save()
     await screen.findByText(SAVED)
-    expect(api.writes()[0]?.body).toMatchObject({ eloKFactor: 40, defaultVenueId: sesc.id })
+    expect(api.writes()[0]?.body).toEqual({ eloKFactor: 40 })
   })
 
   test("does not save over settings that could not be read again, and offers to try", async () => {
@@ -738,7 +761,7 @@ describe("saving", () => {
     expect(screen.queryByRole("alert")).toBeNull()
     save()
     await screen.findByText(SAVED)
-    expect(api.writes()[0]?.body).toMatchObject({ eloKFactor: 40, defaultVenueId: sesc.id })
+    expect(api.writes()[0]?.body).toEqual({ eloKFactor: 40 })
   })
 
   test("a session that ended does not hold the next try", async () => {

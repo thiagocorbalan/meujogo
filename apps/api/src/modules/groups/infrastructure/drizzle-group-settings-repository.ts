@@ -57,8 +57,8 @@ export class DrizzleGroupSettingsRepository implements GroupSettingsRepository {
       return await this.db.transaction(async (tx) => {
         // Whoever waits holds a connection that the other groups need.
         await tx.execute(sql`set local lock_timeout = '1s'`)
-        await lockSettings(tx, groupId)
-        return work(new DrizzleLockedGroupSettings(tx, groupId))
+        const current = await lockSettings(tx, groupId)
+        return work(new DrizzleLockedGroupSettings(tx, groupId, current))
       })
     } catch (error) {
       if (isLockTimeout(error)) throw new SettingsBusyError()
@@ -70,28 +70,16 @@ export class DrizzleGroupSettingsRepository implements GroupSettingsRepository {
 class DrizzleLockedGroupSettings implements LockedGroupSettings {
   constructor(
     private readonly tx: Transaction,
-    private readonly groupId: string
+    private readonly groupId: string,
+    readonly current: GroupSettings
   ) {}
 
-  async hasDefaultVenue(): Promise<boolean> {
-    const found = await this.tx
-      .select({ id: venue.id })
-      .from(venue)
-      .where(this.isDefaultVenue())
-      .limit(1)
-    return found.length > 0
+  findDefaultVenue(): Promise<SettingsVenue | null> {
+    return this.findVenue(this.isDefaultVenue())
   }
 
-  async findActiveVenue(venueId: string): Promise<SettingsVenue | null> {
-    const [found] = await this.tx
-      .select({
-        id: venue.id,
-        isDefault: venue.isDefault,
-        vestSet: venue.vestSet,
-      })
-      .from(venue)
-      .where(and(this.isVenue(venueId), isNull(venue.archivedAt)))
-    return found ?? null
+  findActiveVenue(venueId: string): Promise<SettingsVenue | null> {
+    return this.findVenue(and(this.isVenue(venueId), isNull(venue.archivedAt)))
   }
 
   async makeVenueDefault(venueId: string): Promise<void> {
@@ -106,14 +94,28 @@ class DrizzleLockedGroupSettings implements LockedGroupSettings {
       .where(this.isVenue(venueId))
   }
 
-  async save(settings: EditableGroupSettings): Promise<GroupSettings> {
+  async save(changes: Partial<EditableGroupSettings>): Promise<GroupSettings> {
     const [saved] = await this.tx
       .update(groupSettings)
-      .set(settings)
+      .set(changes)
       .where(eq(groupSettings.groupId, this.groupId))
       .returning(SETTINGS_COLUMNS)
     if (!saved) throw new Error("Settings were not saved")
     return saved
+  }
+
+  private async findVenue(
+    condition: SQL | undefined
+  ): Promise<SettingsVenue | null> {
+    const [found] = await this.tx
+      .select({
+        id: venue.id,
+        isDefault: venue.isDefault,
+        vestSet: venue.vestSet,
+      })
+      .from(venue)
+      .where(condition)
+    return found ?? null
   }
 
   private isVenue(venueId: string): SQL | undefined {
@@ -126,11 +128,15 @@ class DrizzleLockedGroupSettings implements LockedGroupSettings {
 }
 
 /** The changes of venues lock the same row, so both see the final state of each other. */
-async function lockSettings(tx: Transaction, groupId: string): Promise<void> {
+async function lockSettings(
+  tx: Transaction,
+  groupId: string
+): Promise<GroupSettings> {
   const [locked] = await tx
-    .select({ groupId: groupSettings.groupId })
+    .select(SETTINGS_COLUMNS)
     .from(groupSettings)
     .where(eq(groupSettings.groupId, groupId))
     .for("update")
   if (!locked) throw new Error("Group without settings")
+  return locked
 }

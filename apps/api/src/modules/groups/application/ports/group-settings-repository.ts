@@ -9,12 +9,14 @@ export const GROUP_SETTINGS_REPOSITORY = Symbol("GroupSettingsRepository")
 
 /** The settings of one group, while nobody else can change them or its venues. */
 export interface LockedGroupSettings {
-  hasDefaultVenue(): Promise<boolean>
+  readonly current: GroupSettings
+  findDefaultVenue(): Promise<SettingsVenue | null>
   /** `null` means that the group has no such venue, or that it is archived. */
   findActiveVenue(venueId: string): Promise<SettingsVenue | null>
   /** Takes the mark from the previous default venue. */
   makeVenueDefault(venueId: string): Promise<void>
-  save(settings: EditableGroupSettings): Promise<GroupSettings>
+  /** At least one; the others stay as they are. */
+  save(changes: Partial<EditableGroupSettings>): Promise<GroupSettings>
 }
 
 export interface GroupSettingsRepository {

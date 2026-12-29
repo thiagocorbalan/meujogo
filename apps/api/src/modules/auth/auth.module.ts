@@ -1,16 +1,15 @@
 import {
   Global,
-  Logger,
   Module,
   type INestApplicationContext,
   type Provider,
 } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
-import { Resend } from "resend"
 import { envShape, type Env } from "../../config/env.js"
 import { DATABASE, type Database } from "../../db/database.js"
 import { toDomainErrorResponse } from "../../http/domain-error-response.js"
 import { AUTHENTICATE_REQUEST } from "../../kernel/authenticate-request.js"
+import { EMAIL_SENDER, type EmailSender } from "../../kernel/email-sender.js"
 import { AUTHORIZE_SUPERADMIN } from "../../kernel/superadmin-access.js"
 import { ConsumeSignInCodeQuota } from "./application/consume-sign-in-code-quota.js"
 import { DeliverSignInCode } from "./application/deliver-sign-in-code.js"
@@ -58,8 +57,7 @@ import {
   type Auth,
 } from "./infrastructure/better-auth/create-auth.js"
 import { DrizzleSignInCodeRateLimiter } from "./infrastructure/drizzle-sign-in-code-rate-limiter.js"
-import { LogSignInCodeMailer } from "./infrastructure/log-sign-in-code-mailer.js"
-import { ResendSignInCodeMailer } from "./infrastructure/resend-sign-in-code-mailer.js"
+import { EmailSignInCodeMailer } from "./infrastructure/email-sign-in-code-mailer.js"
 import {
   withApiErrorBody,
   type FetchHandler,
@@ -72,21 +70,6 @@ export const AUTH_HTTP_HANDLER = Symbol("AuthHttpHandler")
 const ENV = Symbol("Env")
 const TOTP_USE_CASES = Symbol("TotpUseCases")
 
-export function createSignInCodeMailer(env: Env): SignInCodeMailer {
-  if (env.RESEND_API_KEY && env.EMAIL_FROM) {
-    return new ResendSignInCodeMailer(
-      new Resend(env.RESEND_API_KEY).emails,
-      env.EMAIL_FROM
-    )
-  }
-  if (env.NODE_ENV !== "development") {
-    throw new Error(
-      "RESEND_API_KEY and EMAIL_FROM are required outside development"
-    )
-  }
-  return new LogSignInCodeMailer(new Logger("SignInCode"))
-}
-
 function envFrom(config: ConfigService<Env, true>): Env {
   const names = envShape.keyof().options
   return Object.fromEntries(
@@ -98,8 +81,8 @@ const providers: Provider[] = [
   { provide: ENV, inject: [ConfigService], useFactory: envFrom },
   {
     provide: SIGN_IN_CODE_MAILER,
-    inject: [ENV],
-    useFactory: createSignInCodeMailer,
+    inject: [EMAIL_SENDER],
+    useFactory: (emails: EmailSender) => new EmailSignInCodeMailer(emails),
   },
   {
     provide: SIGN_IN_CODE_RATE_LIMITER,

@@ -39,6 +39,9 @@ export interface PlayerRepository {
     ref: PlayerRef,
     avatarKey: string
   ): Promise<{ previousKey: string | null } | null>
-  /** Throws `PlayerHasHistoryError` when something still points to the player. */
+  /**
+   * Throws `PlayerRequestedError` while someone waits to join as the player, and
+   * `PlayerHasHistoryError` when something else still points to it.
+   */
   delete(ref: PlayerRef): Promise<{ avatarKey: string | null } | null>
 }

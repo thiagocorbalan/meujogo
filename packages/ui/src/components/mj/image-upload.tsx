@@ -45,9 +45,10 @@ function ImageUpload({
   disabled,
 }: ImageUploadProps) {
   const id = React.useId()
-  const [wasRefused, setWasRefused] = React.useState(false)
-  const shownError = wasRefused ? REFUSED_IMAGE_TEXT : error
-  const source = file ?? currentUrl
+  const source = file ?? currentUrl ?? null
+  // A recusa vale enquanto a imagem do campo é a mesma: trocada ou tirada, não há mais o que corrigir.
+  const [refusal, setRefusal] = React.useState<{ source: ImageSource | null } | null>(null)
+  const shownError = refusal?.source === source ? REFUSED_IMAGE_TEXT : error
   const errorId = `${id}-error`
   const descriptionId = `${id}-description`
   const describedBy = [shownError && errorId, description && descriptionId].filter(Boolean).join(" ")
@@ -56,7 +57,7 @@ function ImageUpload({
     const chosen = event.target.files?.[0]
     if (!chosen) return
     const isAccepted = isAcceptedImage(chosen)
-    setWasRefused(!isAccepted)
+    setRefusal(isAccepted ? null : { source })
     if (isAccepted) onFileChange(chosen)
     // Otherwise choosing the same file again would not fire a change.
     event.target.value = ""

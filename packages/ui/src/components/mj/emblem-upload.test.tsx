@@ -208,6 +208,19 @@ describe("taking the emblem away", () => {
     expect(stub.heldUrls.size).toBe(0)
   })
 
+  it("takes the refusal of a file along with it", () => {
+    render(<Field saved={OLD} />)
+    choose(picture("application/pdf"))
+    expect(screen.getByRole("alert").textContent).toBe(REFUSED)
+
+    fireEvent.click(remove()!)
+
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(input().hasAttribute("aria-invalid")).toBe(false)
+    choose(picture("application/pdf"))
+    expect(screen.getByRole("alert").textContent).toBe(REFUSED)
+  })
+
   it("is locked with the field", () => {
     const onRemove = vi.fn()
     render(<Field saved={OLD} disabled onRemove={onRemove} />)

@@ -219,4 +219,14 @@ describe("replaceEmblem (RN-183)", () => {
       "group_1",
     ])
   })
+
+  it("writes null to leave the group without an emblem", async () => {
+    const { result, ofWork } = await editing((identity) =>
+      identity.replaceEmblem(null)
+    )
+
+    expect(result).toEqual({ previousKey: "old.webp" })
+    expect(ofWork[0]?.text).toMatch(/^update "group" set "emblem_key" = \$1/)
+    expect(ofWork[0]?.params).toEqual([null, expect.any(String), "group_1"])
+  })
 })

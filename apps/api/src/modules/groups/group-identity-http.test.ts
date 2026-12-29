@@ -198,26 +198,43 @@ async function putEmblem(
   return { status: response.status, body: await response.json() }
 }
 
+async function deleteEmblem(account: string | null = "ana", slug = "racha") {
+  const response = await fetch(`${url}/groups/${slug}/emblem`, {
+    method: "DELETE",
+    headers: account ? { cookie: account } : {},
+  })
+  const text = await response.text()
+  return { status: response.status, body: text ? JSON.parse(text) : null }
+}
+
 describe("roles (RN-001, RN-002)", () => {
   const routes = [
     [
       "PATCH identity",
+      200,
       (account: string | null, slug?: string) =>
         patch({ name: "Outro" }, account, slug),
     ],
     [
       "PUT emblem",
+      200,
       (account: string | null, slug?: string) =>
         putEmblem(undefined, account, slug),
     ],
+    ["DELETE emblem", 204, deleteEmblem],
   ] as const
 
-  it.each(routes)("%s is for the admin and the owner", async (_name, call) => {
-    expect((await call("olga")).status).toBe(200)
-    expect((await call("ana")).status).toBe(200)
-  })
+  it.each(routes)(
+    "%s answers the admin and the owner with %i",
+    async (_name, status, call) => {
+      expect((await call("olga")).status).toBe(status)
+      expect((await call("ana")).status).toBe(status)
+    }
+  )
 
-  it.each(routes)("%s refuses everyone else", async (_name, call) => {
+  it.each(routes)("%s refuses everyone else", async (_name, _status, call) => {
+    identity.row.emblemKey = "old.webp"
+    images.add("old.webp")
     const before = structuredClone(identity.row)
 
     for (const slug of ["racha", "racha-antigo"]) {
@@ -226,12 +243,12 @@ describe("roles (RN-001, RN-002)", () => {
       expect((await call(null, slug)).status).toBe(401)
     }
     expect(identity.row).toEqual(before)
-    expect(images.size).toBe(0)
+    expect([...images]).toEqual(["old.webp"])
   })
 
   it.each(routes)(
     "%s answers a stranger the same 404 for a current, old and missing address",
-    async (_name, call) => {
+    async (_name, _status, call) => {
       const missing = await call("stranger", "no-such-group")
 
       expect(missing.status).toBe(404)
@@ -417,5 +434,34 @@ describe("PUT /groups/:slug/emblem (RN-183)", () => {
 
     expect((await putEmblem()).status).toBe(503)
     expect(images.size).toBe(0)
+  })
+})
+
+describe("DELETE /groups/:slug/emblem (RN-015)", () => {
+  it("answers 204 without a body, deletes the file and accepts a repetition", async () => {
+    await putEmblem()
+
+    await expect(deleteEmblem()).resolves.toEqual({ status: 204, body: null })
+    expect(identity.row.emblemKey).toBeNull()
+    expect(images.size).toBe(0)
+    await expect(deleteEmblem()).resolves.toEqual({ status: 204, body: null })
+  })
+
+  it("works by the old address of the group", async () => {
+    await putEmblem()
+
+    expect((await deleteEmblem("ana", "racha-antigo")).status).toBe(204)
+    expect(identity.row.emblemKey).toBeNull()
+  })
+
+  it("keeps the emblem when others hold the identity for too long", async () => {
+    await putEmblem()
+    identity.isBusy = true
+
+    const { status, body } = await deleteEmblem()
+
+    expect(status).toBe(503)
+    expect(apiErrorSchema.parse(body).code).toBe("identity_busy")
+    expect([...images]).toEqual(["emblem-1.webp"])
   })
 })

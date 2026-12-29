@@ -1,4 +1,12 @@
-import { Body, Controller, Patch, Put } from "@nestjs/common"
+import {
+  Body,
+  Controller,
+  Delete,
+  HttpCode,
+  HttpStatus,
+  Patch,
+  Put,
+} from "@nestjs/common"
 import {
   groupEmblemSchema,
   updateGroupIdentityRequestSchema,
@@ -12,6 +20,7 @@ import { RequireGroupRole } from "../../../http/require-group-role.decorator.js"
 import { ZodValidationPipe } from "../../../http/zod-validation.pipe.js"
 import type { GroupAccess } from "../../../kernel/group-access.js"
 import { ChangeGroupEmblem } from "../application/change-group-emblem.js"
+import { RemoveGroupEmblem } from "../application/remove-group-emblem.js"
 import { UpdateGroupIdentity } from "../application/update-group-identity.js"
 import { GroupPresenter } from "./group-presenter.js"
 
@@ -20,6 +29,7 @@ export class GroupIdentityController {
   constructor(
     private readonly updateGroupIdentity: UpdateGroupIdentity,
     private readonly changeGroupEmblem: ChangeGroupEmblem,
+    private readonly removeGroupEmblem: RemoveGroupEmblem,
     private readonly presenter: GroupPresenter
   ) {}
 
@@ -45,5 +55,12 @@ export class GroupIdentityController {
     return groupEmblemSchema.parse({
       emblemUrl: await this.changeGroupEmblem.execute(group, content),
     })
+  }
+
+  @Delete("emblem")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequireGroupRole("admin")
+  async removeEmblem(@CurrentGroup() group: GroupAccess): Promise<void> {
+    await this.removeGroupEmblem.execute(group)
   }
 }

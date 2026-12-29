@@ -470,6 +470,24 @@ describe("GET /groups (RN-002)", () => {
   })
 })
 
+describe("a group without emblem and color (RN-015)", () => {
+  it("answers null in the list and in the detail", async () => {
+    const saved = await groups.create({
+      name: "Racha",
+      slug: "racha",
+      ownerId: "ana",
+    } as NewGroup)
+    Object.assign(saved, { emblemKey: null, accentColor: null })
+    const plain = { emblemUrl: null, accentColor: null }
+
+    const list = await get("/groups", "ana")
+    const detail = await get("/groups/racha", "ana")
+
+    expect(await list.json()).toMatchObject({ groups: [plain] })
+    expect(await detail.json()).toMatchObject(plain)
+  })
+})
+
 describe("GET /groups/:slug (RN-001, RN-002)", () => {
   it("answers the group, the role and the open season to a member", async () => {
     await createGroup("Racha", "ana")

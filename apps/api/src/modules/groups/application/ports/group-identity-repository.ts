@@ -23,7 +23,10 @@ export interface LockedGroupIdentity {
   save(
     changes: Omit<GroupIdentityChanges, "slug">
   ): Promise<Omit<GroupSummary, "role">>
-  replaceEmblem(emblemKey: string): Promise<{ previousKey: string | null }>
+  /** `null` leaves the group without an emblem. */
+  replaceEmblem(
+    emblemKey: string | null
+  ): Promise<{ previousKey: string | null }>
 }
 
 export interface GroupIdentityRepository {

@@ -32,6 +32,7 @@ import {
   GROUP_SETTINGS_REPOSITORY,
   type GroupSettingsRepository,
 } from "./application/ports/group-settings-repository.js"
+import { RemoveGroupEmblem } from "./application/remove-group-emblem.js"
 import { UpdateGroupIdentity } from "./application/update-group-identity.js"
 import { UpdateGroupSettings } from "./application/update-group-settings.js"
 import { DrizzleAccountPlanRepository } from "./infrastructure/drizzle-account-plan-repository.js"
@@ -108,6 +109,12 @@ const providers: Provider[] = [
     inject: [GROUP_IDENTITY_REPOSITORY, IMAGE_STORE],
     useFactory: (identities: GroupIdentityRepository, images: ImageStore) =>
       new ChangeGroupEmblem(identities, images),
+  },
+  {
+    provide: RemoveGroupEmblem,
+    inject: [GROUP_IDENTITY_REPOSITORY, IMAGE_STORE],
+    useFactory: (identities: GroupIdentityRepository, images: ImageStore) =>
+      new RemoveGroupEmblem(identities, images),
   },
   {
     provide: ACCOUNT_PLAN_REPOSITORY,

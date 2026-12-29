@@ -1,5 +1,33 @@
 name: meujogo
 
+# `docker compose up -d` starts only the database and the Mailpit. The whole app is `make up`.
+x-app: &app
+  profiles: [app]
+  image: ${COMPOSE_PROJECT_NAME:-meujogo}-dev:${DEV_IMAGE_TAG:-local}
+  # The image exists only here: without this, Compose looks for it on the Docker Hub first.
+  pull_policy: never
+  init: true
+  # A new lockfile changes the label, and the containers are recreated with the new dependencies.
+  labels:
+    app.meujogo.lockfile: ${LOCKFILE_HASH:-}
+  volumes:
+    - type: bind
+      source: .
+      target: /app
+    # Installed for the container's system, apart from the node_modules of the computer.
+    - meujogo-deps:/app/node_modules
+    - meujogo-deps-api:/app/apps/api/node_modules
+    - meujogo-deps-styleguide:/app/apps/styleguide/node_modules
+    - meujogo-deps-web:/app/apps/web/node_modules
+    - meujogo-deps-engines:/app/packages/engines/node_modules
+    - meujogo-deps-eslint-config:/app/packages/eslint-config/node_modules
+    - meujogo-deps-shared:/app/packages/shared/node_modules
+    - meujogo-deps-ui:/app/packages/ui/node_modules
+    - meujogo-next:/app/apps/web/.next
+    - meujogo-uploads:/data/uploads
+
+x-database-url: &database-url postgres://${POSTGRES_USER:-meujogo}:${POSTGRES_PASSWORD:-meujogo}@db:5432/${POSTGRES_DB:-meujogo}
+
 services:
   db:
     image: postgres:16-alpine
@@ -8,7 +36,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-meujogo}
       POSTGRES_DB: ${POSTGRES_DB:-meujogo}
     ports:
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
     volumes:
       - meujogo-pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -23,13 +51,156 @@ services:
       # The lookup runs before the greeting: a slow DNS would time out the API.
       MP_SMTP_DISABLE_RDNS: "true"
     ports:
-      - "127.0.0.1:1025:1025"
-      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 5s
       timeout: 3s
       retries: 10
 
+  # Installs the dependencies, applies the migrations and exits.
+  prepare:
+    <<: *app
+    # Only here: built once, the image is the same for every service that uses it.
+    build:
+      context: .
+      dockerfile: infra/docker/dev.Dockerfile
+      args:
+        HOST_UID: ${HOST_UID:-1000}
+        HOST_GID: ${HOST_GID:-1000}
+    command: ["sh", "infra/docker/prepare.sh"]
+    environment:
+      CI: "true"
+      DATABASE_URL: *database-url
+      # In the volume of node_modules, so that pnpm can link the files instead of copying them.
+      npm_config_store_dir: /app/node_modules/.pnpm-store
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # The API and the web read `shared` and `engines` compiled; this keeps both up to date.
+  packages:
+    <<: *app
+    command:
+      - sh
+      - -c
+      - >-
+        node_modules/.bin/tsc --build --force --watch --preserveWatchOutput
+        packages/shared/tsconfig.build.json packages/engines/tsconfig.build.json
+        | tee /tmp/tsc.log
+    depends_on:
+      prepare:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "grep", "-q", "Watching for file changes", "/tmp/tsc.log"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
+      start_interval: 1s
+
+  api:
+    <<: *app
+    working_dir: /app/apps/api
+    # Nest follows its own code and the types of the packages; Node follows the code of the packages.
+    command:
+      - node_modules/.bin/nest
+      - start
+      - --watch
+      - --exec
+      - node --watch-preserve-output --watch-path=../../packages/shared/dist --watch-path=../../packages/engines/dist
+    env_file:
+      - path: ${API_ENV_FILE:-apps/api/.env}
+        required: false
+    # Wins over the env file, which is written for the API running outside Docker.
+    environment:
+      NODE_ENV: development
+      PORT: "5000"
+      DATABASE_URL: *database-url
+      BETTER_AUTH_URL: ${API_URL:-http://api.meujogo.localhost}
+      WEB_ORIGIN: ${WEB_URL:-http://meujogo.localhost}
+      AUTH_COOKIE_DOMAIN: ""
+      AUTH_IP_ADDRESS_HEADERS: x-real-ip
+      RESEND_API_KEY: ""
+      EMAIL_FROM: ""
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      UPLOADS_DIR: /data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+      packages:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:5000/health').then((r) => r.json()).then(({ db }) => process.exit(db === 'up' ? 0 : 1), () => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
+
+  web:
+    <<: *app
+    command: ["sh", "infra/docker/web.sh"]
+    environment:
+      NEXT_PUBLIC_API_URL: ${API_URL:-http://api.meujogo.localhost}
+      WEB_CACHE_KEY: ${API_URL:-} ${LOCKFILE_HASH:-} ${CHECKOUT_DIR:-}
+    depends_on:
+      packages:
+        condition: service_healthy
+    healthcheck:
+      # Any answer will do: a page would be compiled, and logged, at every check.
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:8080/_next/static/health').catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
+
+  nginx:
+    profiles: [app]
+    image: nginx:1.30.9-alpine
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-80}:80"
+    volumes:
+      - ./infra/nginx:/etc/nginx/conf.d:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8181/"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+
 volumes:
   meujogo-pgdata:
+  meujogo-uploads:
+  meujogo-next:
+  meujogo-deps:
+  meujogo-deps-api:
+  meujogo-deps-styleguide:
+  meujogo-deps-web:
+  meujogo-deps-engines:
+  meujogo-deps-eslint-config:
+  meujogo-deps-shared:
+  meujogo-deps-ui:

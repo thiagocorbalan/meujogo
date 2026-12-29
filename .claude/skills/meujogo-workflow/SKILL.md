@@ -114,17 +114,23 @@ a preview.
 
 ```bash
 cd /home/thiago/dev/meujogo-wt/<branch>
-corepack pnpm install
-docker compose up -d                                  # local Postgres (from COR-29 on)
-corepack pnpm --filter @meujogo/api db:migrate
-corepack pnpm --filter @meujogo/api dev               # API on :5000
-corepack pnpm --filter @meujogo/web dev               # web on :8080
-corepack pnpm --filter @meujogo/styleguide dev        # when the delivery touches packages/ui
+make up API_ENV_FILE=/home/thiago/dev/meujogo/apps/api/.env   # the .env exists only in the main checkout
+corepack pnpm install && corepack pnpm --filter @meujogo/styleguide dev   # when the delivery touches packages/ui
 ```
 
-- The local database is throwaway: resetting it is fine. Loading the 2026 history (COR-46) puts real
-  people's data in it; keep it local.
-- Email codes go to the API log in dev, so the login test needs no inbox.
+- `make up` runs the whole app in Docker, installs the dependencies and applies the migrations: app on
+  http://meujogo.localhost, API on http://api.meujogo.localhost. Google login and a phone on a cable
+  need `make up-localhost` (http://localhost:8080), with the same `API_ENV_FILE` in a worktree.
+- When something is wrong: `make ps`, then `timeout 10 make logs SERVICE=api` (it follows the log and
+  never exits by itself).
+- QA needs only the database: with the app down, `docker compose up -d` starts Postgres and Mailpit.
+- Every checkout shares the same containers and volumes, so one checkout is up at a time and the last
+  `make up` wins. A migration from an unmerged branch stays in the shared database.
+- The volumes `meujogo_*` hold Thiago's test data: never delete or reset them without his word. Loading
+  the 2026 history (COR-46) puts real people's data there; keep it local.
+- Nobody opens the `.env`. If `make up` is denied, Thiago runs it.
+- Emails, login codes included, land in Mailpit: http://mail.meujogo.localhost, or
+  http://localhost:8025 with `make up-localhost`.
 - **The list is an Artifact he validates on.** A page per delivery with each test as a card: where
   (URL, role, account), what to do, expected, and a status (OK / Falhou / Não testei) plus a comment
   that persist in the artifact's `db`. Call `describe_capabilities` of the artifacts server before
@@ -140,7 +146,8 @@ corepack pnpm --filter @meujogo/styleguide dev        # when the delivery touche
   test copied from the issue. Use the `pr` skill. Open it yourself.
 - On the issue: tick the acceptance criteria and automated tests that the gate and QA proved (the
   manual test is his and stays unticked), move it to In Review and comment the PR link.
-- Remove the worktree as soon as the PR is pushed. A later change gets a new worktree. Inside a wave,
+- Remove the worktree as soon as the PR is pushed, unless the app is running from it: the containers
+  mount that folder, so wait for his test and `make down` first. A later change gets a new worktree. Inside a wave,
   remove it only after the merge.
 
 ## 7. Merge (only when he says so)
@@ -158,4 +165,4 @@ corepack pnpm --filter @meujogo/styleguide dev        # when the delivery touche
   mapa de telas) with `atualizado` bumped.
 - Update the local memory with the delivery and decisions, and the front's handoff
   (`session-handoff` skill) if the work continues.
-- Stop the dev servers and `docker compose down` when he asks.
+- Stop the app with `make down` when he asks. A plain `docker compose down` leaves part of it running.

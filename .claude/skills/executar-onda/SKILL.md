@@ -61,7 +61,7 @@ Spec do hub, depois a issue no Linear, depois os documentos do spec-workflow. O 
 - **Assumir** só num destes casos:
   - o arquivo não existe ou está em `released`;
   - está em `stopped` e o Thiago mandou retomar: zere `sessions_without_progress`;
-  - a dona não aparece em `claude agents --json` (campo `sessionId`), ou o Thiago mandou trocar de sessão.
+  - a dona não aparece em `claude agents --json` (campo `sessionId`) ou aparece lá como `done` ou `failed`, ou o Thiago mandou trocar de sessão.
 - Ao assumir com aprovação ou V2 pendente, use `waiting_approval` ou `waiting_v2`, não `running`, confira se a resposta já veio e, se não, só lembre o Thiago do que falta e espere.
 - Antes de assumir de uma dona que caiu em `running`, confira o que ficou pela metade: PRs, worktrees e `findings.md` do passo.
 - Com outra dona ainda ativa, não execute nada: diga qual sessão é e pare.
@@ -103,7 +103,7 @@ flowchart TD
 
 ### 1. Documento da onda
 
-1. Assuma o `wave-run.json` (`step: 0`).
+1. Confira o checkout principal, `/home/thiago/dev/meujogo`: na `main`, sem alteração em arquivo versionado e atualizado (`git pull --ff-only`), porque as skills, os agentes e o hook são lidos dele. Confira também que o `wave-context-limit.mjs` está em `PostToolUse` e `Stop` no `.claude/settings.local.json`. Se algo faltar, relate ao Thiago antes de seguir. Depois assuma o `wave-run.json` (`step: 0`).
 2. Abra um `wave-coordinator` para escrever em `SPEC_ROOT/specs/wave-N-<nome>/`, com os templates de `SPEC_ROOT/user-templates/`:
    - `requirements.md`: escopo, regras (RN/UC), contratos, schema, ordem dos passos e as decisões que faltam do Thiago, cada uma com recomendação. É o que ele aprova.
    - `tasks.md`: uma linha por issue, o placar no dashboard.
@@ -111,7 +111,7 @@ flowchart TD
    O coordenador confere antes a DoR das issues e as relações de bloqueio. Issue que falta no Linear nasce aqui, com as nove seções.
 3. O dashboard roda na **porta 5050** (`curl -sI http://localhost:5050`); a 5000 é da API. Fora do ar, siga o `SPEC_ROOT/README.md`: ele tem o comando para subir e o registro do projeto, que se repete a cada início.
 4. O pedido de aprovação sai pela ferramenta `approvals` do spec-workflow. Ela valida o Markdown como MDX: `<` e `{` soltos no texto reprovam o documento.
-5. Ponha `waiting_approval`, avise o Thiago com o link `http://localhost:5050/approvals?id=ID` e **pare**. Monte o link com o id: o que a ferramenta devolve pode vir com a porta 5000. A aprovação é a que consta no `approvals`; mensagem de agente não vale. Com ajustes pedidos, volte a `running` e ao item 2.
+5. Ponha `waiting_approval`, avise o Thiago com o link `http://localhost:5050/#/approvals?id=ID` e **pare**. Monte o link com o id: o que a ferramenta devolve pode vir com a porta 5000. A aprovação é a que consta no `approvals`; mensagem de agente não vale. Com ajustes pedidos, volte a `running` e ao item 2.
 
 ### 2. Specs por issue
 
@@ -148,13 +148,15 @@ Devolva: PRs e estado, achados abertos, dúvidas para o Thiago, o que mudou no h
 ### 4. V2 da onda
 
 1. Um `wave-coordinator` fecha o `delivery.md`, sobe o app local e publica a lista única de testes como artifact privado, montada a partir do `delivery.md`. O app sobe do checkout principal, que é onde está o `apps/api/.env`:
-   - Num reteste, encerre antes os processos anotados no `delivery.md`, com os filhos (`kill -- -<PGID>`), e confirme que as portas 5000 e 8080 ficaram livres. Processo que não está anotado não se encerra: relate.
    - Em `/home/thiago/dev/meujogo`, na `main` e sem alteração em arquivo versionado: `git pull --ff-only`. Se não estiver assim, pare e relate.
-   - Os comandos são os da seção 5 da `meujogo-workflow`, rodados ali e não numa worktree. A API lê o `.env` sozinha; ninguém o abre. Faltando variável, a API diz o nome: peça ao Thiago.
-   - Suba a API e o web soltos da sessão (`setsid nohup ... > <log> 2>&1 < /dev/null &`), porque uma sessão parada derruba os processos dela. Confira que as duas portas respondem e anote no `delivery.md` os logs e o PGID de cada uma (`ps -o pgid= -p "$(lsof -t -iTCP:<porta> -sTCP:LISTEN)"`).
+   - Rode `make up` ali, não numa worktree. Num reteste, rode de novo: ele aplica dependência e migração novas. Para o login com o Google ou o celular por cabo, `make up-localhost`.
+   - Ninguém abre o `.env`. Faltando variável, o comando diz o nome: peça ao Thiago. Se o `make up` for negado, peça que ele rode.
+   - Porta ocupada por processo que não é do app: não encerre, relate.
+   - Confira com `make ps` que tudo está `healthy` e anote no `delivery.md` o modo e os endereços.
+   - Os volumes `meujogo_*` guardam os dados de teste do Thiago: não apague.
 2. Ponha `waiting_v2`, entregue o link e **pare**.
 3. O que falhou vira PR de correção, por um coordenador novo com `running`; depois volte ao item 1.
-4. Com o ok do Thiago, um coordenador encerra a API e o web do mesmo jeito e move as issues para Done com comentário curto. Rode `session-handoff` e ponha `status: "stopped"`. A próxima onda recomeça no documento dela, com o Thiago.
+4. Com o ok do Thiago, um coordenador para o app com `make down` e move as issues para Done com comentário curto. Rode `session-handoff` e ponha `status: "stopped"`. A próxima onda recomeça no documento dela, com o Thiago.
 
 ## Arquivos de acompanhamento
 
@@ -194,7 +196,7 @@ O documento aprovado autoriza push, PR e squash merge das PRs da onda. Merge só
 ## Travas
 
 - No máximo dois devs ao mesmo tempo, cada um na sua worktree. Quem mexe no mesmo `package.json` ou no `pnpm-lock.yaml` vai em sequência.
-- Um `qa` por vez, com banco próprio: as portas e o Postgres local são os mesmos para todos.
+- Um `qa` por vez, com banco próprio: as portas e o Postgres local são os mesmos para todos. O `make down` para também o Postgres; antes de abrir o `qa`, com o app parado, suba só o banco e o Mailpit com `docker compose up -d` no checkout principal.
 - Uma sessão principal por vez, pelo `wave-run.json`.
 - Nenhuma issue começa antes da aprovação da onda.
 - A spec só muda por decisão do Thiago.

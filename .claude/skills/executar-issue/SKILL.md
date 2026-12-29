@@ -23,8 +23,8 @@ Fora de uma onda, tudo como abaixo: V1 quando a issue pede e V2 antes de todo me
 
 ## Passos
 
-1. **Linear certo.** Use só as ferramentas `mcp__linear-meujogo__*`. Chame `get_workspace` e confirme o nome "Corbalan's Dev"; se for outro, pare. Nunca use o MCP `linear` (é de outra empresa).
-2. **Ler a issue.** `get_issue` com relações. Se o executor for "Thiago", diga isso e pare. Se houver issue bloqueante aberta, diga qual e pare.
+1. **Linear certo.** Use só as ferramentas `mcp__linear-meujogo__*`. Chame `GetCurrentUser` com `select: {"organization": true}` e confirme o nome "Corbalan's Dev"; se for outro, pare. Nunca use o MCP `linear` (é de outra empresa).
+2. **Ler a issue.** `RetrieveEntities` com `description`, `relations`, `gitBranchName` e `comments` em `selectByType`. Se o executor for "Thiago", diga isso e pare. Se houver issue bloqueante aberta, diga qual e pare.
 3. **Definition of Ready.** Confira as nove seções do workflow §2 (Contexto, Fontes do hub, Fontes oficiais das libs, Escopo e fora de escopo, Critérios de aceite, Testes automatizados, Verificação manual, Dependências, Execução). Faltou alguma: comente na issue o que falta e pare.
 4. **Fontes.** Leia cada fonte do hub citada (a seção inteira da spec, não só a RN) e cada página oficial citada, conferindo antes a versão da lib no `package.json`. Se a spec, a issue e o código discordarem, comente a dúvida na issue e pare.
 5. **Branch.** `git fetch` e branch a partir da `origin/main` com o `gitBranchName` da issue. Mova a issue para In Progress.

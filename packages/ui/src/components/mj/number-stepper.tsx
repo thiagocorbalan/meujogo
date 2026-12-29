@@ -29,7 +29,7 @@ const INTEGER_OR_EMPTY = /^\d{0,15}$/
 /** Stopped before it goes in, a refused text leaves the caret, the selection and the undo as they were. */
 function stopOtherText(input: HTMLInputElement) {
   function check(event: InputEvent) {
-    if (event.data !== null && !/^\s*\d+\s*$/.test(event.data)) event.preventDefault()
+    if (event.data && !/^\s*\d+\s*$/.test(event.data)) event.preventDefault()
   }
   input.addEventListener("beforeinput", check)
   return () => input.removeEventListener("beforeinput", check)

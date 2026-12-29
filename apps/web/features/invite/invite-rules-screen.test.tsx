@@ -7,6 +7,7 @@ import { refusal } from "../players/test-support"
 import {
   address,
   button,
+  choosePlayer,
   DUDU,
   GROUP,
   INVITE,
@@ -77,6 +78,12 @@ describe("CA3: the rules come before entering", () => {
     await waitFor(() => expect(joins(api)).toHaveLength(1))
   })
 
+  test("shows a list inside another", async () => {
+    openInvite({ options: visitor({ contentMd: "- Atraso\n  1. Vai para a fila", version: 1 }) })
+    await openRules()
+    expect(document.querySelector("ul > li > ol > li")?.textContent).toBe("Vai para a fila")
+  })
+
   test("shows HTML of who wrote the rules as text", async () => {
     openInvite({ options: visitor({ contentMd: "<b id=x>Oi</b>", version: 1 }) })
     await openRules()
@@ -120,6 +127,31 @@ describe("rules that changed", () => {
 
     expect(reads()).toBe(1)
     expect(screen.getByText("Chegar cedo.")).toBeDefined()
+  })
+})
+
+describe("RN-017: rules cleared while the invite was open", () => {
+  test("do not hold who was reading them", async () => {
+    const { server, api } = openInvite({ options: visitor(RULES) })
+    await openRules()
+    server.options = visitor(null)
+    accept()
+
+    await waitForAddress(`/g/${RACHA}`)
+    expect(joins(api)).toHaveLength(1)
+  })
+
+  test("after an answer that got lost, the choice comes back and enters without any acceptance", async () => {
+    const { server, api } = openInvite({ options: visitor(RULES), handlers: { [JOIN]: lostAnswer } })
+    await openRules()
+    server.options = visitor(null)
+    accept()
+    await waitForAddress(INVITE)
+
+    api.handlers[JOIN] = () => Response.json({ status: "pending", groupId: GROUP.id })
+    await choosePlayer("Dudu")
+    await waitForAddress(WAIT)
+    expect(joins(api).at(-1)).toEqual({ choice: { kind: "existing", playerId: DUDU.id } })
   })
 })
 

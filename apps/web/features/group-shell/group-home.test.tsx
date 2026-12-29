@@ -287,7 +287,11 @@ describe("RN-017: a new version of the rules", () => {
     expect(screen.queryByRole("button", { name: /aceit/i })).toBeNull()
   })
 
-  test("stays quiet about a version already seen", async () => {
+  test.each([
+    ["a version already seen", rules(false)],
+    ["rules that were cleared", () => Response.json({ rules: null, hasUnseenVersion: false })],
+  ])("stays quiet about %s", async (_, answer) => {
+    stubApi({ ...SEASONS, [playersOf(RACHA)]: answerWith(players(19, 14)), [rulesOf(RACHA)]: answer })
     const { queryClient } = renderSignedIn(<GroupHome />)
     await waitFor(() => expect(queryClient.getQueryState(["groups", RACHA, "rules"])?.status).toBe("success"))
     await waitFor(() => expect(hero()?.textContent).toContain("19"))

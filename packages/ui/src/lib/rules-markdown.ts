@@ -18,11 +18,17 @@ const MAX_MATCHING_COST = 2_000_000
 const CHARACTERS_PER_STEP = 4
 const MAX_DEPTH = 40
 
+/** How many lists and quotes, one inside the other, the editor makes. It stays below what is read back. */
+export const MAX_EDITED_CONTAINERS = 8
+
 const CONTAINER_MARKER = /[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t]))/y
 const DIVIDER = /^[ \t]*(?:(?:-[ \t]*)+|(?:\*[ \t]*)+)$/
 const LINE_BREAK = /\r\n?|\n/
 const BLANK_LINE = /(?:\r\n?|\n)[ \t]*(?:\r\n?|\n)/
 const MARKS = /\*+|_+|[[\]]/g
+const LETTER = /\p{L}/u
+// The same characters that the API takes for nothing: U+2800 is a blank Braille cell.
+const VISIBLE_CHARACTER = /[^\p{White_Space}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u
 const LINK_PROTOCOLS = ["http:", "https:", "mailto:"]
 
 export const RULES_LINK_ATTRIBUTES = { target: "_blank", rel: "noopener nofollow" } as const
@@ -41,6 +47,23 @@ export function parseRules(markdown: string): Root | null {
   if (isTooDeep(root)) return null
   splitSoftBreaks(root)
   return root
+}
+
+/** Whether nothing shows, as in a list, a quote or a title without a text. */
+export function isBlankRules(markdown: string): boolean {
+  // Most texts have a letter, and the screen asks this at each key.
+  if (LETTER.test(markdown)) return false
+  const root = parseRules(markdown)
+  return root !== null && showsNothing(root)
+}
+
+export function hasVisibleText(text: string): boolean {
+  return VISIBLE_CHARACTER.test(text)
+}
+
+function showsNothing(node: Nodes): boolean {
+  if ("children" in node) return node.children.every(showsNothing)
+  return node.type === "break" || (node.type === "text" && !hasVisibleText(node.value))
 }
 
 /** The address a link may open, or `null` when it is relative or of another kind. */

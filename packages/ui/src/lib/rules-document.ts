@@ -1,7 +1,7 @@
 import type { BlockContent, Break, List, ListItem, PhrasingContent, RootContent } from "mdast"
 import { defaultHandlers, toMarkdown, type Options, type Unsafe } from "mdast-util-to-markdown"
 import type { Mark, Node } from "prosemirror-model"
-import { isSoftBreak, parseRules, type SoftBreak } from "./rules-markdown"
+import { hasVisibleText, isSoftBreak, parseRules, type SoftBreak } from "./rules-markdown"
 import { rulesSchema } from "./rules-schema"
 
 const { nodes, marks } = rulesSchema
@@ -151,10 +151,10 @@ function toInline(children: readonly PhrasingContent[], active: readonly Mark[])
     })
 }
 
-/** A line with nothing on it exists only while the person writes: Markdown has no such thing. */
+/** A line, a quote or an item with nothing on it exists only while the person writes. */
 function isEmpty(node: Node): boolean {
-  if (node.isTextblock) return node.textContent.trim() === ""
-  return node.type === nodes.blockquote && node.children.every(isEmpty)
+  if (node.isTextblock) return !hasVisibleText(node.textContent)
+  return node.type !== nodes.thematic_break && node.children.every(isEmpty)
 }
 
 function fromBlock(node: Node): BlockContent[] {
@@ -179,7 +179,7 @@ function fromBlock(node: Node): BlockContent[] {
 }
 
 function listOf(node: Node, kind: Pick<List, "ordered" | "start">): List {
-  const children = node.children.map(
+  const children = node.children.filter((item) => !isEmpty(item)).map(
     (item): ListItem => ({
       type: "listItem",
       spread: Boolean(item.attrs.spread),

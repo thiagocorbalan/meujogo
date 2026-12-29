@@ -119,6 +119,64 @@ describe("what is written", () => {
   })
 })
 
+const item = (...content: Node[]) => nodes.list_item.create(null, content)
+const bullets = (...items: Node[]) => nodes.bullet_list.create(null, items)
+const numbers = (...items: Node[]) => nodes.ordered_list.create(null, items)
+const line = (...content: Node[]) => paragraph(...content)
+
+describe("lists inside lists", () => {
+  test.each([
+    ["bullets", bullets(item(line(text("a")), bullets(item(line(text("b")))))), "- a\n  - b"],
+    ["numbers inside bullets", bullets(item(line(text("a")), numbers(item(line(text("b"))), item(line(text("c")))))), "- a\n  1. b\n  2. c"],
+    ["bullets inside numbers", numbers(item(line(text("a")), bullets(item(line(text("b"))))), item(line(text("c")))), "1. a\n   - b\n2. c"],
+    [
+      "three levels, with bold and a link",
+      bullets(
+        item(
+          line(text("Horário", [strong])),
+          numbers(item(line(text("veja o "), text("mapa", [marks.link.create({ href: "https://a.com/x" })])), bullets(item(line(text("c"))))))
+        )
+      ),
+      "- **Horário**\n  1. veja o [mapa](https://a.com/x)\n     - c",
+    ],
+  ])("%s are written and open the same", (_, list, markdown) => {
+    expect(written(list)).toBe(markdown)
+    const reopened = read(markdown).doc
+    expect(reopened.toJSON()).toEqual(nodes.doc.create(null, list).toJSON())
+  })
+
+  test("written by hand, in other styles, stay as they are and open nested", () => {
+    const markdown = "* a\n\n    1) b\n\n       + c\n* d"
+    const { doc, write } = read(markdown)
+    expect(write(doc)).toBe(markdown)
+    expect(shown(doc)).toHaveLength(4)
+    expect(doc.childCount).toBe(1)
+    expect(read(append(markdown, "c", "!")).doc.textContent).toBe("abc!d")
+  })
+
+  test("one that starts at another number does not become part of the line above", () => {
+    const list = bullets(item(line(text("a")), nodes.ordered_list.create({ start: 3 }, item(line(text("b"))))))
+    expect(shown(read(written(list)).doc)).toEqual(["paragraph:a", "paragraph:b"])
+  })
+
+  test("an item with nothing on it vanishes, and does not turn the line above into a title", () => {
+    const empty = item(line())
+    expect(written(bullets(item(line(text("a")), bullets(empty))))).toBe("- a")
+    expect(written(bullets(item(line(text("a")), bullets(empty, item(line(text("b")))))))).toBe("- a\n  - b")
+  })
+})
+
+test.each([
+  ["a list", bullets(item(line()))],
+  ["a numbered list", numbers(item(line()), item(line(text("  "))))],
+  ["a list inside a list", bullets(item(line(), numbers(item(line()))))],
+  ["a quote with a list", nodes.blockquote.create(null, bullets(item(line())))],
+  ["a title", nodes.heading.create()],
+  ["invisible characters", line(text("\u200b\u2800\u00a0"))],
+])("%s without a text is written as nothing", (_, block) => {
+  expect(written(block)).toBe("")
+})
+
 /** A small generator with a seed, so that a failure repeats. */
 function randomOf(seed: number) {
   let state = seed
@@ -175,5 +233,22 @@ test.each(Array.from({ length: 10 }, (_, batch) => batch))("is read back as it w
     const doc = nodes.doc.create(null, Array.from({ length: 1 + random.next(4) }, () => randomBlock(random)))
     const markdown = read("").write(doc)
     expect(shown(read(markdown).doc), `seed ${String(seed)}: ${JSON.stringify(markdown)}`).toEqual(shown(doc))
+  }
+})
+
+test("lists of any kind, up to four levels deep, open exactly as they were", () => {
+  for (let seed = 0; seed < 300; seed++) {
+    const { next } = randomOf(seed)
+    const listAt = (level: number): Node => {
+      const items = Array.from({ length: 1 + next(3) }, () => {
+        const content = [line(text("a", next(3) === 0 ? [strong] : []), text(" b"))]
+        if (level < 4 && next(2) === 0) content.push(listAt(level + 1))
+        return item(...content)
+      })
+      return next(2) === 0 ? bullets(...items) : numbers(...items)
+    }
+    const list = listAt(1)
+    const markdown = written(list)
+    expect(read(markdown).doc.toJSON(), markdown).toEqual(nodes.doc.create(null, list).toJSON())
   }
 })

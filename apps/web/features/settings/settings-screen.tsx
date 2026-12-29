@@ -15,12 +15,14 @@ import { ApiError, fieldErrorsOf, mayHaveBeenWritten } from "../../lib/api-clien
 import { useAccess } from "../access/access-query"
 import { courtsQuery, isSavingCourts, useIsSavingCourts } from "../courts/court-queries"
 import { SaveFailure } from "../courts/save-failure"
+import { LeaveDialog } from "../forms/leave-dialog"
 import { SaveButton } from "../forms/save-button"
 import { DetailScreen } from "../group-shell/detail-screen"
 import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
 import { tabPath } from "../group-shell/tabs"
 import { useCurrentGroup } from "../group-shell/use-current-group"
+import { useLeaveGuard } from "../navigation/use-leave-guard"
 import { SettingsDetails } from "./settings-details"
 import {
   applyEdit,
@@ -66,6 +68,7 @@ function GroupSettingsEditor({ group: { slug, role } }: { group: GroupSummary })
     clearErrors(settled)
   }
   const isChanged = settings !== undefined && Object.keys(changes).length > 0
+  const guard = useLeaveGuard(isChanged)
   // What changed is told from what is saved, which can be on its way.
   const isWaiting = useIsSavingCourts(slug) || isReading
   // Losing the role does not take away what was typed.
@@ -162,6 +165,7 @@ function GroupSettingsEditor({ group: { slug, role } }: { group: GroupSummary })
             onNumberCommit={checkRange}
             isSaving={save.isPending}
             onSubmit={submit}
+            onLeave={guard.onLeave}
           />
         ) : (
           <SettingsDetails settings={settings} courts={courts} />
@@ -176,6 +180,7 @@ function GroupSettingsEditor({ group: { slug, role } }: { group: GroupSummary })
     <DetailScreen
       title="Configuração"
       parentPath={tabPath(slug, "group")}
+      onLeave={guard.onLeave}
       footer={
         courts && isChanged ? (
           <ActionBar>
@@ -207,6 +212,7 @@ function GroupSettingsEditor({ group: { slug, role } }: { group: GroupSummary })
       }
     >
       {content}
+      <LeaveDialog open={guard.isAsking} onStay={guard.stay} onLeave={guard.leave} />
     </DetailScreen>
   )
 }

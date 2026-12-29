@@ -110,26 +110,52 @@ it("reports an empty field as no number", () => {
   expect(onCommit).toHaveBeenCalledExactlyOnceWith(null)
 })
 
-const NOT_INTEGERS = ["3,5", "3.5", "-4", "+4", ",", "abc", "4 min", "9".repeat(400)]
+const NOT_INTEGERS = ["3,5", "3.5", "-4", "+4", ",", "abc", "4 min", "3 5", "9".repeat(400)]
 
-it.each(NOT_INTEGERS)("keeps %j as it was typed, and reports no number", (typed) => {
+it.each(NOT_INTEGERS)("refuses %j whole, and stays as it was", (text) => {
   const { onChange, onCommit } = setUp({ value: 7 })
 
-  type("3")
-  type(typed)
-  expect(onChange).toHaveBeenLastCalledWith(null)
-  expect(onCommit).not.toHaveBeenCalled()
+  type(text)
   fireEvent.blur(field())
 
-  expect(field().value).toBe(typed)
-  expect(onChange).toHaveBeenLastCalledWith(null)
-  expect(onCommit).toHaveBeenCalledExactlyOnceWith(null)
+  expect(field().value).toBe("7")
+  expect(onChange).not.toHaveBeenCalled()
+  expect(onCommit).not.toHaveBeenCalled()
 })
 
-it.each([",", ".", "-", "a"])("lets the browser type %j, instead of dropping it from the middle of a number", (key) => {
+it("refuses in an empty field too, which stays empty", () => {
+  const { onChange } = setUp({ value: null })
+
+  type("3,5")
+
+  expect(field().value).toBe("")
+  expect(onChange).not.toHaveBeenCalled()
+})
+
+it("ignores the spaces around an integer", () => {
+  const { onChange } = setUp()
+
+  type(" 8 ")
+
+  expect(field().value).toBe("8")
+  expect(onChange.mock.calls).toEqual([[8]])
+})
+
+/** Whether the browser may go on and insert the text. */
+function mayInsert(data: string | null, inputType = "insertText") {
+  return fireEvent(field(), new InputEvent("beforeinput", { bubbles: true, cancelable: true, data, inputType }))
+}
+
+it.each([",", ".", "-", "a", " ", "3,5", "-3"])("stops %j before it goes in, which keeps the selection", (text) => {
   setUp()
 
-  expect(fireEvent.keyDown(field(), { key })).toBe(true)
+  expect(mayInsert(text)).toBe(false)
+})
+
+it("lets digits, an integer with spaces around and erasing go in", () => {
+  setUp()
+
+  expect([mayInsert("5"), mayInsert(" 8 "), mayInsert(null, "deleteContentBackward")]).toEqual([true, true, true])
 })
 
 it("lets the browser paste, so that the text goes through the same check", () => {
@@ -140,49 +166,27 @@ it("lets the browser paste, so that the text goes through the same check", () =>
   expect(onChange).not.toHaveBeenCalled()
 })
 
-it("goes back to a number by erasing what is not one", () => {
-  const { onChange, onCommit } = setUp()
+it("asks for the keyboard of digits", () => {
+  setUp()
 
-  for (const typed of ["3,5", "3,", "3"]) type(typed)
-  fireEvent.blur(field())
-
-  expect(field().value).toBe("3")
-  expect(onChange).toHaveBeenLastCalledWith(3)
-  expect(onCommit).toHaveBeenLastCalledWith(3)
+  expect(field().inputMode).toBe("numeric")
 })
 
-it("goes back to a number with the buttons and the arrows", () => {
-  const { onChange } = setUp()
-
-  type("abc")
-  fireEvent.blur(field())
-  fireEvent.click(more())
-  expect(onChange).toHaveBeenLastCalledWith(Number(field().value))
-  expect(Number(field().value)).toBeGreaterThanOrEqual(3)
-
-  type("4,5")
-  fireEvent.keyDown(field(), { key: "End" })
-  expect(field().value).toBe("11")
-})
-
-it("gives way to a number that comes from outside", () => {
+it("follows a number that comes from outside", () => {
   const props = { label: LABEL, min: 3, max: 11, onChange: () => {} }
   const { rerender } = render(<NumberStepper {...props} value={4} />)
-  type("4,5")
-  rerender(<NumberStepper {...props} value={null} />)
-  fireEvent.blur(field())
   rerender(<NumberStepper {...props} value={6} />)
 
   expect(field().value).toBe("6")
 })
 
 it("ties the help and the error to the field", () => {
-  setUp({ description: "De 3 a 11.", error: "Entre 3 e 11." })
+  setUp({ description: "De 3 a 11.", error: "Use um número inteiro, entre 3 e 11." })
 
   const ids = field().getAttribute("aria-describedby")?.split(" ") ?? []
-  expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual(["De 3 a 11.", "Entre 3 e 11."])
+  expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual(["De 3 a 11.", "Use um número inteiro, entre 3 e 11."])
   expect(field().getAttribute("aria-invalid")).toBe("true")
-  expect(screen.getByRole("alert").textContent).toBe("Entre 3 e 11.")
+  expect(screen.getByRole("alert").textContent).toBe("Use um número inteiro, entre 3 e 11.")
 })
 
 it("describes nothing without help or error", () => {

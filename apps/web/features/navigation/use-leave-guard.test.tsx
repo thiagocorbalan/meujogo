@@ -100,3 +100,17 @@ test("closing the tab asks, until what was written is safe", () => {
   click("Voltar")
   expect(leave).toHaveBeenCalledTimes(1)
 })
+
+test("the question goes away when what was changed gets saved, and does not come back by itself", () => {
+  const { rerender } = render(<Screen isChanged />)
+  click("Voltar")
+
+  rerender(<Screen isChanged={false} />)
+  expect(isAsking()).toBe(false)
+  rerender(<Screen isChanged />)
+  expect(isAsking()).toBe(false)
+  expect(leave).not.toHaveBeenCalled()
+
+  click("Voltar")
+  expect(isAsking()).toBe(true)
+})

@@ -16,6 +16,8 @@ export function useLeaveGuard(isActive: boolean): LeaveGuard {
   const [isAsking, setIsAsking] = useState(false)
   const pending = useRef<() => void>(null)
   const isReleased = useRef(false)
+  // A save can end while the question is open, and then there is nothing left to lose.
+  if (isAsking && !isActive) setIsAsking(false)
 
   const ask = useCallback((leave: () => void) => {
     pending.current = leave

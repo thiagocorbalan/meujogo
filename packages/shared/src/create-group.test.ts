@@ -115,7 +115,7 @@ describe("createGroupRequestSchema answers (UC-01)", () => {
   })
 
   it.each([
-    ["fieldPlayersPerTeam", [0, 2, 12, 4.5, "4", null, 1e21], "Entre 3 e 11."],
+    ["fieldPlayersPerTeam", [0, 2, 12, 4.5, "4", null, 1e21], "Use um número inteiro, entre 3 e 11."],
     ["goalkeeperMode", ["", "FIXED", null, 1], "Escolha uma das opções."],
     ["rotationMode", ["", "other", null, 1], "Escolha uma das opções."],
     ["venue", [null, "Arena", [], 1], "Confira os dados da quadra."],

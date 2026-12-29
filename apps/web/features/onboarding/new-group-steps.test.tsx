@@ -99,7 +99,7 @@ describe("the answers", () => {
     type("Quantos jogam na linha por time?", "12")
     click("Continuar")
 
-    expect(alerts()).toEqual(["Entre 3 e 11."])
+    expect(alerts()).toEqual(["Use um número inteiro, entre 3 e 11."])
     expect(document.activeElement).toBe(field("Quantos jogam na linha por time?"))
   })
 

@@ -52,7 +52,7 @@ describe("editableGroupSettingsSchema (RN-010, RN-011)", () => {
   })
 
   describe.each(RANGES)("%s from %i to %i", (field, min, max) => {
-    const message = `Entre ${String(min)} e ${String(max)}.`
+    const message = `Use um número inteiro, entre ${String(min)} e ${String(max)}.`
 
     it("has the range that the screen shows", () => {
       expect(GROUP_SETTINGS_RANGES[field]).toEqual({ min, max })
@@ -90,7 +90,7 @@ describe("editableGroupSettingsSchema (RN-010, RN-011)", () => {
   it("checks the changeover time even when it is off", () => {
     expect(
       issuesOf({ ...valid, changeoverEnabled: false, changeoverMin: 11 })
-    ).toEqual([{ path: ["changeoverMin"], message: "Entre 0 e 10." }])
+    ).toEqual([{ path: ["changeoverMin"], message: "Use um número inteiro, entre 0 e 10." }])
   })
 
   it.each([

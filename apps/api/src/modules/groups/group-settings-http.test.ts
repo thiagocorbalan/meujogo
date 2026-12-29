@@ -340,12 +340,12 @@ describe("PUT settings (UC-05)", () => {
   })
 
   it.each([
-    ["fieldPlayersPerTeam", 2, "Entre 3 e 11."],
-    ["maxTeams", 7, "Entre 2 e 6."],
-    ["sessionDurationMin", 0, "Entre 20 e 300."],
-    ["matchDurationMin", "10", "Entre 3 e 60."],
-    ["changeoverMin", null, "Entre 0 e 10."],
-    ["eloKFactor", 8.5, "Entre 8 e 64."],
+    ["fieldPlayersPerTeam", 2, "Use um número inteiro, entre 3 e 11."],
+    ["maxTeams", 7, "Use um número inteiro, entre 2 e 6."],
+    ["sessionDurationMin", 0, "Use um número inteiro, entre 20 e 300."],
+    ["matchDurationMin", "10", "Use um número inteiro, entre 3 e 60."],
+    ["changeoverMin", null, "Use um número inteiro, entre 0 e 10."],
+    ["eloKFactor", 8.5, "Use um número inteiro, entre 8 e 64."],
     ["defaultVenueId", "1", "Escolha uma das quadras ativas do grupo."],
   ])(
     "refuses %s as %j, on the field, and saves nothing (RN-011)",

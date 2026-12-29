@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { NotFoundError } from "../../../kernel/domain-error.js"
+import { NotEnoughDefaultVestsError } from "../../../kernel/default-vests.js"
 import {
   DefaultVenueRequiredError,
-  NotEnoughDefaultVestsError,
   VenueArchivedError,
   VenueHasSessionsError,
 } from "../domain/venue-errors.js"
@@ -142,7 +142,9 @@ describe("CreateVenue (RN-013, RN-014)", () => {
 
   it("refuses fewer default colors than teams and saves nothing", async () => {
     await expect(create(colors(2))).rejects.toEqual(
-      new NotEnoughDefaultVestsError(3)
+      new NotEnoughDefaultVestsError({
+        vestSet: ["Faltam cores: o grupo joga com até 3 times."],
+      })
     )
     expect(venues.saved).toEqual([])
   })

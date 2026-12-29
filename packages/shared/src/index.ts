@@ -1,6 +1,13 @@
 export { adminPingSchema, type AdminPing } from "./admin.ts"
 export { apiErrorSchema, type ApiError } from "./api-error.ts"
 export {
+  GROUP_SETTINGS_RANGES,
+  groupSettingsSchema,
+  updateGroupSettingsRequestSchema,
+  type GroupSettings,
+  type UpdateGroupSettingsRequest,
+} from "./group-settings.ts"
+export {
   MAX_GROUP_NAME,
   createGroupRequestSchema,
   drawModeSchema,

@@ -23,6 +23,7 @@ import {
   RequireRecentSignIn,
 } from "./http/recent-sign-in.guard.js"
 import { AUTHENTICATE_REQUEST } from "./kernel/authenticate-request.js"
+import { NotEnoughDefaultVestsError } from "./kernel/default-vests.js"
 import { UnauthenticatedError } from "./kernel/domain-error.js"
 import {
   ImageQueueFullError,
@@ -33,7 +34,10 @@ import {
   InvalidEmailAddressError,
   SignInCodeRateLimitedError,
 } from "./modules/auth/domain/auth-errors.js"
-
+import {
+  InvalidDefaultVenueError,
+  SettingsBusyError,
+} from "./modules/groups/domain/group-settings-errors.js"
 import {
   MembersBusyError,
   OnlyOwnerManagesAdminsError,
@@ -42,7 +46,6 @@ import {
 import { PlayerHasHistoryError } from "./modules/players/domain/player-errors.js"
 import {
   DefaultVenueRequiredError,
-  NotEnoughDefaultVestsError,
   VenueArchivedError,
   VenueHasSessionsError,
   VenuesBusyError,
@@ -116,6 +119,18 @@ describe("AppModule members", () => {
   })
 })
 
+describe("AppModule group settings", () => {
+  it.each(["GET", "PUT"])("asks for a session to %s", async (method) => {
+    failure = new UnauthenticatedError()
+
+    const response = await fetch(new URL("/groups/racha/settings", url), {
+      method,
+    })
+
+    expect(response.status).toBe(401)
+  })
+})
+
 describe("AppModule error filters", () => {
   it.each([
     [new UnauthenticatedError(), 401, "unauthenticated"],
@@ -125,7 +140,9 @@ describe("AppModule error filters", () => {
     [new ImageTooLargeError(), 413, "image_too_large"],
     [new ImageQueueFullError(), 503, "image_queue_full"],
     [new PlayerHasHistoryError(), 409, "player_has_history"],
-    [new NotEnoughDefaultVestsError(3), 400, "not_enough_default_vests"],
+    [new InvalidDefaultVenueError(), 400, "invalid_default_venue"],
+    [new SettingsBusyError(), 503, "settings_busy"],
+    [new NotEnoughDefaultVestsError({}), 400, "not_enough_default_vests"],
     [new DefaultVenueRequiredError(), 409, "default_venue_required"],
     [new VenueHasSessionsError(), 409, "venue_has_sessions"],
     [new VenueArchivedError(), 409, "venue_archived"],
@@ -156,7 +173,7 @@ describe("AppModule error filters", () => {
       "Este jogador tem jogos no histórico. Dá para inativar.",
     ],
     [
-      new NotEnoughDefaultVestsError(3),
+      new NotEnoughDefaultVestsError({}),
       "Faltam cores para o máximo de times do grupo.",
     ],
     [

@@ -45,9 +45,11 @@ Salvou um arquivo, o app atualiza sozinho.
 | `make down`                                 | para tudo; os dados e as imagens ficam guardados            |
 | `make logs`                                 | mostra os logs; só da API: `make logs SERVICE=api`          |
 | `make ps`                                   | mostra o que está no ar                                     |
-| `make restart`                              | reinicia a API, o web e o nginx                             |
+| `make restart`                              | reinicia a API, o web e o nginx, e espera ficarem prontos   |
 | `make superadmin EMAIL=voce@example.com`    | transforma em superadmin uma conta que já existe            |
 | `make import-uploads FROM=apps/api/uploads` | copia para o app as imagens de quando ele rodava sem Docker |
+
+Para parar, use sempre o `make down`. O `docker compose down` sozinho deixa parte do app no ar.
 
 A cópia das imagens não muda a pasta de origem nem troca uma imagem que já está no app.
 
@@ -61,6 +63,13 @@ make up-localhost
 
 O app fica em http://localhost:8080, a API em http://localhost:5000 e os e-mails em http://localhost:8025. Os dados são os mesmos. Para voltar, rode `make up`. Fica no ar um modo por vez.
 
+Para o botão do Google funcionar, faça isto uma vez:
+
+1. No [Google Cloud Console](https://console.cloud.google.com/apis/credentials), abra **APIs e serviços > Credenciais** e o ID do cliente OAuth do app. Se não houver, crie um do tipo **Aplicativo da Web**.
+2. Em **URIs de redirecionamento autorizados**, cadastre exatamente `http://localhost:5000/api/auth/callback/google`.
+3. No `apps/api/.env`, preencha `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` com o ID e a chave secreta desse cliente.
+4. Rode `make up-localhost` de novo.
+
 No celular Android, com a depuração USB ligada, rode os comandos abaixo e abra http://localhost:8080 nele:
 
 ```sh
@@ -73,12 +82,20 @@ adb reverse tcp:5000 tcp:5000
 - **Porta ocupada.** O `make up` diz quem usa a porta e mostra o comando para trocar, como `make up HTTP_PORT=8088`. O endereço passa a ser http://meujogo.localhost:8088. O Google só funciona com a API na porta 5000.
 - **Dependência nova ou `git pull`.** Rode `make up` de novo.
 - **Mudou o `apps/api/.env`.** Rode `make up` de novo.
+- **Valor faltando ou inválido.** O `make up` diz o nome da variável. Corrija no `apps/api/.env`. Um valor com `$` precisa de aspas simples: `CHAVE='abc$123'`.
 - **O endereço não abre.** Veja com `make ps` se tudo está `healthy`, e o erro com `make logs`. Se só o `meujogo.localhost` não abre, use o Chrome ou o Firefox, ou rode `make up-localhost`.
 - **O `.env` está em outra pasta.** Diga onde: `make up API_ENV_FILE=/caminho/para/.env`.
 
 ## Rodar sem Docker
 
 O Docker entra só para o banco e os e-mails. Pare antes o app do Docker, com `make down`: os dois gravam nos mesmos arquivos.
+
+O banco é o mesmo nos dois jeitos. As imagens, não: as enviadas com o app no Docker ficam guardadas nele e não aparecem sem Docker. Para trazê-las, rode isto antes do `make down`:
+
+```sh
+mkdir -p apps/api/uploads
+docker compose --profile app cp api:/data/uploads/. apps/api/uploads
+```
 
 ```sh
 corepack enable          # usa o pnpm fixado em package.json

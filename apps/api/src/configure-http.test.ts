@@ -1,11 +1,12 @@
-import { Body, Controller, Get, Module, Post } from "@nestjs/common"
+import { Body, Controller, Get, Module, Param, Post } from "@nestjs/common"
 import { ConfigModule } from "@nestjs/config"
-import { NestFactory } from "@nestjs/core"
+import { APP_FILTER, NestFactory } from "@nestjs/core"
 import type { NestExpressApplication } from "@nestjs/platform-express"
 import type { AddressInfo } from "node:net"
 import { afterEach, describe, expect, it } from "vitest"
 import { configureHttp } from "./configure-http.js"
 import { AUTH_HTTP_HANDLER } from "./modules/auth/auth.module.js"
+import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
 
 @Controller("echo")
 class EchoController {
@@ -14,9 +15,27 @@ class EchoController {
     return { ok: true }
   }
 
+  @Get(":id")
+  read(@Param("id") id: string) {
+    return { id }
+  }
+
   @Post()
   echo(@Body() body: unknown) {
     return body
+  }
+}
+
+@Controller("admin/things")
+class AdminThingsController {
+  @Get(":id")
+  read() {
+    return "open"
+  }
+
+  @Post(":id/close")
+  close() {
+    return "closed"
   }
 }
 
@@ -27,8 +46,9 @@ class EchoController {
       load: [() => ({ WEB_ORIGIN: "http://localhost:8080" })],
     }),
   ],
-  controllers: [EchoController],
+  controllers: [EchoController, AdminThingsController],
   providers: [
+    { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
     {
       provide: AUTH_HTTP_HANDLER,
       useValue: async (request: Request) =>
@@ -104,5 +124,55 @@ describe("configureHttp", () => {
     )
     expect(allowed.headers.get("access-control-allow-credentials")).toBe("true")
     expect(refused.headers.get("access-control-allow-origin")).toBeNull()
+  })
+
+  describe("with a malformed address", () => {
+    async function send(url: string, method = "GET") {
+      const response = await fetch(url, {
+        method,
+        headers: {
+          Origin: "http://localhost:8080",
+          "Content-Type": "application/json",
+        },
+        ...(method === "POST" && { body: "{not json" }),
+      })
+      const headers = new Map(response.headers)
+      headers.delete("date")
+      return { status: response.status, headers, text: await response.text() }
+    }
+
+    it.each([
+      ["GET", "/admin/things/%"],
+      ["GET", "/ADMIN/Things/%ff"],
+      ["GET", "/admin/things/%E0%A4%A?page=1"],
+      ["HEAD", "/admin/things/%"],
+      ["POST", "/admin/things/%/close"],
+    ])("answers %s %s like an unknown route", async (method, path) => {
+      const url = await serve()
+      const unknown = await send(`${url}/nothing-here`, "GET")
+      const unknownAdmin = await send(`${url}/admin/nothing-here/%`, method)
+
+      const refused = await send(`${url}${path}`, method)
+
+      expect(refused).toEqual(unknownAdmin)
+      expect(refused.status).toBe(404)
+      if (method !== "HEAD") expect(refused).toEqual(unknown)
+    })
+
+    it("still answers 400 outside the admin", async () => {
+      const url = await serve()
+
+      expect((await send(`${url}/echo/%`)).status).toBe(400)
+      expect((await send(`${url}/administration/%`)).status).toBe(404)
+    })
+
+    it("leaves a well formed address, and a malformed query, alone", async () => {
+      const url = await serve()
+
+      expect(await send(`${url}/admin/things/%C3%A9?q=%`)).toMatchObject({
+        status: 200,
+        text: "open",
+      })
+    })
   })
 })

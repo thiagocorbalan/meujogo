@@ -64,6 +64,20 @@
       "when": 1798396756195,
       "tag": "0008_group_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798402429702,
+      "tag": "0009_admin_audit_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798402430535,
+      "tag": "0010_admin_audit_log_insert_only",
+      "breakpoints": true
     }
   ]
 }

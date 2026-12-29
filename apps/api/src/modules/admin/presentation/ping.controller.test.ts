@@ -9,6 +9,7 @@ import {
   AUTHORIZE_SUPERADMIN,
   type SuperadminAccess,
 } from "../../../kernel/superadmin-access.js"
+import { adminProviders } from "../../../testing/admin-providers.js"
 import { PingController } from "./ping.controller.js"
 
 const access: SuperadminAccess = {
@@ -34,6 +35,7 @@ beforeAll(async () => {
         provide: AUTHORIZE_SUPERADMIN,
         useValue: { execute: async () => access },
       },
+      ...adminProviders(),
     ],
   }).compile()
   app = moduleRef.createNestApplication({ logger: false })

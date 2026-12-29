@@ -16,9 +16,11 @@ import {
   AUTHORIZE_SUPERADMIN,
   type SuperadminAccess,
 } from "../kernel/superadmin-access.js"
+import { adminProviders } from "../testing/admin-providers.js"
 import { UnexpectedErrorFilter } from "../unexpected-error.filter.js"
 import { AdminController } from "./admin-controller.decorator.js"
 import { ADMIN_THROTTLERS } from "./admin-throttler.guard.js"
+import { AuditedAction } from "./audited-action.decorator.js"
 import { CurrentUser } from "./current-user.decorator.js"
 import { DomainErrorFilter } from "./domain-error.filter.js"
 import {
@@ -35,6 +37,10 @@ class ThingsController {
 
   @Post()
   @RequireRecentSignIn()
+  @AuditedAction({
+    action: "things.write",
+    target: { type: "platform", id: "things" },
+  })
   write() {
     return { ok: true }
   }
@@ -93,6 +99,7 @@ beforeEach(async () => {
           },
         },
       },
+      ...adminProviders(),
       { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
       { provide: APP_FILTER, useFactory: () => new DomainErrorFilter() },
     ],

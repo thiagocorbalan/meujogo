@@ -52,7 +52,7 @@ O envio do código tem limite. Ao passar dele, a resposta é 429, e nenhum códi
 | 3 envios por minuto, por IP            | `rate_limited`              | 1 minuto   |
 | 5 envios a cada 10 minutos, por e-mail | `sign_in_code_rate_limited` | 10 minutos |
 
-A espera conta do último envio aceito. Quem segue este roteiro sem pausa costuma bater no limite no passo 7 ou no 8.
+A espera conta do último envio aceito. Quem segue este roteiro sem pausa costuma bater no limite no passo 8 ou no 9.
 
 ## 3. Promover
 
@@ -97,7 +97,7 @@ curl -sS -b "$COOKIES" "$API/admin/ping" -w '\nHTTP %{http_code}\n'
 post /admin/ping '{}'
 ```
 
-Os dois respondem `{"ok":true}`.
+Os dois respondem `{"ok":true}`. O `POST` grava uma linha no log de auditoria; o `GET`, não.
 
 Para ver o 404, chame sem a sessão e compare com uma rota que não existe:
 
@@ -106,7 +106,29 @@ curl -sS "$API/admin/ping" -w '\nHTTP %{http_code}\n'
 curl -sS "$API/admin/nao-existe" -w '\nHTTP %{http_code}\n'
 ```
 
-## 7. Encurtar a janela
+## 7. Ler o log
+
+Toda ação que muda algo grava quem, o quê, o alvo, o motivo, o IP e a hora. Só leitura: não há rota que altere ou apague.
+
+```sh
+curl -sS -b "$COOKIES" "$API/admin/audit" -w '\nHTTP %{http_code}\n'
+curl -sS -b "$COOKIES" "$API/admin/audit?targetType=platform&targetId=ping&page=1" -w '\nHTTP %{http_code}\n'
+```
+
+São 50 linhas por página, da mais nova para a mais antiga. `hasMore` diz se há outra página. O `targetId` só vale junto do `targetType`; sem ele, ou com página inválida, a resposta é 400.
+
+Para ver a trava, tente alterar o log no banco local:
+
+```sh
+docker compose exec db psql -U meujogo meujogo \
+  -c "update admin_audit_log set action = 'x'" \
+  -c "delete from admin_audit_log" \
+  -c "truncate admin_audit_log"
+```
+
+Os três respondem `o log não pode ser alterado`, mesmo com a tabela vazia. Por causa do log, a conta que tem linha nele também não se apaga.
+
+## 8. Encurtar a janela
 
 Para não esperar 15 minutos, ponha `ADMIN_ACCESS_WINDOW_SECONDS=30` no `apps/api/.env` e reinicie a API. O valor vai de 1 a 900 e vale para o código e para o login.
 
@@ -116,7 +138,7 @@ Para não esperar 15 minutos, ponha `ADMIN_ACCESS_WINDOW_SECONDS=30` no `apps/ap
 
 Tire a linha depois.
 
-## 8. Perdi o autenticador
+## 9. Perdi o autenticador
 
 Só pelo banco. Este SQL apaga o cadastro e encerra as sessões da conta:
 
@@ -133,7 +155,7 @@ commit;
 
 No banco local, rode dentro de `docker compose exec db psql -U meujogo meujogo`. Depois, repita os passos 2 e 4.
 
-## 9. Desconfio que roubaram a sessão
+## 10. Desconfio que roubaram a sessão
 
 Encerra todas as sessões da conta, inclusive a sua:
 

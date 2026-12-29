@@ -18,6 +18,7 @@ const TABLES_OUTSIDE_A_GROUP = [
   "rate_limit",
   "two_factor",
   "group",
+  "admin_audit_log",
 ]
 
 const tables = Object.values(schema as Record<string, unknown>)
@@ -282,5 +283,35 @@ describe("group audit log", () => {
         config.columns.map((column) => (column as IndexColumn).name)
       )
     ).toEqual([["groupId", "createdAt"]])
+  })
+})
+
+describe("admin audit log (RN-192)", () => {
+  const log = () => tableNamed("admin_audit_log")
+
+  it("keeps the account of the author from being deleted (RN-234)", () => {
+    const [author, ...others] = log().foreignKeys
+    expect(others).toEqual([])
+    expect(author?.reference().columns.map(({ name }) => name)).toEqual([
+      "actorId",
+    ])
+    expect(author?.reference().foreignTable).toBe(schema.user)
+    expect(author?.onDelete).toBe("no action")
+  })
+
+  it("makes only the reason optional", () => {
+    expect(
+      log()
+        .columns.filter(({ notNull }) => !notNull)
+        .map(({ name }) => name)
+    ).toEqual(["reason"])
+  })
+
+  it("indexes the target and the date", () => {
+    expect(
+      log().indexes.map(({ config }) =>
+        config.columns.map((column) => (column as IndexColumn).name)
+      )
+    ).toEqual([["targetType", "targetId", "createdAt"]])
   })
 })

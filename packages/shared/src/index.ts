@@ -1,4 +1,17 @@
-export { adminPingSchema, type AdminPing } from "./admin.ts"
+export {
+  MAX_ADMIN_REASON,
+  adminAuditEntrySchema,
+  adminAuditPageSchema,
+  adminAuditTargetIdSchema,
+  adminPingSchema,
+  adminReasonRequestSchema,
+  listAdminAuditQuerySchema,
+  type AdminAuditEntry,
+  type AdminAuditPage,
+  type AdminPing,
+  type AdminReasonRequest,
+  type ListAdminAuditQuery,
+} from "./admin.ts"
 export { apiErrorSchema, type ApiError } from "./api-error.ts"
 export {
   INVALID_REQUEST_ID,

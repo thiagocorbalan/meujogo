@@ -42,7 +42,7 @@ export const inviteOptionsSchema = z.discriminatedUnion("situation", [
     situation: z.literal("visitor"),
     group: invitedGroupSchema,
     players: z.array(claimablePlayerSchema),
-    /** `null` when the group has not written its rules. */
+    /** `null` when the group has no rules, never written or cleared. */
     rules: rulesToAcceptSchema.nullable(),
   }),
   z.object({

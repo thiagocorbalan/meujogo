@@ -7,7 +7,7 @@ import { liftListItem, sinkListItem, splitListItem, wrapInList } from "prosemirr
 import { Plugin, Selection, TextSelection, type Command, type EditorState, type Transaction } from "prosemirror-state"
 import { liftTarget, ReplaceAroundStep } from "prosemirror-transform"
 import { MAX_EDITED_CONTAINERS, safeLink } from "./rules-markdown"
-import { rulesSchema } from "./rules-schema"
+import { isList, rulesSchema } from "./rules-schema"
 
 const { nodes, marks } = rulesSchema
 
@@ -138,6 +138,11 @@ export const outdentItem: Command = (state, dispatch) => {
   return liftListItem(nodes.list_item)(state, dispatch)
 }
 
+/** In a list the shortcut is ours even with nowhere to go: some browsers would leave the page with it. */
+function keptFromBrowser(command: Command): Command {
+  return (state, dispatch) => command(state, dispatch) || selectedItems(state) !== null
+}
+
 function selectedItems({ selection: { $from, $to } }: EditorState): NodeRange | null {
   return $from.blockRange($to, isList)
 }
@@ -221,8 +226,8 @@ export function rulesPlugins(openLink: () => void): Plugin[] {
       "Mod-z": undo,
       "Shift-Mod-z": redo,
       "Mod-y": redo,
-      "Mod-]": indentItem,
-      "Mod-[": liftListItem(nodes.list_item),
+      "Mod-]": keptFromBrowser(indentItem),
+      "Mod-[": keptFromBrowser(outdentItem),
     }),
     keymap(baseKeymap),
     history(),
@@ -301,10 +306,6 @@ function closestList($position: ResolvedPos): { type: NodeType; position: number
     }
   }
   return null
-}
-
-function isList(node: Node): boolean {
-  return node.type === nodes.bullet_list || node.type === nodes.ordered_list
 }
 
 function depthOf($position: ResolvedPos, type: NodeType): number | null {

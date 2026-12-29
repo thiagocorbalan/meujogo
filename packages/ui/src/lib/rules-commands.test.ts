@@ -42,6 +42,14 @@ describe("indenting an item", () => {
     expect(run(indentItem, before, text)).toBe(after)
   })
 
+  test("changes no number of the items left behind, not even around an empty one", () => {
+    expect(run(indentItem, "1. a\n2.\n3. c\n4. xx", "xx")).toBe("1. a\n2.\n3. c\n   1. xx")
+  })
+
+  test("works under an empty item", () => {
+    expect(run(indentItem, "- a\n-\n- xx", "xx")).toBe("- a\n- - xx")
+  })
+
   test("takes all the selected ones", () => {
     expect(run(indentItem, "- um\n- dois\n- três", "dois", "três")).toBe("- um\n  - dois\n  - três")
   })

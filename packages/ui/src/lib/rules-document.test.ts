@@ -159,12 +159,23 @@ describe("lists inside lists", () => {
     expect(shown(read(written(list)).doc)).toEqual(["paragraph:a", "paragraph:b"])
   })
 
-  test("an item with nothing on it vanishes, and does not turn the line above into a title", () => {
-    const empty = item(line())
-    expect(written(bullets(item(line(text("a")), bullets(empty))))).toBe("- a")
-    expect(written(bullets(item(line(text("a")), bullets(empty, item(line(text("b")))))))).toBe("- a\n  - b")
+  const empty = item(line())
+
+  test.each([
+    ["between others keeps its number", numbers(item(line(text("a"))), empty, item(line(text("c")))), "1. a\n2.\n3. c"],
+    ["at the end stays", bullets(item(line(text("a"))), empty), "- a\n-"],
+    ["does not turn the line above into a title", bullets(item(line(text("a")), bullets(empty))), "- a\n\n  -"],
+    ["with a list inside keeps its own line", bullets(item(line(), bullets(item(line(text("b")))))), "- - b"],
+  ])("an item with nothing on it %s", (_, list, markdown) => {
+    expect(written(list)).toBe(markdown)
+    expect(withoutSpread(read(markdown).doc)).toEqual(withoutSpread(nodes.doc.create(null, list)))
   })
 })
+
+/** A blank line between the items changes no line and no number. */
+function withoutSpread(doc: Node): unknown {
+  return JSON.parse(JSON.stringify(doc.toJSON(), (key, value: unknown) => (key === "spread" ? undefined : value)))
+}
 
 test.each([
   ["a list", bullets(item(line()))],
@@ -205,7 +216,9 @@ function randomBlock({ next, pick }: ReturnType<typeof randomOf>, depth = 0): No
   if (kind === 3) return nodes.blockquote.create(null, blocks())
   if (kind === 4 || kind === 5) {
     const spread = next(2) === 0
-    const items = Array.from({ length: 1 + next(3) }, () => nodes.list_item.create({ spread }, [nodes.paragraph.create(null, inline()), ...blocks()]))
+    const items = Array.from({ length: 1 + next(3) }, () =>
+      nodes.list_item.create({ spread }, [nodes.paragraph.create(null, next(5) === 0 ? [] : inline()), ...blocks()])
+    )
     return (kind === 4 ? nodes.bullet_list : nodes.ordered_list).create({ spread }, items)
   }
   return nodes.paragraph.create(null, inline())
@@ -237,11 +250,11 @@ test.each(Array.from({ length: 10 }, (_, batch) => batch))("is read back as it w
 })
 
 test("lists of any kind, up to four levels deep, open exactly as they were", () => {
-  for (let seed = 0; seed < 300; seed++) {
+  for (let seed = 0; seed < 1_000; seed++) {
     const { next } = randomOf(seed)
     const listAt = (level: number): Node => {
       const items = Array.from({ length: 1 + next(3) }, () => {
-        const content = [line(text("a", next(3) === 0 ? [strong] : []), text(" b"))]
+        const content = [next(3) === 0 ? line() : line(text("a", next(3) === 0 ? [strong] : []), text(" b"))]
         if (level < 4 && next(2) === 0) content.push(listAt(level + 1))
         return item(...content)
       })
@@ -249,6 +262,7 @@ test("lists of any kind, up to four levels deep, open exactly as they were", () 
     }
     const list = listAt(1)
     const markdown = written(list)
-    expect(read(markdown).doc.toJSON(), markdown).toEqual(nodes.doc.create(null, list).toJSON())
+    if (list.textContent === "") expect(markdown).toBe("")
+    else expect(withoutSpread(read(markdown).doc), markdown).toEqual(withoutSpread(nodes.doc.create(null, list)))
   }
 })

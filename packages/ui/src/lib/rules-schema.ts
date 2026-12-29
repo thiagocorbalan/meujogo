@@ -1,4 +1,4 @@
-import { Schema, type Attrs, type DOMOutputSpec } from "prosemirror-model"
+import { Schema, type Attrs, type DOMOutputSpec, type Node } from "prosemirror-model"
 import { RULES_LINK_ATTRIBUTES, safeLink } from "./rules-markdown"
 
 /** Everything the rules can be made of. What is pasted and is not here loses the formatting and keeps the text. */
@@ -79,6 +79,10 @@ export const rulesSchema = new Schema({
     },
   },
 })
+
+export function isList({ type }: Node): boolean {
+  return type === rulesSchema.nodes.bullet_list || type === rulesSchema.nodes.ordered_list
+}
 
 /** What comes from outside becomes one of the two levels that the toolbar offers. */
 function levelOf(title: HTMLElement): number {

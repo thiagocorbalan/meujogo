@@ -2,7 +2,7 @@ import type { BlockContent, Break, List, ListItem, PhrasingContent, RootContent 
 import { defaultHandlers, toMarkdown, type Options, type Unsafe } from "mdast-util-to-markdown"
 import type { Mark, Node } from "prosemirror-model"
 import { hasVisibleText, isSoftBreak, parseRules, type SoftBreak } from "./rules-markdown"
-import { rulesSchema } from "./rules-schema"
+import { isList, rulesSchema } from "./rules-schema"
 
 const { nodes, marks } = rulesSchema
 
@@ -62,7 +62,7 @@ function writeBlocks(doc: Node, originals: readonly Original[], tail: string): s
 
 /** A list right after another one of the same kind is read as part of it, unless the markers differ. */
 function isSameList(previous: Node, node: Node): boolean {
-  return previous.type === node.type && (node.type === nodes.bullet_list || node.type === nodes.ordered_list)
+  return previous.type === node.type && isList(node)
 }
 
 function markerOf(source: string): string {
@@ -74,6 +74,8 @@ function writeBlock(node: Node, markerBefore: string | null): string {
     bullet: markerBefore === "-" ? "*" : "-",
     bulletOrdered: markerBefore === "." ? ")" : ".",
     rule: "-",
+    // Without a blank line, a paragraph takes in an empty item that comes right below it.
+    join: [(left, right) => (left.type === "paragraph" && right.type === "list" && startsEmpty(right) ? 1 : undefined)],
     handlers: {
       root: (root: Parameters<typeof defaultHandlers.root>[0], _parent, state, info) => {
         state.unsafe = state.unsafe.filter(isInDialect).concat(DIALECT_UNSAFE)
@@ -84,6 +86,11 @@ function writeBlock(node: Node, markerBefore: string | null): string {
     },
   }
   return toMarkdown({ type: "root", children: fromBlock(node) }, options).trimEnd()
+}
+
+function startsEmpty(list: List): boolean {
+  const first = list.children[0]?.children[0]
+  return first === undefined || (first.type === "list" && startsEmpty(first))
 }
 
 /** The rules have no code, images, HTML or references, so what starts them needs no escaping. */
@@ -114,7 +121,7 @@ function toBlock(node: RootContent): Node {
       return nodes.blockquote.create(null, toBlocks(node.children))
     case "list": {
       const items = node.children.map((item) =>
-        nodes.list_item.create({ spread: item.spread ?? false }, toBlocks(item.children))
+        nodes.list_item.create({ spread: item.spread ?? false }, toItemBlocks(item.children))
       )
       const spread = node.spread ?? false
       return node.ordered
@@ -130,6 +137,12 @@ function toBlock(node: RootContent): Node {
 
 function toBlocks(children: readonly RootContent[]): Node[] {
   return children.length > 0 ? children.map(toBlock) : [nodes.paragraph.create()]
+}
+
+/** Markdown has no way to write the empty line over a list inside an item, so every such list gets it. */
+function toItemBlocks(children: readonly RootContent[]): Node[] {
+  const blocks = toBlocks(children)
+  return isList(blocks[0]) ? [nodes.paragraph.create(), ...blocks] : blocks
 }
 
 function toInline(children: readonly PhrasingContent[], active: readonly Mark[]): Node[] {
@@ -151,14 +164,15 @@ function toInline(children: readonly PhrasingContent[], active: readonly Mark[])
     })
 }
 
-/** A line, a quote or an item with nothing on it exists only while the person writes. */
+/** A line, a quote or a whole list with nothing on it exists only while the person writes. */
 function isEmpty(node: Node): boolean {
   if (node.isTextblock) return !hasVisibleText(node.textContent)
   return node.type !== nodes.thematic_break && node.children.every(isEmpty)
 }
 
 function fromBlock(node: Node): BlockContent[] {
-  if (isEmpty(node)) return []
+  // Inside a list that has a text, an empty item still counts: without it, the numbers of the others would change.
+  if (!isList(node) && isEmpty(node)) return []
   switch (node.type) {
     case nodes.heading: {
       const depth = Number(node.attrs.level) as 1 | 2 | 3 | 4 | 5 | 6
@@ -179,7 +193,7 @@ function fromBlock(node: Node): BlockContent[] {
 }
 
 function listOf(node: Node, kind: Pick<List, "ordered" | "start">): List {
-  const children = node.children.filter((item) => !isEmpty(item)).map(
+  const children = node.children.map(
     (item): ListItem => ({
       type: "listItem",
       spread: Boolean(item.attrs.spread),

@@ -196,6 +196,18 @@ describe("lists inside lists", () => {
     expect(last()).toBe("- um\n- dois")
   })
 
+  test("Ctrl+] and Ctrl+[ do the same, and never take the item out of the list", () => {
+    openList(TWO)
+    expect(press("]", { ctrlKey: true })).toBe(false)
+    expect(last()).toBe("- um\n  - dois")
+    expect(press("[", { ctrlKey: true })).toBe(false)
+    expect(last()).toBe("- um\n- dois")
+    onChange.mockClear()
+    // On a Mac the browser would go back to the page before.
+    expect(press("[", { ctrlKey: true })).toBe(false)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   test("both leave the editor when the item has nowhere to go", () => {
     openList("<ul><li>um</li></ul>")
     expect([tab(), shiftTab()]).toEqual([true, true])

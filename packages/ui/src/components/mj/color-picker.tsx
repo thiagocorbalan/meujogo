@@ -4,6 +4,7 @@ import { iconPath } from "@meujogo/ui/icons"
 import { Icon } from "@meujogo/ui/components/icon"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { Vest } from "@meujogo/ui/components/mj/vest"
+import { Button } from "@meujogo/ui/components/ui/button"
 import { Field, FieldLabel, FieldTitle } from "@meujogo/ui/components/ui/field"
 import { Input } from "@meujogo/ui/components/ui/input"
 
@@ -18,25 +19,56 @@ type ColorPickerProps = {
   value: string
   onChange: (value: string) => void
   error?: string
+  /** Cor que serve no lugar da escolhida; aparece com o erro. */
+  suggestion?: string
+  /** Como cada cor da paleta aparece: num colete ou num círculo. */
+  swatch?: "vest" | "dot"
+  /** Bloqueia a escolha, como durante o salvamento, sem tirar o foco do código. */
+  disabled?: boolean
 }
 
 /** Cor da paleta, com o nome escrito, ou qualquer outra pelo código ou pelo seletor do aparelho. */
-function ColorPicker({ label, palette, taken = [], value, onChange, error }: ColorPickerProps) {
+function ColorPicker({
+  label,
+  palette,
+  taken = [],
+  value,
+  onChange,
+  error,
+  suggestion,
+  swatch = "vest",
+  disabled = false,
+}: ColorPickerProps) {
   const id = React.useId()
+  const codeRef = React.useRef<HTMLInputElement>(null)
   const hex = toHex(value)
   const isColor = HEX.test(hex)
 
+  function takeSuggestion(color: string) {
+    onChange(color)
+    // O botão some com o erro, e o foco iria junto.
+    codeRef.current?.focus()
+  }
+
   return (
-    <div role="group" aria-labelledby={`${id}-label`} data-slot="color-picker" className="flex flex-col gap-5">
+    <div
+      role="group"
+      aria-labelledby={`${id}-label`}
+      aria-disabled={disabled || undefined}
+      data-slot="color-picker"
+      className="flex flex-col gap-5"
+    >
       <div className="flex flex-col gap-2">
         <FieldTitle id={`${id}-label`}>{label}</FieldTitle>
-        <div className="grid grid-cols-2 gap-2">
+        <div className={cn("grid grid-cols-2 gap-2", disabled && "opacity-45")}>
           {palette.map((color) => (
             <PaletteColor
               key={color.hex}
               color={color}
+              swatch={swatch}
               isChosen={color.hex === hex}
               isTaken={taken.includes(color.hex)}
+              disabled={disabled}
               onChoose={() => onChange(color.hex)}
             />
           ))}
@@ -44,7 +76,7 @@ function ColorPicker({ label, palette, taken = [], value, onChange, error }: Col
       </div>
       <Field data-invalid={error ? true : undefined}>
         <FieldLabel htmlFor={id}>Cor personalizada</FieldLabel>
-        <div className="flex gap-2">
+        <div className={cn("flex gap-2", disabled && "opacity-45")}>
           <span
             style={isColor ? { backgroundColor: hex } : undefined}
             className="relative flex size-13 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-2 text-ink ring-1 ring-muted-foreground/70 ring-inset has-focus-visible:ring-3 has-focus-visible:ring-ring"
@@ -54,14 +86,17 @@ function ColorPicker({ label, palette, taken = [], value, onChange, error }: Col
               type="color"
               aria-label="Escolher no seletor de cores"
               value={isColor ? hex.toLowerCase() : "#8e8a99"}
+              disabled={disabled}
               onChange={(event) => onChange(event.target.value.toUpperCase())}
-              className="absolute inset-0 size-full cursor-pointer opacity-0"
+              className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-default"
             />
           </span>
           <Input
+            ref={codeRef}
             id={id}
             value={value}
             onChange={(event) => onChange(event.target.value)}
+            readOnly={disabled}
             placeholder="#2E9E4F"
             autoComplete="off"
             autoCapitalize="characters"
@@ -72,31 +107,51 @@ function ColorPicker({ label, palette, taken = [], value, onChange, error }: Col
           />
         </div>
         {error ? <ErrorMessage id={`${id}-error`}>{error}</ErrorMessage> : null}
+        {error && suggestion ? (
+          <div className="flex items-center gap-3">
+            <Dot hex={suggestion} className="size-9" />
+            <span className="font-num text-lg font-semibold text-foreground">{suggestion}</span>
+            <Button variant="secondary" size="sm" disabled={disabled} onClick={() => takeSuggestion(suggestion)}>
+              Usar esta
+            </Button>
+          </div>
+        ) : null}
       </Field>
     </div>
   )
 }
 
-type PaletteColorProps = { color: NamedColor; isChosen: boolean; isTaken: boolean; onChoose: () => void }
+type PaletteColorProps = {
+  color: NamedColor
+  swatch: "vest" | "dot"
+  isChosen: boolean
+  isTaken: boolean
+  disabled: boolean
+  onChoose: () => void
+}
 
-function PaletteColor({ color, isChosen, isTaken, onChoose }: PaletteColorProps) {
+function PaletteColor({ color, swatch, isChosen, isTaken, disabled, onChoose }: PaletteColorProps) {
   return (
     <button
       type="button"
       aria-pressed={isChosen}
-      disabled={isTaken}
+      disabled={isTaken || disabled}
       onClick={onChoose}
       className={cn(
         "flex min-h-11 items-center gap-2 rounded-lg bg-surface-2 px-3 text-left text-sm font-semibold text-foreground transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring disabled:text-muted-foreground",
         isChosen ? "bg-tint-10 inset-ring-2 inset-ring-ink" : "enabled:hover:bg-tint-10"
       )}
     >
-      <Vest hex={color.hex} size="lg" />
+      {swatch === "dot" ? <Dot hex={color.hex} className="size-5" /> : <Vest hex={color.hex} size="lg" />}
       <span className="min-w-0 flex-1 wrap-anywhere">{color.name}</span>
       {isTaken ? <> <span className="shrink-0 text-xs font-medium">Na lista</span></> : null}
       {isChosen && !isTaken ? <Icon path={iconPath("check")} className="size-[18px] text-ink" /> : null}
     </button>
   )
+}
+
+function Dot({ hex, className }: { hex: string; className: string }) {
+  return <span aria-hidden="true" style={{ backgroundColor: hex }} className={cn("shrink-0 rounded-full", className)} />
 }
 
 const HEX = /^#[0-9A-F]{6}$/

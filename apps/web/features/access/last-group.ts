@@ -1,12 +1,12 @@
 const STORAGE_KEY = "meujogo:last-group"
 
-/** The slug of the group this browser opened last. It can name a group the person already left. */
+/** The id of the group this browser opened last. It can name a group the person already left. */
 export function readLastGroup(): string | null {
   return withStorage((storage) => storage.getItem(STORAGE_KEY))
 }
 
-export function saveLastGroup(slug: string): void {
-  withStorage((storage) => storage.setItem(STORAGE_KEY, slug))
+export function saveLastGroup(id: string): void {
+  withStorage((storage) => storage.setItem(STORAGE_KEY, id))
 }
 
 export function clearLastGroup(): void {

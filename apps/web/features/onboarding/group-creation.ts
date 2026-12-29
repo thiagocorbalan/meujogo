@@ -91,7 +91,7 @@ async function findGroup(requestId: string): Promise<GroupSummary | null> {
 async function finish(queryClient: QueryClient, created: CreatedGroup): Promise<CreatedGroup> {
   keepUnanswered(queryClient, null)
   await addToAccess(queryClient, created.group)
-  saveLastGroup(created.group.slug)
+  saveLastGroup(created.group.id)
   return created
 }
 

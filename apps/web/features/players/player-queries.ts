@@ -5,6 +5,7 @@ import {
   playerWithAttributesSchema,
   type CreatePlayerRequest,
   type CreatePlayersBatchRequest,
+  type GroupSummary,
   type Player,
   type PlayerRating,
   type PlayerWithAttributes,
@@ -57,35 +58,36 @@ export function playerAttributesQuery(slug: string) {
 }
 
 /** Only the owner and the admins see the attributes: who is neither any more keeps no copy of them. */
-export function useAttributesCleanup(slug: string, canManage: boolean): void {
+export function useAttributesCleanup({ id, slug }: Pick<GroupSummary, "id" | "slug">, canManage: boolean): void {
   const queryClient = useQueryClient()
 
   useEffect(() => {
     if (canManage) return
     queryClient.removeQueries({ queryKey: playersQuery(slug, true).queryKey })
     queryClient.removeQueries({ queryKey: playerAttributesQuery(slug).queryKey })
-    dropUnsavedRatings(queryClient, slug)
-  }, [queryClient, slug, canManage])
+    dropUnsavedRatings(queryClient, id)
+  }, [queryClient, id, slug, canManage])
 }
 
 type UnsavedRatings = { email: string; board: RatingBoard }
 
-const unsavedRatingsKey = (slug: string) => [...playersKey(slug), "unsaved-ratings"]
+/** By the id, because the address can change before the person signs in again. */
+const unsavedRatingsKey = (groupId: string) => ["unsaved-ratings", groupId]
 
-export function keepUnsavedRatings(queryClient: QueryClient, slug: string, unsaved: UnsavedRatings): void {
+export function keepUnsavedRatings(queryClient: QueryClient, groupId: string, unsaved: UnsavedRatings): void {
   // Signing in can take longer than a query without a screen lasts.
-  queryClient.setQueryDefaults(unsavedRatingsKey(slug), { gcTime: Infinity })
-  queryClient.setQueryData(unsavedRatingsKey(slug), unsaved)
+  queryClient.setQueryDefaults(unsavedRatingsKey(groupId), { gcTime: Infinity })
+  queryClient.setQueryData(unsavedRatingsKey(groupId), unsaved)
 }
 
 /** What the same account had marked when its session ended. */
-export function readUnsavedRatings(queryClient: QueryClient, slug: string, email: string): RatingBoard | null {
-  const unsaved = queryClient.getQueryData<UnsavedRatings>(unsavedRatingsKey(slug))
+export function readUnsavedRatings(queryClient: QueryClient, groupId: string, email: string): RatingBoard | null {
+  const unsaved = queryClient.getQueryData<UnsavedRatings>(unsavedRatingsKey(groupId))
   return unsaved?.email === email ? unsaved.board : null
 }
 
-export function dropUnsavedRatings(queryClient: QueryClient, slug: string): void {
-  queryClient.removeQueries({ queryKey: unsavedRatingsKey(slug) })
+export function dropUnsavedRatings(queryClient: QueryClient, groupId: string): void {
+  queryClient.removeQueries({ queryKey: unsavedRatingsKey(groupId) })
 }
 
 export async function countActivePlayers(queryClient: QueryClient, slug: string): Promise<number> {

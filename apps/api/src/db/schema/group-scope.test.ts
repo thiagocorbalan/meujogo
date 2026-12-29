@@ -54,6 +54,7 @@ describe("group scope (RN-002, RN-004)", () => {
         "group_member",
         "group_rules",
         "group_settings",
+        "group_slug_history",
         "player",
         "rules_ack",
         "season",
@@ -106,6 +107,20 @@ describe("group constraints", () => {
 
   it("allow a single group per slug (RN-015)", () => {
     expect(schema.group.slug.isUnique).toBe(true)
+  })
+
+  it("allow a single group per old slug (RN-015)", () => {
+    expect(schema.groupSlugHistory.slug.primary).toBe(true)
+  })
+
+  it("let a group have no emblem and no color, and check the format of the color", () => {
+    expect(schema.group.emblemKey.notNull).toBe(false)
+    expect(schema.group.accentColor.notNull).toBe(false)
+    expect(
+      tableNamed("group").checks.map(
+        ({ value }) => dialect.sqlToQuery(value).sql
+      )
+    ).toEqual([`"group"."accent_color" ~ '^#[0-9A-F]{6}$'`])
   })
 
   it("keep the settings inside the ranges of RN-010", () => {

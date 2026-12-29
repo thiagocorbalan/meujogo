@@ -61,6 +61,7 @@ describe("layer rule", () => {
       'import { x } from "./ports/session-reader.js"',
       'import { x } from "../domain/email-address.js"',
       'import type { Me } from "@meujogo/shared"',
+      'import { drawTeams } from "@meujogo/engines"',
       'import { x } from "../application/../domain/x.js"',
     ])("allows %s", async (source) => {
       expect(await layerErrors(APPLICATION, source)).toEqual([])
@@ -97,6 +98,7 @@ describe("layer rule", () => {
       ...OUTSIDE_INNER_LAYERS,
       'import { x } from "../application/get-current-user.js"',
       'import type { Me } from "@meujogo/shared"',
+      'import { drawTeams } from "@meujogo/engines"',
     ])("forbids %s", async (source) => {
       expect(await layerErrors(DOMAIN, source)).toHaveLength(1)
     })

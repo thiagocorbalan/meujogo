@@ -25,7 +25,7 @@ export function resolveRedirect({
   /** The query of the current route, with its `?`. */
   search?: string
   next: string | null
-  /** Slug of the last used group; ignored when it is not in the list. */
+  /** Id of the last used group, because its slug can change; ignored when it is not in the list. */
   lastGroup?: string | null
 }): string | null {
   if (access.status === "loading" || access.status === "error") return null
@@ -36,7 +36,7 @@ export function resolveRedirect({
     return withNext("/sign-in", pathname === "/" ? null : pathname + search)
   }
 
-  const group = access.groups.find(({ slug }) => slug === lastGroup) ?? access.groups[0]
+  const group = access.groups.find(({ id }) => id === lastGroup) ?? access.groups[0]
   const home = group ? `/g/${group.slug}` : "/welcome"
   if (isSignInRoute || pathname === "/") return safeNextPath(next) ?? home
   if (group && pathname === "/welcome") return home

@@ -15,16 +15,15 @@ export const drawModeSchema = z.enum(["random", "balanced"])
 
 export const MAX_GROUP_NAME = 40
 
+export const accentColorSchema = z.string().regex(/^#[0-9A-F]{6}$/)
+
 export const groupSummarySchema = z.object({
   id: z.uuid(),
   slug: z.string().min(1),
   name: z.string().min(1),
   role: groupRoleSchema,
   emblemUrl: z.url().nullable(),
-  accentColor: z
-    .string()
-    .regex(/^#[0-9A-F]{6}$/)
-    .nullable(),
+  accentColor: accentColorSchema.nullable(),
 })
 
 export const groupListSchema = z.object({ groups: z.array(groupSummarySchema) })

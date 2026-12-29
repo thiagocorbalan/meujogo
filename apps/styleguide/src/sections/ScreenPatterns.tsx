@@ -25,6 +25,11 @@ import { AddressField } from "@meujogo/ui/components/mj/address-field"
 import { AttributeRating, type AttributeRatingProps, type AttributeValues } from "@meujogo/ui/components/mj/attribute-rating"
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ColorPicker } from "@meujogo/ui/components/mj/color-picker"
+import { DetailList, DetailRow } from "@meujogo/ui/components/mj/detail-list"
+import { EmblemUpload } from "@meujogo/ui/components/mj/emblem-upload"
+import { TextField } from "@meujogo/ui/components/mj/text-field"
+import { GroupCrest } from "@meujogo/ui/components/mj/group-crest"
+import { IdentityPreview } from "@meujogo/ui/components/mj/identity-preview"
 import { FilterPills } from "@meujogo/ui/components/mj/filter-pills"
 import { ImageUpload } from "@meujogo/ui/components/mj/image-upload"
 import { NumberStepper } from "@meujogo/ui/components/mj/number-stepper"
@@ -134,7 +139,7 @@ function LiveMatchTimer({ start = 438, initiallyPaused = false, className }: { s
 /* ------------------------------------------------------------------ */
 
 const MY_GROUPS = [
-  { id: "racha-do-bolinha", name: "Racha do Bolinha", role: "Dono" },
+  { id: "racha-do-bolinha", name: "Racha do Bolinha", role: "Dono", color: "#2F6FD6", initialsColor: "#FFFFFF" },
   { id: "pelada-de-quinta", name: "Pelada de quinta", role: "Jogador" },
   { id: "society-da-firma", name: "Society da firma e dos amigos do Tadeu", role: "Moderador" },
 ]
@@ -456,7 +461,7 @@ function PlayersToRate({ disabled }: { disabled?: boolean }) {
   )
 }
 
-function Upload(props: Pick<React.ComponentProps<typeof ImageUpload>, "label" | "initials" | "shape" | "error" | "disabled">) {
+function Upload(props: Pick<React.ComponentProps<typeof ImageUpload>, "label" | "initials" | "error" | "disabled">) {
   const [file, setFile] = React.useState<File | null>(null)
   return <ImageUpload {...props} file={file} onFileChange={setFile} />
 }
@@ -563,6 +568,45 @@ function FreeColor() {
   return <ColorPicker label="Cor" palette={VEST_PALETTE} taken={["#F2C200", "#D93636"]} value={color} onChange={setColor} />
 }
 
+const CREST = { name: "Racha do Bolinha", color: "#2F6FD6", initialsColor: "#FFFFFF" }
+const EMBLEM = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><path d="M20 3 35 9v11c0 9-7 14-15 17C12 34 5 29 5 20V9z" fill="#B3262E"/><path d="M20 9v22" stroke="#fff" stroke-width="5"/></svg>')}`
+const LONG_NAME = "Osamigosdofutebolderuadavilamadalena2026"
+
+function Emblem({ currentUrl }: { currentUrl?: string }) {
+  const [file, setFile] = React.useState<File | null>(null)
+  return <EmblemUpload label="Emblema" {...CREST} currentUrl={currentUrl} file={file} onFileChange={setFile} />
+}
+
+function GroupAddress({ initialValue, error }: { initialValue: string; error?: string }) {
+  const [slug, setSlug] = React.useState(initialValue)
+  return <TextField label="Endereço do grupo" leading="meujogo.app/g/" value={slug} onChange={setSlug} error={error} />
+}
+
+/** No app a conta do contraste, a sugestão e a cor das iniciais vêm de `@meujogo/engines`. */
+function GroupColor({ initialValue = "#F2C200", disabled }: { initialValue?: string; disabled?: boolean }) {
+  const [color, setColor] = React.useState(initialValue)
+  const isFaded = color === "#F2C200"
+  return (
+    <ColorPicker
+      label="Cor de destaque"
+      swatch="dot"
+      palette={GROUP_PALETTE}
+      value={color}
+      onChange={setColor}
+      error={isFaded ? "Essa cor some no fundo claro. Que tal esta?" : undefined}
+      suggestion={isFaded ? "#A88700" : undefined}
+      disabled={disabled}
+    />
+  )
+}
+
+const GROUP_PALETTE = [
+  { name: "Vermelho", hex: "#D93636" },
+  { name: "Mostarda", hex: "#A67C00" },
+  { name: "Verde", hex: "#2E8B3D" },
+  { name: "Azul", hex: "#2F6FD6" },
+]
+
 /* ------------------------------------------------------------------ */
 /* Seção                                                               */
 /* ------------------------------------------------------------------ */
@@ -587,11 +631,12 @@ export function ScreenPatterns() {
         </div>
       </Block>
 
-      <Block title="Topo raiz" note={<>Nas cinco abas. <Code>brand="primary"</Code> só no Início. Recolhido na rolagem: o título sai e a linha ganha hairline. O sino só existe com <Code>onNotifications</Code>; na página, <Code>sticky</Code> prende a linha de cima e deixa o título rolar.</>}>
+      <Block title="Topo raiz" note={<>Nas cinco abas. <Code>brand="primary"</Code> só no Início. O escudo vai em <Code>crest</Code>: 24 px ao lado do nome no Início, 28 px no lugar do símbolo nas outras. Recolhido na rolagem: o título sai e a linha ganha hairline. O sino só existe com <Code>onNotifications</Code>; na página, <Code>sticky</Code> prende a linha de cima e deixa o título rolar.</>}>
         <Demo>
           <Phone>
             <RootHeader
               group="Racha do Bolinha"
+              crest={<GroupCrest {...CREST} size={28} />}
               notifications={3}
               onNotifications={() => {}}
               avatar={<PlayerAvatar initials="RF" size={32} />}
@@ -612,7 +657,8 @@ export function ScreenPatterns() {
           <Phone>
             <RootHeader
               brand="primary"
-              group="Racha do Bolinha"
+              group="Society da firma e dos amigos do Tadeu"
+              crest={<GroupCrest {...CREST} size={24} />}
               notifications={12}
               onNotifications={() => {}}
               avatar={<PlayerAvatar initials="RF" size={32} />}
@@ -621,7 +667,8 @@ export function ScreenPatterns() {
           </Phone>
           <Phone>
             <RootHeader
-              group="Racha do Bolinha"
+              group={LONG_NAME}
+              crest={<GroupCrest name={LONG_NAME} size={28} />}
               avatar={<PlayerAvatar initials="RF" size={32} />}
               onProfile={() => {}}
               title="Grupo"
@@ -922,14 +969,73 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Envio de imagem" note="A prévia usa o corte quadrado e central que o servidor faz: redonda para jogador, quadrada para emblema. Aceita JPEG, PNG e WebP de até 5 MB; o erro fica ligado ao campo.">
+      <Block title="Envio de imagem" note="A foto do jogador: a prévia redonda usa o corte quadrado e central que o servidor faz. O emblema do grupo tem recorte próprio, abaixo. Aceita JPEG, PNG e WebP de até 5 MB; o erro fica ligado ao campo.">
         <Demo>
           <div className="flex flex-col gap-6 rounded-xl bg-surface p-4">
             <Upload label="Foto" initials="DU" />
-            <Upload label="Emblema" initials="RB" shape="square" />
             <Upload label="Foto" initials="LU" error="Só imagem, até 5 MB." />
             <Upload label="Foto" initials="GU" disabled />
           </div>
+        </Demo>
+      </Block>
+
+      <Block title="Escudo do grupo" note="O emblema ou, sem ele, as iniciais sobre a cor do grupo; sem cor, o roxo do app. Quadrado, em 24, 28, 40, 56 e 80 px. O emblema com transparência ganha fundo branco. A cor do grupo só existe aqui, na prévia e na amostra pequena de onde ela é escolhida ou lida.">
+        <Demo>
+          <div className="flex flex-wrap items-center gap-4 rounded-xl bg-surface p-4">
+            <GroupCrest {...CREST} size={24} />
+            <GroupCrest {...CREST} size={28} />
+            <GroupCrest {...CREST} />
+            <GroupCrest {...CREST} emblem={EMBLEM} size={56} />
+            <GroupCrest name="Pelada de quinta" size={56} />
+            <GroupCrest name="🔥" color="#A67C00" initialsColor="#1C1426" size={56} />
+            <GroupCrest {...CREST} emblem="/nao-existe.webp" size={80} />
+          </div>
+        </Demo>
+      </Block>
+
+      <Block title="Emblema com recorte" note="Depois de escolher, a pessoa enquadra num quadrado com o dedo, o mouse ou as setas, e aproxima com a pinça, a roda ou o controle. Cancelar deixa o emblema como estava; o que sobe é o recorte.">
+        <Demo>
+          <div className="flex flex-col gap-6 rounded-xl bg-surface p-4">
+            <Emblem />
+            <Emblem currentUrl={EMBLEM} />
+          </div>
+        </Demo>
+      </Block>
+
+      <Block title="Texto com começo fixo" note={<>O <Code>leading</Code> do <Code>TextField</Code> fica dentro do campo, em muted, e não se edita. O anel de foco e o de erro envolvem os dois.</>}>
+        <Demo>
+          <div className="flex flex-col gap-5 rounded-xl bg-surface p-4">
+            <GroupAddress initialValue="racha-do-bolinha" />
+            <GroupAddress initialValue="pelada-de-quinta" error="Esse endereço já tem dono. Tenta outro." />
+          </div>
+        </Demo>
+      </Block>
+
+      <Block title="Dados para leitura" note="O que está salvo, para quem não edita: rótulo à esquerda e valor à direita, em até metade da linha. Número em Rajdhani.">
+        <Demo>
+          <DetailList>
+            <DetailRow label="Quem fica depois da 2ª partida">Quem ganhou</DetailRow>
+            <DetailRow label="Times no máximo" isNumber>4</DetailRow>
+            <DetailRow label="Endereço do grupo">meujogo.app/g/racha-do-bolinha</DetailRow>
+          </DetailList>
+        </Demo>
+      </Block>
+
+      <Block title="Cor do grupo" note={<>O seletor de cor com círculos no lugar dos coletes. A cor que some em um dos fundos do app traz a mensagem, a mais próxima que passa e Usar esta. Durante o salvamento, <Code>disabled</Code> bloqueia a escolha e o código continua com o foco.</>}>
+        <Demo>
+          <div className="rounded-xl bg-surface p-4">
+            <GroupColor />
+          </div>
+          <div className="rounded-xl bg-surface p-4">
+            <GroupColor initialValue="#2F6FD6" disabled />
+          </div>
+        </Demo>
+      </Block>
+
+      <Block title="Prévia da identidade" note="O topo do app e o card do WhatsApp com o que está na tela, salvo ou não.">
+        <Demo>
+          <IdentityPreview {...CREST} address="meujogo.app/g/racha-do-bolinha" />
+          <IdentityPreview name={LONG_NAME} emblem={EMBLEM} address={`meujogo.app/g/${LONG_NAME.toLowerCase()}`} />
         </Demo>
       </Block>
 

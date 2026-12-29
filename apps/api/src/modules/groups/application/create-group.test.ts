@@ -61,7 +61,7 @@ class FakeGroupRepository implements Groups {
       slug,
       name,
       role: "owner",
-      emblemUrl: null,
+      emblemKey: null,
       accentColor: null,
     }
     this.taken.add(slug)
@@ -224,6 +224,16 @@ describe("CreateGroup (UC-01)", () => {
 })
 
 describe("CreateGroup slug (RN-015)", () => {
+  it.each([
+    ["Força Açaí", "forca-acai"],
+    ["⚽🔥", "grupo"],
+    [`${"á".repeat(49)} racha`, "a".repeat(49)],
+  ])("makes the slug of %s", async (name, slug) => {
+    await expect(
+      create(new FakeGroupRepository(), { name })
+    ).resolves.toMatchObject({ slug })
+  })
+
   it("uses the first free suffix when the slug is taken", async () => {
     const groups = new FakeGroupRepository(new Set(["racha", "racha-2"]))
 

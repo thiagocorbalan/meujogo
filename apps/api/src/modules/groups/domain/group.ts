@@ -23,7 +23,7 @@ export interface GroupSummary {
   readonly slug: string
   readonly name: string
   readonly role: GroupRole
-  readonly emblemUrl: string | null
+  readonly emblemKey: string | null
   readonly accentColor: string | null
 }
 

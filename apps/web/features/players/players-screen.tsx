@@ -43,7 +43,7 @@ function GroupPlayers({ group }: { group: GroupSummary }) {
   const { reload: reloadAccess } = useAccess()
   const canManage = isAdminRole(group.role)
   const { data, error, refetch } = useQuery(playersQuery(group.slug, canManage))
-  useAttributesCleanup(group.slug, canManage)
+  useAttributesCleanup(group, canManage)
   const listRef = useRef<HTMLElement>(null)
   const [editing, setEditing] = useState<Editing>({ isOpen: false, player: null })
 

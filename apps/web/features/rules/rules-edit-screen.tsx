@@ -9,16 +9,7 @@ import {
 } from "@meujogo/shared"
 import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@meujogo/ui/components/ui/alert-dialog"
-import { Button, buttonVariants } from "@meujogo/ui/components/ui/button"
+import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -27,6 +18,7 @@ import { useRouter } from "next/navigation"
 import { fieldErrorsOf } from "../../lib/api-client"
 import { accessQuery, useAccess } from "../access/access-query"
 import { SaveFailure } from "../courts/save-failure"
+import { LeaveDialog } from "../forms/leave-dialog"
 import { SaveButton } from "../forms/save-button"
 import { DetailScreen } from "../group-shell/detail-screen"
 import { EmptyScreen } from "../group-shell/empty-screen"
@@ -196,25 +188,6 @@ function GroupRulesEditing({ group: { slug, role }, email }: { group: GroupSumma
 
 function problemOf(text: string): string | null {
   return saveGroupRulesRequestSchema.safeParse({ contentMd: text }).error?.issues[0]?.message ?? null
-}
-
-function LeaveDialog({ open, onStay, onLeave }: { open: boolean; onStay: () => void; onLeave: () => void }) {
-  return (
-    <AlertDialog open={open} onOpenChange={(isOpen) => (isOpen ? undefined : onStay())}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Sair sem salvar?</AlertDialogTitle>
-          <AlertDialogDescription>Você perde o que mudou.</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Continuar editando</AlertDialogCancel>
-          <Button variant="destructive" onClick={onLeave}>
-            Sair
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  )
 }
 
 function EditorLoading() {

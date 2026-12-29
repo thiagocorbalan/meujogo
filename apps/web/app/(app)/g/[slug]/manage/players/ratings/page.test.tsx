@@ -559,6 +559,27 @@ describe("when the session is over", () => {
     await waitFor(() => expect(sent(api)).toEqual([[{ playerId: dudu.id, ...MEDIUM, skill: "high" }]]))
   })
 
+  test("gives them back when the group changed its address in the meantime", async () => {
+    const MOVED = "racha-do-ze"
+    const { api, queryClient } = openRatings()
+    await loaded()
+    const signedIn = queryClient.getQueryData<{ groups: object[] }>(ACCESS_QUERY_KEY)
+    const [group, ...others] = signedIn?.groups ?? []
+    tap("Dudu", "Alta")
+    api.handlers[`GET /groups/${MOVED}/players/attributes`] = () => Response.json({ players: everyone })
+
+    act(() => void queryClient.setQueryData(ACCESS_QUERY_KEY, { status: "signed_out" }))
+    await waitFor(() => expect(names()).toEqual([]))
+    navigation.slug = MOVED
+    act(
+      () =>
+        void queryClient.setQueryData(ACCESS_QUERY_KEY, { ...signedIn, groups: [{ ...group, slug: MOVED }, ...others] })
+    )
+
+    await loaded()
+    expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+  })
+
   test("does not give them to another account, nor to who only left the screen", async () => {
     const { queryClient } = openRatings()
     await loaded()

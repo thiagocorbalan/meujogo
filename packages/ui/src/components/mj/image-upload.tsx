@@ -2,23 +2,27 @@ import * as React from "react"
 import { cn } from "@meujogo/ui/lib/utils"
 import { iconPath } from "@meujogo/ui/icons"
 import { Icon } from "@meujogo/ui/components/icon"
+import { useImageSource, type ImageSource } from "@meujogo/ui/hooks/use-image-source"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@meujogo/ui/components/ui/field"
 
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"]
 const MAX_BYTES = 5 * 1024 * 1024
-const REFUSED_TEXT = "Só imagem, até 5 MB."
+const REFUSED_IMAGE_TEXT = "Só imagem, até 5 MB."
 
 type ImageUploadProps = {
+  /** O campo de arquivo, que recebe o foco. */
+  ref?: React.Ref<HTMLInputElement>
   label: string
   /** Aparecem quando não há imagem ou ela não abre. */
-  initials: string
+  initials?: string
   /** Imagem já salva. */
   currentUrl?: string | null
   /** Arquivo escolhido e ainda não enviado; aparece no lugar da imagem salva. */
   file: File | null
   onFileChange: (file: File) => void
-  shape?: "round" | "square"
+  /** No lugar da prévia comum. */
+  preview?: React.ReactNode
   description?: React.ReactNode
   error?: React.ReactNode
   disabled?: boolean
@@ -26,19 +30,20 @@ type ImageUploadProps = {
 
 /** Escolha de imagem com prévia no corte quadrado e central que o servidor faz. */
 function ImageUpload({
+  ref,
   label,
-  initials,
+  initials = "",
   currentUrl,
   file,
   onFileChange,
-  shape = "round",
+  preview,
   description,
   error,
   disabled,
 }: ImageUploadProps) {
   const id = React.useId()
   const [wasRefused, setWasRefused] = React.useState(false)
-  const shownError = wasRefused ? REFUSED_TEXT : error
+  const shownError = wasRefused ? REFUSED_IMAGE_TEXT : error
   const source = file ?? currentUrl
   const errorId = `${id}-error`
   const descriptionId = `${id}-description`
@@ -58,18 +63,18 @@ function ImageUpload({
     <Field role={undefined} data-slot="image-upload" data-invalid={shownError ? true : undefined}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <div className="flex items-center gap-4">
-        <span
-          aria-hidden="true"
-          className={cn(
-            "relative flex size-20 shrink-0 items-center justify-center overflow-hidden bg-purple font-display text-2xl font-semibold text-white",
-            shape === "round" ? "rounded-full" : "rounded-xl"
-          )}
-        >
-          {initials || <Icon path={iconPath("photo")} className="size-8" />}
-          {source ? <Preview source={source} /> : null}
-        </span>
+        {preview ?? (
+          <span
+            aria-hidden="true"
+            className="relative flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-purple font-display text-2xl font-semibold text-white"
+          >
+            {initials || <Icon path={iconPath("photo")} className="size-8" />}
+            {source ? <Preview source={source} /> : null}
+          </span>
+        )}
         <div className="relative">
           <input
+            ref={ref}
             id={id}
             type="file"
             accept={ACCEPTED_TYPES.join(",")}
@@ -102,21 +107,9 @@ function ImageUpload({
   )
 }
 
-function Preview({ source }: { source: string | File }) {
-  const [broken, setBroken] = React.useState<string | File | null>(null)
-  const show = React.useCallback(
-    (image: HTMLImageElement | null) => {
-      if (!image) return
-      if (typeof source === "string") {
-        image.src = source
-        return
-      }
-      const url = URL.createObjectURL(source)
-      image.src = url
-      return () => URL.revokeObjectURL(url)
-    },
-    [source]
-  )
+function Preview({ source }: { source: ImageSource }) {
+  const [broken, setBroken] = React.useState<ImageSource | null>(null)
+  const show = useImageSource(source)
 
   if (broken === source) return null
   return <img ref={show} alt="" onError={() => setBroken(source)} className="absolute inset-0 size-full object-cover" />
@@ -127,5 +120,5 @@ function isAcceptedImage(file: File): boolean {
   return file.size <= MAX_BYTES && (file.type === "" || ACCEPTED_TYPES.includes(file.type))
 }
 
-export { ImageUpload }
+export { ImageUpload, REFUSED_IMAGE_TEXT }
 export type { ImageUploadProps }

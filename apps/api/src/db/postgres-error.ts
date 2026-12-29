@@ -1,5 +1,6 @@
 const FOREIGN_KEY_VIOLATION = "23503"
 const UNIQUE_VIOLATION = "23505"
+const DEADLOCK_DETECTED = "40P01"
 const LOCK_NOT_AVAILABLE = "55P03"
 
 export function isForeignKeyViolation(error: unknown): boolean {
@@ -12,6 +13,10 @@ export function isUniqueViolation(error: unknown): boolean {
 
 export function isLockTimeout(error: unknown): boolean {
   return hasPostgresCode(error, LOCK_NOT_AVAILABLE)
+}
+
+export function isDeadlock(error: unknown): boolean {
+  return hasPostgresCode(error, DEADLOCK_DETECTED)
 }
 
 // Drizzle wraps the driver error, which carries the code, as the cause.

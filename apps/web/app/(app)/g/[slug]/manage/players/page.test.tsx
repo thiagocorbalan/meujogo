@@ -147,10 +147,11 @@ describe("the list", () => {
     cleanup()
 
     navigation.slug = "de-outra-pessoa"
-    const { api } = openList("owner")
-    expect(screen.getByRole("heading", { name: "Este grupo está indisponível." })).toBeDefined()
+    const elsewhere = "GET /groups/de-outra-pessoa"
+    const { api } = openList("owner", everyone, { [elsewhere]: () => refusal(404, "not_found", "Não encontramos o que você procurou.") })
+    expect(await screen.findByRole("heading", { name: "Este grupo está indisponível." })).toBeDefined()
     expect(screen.getByRole("button", { name: "Ver meus grupos" })).toBeDefined()
-    expect(api.reads()).toEqual([])
+    expect(api.reads().map(({ route }) => route)).toEqual([elsewhere])
   })
 
   test("shows a person in place of the initials when the name has none", async () => {

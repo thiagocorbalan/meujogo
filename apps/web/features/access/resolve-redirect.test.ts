@@ -2,6 +2,7 @@ import { groupListSchema } from "@meujogo/shared"
 import { describe, expect, test } from "vitest"
 import { resolveRedirect, type Access } from "./resolve-redirect"
 
+const PELADA_ID = "5d2c9a34-1f7b-4e58-8a46-7f0e2b9c6d22"
 const { groups } = groupListSchema.parse({
   groups: [
     {
@@ -13,7 +14,7 @@ const { groups } = groupListSchema.parse({
       accentColor: null,
     },
     {
-      id: "5d2c9a34-1f7b-4e58-8a46-7f0e2b9c6d22",
+      id: PELADA_ID,
       slug: "pelada-de-quinta",
       name: "Pelada de quinta",
       role: "player",
@@ -83,25 +84,25 @@ describe("RN-150: where each person goes", () => {
 
   describe("with a last used group", () => {
     test.each(["/", "/sign-in", "/sign-in/code", "/welcome"])("opens it from %s", (pathname) => {
-      expect(resolveRedirect({ access: withGroups, pathname, next: null, lastGroup: "pelada-de-quinta" })).toBe(
+      expect(resolveRedirect({ access: withGroups, pathname, next: null, lastGroup: PELADA_ID })).toBe(
         "/g/pelada-de-quinta"
       )
     })
 
     test("opens the first group when the last one left the list", () => {
-      expect(resolveRedirect({ access: withGroups, pathname: "/", next: null, lastGroup: "de-outra-pessoa" })).toBe(
+      expect(resolveRedirect({ access: withGroups, pathname: "/", next: null, lastGroup: "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f" })).toBe(
         "/g/racha-do-bolinha"
       )
     })
 
     test("prefers the next path", () => {
       expect(
-        resolveRedirect({ access: withGroups, pathname: "/sign-in", next: "/account", lastGroup: "pelada-de-quinta" })
+        resolveRedirect({ access: withGroups, pathname: "/sign-in", next: "/account", lastGroup: PELADA_ID })
       ).toBe("/account")
     })
 
     test("still sends a person without a group to welcome", () => {
-      expect(resolveRedirect({ access: withoutGroup, pathname: "/", next: null, lastGroup: "racha-do-bolinha" })).toBe(
+      expect(resolveRedirect({ access: withoutGroup, pathname: "/", next: null, lastGroup: groups[0]!.id })).toBe(
         "/welcome"
       )
     })

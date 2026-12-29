@@ -1,3 +1,4 @@
+import { normalizeSlug } from "@meujogo/engines"
 import {
   DEFAULT_VEST_SET,
   INVALID_REQUEST_ID,
@@ -20,7 +21,7 @@ import {
 } from "../domain/opening-venue.js"
 import { ownerPlayer } from "../domain/owner-player.js"
 import { FREE_PLAN } from "../domain/plan.js"
-import { firstFreeSlug, slugify } from "../domain/slug.js"
+import { baseSlug, firstFreeSlug } from "../domain/slug.js"
 import type { GroupRepository } from "./ports/group-repository.js"
 
 const MAX_ATTEMPTS = 5
@@ -54,7 +55,7 @@ export class CreateGroup {
     if (alreadyCreated) return alreadyCreated
 
     const group = groupFrom(input, this.now())
-    const base = slugify(input.name)
+    const base = baseSlug(normalizeSlug(input.name))
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
       const taken = await this.groups.findTakenSlugs(base)
       const slug = firstFreeSlug(base, taken)

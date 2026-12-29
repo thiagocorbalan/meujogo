@@ -12,6 +12,7 @@ import {
   SignInCodeRateLimitedError,
 } from "../modules/auth/domain/auth-errors.js"
 import { AUTH_ERROR_RESPONSES } from "../modules/auth/presentation/auth-error-responses.js"
+import type { DomainErrorResponses } from "./domain-error-response.js"
 import { DomainErrorFilter } from "./domain-error.filter.js"
 
 class UnmappedError extends DomainError {
@@ -21,6 +22,23 @@ class UnmappedError extends DomainError {
 class DetailedError extends DomainError {
   readonly code = "detailed"
   override readonly details = { retryAfterSeconds: 60 }
+}
+
+class FieldError extends DomainError {
+  readonly code = "field_refused"
+  override readonly field = "slug"
+}
+
+class DetailedFieldError extends FieldError {
+  override readonly details = { background: "dark" }
+}
+
+const RESPONSES: DomainErrorResponses = {
+  ...AUTH_ERROR_RESPONSES,
+  field_refused: {
+    status: 409,
+    message: (details) => (details ? "Escuro." : "Recusado."),
+  },
 }
 
 function respond(error: DomainError) {
@@ -38,7 +56,7 @@ function respond(error: DomainError) {
     switchToHttp: () => ({ getResponse: () => response }),
   } as unknown as ArgumentsHost
 
-  new DomainErrorFilter(AUTH_ERROR_RESPONSES).catch(error, host)
+  new DomainErrorFilter(RESPONSES).catch(error, host)
   return { status: sent.status, body: apiErrorSchema.parse(sent.body) }
 }
 
@@ -85,6 +103,25 @@ describe("DomainErrorFilter", () => {
         code: "unmapped",
         message: "Não foi possível concluir o pedido.",
       },
+    })
+  })
+
+  it("repeats the message in the field that the error is about", () => {
+    expect(respond(new FieldError())).toEqual({
+      status: 409,
+      body: {
+        code: "field_refused",
+        message: "Recusado.",
+        details: { fields: { slug: ["Recusado."] } },
+      },
+    })
+  })
+
+  it("chooses the message by the details and keeps them beside the field", () => {
+    expect(respond(new DetailedFieldError()).body).toEqual({
+      code: "field_refused",
+      message: "Escuro.",
+      details: { fields: { slug: ["Escuro."] }, background: "dark" },
     })
   })
 

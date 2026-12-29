@@ -2,18 +2,23 @@
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 import type { GroupSummary } from "@meujogo/shared"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import { useRouter, useSelectedLayoutSegments } from "next/navigation"
+import { GroupCrest } from "@meujogo/ui/components/mj/group-crest"
 import { BottomNav, NAV_ITEMS } from "@meujogo/ui/components/mj/bottom-nav"
 import { RootHeader } from "@meujogo/ui/components/mj/header"
 import { PlayerAvatar } from "@meujogo/ui/components/mj/player-avatar"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { initialsOf } from "@meujogo/ui/lib/initials"
+import { useAccess } from "../access/access-query"
 import { saveLastGroup } from "../access/last-group"
+import { LoadingScreen } from "../access/loading-spinner"
 import type { Account } from "../access/resolve-redirect"
+import { crestColors } from "./crest-colors"
 import { groupQuery } from "./group-queries"
 import { GroupSwitcherSheet } from "./group-switcher-sheet"
+import { LoadError } from "./load-error"
 import { seasonTitle } from "./season-title"
 import { locate, tabPath, type TabId } from "./tabs"
 import { UnavailableGroup } from "./unavailable-group"
@@ -21,24 +26,67 @@ import { useCurrentGroup } from "./use-current-group"
 
 /** Everything below `/g/[slug]`. It only picks what to show: the API decides who reads the group. */
 export function GroupShell({ children }: { children: ReactNode }) {
-  const { tab, isRoot } = locate(useSelectedLayoutSegments())
-  const { slug, group, signedIn } = useCurrentGroup()
-  const { data: detail } = useQuery({ ...groupQuery(slug), enabled: group !== undefined })
+  const router = useRouter()
+  const queryClient = useQueryClient()
+  const segments = useSelectedLayoutSegments()
+  const { tab, isRoot } = locate(segments)
+  const { slug, currentSlug, group, signedIn } = useCurrentGroup()
+  const isSignedIn = signedIn !== undefined
+  const { data: detail, error, refetch } = useQuery({ ...groupQuery(slug), enabled: isSignedIn })
+  const { isReloading } = useAccess()
   // The list can be older than a suspension or a removal.
   const openGroup = detail === null ? undefined : group
-  const openSlug = openGroup?.slug
+  const openId = openGroup?.id
+
+  const hasMoved = currentSlug !== slug
+  const screen = [slug, ...segments].join("/")
+  const [shownScreen, setShownScreen] = useState<string | null>(null)
+  const isShown = shownScreen === screen
+  if (openGroup && !hasMoved && !isShown) setShownScreen(screen)
+  // Changing the address starts the screen over. One that was already open can have something typed on it, and
+  // it works at the old address, so it keeps it until the person goes somewhere else.
+  const isHeld = isShown && !isRoot
 
   useEffect(() => {
-    if (openSlug) saveLastGroup(openSlug)
-  }, [openSlug])
+    if (openId) saveLastGroup(openId)
+  }, [openId])
+
+  useEffect(() => {
+    // The query stays mounted from one screen to the next, so an old answer would never be read again.
+    if (isSignedIn) void queryClient.prefetchQuery(groupQuery(slug))
+  }, [isSignedIn, screen, slug, queryClient])
+
+  useEffect(() => {
+    if (hasMoved && !isHeld) router.replace(currentPathAt(currentSlug))
+  }, [hasMoved, isHeld, currentSlug, router])
 
   if (!signedIn) return null
-  if (!openGroup) return <UnavailableGroup groups={signedIn.groups} tab={tab} />
-  if (!isRoot) return children
+  if (hasMoved && !isShown) return <LoadingScreen />
+  if (openGroup) {
+    if (!isRoot) return children
+    return (
+      <TabFrame group={openGroup} groups={signedIn.groups} account={signedIn.account} tab={tab}>
+        {children}
+      </TabFrame>
+    )
+  }
+  if (detail === undefined) return error ? <GroupLoadError onRetry={() => void refetch()} /> : <LoadingScreen />
+  // The API serves a group that the list, still on its way, does not have yet.
+  if (detail && isReloading) return <LoadingScreen />
+  return <UnavailableGroup groups={signedIn.groups} tab={tab} />
+}
+
+/** The same place at another address of the group. */
+function currentPathAt(slug: string): string {
+  const { pathname, search, hash } = window.location
+  return pathname.replace(/^\/g\/[^/]+/, `/g/${slug}`) + search + hash
+}
+
+function GroupLoadError({ onRetry }: { onRetry: () => void }) {
   return (
-    <TabFrame group={openGroup} groups={signedIn.groups} account={signedIn.account} tab={tab}>
-      {children}
-    </TabFrame>
+    <main className="flex min-h-svh flex-col p-4">
+      <LoadError onRetry={onRetry} />
+    </main>
   )
 }
 
@@ -64,6 +112,14 @@ function TabFrame({ group, groups, account, tab, children }: TabFrameProps) {
         collapsed={hasScrolled}
         brand={tab === "home" ? "primary" : "symbol"}
         group={group.name}
+        crest={
+          <GroupCrest
+            name={group.name}
+            emblem={group.emblemUrl}
+            {...crestColors(group.accentColor)}
+            size={tab === "home" ? 24 : 28}
+          />
+        }
         onSwitchGroup={() => setIsSwitching(true)}
         avatar={
           <PlayerAvatar initials={initialsOf(account.name || account.email)} photo={account.image ?? undefined} size={32} />

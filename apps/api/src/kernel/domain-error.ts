@@ -1,5 +1,7 @@
 export abstract class DomainError extends Error {
   abstract readonly code: string
+  /** The field of the request that the error is about, where its text also goes. */
+  readonly field?: string
   readonly details?: Readonly<Record<string, unknown>>
 }
 

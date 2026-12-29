@@ -21,7 +21,7 @@ const ALLOWED_LAYERS = {
 const ALLOWED_PACKAGES = {
   kernel: [],
   domain: [],
-  application: ["@meujogo/shared"],
+  application: ["@meujogo/engines", "@meujogo/shared"],
 }
 
 const TEST_PACKAGES = ["vitest"]

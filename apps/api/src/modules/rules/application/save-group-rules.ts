@@ -1,5 +1,4 @@
-import { ForbiddenError, NotFoundError } from "../../../kernel/domain-error.js"
-import { hasMinimumRole, type GroupRole } from "../../../kernel/group-role.js"
+import { requireAdmin } from "../../../kernel/require-admin.js"
 import type { GroupRulesView } from "./get-group-rules.js"
 import type {
   EditorRef,
@@ -17,10 +16,4 @@ export class SaveGroupRules {
       return { rules: await rules.save(contentMd), hasUnseenVersion: false }
     })
   }
-}
-
-/** The guard read the role before the lock, and it may have changed since. */
-function requireAdmin(role: GroupRole | null): void {
-  if (!role) throw new NotFoundError()
-  if (!hasMinimumRole(role, "admin")) throw new ForbiddenError()
 }

@@ -7,7 +7,7 @@ const racha: GroupSummary = {
   slug: "racha",
   name: "Racha",
   role: "player",
-  emblemUrl: null,
+  emblemKey: null,
   accentColor: null,
 }
 

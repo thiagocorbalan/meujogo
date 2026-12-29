@@ -41,6 +41,9 @@ Terça às **20h**, na [Quadra 2](https://maps.google.com). Quem chega *depois d
 
 1. Dois gols ou dez minutos.
 2. Empate: saem os dois.
+   - Com fila grande, sai só um.
+     - Quem fica é par ou ímpar.
+   - No último jogo, vai para os pênaltis.
 
 - Carrinho não vale.
 - Falta forte tira da partida.
@@ -619,7 +622,7 @@ function Rules() {
   return (
     <Block
       title="Regras do grupo"
-      note="Texto formatado (RulesText) e editor (RulesEditor). Os títulos ficam um nível abaixo do título da tela. HTML, tabela e código aparecem como texto, imagem não carrega e link só abre site ou e-mail. No editor, a barra é uma parada só do teclado, com setas; o formato ligado é a pílula cheia na tinta. O contador passa para a rosa-tinta acima do limite. Texto complexo demais só abre no modo Markdown, com o aviso de que vai aparecer sem formatação."
+      note="Texto formatado (RulesText) e editor (RulesEditor). Os títulos ficam um nível abaixo do título da tela. HTML, tabela e código aparecem como texto, imagem não carrega e link só abre site ou e-mail. No editor, a barra é uma parada só do teclado, com setas; o formato ligado é a pílula cheia na tinta. Recuar e avançar movem o item da lista e ficam apagados quando não há para onde ir; Tab e Shift+Tab fazem o mesmo, e Esc antes deles sai do texto. A dica do teclado aparece só onde há mouse; no toque, só o leitor de tela a lê. O contador passa para a rosa-tinta acima do limite. Texto complexo demais só abre no modo Markdown, com o aviso de que vai aparecer sem formatação."
     >
       <Demo>
         <Card>

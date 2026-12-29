@@ -41,6 +41,8 @@ import {
   mdiFormatBold,
   mdiFormatHeader1,
   mdiFormatHeader2,
+  mdiFormatIndentDecrease,
+  mdiFormatIndentIncrease,
   mdiFormatItalic,
   mdiFormatListBulleted,
   mdiFormatListNumbered,
@@ -208,6 +210,8 @@ export const ICONS: IconDef[] = [
   { name: "subheading", mdi: "format-header-2", path: mdiFormatHeader2, family: "interface", usage: "Subtítulo no texto" },
   { name: "bulleted-list", mdi: "format-list-bulleted", path: mdiFormatListBulleted, family: "interface", usage: "Lista no texto" },
   { name: "numbered-list", mdi: "format-list-numbered", path: mdiFormatListNumbered, family: "interface", usage: "Lista numerada no texto" },
+  { name: "indent", mdi: "format-indent-increase", path: mdiFormatIndentIncrease, family: "interface", usage: "Avançar o item da lista" },
+  { name: "outdent", mdi: "format-indent-decrease", path: mdiFormatIndentDecrease, family: "interface", usage: "Recuar o item da lista" },
   { name: "quote", mdi: "format-quote-close", path: mdiFormatQuoteClose, family: "interface", usage: "Citação no texto" },
 ]
 

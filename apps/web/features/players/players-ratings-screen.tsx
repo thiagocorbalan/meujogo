@@ -20,11 +20,13 @@ import { initialsOf } from "@meujogo/ui/lib/initials"
 import { useQuery } from "@tanstack/react-query"
 import { useAccess } from "../access/access-query"
 import { SaveFailure } from "../courts/save-failure"
+import { LeaveDialog } from "../forms/leave-dialog"
 import { SaveButton } from "../forms/save-button"
 import { DetailScreen } from "../group-shell/detail-screen"
 import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
 import { useCurrentGroup } from "../group-shell/use-current-group"
+import { useLeaveGuard } from "../navigation/use-leave-guard"
 import { displayName, matchesSearch } from "./player-names"
 import { isPlayerRemoved, playerAttributesQuery, statusOf, useAttributesCleanup, useRatePlayers } from "./player-queries"
 import { PlayersMessage } from "./players-message"
@@ -58,6 +60,8 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
   // A second tap can come before the screen is drawn again.
   const isSending = useRef(false)
   const { board, setBoard, wereMarksLost } = useRatingBoard({ groupId: group.id, email, canRate, players: data?.players })
+  const touchedCount = countTouched(board)
+  const guard = useLeaveGuard(touchedCount > 0)
   const [wasEmptySave, setWasEmptySave] = useState(false)
   const [search, setSearch] = useState("")
   const filter: Filter = useSearchParams().get("filter") === "unrated" ? "unrated" : "all"
@@ -89,7 +93,6 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
   const unrated = players.filter(isUnrated)
   const filtered = filter === "unrated" ? unrated : players
   const found = filtered.filter((player) => matchesSearch(player, search))
-  const touchedCount = countTouched(board)
   const hiddenCount = touchedCount - found.filter(({ id }) => touched.has(id)).length
   const hasBoard = data !== undefined && (players.length > 0 || missing.length > 0)
 
@@ -132,6 +135,7 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
         ) : undefined
       }
       parentPath={listPath}
+      onLeave={guard.onLeave}
       footer={
         hasBoard ? (
           <ActionBar>
@@ -193,6 +197,7 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
           )}
         </div>
       )}
+      <LeaveDialog open={guard.isAsking} onStay={guard.stay} onLeave={guard.leave} />
     </DetailScreen>
   )
 }

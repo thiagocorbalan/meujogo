@@ -6,10 +6,12 @@ import {
   type RatePlayersRequest,
 } from "@meujogo/shared"
 import { useSyncExternalStore } from "react"
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { ACCESS_QUERY_KEY } from "../../../../../../../lib/query-client"
 import { groupsAs, SESSION } from "../../../../../../../features/group-shell/testing"
+import { answerLeaving, closeTab, isAskingToLeave } from "../../../../../../../features/navigation/test-support"
+import { announceTraversals } from "../../../../../../../features/navigation/traversal"
 import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
 import Page from "./page"
 
@@ -527,6 +529,139 @@ describe("saving", () => {
     expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
     expect(api.reads()).toHaveLength(1)
     expect(queryClient.getQueryState(ACCESS_QUERY_KEY)?.isInvalidated).toBe(false)
+  })
+})
+
+describe("leaving", () => {
+  const PARENT = `/g/${SLUG}/manage/players`
+
+  beforeAll(announceTraversals)
+
+  test("asks on the back button, and staying keeps the marks", async () => {
+    openRatings()
+    await loaded()
+    tap("Dudu", "Alta")
+
+    click("Voltar")
+    await answerLeaving("Continuar editando")
+    expect(pressed("Dudu")).toEqual(["Alta", "Meio", "Normal"])
+    expect(screen.getByText("para salvar", { exact: false })).toBeDefined()
+    expect(navigation.replace).not.toHaveBeenCalled()
+
+    click("Voltar")
+    await answerLeaving("Sair")
+    expect(navigation.replace).toHaveBeenCalledExactlyOnceWith(PARENT)
+  })
+
+  test("asks on the back of the browser, which goes on when the person agrees", async () => {
+    window.history.pushState(null, "", "/before")
+    window.history.pushState(null, "", PATH)
+    openRatings()
+    await loaded()
+    tap("Dudu", "Alta")
+
+    window.history.back()
+    await waitFor(() => expect(isAskingToLeave()).toBe(true))
+    await waitFor(() => expect(window.location.pathname).toBe(PATH))
+    await answerLeaving("Continuar editando")
+    expect(pressed("Dudu")).toEqual(["Alta", "Meio", "Normal"])
+
+    window.history.back()
+    await waitFor(() => expect(isAskingToLeave()).toBe(true))
+    await waitFor(() => expect(window.location.pathname).toBe(PATH))
+    await answerLeaving("Sair")
+    await waitFor(() => expect(window.location.pathname).toBe("/before"))
+  })
+
+  test("asks nothing without marks", async () => {
+    openRatings()
+    await loaded()
+
+    expect(closeTab()).toBe(false)
+    click("Voltar")
+    expect(isAskingToLeave()).toBe(false)
+    expect(navigation.replace).toHaveBeenCalledExactlyOnceWith(PARENT)
+  })
+
+  test("the filter and the search ask nothing, and the marks they hide still count", async () => {
+    openRatings()
+    await loaded()
+    tap("Bia", "Média")
+
+    click(/^Não avaliados/)
+    search("Dudu")
+    expect(names()).toEqual(["Dudu"])
+    expect(isAskingToLeave()).toBe(false)
+
+    expect(closeTab()).toBe(true)
+    click("Voltar")
+    await answerLeaving("Continuar editando")
+  })
+
+  test("asks nothing after saving, and asks again after another mark", async () => {
+    openRatings()
+    await loaded()
+    tap("Dudu", "Alta")
+    fireEvent.click(saveButton())
+    await screen.findByText("1 jogador avaliado.")
+
+    expect(closeTab()).toBe(false)
+    click("Voltar")
+    expect(isAskingToLeave()).toBe(false)
+    expect(navigation.replace).toHaveBeenCalledTimes(1)
+
+    tap("Bia", "Média")
+    expect(closeTab()).toBe(true)
+    click("Voltar")
+    await answerLeaving("Continuar editando")
+    expect(navigation.replace).toHaveBeenCalledTimes(1)
+  })
+
+  test("asks while it is being saved, and still has the marks to lose when that fails", async () => {
+    let answer: (response: Response) => void = () => {}
+    const { api } = openRatings({ handlers: { [SAVE]: () => new Promise((resolve) => (answer = resolve)) } })
+    await loaded()
+    tap("Dudu", "Alta")
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+
+    expect(closeTab()).toBe(true)
+    click("Voltar")
+    expect(isAskingToLeave()).toBe(true)
+
+    await act(async () => answer(refusal(503, "busy", "Muita coisa mudando agora.")))
+    await screen.findByText("Muita coisa mudando agora.")
+    expect(isAskingToLeave()).toBe(true)
+    await answerLeaving("Continuar editando")
+    expect(closeTab()).toBe(true)
+  })
+
+  test("has nothing to ask of who lost the role, not even with the question open", async () => {
+    const { queryClient } = openRatings()
+    await loaded()
+    tap("Dudu", "Alta")
+    click("Voltar")
+    expect(isAskingToLeave()).toBe(true)
+
+    act(() => {
+      queryClient.setQueryData(ACCESS_QUERY_KEY, (access: object) => ({ ...access, groups: groupsAs("player") }))
+    })
+
+    await waitFor(() => expect(isAskingToLeave()).toBe(false))
+    expect(closeTab()).toBe(false)
+    click("Voltar")
+    expect(navigation.replace).toHaveBeenCalledExactlyOnceWith(PARENT)
+  })
+
+  test("a marked player that left the list is nothing to lose", async () => {
+    const { server, queryClient } = openRatings()
+    await loaded()
+    tap("Dudu", "Alta")
+    server.players = [lucao, bia]
+    await refresh(queryClient)
+    await waitFor(() => expect(names()).not.toContain("Dudu"))
+
+    expect(closeTab()).toBe(false)
   })
 })
 

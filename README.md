@@ -20,6 +20,7 @@ corepack enable          # usa o pnpm fixado em package.json
 pnpm install
 cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env
+docker compose up -d mailpit          # caixa de entrada local: http://localhost:8025
 
 pnpm dev                              # web, api e styleguide juntos
 pnpm --filter @meujogo/api dev        # só a API: http://localhost:5000/health
@@ -27,6 +28,8 @@ pnpm --filter @meujogo/web dev        # só o web: http://localhost:8080
 
 pnpm lint && pnpm typecheck && pnpm test && pnpm build   # o gate
 ```
+
+Os e-mails do app local chegam no Mailpit, em http://localhost:8025. A API envia para ele com `SMTP_HOST=localhost` e `SMTP_PORT=1025` no `apps/api/.env`, só em desenvolvimento e sem o Resend configurado (`RESEND_API_KEY` e `EMAIL_FROM`). Com `SMTP_HOST` e `SMTP_PORT` vazias, o e-mail sai no log da API.
 
 `engines` e `shared` são compilados para `dist/`; o `dev` de cada app compila as dependências antes de subir. Depois de editar um desses pacotes, rode `pnpm build` (ou reinicie o `dev`).
 

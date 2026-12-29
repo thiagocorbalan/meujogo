@@ -147,6 +147,53 @@ describe("validateEnv", () => {
     expect(env.AUTH_COOKIE_DOMAIN).toBeUndefined()
   })
 
+  it("reads the SMTP server", () => {
+    const env = validateEnv({
+      ...devEnv,
+      SMTP_HOST: "localhost",
+      SMTP_PORT: "1025",
+    })
+    expect(env.SMTP_HOST).toBe("localhost")
+    expect(env.SMTP_PORT).toBe(1025)
+  })
+
+  it("treats empty SMTP variables as unset, in production too", () => {
+    for (const base of [devEnv, productionEnv]) {
+      const env = validateEnv({ ...base, SMTP_HOST: "", SMTP_PORT: "" })
+      expect(env.SMTP_HOST).toBeUndefined()
+      expect(env.SMTP_PORT).toBeUndefined()
+    }
+  })
+
+  it.each([
+    [{ SMTP_HOST: "localhost" }, "SMTP_PORT"],
+    [{ SMTP_HOST: "localhost", SMTP_PORT: "" }, "SMTP_PORT"],
+    [{ SMTP_PORT: "1025" }, "SMTP_HOST"],
+  ])("with only %o, fails naming %s", (smtp, missing) => {
+    expect(messageOf(() => validateEnv({ ...devEnv, ...smtp }))).toBe(
+      `Invalid environment variables: ${missing}`
+    )
+  })
+
+  it.each(["0", "65536", "10.5", "abc"])(
+    "refuses %o as the SMTP port",
+    (SMTP_PORT) => {
+      expect(() =>
+        validateEnv({ ...devEnv, SMTP_HOST: "localhost", SMTP_PORT })
+      ).toThrow(/SMTP_PORT/)
+    }
+  )
+
+  it.each([
+    [{ SMTP_HOST: "mail.internal" }, "SMTP_HOST"],
+    [{ SMTP_PORT: "1025" }, "SMTP_PORT"],
+    [{ SMTP_HOST: "mail.internal", SMTP_PORT: "1025" }, "SMTP_HOST, SMTP_PORT"],
+  ])("refuses %o in production, naming only %s", (smtp, names) => {
+    expect(messageOf(() => validateEnv({ ...productionEnv, ...smtp }))).toBe(
+      `Invalid environment variables: ${names}`
+    )
+  })
+
   it("reads the IP headers as a comma-separated list", () => {
     expect(
       validateEnv({

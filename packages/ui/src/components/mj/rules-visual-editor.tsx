@@ -169,7 +169,7 @@ function RulesVisualEditor({ rules, onWrite, label, describedBy, isInvalid, isRe
 
 // The ten fit side by side on a narrow phone.
 const TOOLBAR_BUTTON =
-  "h-11 w-full min-w-0 rounded-lg bg-transparent px-0 text-ink after:hidden aria-disabled:opacity-45 [&_svg]:size-[22px]!"
+  "h-11 w-full min-w-0 rounded-lg bg-transparent px-0 text-ink after:hidden aria-disabled:opacity-45 [&_svg]:h-[22px]! [&_svg]:w-full! [&_svg]:max-w-[22px]"
 
 type FormatButtonProps = {
   icon: string
@@ -204,7 +204,7 @@ type MoveButtonProps = {
 function MoveButton({ icon, label, disabled, onClick }: MoveButtonProps) {
   return (
     <Toolbar.Button
-      render={<Button variant="ghost" size="icon" />}
+      render={<Button variant="ghost" size="icon" focusableWhenDisabled />}
       disabled={disabled}
       aria-label={label}
       title={label}

@@ -178,6 +178,23 @@ describe("lists inside lists", () => {
     expect(last()).toBe("- um\n- dois")
   })
 
+  test.each(["Avançar item", "Recuar item"])("%s keeps the focus when it turns off, and the arrows go on", async (name) => {
+    openList(TWO)
+    if (name === "Recuar item") tab()
+    const pressed = button(name)
+    act(() => pressed.focus())
+    // jsdom keeps the focus on a disabled button, which a browser does not, even when it lasts an instant.
+    const changes = new MutationObserver(() => undefined)
+    changes.observe(pressed, { attributeFilter: ["disabled"] })
+    fireEvent.click(pressed)
+
+    expect(isOff(name)).toBe(true)
+    expect(changes.takeRecords()).toEqual([])
+    expect(document.activeElement).toBe(pressed)
+    fireEvent.keyDown(pressed, { key: "ArrowLeft" })
+    await waitFor(() => expect(document.activeElement).toBe(button(name === "Recuar item" ? "Lista numerada" : "Recuar item")), SLOW)
+  })
+
   test("the buttons are off out of a list, do nothing then, and are not switches", () => {
     open("um")
     for (const name of ["Avançar item", "Recuar item"]) {

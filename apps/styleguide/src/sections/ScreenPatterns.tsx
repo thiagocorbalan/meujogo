@@ -1130,7 +1130,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Endereço" note="Endereço em texto e link do mapa colado, sem busca nem pino. Cada erro fica ligado ao seu campo.">
+      <Block title="Endereço" note="Endereço em texto e link do mapa colado, sem busca nem pino. Só o link do mapa se diz opcional no rótulo, que o leitor de tela também lê. Cada erro fica ligado ao seu campo.">
         <Demo>
           <div className="flex flex-col gap-5 rounded-xl bg-surface p-4">
             <Address initialValue={{ address: "Rua Fradique Coutinho, 1187, Vila Madalena", mapsUrl: "https://maps.app.goo.gl/7kQ2" }} />

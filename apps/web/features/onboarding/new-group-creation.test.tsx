@@ -55,7 +55,7 @@ test("creates the group with the answers and opens the first players", async () 
   click("Vencedor fica")
   await next(4)
   type("Nome da quadra", "Arena Vila Madalena")
-  type("Link do mapa", "https://maps.app.goo.gl/7kQ2")
+  type("Link do mapa (opcional)", "https://maps.app.goo.gl/7kQ2")
 
   click("Criar grupo")
 

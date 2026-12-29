@@ -1,7 +1,6 @@
 import { cn } from "@meujogo/ui/lib/utils"
-import { Section, Block, Logo, Code } from "./_shared"
-import primaryLogo from "@meujogo/brand/logo/meujogo-logo.svg?raw"
-import symbolLogo from "@meujogo/brand/logo/meujogo-simbolo.svg?raw"
+import { Section, Block, Code } from "./_shared"
+import { BrandMark } from "@meujogo/ui/components/mj/brand-mark"
 import impulseSvg from "@meujogo/brand/padroes/padrao-impulso.svg?raw"
 import rhythmSvg from "@meujogo/brand/padroes/padrao-ritmo.svg?raw"
 import energySvg from "@meujogo/brand/padroes/padrao-energia.svg?raw"
@@ -18,7 +17,7 @@ type Pattern = {
   ink: string
   use: string
   avoid: string
-  mark: "primary-white" | "primary-purple" | "symbol-purple"
+  hasMark: boolean
 }
 
 const PATTERNS: Record<string, Pattern> = {
@@ -28,10 +27,10 @@ const PATTERNS: Record<string, Pattern> = {
     source: "o ângulo dos braços, 15°",
     construction: "barras cortadas em paralelo, cinco comprimentos e três larguras, densas nas bordas e vazias no centro",
     background: "roxo",
-    ink: "rosa e ciano, marca em branco",
+    ink: "rosa e ciano",
     use: "capa, story, abertura de tela, hero",
     avoid: "atrás de texto corrido",
-    mark: "primary-white",
+    hasMark: true,
   },
   rhythm: {
     name: "Ritmo",
@@ -39,10 +38,10 @@ const PATTERNS: Record<string, Pattern> = {
     source: "a passada, 60°",
     construction: "faixas paralelas em três larguras que se repetem como um compasso; uma faixa a 15° cruza",
     background: "ciano",
-    ink: "roxo e rosa, marca em roxo",
+    ink: "roxo e rosa",
     use: "partida ao vivo, placar, transição, camisa",
     avoid: "tamanhos pequenos: as faixas viram listra",
-    mark: "symbol-purple",
+    hasMark: false,
   },
   energy: {
     name: "Energia",
@@ -50,10 +49,10 @@ const PATTERNS: Record<string, Pattern> = {
     source: "a passada nos dois sentidos, 60° e 240°",
     construction: "setas com haste e cabeça, sem se sobrepor, centro vazio",
     background: "rosa",
-    ink: "roxo e ouro, marca em branco",
+    ink: "roxo e ouro",
     use: "gol, campeão, celebração, convite",
     avoid: "fundo de dados",
-    mark: "primary-white",
+    hasMark: true,
   },
   quartered: {
     name: "Aquartelado",
@@ -61,10 +60,10 @@ const PATTERNS: Record<string, Pattern> = {
     source: "a perna de apoio e o braço, 75° e 15°",
     construction: "leques de sete raios por canto, a 9° um do outro, encurtando e afinando até o centro",
     background: "ouro",
-    ink: "roxo e ciano, marca em roxo",
+    ink: "roxo e ciano",
     use: "ranking, carta ouro, troféu, pódio",
     avoid: "header e rodapé: pede altura",
-    mark: "primary-purple",
+    hasMark: true,
   },
 }
 
@@ -81,14 +80,9 @@ function Tile({ p, className, band }: { p: Pattern; className?: string; band?: b
           className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-[1.03] [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
           dangerouslySetInnerHTML={{ __html: band ? slice(p.svg) : p.svg }}
         />
-        {p.mark === "symbol-purple" ? (
-          <Logo svg={symbolLogo} className="absolute top-[7%] left-[7%] h-[34%] text-purple" />
-        ) : (
-          <Logo
-            svg={primaryLogo}
-            className={cn("absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2", band ? "h-[44%]" : "h-[26%]", p.mark === "primary-purple" ? "text-purple" : "text-white")}
-          />
-        )}
+        {p.hasMark ? (
+          <BrandMark className={cn("absolute top-1/2 left-1/2 min-h-12 -translate-x-1/2 -translate-y-1/2", band ? "h-[44%]" : "h-[40%]")} />
+        ) : null}
       </div>
       <figcaption className="grid gap-x-6 gap-y-1 text-sm leading-snug sm:grid-cols-[1fr_1fr]">
         <div className="flex flex-col gap-1">
@@ -130,7 +124,7 @@ export function Patterns() {
       id="patterns"
       n="02 · Padrões"
       title="Os ângulos da silhueta, em escala de fundo."
-      lead="Os quatro padrões vêm do que a silhueta já tem: os ângulos, o corte e a bola. Nenhum é textura decorativa. A marca mora no campo vazio, nunca sobre as barras; o texto fica no campo liso e o padrão entra por máscara num lado só. Nunca mudam de cor fora da paleta e nunca levam degradê."
+      lead="Os quatro padrões vêm do que a silhueta já tem: os ângulos, o corte e a bola. Nenhum é textura decorativa. A marca mora no campo vazio, nunca sobre as barras, e por isso o ritmo vai sem ela; o texto fica no campo liso e o padrão entra por máscara num lado só. Nunca mudam de cor fora da paleta e nunca levam degradê."
     >
       <div className="grid gap-x-4 gap-y-8 lg:grid-cols-3">
         <Tile p={PATTERNS.impulse} className="lg:col-span-2 lg:row-span-2" />
@@ -150,7 +144,7 @@ export function Patterns() {
         <ul className="grid gap-2 text-sm leading-snug text-fg-2 sm:grid-cols-2">
           <li className="rounded-xl border border-border bg-card p-4">
             <b className="font-display text-base font-semibold text-ink">No campo vazio</b>
-            <p>A principal em branco sobre impulso e energia, em roxo sobre aquartelado; sobre ritmo, só o símbolo, no canto calmo. Área de proteção de um diâmetro de bola até a primeira barra.</p>
+            <p>O escudo no centro sobre impulso, energia e aquartelado; ritmo não tem campo vazio e vai sem o escudo. Área de proteção de um diâmetro de bola até a primeira barra.</p>
           </li>
           <li className="rounded-xl border border-border bg-card p-4">
             <b className="font-display text-base font-semibold text-ink">Story e social</b>

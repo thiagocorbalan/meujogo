@@ -109,7 +109,7 @@ export function SignInScreen({ next, invitedBy }: SignInScreenProps) {
   return (
     <LoginBackground>
       <main className="mx-auto flex w-full max-w-[390px] flex-col px-4 pt-14 pb-10">
-        <BrandMark variant="primary" className="h-12 self-center text-white" />
+        <BrandMark variant="primary" className="h-40 self-center" />
         <div className="mt-10 text-center">
           <h1 className="text-[28px] leading-tight font-semibold text-white">Entre para jogar</h1>
           <p className="mx-auto mt-2 max-w-[300px] text-[15px] leading-relaxed text-white/70">
@@ -181,7 +181,7 @@ export function SignInLoading() {
   return (
     <LoginBackground>
       <main className="mx-auto flex w-full max-w-[390px] flex-col items-center gap-10 px-4 pt-14 pb-10">
-        <BrandMark variant="primary" className="h-12 text-white" />
+        <BrandMark variant="primary" className="h-40" />
         <LoadingSpinner className="size-8 text-white" />
       </main>
     </LoginBackground>

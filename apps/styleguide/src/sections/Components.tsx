@@ -1,7 +1,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 import { toastUndo } from "@meujogo/ui/components/ui/sonner"
-import { Section, Block, Demo, Row, Logo, Code } from "./_shared"
+import { Section, Block, Demo, Row, Code } from "./_shared"
 import { Icon } from "@meujogo/ui/components/icon"
 import { iconPath } from "@meujogo/ui/icons"
 import { Button } from "@meujogo/ui/components/ui/button"
@@ -31,8 +31,7 @@ import { RulesEditor } from "@meujogo/ui/components/mj/rules-editor"
 import { RulesText } from "@meujogo/ui/components/mj/rules-text"
 import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount } from "@meujogo/ui/components/ui/avatar"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@meujogo/ui/components/ui/empty"
-import symbolLogo from "@meujogo/brand/logo/meujogo-simbolo.svg?raw"
-import smallLogo from "@meujogo/brand/logo/meujogo-simbolo-pequeno.svg?raw"
+import { BrandMark } from "@meujogo/ui/components/mj/brand-mark"
 
 const GROUP_RULES = `# Horário
 
@@ -273,11 +272,11 @@ function Cards() {
         <Card>
           <CardHeader>
             <CardTitle>Carta de jogador</CardTitle>
-            <CardDescription>Bronze, prata, ouro e diamante, com o corte pequeno no canto e o ELO em Rajdhani.</CardDescription>
+            <CardDescription>Bronze, prata, ouro e diamante, com a marca no canto e o ELO em Rajdhani.</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex items-center gap-3 rounded-lg bg-surface-2 p-3 text-sm text-fg-2">
-              <Logo svg={smallLogo} className="h-6 text-muted-foreground" />
+              <BrandMark variant="symbol" label="" className="h-12" />
               Desenho numa sessão própria.
             </div>
           </CardContent>
@@ -564,7 +563,7 @@ function ProgressDemo() {
 
 function Avatars() {
   return (
-    <Block title="Avatar e estado vazio" note="24, 32, 40 e 56 px. Sem foto, iniciais em Lexend 600 brancas sobre roxo; tom lavanda com iniciais na tinta fica no lugar de uma foto. O anel ouro é só do campeão da noite. Estado vazio em superfície branca: símbolo esmaecido a 64 px, título em Lexend, texto curto e uma ação.">
+    <Block title="Avatar e estado vazio" note="24, 32, 40 e 56 px. Sem foto, iniciais em Lexend 600 brancas sobre roxo; tom lavanda com iniciais na tinta fica no lugar de uma foto. O anel ouro é só do campeão da noite. Estado vazio em superfície branca: o logo a 80 px, título em Lexend, texto curto e uma ação.">
       <Demo>
         <Row>
           <Avatar size="sm">
@@ -587,7 +586,7 @@ function Avatars() {
         <Empty>
           <EmptyHeader>
             <EmptyMedia>
-              <Logo svg={symbolLogo} className="h-16 text-ink opacity-30" />
+              <BrandMark variant="symbol" label="" className="h-20" />
             </EmptyMedia>
             <EmptyTitle>Nenhuma pelada marcada</EmptyTitle>
             <EmptyDescription>Crie a primeira e mande o convite para a galera. A presença e o sorteio vêm junto.</EmptyDescription>

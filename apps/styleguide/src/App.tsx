@@ -1,4 +1,4 @@
-import { Logo, Code } from "./sections/_shared"
+import { Code } from "./sections/_shared"
 import { Brand } from "./sections/Brand"
 import { Patterns } from "./sections/Patterns"
 import { Color } from "./sections/Color"
@@ -13,8 +13,7 @@ import { A11y } from "./sections/A11y"
 import { ThemeSwitcher } from "@meujogo/ui/components/mj/theme-switcher"
 import { Icon } from "@meujogo/ui/components/icon"
 import { iconPath } from "@meujogo/ui/icons"
-import symbolLogo from "@meujogo/brand/logo/meujogo-simbolo.svg?raw"
-import primaryLogo from "@meujogo/brand/logo/meujogo-logo.svg?raw"
+import { BrandMark } from "@meujogo/ui/components/mj/brand-mark"
 
 const NAV: [string, string][] = [
   ["brand", "Marca"],
@@ -36,7 +35,7 @@ export function App() {
       <header className="sticky top-0 z-40 bg-purple text-white">
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-4 px-4 sm:px-6">
           <a href="#top" className="flex items-center gap-2.5" aria-label="Meu Jogo, início">
-            <Logo svg={symbolLogo} className="h-8" />
+            <BrandMark variant="symbol" label="" className="h-12" />
             <span className="font-display text-sm font-semibold text-white/90">Styleguide</span>
           </a>
           <nav className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto md:flex" aria-label="Seções">
@@ -71,8 +70,8 @@ export function App() {
                 <span className="rounded-full border border-border bg-card px-3 py-1">Lexend · Manrope · Rajdhani</span>
               </div>
             </div>
-            <div className="flex aspect-[4/3] items-center justify-center rounded-2xl bg-gold p-8 text-purple">
-              <Logo svg={primaryLogo} className="h-16 w-auto sm:h-20" />
+            <div className="flex aspect-[4/3] items-center justify-center rounded-2xl bg-gold p-8">
+              <BrandMark className="h-40" />
             </div>
           </div>
         </section>
@@ -92,7 +91,7 @@ export function App() {
 
       <footer className="border-t border-border">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-10 text-sm text-fg-2 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <Logo svg={primaryLogo} className="h-12 text-ink" />
+          <BrandMark variant="symbol" className="h-20 self-start" />
           <p className="max-w-[60ch]">
             Componentes em <Code>packages/ui</Code>, arquivos da marca em <Code>packages/brand</Code>, esta vitrine em <Code>apps/styleguide</Code>. <Code>pnpm --filter @meujogo/styleguide dev</Code> para editar.
           </p>

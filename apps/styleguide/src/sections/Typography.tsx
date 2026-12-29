@@ -18,7 +18,7 @@ export function Typography() {
       id="typography"
       n="04 · Tipografia"
       title="Lexend fala, Manrope explica, Rajdhani conta."
-      lead="Três famílias, todas sob SIL OFL, e nenhuma delas no logo: o nome é Outfit 700 vetorizada e só existe como desenho. Lexend nos títulos e no nome do jogador, Manrope no texto, nos botões e nos formulários, Rajdhani em tudo o que é número de jogo."
+      lead="Três famílias, todas sob SIL OFL, e nenhuma delas no logo: o nome só existe como desenho. Lexend nos títulos e no nome do jogador, Manrope no texto, nos botões e nos formulários, Rajdhani em tudo o que é número de jogo."
     >
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-6">

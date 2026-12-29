@@ -323,24 +323,16 @@
   }
 }
 
-@keyframes mj-open {
-  from { transform: scaleX(0); opacity: 0; }
-  to { transform: scaleX(1); opacity: 1; }
-}
-@keyframes mj-drop {
-  from { transform: translateY(-20%); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
+@keyframes mj-appear {
+  from { transform: scale(0.9); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
 }
 @keyframes mj-slide {
   from { background-position: 0 0; }
   to { background-position: 64px 0; }
 }
-.mj-figure {
-  transform-origin: 50% 50%;
-  animation: mj-open 400ms cubic-bezier(0, 0, 0.2, 1) both;
-}
-.mj-ball {
-  animation: mj-drop 150ms cubic-bezier(0, 0, 0.2, 1) 400ms both;
+.mj-appear {
+  animation: mj-appear 400ms cubic-bezier(0, 0, 0.2, 1) both;
 }
 .mj-bars {
   background-image: repeating-linear-gradient(105deg, #ffffff22 0 14px, transparent 14px 32px);

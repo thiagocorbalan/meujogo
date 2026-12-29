@@ -50,8 +50,16 @@ describe("RootHeader", () => {
 
     const switcher = screen.getByRole("button", { name: "Trocar de grupo, Racha do Bolinha" })
     expect(switcher.contains(screen.getByTestId("crest"))).toBe(true)
-    // Only the wordmark of the home tab: the crest takes the place of the symbol.
+    // Only on the home tab: elsewhere the crest takes the place of the logo.
+    expect(screen.queryAllByRole("img", { name: "Meu Jogo" })).toHaveLength(brand === "primary" ? 1 : 0)
     expect(document.querySelectorAll('[data-slot="brand-mark"]')).toHaveLength(brand === "primary" ? 1 : 0)
+  })
+
+  it("shows the logo in the switcher of a group without a crest", () => {
+    render(<RootHeader group="Racha do Bolinha" avatar="RF" />)
+
+    const switcher = screen.getByRole("button", { name: "Trocar de grupo, Racha do Bolinha" })
+    expect(switcher.querySelector('[data-slot="brand-mark"] img')).not.toBeNull()
   })
 })
 

@@ -29,10 +29,9 @@ function DialogOverlay({
   return (
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
-      className={cn(
-        "fixed inset-0 isolate z-50 bg-snackbar/45 duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
-        className
-      )}
+      className={cn("modal-backdrop", className)}
+      // Base UI leaves out the backdrop of a nested dialog.
+      forceRender
       {...props}
     />
   )

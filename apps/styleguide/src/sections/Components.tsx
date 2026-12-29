@@ -368,7 +368,7 @@ function TabsDemo() {
 
 function Overlays() {
   return (
-    <Block title="Dialog, confirmação, folha, menu e seleção" note="Dialog e folha com raio 20 e a única sombra forte do sistema; o fundo escurece sem desfoque. A confirmação destrutiva tem o botão de texto na rosa-tinta. Menu e select sem sombra, item em foco em roxo 6%. Grupo de seleção: a opção escolhida é a pílula cheia na tinta; as outras em roxo 10% ou brancas.">
+    <Block title="Dialog, confirmação, folha, menu e seleção" note="Dialog e folha com raio 20 e a única sombra forte do sistema; o que está atrás embaça 6 px sob um véu, e só a opacidade anima. Dialog sobre folha embaça a folha também, com um véu mais leve. Sem suporte a desfoque, ou com transparência reduzida no aparelho, fica só um véu mais denso. Menu, seleção, dica e aviso não embaçam nada. A confirmação destrutiva tem o botão de texto na rosa-tinta. Menu e select sem sombra, item em foco em roxo 6%. Grupo de seleção: a opção escolhida é a pílula cheia na tinta; as outras em roxo 10% ou brancas.">
       <Demo>
         <Row>
           <Dialog>
@@ -419,6 +419,19 @@ function Overlays() {
                 <Button variant="secondary" className="justify-start">
                   <Icon path={iconPath("penalty")} /> Pênalti
                 </Button>
+                <AlertDialog>
+                  <AlertDialogTrigger render={<Button variant="destructive" />}>Apagar evento</AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Apagar o evento do minuto 7?</AlertDialogTitle>
+                      <AlertDialogDescription>O gol sai do placar e da linha do tempo.</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Voltar</AlertDialogCancel>
+                      <AlertDialogAction variant="destructive">Apagar</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               </div>
             </SheetContent>
           </Sheet>

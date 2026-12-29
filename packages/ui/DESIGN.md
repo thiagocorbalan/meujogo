@@ -52,7 +52,7 @@ Budget per screen (the live red badge counts as one): at most 2 distinct vivid c
 
 - Spacing base 4 px. Page gutter 16. 24 between sections, 12 between cards. Card padding 16, hero padding 20–24. List rows 56 px (64 with an avatar). Touch target 44 × 44.
 - Radius: chips, tabs and buttons full (pill); inputs and nested blocks 12; cards 16; hero and bottom sheets 20; dialog 20.
-- Elevation by tone only: white surface on the `#F6F4F8` page. No shadows except the dialog and a sticky bottom CTA. No glow, no glass, no blur (the login's translucent fields are the exception).
+- Elevation by tone only: white surface on the `#F6F4F8` page. No shadows except the dialog and a sticky bottom CTA. No glow, no glass, no blur, with two exceptions: the login's translucent fields and the backdrop of a dialog or sheet (see Components).
 - Login: full-screen dark purple gradient (`#1A0633` to `#2E0B57`) with a soft radial glow at the top and the impulso pattern at about 6%; the logo; an invite card in white 8%; "Entrar com Google" as a white pill; e-mail field as a white 8% pill with white text; "Receber código" as a white-outline pill (1.5 px white 70%, white text), secondary to the Google pill. Lavender `#C9B6EE` is the action color inside the dark snackbar.
 
 ## Layout patterns
@@ -80,7 +80,7 @@ Budget per screen (the live red badge counts as one): at most 2 distinct vivid c
 - Badge: neutral surface-2 chip, 24 px, Manrope 600 12, sentence case, with an optional 8 px status dot (green confirmed, neutral `muted-foreground` for not going or no-show, pink only for errors; pending, queue, injured and goalkeeper have no vivid color, just an icon and text). The "Ao vivo" badge is the exception: a solid live-red pill with white text and a white dot (see Colors).
 - Ranking table: plain rows, header Manrope 600 12 muted on white, position in Rajdhani 600, numbers right-aligned, the user's row on purple 6%, the 1st place with a small gold crown or dot, nothing else colored.
 - Tabs: segmented pills or a 2 px purple underline under the active tab label.
-- Dialog and bottom sheet: surface, radius 20, the only strong shadow.
+- Dialog and bottom sheet: surface, radius 20, the only strong shadow. What is behind is blurred by a fixed 6 px under a `#1C1426` veil at 45%, one style for all (`modal-backdrop`); only the opacity animates. A dialog over a sheet blurs the sheet too, with a second veil at 20%. Without `backdrop-filter`, or with `prefers-reduced-transparency: reduce`, there is no blur and the veils go to 75% and 40%. Menu, select, tooltip and toast are not modal: no backdrop.
 - Toast and alert: surface with an ink icon and text; never a vivid background.
 - Avatar: 32, 40, 56 px; photo, else initials in Lexend 600 white on purple (in mockups, a neutral `#D9D3E0` (line token) circle with purple initials stands for a photo); gold ring only for the champion of the night.
 - Group crest (`GroupCrest`): a rounded square of 24, 28, 40, 56 or 80 px with the emblem, on white when it has transparency; without one, or when it does not open, the initials in Lexend 600 over the accent color of the group, in white or `#1C1426`, whichever contrasts more; without a color, the app purple. The accent color lives only in the crest, in the identity preview and as a small swatch where it is picked or read (Identidade), never on a button, tab, link or background.
@@ -111,6 +111,6 @@ Budget per screen (the live red badge counts as one): at most 2 distinct vivid c
 - Do keep lists as rows with hairlines in one white container.
 - Do let crests, photos and vest colors bring the color variety.
 - Don't put gold on navigation, menus or buttons; don't use cyan for data; don't use pink for celebration in the app.
-- Don't use colored stripes on cards, colored chips per state, vivid hero blocks, glass, blur discs, giant faded icons, or shadows for hierarchy; gradients and patterns only inside the purple heroes and the login background.
+- Don't use colored stripes on cards, colored chips per state, vivid hero blocks, glass, blur outside the backdrop of a dialog or sheet, blur discs, giant faded icons, or shadows for hierarchy; gradients and patterns only inside the purple heroes and the login background.
 - Don't use uppercase titles, tracked eyebrows or poster-size type.
 - Don't redraw the shield, take the player or the ball out of it, or type the name.

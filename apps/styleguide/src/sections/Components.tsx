@@ -368,7 +368,7 @@ function TabsDemo() {
 
 function Overlays() {
   return (
-    <Block title="Dialog, confirmação, folha, menu e seleção" note="Dialog e folha com raio 20 e a única sombra forte do sistema; o que está atrás embaça 6 px sob um véu, e só a opacidade anima. Dialog sobre folha embaça a folha também, com um véu mais leve. Sem suporte a desfoque, ou com transparência reduzida no aparelho, fica só um véu mais denso. Menu, seleção, dica e aviso não embaçam nada. A confirmação destrutiva tem o botão de texto na rosa-tinta. Menu e select sem sombra, item em foco em roxo 6%. Grupo de seleção: a opção escolhida é a pílula cheia na tinta; as outras em roxo 10% ou brancas.">
+    <Block title="Dialog, confirmação, folha, menu e seleção" note="Dialog e folha com raio 20 e a única sombra forte do sistema; o que está atrás embaça 6 px sob um véu, e só a opacidade anima, em 150 ms. Dialog sobre folha embaça a folha também, com um véu mais leve. Sem suporte a desfoque, ou com transparência reduzida no aparelho, fica só um véu mais denso. Menu, seleção, dica e aviso não embaçam nada. A confirmação destrutiva tem o botão de texto na rosa-tinta. Menu e select sem sombra, item em foco em roxo 6%. Grupo de seleção: a opção escolhida é a pílula cheia na tinta; as outras em roxo 10% ou brancas.">
       <Demo>
         <Row>
           <Dialog>

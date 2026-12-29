@@ -52,12 +52,15 @@ describe("the five tabs", () => {
     [["ranking"], "Ranking"],
     [["manage"], "Grupo"],
     [["me"], "Perfil"],
-  ])("%j has the root header, the season and the tab %s marked", async (segments, title) => {
+  ])("%j has the root header with the logo, the season and the tab %s marked", async (segments, title) => {
     open(RACHA, ...segments)
     renderSignedIn(SHELL)
 
     expect(screen.getByRole("heading", { level: 1, name: title })).toBeDefined()
-    expect(screen.getByRole("button", { name: "Trocar de grupo, Racha do Bolinha" })).toBeDefined()
+    const switcher = screen.getByRole("button", { name: "Trocar de grupo, Racha do Bolinha" })
+    expect(switcher.querySelector('[data-slot="group-crest"]')?.textContent).toBe("RB")
+    expect(screen.getByRole("img", { name: "Meu Jogo" }).closest("button")).toBeNull()
+    expect(screen.queryByRole("button", { name: /Notificações/ })).toBeNull()
     expect(screen.getByText("conteúdo")).toBeDefined()
     expect(await screen.findByText("Temporada 2026")).toBeDefined()
 
@@ -70,17 +73,6 @@ describe("the five tabs", () => {
       `/g/${RACHA}/manage`,
       `/g/${RACHA}/me`,
     ])
-  })
-
-  test("shows the logo only on the home tab, and never a bell", () => {
-    const { rerender } = renderSignedIn(SHELL)
-    expect(screen.getByRole("img", { name: "Meu Jogo" })).toBeDefined()
-
-    open(RACHA, "ranking")
-    rerender(<GroupShell>conteúdo</GroupShell>)
-
-    expect(screen.queryByRole("img", { name: "Meu Jogo" })).toBeNull()
-    expect(screen.queryByRole("button", { name: /Notificações/ })).toBeNull()
   })
 
   test("keeps the tab usable when the season cannot be read", async () => {

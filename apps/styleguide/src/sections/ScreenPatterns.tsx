@@ -244,7 +244,6 @@ function DashboardTop() {
   return (
     <Phone>
       <RootHeader
-        brand="primary"
         group="Racha do Bolinha"
         notifications={3}
         onNotifications={() => {}}
@@ -669,12 +668,12 @@ export function ScreenPatterns() {
         </div>
       </Block>
 
-      <Block title="Topo raiz" note={<>Nas cinco abas. <Code>brand="primary"</Code> só no Início. O escudo do grupo vai em <Code>crest</Code>: 24 px ao lado do nome no Início, 28 px no lugar da marca nas outras; sem ele, a marca aparece. Recolhido na rolagem: o título sai e a linha ganha hairline. O sino só existe com <Code>onNotifications</Code>; na página, <Code>sticky</Code> prende a linha de cima e deixa o título rolar.</>}>
+      <Block title="Topo raiz" note={<>O mesmo nas cinco abas: o logo de 48 px, o divisor e a troca de grupo, com o escudo de 24 px, o nome e a seta. O logo não é botão. O escudo vai em <Code>crest</Code>; sem ele, as iniciais do grupo. Nome longo termina em reticências. Com a fonte do navegador maior, só o nome cresce; até 240 px de largura, o divisor e o escudo saem para o nome caber. Recolhido na rolagem: o título sai e a linha ganha hairline. O sino só existe com <Code>onNotifications</Code>; na página, <Code>sticky</Code> prende a linha de cima e deixa o título rolar.</>}>
         <Demo>
           <Phone>
             <RootHeader
               group="Racha do Bolinha"
-              crest={<GroupCrest {...CREST} size={28} />}
+              crest={<GroupCrest {...CREST} size={24} />}
               notifications={3}
               onNotifications={() => {}}
               avatar={<PlayerAvatar initials="RF" size={32} />}
@@ -694,7 +693,6 @@ export function ScreenPatterns() {
           </Phone>
           <Phone>
             <RootHeader
-              brand="primary"
               group="Society da firma e dos amigos do Tadeu"
               crest={<GroupCrest {...CREST} size={24} />}
               notifications={12}
@@ -706,7 +704,6 @@ export function ScreenPatterns() {
           <Phone>
             <RootHeader
               group={LONG_NAME}
-              crest={<GroupCrest name={LONG_NAME} size={28} />}
               avatar={<PlayerAvatar initials="RF" size={32} />}
               onProfile={() => {}}
               title="Grupo"
@@ -1074,11 +1071,10 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Escudo do grupo" note="O emblema ou, sem ele, as iniciais sobre a cor do grupo; sem cor, o roxo do app. Quadrado, em 24, 28, 40, 56 e 80 px. O emblema com transparência ganha fundo branco. A cor do grupo só existe aqui, na prévia e na amostra pequena de onde ela é escolhida ou lida.">
+      <Block title="Escudo do grupo" note="O emblema ou, sem ele, as iniciais sobre a cor do grupo; sem cor, o roxo do app. Quadrado, em 24, 40, 56 e 80 px. O emblema com transparência ganha fundo branco. A cor do grupo só existe aqui, na prévia e na amostra pequena de onde ela é escolhida ou lida.">
         <Demo>
           <div className="flex flex-wrap items-center gap-4 rounded-xl bg-surface p-4">
             <GroupCrest {...CREST} size={24} />
-            <GroupCrest {...CREST} size={28} />
             <GroupCrest {...CREST} />
             <GroupCrest {...CREST} emblem={EMBLEM} size={56} />
             <GroupCrest name="Pelada de quinta" size={56} />

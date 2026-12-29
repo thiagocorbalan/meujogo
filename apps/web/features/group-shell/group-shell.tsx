@@ -109,14 +109,13 @@ function TabFrame({ group, groups, account, tab, children }: TabFrameProps) {
       <RootHeader
         sticky
         collapsed={hasScrolled}
-        brand={tab === "home" ? "primary" : "symbol"}
         group={group.name}
         crest={
           <GroupCrest
             name={group.name}
             emblem={group.emblemUrl}
             {...crestColors(group.accentColor)}
-            size={tab === "home" ? 24 : 28}
+            size={24}
           />
         }
         onSwitchGroup={() => setIsSwitching(true)}

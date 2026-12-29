@@ -45,21 +45,38 @@ describe("RootHeader", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Grupo" })).toBeDefined()
   })
 
-  it.each(["primary", "symbol"] as const)("shows the crest of the group with the brand %s", (brand) => {
-    render(<RootHeader brand={brand} group="Racha do Bolinha" crest={<i data-testid="crest" />} avatar="RF" />)
+  it("has the logo, outside the switcher, and the crest and the name of the group inside it", () => {
+    render(<RootHeader group="Racha do Bolinha" crest={<i data-testid="crest" />} avatar="RF" />)
 
     const switcher = screen.getByRole("button", { name: "Trocar de grupo, Racha do Bolinha" })
+    const logo = screen.getByRole("img", { name: "Meu Jogo" })
+    expect(logo.closest("button")).toBeNull()
     expect(switcher.contains(screen.getByTestId("crest"))).toBe(true)
-    // Only on the home tab: elsewhere the crest takes the place of the logo.
-    expect(screen.queryAllByRole("img", { name: "Meu Jogo" })).toHaveLength(brand === "primary" ? 1 : 0)
-    expect(document.querySelectorAll('[data-slot="brand-mark"]')).toHaveLength(brand === "primary" ? 1 : 0)
+    expect(switcher.textContent).toBe("Racha do Bolinha")
   })
 
-  it("shows the logo in the switcher of a group without a crest", () => {
+  it("shows the initials of a group without a crest", () => {
     render(<RootHeader group="Racha do Bolinha" avatar="RF" />)
 
     const switcher = screen.getByRole("button", { name: "Trocar de grupo, Racha do Bolinha" })
-    expect(switcher.querySelector('[data-slot="brand-mark"] img')).not.toBeNull()
+    expect(switcher.querySelector('[data-slot="group-crest"]')?.textContent).toBe("RB")
+  })
+
+  it("cuts a long name with an ellipsis, never the logo", () => {
+    const longName = "Osamigosdofutebolderuadavilamadalena2026"
+    render(<RootHeader group={longName} avatar="RF" />)
+
+    expect(screen.getByText(longName).classList.contains("truncate")).toBe(true)
+    const logo = screen.getByRole("img", { name: "Meu Jogo" }).closest('[data-slot="brand-mark"]')
+    expect(logo?.classList.contains("shrink-0")).toBe(true)
+  })
+
+  it("keeps the logo and the crest at a fixed size, since the bar does not grow with the font of the browser", () => {
+    render(<RootHeader group="Racha do Bolinha" avatar="RF" />)
+
+    const logo = screen.getByRole("img", { name: "Meu Jogo" }).closest('[data-slot="brand-mark"]')
+    expect(logo?.classList.contains("h-[48px]")).toBe(true)
+    expect(document.querySelector('[data-slot="group-crest"]')?.classList.contains("size-[24px]")).toBe(true)
   })
 })
 

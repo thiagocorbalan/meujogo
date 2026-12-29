@@ -104,7 +104,7 @@ export function Color() {
         </div>
       </Block>
 
-      <Block title="A regra: 80, 15–20, no máximo 5" note="Cerca de 80% neutro, 15–20% roxo e no máximo 5% de cor viva. Um herói roxo por tela. Sem sombra (só dialog e folha), sem vidro, sem desfoque, sem faixa colorida em card, sem ícone gigante esmaecido.">
+      <Block title="A regra: 80, 15–20, no máximo 5" note="Cerca de 80% neutro, 15–20% roxo e no máximo 5% de cor viva. Um herói roxo por tela. Sem sombra (só dialog e folha), sem vidro, sem desfoque (só o fundo de dialog e folha embaça), sem faixa colorida em card, sem ícone gigante esmaecido.">
         <Proportion />
       </Block>
 

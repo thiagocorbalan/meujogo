@@ -6,8 +6,8 @@ import { useImageSource, type ImageSource } from "@meujogo/ui/hooks/use-image-so
 import { initialsOf } from "@meujogo/ui/lib/initials"
 
 const SIZES = {
-  24: "size-6 rounded-md text-[10px]",
-  28: "size-7 rounded-md text-[11px]",
+  // Só no topo do app, que tem altura fixa.
+  24: "size-[24px] rounded-md text-[10px]",
   40: "size-10 rounded-lg text-sm",
   56: "size-14 rounded-xl text-lg",
   80: "size-20 rounded-xl text-2xl",

@@ -4,6 +4,7 @@ import { Icon } from "@meujogo/ui/components/icon"
 import { iconPath } from "@meujogo/ui/icons"
 import { BrandMark } from "@meujogo/ui/components/mj/brand-mark"
 import { BrandPattern, type PatternName } from "@meujogo/ui/components/mj/brand-pattern"
+import { GroupCrest } from "@meujogo/ui/components/mj/group-crest"
 
 const focusRing = "outline-none focus-visible:ring-3 focus-visible:ring-ring"
 
@@ -73,9 +74,7 @@ function ProfileButton({ avatar, onClick }: ProfileButtonProps) {
 
 type RootHeaderProps = {
   group: string
-  /** `primary` só no Início: a marca antes do grupo. */
-  brand?: "symbol" | "primary"
-  /** `GroupCrest` do grupo: 24 px no Início e 28 px nas outras abas, onde toma o lugar da marca. */
+  /** `GroupCrest` de 24 px; sem ele, as iniciais do grupo. */
   crest?: React.ReactNode
   onSwitchGroup?: () => void
   notifications?: number
@@ -95,8 +94,7 @@ type RootHeaderProps = {
 
 function RootHeader({
   group,
-  brand = "symbol",
-  crest,
+  crest = <GroupCrest name={group} size={24} />,
   onSwitchGroup,
   notifications = 0,
   onNotifications,
@@ -108,44 +106,37 @@ function RootHeader({
   sticky = false,
   className,
 }: RootHeaderProps) {
-  const primary = brand === "primary"
   const count = notifications > 9 ? "9+" : String(notifications)
 
   return (
     <div data-slot="root-header" className={cn(sticky && "contents", className)}>
       <header
         className={cn(
-          "flex h-topbar shrink-0 items-center justify-between gap-2 border-b bg-surface px-4",
+          // A linha tem altura fixa: figuras e folgas em px, para a fonte maior do navegador crescer só o nome.
+          "flex h-topbar shrink-0 items-center justify-between gap-[8px] border-b bg-surface px-4 max-[240px]:px-[8px]",
           collapsed ? "border-line" : "border-transparent",
           sticky && "sticky top-0 z-30"
         )}
       >
-        <div className={cn("flex min-w-0 items-center", crest ? "gap-2" : "gap-3")}>
-          {primary ? (
-            <>
-              <BrandMark variant="symbol" className="h-12" />
-              <span aria-hidden="true" className="h-6 w-px shrink-0 bg-line" />
-            </>
-          ) : null}
+        <div className="flex min-w-0 items-center gap-[8px]">
+          <BrandMark variant="symbol" className="h-[48px]" />
+          <span aria-hidden="true" className="h-[24px] w-px shrink-0 bg-line max-[240px]:hidden" />
           <button
             type="button"
             onClick={onSwitchGroup}
             aria-haspopup="dialog"
             aria-label={`Trocar de grupo, ${group}`}
             className={cn(
-              "relative flex min-w-0 items-center rounded-full text-ink before:absolute before:-inset-y-0.5 before:inset-x-0 before:content-['']",
-              primary ? "gap-1.5 pr-1 font-body text-sm font-semibold" : "-ml-1 gap-2 pr-2 pl-1 font-display text-base font-semibold",
-              // Sem esta altura e esta folga, o canto do escudo de 48 px cruzaria o anel de foco.
-              !primary && !crest ? "-ml-3 h-12 pl-3" : "h-header-btn",
+              "relative flex h-header-btn min-w-0 items-center gap-[6px] rounded-full pr-[4px] font-body text-sm font-semibold text-ink before:absolute before:-inset-y-0.5 before:inset-x-0 before:content-[''] max-[240px]:**:data-[slot=group-crest]:hidden",
               focusRing
             )}
           >
-            {crest ?? (primary ? null : <BrandMark variant="symbol" label="" className="h-12" />)}
+            {crest}
             <span className="truncate">{group}</span>
-            <Icon path={iconPath("expand")} className={primary ? "size-[18px]" : "size-5"} />
+            <Icon path={iconPath("expand")} className="size-[18px]" />
           </button>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-[6px] **:data-[slot=avatar]:size-[32px] **:data-[slot=avatar-fallback]:size-full **:data-[slot=avatar-fallback]:text-[12px]">
           {onNotifications ? (
             <HeaderButton
               tone="bare"
@@ -156,7 +147,7 @@ function RootHeader({
               {notifications > 0 ? (
                 <span
                   aria-hidden="true"
-                  className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-purple px-1 font-num text-[11px] leading-none font-bold text-white dark:bg-lavender dark:text-purple"
+                  className="absolute top-[4px] right-[4px] flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-purple px-[4px] font-num text-[11px] leading-none font-bold text-white dark:bg-lavender dark:text-purple"
                 >
                   {count}
                 </span>

@@ -296,6 +296,42 @@
   background-image: var(--mj-login);
 }
 
+/* Behind every sheet and dialog. Only the opacity moves: animating the radius would redraw the blur on each frame. */
+@utility modal-backdrop {
+  --modal-veil: 75%;
+  --modal-veil-above: 40%;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background-color: color-mix(in srgb, var(--mj-snackbar) var(--modal-veil), transparent);
+  transition: opacity var(--mj-dur-fast) --theme(--ease-out);
+
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+  }
+
+  /* A dialog over a sheet: the two veils add up. */
+  .modal-backdrop ~ * & {
+    background-color: color-mix(in srgb, var(--mj-snackbar) var(--modal-veil-above), transparent);
+  }
+
+  @supports ((-webkit-backdrop-filter: blur(6px)) or (backdrop-filter: blur(6px))) {
+    --modal-veil: 45%;
+    --modal-veil-above: 20%;
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+
+  /* Asking for `no-preference` instead would take the blur from the browsers that do not know this query. */
+  @media (prefers-reduced-transparency: reduce) {
+    --modal-veil: 75%;
+    --modal-veil-above: 40%;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

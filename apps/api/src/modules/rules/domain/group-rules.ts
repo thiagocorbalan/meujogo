@@ -4,6 +4,13 @@ export interface GroupRules {
   readonly updatedAt: Date
 }
 
+/** Cleared rules keep their row, with an empty text, so that the version never goes back. */
+export function writtenRules<Rules extends GroupRules>(
+  stored: Rules | null | undefined
+): Rules | null {
+  return stored?.contentMd ? stored : null
+}
+
 export function hasUnseenVersion(
   rules: GroupRules | null,
   seenVersion: number | null

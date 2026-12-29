@@ -23,7 +23,7 @@ import {
   type MemberRef,
   type RulesInEdition,
 } from "./application/ports/group-rules-repository.js"
-import type { GroupRules } from "./domain/group-rules.js"
+import { writtenRules, type GroupRules } from "./domain/group-rules.js"
 import { RulesBusyError } from "./domain/rules-errors.js"
 import { RULES_ERROR_RESPONSES } from "./presentation/rules-error-responses.js"
 import { RulesModule } from "./rules.module.js"
@@ -48,7 +48,7 @@ class InMemoryGroupRules implements GroupRulesRepository {
   async find({ groupId, memberId }: MemberRef) {
     if (this.removed.has(memberId)) throw new NotFoundError()
     return {
-      rules: this.rules.get(groupId) ?? null,
+      rules: writtenRules(this.rules.get(groupId)),
       seenVersion: this.seen.get(`${groupId}/${memberId}`) ?? null,
     }
   }
@@ -68,6 +68,17 @@ class InMemoryGroupRules implements GroupRulesRepository {
         this.rules.set(groupId, saved)
         this.seen.set(`${groupId}/${memberId}`, version)
         return saved
+      },
+      clear: async () => {
+        const written = writtenRules(this.rules.get(groupId))
+        if (!written) return
+        const version = written.version + 1
+        this.rules.set(groupId, {
+          contentMd: "",
+          version,
+          updatedAt: NOW,
+          updatedBy: userId,
+        })
       },
     })
   }

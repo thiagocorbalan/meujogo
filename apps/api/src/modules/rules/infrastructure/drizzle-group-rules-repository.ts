@@ -1,4 +1,4 @@
-import { and, eq, sql, type SQL } from "drizzle-orm"
+import { and, eq, ne, sql, type SQL } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
 import { isLockTimeout } from "../../../db/postgres-error.js"
 import { groupMember, groupRules, user } from "../../../db/schema/index.js"
@@ -11,7 +11,7 @@ import type {
   MemberRef,
   RulesInEdition,
 } from "../application/ports/group-rules-repository.js"
-import type { GroupRules } from "../domain/group-rules.js"
+import { writtenRules, type GroupRules } from "../domain/group-rules.js"
 import { RulesBusyError } from "../domain/rules-errors.js"
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0]
@@ -21,6 +21,8 @@ const RULES_COLUMNS = {
   version: groupRules.version,
   updatedAt: groupRules.updatedAt,
 }
+
+const NEXT_VERSION = sql`${groupRules.version} + 1`
 
 export class DrizzleGroupRulesRepository implements GroupRulesRepository {
   constructor(private readonly db: Database) {}
@@ -35,7 +37,7 @@ export class DrizzleGroupRulesRepository implements GroupRulesRepository {
       .leftJoin(groupRules, eq(groupRules.groupId, groupMember.groupId))
       .where(isMember(member))
     if (!found) throw new NotFoundError()
-    return found
+    return { ...found, rules: writtenRules(found.rules) }
   }
 
   async edit<Result>(
@@ -89,24 +91,39 @@ class DrizzleRulesInEdition implements RulesInEdition {
     return saved
   }
 
+  async clear(): Promise<void> {
+    await this.tx
+      .update(groupRules)
+      .set({ ...this.changeTo(""), version: NEXT_VERSION })
+      .where(
+        and(
+          eq(groupRules.groupId, this.editor.groupId),
+          ne(groupRules.contentMd, "")
+        )
+      )
+  }
+
   private async raiseVersion(contentMd: string): Promise<GroupRules> {
-    const { groupId, userId } = this.editor
-    const change = {
-      contentMd,
-      updatedBy: userId,
-      // now() is when the transaction began, before it waited for another save.
-      updatedAt: sql`clock_timestamp()`,
-    }
+    const change = this.changeTo(contentMd)
     const [saved] = await this.tx
       .insert(groupRules)
-      .values({ ...change, groupId, version: 1 })
+      .values({ ...change, groupId: this.editor.groupId, version: 1 })
       .onConflictDoUpdate({
         target: groupRules.groupId,
-        set: { ...change, version: sql`${groupRules.version} + 1` },
+        set: { ...change, version: NEXT_VERSION },
       })
       .returning(RULES_COLUMNS)
     if (!saved) throw new Error("Group rules were not saved")
     return saved
+  }
+
+  private changeTo(contentMd: string) {
+    return {
+      contentMd,
+      updatedBy: this.editor.userId,
+      // now() is when the transaction began, before it waited for another save.
+      updatedAt: sql`clock_timestamp()`,
+    }
   }
 }
 

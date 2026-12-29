@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { ForbiddenError, NotFoundError } from "../../../kernel/domain-error.js"
 import type { GroupRole } from "../../../kernel/group-role.js"
-import type { GroupRules } from "../domain/group-rules.js"
+import { writtenRules, type GroupRules } from "../domain/group-rules.js"
 import { RulesBusyError } from "../domain/rules-errors.js"
 import { GetGroupRules } from "./get-group-rules.js"
 import { MarkGroupRulesSeen } from "./mark-group-rules-seen.js"
@@ -33,10 +33,14 @@ class FakeGroupRules implements GroupRulesRepository {
     this.rules = { contentMd: `Versão ${version}`, version, updatedAt: NOW }
   }
 
+  givenCleared(version: number) {
+    this.rules = { contentMd: "", version, updatedAt: NOW }
+  }
+
   async find(member: MemberRef) {
     if (!this.roleOf(member)) throw new NotFoundError()
     return {
-      rules: this.rules,
+      rules: writtenRules(this.rules),
       seenVersion: this.seen.get(member.memberId) ?? null,
     }
   }
@@ -54,6 +58,11 @@ class FakeGroupRules implements GroupRulesRepository {
         this.updatedBy = editor.userId
         this.seen.set(editor.memberId, version)
         return this.rules
+      },
+      clear: async () => {
+        if (!writtenRules(this.rules)) return
+        this.givenCleared((this.rules?.version ?? 0) + 1)
+        this.updatedBy = editor.userId
       },
     })
   }
@@ -98,6 +107,19 @@ describe("GetGroupRules (UC-33, RN-017)", () => {
     })
   })
 
+  it.each([null, 1, 2])(
+    "has nothing to see once the rules were cleared, with %s seen",
+    async (seen) => {
+      repository.givenCleared(2)
+      if (seen) repository.seen.set("pedro", seen)
+
+      await expect(get(PEDRO)).resolves.toEqual({
+        rules: null,
+        hasUnseenVersion: false,
+      })
+    }
+  )
+
   it("does not answer who is outside the group", async () => {
     repository.given(3)
 
@@ -123,13 +145,29 @@ describe("SaveGroupRules (UC-33, RN-016)", () => {
     }
   )
 
+  it("leaves the group without rules when the text is empty", async () => {
+    repository.given(3)
+
+    await expect(save(ANA, "")).resolves.toEqual({
+      rules: null,
+      hasUnseenVersion: false,
+    })
+    expect(repository.rules).toMatchObject({ contentMd: "", version: 4 })
+    expect(repository.updatedBy).toBe("user_ana")
+  })
+
   it.each(["moderator", "player"] as const)(
     "refuses who became %s before the lock",
     async (role) => {
+      repository.given(3)
       repository.roles.set("ana", role)
 
       await expect(save(ANA)).rejects.toThrow(ForbiddenError)
-      expect(repository.rules).toBeNull()
+      await expect(save(ANA, "")).rejects.toThrow(ForbiddenError)
+      expect(repository.rules).toMatchObject({
+        contentMd: "Versão 3",
+        version: 3,
+      })
     }
   )
 

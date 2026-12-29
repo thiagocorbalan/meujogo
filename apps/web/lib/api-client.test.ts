@@ -5,6 +5,7 @@ import {
   ApiError,
   apiFetch,
   apiGet,
+  apiPost,
   ApiTimeoutError,
   apiUpload,
   apiWrite,
@@ -107,6 +108,15 @@ describe("writing", () => {
 
     expect(fetch.mock.calls[0][1]?.body).toBeUndefined()
     expect(new Headers(fetch.mock.calls[0][1]?.headers).has("content-type")).toBe(false)
+  })
+
+  test("posts without reading the empty answer", async () => {
+    const fetch = stubFetch(async () => new Response(null, { status: 204 }))
+
+    await expect(apiPost("/groups/racha/rules/seen", { version: 3 })).resolves.toBeUndefined()
+
+    const [, init] = fetch.mock.calls[0]
+    expect(init).toMatchObject({ method: "POST", body: '{"version":3}', headers: { "content-type": "application/json" } })
   })
 
   test("deletes without reading the empty answer", async () => {

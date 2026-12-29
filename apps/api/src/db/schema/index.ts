@@ -1,6 +1,7 @@
 export * from "./auth.js"
 export * from "./enums.js"
 export * from "./group-audit-log.js"
+export * from "./group-rules.js"
 export * from "./groups.js"
 export * from "./players.js"
 export * from "./venues.js"

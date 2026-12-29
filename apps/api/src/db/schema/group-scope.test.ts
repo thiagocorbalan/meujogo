@@ -1,3 +1,4 @@
+import { MAX_GROUP_RULES } from "@meujogo/shared"
 import { is } from "drizzle-orm"
 import {
   PgDialect,
@@ -50,8 +51,10 @@ describe("group scope (RN-002, RN-004)", () => {
       expect.arrayContaining([
         "group_audit_log",
         "group_member",
+        "group_rules",
         "group_settings",
         "player",
+        "rules_ack",
         "season",
         "venue",
       ])
@@ -88,7 +91,10 @@ describe("group constraints", () => {
       tableNamed("group_member").uniqueConstraints.map(({ columns }) =>
         columns.map(({ name }) => name)
       )
-    ).toEqual([["groupId", "userId"]])
+    ).toEqual([
+      ["groupId", "userId"],
+      ["groupId", "id"],
+    ])
   })
 
   it("allow a single open season (RN-130)", () => {
@@ -202,6 +208,51 @@ describe("venue constraints (RN-013)", () => {
       "mapsUrl",
       "name",
     ])
+  })
+})
+
+describe("group rules constraints (RN-016, RN-017)", () => {
+  const checksOf = (name: string) =>
+    tableNamed(name).checks.map(({ value }) => dialect.sqlToQuery(value).sql)
+
+  it("keep one text per group, inside the limit of the contract", () => {
+    expect(schema.groupRules.groupId.primary).toBe(true)
+    expect(checksOf("group_rules")).toEqual([
+      `"group_rules"."version" >= 1`,
+      `char_length("group_rules"."content_md") <= ${MAX_GROUP_RULES}`,
+    ])
+  })
+
+  it("keep the text when the account of the editor goes away", () => {
+    const account = tableNamed("group_rules").foreignKeys.find(
+      (key) => key.reference().foreignTable === schema.user
+    )
+    expect(account?.onDelete).toBe("set null")
+    expect(schema.groupRules.updatedBy.notNull).toBe(false)
+  })
+
+  it("allow a single acceptance per member and version", () => {
+    expect(
+      tableNamed("rules_ack").primaryKeys.map(({ columns }) =>
+        columns.map(({ name }) => name)
+      )
+    ).toEqual([["memberId", "version"]])
+    expect(checksOf("rules_ack")).toEqual([`"rules_ack"."version" >= 1`])
+  })
+
+  it("tie the acceptance to a member of the same group, and remove both together", () => {
+    const member = tableNamed("rules_ack").foreignKeys.find(
+      (key) => key.reference().foreignTable === schema.groupMember
+    )
+    const names = (columns: { name: string }[] = []) =>
+      columns.map(({ name }) => name)
+    expect(names(member?.reference().columns)).toEqual(["groupId", "memberId"])
+    expect(names(member?.reference().foreignColumns)).toEqual(["groupId", "id"])
+    expect(member?.onDelete).toBe("cascade")
+  })
+
+  it("let a member have seen no version", () => {
+    expect(schema.groupMember.rulesSeenVersion.notNull).toBe(false)
   })
 })
 

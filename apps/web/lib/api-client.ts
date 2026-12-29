@@ -50,6 +50,11 @@ export async function apiWrite<T>(method: "POST" | "PATCH" | "PUT", path: string
   return readBody(response, schema)
 }
 
+/** For a write that the API answers without a body. */
+export async function apiPost(path: string, body: unknown): Promise<void> {
+  await send(path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } })
+}
+
 export async function apiDelete(path: string): Promise<void> {
   await send(path, { method: "DELETE" })
 }

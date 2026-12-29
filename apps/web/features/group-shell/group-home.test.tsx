@@ -32,8 +32,15 @@ function players(count: number, withAccount: number): PlayerWithAttributes[] {
   }))
 }
 
+const rulesOf = (slug: string) => `/groups/${slug}/rules`
+const rules = (hasUnseenVersion: boolean) => () =>
+  Response.json({ rules: { contentMd: "Chegar cedo.", version: 3, updatedAt: "2026-10-28T15:00:00Z" }, hasUnseenVersion })
+
 const SEASONS = Object.fromEntries(
-  [RACHA, PELADA].map((slug) => [`/groups/${slug}`, () => Response.json(groupDetail(slug, "Temporada 2026"))])
+  [RACHA, PELADA].flatMap((slug) => [
+    [`/groups/${slug}`, () => Response.json(groupDetail(slug, "Temporada 2026"))],
+    [rulesOf(slug), rules(false)],
+  ])
 )
 
 const failure = () => apiFailure(400, "validation_failed", "Confira os campos.")
@@ -170,6 +177,7 @@ describe("when the season cannot be read", () => {
   test("says so next to the players, and reads only the season again", async () => {
     const seasons = [failure(), Response.json(groupDetail(RACHA, "Temporada 2026"))]
     const fetch = stubApi({
+      [rulesOf(RACHA)]: rules(false),
       [`/groups/${RACHA}`]: () => seasons.shift() ?? Response.error(),
       [playersOf(RACHA)]: answerWith(players(19, 14)),
     })
@@ -188,6 +196,7 @@ describe("when the season cannot be read", () => {
     const seasons = [failure(), Response.json(groupDetail(RACHA, "Temporada 2026"))]
     const lists = [failure(), Response.json({ players: players(19, 14) })]
     stubApi({
+      [rulesOf(RACHA)]: rules(false),
       [`/groups/${RACHA}`]: () => seasons.shift() ?? Response.error(),
       [playersOf(RACHA)]: () => lists.shift() ?? Response.error(),
     })
@@ -219,5 +228,42 @@ describe("by role", () => {
 
     const dialog = within(await screen.findByRole("dialog", { name: "Convidar para o grupo" }))
     expect(dialog.getByText("O link de convite chega em breve.")).toBeDefined()
+  })
+})
+
+describe("RN-017: a new version of the rules", () => {
+  const NOTICE = "As regras do grupo mudaram. Dá uma lida."
+
+  test.each(ROLES)("warns %s, in the tab and in the shortcut", async (role) => {
+    stubApi({ ...SEASONS, [playersOf(RACHA)]: answerWith([]), [rulesOf(RACHA)]: rules(true) })
+    renderSignedIn(<GroupHome />, { role })
+
+    expect(await screen.findByText(NOTICE)).toBeDefined()
+    expect(screen.getByRole("link", { name: "Ver regras" }).getAttribute("href")).toBe(`/g/${RACHA}/rules`)
+    expect(screen.getByRole("link", { name: /^Regras\s*Atualizadas$/ })).toBeDefined()
+    expect(screen.queryByRole("button", { name: /aceit/i })).toBeNull()
+  })
+
+  test("stays quiet about a version already seen", async () => {
+    const { queryClient } = renderSignedIn(<GroupHome />)
+    await waitFor(() => expect(queryClient.getQueryState(["groups", RACHA, "rules"])?.status).toBe("success"))
+    await waitFor(() => expect(hero()?.textContent).toContain("19"))
+
+    expect(screen.queryByText(NOTICE)).toBeNull()
+    expect(screen.queryByText("Atualizadas")).toBeNull()
+  })
+
+  test.each([
+    ["refused", failure],
+    ["missing", () => apiFailure(404, "not_found", "Não encontramos.")],
+  ])("does not take the tab down when the rules are %s", async (_, answer) => {
+    stubApi({ ...SEASONS, [playersOf(RACHA)]: answerWith(players(19, 14)), [rulesOf(RACHA)]: answer })
+    const { queryClient } = renderSignedIn(<GroupHome />)
+
+    await waitFor(() => expect(queryClient.getQueryState(["groups", RACHA, "rules"])?.status).toBe("error"))
+    await waitFor(() => expect(hero()?.textContent).toContain("19jogadores"))
+    expect(shortcuts()).toHaveLength(7)
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(screen.queryByText(NOTICE)).toBeNull()
   })
 })

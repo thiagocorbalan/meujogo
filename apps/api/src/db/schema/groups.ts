@@ -49,6 +49,7 @@ export const groupMember = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     role: groupRole().notNull(),
     status: memberStatus().notNull(),
+    rulesSeenVersion: integer(),
     ...timestamps,
   },
   (table) => [
@@ -56,6 +57,8 @@ export const groupMember = pgTable(
       table.groupId,
       table.userId
     ),
+    // Target of the foreign keys that tie a member to its own group.
+    unique("group_member_group_id_id_unique").on(table.groupId, table.id),
     uniqueIndex("group_member_single_owner_idx")
       .on(table.groupId)
       .where(sql`${table.role} = 'owner'`),

@@ -588,7 +588,7 @@ describe("leaving", () => {
     await loaded()
     tap("Bia", "Média")
 
-    click(/^Não avaliados/)
+    click(/^Sem avaliação/)
     search("Dudu")
     expect(names()).toEqual(["Dudu"])
     expect(isAskingToLeave()).toBe(false)

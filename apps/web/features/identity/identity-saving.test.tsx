@@ -285,7 +285,8 @@ describe("taking away the emblem", () => {
   const withEmblem = { emblemUrl: OLD }
   const TAKE = "Tirar emblema"
   const takeButton = () => screen.queryByRole("button", { name: TAKE })
-  const pictures = () => [...document.querySelectorAll("img")].map((image) => image.getAttribute("src"))
+  /** Not all of the images: the preview also has the logo of the app. */
+  const pictures = () => [...document.querySelectorAll('[data-slot="group-crest"] img')].map((image) => image.getAttribute("src"))
   const listed = (queryClient: QueryClient) =>
     queryClient.getQueryData<{ groups: { emblemUrl: string | null }[] }>(ACCESS_QUERY_KEY)?.groups[0]?.emblemUrl
   const routes = (api: Awaited<ReturnType<typeof openIdentity>>["api"]) => api.writes().map(({ route }) => route)

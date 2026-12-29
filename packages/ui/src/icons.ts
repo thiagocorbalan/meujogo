@@ -80,6 +80,7 @@ import {
   mdiTrophyOutline,
   mdiTshirtCrew,
   mdiTshirtCrewOutline,
+  mdiTuneVariant,
   mdiUndo,
   mdiWhatsapp,
   mdiWhistle,
@@ -135,6 +136,7 @@ export const ICONS: IconDef[] = [
   { name: "resume", mdi: "play", path: mdiPlay, family: "match-day", usage: "Retomar o cronômetro" },
   { name: "undo", mdi: "undo", path: mdiUndo, family: "match-day", usage: "Desfazer o último evento" },
   { name: "injured", mdi: "bandage", path: mdiBandage, family: "match-day", usage: "Jogador lesionado" },
+  { name: "attributes", mdi: "tune-variant", path: mdiTuneVariant, family: "match-day", usage: "Atributos de jogo" },
   { name: "no-answer", mdi: "help-circle-outline", path: mdiHelpCircleOutline, family: "match-day", usage: "Presença sem resposta" },
 
   { name: "elo", mdi: "trending-up", path: mdiTrendingUp, family: "post-match", usage: "ELO e variação" },

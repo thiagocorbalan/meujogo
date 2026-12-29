@@ -154,6 +154,79 @@ describe("AccessGate", () => {
     expect(screen.getByText("conteúdo")).toBeDefined()
   })
 
+  describe("when somebody else signs in with the same browser", () => {
+    const GROUP_KEY = ["groups", "racha-do-bolinha"]
+    const as = (email: string | null) =>
+      getSession.mockResolvedValue({ data: email ? { user: { id: email, name: "", email } } : null, error: null })
+    const readAgain = () => act(() => queryClient.refetchQueries({ queryKey: ["access"] }))
+    const comeBackToTheTab = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")))
+
+    /** A screen of the first account, with something typed and something read from the API. */
+    async function openForm() {
+      as("rodrigo@example.com")
+      renderGate("/g/racha-do-bolinha", <AccessGate><input aria-label="Nome" /></AccessGate>)
+      fireEvent.change(await screen.findByLabelText("Nome"), { target: { value: "Dudu" } })
+      queryClient.setQueryData(GROUP_KEY, { name: "Racha do Bolinha" })
+    }
+    const typed = () => screen.getByLabelText<HTMLInputElement>("Nome").value
+
+    test("drops what the first one typed and read", async () => {
+      await openForm()
+
+      as("marta@example.com")
+      await readAgain()
+
+      await waitFor(() => expect(typed()).toBe(""))
+      expect(queryClient.getQueryData(GROUP_KEY)).toBeUndefined()
+    })
+
+    test("notices it as soon as the tab is back, without waiting for the access to be old", async () => {
+      await openForm()
+      as("marta@example.com")
+
+      await comeBackToTheTab()
+
+      await waitFor(() => expect(typed()).toBe(""))
+      expect(queryClient.getQueryData(GROUP_KEY)).toBeUndefined()
+    })
+
+    test("drops the data also when the first one had signed out before", async () => {
+      await openForm()
+      as(null)
+      await readAgain()
+
+      as("marta@example.com")
+      await readAgain()
+
+      expect(queryClient.getQueryData(GROUP_KEY)).toBeUndefined()
+    })
+
+    test("keeps everything when it is the same account again", async () => {
+      await openForm()
+
+      await readAgain()
+      await comeBackToTheTab()
+
+      expect(typed()).toBe("Dudu")
+      expect(queryClient.getQueryData(GROUP_KEY)).toBeDefined()
+    })
+
+    test.each([
+      ["there is no session yet", () => as(null)],
+      ["the session answers a failure", () => getSession.mockResolvedValue({ data: null, error: { status: 500 } })],
+      ["the session is refused for too many calls", () => getSession.mockResolvedValue({ data: null, error: { status: 429 } })],
+      ["the session cannot be reached", () => getSession.mockRejectedValue(new TypeError("Failed to fetch"))],
+    ])("keeps the screen when the tab is back and %s", async (_, change) => {
+      await openForm()
+      change()
+
+      await comeBackToTheTab()
+
+      expect(typed()).toBe("Dudu")
+      expect(navigation.replace).not.toHaveBeenCalled()
+    })
+  })
+
   describe("restored by the browser from its page cache", () => {
     test("drops the group data of whoever had left", async () => {
       await openAccount()

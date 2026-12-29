@@ -16,6 +16,7 @@ import { iconPath } from "@meujogo/ui/icons"
 import { initialsOf } from "@meujogo/ui/lib/initials"
 import { ApiError, errorText, mayHaveBeenWritten } from "../../lib/api-client"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
+import { attributesOf } from "./player-attributes"
 import { PlayerExit } from "./player-exit"
 import { displayName } from "./player-names"
 import {
@@ -198,7 +199,7 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
         label="Atributos de jogo"
         value={attributes}
         onChange={setAttributes}
-        optional={!player}
+        whenChosenAgain={player ? undefined : "clear"}
         disabled={isSaving}
       />
     </section>
@@ -338,10 +339,6 @@ function changesOf(player: PlayerWithAttributes, details: Details): UpdatePlayer
 
 function hasChanges(changes: UpdatePlayerRequest): boolean {
   return Object.keys(changes).length > 0
-}
-
-function attributesOf({ skill, fieldPosition, pace }: PlayerWithAttributes): AttributeValues {
-  return { skill, fieldPosition, pace }
 }
 
 function sameAttributes(one: Partial<AttributeValues>, other: AttributeValues): boolean {

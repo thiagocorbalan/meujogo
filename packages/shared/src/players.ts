@@ -10,6 +10,7 @@ export const MAX_PLAYER_NAME = 60
 export const MAX_NICKNAME = 30
 // Keeps the batch insert within a single statement.
 export const MAX_BATCH_NAMES = 200
+export const MAX_PLAYER_RATINGS = 500
 
 const OPTION_REQUIRED = "Escolha uma das opções."
 const PLAYER_NAME_REQUIRED = "Dá um nome para o jogador."
@@ -18,6 +19,10 @@ const NICKNAME_REQUIRED = "Escreva o apelido."
 const NICKNAME_TOO_LONG = `O apelido tem no máximo ${String(MAX_NICKNAME)} caracteres.`
 const NAMES_REQUIRED = "Coloque pelo menos um nome."
 const TOO_MANY_NAMES = `São no máximo ${String(MAX_BATCH_NAMES)} nomes por vez.`
+const RATINGS_REQUIRED = "Escolha pelo menos um jogador."
+const TOO_MANY_RATINGS = `São no máximo ${String(MAX_PLAYER_RATINGS)} jogadores por vez.`
+const PLAYER_INVALID = "Jogador inválido."
+const PLAYER_REPEATED = "Este jogador está repetido."
 const CHANGE_REQUIRED = "Mude pelo menos um campo."
 
 export const playerPositionSchema = z.enum(
@@ -96,6 +101,33 @@ export const listPlayersQuerySchema = z.object({
   status: playerStatusSchema.optional(),
 })
 
+export const listPlayerAttributesQuerySchema = z.object({
+  rated: z
+    .enum(["true", "false"], OPTION_REQUIRED)
+    .transform((value) => value === "true")
+    .optional(),
+})
+
+export const playerRatingSchema = z.object(
+  {
+    // One spelling per player, so that a repeated one is found.
+    playerId: z.uuid(PLAYER_INVALID).toLowerCase(),
+    skill: playerSkillSchema,
+    fieldPosition: playerFieldPositionSchema,
+    pace: playerPaceSchema,
+  },
+  PLAYER_INVALID
+)
+
+export const ratePlayersRequestSchema = z.object({
+  ratings: z
+    .array(z.unknown(), RATINGS_REQUIRED)
+    .min(1, RATINGS_REQUIRED)
+    // Before the items, so that a huge list does not answer with an error per item.
+    .max(MAX_PLAYER_RATINGS, TOO_MANY_RATINGS)
+    .pipe(z.array(playerRatingSchema).superRefine(rejectRepeatedPlayers)),
+})
+
 export const playerSchema = z.object({
   id: z.uuid(),
   name: z.string().min(1),
@@ -137,6 +169,11 @@ export type CreatePlayersBatchRequest = z.infer<
 export type UpdatePlayerRequest = z.infer<typeof updatePlayerRequestSchema>
 export type UpdateMyPlayerRequest = z.infer<typeof updateMyPlayerRequestSchema>
 export type ListPlayersQuery = z.infer<typeof listPlayersQuerySchema>
+export type ListPlayerAttributesQuery = z.infer<
+  typeof listPlayerAttributesQuerySchema
+>
+export type PlayerRating = z.infer<typeof playerRatingSchema>
+export type RatePlayersRequest = z.infer<typeof ratePlayersRequestSchema>
 export type Player = z.infer<typeof playerSchema>
 export type PlayerWithAttributes = z.infer<typeof playerWithAttributesSchema>
 export type PlayerList = z.infer<typeof playerListSchema>
@@ -150,4 +187,21 @@ function fitsInBatch(lines: readonly unknown[]): boolean {
     (line) => typeof line !== "string" || !isBlank(line)
   )
   return filled.length <= MAX_BATCH_NAMES
+}
+
+function rejectRepeatedPlayers(
+  ratings: readonly { playerId: string }[],
+  context: z.RefinementCtx
+): void {
+  const seen = new Set<string>()
+  ratings.forEach(({ playerId }, index) => {
+    if (seen.has(playerId)) {
+      context.addIssue({
+        code: "custom",
+        path: [index, "playerId"],
+        message: PLAYER_REPEATED,
+      })
+    }
+    seen.add(playerId)
+  })
 }

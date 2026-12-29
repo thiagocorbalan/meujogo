@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type ReactNode } from "react"
+import { Fragment, useEffect, useState, type ReactNode } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { flushSync } from "react-dom"
 import { usePathname, useRouter } from "next/navigation"
@@ -10,7 +10,7 @@ import { Button } from "@meujogo/ui/components/ui/button"
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@meujogo/ui/components/ui/empty"
 import { CONNECTION_ERROR_TEXT } from "../../lib/api-client"
 import { clearPendingCode } from "../sign-in/pending-code"
-import { accessQuery, useAccess } from "./access-query"
+import { accessQuery, checkAccountChange, useAccess } from "./access-query"
 import { readLastGroup } from "./last-group"
 import { LoadingSpinner } from "./loading-spinner"
 import { resolveRedirect } from "./resolve-redirect"
@@ -26,11 +26,19 @@ type AccessGateProps = {
 }
 
 /** Picks the screen for the person. It protects no data: the API does that on every route. */
-export function AccessGate({ next = null, fallback = <AccessLoading />, contentOnError = false, children }: AccessGateProps) {
+export function AccessGate({
+  next = null,
+  fallback = <AccessLoading />,
+  contentOnError = false,
+  children: screens,
+}: AccessGateProps) {
   const pathname = usePathname()
   const router = useRouter()
   const { access, hasFailed, reload } = useAccess()
   const isSignedIn = access.status === "signed_in"
+  // What is typed or marked on the screens belongs to the account, and goes away with it.
+  const children = <Fragment key={isSignedIn ? access.account.email : null}>{screens}</Fragment>
+  useAccountChangeCheck()
   const isHidden = useRestoredPageCheck(isSignedIn)
   const isLeaving = resolveRedirect({ access, pathname, next }) !== null
 
@@ -52,6 +60,19 @@ export function AccessGate({ next = null, fallback = <AccessLoading />, contentO
   if (access.status === "loading") return fallback
   if (access.status === "error") return <AccessError onRetry={reload} />
   return children
+}
+
+/** Another tab can sign somebody else in, long before the access of this one is old enough to be read again. */
+function useAccountChangeCheck(): void {
+  const queryClient = useQueryClient()
+
+  useEffect(() => {
+    function check() {
+      if (document.visibilityState === "visible") void checkAccountChange(queryClient)
+    }
+    document.addEventListener("visibilitychange", check)
+    return () => document.removeEventListener("visibilitychange", check)
+  }, [queryClient])
 }
 
 /**

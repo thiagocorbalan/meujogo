@@ -30,11 +30,14 @@ import {
 } from "./application/ports/player-repository.js"
 import { PlayerHasHistoryError } from "./domain/player-errors.js"
 import type {
+  GoalkeeperMode,
   NewPlayer,
   Player,
   PlayerChanges,
+  PlayerRating,
   PlayerStatus,
 } from "./domain/player.js"
+import { newPlayer } from "./domain/player.js"
 import { PlayersModule } from "./players.module.js"
 import { PLAYER_ERROR_RESPONSES } from "./presentation/player-error-responses.js"
 
@@ -47,6 +50,8 @@ const ROLES: Record<string, GroupRole> = {
 
 const UNKNOWN_ID = "7b9d4e2a-5c1f-4a8b-8e3d-6f0a1b2c3d4e"
 
+const FIRST_ID = "3f0c2b1e-8a4d-4c6f-9b7e-000000000000"
+
 const ATTRIBUTES = ["skill", "fieldPosition", "pace", "attributesRatedAt"]
 
 type Row = Player & { groupId: string }
@@ -54,9 +59,14 @@ type Row = Player & { groupId: string }
 class InMemoryPlayers implements PlayerRepository {
   rows: Row[] = []
   withHistory = new Set<string>()
+  goalkeeperMode: GoalkeeperMode = "fixed"
 
   async findInitialElo() {
     return 1350
+  }
+
+  async findGoalkeeperMode() {
+    return this.goalkeeperMode
   }
 
   async create(groupId: string, players: readonly NewPlayer[]) {
@@ -90,6 +100,27 @@ class InMemoryPlayers implements PlayerRepository {
   async update(ref: PlayerRef, changes: PlayerChanges) {
     const row = await this.find(ref)
     return row && Object.assign(row, changes)
+  }
+
+  async rate(
+    groupId: string,
+    ratings: readonly PlayerRating[],
+    attributesRatedAt: Date
+  ) {
+    const found = await Promise.all(
+      ratings.map(({ playerId }) => this.find({ groupId, playerId }))
+    )
+    const rows = found.filter((row) => row !== null)
+    if (rows.length < ratings.length) return null
+    return rows.map((row, index) => {
+      const { skill, fieldPosition, pace } = ratings[index] as PlayerRating
+      return Object.assign(row, {
+        skill,
+        fieldPosition,
+        pace,
+        attributesRatedAt,
+      })
+    })
   }
 
   async updateNickname(input: {
@@ -318,6 +349,21 @@ describe("roles (RN-001, RN-002)", () => {
   const ADMIN_ROUTES = [
     ["POST", "", { name: "Guga" }],
     ["POST", "/batch", { names: ["Guga"] }],
+    ["GET", "/attributes", undefined],
+    [
+      "PUT",
+      "/attributes",
+      {
+        ratings: [
+          {
+            playerId: FIRST_ID,
+            skill: "high",
+            fieldPosition: "attack",
+            pace: "fast",
+          },
+        ],
+      },
+    ],
     ["PATCH", "/:id", { name: "Outro" }],
     ["POST", "/:id/deactivate", undefined],
     ["POST", "/:id/reactivate", undefined],
@@ -466,6 +512,201 @@ describe("GET players", () => {
       expect(Object.keys(body.details.fields)).toEqual(["status"])
     }
   )
+})
+
+describe("GET players/attributes (UC-39)", () => {
+  const namesFor = async (query = "") =>
+    (await send("ana", "GET", `/attributes${query}`)).body.players.map(
+      ({ name }: Row) => name
+    )
+
+  it("answers the attributes and the date in the contract of the admins", async () => {
+    await register("Guga", { attributesRatedAt: new Date("2026-12-20") })
+
+    const { status, body } = await send("olga", "GET", "/attributes")
+
+    expect(status).toBe(200)
+    expect(playerWithAttributesListSchema.parse(body)).toEqual(body)
+    expect(body.players).toMatchObject([
+      { name: "Guga", attributesRatedAt: "2026-12-20T00:00:00.000Z" },
+    ])
+  })
+
+  it("lists only the active and injured players of the group", async () => {
+    await register("Ativo")
+    await register("Lesionado", { status: "injured" })
+    await register("Inativo", { status: "inactive" })
+    await register("Alheio", { groupId: "other" })
+
+    expect(await namesFor()).toEqual(["Ativo", "Lesionado"])
+  })
+
+  it.each([
+    ["fixed", ["Linha"]],
+    ["per_team", ["Linha"]],
+    ["none", ["Goleiro", "Linha"]],
+  ] as const)(
+    "with goalkeepers in %s, lists %j (RN-215)",
+    async (mode, names) => {
+      players.goalkeeperMode = mode
+      await register("Linha")
+      await register("Goleiro", { position: "goalkeeper" })
+
+      expect(await namesFor()).toEqual(names)
+    }
+  )
+
+  it("filters by rated and refuses another value", async () => {
+    await register("Avaliado", { attributesRatedAt: new Date() })
+    await register("Pendente")
+
+    expect(await namesFor()).toEqual(["Pendente", "Avaliado"])
+    expect(await namesFor("?rated=true")).toEqual(["Avaliado"])
+    expect(await namesFor("?rated=false")).toEqual(["Pendente"])
+    expect(await send("ana", "GET", "/attributes?rated=yes")).toMatchObject({
+      status: 400,
+      body: { details: { fields: { rated: ["Escolha uma das opções."] } } },
+    })
+  })
+})
+
+describe("PUT players/attributes (UC-39)", () => {
+  const MEDIUM = {
+    skill: "medium",
+    fieldPosition: "midfield",
+    pace: "medium",
+  } as const
+  const HIGH = { skill: "high", fieldPosition: "attack", pace: "fast" } as const
+  const rate = (ratings: unknown) =>
+    send("ana", "PUT", "/attributes", { ratings })
+
+  it("saves the values and one server time for everyone, and nothing else", async () => {
+    const guga = await register("Guga", { nickname: "Zuza", elo: 1500 })
+    const ana = await register("Ana")
+    const other = await register("Outro")
+    const before = structuredClone(players.rows)
+    const startedAt = Date.now()
+
+    const { status, body } = await rate([
+      { playerId: guga.id, ...HIGH, attributesRatedAt: "2020-01-01", elo: 1 },
+      { playerId: ana.id, ...MEDIUM },
+    ])
+
+    expect(status).toBe(200)
+    expect(playerWithAttributesListSchema.parse(body)).toEqual(body)
+    expect(body.players.map(({ name }: Row) => name)).toEqual(["Ana", "Guga"])
+    const [ratedAt] = players.rows.map((row) => row.attributesRatedAt)
+    expect(ratedAt?.getTime()).toBeGreaterThanOrEqual(startedAt)
+    expect(ratedAt?.getTime()).toBeLessThanOrEqual(Date.now())
+    expect(players.rows).toEqual([
+      { ...before[0], ...HIGH, attributesRatedAt: ratedAt },
+      { ...before[1], ...MEDIUM, attributesRatedAt: ratedAt },
+      other,
+    ])
+    expect(other.attributesRatedAt).toBeNull()
+  })
+
+  it("renews the date when the values stay the same (RN-215)", async () => {
+    const old = new Date("2026-01-01T00:00:00Z")
+    const { id } = await register("Guga", { attributesRatedAt: old })
+
+    const { body } = await rate([{ playerId: id, ...MEDIUM }])
+
+    expect(Date.parse(body.players[0].attributesRatedAt)).toBeGreaterThan(
+      old.getTime()
+    )
+  })
+
+  it("rates an injured player, who stays injured", async () => {
+    const { id } = await register("Guga", { status: "injured" })
+
+    expect(await rate([{ playerId: id, ...HIGH }])).toMatchObject({
+      status: 200,
+      body: { players: [{ id, status: "injured", ...HIGH }] },
+    })
+    expect(players.rows).toMatchObject([{ id, status: "injured", ...HIGH }])
+  })
+
+  it("rates goalkeepers and inactive players too", async () => {
+    const { id } = await register("Guga", {
+      position: "goalkeeper",
+      status: "inactive",
+    })
+
+    expect(await rate([{ playerId: id.toUpperCase(), ...HIGH }])).toMatchObject(
+      { status: 200, body: { players: [{ id, ...HIGH }] } }
+    )
+  })
+
+  it.each([
+    ["of another group", FIRST_ID],
+    ["unknown", UNKNOWN_ID],
+  ])("answers 404 and saves nothing with a player %s", async (_case, id) => {
+    await register("Alheio", { groupId: "other" })
+    const mine = await register("Guga")
+    const before = structuredClone(players.rows)
+
+    const { status, body } = await rate([
+      { playerId: mine.id, ...HIGH },
+      { playerId: id, ...HIGH },
+    ])
+
+    expect(status).toBe(404)
+    expect(apiErrorSchema.parse(body).code).toBe("not_found")
+    expect(players.rows).toEqual(before)
+  })
+
+  it.each([
+    ["an empty list", [], ["ratings"]],
+    [
+      "a repeated player",
+      [
+        { playerId: FIRST_ID, ...HIGH },
+        { playerId: FIRST_ID.toUpperCase(), ...MEDIUM },
+      ],
+      ["ratings.1.playerId"],
+    ],
+    [
+      "an unknown level",
+      [{ playerId: FIRST_ID, ...HIGH, skill: "fast" }],
+      ["ratings.0.skill"],
+    ],
+    [
+      "a missing attribute",
+      [{ playerId: FIRST_ID, ...HIGH, pace: undefined }],
+      ["ratings.0.pace"],
+    ],
+  ])("answers 400 to %s and saves nothing", async (_case, ratings, fields) => {
+    await register("Guga")
+    const before = structuredClone(players.rows)
+
+    const { status, body } = await rate(ratings)
+
+    expect(status).toBe(400)
+    expect(Object.keys(body.details.fields)).toEqual(fields)
+    expect(players.rows).toEqual(before)
+  })
+
+  it.each([
+    [500, 200],
+    [501, 400],
+  ])("answers a batch of %i players with %i", async (count, expected) => {
+    await players.create(
+      "racha",
+      Array.from({ length: count }, (_, index) =>
+        newPlayer({ name: `J${index}` }, { initialElo: 1200, now: new Date() })
+      )
+    )
+
+    const { status } = await rate(
+      players.rows.map(({ id }) => ({ playerId: id, ...HIGH }))
+    )
+
+    expect(status).toBe(expected)
+    expect(
+      players.rows.filter((row) => row.attributesRatedAt !== null)
+    ).toHaveLength(expected === 200 ? count : 0)
+  })
 })
 
 describe("POST players (RN-151, RN-215)", () => {

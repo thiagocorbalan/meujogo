@@ -6,15 +6,21 @@ import {
   type CreatePlayerRequest,
   type CreatePlayersBatchRequest,
   type Player,
+  type PlayerRating,
   type PlayerWithAttributes,
   type UpdatePlayerRequest,
 } from "@meujogo/shared"
+import { useEffect } from "react"
 import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { apiDelete, ApiError, apiGet, apiUpload, apiWrite } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
+import { AccountNotConfirmedError, confirmAccount } from "../access/access-query"
 import { isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
+import { compareForRating } from "./player-attributes"
+import type { RatingBoard } from "./rating-board"
 
 const playersPath = (slug: string) => `/groups/${slug}/players`
+const attributesPath = (slug: string) => `${playersPath(slug)}/attributes`
 const playersKey = (slug: string) => ["groups", slug, "players"] as const
 
 /** Every player of the group; the attributes come only for who can manage them. */
@@ -31,6 +37,55 @@ export function playersQuery(slug: string, canManage: boolean) {
     },
     ...apiQueryDefaults,
   })
+}
+
+/** Who can be rated, with who is not rated yet first. */
+export function playerAttributesQuery(slug: string) {
+  return queryOptions({
+    queryKey: [...playersKey(slug), "attributes"],
+    queryFn: async ({ client }) => {
+      try {
+        return await apiGet(attributesPath(slug), playerWithAttributesListSchema)
+      } catch (error) {
+        if (isNotFound(error)) await markGroupUnavailable(client, slug)
+        if (statusOf(error) === 403) void client.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
+        throw error
+      }
+    },
+    ...apiQueryDefaults,
+  })
+}
+
+/** Only the owner and the admins see the attributes: who is neither any more keeps no copy of them. */
+export function useAttributesCleanup(slug: string, canManage: boolean): void {
+  const queryClient = useQueryClient()
+
+  useEffect(() => {
+    if (canManage) return
+    queryClient.removeQueries({ queryKey: playersQuery(slug, true).queryKey })
+    queryClient.removeQueries({ queryKey: playerAttributesQuery(slug).queryKey })
+    dropUnsavedRatings(queryClient, slug)
+  }, [queryClient, slug, canManage])
+}
+
+type UnsavedRatings = { email: string; board: RatingBoard }
+
+const unsavedRatingsKey = (slug: string) => [...playersKey(slug), "unsaved-ratings"]
+
+export function keepUnsavedRatings(queryClient: QueryClient, slug: string, unsaved: UnsavedRatings): void {
+  // Signing in can take longer than a query without a screen lasts.
+  queryClient.setQueryDefaults(unsavedRatingsKey(slug), { gcTime: Infinity })
+  queryClient.setQueryData(unsavedRatingsKey(slug), unsaved)
+}
+
+/** What the same account had marked when its session ended. */
+export function readUnsavedRatings(queryClient: QueryClient, slug: string, email: string): RatingBoard | null {
+  const unsaved = queryClient.getQueryData<UnsavedRatings>(unsavedRatingsKey(slug))
+  return unsaved?.email === email ? unsaved.board : null
+}
+
+export function dropUnsavedRatings(queryClient: QueryClient, slug: string): void {
+  queryClient.removeQueries({ queryKey: unsavedRatingsKey(slug) })
 }
 
 export async function countActivePlayers(queryClient: QueryClient, slug: string): Promise<number> {
@@ -50,6 +105,47 @@ export function usePlayersMutation<Input, Output>(slug: string, write: (input: I
       if (isAccessRefused(error)) void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
     },
   })
+}
+
+/** Rates many players at once, all or none, and only as the account that marked them. */
+export function useRatePlayers(slug: string, email: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: playersKey(slug),
+    mutationFn: async (ratings: PlayerRating[]) => {
+      await confirmAccount(queryClient, email)
+      const { players } = await apiWrite("PUT", attributesPath(slug), playerWithAttributesListSchema, { ratings })
+      await storePlayers(queryClient, slug, players)
+      return players
+    },
+    networkMode: "always",
+    onSettled: async (_output, error) => {
+      // Nothing was written, and a list read as somebody else could take the marks away.
+      if (error instanceof AccountNotConfirmedError) return
+      const status = statusOf(error)
+      // Without the session or the role the list would be refused too, and the first takes the screen away.
+      const isListRefused = status === 401 || status === 403
+      const refresh = queryClient.invalidateQueries({
+        queryKey: playersKey(slug),
+        refetchType: isListRefused ? "none" : "active",
+      })
+      if (status === 403) void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
+      // Still saving until the new list tells who is gone.
+      if (status === 404) await refresh
+    },
+  })
+}
+
+/** Puts what the API answered in every list, and drops the reads that started before it. */
+async function storePlayers(queryClient: QueryClient, slug: string, saved: readonly PlayerWithAttributes[]): Promise<void> {
+  await queryClient.cancelQueries({ queryKey: playersKey(slug) })
+  const savedById = new Map(saved.map((player) => [player.id, player]))
+  queryClient.setQueryData(playersQuery(slug, true).queryKey, (list) =>
+    list && { players: list.players.map((player) => savedById.get(player.id) ?? player) }
+  )
+  queryClient.setQueryData(playerAttributesQuery(slug).queryKey, (list) =>
+    list && { players: list.players.map((player) => savedById.get(player.id) ?? player).toSorted(compareForRating) }
+  )
 }
 
 export function useIsSavingPlayers(slug: string): boolean {
@@ -87,5 +183,9 @@ export async function uploadPlayerPhoto(slug: string, id: string, photo: File): 
 }
 
 function isAccessRefused(error: Error | null): boolean {
-  return error instanceof ApiError && [401, 403, 404].includes(error.status)
+  return [401, 403, 404].includes(statusOf(error) ?? 0)
+}
+
+export function statusOf(error: unknown): number | null {
+  return error instanceof ApiError ? error.status : null
 }

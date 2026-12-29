@@ -27,11 +27,20 @@ it("reports the option that was chosen and ignores a tap on the current one", ()
   expect(onChange).toHaveBeenCalledExactlyOnceWith("goalkeeper")
 })
 
-it("clears the choice with a second tap when it is optional", () => {
+it("reports a tap on the current option when that means something", () => {
+  const onChooseAgain = vi.fn()
   const onChange = vi.fn()
-  render(<ChoiceField label="Posição" options={options} value="outfield" onClear={onChange} onChange={() => {}} />)
+  render(<ChoiceField label="Posição" options={options} value="outfield" onChooseAgain={onChooseAgain} onChange={onChange} />)
 
   fireEvent.click(screen.getByRole("button", { name: "Linha" }))
 
-  expect(onChange).toHaveBeenCalledOnce()
+  expect(onChooseAgain).toHaveBeenCalledOnce()
+  expect(onChange).not.toHaveBeenCalled()
+})
+
+it("says whose choice it is in the name of the group", () => {
+  render(<ChoiceField label="Posição" subject="Dudu" options={options} value="outfield" onChange={() => {}} />)
+
+  expect(screen.getByRole("group", { name: "Posição, Dudu" })).toBeDefined()
+  expect(screen.getByText("Posição")).toBeDefined()
 })

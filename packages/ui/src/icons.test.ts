@@ -26,6 +26,7 @@ describe("ICONS", () => {
     ["rules", "book-open-variant"],
     ["identity", "palette"],
     ["roles", "shield-account"],
+    ["attributes", "tune-variant"],
   ])("draws %s with the MDI icon %s", (name, mdi) => {
     expect(ICONS.find((icon) => icon.name === name)?.mdi).toBe(mdi)
   })

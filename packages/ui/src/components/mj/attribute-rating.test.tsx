@@ -1,7 +1,7 @@
 import * as React from "react"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
-import { AttributeRating, type AttributeValues } from "./attribute-rating.tsx"
+import { AttributeRating, type AttributeRatingProps, type AttributeValues } from "./attribute-rating.tsx"
 
 afterEach(cleanup)
 
@@ -44,16 +44,16 @@ it("changes one attribute and keeps the others", () => {
   expect(onChange).toHaveBeenCalledExactlyOnceWith({ skill: "high", pace: "slow", fieldPosition: "attack" })
 })
 
-it("lets a level be unchosen only when it is optional", () => {
-  function Rating({ optional }: { optional?: boolean }) {
+it("lets a level be unchosen only when a second tap clears it", () => {
+  function Rating({ whenChosenAgain }: Pick<AttributeRatingProps, "whenChosenAgain">) {
     const [value, setValue] = React.useState<Partial<AttributeValues>>({ skill: "high" })
-    return <AttributeRating label="Atributos" value={value} onChange={setValue} optional={optional} />
+    return <AttributeRating label="Atributos" value={value} onChange={setValue} whenChosenAgain={whenChosenAgain} />
   }
   const { rerender } = render(<Rating />)
   fireEvent.click(screen.getByRole("button", { name: "Alta" }))
   expect(pressedIn("Habilidade")).toEqual(["Alta"])
 
-  rerender(<Rating optional />)
+  rerender(<Rating whenChosenAgain="clear" />)
   fireEvent.click(screen.getByRole("button", { name: "Alta" }))
   expect(screen.queryAllByRole("button", { pressed: true })).toEqual([])
 })
@@ -62,4 +62,26 @@ it("locks every level when disabled", () => {
   render(<AttributeRating label="Atributos" value={{}} onChange={() => {}} disabled />)
 
   expect(screen.getAllByRole<HTMLButtonElement>("button").every((level) => level.disabled)).toBe(true)
+})
+
+it("reports the current level as chosen, and keeps it marked, when a tap confirms it", () => {
+  const onChange = vi.fn()
+  const value = { skill: "medium", fieldPosition: "midfield", pace: "medium" } as const
+  render(<AttributeRating label="Atributos" value={value} onChange={onChange} whenChosenAgain="confirm" />)
+
+  fireEvent.click(screen.getByRole("button", { name: "Média" }))
+
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(value)
+  expect(pressedIn("Habilidade")).toEqual(["Média"])
+})
+
+it("names each attribute with the player it is about", () => {
+  render(<AttributeRating label="Atributos de Dudu" subject="Dudu" value={{}} onChange={() => {}} />)
+
+  expect(screen.getAllByRole("group").map((group) => group.getAttribute("aria-label"))).toEqual([
+    "Atributos de Dudu",
+    "Habilidade, Dudu",
+    "Posição em campo, Dudu",
+    "Velocidade, Dudu",
+  ])
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { newPlayer, playerChanges } from "./player.js"
+import { compareForRating, newPlayer, playerChanges } from "./player.js"
 
 const now = new Date("2026-12-26T18:00:00Z")
 
@@ -71,5 +71,42 @@ describe("playerChanges (RN-215)", () => {
       ...attribute,
       attributesRatedAt: now,
     })
+  })
+})
+
+describe("compareForRating (UC-39)", () => {
+  const playerNamed = (
+    name: string,
+    nickname: string | null,
+    attributesRatedAt: Date | null
+  ) => ({ id: name, name, nickname, attributesRatedAt })
+
+  it("puts who is not rated first, then the shown name in Portuguese order", () => {
+    const sorted = [
+      playerNamed("Bruno", null, now),
+      playerNamed("Zeca", "Alemão", now),
+      playerNamed("Zico", null, null),
+      playerNamed("Émerson", null, null),
+      playerNamed("fábio", null, null),
+      playerNamed("Abel", "Tatu", null),
+      playerNamed("Edu", null, null),
+    ].toSorted(compareForRating)
+
+    expect(sorted.map(({ name, nickname }) => nickname ?? name)).toEqual([
+      "Edu",
+      "Émerson",
+      "fábio",
+      "Tatu",
+      "Zico",
+      "Alemão",
+      "Bruno",
+    ])
+  })
+
+  it("does not depend on the order received for equal names", () => {
+    const one = { ...playerNamed("Guga", null, null), id: "1" }
+    const two = { ...playerNamed("Guga", null, null), id: "2" }
+
+    expect([two, one].toSorted(compareForRating)).toEqual([one, two])
   })
 })

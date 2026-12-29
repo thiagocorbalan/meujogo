@@ -82,6 +82,26 @@ describe("DrizzlePlayerRepository.findInitialElo (RN-010)", () => {
   })
 })
 
+describe("DrizzlePlayerRepository.findGoalkeeperMode (RN-010)", () => {
+  it("reads the settings of the group", async () => {
+    const { players, queries } = repositoryAnswering(() => [[1200, "none"]])
+
+    await expect(players.findGoalkeeperMode("group_1")).resolves.toBe("none")
+    expect(queries[0]?.text).toContain(
+      `from "group_settings" where "group_settings"."group_id" = $1`
+    )
+    expect(queries[0]?.params).toEqual(["group_1"])
+  })
+
+  it("fails on a group without settings", async () => {
+    const { players } = repositoryAnswering(() => [])
+
+    await expect(players.findGoalkeeperMode("group_1")).rejects.toThrow(
+      "settings"
+    )
+  })
+})
+
 describe("DrizzlePlayerRepository.create", () => {
   const defaults = { initialElo: 1200, now }
 
@@ -129,6 +149,79 @@ describe("DrizzlePlayerRepository.list (RN-002)", () => {
       `where ("player"."group_id" = $1 and "player"."status" = $2)`
     )
     expect(queries[0]?.params).toEqual(["group_1", "injured"])
+  })
+})
+
+describe("DrizzlePlayerRepository.rate (RN-002, RN-215)", () => {
+  const HIGH = { skill: "high", fieldPosition: "attack", pace: "fast" } as const
+  const LOW = { skill: "low", fieldPosition: "defense", pace: "slow" } as const
+  const ratings = [
+    { playerId: "player_3", ...HIGH },
+    { playerId: "player_1", ...LOW },
+    { playerId: "player_2", ...HIGH },
+  ]
+
+  it("locks the rows in a fixed order before writing, all in the group", async () => {
+    const { players, queries } = repositoryAnswering(({ text }) =>
+      text.startsWith("select")
+        ? [["player_1"], ["player_2"], ["player_3"]]
+        : []
+    )
+
+    await players.rate("group_1", ratings, now)
+
+    expect(queries.map(({ text }) => text.split(" ")[0])).toEqual([
+      "begin",
+      "select",
+      "update",
+      "update",
+      "commit",
+    ])
+    expect(queries[1]?.text).toContain(
+      `where ("player"."group_id" = $1 and "player"."id" in ($2, $3, $4)) ` +
+        `order by "player"."id" asc for update`
+    )
+    expect(queries[1]?.params[0]).toBe("group_1")
+  })
+
+  it("writes only the attributes and the date, once per set of values", async () => {
+    const { players, queries } = repositoryAnswering(({ text }) =>
+      text.startsWith("select")
+        ? [["player_1"], ["player_2"], ["player_3"]]
+        : [ROW]
+    )
+
+    await expect(players.rate("group_1", ratings, now)).resolves.toEqual([
+      guga,
+      guga,
+    ])
+    const updates = queries.filter(({ text }) => text.startsWith("update"))
+    for (const { text } of updates) {
+      expect(text).toContain(
+        `set "skill" = $1, "field_position" = $2, "pace" = $3, ` +
+          `"attributes_rated_at" = $4, "updated_at" = $5 ` +
+          `where ("player"."group_id" = $6 and "player"."id" in (`
+      )
+    }
+    expect(updates.map(({ params }) => params)).toEqual([
+      [
+        ...["high", "attack", "fast", now.toISOString(), expect.any(String)],
+        ...["group_1", "player_3", "player_2"],
+      ],
+      [
+        ...["low", "defense", "slow", now.toISOString(), expect.any(String)],
+        ...["group_1", "player_1"],
+      ],
+    ])
+  })
+
+  it("writes nothing when the group misses one of the players", async () => {
+    const { players, queries } = repositoryAnswering(({ text }) =>
+      text.startsWith("select") ? [["player_1"], ["player_2"]] : []
+    )
+
+    await expect(players.rate("group_1", ratings, now)).resolves.toBeNull()
+    expect(queries.some(({ text }) => text.startsWith("update"))).toBe(false)
   })
 })
 

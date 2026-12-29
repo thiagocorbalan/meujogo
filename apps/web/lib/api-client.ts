@@ -44,7 +44,7 @@ export async function apiGet<T>(path: string, schema: Schema<T>): Promise<T> {
   return readBody(await send(path), schema)
 }
 
-export async function apiWrite<T>(method: "POST" | "PATCH", path: string, schema: Schema<T>, body?: unknown): Promise<T> {
+export async function apiWrite<T>(method: "POST" | "PATCH" | "PUT", path: string, schema: Schema<T>, body?: unknown): Promise<T> {
   const json = body === undefined ? {} : { body: JSON.stringify(body), headers: { "content-type": "application/json" } }
   const response = await send(path, { method, ...json })
   return readBody(response, schema)

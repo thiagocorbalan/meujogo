@@ -6,11 +6,13 @@ import { CreatePlayer } from "./application/create-player.js"
 import { CreatePlayersBatch } from "./application/create-players-batch.js"
 import { DeactivatePlayer } from "./application/deactivate-player.js"
 import { DeletePlayer } from "./application/delete-player.js"
+import { ListPlayerAttributes } from "./application/list-player-attributes.js"
 import { ListPlayers } from "./application/list-players.js"
 import {
   PLAYER_REPOSITORY,
   type PlayerRepository,
 } from "./application/ports/player-repository.js"
+import { RatePlayers } from "./application/rate-players.js"
 import { ReactivatePlayer } from "./application/reactivate-player.js"
 import { UpdateMyNickname } from "./application/update-my-nickname.js"
 import { UpdatePlayer } from "./application/update-player.js"
@@ -34,6 +36,12 @@ const providers: Provider[] = [
     useFactory: (players: PlayerRepository) => new ListPlayers(players),
   },
   {
+    provide: ListPlayerAttributes,
+    inject: [PLAYER_REPOSITORY],
+    useFactory: (players: PlayerRepository) =>
+      new ListPlayerAttributes(players),
+  },
+  {
     provide: CreatePlayer,
     inject: [PLAYER_REPOSITORY],
     useFactory: (players: PlayerRepository) => new CreatePlayer(players, now),
@@ -48,6 +56,11 @@ const providers: Provider[] = [
     provide: UpdatePlayer,
     inject: [PLAYER_REPOSITORY],
     useFactory: (players: PlayerRepository) => new UpdatePlayer(players, now),
+  },
+  {
+    provide: RatePlayers,
+    inject: [PLAYER_REPOSITORY],
+    useFactory: (players: PlayerRepository) => new RatePlayers(players, now),
   },
   {
     provide: UpdateMyNickname,

@@ -3,6 +3,7 @@ import type { z } from "zod"
 import {
   createPlayerRequestSchema,
   createPlayersBatchRequestSchema,
+  listPlayerAttributesQuerySchema,
   listPlayersQuerySchema,
   playerFieldPositionSchema,
   playerListSchema,
@@ -15,6 +16,7 @@ import {
   playerTypeSchema,
   playerWithAttributesListSchema,
   playerWithAttributesSchema,
+  ratePlayersRequestSchema,
   updateMyPlayerRequestSchema,
   updatePlayerRequestSchema,
 } from "./players.ts"
@@ -354,6 +356,101 @@ describe("listPlayersQuerySchema", () => {
       expect(listPlayersQuerySchema.safeParse(query).success).toBe(false)
     }
   )
+})
+
+describe("listPlayerAttributesQuerySchema", () => {
+  it.each([
+    [{}, {}],
+    [{ rated: "true" }, { rated: true }],
+    [{ rated: "false" }, { rated: false }],
+  ])("reads %j as %j", (query, expected) => {
+    expect(listPlayerAttributesQuerySchema.parse(query)).toEqual(expected)
+  })
+
+  it.each(["", "1", "TRUE", ["true", "false"]])("rejects %j", (rated) => {
+    expect(issuesOf(listPlayerAttributesQuerySchema, { rated })).toEqual([
+      { path: ["rated"], message: "Escolha uma das opções." },
+    ])
+  })
+})
+
+describe("ratePlayersRequestSchema (RN-215)", () => {
+  const rating = {
+    playerId: player.id,
+    skill: "high",
+    fieldPosition: "attack",
+    pace: "fast",
+  }
+  const ratingsUpTo = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...rating,
+      playerId: `3f0c2b1e-8a4d-4c6f-9b7e-${String(index).padStart(12, "0")}`,
+    }))
+
+  it("keeps only the player and the attributes", () => {
+    expect(
+      ratePlayersRequestSchema.parse({
+        ratings: [
+          { ...rating, elo: 3000, attributesRatedAt: "2020-01-01T00:00:00Z" },
+        ],
+      })
+    ).toEqual({ ratings: [rating] })
+  })
+
+  it.each([1, 500])("accepts %i players", (count) => {
+    const ratings = ratingsUpTo(count)
+    expect(ratePlayersRequestSchema.parse({ ratings })).toEqual({ ratings })
+  })
+
+  it.each([
+    [undefined, "Escolha pelo menos um jogador."],
+    [[], "Escolha pelo menos um jogador."],
+    [ratingsUpTo(501), "São no máximo 500 jogadores por vez."],
+    [Array(501).fill(null), "São no máximo 500 jogadores por vez."],
+  ])("rejects a list out of bounds with a single error", (ratings, message) => {
+    expect(issuesOf(ratePlayersRequestSchema, { ratings })).toEqual([
+      { path: ["ratings"], message },
+    ])
+  })
+
+  it("points at each repeated player, whatever the case of the id", () => {
+    const [first, second] = ratingsUpTo(2)
+    const shouted = { ...rating, playerId: first?.playerId.toUpperCase() }
+
+    expect(
+      issuesOf(ratePlayersRequestSchema, {
+        ratings: [first, second, first, shouted],
+      })
+    ).toEqual(
+      [2, 3].map((index) => ({
+        path: ["ratings", index, "playerId"],
+        message: "Este jogador está repetido.",
+      }))
+    )
+  })
+
+  it.each([
+    ["playerId", undefined, "Jogador inválido."],
+    ["playerId", "1", "Jogador inválido."],
+    ["skill", undefined, "Escolha uma das opções."],
+    ["skill", "fast", "Escolha uma das opções."],
+    ["fieldPosition", undefined, "Escolha uma das opções."],
+    ["fieldPosition", null, "Escolha uma das opções."],
+    ["pace", undefined, "Escolha uma das opções."],
+    ["pace", "high", "Escolha uma das opções."],
+  ])("rejects %s %j", (field, value, message) => {
+    expect(
+      issuesOf(ratePlayersRequestSchema, {
+        ratings: [{ ...rating, [field]: value }],
+      })
+    ).toEqual([{ path: ["ratings", 0, field], message }])
+  })
+
+  it("rejects an item that is not a rating", () => {
+    expect(issuesOf(ratePlayersRequestSchema, { ratings: [null] })).toEqual([
+      { path: ["ratings", 0], message: "Jogador inválido." },
+    ])
+  })
 })
 
 describe("playerSchema", () => {

@@ -22,11 +22,12 @@ import { InviteCard, LoginBackground, LoginButton, LoginCodeInput, LoginField } 
 import { BrandMark } from "@meujogo/ui/components/mj/brand-mark"
 import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
 import { AddressField } from "@meujogo/ui/components/mj/address-field"
-import { AttributeRating, type AttributeValues } from "@meujogo/ui/components/mj/attribute-rating"
+import { AttributeRating, type AttributeRatingProps, type AttributeValues } from "@meujogo/ui/components/mj/attribute-rating"
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ColorPicker } from "@meujogo/ui/components/mj/color-picker"
 import { FilterPills } from "@meujogo/ui/components/mj/filter-pills"
 import { ImageUpload } from "@meujogo/ui/components/mj/image-upload"
+import { PlayerRatingRow } from "@meujogo/ui/components/mj/player-rating-row"
 import { VestSetEditor, type VestItem, type VestSetErrors } from "@meujogo/ui/components/mj/vest-set-editor"
 import { Section, Block, Demo, Code } from "./_shared"
 
@@ -416,9 +417,41 @@ function PositionChoice() {
   return <ChoiceField label="Posição" options={POSITIONS} value={position} onChange={setPosition} />
 }
 
-function Rating({ initialValue, optional }: { initialValue: Partial<AttributeValues>; optional?: boolean }) {
+type RatingExampleProps = Pick<AttributeRatingProps, "whenChosenAgain"> & { initialValue: Partial<AttributeValues> }
+
+function Rating({ initialValue, whenChosenAgain }: RatingExampleProps) {
   const [value, setValue] = React.useState(initialValue)
-  return <AttributeRating label="Atributos de jogo" value={value} onChange={setValue} optional={optional} />
+  return <AttributeRating label="Atributos de jogo" value={value} onChange={setValue} whenChosenAgain={whenChosenAgain} />
+}
+
+const MEDIUM_IN_ALL: AttributeValues = { skill: "medium", fieldPosition: "midfield", pace: "medium" }
+
+const PLAYERS_TO_RATE = [
+  { id: "du", name: "Dudu", initials: "DU", isRated: false, value: MEDIUM_IN_ALL },
+  { id: "we", name: "Wellington da Silva Sauro Júnior", initials: "WJ", isRated: false, value: MEDIUM_IN_ALL },
+  { id: "ca", name: "Caio", initials: "CA", isRated: true, value: { skill: "high", fieldPosition: "attack", pace: "fast" } },
+] as const
+
+function PlayersToRate({ disabled }: { disabled?: boolean }) {
+  const [touched, setTouched] = React.useState<Record<string, AttributeValues>>({})
+  const rate = React.useCallback(
+    (id: string, value: AttributeValues) => setTouched((current) => ({ ...current, [id]: value })),
+    []
+  )
+  return (
+    <ListGroup>
+      {PLAYERS_TO_RATE.map(({ isRated, value, ...player }) => (
+        <PlayerRatingRow
+          key={player.id}
+          {...player}
+          value={touched[player.id] ?? value}
+          status={touched[player.id] ? "to-save" : isRated ? "rated" : "unrated"}
+          onRate={rate}
+          disabled={disabled}
+        />
+      ))}
+    </ListGroup>
+  )
 }
 
 function Upload(props: Pick<React.ComponentProps<typeof ImageUpload>, "label" | "initials" | "shape" | "error" | "disabled">) {
@@ -810,15 +843,22 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Escolha e atributos de jogo" note="Uma entre poucas opções curtas, em pílulas da mesma largura. Os atributos são três escolhas de três níveis; com optional, tocar de novo desmarca.">
+      <Block title="Escolha e atributos de jogo" note="Uma entre poucas opções curtas, em pílulas da mesma largura. Os atributos são três escolhas de três níveis; com whenChosenAgain, tocar de novo desmarca ou confirma.">
         <Demo>
           <div className="flex flex-col gap-6 rounded-xl bg-surface p-4">
             <PositionChoice />
             <Rating initialValue={{ skill: "medium", fieldPosition: "midfield", pace: "medium" }} />
           </div>
           <div className="rounded-xl bg-surface p-4">
-            <Rating initialValue={{}} optional />
+            <Rating initialValue={{}} whenChosenAgain="clear" />
           </div>
+        </Demo>
+      </Block>
+
+      <Block title="Avaliar vários jogadores" note="Os três atributos na própria linha, para avaliar o grupo sem abrir um jogador por vez. Tocar em um nível, mesmo no que já está marcado, põe o jogador entre os que vão ser salvos, e a linha escreve isso.">
+        <Demo>
+          <PlayersToRate />
+          <PlayersToRate disabled />
         </Demo>
       </Block>
 

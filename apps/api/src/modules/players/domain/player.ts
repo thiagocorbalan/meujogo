@@ -1,9 +1,15 @@
 export type PlayerStatus = "active" | "injured" | "inactive"
 
+export type GoalkeeperMode = "fixed" | "per_team" | "none"
+
 export interface PlayerAttributes {
   readonly skill: "low" | "medium" | "high"
   readonly fieldPosition: "defense" | "midfield" | "attack"
   readonly pace: "slow" | "medium" | "fast"
+}
+
+export interface PlayerRating extends PlayerAttributes {
+  readonly playerId: string
 }
 
 export interface PlayerProfile extends PlayerAttributes {
@@ -32,6 +38,8 @@ export type PlayerChanges = Partial<
   Omit<NewPlayer, "elo" | "attributesRatedAt"> & { attributesRatedAt: Date }
 >
 
+const PORTUGUESE_ORDER = new Intl.Collator("pt-BR")
+
 const DEFAULT_PROFILE: Omit<PlayerProfile, "name"> = {
   nickname: null,
   position: "outfield",
@@ -59,6 +67,30 @@ export function playerChanges(
   now: Date
 ): PlayerChanges {
   return ratesAttributes(input) ? { ...input, attributesRatedAt: now } : input
+}
+
+/** Without a goalkeeper strategy, goalkeepers are drawn as outfield players. */
+export function usesAttributes(
+  { position }: Pick<Player, "position">,
+  goalkeeperMode: GoalkeeperMode
+): boolean {
+  return position === "outfield" || goalkeeperMode === "none"
+}
+
+type RatingRow = Pick<Player, "id" | "name" | "nickname" | "attributesRatedAt">
+
+/** Who is not rated yet comes first; then, the name shown on the screen. */
+export function compareForRating(one: RatingRow, other: RatingRow): number {
+  return (
+    Number(one.attributesRatedAt !== null) -
+      Number(other.attributesRatedAt !== null) ||
+    PORTUGUESE_ORDER.compare(shownName(one), shownName(other)) ||
+    PORTUGUESE_ORDER.compare(one.id, other.id)
+  )
+}
+
+function shownName({ name, nickname }: RatingRow): string {
+  return nickname ?? name
 }
 
 function ratesAttributes(input: Partial<PlayerAttributes>): boolean {

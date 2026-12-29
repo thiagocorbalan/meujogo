@@ -26,46 +26,64 @@ const PACES = [
 ] as const
 
 type AttributeRatingProps = {
-  /** Nome acessível do conjunto; numa lista, leva o nome do jogador. */
+  /** Nome acessível do conjunto. */
   label: string
+  /** O jogador, quando a tela mostra vários; entra no nome acessível de cada atributo. */
+  subject?: string
   value: Partial<AttributeValues>
   onChange: (value: Partial<AttributeValues>) => void
-  /** Deixa desmarcar um nível, para quem ainda pode ficar sem avaliação. */
-  optional?: boolean
+  /**
+   * O toque no nível já marcado, que sem isto não faz nada: `clear` o desmarca, para quem pode ficar
+   * sem avaliação; `confirm` avisa com os mesmos valores.
+   */
+  whenChosenAgain?: "clear" | "confirm"
   disabled?: boolean
   className?: string
 }
 
 /** Os três atributos de jogo, cada um com três níveis. */
-function AttributeRating({ label, value, onChange, optional, disabled, className }: AttributeRatingProps) {
+function AttributeRating({
+  label,
+  subject,
+  value,
+  onChange,
+  whenChosenAgain,
+  disabled,
+  className,
+}: AttributeRatingProps) {
   const change = (attributes: Partial<AttributeValues>) => onChange({ ...value, ...attributes })
-  const clear = (attribute: keyof AttributeValues) =>
-    optional ? () => onChange({ ...value, [attribute]: undefined }) : undefined
+  const chooseAgain = (attribute: keyof AttributeValues) => {
+    if (whenChosenAgain === "clear") return () => onChange({ ...value, [attribute]: undefined })
+    return whenChosenAgain === "confirm" ? () => onChange(value) : undefined
+  }
 
   return (
     <div role="group" aria-label={label} data-slot="attribute-rating" className={cn("flex flex-col gap-4", className)}>
       <ChoiceField
         label="Habilidade"
+        subject={subject}
         options={SKILLS}
         value={value.skill}
         onChange={(skill) => change({ skill })}
-        onClear={clear("skill")}
+        onChooseAgain={chooseAgain("skill")}
         disabled={disabled}
       />
       <ChoiceField
         label="Posição em campo"
+        subject={subject}
         options={FIELD_POSITIONS}
         value={value.fieldPosition}
         onChange={(fieldPosition) => change({ fieldPosition })}
-        onClear={clear("fieldPosition")}
+        onChooseAgain={chooseAgain("fieldPosition")}
         disabled={disabled}
       />
       <ChoiceField
         label="Velocidade"
+        subject={subject}
         options={PACES}
         value={value.pace}
         onChange={(pace) => change({ pace })}
-        onClear={clear("pace")}
+        onChooseAgain={chooseAgain("pace")}
         disabled={disabled}
       />
     </div>

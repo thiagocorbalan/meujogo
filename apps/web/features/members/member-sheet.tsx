@@ -16,6 +16,7 @@ import { Button } from "@meujogo/ui/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@meujogo/ui/components/ui/sheet"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { cn } from "@meujogo/ui/lib/utils"
 import { ApiError, errorText } from "../../lib/api-client"
 import { SaveButton } from "../forms/save-button"
 import { ROLE_LABELS } from "../group-shell/roles"
@@ -132,6 +133,7 @@ function MemberActions({ group, member, options, onDone }: MemberActionsProps) {
   const [question, setQuestion] = useState<Question>({ type: "remove", member })
   const [isAsking, setIsAsking] = useState(false)
   const running = action.isPending ? action.variables : null
+  const approval = useApproval(group.slug, options.kind !== "transfer")
   const roleError = action.variables?.type === "role" ? action.error : null
 
   function run(next: MemberAction) {
@@ -162,6 +164,7 @@ function MemberActions({ group, member, options, onDone }: MemberActionsProps) {
   function ask(next: Question) {
     if (isSaving) return
     action.reset()
+    if (next.type === "remove") approval.readAgain()
     setQuestion(next)
     setIsAsking(true)
   }
@@ -197,7 +200,8 @@ function MemberActions({ group, member, options, onDone }: MemberActionsProps) {
 
       <ConfirmDialog
         question={question}
-        group={group}
+        groupName={group.name}
+        notice={approval.isRead ? returnText(approval.isRequired) : null}
         isOpen={isAsking}
         isSaving={isSaving}
         error={roleError ? null : action.error}
@@ -208,6 +212,17 @@ function MemberActions({ group, member, options, onDone }: MemberActionsProps) {
       />
     </div>
   )
+}
+
+/** Whether who enters waits for an approval. One from before the sheet opened can be old, and does not count. */
+function useApproval(slug: string, enabled: boolean) {
+  const { data, isError, isFetchedAfterMount, refetch } = useQuery({ ...settingsQuery(slug), staleTime: 0, enabled })
+  return {
+    isRead: isFetchedAfterMount,
+    /** Missing when it could not be read. */
+    isRequired: isError ? undefined : data?.requiresApproval,
+    readAgain: () => void refetch({ cancelRefetch: false }),
+  }
 }
 
 function TransferChoice({ candidates, onChoose }: { candidates: readonly Member[]; onChoose: (member: Member) => void }) {
@@ -247,9 +262,18 @@ function TransferChoice({ candidates, onChoose }: { candidates: readonly Member[
   )
 }
 
+/**
+ * Held by the bottom, so that a text that comes late does not push the buttons from under a finger. With the
+ * whole notice it is about in the middle of the screen.
+ */
+const GROWS_UPWARDS =
+  "top-auto bottom-(--hold) max-h-[calc(100dvh-var(--hold)-1rem)] translate-y-0 [--hold:max(1rem,calc(50dvh-11rem))] sm:[--hold:max(1rem,calc(50dvh-7.75rem))]"
+
 type ConfirmDialogProps = {
   question: Question
-  group: GroupSummary
+  groupName: string
+  /** What else to know before removing somebody. It can come, or change, with the question already open. */
+  notice: string | null
   isOpen: boolean
   isSaving: boolean
   error: Error | null
@@ -258,16 +282,20 @@ type ConfirmDialogProps = {
   returnFocus: () => boolean
 }
 
-function ConfirmDialog({ question, group, isOpen, isSaving, error, onCancel, onConfirm, returnFocus }: ConfirmDialogProps) {
-  const { title, description } = questionTexts(question, group.name)
+function ConfirmDialog({ question, groupName, notice, isOpen, isSaving, error, onCancel, onConfirm, returnFocus }: ConfirmDialogProps) {
+  const isRemoval = question.type === "remove"
+  const { title, description } = questionTexts(question, groupName)
 
   return (
     <AlertDialog open={isOpen} onOpenChange={(open) => (open || isSaving ? undefined : onCancel())}>
-      <AlertDialogContent finalFocus={returnFocus} className="wrap-anywhere">
+      <AlertDialogContent finalFocus={returnFocus} className={cn("wrap-anywhere", isRemoval && GROWS_UPWARDS)}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
-          {question.type === "remove" ? <ReturnNotice slug={group.slug} /> : null}
+          <AlertDialogDescription render={<div />} className="flex flex-col">
+            <p>{description}</p>
+            {/* Here before the text, or a screen reader would not read out one that comes late. */}
+            {isRemoval ? <p role="status" className="not-empty:mt-1.5">{notice}</p> : null}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         {error ? <ErrorMessage>{errorText(error)}</ErrorMessage> : null}
         <AlertDialogFooter>
@@ -278,19 +306,6 @@ function ConfirmDialog({ question, group, isOpen, isSaving, error, onCancel, onC
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  )
-}
-
-/** Read while the question is open, because the approval can have changed since the last reading. */
-function ReturnNotice({ slug }: { slug: string }) {
-  const { data: settings, isError, isFetchedAfterMount } = useQuery({ ...settingsQuery(slug), staleTime: 0 })
-  const requiresApproval = isError ? undefined : settings?.requiresApproval
-
-  return (
-    // Here before the text, or a screen reader would not read it out. Empty, it takes no space from the grid.
-    <p role="status" className="text-sm text-balance text-muted-foreground empty:-mt-1.5 md:text-pretty">
-      {isFetchedAfterMount ? returnText(requiresApproval) : null}
-    </p>
   )
 }
 

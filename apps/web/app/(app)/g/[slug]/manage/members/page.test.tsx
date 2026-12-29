@@ -594,11 +594,35 @@ describe("CA7: who is removed and can come back by the link", () => {
     expect(api.writes().map(({ route }) => route)).toEqual([DELETE])
   })
 
-  test("reads the approval each time it asks, and does not trust the one from before", async () => {
+  /** What a screen reader says of the question as it opens. */
+  const descriptionOf = (dialog: HTMLElement) =>
+    document.getElementById(dialog.getAttribute("aria-describedby") ?? "")?.textContent
+
+  test("is read as the sheet opens, and is already in the question when it comes up", async () => {
+    const { queryClient } = open("owner", everyone, { [SETTINGS]: approval(false) })
+    const sheet = await openSheet("Igor")
+    await waitFor(() => expect(queryClient.getQueryData(SETTINGS_KEY)).toBeDefined())
+
+    press(sheet.getByRole("button", { name: "Remover do grupo" }))
+
+    expect(descriptionOf(screen.getByRole("alertdialog"))).toContain(CAN_RETURN)
+  })
+
+  test("reads again when it asks, and follows what changed", async () => {
+    const { api, queryClient } = open("owner", everyone, { [SETTINGS]: approval(true) })
+    const sheet = await openSheet("Igor")
+    await waitFor(() => expect(queryClient.getQueryData(SETTINGS_KEY)).toBeDefined())
+
+    api.handlers[SETTINGS] = approval(false)
+    press(sheet.getByRole("button", { name: "Remover do grupo" }))
+    const dialog = within(await screen.findByRole("alertdialog"))
+
+    await waitFor(() => expect(notice(dialog)).toBe(CAN_RETURN))
+  })
+
+  test("does not trust a reading from before the sheet", async () => {
     let answer: (response: Response) => void = () => {}
-    const { api, queryClient } = open("owner", everyone, {
-      [SETTINGS]: () => new Promise((resolve) => (answer = resolve)),
-    })
+    const { queryClient } = open("owner", everyone, { [SETTINGS]: () => new Promise((resolve) => (answer = resolve)) })
     queryClient.setQueryData(SETTINGS_KEY, { ...settings, requiresApproval: false })
     const dialog = await ask("Igor", "Remover do grupo")
 
@@ -606,22 +630,17 @@ describe("CA7: who is removed and can come back by the link", () => {
     await act(async () => answer(Response.json(settings)))
     await waitFor(() => expect(queryClient.getQueryData(SETTINGS_KEY)).toEqual(settings))
     expect(notice(dialog)).toBe("")
-
-    fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }))
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
-    api.handlers[SETTINGS] = approval(false)
-    fireEvent.click(screen.getByRole("button", { name: "Remover do grupo" }))
-    const again = within(await screen.findByRole("alertdialog"))
-
-    await waitFor(() => expect(notice(again)).toBe(CAN_RETURN))
   })
 
-  test("the other questions neither warn nor read the approval", async () => {
+  test("the other question does not warn, and handing the group over does not read the approval", async () => {
     const { api } = open("owner", everyone, { [SETTINGS]: approval(false) })
-    const dialog = await ask("Igor", "Desfazer vínculo com o jogador")
-
-    expect(dialog.queryByRole("status")).toBeNull()
+    await askTransferTo("Guga")
     expect(api.reads().map(({ route }) => route)).not.toContain(SETTINGS)
+    cleanup()
+
+    open("owner", everyone, { [SETTINGS]: approval(false) })
+    const dialog = await ask("Igor", "Desfazer vínculo com o jogador")
+    expect(dialog.queryByRole("status")).toBeNull()
   })
 })
 

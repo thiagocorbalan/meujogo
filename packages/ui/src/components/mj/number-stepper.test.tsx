@@ -177,12 +177,12 @@ it("gives way to a number that comes from outside", () => {
 })
 
 it("ties the help and the error to the field", () => {
-  setUp({ description: "De 3 a 11.", error: "Entre 3 e 11." })
+  setUp({ description: "De 3 a 11.", error: "Use um número inteiro, entre 3 e 11." })
 
   const ids = field().getAttribute("aria-describedby")?.split(" ") ?? []
-  expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual(["De 3 a 11.", "Entre 3 e 11."])
+  expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual(["De 3 a 11.", "Use um número inteiro, entre 3 e 11."])
   expect(field().getAttribute("aria-invalid")).toBe("true")
-  expect(screen.getByRole("alert").textContent).toBe("Entre 3 e 11.")
+  expect(screen.getByRole("alert").textContent).toBe("Use um número inteiro, entre 3 e 11.")
 })
 
 it("describes nothing without help or error", () => {

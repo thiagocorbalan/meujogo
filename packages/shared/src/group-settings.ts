@@ -64,7 +64,7 @@ export type UpdateGroupSettingsRequest = z.infer<
 export type GroupSettings = z.infer<typeof groupSettingsSchema>
 
 function within({ min, max }: Range) {
-  const message = `Entre ${String(min)} e ${String(max)}.`
+  const message = `Use um número inteiro, entre ${String(min)} e ${String(max)}.`
   return z
     .int({ error: message, abort: true })
     .min(min, { error: message, abort: true })

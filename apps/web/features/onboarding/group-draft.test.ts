@@ -85,7 +85,7 @@ describe("errorsOf", () => {
   })
 
   test.each([null, 2, 12])("RN-011: refuses %j players", (fieldPlayersPerTeam) => {
-    expect(errorsOf(3, { ...answers, fieldPlayersPerTeam }, false)).toEqual({ fieldPlayersPerTeam: "Entre 3 e 11." })
+    expect(errorsOf(3, { ...answers, fieldPlayersPerTeam }, false)).toEqual({ fieldPlayersPerTeam: "Use um número inteiro, entre 3 e 11." })
   })
 
   test("points at each field of the court, with the path of the API", () => {

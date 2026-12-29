@@ -541,7 +541,7 @@ function Stepper({ initialValue, ...props }: StepperExampleProps) {
       value={value}
       onChange={setValue}
       onCommit={setCommitted}
-      error={isOutOfRange ? `Entre ${props.min} e ${props.max}.` : undefined}
+      error={isOutOfRange ? `Use um número inteiro, entre ${props.min} e ${props.max}.` : undefined}
     />
   )
 }

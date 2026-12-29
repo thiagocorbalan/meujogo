@@ -318,7 +318,7 @@ describe("E1: out of the range", () => {
   test.each(NUMBERS)("CA2: %s keeps what was typed, with the error", async (label, _field, min, max) => {
     const { api } = await open({ initial: { ...settings, changeoverEnabled: true } })
     const field = number(label)
-    const text = `Entre ${String(min)} e ${String(max)}.`
+    const text = `Use um número inteiro, entre ${String(min)} e ${String(max)}.`
 
     for (const typed of [String(max + 1), min > 0 ? String(min - 1) : ""]) {
       fill(field, typed)
@@ -341,7 +341,7 @@ describe("E1: out of the range", () => {
     type("Duração do jogo", typed)
     save()
 
-    expect(messageOf(number("Duração do jogo"))).toBe("Entre 20 e 300.")
+    expect(messageOf(number("Duração do jogo"))).toBe("Use um número inteiro, entre 20 e 300.")
     expect(number("Duração do jogo").value).toBe(typed)
     expect(api.writes()).toEqual([])
   })
@@ -362,7 +362,7 @@ describe("E1: out of the range", () => {
             {
               code: "validation_failed",
               message: "Confira os dados.",
-              details: { fields: { eloKFactor: ["Entre 8 e 64."], defaultVenueId: ["Escolha uma das quadras ativas do grupo."] } },
+              details: { fields: { eloKFactor: ["Use um número inteiro, entre 8 e 64."], defaultVenueId: ["Escolha uma das quadras ativas do grupo."] } },
             },
             { status: 400 }
           ),
@@ -371,7 +371,7 @@ describe("E1: out of the range", () => {
     type("Fator K", "40")
     save()
 
-    await waitFor(() => expect(messageOf(number("Fator K"))).toBe("Entre 8 e 64."))
+    await waitFor(() => expect(messageOf(number("Fator K"))).toBe("Use um número inteiro, entre 8 e 64."))
     const court = screen.getByRole("combobox", { name: "Quadra padrão" })
     expect(messageOf(court)).toBe("Escolha uma das quadras ativas do grupo.")
     expect(court.getAttribute("aria-invalid")).toBe("true")
@@ -465,7 +465,7 @@ describe("E2: more teams than default vests", () => {
     type("Fator K", "7")
     save()
 
-    expect(messageOf(number("Fator K"))).toBe("Entre 8 e 64.")
+    expect(messageOf(number("Fator K"))).toBe("Use um número inteiro, entre 8 e 64.")
     expect(messageOf(number("Máximo de times"))).toBeUndefined()
     expect(screen.queryByRole("link", { name: "Adicionar coletes à quadra" })).toBeNull()
   })
@@ -478,7 +478,7 @@ describe("E2: more teams than default vests", () => {
 
     type("Máximo de times", "7")
 
-    expect(messageOf(number("Máximo de times"))).toBe("Entre 2 e 6.")
+    expect(messageOf(number("Máximo de times"))).toBe("Use um número inteiro, entre 2 e 6.")
     expect(screen.queryByRole("link", { name: "Adicionar coletes à quadra" })).toBeNull()
   })
 })

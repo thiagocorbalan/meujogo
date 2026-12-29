@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import type { ComponentProps } from "react"
 import { afterEach, expect, it, vi } from "vitest"
+import { iconPath } from "@meujogo/ui/icons"
 import { PlayerRatingRow } from "./player-rating-row.tsx"
 
 afterEach(cleanup)
@@ -24,6 +25,13 @@ it.each([
   renderRow({ status })
 
   expect(screen.getByRole("listitem").textContent).toContain(`Dudu${text}`)
+})
+
+it("does not mark with a check what is not saved yet", () => {
+  renderRow({ status: "to-save" })
+
+  const chip = screen.getByText("Falta salvar")
+  expect(chip.querySelector("path")?.getAttribute("d")).toBe(iconPath("edit"))
 })
 
 it("has no chip for who is already rated", () => {

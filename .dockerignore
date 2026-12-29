@@ -1,0 +1,3 @@
+# The development image takes its tools from here, never the code nor an env file.
+*
+!package.json

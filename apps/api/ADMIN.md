@@ -28,6 +28,8 @@ post() {
 }
 ```
 
+Se o app subiu com `make up`, os endereços são `API=http://api.meujogo.localhost` e `WEB=http://meujogo.localhost`.
+
 Troque o `EMAIL` pelo seu. O arquivo de `COOKIES` guarda a sua sessão: apague no fim.
 
 ## 2. Entrar
@@ -62,6 +64,8 @@ A conta precisa existir, e só pode haver um superadmin. O comando lê a `DATABA
 corepack pnpm build --filter=@meujogo/api
 corepack pnpm --filter @meujogo/api admin:promote "$EMAIL"
 ```
+
+Se o app subiu com `make up`, o comando é um só: `make superadmin EMAIL="$EMAIL"`.
 
 A promoção encerra todas as sessões da conta. Repita o passo 2 antes de seguir.
 

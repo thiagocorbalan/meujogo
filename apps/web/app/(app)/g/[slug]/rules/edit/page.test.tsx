@@ -273,16 +273,159 @@ describe("the limit", () => {
     fireEvent.click(save())
     expect(writes()).toEqual([])
   })
+})
 
-  test("a text with nothing on it is not saved", async () => {
-    const { writes } = await open(rulesOf("Antes"))
-    write(" \n ")
+describe("clearing the rules", () => {
+  const CLEARED = "Regras apagadas."
+  const dialog = async () => within(await screen.findByRole("alertdialog", { name: "Apagar as regras?" }, SLOW))
+  const confirm = async () => fireEvent.click((await dialog()).getByRole("button", { name: "Apagar regras" }))
+  const cleared = () => Response.json(NO_RULES)
+
+  test("asks first, saves an empty text and goes to the reading", async () => {
+    const { writes, queryClient } = await open(rulesOf("Antes"), { put: cleared })
+    write("")
     fireEvent.click(save())
 
-    expect(await screen.findByText("Escreva as regras do grupo.", {}, SLOW)).toBeDefined()
+    expect(
+      (await dialog()).getByText("O grupo fica sem regras. Quem entrar pelo convite não precisa mais aceitar nada.")
+    ).toBeDefined()
     expect(writes()).toEqual([])
-    write("Agora sim")
-    expect(screen.queryByText("Escreva as regras do grupo.")).toBeNull()
+    await confirm()
+
+    expect(await screen.findByText(CLEARED, {}, SLOW)).toBeDefined()
+    expect(screen.queryByText(SAVED)).toBeNull()
+    expect(writes()).toEqual([{ route: PUT, body: { contentMd: "" } }])
+    expect(queryClient.getQueryData(KEY)).toEqual(NO_RULES)
+    expect(router.replace).toHaveBeenCalledWith(READING)
+  })
+
+  test("two taps on the answer clear once", async () => {
+    const { writes } = await open(rulesOf("Antes"), { put: () => new Promise(() => {}) })
+    write("")
+    fireEvent.click(save())
+    const button = (await dialog()).getByRole("button", { name: "Apagar regras" })
+    fireEvent.click(button)
+    fireEvent.click(button)
+
+    await waitFor(() => expect(save().getAttribute("aria-busy")).toBe("true"), SLOW)
+    expect(writes()).toHaveLength(1)
+  })
+
+  test("giving up sends nothing, and the screen stays as it was", async () => {
+    const { writes } = await open(rulesOf("Antes"))
+    write("")
+    fireEvent.click(save())
+    fireEvent.click((await dialog()).getByRole("button", { name: "Cancelar" }))
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull(), SLOW)
+
+    expect(writes()).toEqual([])
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(field().value).toBe("")
+    expect(save().disabled).toBe(false)
+  })
+
+  test("the visual mode clears too, also when an empty list is left", async () => {
+    const { writes } = await open(rulesOf("- Antes"), { put: cleared })
+    const restoreLayout = stubLayout()
+    fireEvent.keyDown(field(), { key: "a", ctrlKey: true })
+    fireEvent.keyDown(field(), { key: "Backspace" })
+    restoreLayout()
+    fireEvent.click(save())
+    await confirm()
+
+    await screen.findByText(CLEARED, {}, SLOW)
+    expect(writes()).toEqual([{ route: PUT, body: { contentMd: "" } }])
+  })
+
+  test.each([
+    ["spaces and lines", " \n "],
+    ["more spaces than the limit", " ".repeat(20_001)],
+    ["an invisible character", "\u200b"],
+    ["an empty list", "-"],
+    ["an empty quote", "> "],
+    ["an empty title", "#"],
+  ])("%s shows nothing, so it clears", async (_, markdown) => {
+    const { writes } = await open(rulesOf("Antes"), { put: cleared })
+    write(markdown)
+    expect(screen.getByText("de").textContent).toBe("0 de 20.000")
+    fireEvent.click(save())
+    await confirm()
+
+    await screen.findByText(CLEARED, {}, SLOW)
+    expect(writes()).toEqual([{ route: PUT, body: { contentMd: "" } }])
+  })
+
+  test.each(["  \n", "\u200b", "-"])("without rules, %j is nothing to save nor to lose", async (markdown) => {
+    await open(NO_RULES)
+    write(markdown)
+    expect(save().disabled).toBe(true)
+
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }))
+    expect(router.replace).toHaveBeenCalledWith(READING)
+    expect(screen.queryByRole("alertdialog")).toBeNull()
+  })
+
+  test("a failure keeps the rules, says why and can be tried again", async () => {
+    const answers = [refusal(500, "internal", "Deu ruim aqui."), cleared()]
+    await open(rulesOf("Antes"), { put: () => answers.shift() ?? Response.error() })
+    write("")
+    fireEvent.click(save())
+    await confirm()
+    expect(await screen.findByText("Deu ruim aqui.", {}, SLOW)).toBeDefined()
+    expect(router.replace).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull(), SLOW)
+
+    fireEvent.click(save())
+    await confirm()
+    expect(await screen.findByText(CLEARED, {}, SLOW)).toBeDefined()
+  })
+
+  test("an answer that got lost is a success when the rules are gone", async () => {
+    const api = await open(rulesOf("Antes"), { put: () => Promise.reject(new TypeError("offline")) })
+    api.handlers[GET] = cleared
+    write("")
+    fireEvent.click(save())
+    await confirm()
+
+    expect(await screen.findByText(CLEARED, {}, SLOW)).toBeDefined()
+    expect(api.writes()).toHaveLength(1)
+  })
+
+  test.each([
+    ["the rules are still there", () => Response.json(rulesOf("Antes"))],
+    ["nobody can tell", () => refusal(400, "bad", "Não.")],
+  ])("an answer that got lost is a failure when %s", async (_, answer) => {
+    const api = await open(rulesOf("Antes"), { put: () => Promise.reject(new TypeError("offline")) })
+    api.handlers[GET] = answer
+    write("")
+    fireEvent.click(save())
+    await confirm()
+
+    expect(await screen.findByRole("alert", {}, SLOW)).toBeDefined()
+    expect(screen.queryByText(CLEARED)).toBeNull()
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  test("who is not an admin any more gets the refusal", async () => {
+    const api = await open(rulesOf("Antes"), { put: () => refusal(403, "forbidden", "Só admin pode.") })
+    api.handlers["GET /groups"] = () => Response.json({ groups: groupsAs("player") })
+    write("")
+    fireEvent.click(save())
+    await confirm()
+
+    expect(await screen.findByText("Só admin pode.", {}, SLOW)).toBeDefined()
+    expect(await screen.findByText(/^Você não é mais admin/, {}, SLOW)).toBeDefined()
+    expect(save().disabled).toBe(true)
+  })
+
+  test("writing again after that saves as any other text", async () => {
+    const { writes } = await open(NO_RULES, { put: () => Response.json(rulesOf("De volta", { version: 5 })) })
+    write("De volta")
+    fireEvent.click(save())
+
+    expect(await screen.findByText(SAVED, {}, SLOW)).toBeDefined()
+    expect(screen.queryByRole("alertdialog")).toBeNull()
+    expect(writes()).toEqual([{ route: PUT, body: { contentMd: "De volta" } }])
   })
 })
 

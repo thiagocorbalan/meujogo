@@ -82,7 +82,7 @@ async function writeRules(slug: string, request: SaveGroupRulesRequest): Promise
     if (!(error instanceof Error) || !mayHaveBeenWritten(error)) throw error
     // Saving again would make another version, and warn everybody twice.
     const current = await readRules(slug).catch(() => null)
-    if (current?.rules?.contentMd === request.contentMd) return current
+    if (current && (current.rules?.contentMd ?? "") === request.contentMd) return current
     throw error
   }
 }

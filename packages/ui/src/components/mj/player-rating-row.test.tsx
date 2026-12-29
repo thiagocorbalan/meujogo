@@ -18,7 +18,7 @@ function renderRow(props: Partial<ComponentProps<typeof PlayerRatingRow>> = {}) 
 }
 
 it.each([
-  ["unrated", "Não avaliado"],
+  ["unrated", "Sem avaliação"],
   ["to-save", "Vai ser salvo"],
 ] as const)("writes that the player is %s", (status, text) => {
   renderRow({ status })
@@ -29,7 +29,7 @@ it.each([
 it("has no chip for who is already rated", () => {
   renderRow({ status: "rated" })
 
-  expect(screen.queryByText("Não avaliado")).toBeNull()
+  expect(screen.queryByText("Sem avaliação")).toBeNull()
   expect(screen.queryByText("Vai ser salvo")).toBeNull()
 })
 

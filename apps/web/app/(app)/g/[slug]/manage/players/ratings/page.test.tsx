@@ -118,8 +118,8 @@ describe("the list", () => {
 
     expect(names()).toEqual(["Dudu", "Lucão", "Bia"])
     expect(screen.getByRole("banner").textContent).toBe("Atributos de jogo2 sem avaliação")
-    expect(row("Dudu").getByText("Não avaliado")).toBeDefined()
-    expect(row("Bia").queryByText("Não avaliado")).toBeNull()
+    expect(row("Dudu").getByText("Sem avaliação")).toBeDefined()
+    expect(row("Bia").queryByText("Sem avaliação")).toBeNull()
     expect(pressed("Bia")).toEqual(["Alta", "Meio", "Normal"])
     expect(row("Lucão").getByRole("group", { name: "Posição em campo, Lucão" })).toBeDefined()
     expect(screen.getByText("Só você e os admins veem isso. Vale para os próximos sorteios.")).toBeDefined()
@@ -129,9 +129,9 @@ describe("the list", () => {
     openRatings()
     await loaded()
     const pills = within(screen.getByRole("group", { name: "Filtrar jogadores" })).getAllByRole("button")
-    expect(pills.map((pill) => pill.textContent)).toEqual(["Todos", "Não avaliados 2"])
+    expect(pills.map((pill) => pill.textContent)).toEqual(["Todos", "Sem avaliação 2"])
 
-    click("Não avaliados 2")
+    click("Sem avaliação 2")
     expect(names()).toEqual(["Dudu", "Lucão"])
     expect(window.location.search).toBe("?filter=unrated")
 
@@ -246,7 +246,7 @@ describe("saving", () => {
     tap("Lucão", "Rápido")
     expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
     expect(pressed("Dudu")).toEqual(["Média", "Meio", "Normal"])
-    expect(row("Igor").getByText("Não avaliado")).toBeDefined()
+    expect(row("Igor").getByText("Sem avaliação")).toBeDefined()
     expect(screen.getByText(/para salvar$/).textContent).toBe("2 jogadores para salvar")
     fireEvent.click(saveButton())
 
@@ -292,7 +292,7 @@ describe("saving", () => {
     tap("Lucão", "Alta")
     expect(summary()).toBe("3 jogadores para salvar")
 
-    click("Não avaliados 2")
+    click("Sem avaliação 2")
     expect(summary()).toBe("3 jogadores para salvar, 1 não aparece agora")
     search("dudu")
     expect(summary()).toBe("3 jogadores para salvar, 2 não aparecem agora")
@@ -340,7 +340,7 @@ describe("saving", () => {
     await loaded()
     tap("Lucão", "Alta")
 
-    click("Não avaliados 2")
+    click("Sem avaliação 2")
     search("dudu")
     search("")
     const zeca = playerOf({ name: "Zeca", attributesRatedAt: NOW })
@@ -398,7 +398,7 @@ describe("saving", () => {
     fireEvent.click(saveButton())
 
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Dudu saiu da lista e não vai ser salvo. Salve de novo para gravar os outros."
+      "Dudu saiu da lista, e essa avaliação não vai ser salva. Salve de novo para gravar os outros."
     )
     expect(names()).toEqual(["Lucão", "Bia"])
     expect(screen.getByText(/para salvar$/).textContent).toBe("1 jogador para salvar")
@@ -422,7 +422,7 @@ describe("saving", () => {
     fireEvent.click(saveButton())
 
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Dudu saiu da lista e não vai ser salvo. Salve de novo para gravar os outros."
+      "Dudu saiu da lista, e essa avaliação não vai ser salva. Salve de novo para gravar os outros."
     )
   })
 
@@ -447,7 +447,7 @@ describe("saving", () => {
     server.players = [bia]
     await refresh(queryClient)
 
-    expect((await screen.findByRole("alert")).textContent).toBe("Dudu e Lucão saíram da lista e não vão ser salvos.")
+    expect((await screen.findByRole("alert")).textContent).toBe("Dudu e Lucão saíram da lista, e essas avaliações não vão ser salvas.")
   })
 
   describe("when the role is lost", () => {

@@ -182,7 +182,7 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
               label="Filtrar jogadores"
               options={[
                 { value: "all", label: "Todos" },
-                { value: "unrated", label: "Não avaliados", count: unrated.length },
+                { value: "unrated", label: "Sem avaliação", count: unrated.length },
               ]}
               value={filter}
               onChange={writeFilter}
@@ -330,7 +330,7 @@ function writeFilter(filter: Filter): void {
 
 function missingText(missing: readonly PlayerWithAttributes[]): string {
   const [first, second, ...others] = missing.map(displayName)
-  if (!second) return `${first ?? ""} saiu da lista e não vai ser salvo.`
+  if (!second) return `${first ?? ""} saiu da lista, e essa avaliação não vai ser salva.`
   const names = others.length > 0 ? `${first ?? ""} e mais ${String(others.length + 1)}` : `${first ?? ""} e ${second}`
-  return `${names} saíram da lista e não vão ser salvos.`
+  return `${names} saíram da lista, e essas avaliações não vão ser salvas.`
 }

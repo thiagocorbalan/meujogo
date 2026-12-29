@@ -408,7 +408,7 @@ describe("editing a player", () => {
     type("Apelido", "Lucaço")
     click("Salvar")
 
-    expect(await screen.findByText("Lucaço atualizado.")).toBeDefined()
+    expect(await screen.findByText("Cadastro de Lucaço atualizado.")).toBeDefined()
     expect(api.writes()).toEqual([{ route: PATCH, body: { nickname: "Lucaço" } }])
   })
 
@@ -479,7 +479,7 @@ describe("editing a player", () => {
   test("CA5: confirming the middle level rates the player, and the note goes away", async () => {
     const { api } = openList("admin", everyone, { [PATCH]: () => Response.json({ ...lucao, attributesRatedAt: RATED_AT }) })
     const sheet = await openPlayer(/^Lucão/)
-    expect(sheet.getByText("Não avaliado")).toBeDefined()
+    expect(sheet.getByText("Sem avaliação")).toBeDefined()
     expect(pressed("Atributos de jogo")).toEqual(["Média", "Meio", "Normal"])
 
     type("Apelido", "Lucaço")
@@ -487,7 +487,7 @@ describe("editing a player", () => {
 
     expect(await screen.findByText("Atributos salvos.")).toBeDefined()
     expect(api.writes()).toEqual([{ route: PATCH, body: { skill: "medium", fieldPosition: "midfield", pace: "medium" } }])
-    expect(sheet.queryByText("Não avaliado")).toBeNull()
+    expect(sheet.queryByText("Sem avaliação")).toBeNull()
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Apelido" }).value).toBe("Lucaço")
   })
 
@@ -499,7 +499,7 @@ describe("editing a player", () => {
     click("Salvar")
 
     expect(screen.getByRole("alert").textContent).toBe("Os atributos mudaram. Falta tocar em Salvar atributos.")
-    expect(screen.queryByText("Lucão atualizado.")).toBeNull()
+    expect(screen.queryByText("Cadastro de Lucão atualizado.")).toBeNull()
     expect(api.writes()).toEqual([])
 
     click("Salvar atributos")
@@ -527,7 +527,7 @@ describe("editing a player", () => {
     type("Apelido", "Lucaço")
     click("Salvar")
 
-    expect(await screen.findByText("Lucaço atualizado.")).toBeDefined()
+    expect(await screen.findByText("Cadastro de Lucaço atualizado.")).toBeDefined()
     expect(screen.getByRole("alert").textContent).toBe("Os atributos mudaram. Falta tocar em Salvar atributos.")
     expect(pressed("Habilidade")).toEqual(["Alta"])
   })

@@ -24,7 +24,11 @@ import { CreateGroup } from "../application/create-group.js"
 import { GetGroup } from "../application/get-group.js"
 import { ListMyGroups } from "../application/list-my-groups.js"
 import type { GroupMembershipReader } from "../application/ports/group-membership-reader.js"
-import type { GroupRepository } from "../application/ports/group-repository.js"
+import type {
+  GroupRepository,
+  OwnerInCreation,
+} from "../application/ports/group-repository.js"
+import { GroupsBusyError } from "../domain/create-group-errors.js"
 import type { GroupDetail, GroupSummary, NewGroup } from "../domain/group.js"
 import { GROUP_ERROR_RESPONSES } from "./group-error-responses.js"
 import { GroupPresenter } from "./group-presenter.js"
@@ -41,6 +45,23 @@ class InMemoryGroups implements GroupRepository, GroupMembershipReader {
   private readonly saved: { ownerId: string; summary: GroupSummary }[] = []
 
   lastCreated: NewGroup | undefined
+  isBusy = false
+
+  async createAs<Result>(
+    ownerId: string,
+    work: (owner: OwnerInCreation) => Promise<Result>
+  ) {
+    if (this.isBusy) throw new GroupsBusyError()
+    return work({
+      findTakenSlugs: () => this.findTakenSlugs(),
+      findOwned: (id) => this.findOwned(id),
+      create: (group) => this.create(group),
+      readOwnership: async () => ({
+        ownedGroups: this.saved.filter((it) => it.ownerId === ownerId).length,
+        maxGroupsOwned: 1,
+      }),
+    })
+  }
 
   get count() {
     return this.saved.length
@@ -364,6 +385,35 @@ describe("POST /groups with the answers (UC-01)", () => {
 
     expect(theirs).toEqual(await post({ name: "Racha", requestId: "x" }))
     expect(groups.count).toBe(1)
+  })
+})
+
+describe("POST /groups by who already owns one (RN-175)", () => {
+  it("answers 409 and saves nothing", async () => {
+    await createGroup("Racha", "ana")
+
+    const response = await createGroup("Outro", "ana")
+    const body = await response.json()
+
+    expect(response.status).toBe(409)
+    expect(apiErrorSchema.parse(body)).toEqual(body)
+    expect(body).toEqual({
+      code: "group_limit_reached",
+      message: "O 2º grupo faz parte do plano Pro, que chega em breve",
+    })
+    expect(groups.count).toBe(1)
+  })
+
+  it("answers 503 when the turn does not come", async () => {
+    groups.isBusy = true
+
+    const response = await createGroup("Racha", "ana")
+
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({
+      code: "groups_busy",
+      message: "Muita coisa mudando nos seus grupos agora. Tenta de novo.",
+    })
   })
 })
 

@@ -44,7 +44,7 @@ flowchart LR
 - **Fora dos módulos**, como infraestrutura compartilhada:
   - `src/kernel`: erros comuns, tipos e portas que mais de um módulo usa, em TypeScript puro. Só importa de si mesmo;
   - `src/http`: guards, decorators, o limite de pedidos e o log do admin, o `ZodValidationPipe`, o `UuidParamPipe` e o filtro de erros de domínio;
-  - `src/db`: conexão, schema Drizzle e a transação que atravessa repositórios (`TRANSACTION_RUNNER`, do kernel);
+  - `src/db`: conexão, schema Drizzle, a transação que atravessa repositórios (`TRANSACTION_RUNNER`, do kernel) e a trava da conta com a contagem dos grupos dela (`account-ownership.ts`). Quem faz de uma conta a dona de um grupo trava a conta antes das linhas de membro, conta depois e decide por `canOwnAnotherGroup`, do kernel;
   - `src/config`: ambiente;
   - `src/health`;
   - `src/http-error.ts`: tabela de status para `{ code, message }`;

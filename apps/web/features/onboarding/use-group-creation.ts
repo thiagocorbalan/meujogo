@@ -21,7 +21,7 @@ type GroupCreationOptions = {
 export function useGroupCreation({ email, groups, onCreated, onRefused }: GroupCreationOptions) {
   const queryClient = useQueryClient()
   const [requestId] = useState(() => {
-    const unanswered = readUnanswered(queryClient)?.request.requestId
+    const unanswered = readUnanswered(queryClient)?.creation.request.requestId
     const isPending = unanswered !== undefined && groups.every(({ id }) => id !== unanswered)
     return isPending ? unanswered : crypto.randomUUID()
   })

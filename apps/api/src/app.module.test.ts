@@ -42,12 +42,17 @@ import {
   InvalidEmailAddressError,
   SignInCodeRateLimitedError,
 } from "./modules/auth/domain/auth-errors.js"
-import { AccountNameRequiredError } from "./modules/groups/domain/create-group-errors.js"
+import {
+  AccountNameRequiredError,
+  GroupLimitReachedError,
+  GroupsBusyError,
+} from "./modules/groups/domain/create-group-errors.js"
 import {
   InvalidDefaultVenueError,
   SettingsBusyError,
 } from "./modules/groups/domain/group-settings-errors.js"
 import {
+  AlreadyOwnsGroupError,
   MembersBusyError,
   OnlyOwnerManagesAdminsError,
   OwnerIsProtectedError,
@@ -167,6 +172,8 @@ describe("AppModule error filters", () => {
     [new ImageQueueFullError(), 503, "image_queue_full"],
     [new PlayerHasHistoryError(), 409, "player_has_history"],
     [new AccountNameRequiredError(), 409, "account_name_required"],
+    [new GroupLimitReachedError(), 409, "group_limit_reached"],
+    [new GroupsBusyError(), 503, "groups_busy"],
     [new InvalidDefaultVenueError(), 400, "invalid_default_venue"],
     [new SettingsBusyError(), 503, "settings_busy"],
     [new NotEnoughDefaultVestsError({}), 400, "not_enough_default_vests"],
@@ -177,6 +184,7 @@ describe("AppModule error filters", () => {
     [new OwnerIsProtectedError(), 409, "owner_is_protected"],
     [new OnlyOwnerManagesAdminsError(), 403, "only_owner_manages_admins"],
     [new MembersBusyError(), 503, "members_busy"],
+    [new AlreadyOwnsGroupError(), 409, "already_owns_group"],
     [new RulesBusyError(), 503, "rules_busy"],
     [new Error("boom"), 500, "internal_error"],
   ])("answer %o with %i and %s", async (error, status, code) => {

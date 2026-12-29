@@ -1,4 +1,8 @@
 import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm"
+import {
+  lockAccount,
+  readGroupOwnership,
+} from "../../../db/account-ownership.js"
 import type { Database } from "../../../db/database.js"
 import { isLockTimeout } from "../../../db/postgres-error.js"
 import {
@@ -7,12 +11,14 @@ import {
   player,
   user,
 } from "../../../db/schema/index.js"
+import type { GroupOwnership } from "../../../kernel/group-ownership.js"
 import type { GroupRole } from "../../../kernel/group-role.js"
 import type {
   MemberActionRef,
   MemberRecord,
   MemberRepository,
   MembersInAction,
+  MembersInTransfer,
 } from "../application/ports/member-repository.js"
 import type { MemberAuditEntry } from "../domain/member-audit.js"
 import { MembersBusyError } from "../domain/member-errors.js"
@@ -27,25 +33,42 @@ export class DrizzleMemberRepository implements MemberRepository {
     return selectMembers(this.db, isActiveIn(groupId))
   }
 
-  async act<Result>(
+  act<Result>(
     ref: MemberActionRef,
     work: (members: MembersInAction) => Promise<Result>
+  ): Promise<Result> {
+    return this.takingTurns(async (tx) => {
+      const { actor, target } = await lockParties(tx, ref)
+      return work(new DrizzleMembersInAction(tx, ref.groupId, actor, target))
+    })
+  }
+
+  transfer<Result>(
+    ref: MemberActionRef,
+    work: (members: MembersInTransfer) => Promise<Result>
+  ): Promise<Result> {
+    return this.takingTurns(async (tx) => {
+      const isTargetHeld = await lockAccounts(tx, ref)
+      const { actor, target } = await lockParties(tx, ref)
+      return work(
+        new DrizzleMembersInTransfer(
+          tx,
+          ref.groupId,
+          actor,
+          isTargetHeld ? target : null
+        )
+      )
+    })
+  }
+
+  private async takingTurns<Result>(
+    work: (tx: Transaction) => Promise<Result>
   ): Promise<Result> {
     try {
       return await this.db.transaction(async (tx) => {
         // Whoever waits holds a connection that the other groups need.
         await tx.execute(sql`set local lock_timeout = '1s'`)
-        const locked = await lockParties(tx, ref)
-        const find = (memberId: string) =>
-          locked.find(({ id }) => id === memberId) ?? null
-        return work(
-          new DrizzleMembersInAction(
-            tx,
-            ref.groupId,
-            find(ref.actorId),
-            find(ref.targetId)
-          )
-        )
+        return work(tx)
       })
     } catch (error) {
       if (isLockTimeout(error)) throw new MembersBusyError()
@@ -56,7 +79,7 @@ export class DrizzleMemberRepository implements MemberRepository {
 
 class DrizzleMembersInAction implements MembersInAction {
   constructor(
-    private readonly tx: Transaction,
+    protected readonly tx: Transaction,
     private readonly groupId: string,
     readonly actor: Membership | null,
     readonly target: Membership | null
@@ -110,23 +133,56 @@ class DrizzleMembersInAction implements MembersInAction {
   }
 }
 
-/** The fixed order keeps two actions from waiting for each other's rows. */
-function lockParties(
+class DrizzleMembersInTransfer
+  extends DrizzleMembersInAction
+  implements MembersInTransfer
+{
+  readTargetOwnership(): Promise<GroupOwnership> {
+    if (!this.target) throw new Error("Ownership without a target")
+    return readGroupOwnership(this.tx, this.target.userId)
+  }
+}
+
+/**
+ * Accounts come before members: the foreign key cascades from the account to
+ * the members, and the opposite order could wait in a circle. The log refers
+ * to the account of the actor, so it is held here too.
+ */
+async function lockAccounts(
   tx: Transaction,
   { groupId, actorId, targetId }: MemberActionRef
-): Promise<Membership[]> {
-  return tx
+): Promise<boolean> {
+  const found = await tx
+    .select({ id: groupMember.id, userId: groupMember.userId })
+    .from(groupMember)
+    .where(isOneOf(groupId, [actorId, targetId]))
+  const target = found.find(({ id }) => id === targetId)
+  const actor = found.find(({ id }) => id === actorId)
+  const isTargetHeld =
+    target !== undefined &&
+    (await lockAccount(tx, target.userId, "no key update"))
+  if (actor) await lockAccount(tx, actor.userId, "key share")
+  return isTargetHeld
+}
+
+/** The fixed order keeps two actions from waiting for each other's rows. */
+async function lockParties(
+  tx: Transaction,
+  { groupId, actorId, targetId }: MemberActionRef
+): Promise<Pick<MembersInAction, "actor" | "target">> {
+  const locked = await tx
     .select({
       id: groupMember.id,
       userId: groupMember.userId,
       role: groupMember.role,
     })
     .from(groupMember)
-    .where(
-      and(isActiveIn(groupId), inArray(groupMember.id, [actorId, targetId]))
-    )
+    .where(isOneOf(groupId, [actorId, targetId]))
     .orderBy(asc(groupMember.id))
     .for("update")
+  const find = (memberId: string) =>
+    locked.find(({ id }) => id === memberId) ?? null
+  return { actor: find(actorId), target: find(targetId) }
 }
 
 function selectMembers(
@@ -155,6 +211,10 @@ function selectMembers(
       )
     )
     .where(condition)
+}
+
+function isOneOf(groupId: string, memberIds: string[]): SQL | undefined {
+  return and(isActiveIn(groupId), inArray(groupMember.id, memberIds))
 }
 
 function isActiveIn(groupId: string): SQL | undefined {

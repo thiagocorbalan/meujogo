@@ -6,20 +6,27 @@ import {
 } from "@meujogo/shared"
 import { describe, expect, it } from "vitest"
 import type { GroupSummary, NewGroup, OwnedGroup } from "../domain/group.js"
-import { AccountNameRequiredError } from "../domain/create-group-errors.js"
+import {
+  AccountNameRequiredError,
+  GroupLimitReachedError,
+} from "../domain/create-group-errors.js"
 import { CreateGroup, type CreateGroupInput } from "./create-group.js"
-import type { GroupRepository } from "./ports/group-repository.js"
+import type {
+  GroupRepository,
+  OwnerInCreation,
+} from "./ports/group-repository.js"
 
 const now = () => new Date("2026-12-26T18:00:00Z")
 
 const REQUEST_ID = "3f0c2b1e-8a4d-4c6f-9b7e-1d2a3c4b5e6f"
 
-type Groups = Pick<GroupRepository, "findTakenSlugs" | "findOwned" | "create">
+type Groups = Pick<GroupRepository, "createAs">
 
-class FakeGroupRepository implements Groups {
+class FakeGroupRepository implements Groups, OwnerInCreation {
   readonly attempts: NewGroup[] = []
   readonly owned = new Map<string, OwnedGroup>()
   slugReads = 0
+  ownership = { ownedGroups: 0, maxGroupsOwned: 1 }
   /** Runs once, between the reads and the write of an attempt. */
   meanwhile: (() => void) | undefined
 
@@ -27,6 +34,17 @@ class FakeGroupRepository implements Groups {
     private readonly taken: Set<string> = new Set(),
     private readonly takenByOthersMeanwhile: string[] = []
   ) {}
+
+  createAs<Result>(
+    _ownerId: string,
+    work: (owner: OwnerInCreation) => Promise<Result>
+  ) {
+    return work(this)
+  }
+
+  async readOwnership() {
+    return this.ownership
+  }
 
   async findTakenSlugs() {
     this.slugReads += 1
@@ -296,6 +314,20 @@ describe("CreateGroup with a request id", () => {
     expect(groups.attempts).toHaveLength(1)
   })
 
+  it("returns the group already created to who reached the limit (RN-175)", async () => {
+    const groups = new FakeGroupRepository()
+    const first = await create(groups, { requestId: REQUEST_ID })
+    groups.ownership.ownedGroups = 1
+
+    await expect(create(groups, { requestId: REQUEST_ID })).resolves.toEqual(
+      first
+    )
+    await expect(
+      create(groups, { requestId: crypto.randomUUID() })
+    ).rejects.toBeInstanceOf(GroupLimitReachedError)
+    expect(groups.attempts).toHaveLength(1)
+  })
+
   it("returns the group that a simultaneous request created", async () => {
     const groups = new FakeGroupRepository()
     groups.meanwhile = () =>
@@ -325,4 +357,59 @@ describe("CreateGroup with a request id", () => {
       expect(during.attempts).toHaveLength(1)
     }
   )
+})
+
+describe("CreateGroup with the id of a group of others, at the limit (RN-175)", () => {
+  it.each(["user_2", null])(
+    "answers the group owned by %s like an id that nobody uses",
+    async (ownerId) => {
+      const groups = new FakeGroupRepository()
+      groups.ownership.ownedGroups = 1
+      groups.save(REQUEST_ID, ownerId, { slug: "deles", name: "Deles" })
+
+      for (const requestId of [REQUEST_ID, crypto.randomUUID()]) {
+        await expect(create(groups, { requestId })).rejects.toBeInstanceOf(
+          GroupLimitReachedError
+        )
+      }
+      expect(groups.attempts).toEqual([])
+    }
+  )
+})
+
+describe("CreateGroup by who already owns groups (RN-175)", () => {
+  it.each([
+    [1, 1],
+    [2, 1],
+    [2, 2],
+    [0, 0],
+  ])(
+    "refuses who owns %i with a limit of %i and creates nothing",
+    async (ownedGroups, maxGroupsOwned) => {
+      const groups = new FakeGroupRepository()
+      groups.ownership = { ownedGroups, maxGroupsOwned }
+
+      await expect(create(groups)).rejects.toBeInstanceOf(
+        GroupLimitReachedError
+      )
+      expect(groups.attempts).toEqual([])
+    }
+  )
+
+  it("accepts who has a higher limit", async () => {
+    const groups = new FakeGroupRepository()
+    groups.ownership = { ownedGroups: 1, maxGroupsOwned: 2 }
+
+    await expect(create(groups)).resolves.toMatchObject({ slug: "racha" })
+  })
+
+  it("checks the limit again on every attempt", async () => {
+    const groups = new FakeGroupRepository(new Set(), ["racha"])
+    groups.meanwhile = () => {
+      groups.ownership.ownedGroups = 1
+    }
+
+    await expect(create(groups)).rejects.toBeInstanceOf(GroupLimitReachedError)
+    expect(groups.attempts).toHaveLength(1)
+  })
 })

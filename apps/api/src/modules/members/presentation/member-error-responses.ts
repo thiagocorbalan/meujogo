@@ -1,6 +1,7 @@
 import { HttpStatus } from "@nestjs/common"
 import type { DomainErrorResponses } from "../../../http/domain-error-response.js"
 import {
+  AlreadyOwnsGroupError,
   MembersBusyError,
   OnlyOwnerManagesAdminsError,
   OwnerIsProtectedError,
@@ -15,6 +16,10 @@ export const MEMBER_ERROR_RESPONSES: DomainErrorResponses = {
   [new OnlyOwnerManagesAdminsError().code]: {
     status: HttpStatus.FORBIDDEN,
     message: "Só o dono mexe em admins.",
+  },
+  [new AlreadyOwnsGroupError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Essa pessoa já é dona de outro grupo",
   },
   [new MembersBusyError().code]: {
     status: HttpStatus.SERVICE_UNAVAILABLE,

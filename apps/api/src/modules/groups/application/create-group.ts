@@ -4,9 +4,11 @@ import {
   INVALID_REQUEST_ID,
   fromFirstVisible,
 } from "@meujogo/shared"
+import { canOwnAnotherGroup } from "../../../kernel/group-ownership.js"
 import { playerNameFromAccount } from "../../../kernel/player-name.js"
 import {
   AccountNameRequiredError,
+  GroupLimitReachedError,
   RequestIdRefusedError,
 } from "../domain/create-group-errors.js"
 import type { GroupSummary, NewGroup } from "../domain/group.js"
@@ -22,7 +24,10 @@ import {
 import { ownerPlayer } from "../domain/owner-player.js"
 import { FREE_PLAN } from "../domain/plan.js"
 import { baseSlug, firstFreeSlug } from "../domain/slug.js"
-import type { GroupRepository } from "./ports/group-repository.js"
+import type {
+  GroupRepository,
+  OwnerInCreation,
+} from "./ports/group-repository.js"
 
 const MAX_ATTEMPTS = 5
 
@@ -43,42 +48,39 @@ export interface CreateGroupInput {
 
 export class CreateGroup {
   constructor(
-    private readonly groups: Pick<
-      GroupRepository,
-      "findTakenSlugs" | "findOwned" | "create"
-    >,
+    private readonly groups: Pick<GroupRepository, "createAs">,
     private readonly now: () => Date
   ) {}
 
   async execute(input: CreateGroupInput): Promise<GroupSummary> {
-    const alreadyCreated = await this.findRequested(input)
-    if (alreadyCreated) return alreadyCreated
-
-    const group = groupFrom(input, this.now())
-    const base = baseSlug(normalizeSlug(input.name))
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-      const taken = await this.groups.findTakenSlugs(base)
-      const slug = firstFreeSlug(base, taken)
-      const created =
-        (await this.groups.create({ ...group, slug })) ??
-        // `create` does not tell which one was taken: the id, by a repeated request, or the slug.
-        (await this.findRequested(input))
+      const created = await this.groups.createAs(input.owner.id, (owner) =>
+        this.attempt(owner, input)
+      )
       if (created) return created
     }
     throw new Error(`No free slug after ${MAX_ATTEMPTS} attempts`)
   }
 
-  private async findRequested({
-    requestId,
-    owner,
-  }: CreateGroupInput): Promise<GroupSummary | null> {
-    if (!requestId) return null
-    const found = await this.groups.findOwned(requestId)
-    if (!found) return null
-    if (found.ownerId !== owner.id) {
-      throw new RequestIdRefusedError(INVALID_REQUEST_ID)
+  /** `null` when someone else took the slug or the id meanwhile. */
+  private async attempt(
+    owner: OwnerInCreation,
+    input: CreateGroupInput
+  ): Promise<GroupSummary | null> {
+    const { requestId } = input
+    const requested = requestId ? await owner.findOwned(requestId) : null
+    // Comes before the limit, which the group of this very request may have reached.
+    if (requested?.ownerId === input.owner.id) return requested.group
+    // Comes before the refusal of the id, which would tell that the group exists.
+    if (!canOwnAnotherGroup(await owner.readOwnership())) {
+      throw new GroupLimitReachedError()
     }
-    return found.group
+    if (requested) throw new RequestIdRefusedError(INVALID_REQUEST_ID)
+
+    const group = groupFrom(input, this.now())
+    const base = baseSlug(normalizeSlug(input.name))
+    const slug = firstFreeSlug(base, await owner.findTakenSlugs(base))
+    return owner.create({ ...group, slug })
   }
 }
 

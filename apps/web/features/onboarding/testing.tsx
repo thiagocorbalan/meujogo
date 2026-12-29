@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { groupSummarySchema, type CreateGroupRequest } from "@meujogo/shared"
+import { groupSummarySchema, type CreateGroupRequest, type GroupLimit } from "@meujogo/shared"
 import { Toaster } from "@meujogo/ui/components/ui/sonner"
 import { act, fireEvent, screen, waitFor } from "@testing-library/react"
 import { expect, vi } from "vitest"
@@ -30,6 +30,10 @@ const ME = {
 }
 export const NAMELESS = { ...ME, name: null }
 
+export const LIMIT = "GET /me/group-limit"
+export const limited = (limit: Partial<GroupLimit>) =>
+  Response.json({ canCreate: false, onWaitlist: false, ...limit } satisfies GroupLimit)
+
 type Handlers = Parameters<typeof stubApi>[0]
 
 let visits = 0
@@ -45,6 +49,7 @@ export function renderFlow({ address = "/new-group", me = ME, handlers = {} as H
   enter()
   const api = stubApi({
     "GET /me": () => Response.json(me),
+    [LIMIT]: () => limited({ canCreate: true }),
     "GET /groups": () => Response.json({ groups: [GROUP] }),
     "PATCH /me": ({ body }) => Response.json({ ...me, ...(body as object) }),
     "POST /groups": () => Response.json(GROUP, { status: 201 }),
@@ -66,14 +71,16 @@ export function renderFlow({ address = "/new-group", me = ME, handlers = {} as H
       queryClient.getQueryData<{ groups: { slug: string }[] }>(ACCESS_QUERY_KEY)?.groups.map(({ slug }) => slug),
     /** To another screen of the app, which stays open. */
     leave: () => rerender(app(null)),
-    reopen: async () => {
+    reopen: async (isOpen: () => Promise<unknown> = findFirstStep) => {
       enter()
       rerender(app(<NewGroupScreen />))
-      await screen.findByRole("textbox", { name: "Como se chama o grupo?" })
+      await isOpen()
       pause()
     },
   }
 }
+
+const findFirstStep = () => screen.findByRole("textbox", { name: "Como se chama o grupo?" })
 
 /** The gate of the app keeps the access in use on every screen. */
 function AccessReader() {
@@ -83,7 +90,7 @@ function AccessReader() {
 
 export async function openFlow(options?: Parameters<typeof renderFlow>[0]) {
   const flow = renderFlow(options)
-  await screen.findByRole("textbox", { name: "Como se chama o grupo?" })
+  await findFirstStep()
   return flow
 }
 

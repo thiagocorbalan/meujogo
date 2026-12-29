@@ -7,14 +7,13 @@ import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
 import { DetailHeader } from "@meujogo/ui/components/mj/header"
 import { Progress } from "@meujogo/ui/components/ui/progress"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
-import { useQuery } from "@tanstack/react-query"
 import { ApiError, fieldErrorsOf, isSessionOver } from "../../lib/api-client"
 import { useAccess } from "../access/access-query"
 import type { CourtEdits } from "../courts/court-draft"
 import { SaveFailure } from "../courts/save-failure"
 import { SaveButton } from "../forms/save-button"
 import { LoadError } from "../group-shell/load-error"
-import { meQuery } from "./group-creation"
+import { GroupLimitBlock } from "./group-limit-block"
 import {
   answersOf,
   errorsOf,
@@ -28,6 +27,7 @@ import {
   type GroupErrors,
 } from "./group-draft"
 import { CourtStep, FormatStep, GoalkeeperStep, NameStep } from "./new-group-steps"
+import { useFlowEntry } from "./use-flow-entry"
 import { useFlowSteps } from "./use-flow-steps"
 import { useGroupCreation } from "./use-group-creation"
 
@@ -41,18 +41,15 @@ function NewGroupFlow({ email, groups }: { email: string; groups: readonly Group
   const formId = useId()
   const formRef = useRef<HTMLFormElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
-  const { data: me, isError: isMeMissing, refetch } = useQuery(meQuery)
-  // Decided once, so that the question does not go away in the middle of the flow.
-  const [asksAccountName, setAsksAccountName] = useState<boolean | null>(null)
+  const { entry, canCreate, retry, rereadLimit, askAccountName } = useFlowEntry()
+  const asksAccountName = entry.status === "ready" ? entry.asksAccountName : true
   const [answers, setAnswers] = useState<GroupAnswers>(INITIAL_ANSWERS)
   /** The answers of each step as they were when the person went on from it. */
   const [settled, setSettled] = useState<Partial<GroupAnswers>>({})
   const [errors, setErrors] = useState<GroupErrors>({})
 
-  if (me && asksAccountName === null) setAsksAccountName(me.name === null)
-
   const flow = useFlowSteps({
-    missingStep: firstMissingStep(answers, asksAccountName ?? true),
+    missingStep: canCreate ? firstMissingStep(answers, asksAccountName) : 1,
     onPass: (steps) => setSettled({ ...settled, ...answersOf(steps, answers) }),
   })
   const { step } = flow
@@ -108,15 +105,15 @@ function NewGroupFlow({ email, groups }: { email: string; groups: readonly Group
   function submit(event: FormEvent) {
     event.preventDefault()
     if (isBusy()) return
-    const found = errorsOf(step, answers, asksAccountName ?? true)
+    const found = errorsOf(step, answers, asksAccountName)
     flushSync(() => setErrors(found))
     if (focusError()) return
-    if (step === LAST_STEP) creation.create("answered", answers, asksAccountName ?? true)
+    if (step === LAST_STEP) creation.create("answered", answers, asksAccountName)
     else flow.goForward()
   }
 
   function skip() {
-    if (!isBusy()) creation.create("skipped", settled, asksAccountName ?? true)
+    if (!isBusy()) creation.create("skipped", settled, asksAccountName)
   }
 
   function goBack() {
@@ -124,11 +121,15 @@ function NewGroupFlow({ email, groups }: { email: string; groups: readonly Group
   }
 
   function showRefusal(error: Error): boolean {
+    if (error instanceof ApiError && error.code === "group_limit_reached") {
+      rereadLimit()
+      return true
+    }
     if (error instanceof ApiError && error.code === "account_name_required" && !asksAccountName) {
       flow.holdTaps()
       setErrors(errorsOf(1, answers, true))
       // The first step has an answer missing now, so the screen goes back to it.
-      setAsksAccountName(true)
+      askAccountName()
       return true
     }
     const found = Object.fromEntries(Object.entries(fieldErrorsOf(error)).filter(([path]) => stepOfError(path) !== null))
@@ -146,19 +147,20 @@ function NewGroupFlow({ email, groups }: { email: string; groups: readonly Group
     <div className="mx-auto flex min-h-svh w-full max-w-2xl flex-col">
       <DetailHeader
         title="Novo grupo"
-        subtitle={progressText}
+        subtitle={canCreate ? progressText : undefined}
         onBack={goBack}
         className="sticky top-0 z-30 shrink-0"
       />
       <main className="flex flex-1 flex-col gap-6 px-4 py-6">
-        <Progress aria-label="Progresso" value={step} max={STEPS.length} getAriaValueText={() => progressText} />
-        {asksAccountName === null ? (
-          isMeMissing ? (
-            <LoadError onRetry={() => void refetch()} />
-          ) : (
-            <FlowLoading />
-          )
-        ) : (
+        {canCreate ? (
+          <Progress aria-label="Progresso" value={step} max={STEPS.length} getAriaValueText={() => progressText} />
+        ) : null}
+        {entry.status === "loading" ? <FlowLoading /> : null}
+        {entry.status === "error" ? <LoadError onRetry={retry} /> : null}
+        {entry.status === "blocked" ? (
+          <GroupLimitBlock email={email} groups={groups} onWaitlist={entry.onWaitlist} />
+        ) : null}
+        {entry.status === "ready" ? (
           // The margins keep the field that takes the focus clear of the header and of the action bar.
           <form ref={formRef} id={formId} noValidate onSubmit={submit} className="flex flex-col gap-4 **:scroll-my-24">
             {step === 1 ? (
@@ -171,9 +173,9 @@ function NewGroupFlow({ email, groups }: { email: string; groups: readonly Group
               <CourtStep {...stepProps} onEdit={editCourt} />
             )}
           </form>
-        )}
+        ) : null}
       </main>
-      {asksAccountName === null ? null : (
+      {entry.status === "ready" ? (
         <ActionBar>
           {isSessionOver(creation.error) ? <SaveFailure error={creation.error} /> : null}
           <SaveButton type="submit" form={formId} isSaving={isLocked && creation.kind === "answered"} disabled={isLocked}>
@@ -190,7 +192,7 @@ function NewGroupFlow({ email, groups }: { email: string; groups: readonly Group
             </SaveButton>
           ) : null}
         </ActionBar>
-      )}
+      ) : null}
     </div>
   )
 }

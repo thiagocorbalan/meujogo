@@ -3,6 +3,7 @@ import { ForbiddenError, NotFoundError } from "../../../kernel/domain-error.js"
 import type { GroupRole } from "../../../kernel/group-role.js"
 import type { MemberAuditEntry } from "../domain/member-audit.js"
 import {
+  AlreadyOwnsGroupError,
   OnlyOwnerManagesAdminsError,
   OwnerIsProtectedError,
 } from "../domain/member-errors.js"
@@ -14,6 +15,7 @@ import type {
   MemberRecord,
   MemberRepository,
   MembersInAction,
+  MembersInTransfer,
 } from "./ports/member-repository.js"
 import { RemoveMember } from "./remove-member.js"
 import { TransferOwnership } from "./transfer-ownership.js"
@@ -28,6 +30,8 @@ class FakeMembers implements MemberRepository {
   rows: Membership[] = []
   players: Player[] = []
   log: MemberAuditEntry[] = []
+  /** What the target owns besides this group. */
+  targetOwnership = { ownedGroups: 0, maxGroupsOwned: 1 }
 
   given(id: string, role: GroupRole, { withPlayer = false } = {}) {
     const userId = `user_${id}`
@@ -80,6 +84,18 @@ class FakeMembers implements MemberRepository {
         this.log.push(entry)
       },
     })
+  }
+
+  transfer<Result>(
+    ref: MemberActionRef,
+    work: (members: MembersInTransfer) => Promise<Result>
+  ) {
+    return this.act(ref, (members) =>
+      work({
+        ...members,
+        readTargetOwnership: async () => this.targetOwnership,
+      })
+    )
   }
 
   get owners() {
@@ -307,6 +323,66 @@ describe("TransferOwnership (RN-233)", () => {
       expect(members.snapshot()).toEqual(before)
     }
   )
+})
+
+describe("TransferOwnership to who already owns groups (RN-175, RN-233)", () => {
+  it.each([
+    [1, 1],
+    [2, 2],
+    [0, 0],
+  ])(
+    "refuses who owns %i with a limit of %i and changes nothing",
+    async (ownedGroups, maxGroupsOwned) => {
+      members.targetOwnership = { ownedGroups, maxGroupsOwned }
+      const before = members.snapshot()
+
+      await expect(transfer(ref("olga", "igor"))).rejects.toBeInstanceOf(
+        AlreadyOwnsGroupError
+      )
+      expect(members.snapshot()).toEqual(before)
+    }
+  )
+
+  it("accepts who has a higher limit", async () => {
+    members.targetOwnership = { ownedGroups: 1, maxGroupsOwned: 2 }
+
+    await transfer(ref("olga", "igor"))
+
+    expect(members.owners.map(({ id }) => id)).toEqual(["igor"])
+  })
+
+  it("does not give the group back to who created another meanwhile", async () => {
+    await transfer(ref("olga", "igor"))
+    members.targetOwnership = { ownedGroups: 1, maxGroupsOwned: 1 }
+
+    await expect(transfer(ref("igor", "olga"))).rejects.toBeInstanceOf(
+      AlreadyOwnsGroupError
+    )
+    expect(members.owners.map(({ id }) => id)).toEqual(["igor"])
+  })
+
+  it("gives the group back to who owns no other", async () => {
+    await transfer(ref("olga", "igor"))
+    await transfer(ref("igor", "olga"))
+
+    expect(members.owners.map(({ id }) => id)).toEqual(["olga"])
+  })
+
+  it("lets the owner be the target, who owns this very group", async () => {
+    members.targetOwnership = { ownedGroups: 1, maxGroupsOwned: 1 }
+
+    await expect(transfer(ref("olga", "olga"))).resolves.toMatchObject({
+      role: "owner",
+    })
+  })
+
+  it("tells who is not the owner nothing about the groups of the target", async () => {
+    members.targetOwnership = { ownedGroups: 1, maxGroupsOwned: 1 }
+
+    await expect(transfer(ref("ana", "igor"))).rejects.toBeInstanceOf(
+      ForbiddenError
+    )
+  })
 })
 
 const ACTIONS: [string, (target: MemberActionRef) => Promise<unknown>][] = [

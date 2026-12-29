@@ -27,6 +27,7 @@ export {
   type LowContrastError,
   type UpdateGroupIdentityRequest,
 } from "./group-identity.ts"
+export { groupLimitSchema, type GroupLimit } from "./group-limit.ts"
 export {
   MAX_GROUP_RULES,
   countGroupRulesCharacters,

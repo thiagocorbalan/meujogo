@@ -102,14 +102,7 @@ services:
 
   api:
     <<: *app
-    working_dir: /app/apps/api
-    # Nest follows its own code and the types of the packages; Node follows the code of the packages.
-    command:
-      - node_modules/.bin/nest
-      - start
-      - --watch
-      - --exec
-      - node --watch-preserve-output --watch-path=../../packages/shared/dist --watch-path=../../packages/engines/dist
+    command: ["sh", "infra/docker/api.sh"]
     env_file:
       - path: ${API_ENV_FILE:-apps/api/.env}
         required: false
@@ -173,6 +166,8 @@ services:
   nginx:
     profiles: [app]
     image: nginx:1.30.9-alpine
+    command: ["sh", "/etc/nginx/conf.d/start.sh"]
+    init: true
     ports:
       - "127.0.0.1:${HTTP_PORT:-80}:80"
     volumes:

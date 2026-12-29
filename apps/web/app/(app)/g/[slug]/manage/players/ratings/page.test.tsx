@@ -408,6 +408,22 @@ describe("saving", () => {
     expect(screen.queryByRole("alert")).toBeNull()
   })
 
+  test("offers to save the others when somebody was removed", async () => {
+    const { api, server } = openRatings()
+    await loaded()
+    api.handlers[SAVE] = () => {
+      server.players = [lucao, bia]
+      return refusal(409, "player_removed", "Este jogador foi removido e não pode mais ser alterado.")
+    }
+    tap("Dudu", "Alta")
+    tap("Lucão", "Alta")
+    fireEvent.click(saveButton())
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Dudu saiu da lista e não vai ser salvo. Salve de novo para gravar os outros."
+    )
+  })
+
   test("says so when a player is gone and the list could not be read again", async () => {
     const { api } = openRatings({ handlers: { [SAVE]: () => refusal(404, "not_found", "Não encontramos.") } })
     await loaded()

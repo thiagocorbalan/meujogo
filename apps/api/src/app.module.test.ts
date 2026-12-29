@@ -40,6 +40,12 @@ import {
   InvalidImageError,
 } from "./kernel/image-errors.js"
 import {
+  AccountBusyError,
+  AccountDeletionChangedError,
+  OwnerMustTransferGroupError,
+  SuperadminIsProtectedError,
+} from "./modules/account/domain/account-errors.js"
+import {
   InvalidEmailAddressError,
   SignInCodeRateLimitedError,
 } from "./modules/auth/domain/auth-errors.js"
@@ -72,6 +78,7 @@ import {
 } from "./modules/members/domain/member-errors.js"
 import {
   PlayerHasHistoryError,
+  PlayerRemovedError,
   PlayerRequestedError,
 } from "./modules/players/domain/player-errors.js"
 import { RulesBusyError } from "./modules/rules/domain/rules-errors.js"
@@ -209,6 +216,19 @@ describe("AppModule invites", () => {
   })
 })
 
+describe("AppModule account", () => {
+  it.each([
+    ["GET", "/me/account"],
+    ["DELETE", "/me"],
+  ])("asks for a session on %s %s", async (method, path) => {
+    failure = new UnauthenticatedError()
+
+    const response = await fetch(new URL(path, url), { method })
+
+    expect(response.status).toBe(401)
+  })
+})
+
 describe("AppModule error filters", () => {
   it.each([
     [new UnauthenticatedError(), 401, "unauthenticated"],
@@ -234,6 +254,11 @@ describe("AppModule error filters", () => {
     [new AlreadyOwnsGroupError(), 409, "already_owns_group"],
     [new RulesBusyError(), 503, "rules_busy"],
     [new PlayerRequestedError(), 409, "player_requested"],
+    [new PlayerRemovedError(), 409, "player_removed"],
+    [new OwnerMustTransferGroupError([]), 409, "owner_must_transfer_group"],
+    [new SuperadminIsProtectedError(), 409, "superadmin_is_protected"],
+    [new AccountBusyError(), 503, "account_busy"],
+    [new AccountDeletionChangedError(), 409, "account_deletion_changed"],
     [new InviteExpiredError(), 410, "invite_expired"],
     [new GroupUnavailableError(), 410, "group_unavailable"],
     [new PlayerAlreadyClaimedError(), 409, "player_already_claimed"],

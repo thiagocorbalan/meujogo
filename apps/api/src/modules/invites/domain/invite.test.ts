@@ -14,6 +14,7 @@ const RACHA: InvitedGroup = {
   emblemKey: null,
   accentColor: null,
   suspendedAt: null,
+  closedAt: null,
 }
 
 describe("the invite", () => {
@@ -29,15 +30,23 @@ describe("the invite", () => {
     expect(requireOpen({ expiresAt: LATER, group: RACHA }, NOW)).toBe(RACHA)
   })
 
-  it("says that it expired before anything about the group", () => {
-    const group = { ...RACHA, suspendedAt: NOW }
+  it.each([
+    ["suspended (RN-205)", { suspendedAt: NOW }],
+    ["closed (RN-238)", { closedAt: NOW }],
+  ])("is unavailable in a group %s, even past its date", (_what, change) => {
+    const group = { ...RACHA, ...change }
 
+    for (const expiresAt of [LATER, NOW]) {
+      expect(() => requireOpen({ expiresAt, group }, NOW)).toThrow(
+        GroupUnavailableError
+      )
+    }
+  })
+
+  it("is expired when it is not the link of any group, or past its date", () => {
     expect(() => requireOpen(null, NOW)).toThrow(InviteExpiredError)
-    expect(() => requireOpen({ expiresAt: NOW, group }, NOW)).toThrow(
+    expect(() => requireOpen({ expiresAt: NOW, group: RACHA }, NOW)).toThrow(
       InviteExpiredError
-    )
-    expect(() => requireOpen({ expiresAt: LATER, group }, NOW)).toThrow(
-      GroupUnavailableError
     )
   })
 })

@@ -25,7 +25,16 @@ describe("DrizzleInviteRepository readings", () => {
 
   it("finds the invite and its group by the whole token", async () => {
     const { invites, queries } = repositoryAnswering(() => [
-      [EXPIRES_AT, "group_1", "racha", "Racha", "emblem.webp", "#2E0B57", null],
+      [
+        EXPIRES_AT,
+        "group_1",
+        "racha",
+        "Racha",
+        "emblem.webp",
+        "#2E0B57",
+        null,
+        null,
+      ],
     ])
 
     await expect(invites.findByToken("token")).resolves.toEqual({
@@ -37,6 +46,7 @@ describe("DrizzleInviteRepository readings", () => {
         emblemKey: "emblem.webp",
         accentColor: "#2E0B57",
         suspendedAt: null,
+        closedAt: null,
       },
     })
     expect(queries[0]?.text).toContain(`where "invite"."token" = $1`)
@@ -49,7 +59,7 @@ describe("DrizzleInviteRepository readings", () => {
     await expect(invites.findByToken("token")).resolves.toBeNull()
   })
 
-  it("lists the players of the group without an account and without a request", async () => {
+  it("lists the players of the group without an account, not removed and without a request", async () => {
     const { invites, queries } = repositoryAnswering(() => [
       ["player_1", "Igor", null, "outfield", null],
     ])
@@ -64,7 +74,7 @@ describe("DrizzleInviteRepository readings", () => {
       },
     ])
     expect(queries[0]?.text).toContain(
-      `where ("player"."group_id" = $1 and "player"."user_id" is null and not exists ` +
+      `where ("player"."group_id" = $1 and "player"."user_id" is null and "player"."removed_at" is null and not exists ` +
         `(select "id" from "group_member" where "group_member"."requested_player_id" = "player"."id"))`
     )
     expect(queries[0]?.params).toEqual(["group_1"])

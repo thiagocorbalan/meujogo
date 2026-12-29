@@ -64,6 +64,7 @@ class FakeEntries implements EntryRepository {
           emblemKey: null,
           accentColor: null,
           suspendedAt: this.suspendedAt,
+          closedAt: null,
         },
       },
       findSettings: async () =>

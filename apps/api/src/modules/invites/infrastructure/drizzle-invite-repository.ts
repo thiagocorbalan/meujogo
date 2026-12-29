@@ -73,6 +73,7 @@ export class DrizzleInviteRepository implements InviteRepository {
         and(
           eq(player.groupId, groupId),
           isNull(player.userId),
+          isNull(player.removedAt),
           notExists(requests)
         )
       )

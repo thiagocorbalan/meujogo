@@ -46,7 +46,11 @@ const PROVIDER_TOKEN_PATHS = ["/refresh-token", "/get-access-token"]
 // It saves a name of any size; the account changes only through the API's own route.
 const UPDATE_ACCOUNT_PATH = "/update-user"
 
+// Signing in with Google already links by the e-mail, and this one keeps the address of who gives up halfway.
+const LINK_PROVIDER_PATH = "/link-social"
+
 const CLOSED_PATHS = [
+  LINK_PROVIDER_PATH,
   UPDATE_ACCOUNT_PATH,
   ...UNUSED_PLUGIN_PATHS,
   ...PROVIDER_TOKEN_PATHS,

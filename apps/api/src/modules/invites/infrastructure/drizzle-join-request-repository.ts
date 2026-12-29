@@ -121,7 +121,13 @@ class DrizzleAnswerInProgress implements AnswerInProgress {
     const linked = await this.tx
       .update(player)
       .set({ userId })
-      .where(and(isPlayerOf(this.ref.groupId, playerId), isNull(player.userId)))
+      .where(
+        and(
+          isPlayerOf(this.ref.groupId, playerId),
+          isNull(player.userId),
+          isNull(player.removedAt)
+        )
+      )
       .returning({ id: player.id })
     return linked.length > 0
   }

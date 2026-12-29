@@ -6,7 +6,7 @@ import { DrizzleEntryRepository } from "./drizzle-entry-repository.js"
 
 const NINA = { token: "token", userId: "user_1" }
 const EXPIRES_AT = "2027-01-03 12:00:00+00"
-const GROUP_ROW = ["group_1", "racha", "Racha", null, null, null]
+const GROUP_ROW = ["group_1", "racha", "Racha", null, null, null, EXPIRES_AT]
 
 /** What each reading answers when nobody else is around. */
 function usualAnswer(text: string): unknown[][] {
@@ -76,6 +76,7 @@ describe("DrizzleEntryRepository.enter", () => {
           emblemKey: null,
           accentColor: null,
           suspendedAt: null,
+          closedAt: new Date("2027-01-03T12:00:00Z"),
         },
       },
     })
@@ -143,10 +144,11 @@ describe("what an entry reads of the group", () => {
 
 describe("the player of an entry", () => {
   it.each([
-    ["free", [[null]], [], true],
-    ["linked to an account", [["user_2"]], [], false],
+    ["free", [[null, null]], [], true],
+    ["linked to an account", [["user_2", null]], [], false],
+    ["removed (RN-236)", [[null, EXPIRES_AT]], [], false],
     ["deleted, or of another group", [], [], false],
-    ["requested", [[null]], [["member_2"]], false],
+    ["requested", [[null, null]], [["member_2"]], false],
   ])(
     "is looked up in the group under the lock: %s",
     async (_what, player, requests, isFree) => {

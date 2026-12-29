@@ -3,7 +3,7 @@ import { cn } from "@meujogo/ui/lib/utils"
 import { Icon } from "@meujogo/ui/components/icon"
 import { iconPath } from "@meujogo/ui/icons"
 import { PlayerAvatar } from "@meujogo/ui/components/mj/player-avatar"
-import { HeaderButton, ImmersiveBlock, ImmersiveSheet, DetailHeader, ImmersiveHeader, RootHeader } from "@meujogo/ui/components/mj/header"
+import { HeaderButton, ProfileButton, ImmersiveBlock, ImmersiveSheet, DetailHeader, ImmersiveHeader, RootHeader } from "@meujogo/ui/components/mj/header"
 import { Hero, HeroAction, HeroNumber, HeroPill } from "@meujogo/ui/components/mj/hero"
 import { BrandPattern } from "@meujogo/ui/components/mj/brand-pattern"
 import { LiveDot, LiveBadge } from "@meujogo/ui/components/mj/live-badge"
@@ -745,6 +745,17 @@ export function ScreenPatterns() {
               subtitle="Convite"
               action={<HeaderButton icon={iconPath("sign-out")} label="Sair" />}
             />
+          </Phone>
+        </Demo>
+      </Block>
+
+      <Block title="Avatar que abre a conta" note={<>O <Code>ProfileButton</Code> do topo raiz, também solto para quem está sem grupo: 32 px visíveis, 44 px de área de toque.</>}>
+        <Demo>
+          <Phone>
+            <div className="flex h-topbar items-center justify-end gap-3 bg-surface px-4">
+              <HeaderButton icon={iconPath("sign-out")} label="Sair" />
+              <ProfileButton avatar={<PlayerAvatar initials="RF" size={32} />} onClick={() => {}} />
+            </div>
           </Phone>
         </Demo>
       </Block>

@@ -14,7 +14,7 @@ import {
 } from "./application/ports/player-repository.js"
 import { RatePlayers } from "./application/rate-players.js"
 import { ReactivatePlayer } from "./application/reactivate-player.js"
-import { UpdateMyNickname } from "./application/update-my-nickname.js"
+import { UpdateMyPlayer } from "./application/update-my-player.js"
 import { UpdatePlayer } from "./application/update-player.js"
 import { DrizzlePlayerRepository } from "./infrastructure/drizzle-player-repository.js"
 import { PlayerPhotosController } from "./presentation/player-photos.controller.js"
@@ -63,9 +63,9 @@ const providers: Provider[] = [
     useFactory: (players: PlayerRepository) => new RatePlayers(players, now),
   },
   {
-    provide: UpdateMyNickname,
+    provide: UpdateMyPlayer,
     inject: [PLAYER_REPOSITORY],
-    useFactory: (players: PlayerRepository) => new UpdateMyNickname(players),
+    useFactory: (players: PlayerRepository) => new UpdateMyPlayer(players),
   },
   {
     provide: DeactivatePlayer,

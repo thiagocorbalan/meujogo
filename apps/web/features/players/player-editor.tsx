@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent, type RefObject } from "react"
 import Link from "next/link"
-import { createPlayerRequestSchema, type PlayerWithAttributes, type UpdatePlayerRequest } from "@meujogo/shared"
+import type { PlayerWithAttributes, UpdatePlayerRequest } from "@meujogo/shared"
 import { Icon } from "@meujogo/ui/components/icon"
 import { AttributeRating, type AttributeValues } from "@meujogo/ui/components/mj/attribute-rating"
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
@@ -18,9 +18,10 @@ import { ApiError, errorText, mayHaveBeenWritten } from "../../lib/api-client"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { attributesOf } from "./player-attributes"
 import { PlayerExit } from "./player-exit"
-import { displayName, POSITIONS } from "./player-names"
+import { displayName, POSITIONS, readNames, type NameTexts } from "./player-names"
 import {
   createPlayer,
+  isPlayerRemoved,
   updatePlayer,
   uploadPlayerPhoto,
   useIsSavingPlayers,
@@ -83,8 +84,6 @@ export function PlayerEditor({ slug, player, isOpen, onClose, listRef }: PlayerE
 
 type Details = Pick<PlayerWithAttributes, "name" | "nickname" | "position" | "type">
 
-type Texts = { name: string; nickname: string }
-
 type Saving = {
   details: Details
   /** Only for a new player; the ones left out are up to the API. */
@@ -102,7 +101,7 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
   const [type, setType] = useState(player?.type ?? "regular")
   const [attributes, setAttributes] = useState<Partial<AttributeValues>>(player ? attributesOf(player) : {})
   const [photo, setPhoto] = useState<File | null>(null)
-  const [textErrors, setTextErrors] = useState<Partial<Texts>>({})
+  const [textErrors, setTextErrors] = useState<Partial<NameTexts>>({})
   const [photoError, setPhotoError] = useState<string | null>(null)
   const [wasRatingLeft, setWasRatingLeft] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
@@ -121,15 +120,15 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
   function submit(event: FormEvent) {
     event.preventDefault()
     if (isSaving) return
-    const { texts, errors } = readTexts(player, { name, nickname })
+    const { names, errors } = readNames(player, { name, nickname })
     setTextErrors(errors)
-    if (!texts) {
+    if (!names) {
       const firstWrong = errors.name ? nameRef : nicknameRef
       firstWrong.current?.focus()
       return
     }
     setPhotoError(null)
-    const details = { ...texts, position, type }
+    const details = { ...names, position, type }
     if (player && !photo && !hasChanges(changesOf(player, details))) {
       // The failure of a previous try no longer applies.
       save.reset()
@@ -138,7 +137,7 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
     }
     save.mutate(
       { details, attributes: player ? {} : attributes, photo },
-      { onSuccess: ({ player: saved, photoFailure }) => finish(saved, photoFailure) }
+      { onSuccess: ({ player: saved, photoFailure }) => finish(saved, photoFailure), onError: leaveIfRemoved }
     )
   }
 
@@ -148,7 +147,18 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
     if (!hasUnsavedRating) onClose()
   }
 
+  /** Nothing else can be done here with a player whose account was deleted. */
+  function leaveIfRemoved(error: unknown) {
+    if (!isPlayerRemoved(error)) return
+    toast.error(errorText(error))
+    onLeaveList()
+  }
+
   function finish(saved: PlayerWithAttributes, photoFailure: unknown) {
+    if (isPlayerRemoved(photoFailure)) {
+      leaveIfRemoved(photoFailure)
+      return
+    }
     const savedName = displayName(saved)
     if (!player) {
       onClose()
@@ -178,6 +188,7 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
         setPlayer(saved)
         toast.success("Atributos salvos.")
       },
+      onError: leaveIfRemoved,
     })
   }
 
@@ -274,32 +285,6 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
       ) : null}
     </div>
   )
-}
-
-type TextsReading = {
-  texts: Pick<Details, "name" | "nickname"> | null
-  errors: Partial<Texts>
-}
-
-/** Checks only what was changed: a player from before the maximums can have a longer text, and keep it. */
-function readTexts(player: PlayerWithAttributes | null, { name, nickname }: Texts): TextsReading {
-  const current = { name: player?.name ?? "", nickname: player?.nickname ?? null }
-  const parsed = player
-    ? createPlayerRequestSchema.partial().safeParse({
-        name: isSameText(name, current.name) ? undefined : name,
-        nickname: isSameText(nickname, current.nickname ?? "") ? undefined : nickname,
-      })
-    : createPlayerRequestSchema.safeParse({ name, nickname })
-  if (!parsed.success) {
-    const messageOf = (field: keyof Texts) => parsed.error.issues.find(({ path }) => path[0] === field)?.message
-    return { texts: null, errors: { name: messageOf("name"), nickname: messageOf("nickname") } }
-  }
-  const { name: newName = current.name, nickname: newNickname = current.nickname } = parsed.data
-  return { texts: { name: newName, nickname: newNickname }, errors: {} }
-}
-
-function isSameText(typed: string, saved: string): boolean {
-  return typed.trim() === saved.trim()
 }
 
 /** The photo goes last, because it needs the player to exist; its failure does not undo the rest. */

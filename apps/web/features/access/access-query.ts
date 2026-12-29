@@ -1,6 +1,6 @@
 import { groupListSchema, type GroupSummary } from "@meujogo/shared"
 import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query"
-import { ApiError, apiGet, NetworkError, reach } from "../../lib/api-client"
+import { ApiError, apiGet, reach } from "../../lib/api-client"
 import { authClient } from "../../lib/auth-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import type { Access, SettledAccess } from "./resolve-redirect"
@@ -63,10 +63,18 @@ function dropDataOfOthers(client: QueryClient, email: string): void {
 }
 
 /** The write was not sent, because the session is not, or may not be, of the account that asked for it. */
-export class AccountNotConfirmedError extends NetworkError {
+export class AccountNotConfirmedError extends Error {
   constructor(cause?: unknown) {
-    super(cause)
+    super("The session is not known to be of the account that asked", { cause })
     this.name = "AccountNotConfirmedError"
+  }
+}
+
+/** Somebody else signed in on another tab, and the session is theirs now. */
+export class AccountChangedError extends AccountNotConfirmedError {
+  constructor() {
+    super()
+    this.name = "AccountChangedError"
   }
 }
 
@@ -84,7 +92,7 @@ export async function confirmAccount(client: QueryClient, email: string): Promis
   if (current === email) return
   if (current === null) throw new ApiError(401)
   await client.invalidateQueries({ queryKey: accessQuery.queryKey })
-  throw new AccountNotConfirmedError()
+  throw new AccountChangedError()
 }
 
 /** Reads the access again when the session is of another account. One that is over, or cannot be read, is not a change. */

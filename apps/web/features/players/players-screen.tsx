@@ -158,7 +158,7 @@ function PlayersList({ players, onEdit, ratingsPath, listRef, whenEmpty }: Playe
               <PlayerRow
                 key={player.id}
                 player={player}
-                onEdit={onEdit && hasAttributes(player) ? () => onEdit(player) : undefined}
+                onEdit={onEdit && hasAttributes(player) && !player.isRemoved ? () => onEdit(player) : undefined}
               />
             ))}
           </ListGroup>

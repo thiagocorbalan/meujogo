@@ -25,6 +25,7 @@ function players(count: number, withAccount: number): PlayerWithAttributes[] {
     avatarUrl: null,
     hasAccount: index < withAccount,
     isMe: index === 0,
+    isRemoved: false,
     skill: "low",
     fieldPosition: "defense",
     pace: "slow",

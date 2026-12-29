@@ -136,6 +136,19 @@ describe("writing", () => {
     await expect(apiDelete("/groups/racha/players/1")).resolves.toBeUndefined()
 
     expect(fetch.mock.calls[0][1]?.method).toBe("DELETE")
+    expect(fetch.mock.calls[0][1]).not.toHaveProperty("body")
+  })
+
+  test("deletes with a body when there is one", async () => {
+    const fetch = stubFetch(async () => new Response(null, { status: 204 }))
+
+    await apiDelete("/me", { accountId: "u1" })
+
+    expect(fetch.mock.calls[0][1]).toMatchObject({
+      method: "DELETE",
+      body: '{"accountId":"u1"}',
+      headers: { "content-type": "application/json" },
+    })
   })
 
   test("uploads the file in the `file` field and leaves the content type to the browser", async () => {

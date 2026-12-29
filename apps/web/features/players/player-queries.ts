@@ -1,6 +1,7 @@
 import {
   playerListSchema,
   playerPhotoSchema,
+  playerSchema,
   playerWithAttributesListSchema,
   playerWithAttributesSchema,
   type CreatePlayerRequest,
@@ -9,6 +10,7 @@ import {
   type Player,
   type PlayerRating,
   type PlayerWithAttributes,
+  type UpdateMyPlayerRequest,
   type UpdatePlayerRequest,
 } from "@meujogo/shared"
 import { useEffect } from "react"
@@ -138,7 +140,7 @@ export function useRatePlayers(slug: string, email: string) {
       })
       if (status === 403) void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
       // Still saving until the new list tells who is gone.
-      if (status === 404) await refresh
+      if (status === 404 || isPlayerRemoved(error)) await refresh
     },
   })
 }
@@ -153,6 +155,22 @@ async function storePlayers(queryClient: QueryClient, slug: string, saved: reado
   queryClient.setQueryData(playerAttributesQuery(slug).queryKey, (list) =>
     list && { players: list.players.map((player) => savedById.get(player.id) ?? player).toSorted(compareForRating) }
   )
+}
+
+/** Puts what the person changed in their own player in the lists of the group, whoever reads them. */
+export async function storeMyPlayer(
+  queryClient: QueryClient,
+  slug: string,
+  id: string,
+  changes: Partial<Pick<Player, "name" | "nickname" | "avatarUrl">>
+): Promise<void> {
+  const queryKey = playersKey(slug)
+  await queryClient.cancelQueries({ queryKey })
+  queryClient.setQueriesData<{ players: Player[] }>(
+    { queryKey },
+    (list) => list && { players: list.players.map((player) => (player.id === id ? { ...player, ...changes } : player)) }
+  )
+  refreshPlayers(queryClient, slug)
 }
 
 export function useIsSavingPlayers(slug: string): boolean {
@@ -170,6 +188,10 @@ export async function createPlayersBatch(slug: string, batch: CreatePlayersBatch
 
 export function updatePlayer(slug: string, id: string, changes: UpdatePlayerRequest): Promise<PlayerWithAttributes> {
   return apiWrite("PATCH", `${playersPath(slug)}/${id}`, playerWithAttributesSchema, changes)
+}
+
+export function updateMyPlayer(slug: string, changes: UpdateMyPlayerRequest): Promise<Player> {
+  return apiWrite("PATCH", `${playersPath(slug)}/me`, playerSchema, changes)
 }
 
 export function deactivatePlayer(slug: string, id: string): Promise<PlayerWithAttributes> {
@@ -191,6 +213,11 @@ export async function uploadPlayerPhoto(slug: string, id: string, photo: File): 
 
 function isAccessRefused(error: Error | null): boolean {
   return [401, 403, 404].includes(statusOf(error) ?? 0)
+}
+
+/** The account behind the player was deleted, so the API refuses every change in it. */
+export function isPlayerRemoved(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "player_removed"
 }
 
 export function statusOf(error: unknown): number | null {

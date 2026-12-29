@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { ForbiddenError, NotFoundError } from "../../../kernel/domain-error.js"
 import type { GroupRole } from "../../../kernel/group-role.js"
 import { InvalidImageError } from "../../../kernel/image-errors.js"
+import { PlayerRemovedError } from "../domain/player-errors.js"
 import { newPlayer, type Player } from "../domain/player.js"
 import { ChangePlayerPhoto } from "./change-player-photo.js"
 import type { PlayerRef } from "./ports/player-repository.js"
@@ -12,6 +13,7 @@ const ana: Player = {
   id: "player_1",
   userId: "ana",
   avatarKey: "old.webp",
+  removedAt: null,
 }
 const content = new Uint8Array([1])
 
@@ -36,11 +38,12 @@ class FakeImages {
 
 class FakePlayers {
   avatarKey: string | null = "old.webp"
+  player = ana
 
   async find(ref: PlayerRef) {
     const isPlayer =
       ref.groupId === player.groupId && ref.playerId === player.playerId
-    return isPlayer ? ana : null
+    return isPlayer ? this.player : null
   }
 
   async replaceAvatar(_ref: PlayerRef, avatarKey: string) {
@@ -124,6 +127,26 @@ describe("ChangePlayerPhoto (RN-240)", () => {
     players.replaceAvatar = () => Promise.reject(new Error("boom"))
 
     await expect(change()).rejects.toThrow("boom")
+    expect([...images.saved]).toEqual(["old.webp"])
+  })
+
+  it("stores no file for a removed player (RN-236)", async () => {
+    const { players, images, change } = setup()
+    players.player = { ...ana, userId: null, removedAt: new Date() }
+    let stored = 0
+    images.save = async () => `new-${(stored += 1)}.webp`
+
+    await expect(change()).rejects.toBeInstanceOf(PlayerRemovedError)
+    expect(stored).toBe(0)
+  })
+
+  it("deletes the new file when the account is deleted meanwhile (RN-235)", async () => {
+    const { players, images, change } = setup()
+    players.replaceAvatar = () => Promise.reject(new PlayerRemovedError())
+
+    await expect(change({ role: "player", userId: "ana" })).rejects.toThrow(
+      PlayerRemovedError
+    )
     expect([...images.saved]).toEqual(["old.webp"])
   })
 

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { DetailHeader, RootHeader } from "./header.tsx"
+import { DetailHeader, ProfileButton, RootHeader } from "./header.tsx"
 
 afterEach(cleanup)
 
@@ -52,6 +52,17 @@ describe("RootHeader", () => {
     expect(switcher.contains(screen.getByTestId("crest"))).toBe(true)
     // Only the wordmark of the home tab: the crest takes the place of the symbol.
     expect(document.querySelectorAll('[data-slot="brand-mark"]')).toHaveLength(brand === "primary" ? 1 : 0)
+  })
+})
+
+describe("ProfileButton", () => {
+  it("opens the account outside the root header too", () => {
+    const onClick = vi.fn()
+    render(<ProfileButton avatar="RF" onClick={onClick} />)
+
+    fireEvent.click(screen.getByRole("button", { name: "Minha conta" }))
+
+    expect(onClick).toHaveBeenCalledTimes(1)
   })
 })
 

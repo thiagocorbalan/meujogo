@@ -11,11 +11,12 @@ import { AuthorizeTotpEnrollment } from "./application/authorize-totp-enrollment
 import { ConsumeTotpAttempt } from "./application/consume-totp-attempt.js"
 import { AccessWindow } from "./domain/access-window.js"
 import { TOTP_ATTEMPT_RATE_LIMIT } from "./domain/totp.js"
+import { BetterAuthForgetSession } from "./infrastructure/better-auth-forget-session.js"
 import { BetterAuthSessionReader } from "./infrastructure/better-auth-session-reader.js"
 import { concealTwoFactorRoutes } from "./presentation/conceal-two-factor-routes.js"
 import { AUTH_ERROR_RESPONSES } from "./presentation/auth-error-responses.js"
 import { withApiErrorBody } from "./presentation/with-api-error-body.js"
-import { withSingleAuthenticator } from "./infrastructure/better-auth/auth-database.js"
+import { withPostgresRefusals } from "./infrastructure/better-auth/auth-database.js"
 import { createAuth } from "./infrastructure/better-auth/create-auth.js"
 
 const ORIGIN = "http://localhost:8080"
@@ -83,10 +84,10 @@ function totpUseCases() {
 
 type AuthDatabase = ReturnType<typeof memoryAdapter>
 
-function serveWith(database: AuthDatabase) {
+function serveWith(database: AuthDatabase, extra: Partial<Env> = {}) {
   auth = createAuth({
     database,
-    env,
+    env: { ...env, ...extra },
     consumeSignInCodeQuota: { execute: async () => {} },
     deliverSignInCode: {
       execute: async ({ email, code }) => void codes.set(email, code),
@@ -181,6 +182,81 @@ function endpointsOf(pluginId: string): [string, "GET" | "POST"][] {
     path ? [[path, options.method === "GET" ? "GET" : "POST"]] : []
   )
 }
+
+describe("deleting an account", () => {
+  it.each([
+    ["POST", "/delete-user"],
+    ["GET", "/delete-user/callback?token=any"],
+  ] as const)(
+    "has no way of its own in Better Auth: %s %s",
+    async (method, path) => {
+      const cookie = cookieOf(await signIn("player@example.com"))
+
+      const response = await request(path, { method, cookie })
+
+      expect(response.status).toBe(404)
+      expect(tables.user).toHaveLength(1)
+    }
+  )
+
+  it("takes the cookie out of the browser even with the session already gone", async () => {
+    const response = await signIn("player@example.com")
+    const names = response.headers
+      .getSetCookie()
+      .map((cookie) => cookie.split("=")[0])
+    tables.user = []
+    tables.session = []
+
+    const cleared = await new BetterAuthForgetSession(auth.api).execute(
+      new Headers({ cookie: cookieOf(response) })
+    )
+
+    for (const name of names) {
+      expect(cleared).toContainEqual(
+        expect.stringMatching(new RegExp(`^${name}=; .*Max-Age=0`))
+      )
+    }
+  })
+})
+
+describe("Google", () => {
+  beforeEach(() => {
+    serveWith(memoryAdapter(tables), {
+      GOOGLE_CLIENT_ID: "id",
+      GOOGLE_CLIENT_SECRET: "secret",
+    })
+  })
+
+  it("starts a login without keeping who asks for it", async () => {
+    const cookie = cookieOf(await signIn("player@example.com"))
+
+    const response = await request("/sign-in/social", {
+      cookie,
+      body: { provider: "google", callbackURL: ORIGIN },
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      url: expect.stringMatching(/^https:\/\/accounts\.google\.com\//),
+    })
+    expect(tables.verification).toHaveLength(1)
+    expect(JSON.stringify(tables.verification)).not.toContain(
+      "player@example.com"
+    )
+  })
+
+  it("is never linked by a route of its own, which would keep the e-mail", async () => {
+    const cookie = cookieOf(await signIn("player@example.com"))
+
+    const response = await request("/link-social", {
+      cookie,
+      body: { provider: "google", callbackURL: ORIGIN },
+    })
+
+    expect(response.status).toBe(404)
+    expect(tables.verification).toEqual([])
+  })
+})
 
 describe("platform role", () => {
   it("gives a new account the user role", async () => {
@@ -507,7 +583,7 @@ describe("TOTP", () => {
   it("answers a conflict to who loses the race to enroll", async () => {
     const memory = memoryAdapter(tables)
     serveWith(
-      withSingleAuthenticator((options) => {
+      withPostgresRefusals((options) => {
         const adapter = memory(options)
         const create: typeof adapter.create = (input) => {
           if (input.model !== "twoFactor") return adapter.create(input)
@@ -611,7 +687,7 @@ describe("TOTP", () => {
     const { secret, cookie } = await enroll()
     await verify(cookie, wrongCode(secret))
     // An unknown provider makes the library log through the same path.
-    await request("/link-social", { cookie, body: { provider: "google" } })
+    await request("/sign-in/social", { cookie, body: { provider: "google" } })
 
     const log = lines.join("\n")
     expect(log).toContain("Provider not found")

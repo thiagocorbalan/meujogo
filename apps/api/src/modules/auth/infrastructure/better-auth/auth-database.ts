@@ -2,7 +2,10 @@ import { drizzleAdapter } from "@better-auth/drizzle-adapter"
 import { HttpStatus } from "@nestjs/common"
 import { APIError } from "better-auth/api"
 import type { Database } from "../../../../db/database.js"
-import { isUniqueViolation } from "../../../../db/postgres-error.js"
+import {
+  isForeignKeyViolation,
+  isUniqueViolation,
+} from "../../../../db/postgres-error.js"
 import * as schema from "../../../../db/schema/index.js"
 import { apiErrorForStatus } from "../../../../http-error.js"
 
@@ -10,11 +13,14 @@ type CreateAdapter = ReturnType<typeof drizzleAdapter>
 type Adapter = ReturnType<CreateAdapter>
 
 export function authDatabase(db: Database): CreateAdapter {
-  return withSingleAuthenticator(drizzleAdapter(db, { provider: "pg", schema }))
+  return withPostgresRefusals(drizzleAdapter(db, { provider: "pg", schema }))
 }
 
-/** The plugin reads before it inserts, so of two enrollments at once the database refuses one. */
-export function withSingleAuthenticator(
+/**
+ * Better Auth reads before it inserts, so the database has the last word on two
+ * enrollments at once and on an account deleted in between.
+ */
+export function withPostgresRefusals(
   createAdapter: CreateAdapter
 ): CreateAdapter {
   return (options) => {
@@ -23,10 +29,16 @@ export function withSingleAuthenticator(
       try {
         return await adapter.create(input)
       } catch (error) {
-        if (input.model !== "twoFactor" || !isUniqueViolation(error)) {
-          throw error
+        if (isForeignKeyViolation(error)) {
+          throw new APIError(
+            "UNAUTHORIZED",
+            apiErrorForStatus(HttpStatus.UNAUTHORIZED)
+          )
         }
-        throw new APIError("CONFLICT", apiErrorForStatus(HttpStatus.CONFLICT))
+        if (input.model === "twoFactor" && isUniqueViolation(error)) {
+          throw new APIError("CONFLICT", apiErrorForStatus(HttpStatus.CONFLICT))
+        }
+        throw error
       }
     }
     return { ...adapter, create }

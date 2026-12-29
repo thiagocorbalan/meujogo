@@ -39,7 +39,7 @@ export interface InviteRepository {
   /** Expired or not. */
   findByToken(token: string): Promise<FoundInvite | null>
   findParticipation(person: PersonInGroup): Promise<Participation | null>
-  /** Without an account and not requested by anyone, in no particular order. */
+  /** Without an account, not removed and not requested by anyone, in no particular order. */
   listClaimablePlayers(groupId: string): Promise<ClaimablePlayer[]>
   /** `null` when the group has not written its rules. */
   findRules(groupId: string): Promise<RulesToAccept | null>

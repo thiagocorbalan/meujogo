@@ -2,7 +2,7 @@
 export const DEFAULT_MAX_GROUPS_OWNED = 1
 
 export interface GroupOwnership {
-  /** Suspended groups do not count. */
+  /** Suspended and closed groups do not count. */
   readonly ownedGroups: number
   readonly maxGroupsOwned: number
 }

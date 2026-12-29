@@ -88,14 +88,13 @@ export const createPlayersBatchRequestSchema = z.object({
 
 export const updatePlayerRequestSchema = createPlayerRequestSchema
   .partial()
-  .refine(
-    (changes) => Object.values(changes).some((value) => value !== undefined),
-    CHANGE_REQUIRED
-  )
+  .refine(hasSomeChange, CHANGE_REQUIRED)
 
-export const updateMyPlayerRequestSchema = z.object({
-  nickname: nicknameSchema,
-})
+/** The rest of the player belongs to the admins. */
+export const updateMyPlayerRequestSchema = createPlayerRequestSchema
+  .pick({ name: true, nickname: true })
+  .partial()
+  .refine(hasSomeChange, CHANGE_REQUIRED)
 
 export const listPlayersQuerySchema = z.object({
   status: playerStatusSchema.optional(),
@@ -139,6 +138,8 @@ export const playerSchema = z.object({
   avatarUrl: z.url().nullable(),
   hasAccount: z.boolean(),
   isMe: z.boolean(),
+  /** The account behind the player was deleted, so nothing in it changes anymore. */
+  isRemoved: z.boolean(),
 })
 
 export const playerWithAttributesSchema = playerSchema.extend({
@@ -181,6 +182,10 @@ export type PlayerWithAttributesList = z.infer<
   typeof playerWithAttributesListSchema
 >
 export type PlayerPhoto = z.infer<typeof playerPhotoSchema>
+
+function hasSomeChange(changes: object): boolean {
+  return Object.values(changes).some((value) => value !== undefined)
+}
 
 function fitsInBatch(lines: readonly unknown[]): boolean {
   const filled = lines.filter(

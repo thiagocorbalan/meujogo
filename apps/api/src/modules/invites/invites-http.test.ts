@@ -210,23 +210,31 @@ describe("a link that does not work", () => {
       }
     )
 
-    it("is unavailable in a suspended group, without a reason or a name (RN-205)", async () => {
-      store.state.groups = [{ ...racha, suspendedAt: new Date() }]
+    describe.each([
+      ["suspended (RN-205)", { suspendedAt: new Date() }],
+      ["closed (RN-238)", { closedAt: new Date() }],
+    ])("of a group %s", (_what, change) => {
+      it.each([
+        ["valid", new Date(Date.now() + 60_000)],
+        ["past its date", new Date(0)],
+      ])(
+        "is unavailable while %s, without a reason or a name",
+        async (_when, expiresAt) => {
+          store.state.groups = [
+            { ...racha, ...change, invite: { token, expiresAt } },
+          ]
 
-      const { status, body } = await open(token)
+          const { status, body } = await open(token)
 
-      expect({ status, body }).toEqual(UNAVAILABLE)
-    })
+          expect({ status, body }).toEqual(UNAVAILABLE)
+        }
+      )
 
-    it("does not tell that the group of an expired link is suspended", async () => {
-      store.state.groups = [
-        {
-          ...racha,
-          suspendedAt: new Date(),
-          invite: { token, expiresAt: new Date(0) },
-        },
-      ]
-      expect(await open(token)).toMatchObject(EXPIRED)
+      it("is expired when it was replaced", async () => {
+        store.state.groups = [{ ...racha, ...change }]
+
+        expect(await open(randomInviteToken())).toMatchObject(EXPIRED)
+      })
     })
   })
 })

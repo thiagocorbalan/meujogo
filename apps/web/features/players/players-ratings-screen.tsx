@@ -26,7 +26,7 @@ import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
 import { useCurrentGroup } from "../group-shell/use-current-group"
 import { displayName, matchesSearch } from "./player-names"
-import { playerAttributesQuery, statusOf, useAttributesCleanup, useRatePlayers } from "./player-queries"
+import { isPlayerRemoved, playerAttributesQuery, statusOf, useAttributesCleanup, useRatePlayers } from "./player-queries"
 import { PlayersMessage } from "./players-message"
 import { countTouched, forgetSaved, ratingsToSave, touch, type RatingBoard } from "./rating-board"
 import { useRatingBoard } from "./use-rating-board"
@@ -251,7 +251,7 @@ type SaveNoticeProps = {
 }
 
 function SaveNotice({ board, error, wasEmptySave }: SaveNoticeProps) {
-  const isSomeoneGone = statusOf(error) === 404
+  const isSomeoneGone = statusOf(error) === 404 || isPlayerRemoved(error)
   const canSaveOthers = isSomeoneGone && countTouched(board) > 0
   return (
     <>

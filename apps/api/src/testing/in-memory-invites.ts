@@ -101,6 +101,7 @@ export class InMemoryInvites
       emblemKey: "emblem.webp",
       accentColor: "#2E0B57",
       suspendedAt: null,
+      closedAt: null,
       requiresApproval: false,
       initialElo: 1000,
       rules: null,

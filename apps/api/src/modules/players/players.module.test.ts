@@ -37,7 +37,7 @@ import type {
   PlayerRating,
   PlayerStatus,
 } from "./domain/player.js"
-import { newPlayer } from "./domain/player.js"
+import { newPlayer, requireNotRemoved } from "./domain/player.js"
 import { PlayersModule } from "./players.module.js"
 import { PLAYER_ERROR_RESPONSES } from "./presentation/player-error-responses.js"
 
@@ -76,6 +76,7 @@ class InMemoryPlayers implements PlayerRepository {
       id: `3f0c2b1e-8a4d-4c6f-9b7e-${String(this.rows.length + index).padStart(12, "0")}`,
       userId: null,
       avatarKey: null,
+      removedAt: null,
     }))
     this.rows.push(...created)
     return created
@@ -99,6 +100,7 @@ class InMemoryPlayers implements PlayerRepository {
 
   async update(ref: PlayerRef, changes: PlayerChanges) {
     const row = await this.find(ref)
+    if (row) requireNotRemoved(row)
     return row && Object.assign(row, changes)
   }
 
@@ -112,6 +114,7 @@ class InMemoryPlayers implements PlayerRepository {
     )
     const rows = found.filter((row) => row !== null)
     if (rows.length < ratings.length) return null
+    rows.forEach(requireNotRemoved)
     return rows.map((row, index) => {
       const { skill, fieldPosition, pace } = ratings[index] as PlayerRating
       return Object.assign(row, {
@@ -123,21 +126,24 @@ class InMemoryPlayers implements PlayerRepository {
     })
   }
 
-  async updateNickname(input: {
-    groupId: string
-    userId: string
-    nickname: string | null
-  }) {
+  async updateOwn(
+    owner: { groupId: string; userId: string },
+    changes: PlayerChanges
+  ) {
     const row = this.rows.find(
       ({ groupId, userId }) =>
-        groupId === input.groupId && userId === input.userId
+        groupId === owner.groupId && userId === owner.userId
     )
-    return row ? Object.assign(row, { nickname: input.nickname }) : null
+    const changed = Object.entries(changes).filter(
+      ([, value]) => value !== undefined
+    )
+    return row ? Object.assign(row, Object.fromEntries(changed)) : null
   }
 
   async replaceAvatar(ref: PlayerRef, avatarKey: string) {
     const row = await this.find(ref)
     if (!row) return null
+    requireNotRemoved(row)
     const previousKey = row.avatarKey
     Object.assign(row, { avatarKey })
     return { previousKey }
@@ -298,6 +304,18 @@ describe("maximum lengths (RN-151)", () => {
       { nickname: NICKNAME_ERROR },
     ],
     ["PATCH", "/me", { nickname: LONG_NICKNAME }, { nickname: NICKNAME_ERROR }],
+    [
+      "PATCH",
+      "/me",
+      { name: LONG_NAME, nickname: "Aninha" },
+      { name: NAME_ERROR },
+    ],
+    [
+      "PATCH",
+      "/me",
+      { name: " ", nickname: "Aninha" },
+      { name: ["Dá um nome para o jogador."] },
+    ],
   ])(
     "%s %s answers 400 to %j and saves nothing",
     async (method, path, body, fields) => {
@@ -320,6 +338,7 @@ describe("maximum lengths (RN-151)", () => {
     ["POST", "/batch", { names: [MAX_NAME] }],
     ["PATCH", "/:id", { name: MAX_NAME, nickname: MAX_NICKNAME }],
     ["PATCH", "/me", { nickname: MAX_NICKNAME }],
+    ["PATCH", "/me", { name: MAX_NAME, nickname: MAX_NICKNAME }],
   ])("%s %s saves texts at the maximum", async (method, path, body) => {
     const { id } = await register("Ana", { userId: "ana" })
 
@@ -726,6 +745,7 @@ describe("POST players (RN-151, RN-215)", () => {
       avatarUrl: null,
       hasAccount: false,
       isMe: false,
+      isRemoved: false,
       skill: "medium",
       fieldPosition: "midfield",
       pace: "medium",
@@ -825,22 +845,54 @@ describe("PATCH players/:id", () => {
 })
 
 describe("PATCH players/me", () => {
-  it("changes only the nickname of the reader's player", async () => {
+  it.each([
+    { name: "Pedro Souza" },
+    { nickname: "Pedrinho" },
+    { name: "Pedro Souza", nickname: null },
+  ])("changes only %o, and only in the reader's player", async (changes) => {
     await register("Guga")
-    await register("Pedro", { userId: "pedro" })
+    await register("Pedro", { userId: "pedro", nickname: "Pepê" })
+    const [guga, pedro] = structuredClone(players.rows)
 
-    const { status, body } = await send("pedro", "PATCH", "/me", {
-      nickname: "Pedrinho",
-      name: "Outro",
-    })
+    const { status, body } = await send("pedro", "PATCH", "/me", changes)
 
     expect(status).toBe(200)
-    expect(body).toMatchObject({
-      name: "Pedro",
-      nickname: "Pedrinho",
-      isMe: true,
+    expect(body).toMatchObject({ ...changes, isMe: true })
+    expect(players.rows).toEqual([guga, { ...pedro, ...changes }])
+  })
+
+  it("leaves the player of the same account in another group as it was (RN-240)", async () => {
+    await register("Pedro", { userId: "pedro" })
+    const other = await register("Pedro", { userId: "pedro", groupId: "other" })
+    const before = structuredClone(other)
+
+    await send("pedro", "PATCH", "/me", { name: "Novo", nickname: "N" })
+
+    expect(players.rows[0]?.name).toBe("Novo")
+    expect(other).toEqual(before)
+  })
+
+  it("never saves position, type, status, elo or attributes (UC-04)", async () => {
+    await register("Pedro", { userId: "pedro" })
+    const before = structuredClone(players.rows)
+    const forbidden = {
+      position: "goalkeeper",
+      type: "guest",
+      status: "injured",
+      elo: 3000,
+      skill: "high",
+      fieldPosition: "attack",
+      pace: "fast",
+    }
+
+    expect((await send("pedro", "PATCH", "/me", forbidden)).status).toBe(400)
+    expect(players.rows).toEqual(before)
+    const { status } = await send("pedro", "PATCH", "/me", {
+      ...forbidden,
+      name: "Pedro Souza",
     })
-    expect(players.rows[0]?.nickname).toBeNull()
+    expect(status).toBe(200)
+    expect(players.rows).toEqual([{ ...before[0], name: "Pedro Souza" }])
   })
 
   it("answers 404 to a member without a player", async () => {
@@ -933,4 +985,68 @@ describe("PUT players/:id/photo (RN-240)", () => {
       expect(images.size).toBe(0)
     }
   )
+})
+
+describe("removed player (RN-235, RN-236)", () => {
+  const REMOVED = {
+    name: "Jogador removido",
+    status: "inactive",
+    removedAt: new Date("2026-12-27T12:00:00Z"),
+  } as const
+  const RATING = { skill: "high", fieldPosition: "attack", pace: "fast" }
+
+  it("says so in the list, to every member", async () => {
+    await register("Guga")
+    await register("Pedro", REMOVED)
+
+    const { body } = await send("pedro", "GET", "")
+
+    expect(playerListSchema.parse(body)).toEqual(body)
+    expect(body.players).toMatchObject([
+      { name: "Guga", isRemoved: false },
+      {
+        name: "Jogador removido",
+        nickname: null,
+        avatarUrl: null,
+        status: "inactive",
+        hasAccount: false,
+        isRemoved: true,
+      },
+    ])
+    expect(JSON.stringify(body)).not.toContain("removedAt")
+  })
+
+  it.each([
+    ["PATCH", "/:id", { name: "Pedro" }],
+    ["POST", "/:id/deactivate", undefined],
+    ["POST", "/:id/reactivate", undefined],
+    ["PUT", "/:id/photo", "photo"],
+    ["PUT", "/attributes", "ratings"],
+  ])("%s %s answers 409 and changes nothing", async (method, path, kind) => {
+    const guga = await register("Guga")
+    const { id } = await register("Pedro", REMOVED)
+    const before = structuredClone(players.rows)
+    const ratings = [guga.id, id].map((playerId) => ({ playerId, ...RATING }))
+    const body =
+      kind === "photo" ? photo() : kind === "ratings" ? { ratings } : kind
+
+    expect(await send("ana", method, path.replace(":id", id), body)).toEqual({
+      status: 409,
+      body: {
+        code: "player_removed",
+        message: "Este jogador foi removido e não pode mais ser alterado.",
+      },
+    })
+    expect(players.rows).toEqual(before)
+    expect(images.size).toBe(0)
+  })
+
+  it("is not up for rating", async () => {
+    await register("Guga")
+    await register("Pedro", REMOVED)
+
+    const { body } = await send("ana", "GET", "/attributes")
+
+    expect(body.players.map(({ name }: Row) => name)).toEqual(["Guga"])
+  })
 })

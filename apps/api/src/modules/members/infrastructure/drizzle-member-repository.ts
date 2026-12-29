@@ -4,7 +4,7 @@ import {
   readGroupOwnership,
 } from "../../../db/account-ownership.js"
 import type { Database } from "../../../db/database.js"
-import { isLockTimeout } from "../../../db/postgres-error.js"
+import { isDeadlock, isLockTimeout } from "../../../db/postgres-error.js"
 import {
   groupAuditLog,
   groupMember,
@@ -38,6 +38,7 @@ export class DrizzleMemberRepository implements MemberRepository {
     work: (members: MembersInAction) => Promise<Result>
   ): Promise<Result> {
     return this.takingTurns(async (tx) => {
+      await holdAccount(tx, (await findAccounts(tx, ref)).actorId)
       const { actor, target } = await lockParties(tx, ref)
       return work(new DrizzleMembersInAction(tx, ref.groupId, actor, target))
     })
@@ -48,7 +49,11 @@ export class DrizzleMemberRepository implements MemberRepository {
     work: (members: MembersInTransfer) => Promise<Result>
   ): Promise<Result> {
     return this.takingTurns(async (tx) => {
-      const isTargetHeld = await lockAccounts(tx, ref)
+      const { actorId, targetId } = await findAccounts(tx, ref)
+      const isTargetHeld =
+        targetId !== undefined &&
+        (await lockAccount(tx, targetId, "no key update"))
+      await holdAccount(tx, actorId)
       const { actor, target } = await lockParties(tx, ref)
       return work(
         new DrizzleMembersInTransfer(
@@ -71,7 +76,9 @@ export class DrizzleMemberRepository implements MemberRepository {
         return work(tx)
       })
     } catch (error) {
-      if (isLockTimeout(error)) throw new MembersBusyError()
+      if (isLockTimeout(error) || isDeadlock(error)) {
+        throw new MembersBusyError()
+      }
       throw error
     }
   }
@@ -143,26 +150,29 @@ class DrizzleMembersInTransfer
   }
 }
 
-/**
- * Accounts come before members: the foreign key cascades from the account to
- * the members, and the opposite order could wait in a circle. The log refers
- * to the account of the actor, so it is held here too.
- */
-async function lockAccounts(
+async function findAccounts(
   tx: Transaction,
   { groupId, actorId, targetId }: MemberActionRef
-): Promise<boolean> {
+): Promise<{ actorId: string | undefined; targetId: string | undefined }> {
   const found = await tx
     .select({ id: groupMember.id, userId: groupMember.userId })
     .from(groupMember)
     .where(isOneOf(groupId, [actorId, targetId]))
-  const target = found.find(({ id }) => id === targetId)
-  const actor = found.find(({ id }) => id === actorId)
-  const isTargetHeld =
-    target !== undefined &&
-    (await lockAccount(tx, target.userId, "no key update"))
-  if (actor) await lockAccount(tx, actor.userId, "key share")
-  return isTargetHeld
+  const accountOf = (memberId: string) =>
+    found.find(({ id }) => id === memberId)?.userId
+  return { actorId: accountOf(actorId), targetId: accountOf(targetId) }
+}
+
+/**
+ * Accounts come before members: who deletes an account locks it and then the
+ * members, and the log refers to the account of the actor. The opposite order
+ * would wait in a circle.
+ */
+async function holdAccount(
+  tx: Transaction,
+  userId: string | undefined
+): Promise<void> {
+  if (userId !== undefined) await lockAccount(tx, userId, "key share")
 }
 
 /** The fixed order keeps two actions from waiting for each other's rows. */

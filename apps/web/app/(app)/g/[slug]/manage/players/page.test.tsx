@@ -711,3 +711,40 @@ describe("leaving the lists", () => {
     expect((await confirm().findByRole("alert")).textContent).toBe(OFFLINE)
   })
 })
+
+describe("a removed player", () => {
+  const REMOVED = "Este jogador foi removido e não pode mais ser alterado."
+  const removed = playerOf({ name: "Jogador removido", status: "inactive", isRemoved: true })
+
+  test("CA9: shows up among the inactive ones, with nothing to open", async () => {
+    openList("owner", [caio, lucao, removed])
+    fireEvent.click(await screen.findByRole("button", { name: "Inativos 2" }))
+
+    expect(screen.getByText("Jogador removido")).toBeDefined()
+    expect(screen.queryByRole("button", { name: /Jogador removido/ })).toBeNull()
+    expect(screen.getByRole("button", { name: /^Caio Lemos/ })).toBeDefined()
+  })
+
+  test.each([
+    ["saving", "Salvar", `PATCH ${PLAYERS_PATH}/${caio.id}`],
+    ["reactivating", "Reativar", `POST ${PLAYERS_PATH}/${caio.id}/reactivate`],
+  ])("CA9: closes the sheet and says why when the player was removed in the meantime: %s", async (_, action, route) => {
+    const players = [caio]
+    openList("owner", players, {
+      [route]: () => {
+        players[0] = { ...removed, id: caio.id }
+        return refusal(409, "player_removed", REMOVED)
+      },
+    })
+    fireEvent.click(await screen.findByRole("button", { name: "Inativos 1" }))
+    await openPlayer(/^Caio/)
+    type("Apelido", "Caião")
+
+    click(action)
+
+    expect(await screen.findByText(REMOVED)).toBeDefined()
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Caio/ })).toBeNull())
+    expect(document.activeElement).toBe(screen.getByLabelText("Lista de jogadores"))
+  })
+})

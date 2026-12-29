@@ -89,7 +89,7 @@ describe("DrizzleJoinRequestRepository readings", () => {
 
   it("reads only the requests of the person", async () => {
     const { db, queries } = databaseAnswering(() => [
-      ["declined", "group_1", "racha", "Racha", null, null, null],
+      ["declined", "group_1", "racha", "Racha", null, null, null, null],
     ])
 
     await expect(
@@ -104,6 +104,7 @@ describe("DrizzleJoinRequestRepository readings", () => {
           emblemKey: null,
           accentColor: null,
           suspendedAt: null,
+          closedAt: null,
         },
       },
     ])
@@ -169,7 +170,7 @@ describe("DrizzleJoinRequestRepository.answer", () => {
     [[["player_1"]], true],
     [[], false],
   ])(
-    "links only a player of the group without an account",
+    "links only a player of the group without an account, never a removed one",
     async (rows, isLinked) => {
       const { result, queries } = await answering(
         (answer) => answer.linkPlayer("player_1", "user_nina"),
@@ -179,7 +180,7 @@ describe("DrizzleJoinRequestRepository.answer", () => {
 
       expect(result).toBe(isLinked)
       expect(queries[0]?.text).toContain(
-        `where (("player"."group_id" = $3 and "player"."id" = $4) and "player"."user_id" is null)`
+        `where (("player"."group_id" = $3 and "player"."id" = $4) and "player"."user_id" is null and "player"."removed_at" is null)`
       )
       expect(queries[0]?.params).toEqual([
         "user_nina",

@@ -102,11 +102,11 @@ class DrizzleEntryInProgress implements EntryInProgress {
 
   async holdPlayer(playerId: string): Promise<boolean> {
     const [locked] = await this.tx
-      .select({ userId: player.userId })
+      .select({ userId: player.userId, removedAt: player.removedAt })
       .from(player)
       .where(isPlayerOf(this.person.groupId, playerId))
       .for("update")
-    if (!locked || locked.userId !== null) return false
+    if (!locked || locked.userId !== null || locked.removedAt) return false
     // Read after the lock, so that it sees whoever held the player before.
     const requests = await this.tx
       .select({ id: groupMember.id })

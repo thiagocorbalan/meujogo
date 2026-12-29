@@ -20,6 +20,7 @@ const RACHA: InvitedGroup = {
   emblemKey: null,
   accentColor: null,
   suspendedAt: null,
+  closedAt: null,
 }
 const RULES = { contentMd: "# Regras", version: 3 }
 
@@ -44,16 +45,16 @@ describe("GetInvitedGroup", () => {
     await expect(invitedGroup().execute(TOKEN)).resolves.toEqual(RACHA)
   })
 
-  it("refuses the link before it tells that the group is suspended", async () => {
+  it("refuses an unknown or expired link, and any link of a suspended group", async () => {
     const suspended = { ...RACHA, suspendedAt: NOW }
 
     await expect(invitedGroup().execute("b".repeat(43))).rejects.toThrow(
       InviteExpiredError
     )
-    await expect(invitedGroup(suspended, NOW).execute(TOKEN)).rejects.toThrow(
+    await expect(invitedGroup(RACHA, NOW).execute(TOKEN)).rejects.toThrow(
       InviteExpiredError
     )
-    await expect(invitedGroup(suspended).execute(TOKEN)).rejects.toThrow(
+    await expect(invitedGroup(suspended, NOW).execute(TOKEN)).rejects.toThrow(
       GroupUnavailableError
     )
   })
@@ -97,15 +98,19 @@ describe("GetInviteOptions", () => {
 describe("the lists of requests", () => {
   it("leave out the groups that take nobody in", async () => {
     const open = { status: "pending", group: RACHA } as const
-    const closed = {
+    const suspended = {
       status: "declined",
       group: { ...RACHA, suspendedAt: NOW },
     } as const
+    const closed = {
+      status: "declined",
+      group: { ...RACHA, closedAt: NOW },
+    } as const
 
     await expect(
-      new ListMyJoinRequests({ listOf: async () => [open, closed] }).execute(
-        "nina"
-      )
+      new ListMyJoinRequests({
+        listOf: async () => [open, suspended, closed],
+      }).execute("nina")
     ).resolves.toEqual([open])
   })
 

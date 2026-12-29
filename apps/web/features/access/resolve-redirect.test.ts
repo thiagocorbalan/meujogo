@@ -116,6 +116,10 @@ describe("RN-150: where each person goes", () => {
     expect(resolveRedirect({ access: withoutGroup, pathname: "/welcome", next: null })).toBeNull()
   })
 
+  test("opens the account for a person without a group", () => {
+    expect(resolveRedirect({ access: withoutGroup, pathname: "/account", next: null })).toBeNull()
+  })
+
   test("sends a person without a group from a group to welcome", () => {
     expect(resolveRedirect({ access: withoutGroup, pathname: "/g/racha-do-bolinha", next: null })).toBe("/welcome")
   })

@@ -22,6 +22,7 @@ class FakePlayers {
       id: `player_${index}`,
       userId: null,
       avatarKey: null,
+      removedAt: null,
     }))
   }
 }

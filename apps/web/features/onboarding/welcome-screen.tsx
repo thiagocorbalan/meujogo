@@ -2,19 +2,28 @@
 
 import { useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { ProfileButton } from "@meujogo/ui/components/mj/header"
 import { Button, buttonVariants } from "@meujogo/ui/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@meujogo/ui/components/ui/sheet"
+import { useAccess } from "../access/access-query"
+import { AccountAvatar } from "../access/account-avatar"
 import { SignOutHeaderButton } from "../access/sign-out-button"
 import { EmptyScreen } from "../group-shell/empty-screen"
 
 /** For who is in no group yet. */
 export function WelcomeScreen() {
+  const router = useRouter()
+  const { access } = useAccess()
   const [isNoticeOpen, setIsNoticeOpen] = useState(false)
 
   return (
     <div className="mx-auto flex min-h-svh w-full max-w-2xl flex-col">
-      <header className="flex h-topbar shrink-0 items-center justify-end bg-surface px-4">
+      <header className="flex h-topbar shrink-0 items-center justify-end gap-3 bg-surface px-4">
         <SignOutHeaderButton />
+        {access.status === "signed_in" ? (
+          <ProfileButton avatar={<AccountAvatar account={access.account} />} onClick={() => router.push("/account")} />
+        ) : null}
       </header>
       <main className="flex flex-1 flex-col p-4">
         <EmptyScreen

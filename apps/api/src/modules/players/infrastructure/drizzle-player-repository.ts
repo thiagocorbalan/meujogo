@@ -8,6 +8,7 @@ import {
   player,
 } from "../../../db/schema/index.js"
 import type {
+  PlayerOwner,
   PlayerRef,
   PlayerRepository,
 } from "../application/ports/player-repository.js"
@@ -15,14 +16,16 @@ import {
   PlayerHasHistoryError,
   PlayerRequestedError,
 } from "../domain/player-errors.js"
-import type {
-  GoalkeeperMode,
-  NewPlayer,
-  Player,
-  PlayerAttributes,
-  PlayerChanges,
-  PlayerRating,
-  PlayerStatus,
+import {
+  requireNotRemoved,
+  type GoalkeeperMode,
+  type NewPlayer,
+  type OwnPlayerChanges,
+  type Player,
+  type PlayerAttributes,
+  type PlayerChanges,
+  type PlayerRating,
+  type PlayerStatus,
 } from "../domain/player.js"
 
 const PLAYER_COLUMNS = {
@@ -39,6 +42,7 @@ const PLAYER_COLUMNS = {
   pace: player.pace,
   attributesRatedAt: player.attributesRatedAt,
   avatarKey: player.avatarKey,
+  removedAt: player.removedAt,
 }
 
 export class DrizzlePlayerRepository implements PlayerRepository {
@@ -88,7 +92,16 @@ export class DrizzlePlayerRepository implements PlayerRepository {
   }
 
   update(ref: PlayerRef, changes: PlayerChanges): Promise<Player | null> {
-    return this.updateWhere(isPlayer(ref), changes)
+    return this.db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select({ removedAt: player.removedAt })
+        .from(player)
+        .where(isPlayer(ref))
+        .for("no key update")
+      if (!locked) return null
+      requireNotRemoved(locked)
+      return updateWhere(tx, isPlayer(ref), changes)
+    })
   }
 
   rate(
@@ -99,12 +112,13 @@ export class DrizzlePlayerRepository implements PlayerRepository {
     return this.db.transaction(async (tx) => {
       // The fixed order keeps two batches from waiting for each other's rows.
       const locked = await tx
-        .select({ id: player.id })
+        .select({ id: player.id, removedAt: player.removedAt })
         .from(player)
         .where(isOneOf(groupId, ratings))
         .orderBy(asc(player.id))
         .for("update")
       if (locked.length < ratings.length) return null
+      locked.forEach(requireNotRemoved)
 
       const rated: Player[] = []
       for (const { attributes, players } of byAttributes(ratings)) {
@@ -119,15 +133,15 @@ export class DrizzlePlayerRepository implements PlayerRepository {
     })
   }
 
-  updateNickname(input: {
-    groupId: string
-    userId: string
-    nickname: string | null
-  }): Promise<Player | null> {
-    const { groupId, userId, nickname } = input
-    return this.updateWhere(
+  updateOwn(
+    { groupId, userId }: PlayerOwner,
+    changes: OwnPlayerChanges
+  ): Promise<Player | null> {
+    // A removed player has no account, so this never reaches one.
+    return updateWhere(
+      this.db,
       and(eq(player.groupId, groupId), eq(player.userId, userId)),
-      { nickname }
+      changes
     )
   }
 
@@ -137,13 +151,17 @@ export class DrizzlePlayerRepository implements PlayerRepository {
   ): Promise<{ previousKey: string | null } | null> {
     return this.db.transaction(async (tx) => {
       const [current] = await tx
-        .select({ previousKey: player.avatarKey })
+        .select({
+          previousKey: player.avatarKey,
+          removedAt: player.removedAt,
+        })
         .from(player)
         .where(isPlayer(ref))
         .for("update")
       if (!current) return null
+      requireNotRemoved(current)
       await tx.update(player).set({ avatarKey }).where(isPlayer(ref))
-      return current
+      return { previousKey: current.previousKey }
     })
   }
 
@@ -176,18 +194,19 @@ export class DrizzlePlayerRepository implements PlayerRepository {
     if (!settings) throw new Error("Group without settings")
     return settings
   }
+}
 
-  private async updateWhere(
-    condition: SQL | undefined,
-    changes: PlayerChanges
-  ): Promise<Player | null> {
-    const [updated] = await this.db
-      .update(player)
-      .set(changes)
-      .where(condition)
-      .returning(PLAYER_COLUMNS)
-    return updated ?? null
-  }
+async function updateWhere(
+  db: Pick<Database, "update">,
+  condition: SQL | undefined,
+  changes: PlayerChanges | OwnPlayerChanges
+): Promise<Player | null> {
+  const [updated] = await db
+    .update(player)
+    .set(changes)
+    .where(condition)
+    .returning(PLAYER_COLUMNS)
+  return updated ?? null
 }
 
 function isPlayer({ groupId, playerId }: PlayerRef): SQL | undefined {

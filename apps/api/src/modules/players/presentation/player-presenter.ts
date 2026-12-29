@@ -51,6 +51,7 @@ export class PlayerPresenter {
       avatarUrl: player.avatarKey && this.images.urlOf(player.avatarKey),
       hasAccount: player.userId !== null,
       isMe: player.userId === user.id,
+      isRemoved: player.removedAt !== null,
     }
   }
 }

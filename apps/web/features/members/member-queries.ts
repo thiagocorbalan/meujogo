@@ -27,6 +27,11 @@ export function membersQuery(slug: string) {
   })
 }
 
+/** For a write elsewhere that changes how a member shows up, such as the name of the player. */
+export function refreshMembers(queryClient: QueryClient, slug: string): void {
+  void queryClient.invalidateQueries({ queryKey: membersKey(slug) })
+}
+
 export type MemberAction =
   | { type: "role"; member: Member; role: AssignableRole }
   | { type: "unlink" | "remove" | "transfer"; member: Member }

@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm"
 import {
   index,
   jsonb,
@@ -27,6 +28,11 @@ export const groupAuditLog = pgTable(
     index("group_audit_log_group_id_created_at_idx").on(
       table.groupId,
       table.createdAt
+    ),
+    // Deleting an account erases it from the lines, as the author and in `data`.
+    index("group_audit_log_actor_id_idx").on(table.actorId),
+    index("group_audit_log_data_user_id_idx").on(
+      sql`(${table.data} ->> 'userId')`
     ),
   ]
 )

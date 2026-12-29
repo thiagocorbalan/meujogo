@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { afterEach, expect, it, vi } from "vitest"
+import { useState } from "react"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { stubImages } from "@meujogo/ui/lib/testing"
 import { EmblemUpload } from "./emblem-upload.tsx"
 
@@ -140,4 +141,85 @@ it.each([
 
   await waitFor(() => expect(onFileChange).toHaveBeenCalledOnce())
   expect(stub.drawn).toEqual([{ from, side }])
+})
+
+describe("taking the emblem away", () => {
+  const OLD = "https://api.test/uploads/old.webp"
+  const remove = () => screen.queryByRole("button", { name: "Tirar emblema" })
+
+  /** The field with the state a screen keeps. */
+  function Field({ saved, disabled, onRemove }: { saved: string | null; disabled?: boolean; onRemove?: () => void }) {
+    const [currentUrl, setCurrentUrl] = useState(saved)
+    const [file, setFile] = useState<File | null>(null)
+    return (
+      <EmblemUpload
+        label="Emblema"
+        name="Racha do Bolinha"
+        currentUrl={currentUrl}
+        file={file}
+        onFileChange={setFile}
+        onRemove={() => {
+          setCurrentUrl(null)
+          setFile(null)
+          onRemove?.()
+        }}
+        disabled={disabled}
+      />
+    )
+  }
+
+  it("is offered only while there is one, and gives the focus to the choice of the image", () => {
+    render(<Field saved={OLD} />)
+
+    fireEvent.click(remove()!)
+
+    expect(remove()).toBeNull()
+    expect(document.querySelector("img")).toBeNull()
+    expect(screen.getByText("RB")).toBeDefined()
+    expect(document.activeElement).toBe(input())
+  })
+
+  it("is offered for one that was just chosen", async () => {
+    stub = stubImages({ width: 600, height: 600 })
+    render(<Field saved={null} />)
+    expect(remove()).toBeNull()
+
+    await openCrop()
+    fireEvent.click(useImage())
+    await waitFor(() => expect(remove()).not.toBeNull())
+    fireEvent.click(remove()!)
+
+    expect(remove()).toBeNull()
+    expect(screen.getByText("RB")).toBeDefined()
+  })
+
+  it("drops an image that was still opening and the refusal of the one before", async () => {
+    stub = stubImages({ width: 600, height: 600 })
+    render(<Field saved={OLD} />)
+    choose(picture("application/pdf"))
+    expect(screen.getByRole("alert").textContent).toBe(REFUSED)
+
+    choose()
+    fireEvent.click(remove()!)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(stub.heldUrls.size).toBe(0)
+  })
+
+  it("is locked with the field", () => {
+    const onRemove = vi.fn()
+    render(<Field saved={OLD} disabled onRemove={onRemove} />)
+
+    fireEvent.click(remove()!)
+
+    expect(onRemove).not.toHaveBeenCalled()
+  })
+
+  it("is not offered by a screen that does not take it", () => {
+    setUp()
+
+    expect(remove()).toBeNull()
+  })
 })

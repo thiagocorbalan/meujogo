@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, expect, it, vi } from "vitest"
+import { useState } from "react"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { ColorPicker, toHex } from "./color-picker.tsx"
 
 afterEach(cleanup)
@@ -106,4 +107,57 @@ it("takes no other color while it is disabled, and keeps the focus of who was on
   rerender(picker(false))
   expect(screen.getByRole("group", { name: "Cor" }).hasAttribute("aria-disabled")).toBe(false)
   expect(code.readOnly).toBe(false)
+})
+
+describe("taking the color away", () => {
+  const remove = () => screen.queryByRole("button", { name: "Tirar cor" })
+
+  function Picker({ saved, onRemove = () => {}, disabled }: { saved: string; onRemove?: () => void; disabled?: boolean }) {
+    const [value, setValue] = useState(saved)
+    return (
+      <ColorPicker
+        label="Cor"
+        palette={palette}
+        value={value}
+        onChange={setValue}
+        onRemove={() => {
+          setValue("")
+          onRemove()
+        }}
+        disabled={disabled}
+      />
+    )
+  }
+
+  it("is offered only while there is one, and keeps the focus in the field", () => {
+    render(<Picker saved="#D93636" />)
+
+    fireEvent.click(remove()!)
+
+    expect(remove()).toBeNull()
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Cor personalizada" }).value).toBe("")
+    expect(screen.getByRole("button", { name: "Vermelho" }).getAttribute("aria-pressed")).toBe("false")
+    expect(document.activeElement).toBe(screen.getByLabelText("Escolher no seletor de cores"))
+  })
+
+  it("comes with a color that was just chosen, and not with a blank text", () => {
+    render(<Picker saved="" />)
+    const code = screen.getByRole("textbox", { name: "Cor personalizada" })
+    fireEvent.change(code, { target: { value: "  " } })
+    expect(remove()).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: "Amarelo" }))
+
+    expect(remove()).not.toBeNull()
+  })
+
+  it("is locked with the field, and is not offered by a screen that does not take it", () => {
+    const onRemove = vi.fn()
+    const { rerender } = render(<Picker saved="#D93636" onRemove={onRemove} disabled />)
+    fireEvent.click(remove()!)
+    expect(onRemove).not.toHaveBeenCalled()
+
+    rerender(<ColorPicker label="Cor" palette={palette} value="#D93636" onChange={() => {}} />)
+    expect(remove()).toBeNull()
+  })
 })

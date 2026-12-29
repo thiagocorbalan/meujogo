@@ -1,0 +1,23 @@
+import { HttpStatus } from "@nestjs/common"
+import type { DomainErrorResponses } from "../../../http/domain-error-response.js"
+import {
+  MembersBusyError,
+  OnlyOwnerManagesAdminsError,
+  OwnerIsProtectedError,
+} from "../domain/member-errors.js"
+
+export const MEMBER_ERROR_RESPONSES: DomainErrorResponses = {
+  [new OwnerIsProtectedError().code]: {
+    status: HttpStatus.CONFLICT,
+    message:
+      "O dono não pode ser alterado nem removido. Antes, ele precisa passar o grupo.",
+  },
+  [new OnlyOwnerManagesAdminsError().code]: {
+    status: HttpStatus.FORBIDDEN,
+    message: "Só o dono mexe em admins.",
+  },
+  [new MembersBusyError().code]: {
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    message: "Muita coisa mudando nos membros agora. Tenta de novo.",
+  },
+}

@@ -48,6 +48,7 @@ describe("group scope (RN-002, RN-004)", () => {
   it("covers the tables of the group", () => {
     expect(domainTables.map(({ name }) => name)).toEqual(
       expect.arrayContaining([
+        "group_audit_log",
         "group_member",
         "group_settings",
         "player",
@@ -201,5 +202,34 @@ describe("venue constraints (RN-013)", () => {
       "mapsUrl",
       "name",
     ])
+  })
+})
+
+describe("group audit log", () => {
+  const log = () => tableNamed("group_audit_log")
+
+  it("keeps the line when the account goes away", () => {
+    const account = log().foreignKeys.find(
+      (key) => key.reference().foreignTable === schema.user
+    )
+    expect(account?.onDelete).toBe("set null")
+    expect(
+      log()
+        .columns.filter(({ notNull }) => !notNull)
+        .map(({ name }) => name)
+    ).toEqual(["actorId"])
+  })
+
+  it("keeps the line when the member leaves the group", () => {
+    const targets = log().foreignKeys.map((key) => key.reference().foreignTable)
+    expect(targets).not.toContain(schema.groupMember)
+  })
+
+  it("indexes the group and the date", () => {
+    expect(
+      log().indexes.map(({ config }) =>
+        config.columns.map((column) => (column as IndexColumn).name)
+      )
+    ).toEqual([["groupId", "createdAt"]])
   })
 })

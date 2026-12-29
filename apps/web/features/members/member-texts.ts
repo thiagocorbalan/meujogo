@@ -1,0 +1,74 @@
+import type { AssignableRole, Member } from "@meujogo/shared"
+import { ROLE_LABELS } from "../group-shell/roles"
+import { displayName } from "../players/player-names"
+
+/** An account name has no maximum, and a whole one could fill the dialog. */
+const MAX_NAME_IN_SENTENCE = 60
+
+export function memberName(member: Member): string {
+  return knownName(member) ?? "Sem nome"
+}
+
+export function hasName(member: Member): boolean {
+  return knownName(member) !== null
+}
+
+export function playerLine({ player }: Member): string {
+  return player ? `Jogador: ${displayName(player)}` : "Sem jogador vinculado"
+}
+
+export function removalQuestion(member: Member) {
+  return {
+    title: `Remover ${nameInSentence(member) ?? "essa pessoa"} do grupo?`,
+    description: "Ele perde o acesso. O jogador e o histórico ficam.",
+  }
+}
+
+export function unlinkQuestion(member: Member) {
+  const player = member.player ? ` do jogador ${displayName(member.player)}` : ""
+  return {
+    title: `Desvincular a conta de ${nameInSentence(member) ?? "Sem nome"}${player}?`,
+    description: "A conta continua no grupo, sem jogador.",
+  }
+}
+
+export function transferQuestion(member: Member, groupName: string) {
+  const name = nameInSentence(member)
+  return {
+    title: `Passar o grupo para ${name ?? "essa pessoa"}?`,
+    description: name
+      ? `O ${name} passa a ser o dono do ${groupName} e você fica como admin. Só ele pode devolver.`
+      : `Essa pessoa passa a ser dona do ${groupName} e você fica como admin. Só ela pode devolver.`,
+  }
+}
+
+export function roleChangedText(member: Member, role: AssignableRole): string {
+  const name = nameInSentence(member)
+  return `${name ? `Papel de ${name}` : "O papel"} mudou para ${ROLE_LABELS[role].toLowerCase()}.`
+}
+
+export function removedText(member: Member): string {
+  return `${nameInSentence(member) ?? "Membro"} removido.`
+}
+
+export function unlinkedText(member: Member): string {
+  return `Conta de ${nameInSentence(member) ?? "Sem nome"} desvinculada.`
+}
+
+export function transferredText(member: Member): string {
+  return `O grupo passou para ${nameInSentence(member) ?? "a pessoa que você escolheu"}.`
+}
+
+export function goneText(member: Member): string {
+  return `${nameInSentence(member) ?? "Essa pessoa"} não está mais no grupo.`
+}
+
+function knownName({ name, player }: Member): string | null {
+  return name ?? player?.name ?? null
+}
+
+function nameInSentence(member: Member): string | null {
+  const letters = [...(knownName(member) ?? "")]
+  if (letters.length === 0) return null
+  return letters.length > MAX_NAME_IN_SENTENCE ? `${letters.slice(0, MAX_NAME_IN_SENTENCE).join("")}…` : letters.join("")
+}

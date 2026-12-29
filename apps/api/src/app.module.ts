@@ -13,6 +13,8 @@ import { AUTH_ERROR_RESPONSES } from "./modules/auth/presentation/auth-error-res
 import { GroupsModule } from "./modules/groups/groups.module.js"
 import { ImagesModule } from "./modules/images/images.module.js"
 import { IMAGE_ERROR_RESPONSES } from "./modules/images/presentation/image-error-responses.js"
+import { MembersModule } from "./modules/members/members.module.js"
+import { MEMBER_ERROR_RESPONSES } from "./modules/members/presentation/member-error-responses.js"
 import { PlayersModule } from "./modules/players/players.module.js"
 import { PLAYER_ERROR_RESPONSES } from "./modules/players/presentation/player-error-responses.js"
 import { VENUE_ERROR_RESPONSES } from "./modules/venues/presentation/venue-error-responses.js"
@@ -34,6 +36,7 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
     AuthModule,
     GroupsModule,
     ImagesModule,
+    MembersModule,
     PlayersModule,
     VenuesModule,
   ],
@@ -46,6 +49,7 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
         new DomainErrorFilter({
           ...AUTH_ERROR_RESPONSES,
           ...IMAGE_ERROR_RESPONSES,
+          ...MEMBER_ERROR_RESPONSES,
           ...PLAYER_ERROR_RESPONSES,
           ...VENUE_ERROR_RESPONSES,
         }),

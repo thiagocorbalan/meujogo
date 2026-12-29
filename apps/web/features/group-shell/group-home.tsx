@@ -9,13 +9,13 @@ import { Hero, HeroAction, HeroNumber } from "@meujogo/ui/components/mj/hero"
 import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
 import { Alert, AlertDescription, AlertTitle } from "@meujogo/ui/components/ui/alert"
 import { Button } from "@meujogo/ui/components/ui/button"
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@meujogo/ui/components/ui/sheet"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { iconPath } from "@meujogo/ui/icons"
 import { LoadingSpinner } from "../access/loading-spinner"
 import { playersQuery } from "../players/player-queries"
 import { groupMenu } from "./group-menu"
 import { groupQuery } from "./group-queries"
+import { InviteSheet } from "./invite-sheet"
 import { isAdminRole } from "./roles"
 import { useCurrentGroup } from "./use-current-group"
 
@@ -141,18 +141,5 @@ function LoadError({ title, isPrimary, isRetrying, onRetry }: LoadErrorProps) {
         Tentar de novo
       </Button>
     </div>
-  )
-}
-
-function InviteSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="mx-auto w-full max-w-2xl pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-        <SheetHeader>
-          <SheetTitle>Convidar para o grupo</SheetTitle>
-          <SheetDescription>O link de convite chega em breve.</SheetDescription>
-        </SheetHeader>
-      </SheetContent>
-    </Sheet>
   )
 }

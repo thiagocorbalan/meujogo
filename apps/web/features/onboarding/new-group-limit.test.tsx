@@ -32,7 +32,7 @@ vi.mock("../../lib/auth-client", () => ({ authClient: session }))
 const TITLE = "O 2º grupo faz parte do plano Pro, que chega em breve"
 const JOINED = "Pronto, a gente te avisa quando o Pro chegar."
 const OFFLINE = "Sem conexão. Tenta de novo em instantes."
-const JOIN = "Quero ser avisado"
+const JOIN = "Quero receber o aviso"
 const WAITLIST = "POST /pro-waitlist"
 const [RACHA, PELADA] = groupsAs("admin")
 

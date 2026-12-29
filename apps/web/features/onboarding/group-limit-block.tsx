@@ -86,7 +86,7 @@ function ProWaitlist({ email, hasJoined }: { email: string; hasJoined: boolean }
     </p>
   ) : (
     <SaveButton className="w-full" isSaving={isPending} onClick={join}>
-      Quero ser avisado
+      Quero receber o aviso
     </SaveButton>
   )
 }

@@ -13,9 +13,9 @@ type NumberStepperProps = {
   description?: string
   min: number
   max: number
-  /** `null` com o campo vazio ou com um texto que não é um inteiro. */
+  /** `null` com o campo vazio. */
   value: number | null
-  /** A cada mudança, com o número como foi digitado, mesmo fora da faixa; `null` se não for um inteiro. */
+  /** A cada mudança, com o número como foi digitado, mesmo fora da faixa. */
   onChange: (value: number | null) => void
   /** Ao sair do campo depois de digitar, e a cada passo dos botões e das setas. */
   onCommit?: (value: number | null) => void
@@ -26,7 +26,19 @@ type NumberStepperProps = {
 // Beyond 15 digits a number stops being exact.
 const INTEGER_OR_EMPTY = /^\d{0,15}$/
 
-/** Número inteiro com "−" e "+" e digitação livre. A faixa limita os passos; o que foi digitado não é corrigido. */
+/** Stopped before it goes in, a refused text leaves the caret, the selection and the undo as they were. */
+function stopOtherText(input: HTMLInputElement) {
+  function check(event: InputEvent) {
+    if (event.data !== null && !/^\s*\d+\s*$/.test(event.data)) event.preventDefault()
+  }
+  input.addEventListener("beforeinput", check)
+  return () => input.removeEventListener("beforeinput", check)
+}
+
+/**
+ * Número inteiro com "−" e "+", que só recebe algarismos. A faixa limita os passos; o número digitado fora dela
+ * não é corrigido.
+ */
 function NumberStepper({
   label,
   description,
@@ -39,9 +51,6 @@ function NumberStepper({
   readOnly,
 }: NumberStepperProps) {
   const id = React.useId()
-  // Base UI would read "3.5" as 35 and drop a letter: the text stays here, and it holds no number.
-  const [invalidText, setInvalidText] = React.useState<string | null>(null)
-  if (invalidText !== null && value !== null) setInvalidText(null)
   const describedBy = [description && `${id}-help`, error && `${id}-error`].filter(Boolean).join(" ")
 
   return (
@@ -54,18 +63,8 @@ function NumberStepper({
         locale="pt-BR"
         format={{ useGrouping: false }}
         value={value}
-        onValueChange={(next, details) => {
-          // Leaving the field, Base UI brings back the last number it could read.
-          if (invalidText !== null && ["input-blur", "input-clear"].includes(details.reason)) details.cancel()
-          else {
-            setInvalidText(null)
-            onChange(next)
-          }
-        }}
-        onValueCommitted={(next, { reason }) => {
-          const isLeaving = reason === "input-blur" || reason === "input-clear"
-          if (invalidText === null || !isLeaving) onCommit?.(next)
-        }}
+        onValueChange={(next) => onChange(next)}
+        onValueCommitted={(next) => onCommit?.(next)}
         readOnly={readOnly}
         className="flex items-center gap-3"
       >
@@ -82,27 +81,19 @@ function NumberStepper({
             <Icon path={iconPath("minus")} />
           </NumberField.Decrement>
           <NumberField.Input
+            ref={stopOtherText}
+            inputMode="numeric"
             aria-roledescription={undefined}
             aria-invalid={error ? true : undefined}
             aria-describedby={describedBy || undefined}
-            {...(invalidText !== null ? { value: invalidText } : null)}
+            // The text of a composition cannot be stopped before it goes in: refused here, React puts back the
+            // one from before.
             onChange={(event) => {
-              const text = event.target.value
-              if (INTEGER_OR_EMPTY.test(text)) {
-                setInvalidText(null)
-                return
-              }
-              event.preventBaseUIHandler()
-              setInvalidText(text)
-              onChange(null)
+              const text = event.currentTarget.value.trim()
+              if (INTEGER_OR_EMPTY.test(text)) event.currentTarget.value = text
+              else event.preventBaseUIHandler()
             }}
-            onBlur={() => {
-              if (invalidText !== null) onCommit?.(null)
-            }}
-            // Everything typed or pasted goes through the check above, and not through the one of Base UI.
-            onKeyDown={(event) => {
-              if (event.key.length === 1) event.preventBaseUIHandler()
-            }}
+            // Base UI would paste "3.5" as 35.
             onPaste={(event) => event.preventBaseUIHandler()}
             className={cn(fieldBase, "h-11 w-16 px-1 text-center font-num text-[28px] font-bold aria-invalid:focus-visible:ring-ring")}
           />

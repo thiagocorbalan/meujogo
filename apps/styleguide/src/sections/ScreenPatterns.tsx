@@ -1036,7 +1036,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Número com passos" note="Inteiro com menos e mais, em Rajdhani, e digitação livre. As setas do teclado contam de um em um; Home e End vão aos limites. O que foi digitado fora da faixa fica como está, com o erro embaixo.">
+      <Block title="Número com passos" note="Inteiro com menos e mais, em Rajdhani. O campo só recebe algarismos: vírgula, ponto, sinal e letra não entram, nem colados. As setas do teclado contam de um em um; Home e End vão aos limites. O número digitado fora da faixa fica como está, com o erro embaixo.">
         <Demo>
           <div className="flex flex-col gap-5 rounded-xl bg-surface p-4">
             <Stepper label="Jogadores de linha por time" description="De 3 a 11." min={3} max={11} initialValue={4} />

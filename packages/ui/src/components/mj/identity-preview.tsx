@@ -14,10 +14,10 @@ function IdentityPreview({ address, ...crest }: IdentityPreviewProps) {
   return (
     <div data-slot="identity-preview" className="grid items-start gap-4 sm:grid-cols-2">
       <Sample caption="Assim fica no app">
-        <div className="flex h-topbar items-center gap-2 rounded-xl bg-surface px-4 text-ink">
-          <BrandMark variant="symbol" label="" className="h-12" />
-          <span aria-hidden="true" className="h-6 w-px shrink-0 bg-line" />
-          <div className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
+        <div className="flex h-topbar items-center gap-[8px] rounded-xl bg-surface px-4 text-ink max-[240px]:px-[8px]">
+          <BrandMark variant="symbol" label="" className="h-[48px]" />
+          <span aria-hidden="true" className="h-[24px] w-px shrink-0 bg-line max-[240px]:hidden" />
+          <div className="flex min-w-0 items-center gap-[6px] text-sm font-semibold">
             <GroupCrest {...crest} size={24} />
             <span className="truncate">{crest.name}</span>
             <Icon path={iconPath("expand")} className="size-[18px]" />

@@ -70,6 +70,14 @@ describe("RootHeader", () => {
     const logo = screen.getByRole("img", { name: "Meu Jogo" }).closest('[data-slot="brand-mark"]')
     expect(logo?.classList.contains("shrink-0")).toBe(true)
   })
+
+  it("keeps the logo and the crest at a fixed size, since the bar does not grow with the font of the browser", () => {
+    render(<RootHeader group="Racha do Bolinha" avatar="RF" />)
+
+    const logo = screen.getByRole("img", { name: "Meu Jogo" }).closest('[data-slot="brand-mark"]')
+    expect(logo?.classList.contains("h-[48px]")).toBe(true)
+    expect(document.querySelector('[data-slot="group-crest"]')?.classList.contains("size-[24px]")).toBe(true)
+  })
 })
 
 describe("ProfileButton", () => {

@@ -668,7 +668,7 @@ export function ScreenPatterns() {
         </div>
       </Block>
 
-      <Block title="Topo raiz" note={<>O mesmo nas cinco abas: o logo de 48 px, o divisor e a troca de grupo, com o escudo de 24 px, o nome e a seta. O logo não é botão. O escudo vai em <Code>crest</Code>; sem ele, as iniciais do grupo. Nome longo termina em reticências. Recolhido na rolagem: o título sai e a linha ganha hairline. O sino só existe com <Code>onNotifications</Code>; na página, <Code>sticky</Code> prende a linha de cima e deixa o título rolar.</>}>
+      <Block title="Topo raiz" note={<>O mesmo nas cinco abas: o logo de 48 px, o divisor e a troca de grupo, com o escudo de 24 px, o nome e a seta. O logo não é botão. O escudo vai em <Code>crest</Code>; sem ele, as iniciais do grupo. Nome longo termina em reticências. Com a fonte do navegador maior, só o nome cresce; até 240 px de largura, o divisor e o escudo saem para o nome caber. Recolhido na rolagem: o título sai e a linha ganha hairline. O sino só existe com <Code>onNotifications</Code>; na página, <Code>sticky</Code> prende a linha de cima e deixa o título rolar.</>}>
         <Demo>
           <Phone>
             <RootHeader

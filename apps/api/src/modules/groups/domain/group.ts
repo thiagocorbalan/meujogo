@@ -41,3 +41,7 @@ export interface GroupDetail extends GroupSummary {
     readonly startsOn: string
   }
 }
+
+export interface GroupWithFlags extends GroupDetail {
+  readonly enabledFlags: readonly string[]
+}

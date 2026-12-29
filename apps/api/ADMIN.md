@@ -52,7 +52,7 @@ O envio do código tem limite. Ao passar dele, a resposta é 429, e nenhum códi
 | 3 envios por minuto, por IP            | `rate_limited`              | 1 minuto   |
 | 5 envios a cada 10 minutos, por e-mail | `sign_in_code_rate_limited` | 10 minutos |
 
-A espera conta do último envio aceito. Quem segue este roteiro sem pausa costuma bater no limite no passo 8 ou no 9.
+A espera conta do último envio aceito. Quem segue este roteiro sem pausa costuma bater no limite no passo 9 ou no 10.
 
 ## 3. Promover
 
@@ -128,7 +128,98 @@ docker compose exec db psql -U meujogo meujogo \
 
 Os três respondem `o log não pode ser alterado`, mesmo com a tabela vazia. Por causa do log, a conta que tem linha nele também não se apaga.
 
-## 8. Encurtar a janela
+## 8. Feature flags
+
+Uma flag liga um recurso para todos os grupos (o padrão) ou só para um (a exceção). A exceção vence o padrão. As mudanças pedem login de menos de 15 minutos.
+
+```sh
+flags() {
+  curl -sS -X "$1" "$API/admin/flags$2" -b "$COOKIES" \
+    -H "Origin: $WEB" -H "Content-Type: application/json" ${3:+-d "$3"} \
+    -w '\nHTTP %{http_code}\n'
+}
+```
+
+Crie a flag, que nasce desligada, e liste todas:
+
+```sh
+flags POST "" '{"key":"teste_flag","description":"Só para testar"}'
+flags GET
+```
+
+A chave usa `snake_case`, com até 60 caracteres, e não muda mais. A descrição vai até 500. Repetir a chave dá 409 `flag_exists`. Nome de limite do plano, como `max_players`, dá 400.
+
+### Escolher o grupo
+
+O efeito aparece para um membro do grupo. Use outra conta, com um arquivo de cookies só dela: entrar com ela no `$COOKIES` trocaria a sua sessão de admin, e as rotas `/admin` dariam 404.
+
+Peça o código do membro:
+
+```sh
+MEMBER_EMAIL=membro@example.com
+MEMBER_COOKIES=$(mktemp)
+
+member_post() {
+  curl -sS -X POST "$API$1" -b "$MEMBER_COOKIES" -c "$MEMBER_COOKIES" \
+    -H "Origin: $WEB" -H "Content-Type: application/json" -d "$2" \
+    -w '\nHTTP %{http_code}\n'
+}
+
+member_post /api/auth/email-otp/send-verification-otp "{\"email\":\"$MEMBER_EMAIL\",\"type\":\"sign-in\"}"
+```
+
+Entre com ele e liste os grupos da conta:
+
+```sh
+CODE=000000
+member_post /api/auth/sign-in/email-otp "{\"email\":\"$MEMBER_EMAIL\",\"otp\":\"$CODE\"}"
+curl -sS -b "$MEMBER_COOKIES" "$API/groups"
+```
+
+A lista só traz os grupos de que a conta é membro. Se vier vazia (`{"groups":[]}`), dê um nome à conta e crie um grupo:
+
+```sh
+curl -sS -X PATCH "$API/me" -b "$MEMBER_COOKIES" \
+  -H "Origin: $WEB" -H "Content-Type: application/json" -d '{"name":"Membro"}'
+member_post /groups '{"name":"Racha de teste"}'
+```
+
+Copie o `id` e o `slug` do grupo:
+
+```sh
+GROUP_ID=cole-o-id
+SLUG=cole-o-slug
+```
+
+### Ver o efeito
+
+O membro recebe em `enabledFlags` só as chaves ligadas para o grupo dele. Rode depois de cada mudança abaixo:
+
+```sh
+curl -sS -b "$MEMBER_COOKIES" "$API/groups/$SLUG" | grep -o '"enabledFlags":[^]]*]'
+```
+
+### Ligar e desligar
+
+| Mudança                      | Comando                                                        | `enabledFlags`   |
+| ---------------------------- | -------------------------------------------------------------- | ---------------- |
+| Ligar a exceção no grupo     | `flags PUT "/teste_flag/groups/$GROUP_ID" '{"enabled":true}'`  | `["teste_flag"]` |
+| Ligar o padrão               | `flags PATCH "/teste_flag" '{"enabledByDefault":true}'`        | `["teste_flag"]` |
+| Desligar a exceção no grupo  | `flags PUT "/teste_flag/groups/$GROUP_ID" '{"enabled":false}'` | `[]`             |
+| Remover a exceção            | `flags DELETE "/teste_flag/groups/$GROUP_ID"`                  | `["teste_flag"]` |
+| Remover a flag e as exceções | `flags DELETE "/teste_flag"`                                   | `[]`             |
+
+Remover responde 204, sem corpo. Uma flag que o código ainda usa não sai: a resposta é 409 `flag_in_use`.
+
+### Ver o log da flag
+
+```sh
+curl -sS -b "$COOKIES" "$API/admin/audit?targetType=feature_flag&targetId=teste_flag" -w '\nHTTP %{http_code}\n'
+```
+
+O log continua depois de a flag ser removida. Em `data`, `previous` é o valor anterior e `current`, o novo; `null` quer dizer que não havia ou deixou de haver valor. Na exceção, `groupId` diz o grupo.
+
+## 9. Encurtar a janela
 
 Para não esperar 15 minutos, ponha `ADMIN_ACCESS_WINDOW_SECONDS=30` no `apps/api/.env` e reinicie a API. O valor vai de 1 a 900 e vale para o código e para o login.
 
@@ -138,7 +229,7 @@ Para não esperar 15 minutos, ponha `ADMIN_ACCESS_WINDOW_SECONDS=30` no `apps/ap
 
 Tire a linha depois.
 
-## 9. Perdi o autenticador
+## 10. Perdi o autenticador
 
 Só pelo banco. Este SQL apaga o cadastro e encerra as sessões da conta:
 
@@ -155,7 +246,7 @@ commit;
 
 No banco local, rode dentro de `docker compose exec db psql -U meujogo meujogo`. Depois, repita os passos 2 e 4.
 
-## 10. Desconfio que roubaram a sessão
+## 11. Desconfio que roubaram a sessão
 
 Encerra todas as sessões da conta, inclusive a sua:
 
@@ -168,5 +259,5 @@ O limite de 10 tentativas do código é da conta, não da sessão. Se ele já es
 ## No fim
 
 ```sh
-rm "$COOKIES"
+rm -f "$COOKIES" "$MEMBER_COOKIES"
 ```

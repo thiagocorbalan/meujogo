@@ -8,7 +8,7 @@ import {
   type GroupSummary as GroupSummaryResponse,
 } from "@meujogo/shared"
 import { IMAGE_STORE, type ImageStore } from "../../../kernel/image-store.js"
-import type { GroupDetail, GroupSummary } from "../domain/group.js"
+import type { GroupSummary, GroupWithFlags } from "../domain/group.js"
 
 @Injectable()
 export class GroupPresenter {
@@ -24,7 +24,7 @@ export class GroupPresenter {
     })
   }
 
-  detail(group: GroupDetail): GroupDetailResponse {
+  detail(group: GroupWithFlags): GroupDetailResponse {
     return groupDetailSchema.parse(this.withEmblemUrl(group))
   }
 

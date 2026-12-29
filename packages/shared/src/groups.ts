@@ -34,6 +34,8 @@ export const groupDetailSchema = groupSummarySchema.extend({
     name: z.string().min(1),
     startsOn: z.iso.date(),
   }),
+  /** Only the keys of the flags that are on: nothing tells that another one exists. */
+  enabledFlags: z.array(z.string().min(1)),
 })
 
 export type GroupRole = z.infer<typeof groupRoleSchema>

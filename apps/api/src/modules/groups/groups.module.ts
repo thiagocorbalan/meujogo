@@ -1,5 +1,7 @@
 import { Global, Module, type Provider } from "@nestjs/common"
+import type { FeatureFlagKey } from "@meujogo/shared"
 import { DATABASE, type Database } from "../../db/database.js"
+import { FEATURE_FLAGS, type FeatureFlags } from "../../kernel/feature-flags.js"
 import { AUTHORIZE_GROUP_MEMBER } from "../../kernel/group-access.js"
 import { IMAGE_STORE, type ImageStore } from "../../kernel/image-store.js"
 import { AuthorizeGroupMember } from "./application/authorize-group-member.js"
@@ -67,8 +69,11 @@ const providers: Provider[] = [
   },
   {
     provide: GetGroup,
-    inject: [GROUP_REPOSITORY],
-    useFactory: (groups: GroupRepository) => new GetGroup(groups),
+    inject: [GROUP_REPOSITORY, FEATURE_FLAGS],
+    useFactory: (
+      groups: GroupRepository,
+      flags: FeatureFlags<FeatureFlagKey>
+    ) => new GetGroup(groups, flags),
   },
   {
     provide: GROUP_SETTINGS_REPOSITORY,

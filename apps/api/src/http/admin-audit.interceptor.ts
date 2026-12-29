@@ -81,35 +81,56 @@ export class AdminAuditInterceptor implements NestInterceptor {
     request: HttpRequest,
     next: CallHandler
   ): Promise<unknown> {
-    const entry: AdminAuditRecord = {
+    const targetOf = targetReader(declaration, request)
+    const entry: Omit<AdminAuditRecord, "target"> = {
       author: request.auditAuthor,
       action: declaration.action,
-      target: targetOf(declaration, request),
       ...(declaration.reason && { reason: reasonOf(request) }),
     }
     return this.transactions.run(async () => {
       const response: unknown = await lastValueFrom(next.handle(), {
         defaultValue: undefined,
       })
-      await this.audit.record({ ...entry, data: request.auditNotes.data })
+      await this.audit.record({
+        ...entry,
+        target: targetOf(response),
+        data: request.auditNotes.data,
+      })
       return response
     })
   }
 }
 
-function targetOf(
+/** Refuses a param that is no id right away, before the action runs. */
+function targetReader(
   { target }: AuditedActionDeclaration,
   { params }: HttpRequest
-): AdminAuditTarget {
-  if ("id" in target) return target
+): (response: unknown) => AdminAuditTarget {
+  if ("id" in target) return () => target
+  const { type } = target
+  if ("responseField" in target) {
+    return (response) => ({
+      type,
+      id: createdId(fieldOf(response, target.responseField)),
+    })
+  }
   const id = adminAuditTargetIdSchema.safeParse(params[target.param])
   if (!id.success) throw new NotFoundError()
-  return { type: target.type, id: id.data }
+  return () => ({ type, id: id.data })
+}
+
+function createdId(value: unknown): string {
+  const id = adminAuditTargetIdSchema.safeParse(value)
+  if (!id.success) throw new Error("Audited response without its target")
+  return id.data
+}
+
+function fieldOf(source: unknown, name: string): unknown {
+  return typeof source === "object" && source !== null
+    ? (Reflect.get(source, name) as unknown)
+    : undefined
 }
 
 function reasonOf({ body }: HttpRequest): string {
-  const isObject = typeof body === "object" && body !== null
-  return reasonPipe.transform({
-    reason: isObject && "reason" in body ? body.reason : undefined,
-  }).reason
+  return reasonPipe.transform({ reason: fieldOf(body, "reason") }).reason
 }

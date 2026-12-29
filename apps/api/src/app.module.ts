@@ -11,6 +11,8 @@ import { AdminModule } from "./modules/admin/admin.module.js"
 import { AuthModule } from "./modules/auth/auth.module.js"
 import { AUTH_ERROR_RESPONSES } from "./modules/auth/presentation/auth-error-responses.js"
 import { EmailModule } from "./modules/email/email.module.js"
+import { FlagsModule } from "./modules/flags/flags.module.js"
+import { FLAG_ERROR_RESPONSES } from "./modules/flags/presentation/flag-error-responses.js"
 import { GroupsModule } from "./modules/groups/groups.module.js"
 import { GROUP_ERROR_RESPONSES } from "./modules/groups/presentation/group-error-responses.js"
 import { ImagesModule } from "./modules/images/images.module.js"
@@ -41,6 +43,7 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
     AdminModule,
     AuthModule,
     EmailModule,
+    FlagsModule,
     GroupsModule,
     ImagesModule,
     InvitesModule,
@@ -57,6 +60,7 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
       useFactory: () =>
         new DomainErrorFilter({
           ...AUTH_ERROR_RESPONSES,
+          ...FLAG_ERROR_RESPONSES,
           ...GROUP_ERROR_RESPONSES,
           ...IMAGE_ERROR_RESPONSES,
           ...INVITE_ERROR_RESPONSES,

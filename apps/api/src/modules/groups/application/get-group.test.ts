@@ -11,7 +11,7 @@ const access: GroupAccess = {
 }
 
 describe("GetGroup", () => {
-  it("returns the detail of the authorized group", async () => {
+  it("returns the detail of the authorized group, with its enabled flags (RN-201)", async () => {
     const detailOf = ({ groupId, slug, role }: GroupAccess): GroupDetail => ({
       id: groupId,
       slug,
@@ -25,8 +25,13 @@ describe("GetGroup", () => {
       findDetail: async (received: GroupAccess) => detailOf(received),
     }
 
-    await expect(new GetGroup(groups).execute(access)).resolves.toEqual(
-      detailOf(access)
-    )
+    const flags = {
+      listEnabled: async (groupId: string) => [`flag_of_${groupId}`],
+    }
+
+    await expect(new GetGroup(groups, flags).execute(access)).resolves.toEqual({
+      ...detailOf(access),
+      enabledFlags: ["flag_of_group_1"],
+    })
   })
 })

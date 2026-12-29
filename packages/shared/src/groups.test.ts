@@ -29,6 +29,7 @@ const detail = {
     name: "2026",
     startsOn: "2026-12-26",
   },
+  enabledFlags: ["novo_sorteio"],
 }
 
 describe("group enums", () => {
@@ -129,7 +130,16 @@ describe("groupDetailSchema", () => {
   })
 
   it("rejects a group without a season (RN-130)", () => {
-    expect(groupDetailSchema.safeParse(summary).success).toBe(false)
+    expect(
+      groupDetailSchema.safeParse({ ...detail, season: undefined }).success
+    ).toBe(false)
+  })
+
+  it("rejects a group without the enabled flags (RN-201)", () => {
+    expect(
+      groupDetailSchema.safeParse({ ...detail, enabledFlags: undefined })
+        .success
+    ).toBe(false)
   })
 
   it.each(["26/12/2026", "2026-02-30", "2026-12-26T00:00:00Z"])(

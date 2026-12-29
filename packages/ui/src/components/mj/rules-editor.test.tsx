@@ -130,7 +130,7 @@ describe("the toolbar", () => {
   test("is one stop of the keyboard, and the arrows walk through it", async () => {
     open("a")
     const buttons = within(screen.getByRole("toolbar", { name: "Formatação" })).getAllByRole("button")
-    expect(buttons).toHaveLength(8)
+    expect(buttons).toHaveLength(10)
     expect(buttons.filter(({ tabIndex }) => tabIndex === 0)).toHaveLength(1)
 
     act(() => buttons[0].focus())
@@ -145,6 +145,139 @@ describe("the toolbar", () => {
     expect(last()).toBe("**a**")
     fireEvent.keyDown(field(), { key: "z", ctrlKey: true })
     expect(last()).toBe("a")
+  })
+})
+
+describe("lists inside lists", () => {
+  /** The cursor stays at the end of what is pasted. */
+  function openList(html: string) {
+    open()
+    paste({ html })
+    onChange.mockClear()
+  }
+  const TWO = "<ul><li>um</li><li>dois</li></ul>"
+  const isOff = (name: string) => button(name).getAttribute("aria-disabled") === "true"
+  /** Whether the browser still gets the key, which is what moves the focus. */
+  const press = (key: string, options = {}) => fireEvent.keyDown(field(), { key, ...options })
+  const tab = () => press("Tab")
+  const shiftTab = () => {
+    press("Shift", { shiftKey: true })
+    return press("Tab", { shiftKey: true })
+  }
+
+  test("the buttons move the item, and turn off when there is nowhere to go", () => {
+    openList(TWO)
+    expect([isOff("Avançar item"), isOff("Recuar item")]).toEqual([false, true])
+
+    fireEvent.click(button("Avançar item"))
+    expect(last()).toBe("- um\n  - dois")
+    expect(within(within(field()).getAllByRole("listitem")[0]).getByRole("listitem").textContent).toBe("dois")
+    expect([isOff("Avançar item"), isOff("Recuar item")]).toEqual([true, false])
+
+    fireEvent.click(button("Recuar item"))
+    expect(last()).toBe("- um\n- dois")
+  })
+
+  test.each(["Avançar item", "Recuar item"])("%s keeps the focus when it turns off, and the arrows go on", async (name) => {
+    openList(TWO)
+    if (name === "Recuar item") tab()
+    const pressed = button(name)
+    act(() => pressed.focus())
+    // jsdom keeps the focus on a disabled button, which a browser does not, even when it lasts an instant.
+    const changes = new MutationObserver(() => undefined)
+    changes.observe(pressed, { attributeFilter: ["disabled"] })
+    fireEvent.click(pressed)
+
+    expect(isOff(name)).toBe(true)
+    expect(changes.takeRecords()).toEqual([])
+    expect(document.activeElement).toBe(pressed)
+    fireEvent.keyDown(pressed, { key: "ArrowLeft" })
+    await waitFor(() => expect(document.activeElement).toBe(button(name === "Recuar item" ? "Lista numerada" : "Recuar item")), SLOW)
+  })
+
+  test("the buttons are off out of a list, do nothing then, and are not switches", () => {
+    open("um")
+    for (const name of ["Avançar item", "Recuar item"]) {
+      expect(isOff(name)).toBe(true)
+      expect(button(name).hasAttribute("aria-pressed")).toBe(false)
+      fireEvent.click(button(name))
+    }
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  test("Tab and Shift+Tab do the same, and keep the focus", () => {
+    openList(TWO)
+    expect(tab()).toBe(false)
+    expect(last()).toBe("- um\n  - dois")
+    expect(shiftTab()).toBe(false)
+    expect(last()).toBe("- um\n- dois")
+  })
+
+  test("Ctrl+] and Ctrl+[ do the same, and never take the item out of the list", () => {
+    openList(TWO)
+    expect(press("]", { ctrlKey: true })).toBe(false)
+    expect(last()).toBe("- um\n  - dois")
+    expect(press("[", { ctrlKey: true })).toBe(false)
+    expect(last()).toBe("- um\n- dois")
+    onChange.mockClear()
+    // On a Mac the browser would go back to the page before.
+    expect(press("[", { ctrlKey: true })).toBe(false)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  test("both leave the editor when the item has nowhere to go", () => {
+    openList("<ul><li>um</li></ul>")
+    expect([tab(), shiftTab()]).toEqual([true, true])
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  test("both leave the editor out of a list", () => {
+    open("um")
+    expect([tab(), shiftTab()]).toEqual([true, true])
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ["Tab", tab],
+    ["Shift+Tab", shiftTab],
+  ])("after Esc, %s leaves from an item that could move", (_, leave) => {
+    openList("<ul><li>um</li><li>dois<ul><li>três</li><li>quatro</li></ul></li></ul>")
+    press("Escape")
+    expect(leave()).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(leave()).toBe(false)
+  })
+
+  test.each([
+    ["typing", () => press("a")],
+    ["leaving the field", () => fireEvent.blur(field())],
+    ["a click on the text", () => fireEvent.mouseDown(field(), { clientX: 9_999 })],
+  ])("%s after Esc gives Tab back to the list", (_, act) => {
+    // jsdom does not find what is under a click, and the cursor stays where it is.
+    document.elementFromPoint ??= () => null
+    openList(TWO)
+    press("Escape")
+    act()
+    expect(tab()).toBe(false)
+    expect(last()).toBe("- um\n  - dois")
+  })
+
+  test("Esc closes nothing around the editor", () => {
+    const onKeyDown = vi.fn()
+    document.addEventListener("keydown", onKeyDown)
+    open("um")
+    press("Escape")
+    document.removeEventListener("keydown", onKeyDown)
+    expect(onKeyDown).not.toHaveBeenCalled()
+  })
+
+  test("only the visual field says how to leave", () => {
+    open("um")
+    const descriptionOf = () =>
+      (field().getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent).join(" ")
+    expect(descriptionOf()).toContain("Para sair do texto, aperte Esc e depois Tab.")
+    show("Markdown")
+    expect(descriptionOf()).not.toContain("Esc")
   })
 })
 

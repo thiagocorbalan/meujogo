@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useId, useState } from "react"
 import {
   countGroupRulesCharacters,
+  isBlank,
   MAX_GROUP_RULES,
   saveGroupRulesRequestSchema,
   type GroupSummary,
@@ -12,6 +13,7 @@ import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { toast } from "@meujogo/ui/components/ui/sonner"
+import { isBlankRules } from "@meujogo/ui/lib/rules-markdown"
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -27,6 +29,7 @@ import { isAdminRole } from "../group-shell/roles"
 import { isPreviousScreen } from "../group-shell/screen-history"
 import { useCurrentGroup } from "../group-shell/use-current-group"
 import { useLeaveGuard } from "../navigation/use-leave-guard"
+import { ClearRulesDialog } from "./clear-rules-dialog"
 import { rulesPath } from "./rules-paths"
 import { isSavingRules, rulesQuery, useSaveRules } from "./rules-queries"
 
@@ -55,7 +58,7 @@ function GroupRulesEditing({ group: { slug, role }, email }: { group: GroupSumma
   const [read, setRead] = useState<string | null>(null)
   const [draft, setDraft] = useState<string | null>(null)
   const [isLeaving, setIsLeaving] = useState(false)
-  const [wasRefused, setWasRefused] = useState(false)
+  const [isAskingToClear, setIsAskingToClear] = useState(false)
   const canManage = isAdminRole(role)
   // Another read has nothing to give who is writing, and a refused one would take the screen away.
   const rules = useQuery({
@@ -73,12 +76,13 @@ function GroupRulesEditing({ group: { slug, role }, email }: { group: GroupSumma
   }
   const saved = read ?? ""
   const text = draft ?? saved
-  const isChanged = text !== saved
-  const count = countGroupRulesCharacters(text)
+  const content = contentOf(text)
+  const isChanged = text !== saved && content !== saved
+  const isClearing = isChanged && content === ""
+  const count = countGroupRulesCharacters(content)
   const isTooLong = count > MAX_GROUP_RULES
   const guard = useLeaveGuard(isChanged)
-  const problem =
-    isTooLong || wasRefused ? problemOf(text) : (fieldErrorsOf(save.error).contentMd ?? null)
+  const problem = isTooLong ? problemOf(content) : (fieldErrorsOf(save.error).contentMd ?? null)
   const readingPath = rulesPath(slug)
 
   const warnLostText = useEffectEvent((writer: string) => {
@@ -92,22 +96,22 @@ function GroupRulesEditing({ group: { slug, role }, email }: { group: GroupSumma
 
   function edit(markdown: string) {
     setDraft(markdown === saved ? null : markdown)
-    setWasRefused(false)
     if (save.error) save.reset()
   }
 
   function submit() {
+    if (isClearing) setIsAskingToClear(true)
+    else send()
+  }
+
+  function send() {
+    setIsAskingToClear(false)
     if (!isChanged || isTooLong || isLeaving || isSavingRules(queryClient, slug)) return
-    const { data: request } = saveGroupRulesRequestSchema.safeParse({ contentMd: text })
-    if (!request) {
-      setWasRefused(true)
-      return
-    }
-    save.mutate(request, {
+    save.mutate(saveGroupRulesRequestSchema.parse({ contentMd: content }), {
       onSuccess: () => {
         setIsLeaving(true)
         guard.release()
-        toast.success("Regras salvas. A turma vai ver o aviso.")
+        toast.success(isClearing ? "Regras apagadas." : "Regras salvas. A turma vai ver o aviso.")
         if (isPreviousScreen(readingPath)) router.back()
         else router.replace(readingPath)
       },
@@ -181,13 +185,19 @@ function GroupRulesEditing({ group: { slug, role }, email }: { group: GroupSumma
       ) : (
         <EditorLoading />
       )}
+      <ClearRulesDialog open={isAskingToClear} onCancel={() => setIsAskingToClear(false)} onConfirm={send} />
       <LeaveDialog open={guard.isAsking} onStay={guard.stay} onLeave={guard.leave} />
     </DetailScreen>
   )
 }
 
-function problemOf(text: string): string | null {
-  return saveGroupRulesRequestSchema.safeParse({ contentMd: text }).error?.issues[0]?.message ?? null
+/** What the group reads: a text that shows nothing, such as an empty list, is no text. */
+function contentOf(text: string): string {
+  return isBlank(text) || isBlankRules(text) ? "" : text
+}
+
+function problemOf(content: string): string | null {
+  return saveGroupRulesRequestSchema.safeParse({ contentMd: content }).error?.issues[0]?.message ?? null
 }
 
 function EditorLoading() {

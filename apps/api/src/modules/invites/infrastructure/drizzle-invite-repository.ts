@@ -20,6 +20,7 @@ import type { ClaimablePlayer } from "../domain/claimable-player.js"
 import type { InviteAuditEntry } from "../domain/invite-audit.js"
 import type { FoundInvite, Invite } from "../domain/invite.js"
 import type { Participation } from "../domain/participation.js"
+import { rulesToAccept } from "../domain/rules-to-accept.js"
 import {
   CLAIMABLE_PLAYER_COLUMNS,
   INVITED_GROUP_COLUMNS,
@@ -84,7 +85,7 @@ export class DrizzleInviteRepository implements InviteRepository {
       .select({ contentMd: groupRules.contentMd, version: groupRules.version })
       .from(groupRules)
       .where(eq(groupRules.groupId, groupId))
-    return found ?? null
+    return rulesToAccept(found)
   }
 
   replace<Result>(

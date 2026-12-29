@@ -6,23 +6,36 @@ import { EditorState, type Command } from "prosemirror-state"
 import { EditorView } from "prosemirror-view"
 import { Icon } from "@meujogo/ui/components/icon"
 import { RulesLinkDialog, type LinkQuestion } from "@meujogo/ui/components/mj/rules-link-dialog"
+import { Button } from "@meujogo/ui/components/ui/button"
 import { Toggle } from "@meujogo/ui/components/ui/toggle"
 import { iconPath } from "@meujogo/ui/icons"
-import { hasFormat, linkAt, removeLink, rulesPlugins, setLink, toggleFormat, type RulesFormat } from "@meujogo/ui/lib/rules-commands"
+import {
+  hasFormat,
+  indentItem,
+  linkAt,
+  outdentItem,
+  removeLink,
+  rulesPlugins,
+  setLink,
+  toggleFormat,
+  type RulesFormat,
+} from "@meujogo/ui/lib/rules-commands"
 import type { RulesDocument } from "@meujogo/ui/lib/rules-document"
 import { cleanPastedHtml, parsePastedText } from "@meujogo/ui/lib/rules-paste"
 import { rulesTextStyles } from "@meujogo/ui/lib/rules-styles"
 import { cn } from "@meujogo/ui/lib/utils"
 
-const FORMATS: { format: RulesFormat; label: string }[] = [
+type FormatLabel = { format: RulesFormat; label: string }
+
+const TEXT_FORMATS: FormatLabel[] = [
   { format: "bold", label: "Negrito" },
   { format: "italic", label: "Itálico" },
   { format: "heading", label: "Título" },
   { format: "subheading", label: "Subtítulo" },
   { format: "bulleted-list", label: "Lista" },
   { format: "numbered-list", label: "Lista numerada" },
-  { format: "quote", label: "Citação" },
 ]
+const QUOTE: FormatLabel = { format: "quote", label: "Citação" }
 
 // The header and the toolbar stay over the text, and so does the action bar.
 const KEEP_IN_SIGHT = { top: 128, right: 0, bottom: 128, left: 0 }
@@ -38,6 +51,7 @@ type RulesVisualEditorProps = {
 }
 
 function RulesVisualEditor({ rules, onWrite, label, describedBy, isInvalid, isReadOnly }: RulesVisualEditorProps) {
+  const leavingId = React.useId()
   const holder = React.useRef<HTMLDivElement>(null)
   const view = React.useRef<EditorView>(null)
   const [question, setQuestion] = React.useState<LinkQuestion | null>(null)
@@ -61,7 +75,7 @@ function RulesVisualEditor({ rules, onWrite, label, describedBy, isInvalid, isRe
       role: "textbox",
       "aria-multiline": "true",
       "aria-label": label,
-      ...(describedBy ? { "aria-describedby": describedBy } : {}),
+      "aria-describedby": describedBy ? `${describedBy} ${leavingId}` : leavingId,
       ...(isInvalid ? { "aria-invalid": "true" } : {}),
       ...(isReadOnly ? { "aria-readonly": "true" } : {}),
       class: cn(
@@ -109,27 +123,38 @@ function RulesVisualEditor({ rules, onWrite, label, describedBy, isInvalid, isRe
     if (event && event.detail > 0) editor.focus()
   }
 
+  const formatButton = ({ format, label: name }: FormatLabel) => (
+    <FormatButton
+      key={format}
+      icon={format}
+      label={name}
+      isOn={hasFormat(state, format)}
+      onClick={(event) => run(toggleFormat(format), event)}
+    />
+  )
+  const moveButton = (icon: string, name: string, command: Command) => (
+    <MoveButton icon={icon} label={name} disabled={isReadOnly || !command(state)} onClick={(event) => run(command, event)} />
+  )
+
   return (
     <div className="flex flex-col gap-3">
       <Toolbar.Root
         aria-label="Formatação"
         disabled={isReadOnly}
-        className="sticky top-topbar z-20 grid grid-cols-8 rounded-xl border border-line bg-surface p-px"
+        className="sticky top-topbar z-20 grid grid-cols-10 rounded-xl border border-line bg-surface p-px"
         // Taking the focus would close the keyboard of the phone.
         onMouseDown={(event) => event.preventDefault()}
       >
-        {FORMATS.map(({ format, label: name }) => (
-          <FormatButton
-            key={format}
-            icon={format}
-            label={name}
-            isOn={hasFormat(state, format)}
-            onClick={(event) => run(toggleFormat(format), event)}
-          />
-        ))}
+        {TEXT_FORMATS.map(formatButton)}
+        {moveButton("outdent", "Recuar item", outdentItem)}
+        {moveButton("indent", "Avançar item", indentItem)}
+        {formatButton(QUOTE)}
         <FormatButton icon="link" label="Link" isOn={linkAt(state) !== null} hasDialog onClick={() => askLink()} />
       </Toolbar.Root>
       <div ref={holder} className="rounded-xl bg-surface p-2" />
+      <p id={leavingId} className="text-sm text-muted-foreground pointer-coarse:sr-only">
+        Numa lista, Tab avança o item e Shift+Tab recua. Para sair do texto, aperte Esc e depois Tab.
+      </p>
       <RulesLinkDialog
         open={isAsking}
         question={question}
@@ -141,6 +166,10 @@ function RulesVisualEditor({ rules, onWrite, label, describedBy, isInvalid, isRe
     </div>
   )
 }
+
+// The ten fit side by side on a narrow phone.
+const TOOLBAR_BUTTON =
+  "h-11 w-full min-w-0 rounded-lg bg-transparent px-0 text-ink after:hidden aria-disabled:opacity-45 [&_svg]:h-[22px]! [&_svg]:w-full! [&_svg]:max-w-[22px]"
 
 type FormatButtonProps = {
   icon: string
@@ -158,7 +187,29 @@ function FormatButton({ icon, label, isOn, hasDialog, onClick }: FormatButtonPro
       aria-haspopup={hasDialog ? "dialog" : undefined}
       title={label}
       onClick={onClick}
-      className="h-11 w-full min-w-0 rounded-lg bg-transparent px-0 text-ink after:hidden aria-disabled:opacity-45 [&_svg]:size-[22px]!"
+      className={TOOLBAR_BUTTON}
+    >
+      <Icon path={iconPath(icon)} />
+    </Toolbar.Button>
+  )
+}
+
+type MoveButtonProps = {
+  icon: string
+  label: string
+  disabled: boolean
+  onClick: (event: React.MouseEvent) => void
+}
+
+function MoveButton({ icon, label, disabled, onClick }: MoveButtonProps) {
+  return (
+    <Toolbar.Button
+      render={<Button variant="ghost" size="icon" focusableWhenDisabled />}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={cn(TOOLBAR_BUTTON, "aria-disabled:hover:bg-transparent")}
     >
       <Icon path={iconPath(icon)} />
     </Toolbar.Button>

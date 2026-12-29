@@ -13,6 +13,7 @@ export interface EditorRef extends MemberRef {
 }
 
 export interface MemberGroupRules {
+  /** `null` when the group has no rules, never written or cleared. */
   readonly rules: GroupRules | null
   readonly seenVersion: number | null
 }
@@ -23,6 +24,8 @@ export interface RulesInEdition {
   readonly editorRole: GroupRole | null
   /** Raises the version by one, already seen by the editor. */
   save(contentMd: string): Promise<GroupRules>
+  /** Raises the version by one, without a text; changes nothing when there are no rules. */
+  clear(): Promise<void>
 }
 
 export interface GroupRulesRepository {

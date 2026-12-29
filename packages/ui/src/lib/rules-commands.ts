@@ -2,12 +2,12 @@ import { baseKeymap, setBlockType, toggleMark, wrapIn } from "prosemirror-comman
 import { history, redo, undo } from "prosemirror-history"
 import { inputRules, textblockTypeInputRule, undoInputRule, wrappingInputRule } from "prosemirror-inputrules"
 import { keymap } from "prosemirror-keymap"
-import type { Mark, NodeType, ResolvedPos } from "prosemirror-model"
+import { Fragment, Slice, type Mark, type Node, type NodeRange, type NodeType, type ResolvedPos } from "prosemirror-model"
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from "prosemirror-schema-list"
-import { Selection, TextSelection, type Command, type EditorState, type Plugin, type Transaction } from "prosemirror-state"
-import { liftTarget } from "prosemirror-transform"
-import { safeLink } from "./rules-markdown"
-import { rulesSchema } from "./rules-schema"
+import { Plugin, Selection, TextSelection, type Command, type EditorState, type Transaction } from "prosemirror-state"
+import { liftTarget, ReplaceAroundStep } from "prosemirror-transform"
+import { MAX_EDITED_CONTAINERS, safeLink } from "./rules-markdown"
+import { isList, rulesSchema } from "./rules-schema"
 
 const { nodes, marks } = rulesSchema
 
@@ -116,6 +116,78 @@ export function readAddress(typed: string): string | null {
   return /^[\p{L}\d_-]+(\.[\p{L}\d_-]+)+([/?#:]\S*)?$/u.test(address) ? safeLink(`https://${address}`) : null
 }
 
+/** Puts the selected items inside the one above. */
+export const indentItem: Command = (state, dispatch) => {
+  const range = selectedItems(state)
+  if (!range || range.startIndex === 0 || containersAfterIndent(range) > MAX_EDITED_CONTAINERS) return false
+  const above = range.parent.child(range.startIndex - 1)
+  const sublist = above.lastChild
+  if (!sublist || !isList(sublist) || sublist.type === range.parent.type) return sinkListItem(nodes.list_item)(state, dispatch)
+
+  // The command of the library would start a second list next to one of the other kind.
+  const open = above.copy(Fragment.from(sublist.copy(Fragment.from(nodes.list_item.create()))))
+  const { start, end } = range
+  dispatch?.(state.tr.step(new ReplaceAroundStep(start - 3, end, start, end, new Slice(Fragment.from(open), 3, 0), 1, true)).scrollIntoView())
+  return true
+}
+
+/** Takes the selected items out of the one they are in. On the first level there is nowhere to go. */
+export const outdentItem: Command = (state, dispatch) => {
+  const range = selectedItems(state)
+  if (!range || range.$from.node(range.depth - 1).type !== nodes.list_item) return false
+  return liftListItem(nodes.list_item)(state, dispatch)
+}
+
+/** In a list the shortcut is ours even with nowhere to go: some browsers would leave the page with it. */
+function keptFromBrowser(command: Command): Command {
+  return (state, dispatch) => command(state, dispatch) || selectedItems(state) !== null
+}
+
+function selectedItems({ selection: { $from, $to } }: EditorState): NodeRange | null {
+  return $from.blockRange($to, isList)
+}
+
+function containersAfterIndent({ $from, depth, parent, startIndex, endIndex }: NodeRange): number {
+  const outside = Array.from({ length: depth }, (_, index) => $from.node(index + 1)).filter(isContainer).length
+  const inside = Math.max(...parent.children.slice(startIndex, endIndex).map(countContainers))
+  return outside + 1 + inside
+}
+
+function countContainers(node: Node): number {
+  return Math.max(0, ...node.children.map(countContainers)) + (isContainer(node) ? 1 : 0)
+}
+
+function isContainer(node: Node): boolean {
+  return isList(node) || node.type === nodes.blockquote
+}
+
+/** Tab and Shift-Tab move the item. Esc before them gives the keys back to the browser, so nobody gets held here. */
+function tabKeys(): Plugin {
+  let isLeaving = false
+  const stay = () => {
+    isLeaving = false
+    return false
+  }
+  return new Plugin({
+    props: {
+      handleKeyDown(view, event) {
+        if (event.key === "Escape") {
+          isLeaving = true
+          event.stopPropagation()
+          return true
+        }
+        // It goes down before the Tab of Shift-Tab.
+        if (event.key === "Shift") return false
+        const canMove = !isLeaving
+        stay()
+        if (event.key !== "Tab" || !canMove || event.ctrlKey || event.altKey || event.metaKey) return false
+        return (event.shiftKey ? outdentItem : indentItem)(view.state, view.dispatch)
+      },
+      handleDOMEvents: { blur: stay, mousedown: stay },
+    },
+  })
+}
+
 export function rulesPlugins(openLink: () => void): Plugin[] {
   const insertBreak: Command = (state, dispatch) => {
     const { parent } = state.selection.$from
@@ -126,6 +198,7 @@ export function rulesPlugins(openLink: () => void): Plugin[] {
   }
 
   return [
+    tabKeys(),
     inputRules({
       rules: [
         wrappingInputRule(/^\s*[-+*]\s$/, nodes.bullet_list),
@@ -153,8 +226,8 @@ export function rulesPlugins(openLink: () => void): Plugin[] {
       "Mod-z": undo,
       "Shift-Mod-z": redo,
       "Mod-y": redo,
-      "Mod-]": sinkListItem(nodes.list_item),
-      "Mod-[": liftListItem(nodes.list_item),
+      "Mod-]": keptFromBrowser(indentItem),
+      "Mod-[": keptFromBrowser(outdentItem),
     }),
     keymap(baseKeymap),
     history(),
@@ -228,7 +301,7 @@ function onSelectedLines(command: Command, { isEachLineApart }: { isEachLineApar
 function closestList($position: ResolvedPos): { type: NodeType; position: number; spread: boolean } | null {
   for (let depth = $position.depth; depth > 0; depth--) {
     const node = $position.node(depth)
-    if (node.type === nodes.bullet_list || node.type === nodes.ordered_list) {
+    if (isList(node)) {
       return { type: node.type, position: $position.before(depth), spread: Boolean(node.attrs.spread) }
     }
   }

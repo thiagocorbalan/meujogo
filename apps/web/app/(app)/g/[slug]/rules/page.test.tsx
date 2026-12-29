@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { ROLES } from "../../../../../features/group-shell/testing"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../features/players/test-support"
@@ -40,6 +40,14 @@ describe("the reading", () => {
     }
   })
 
+  test("shows a list inside another", async () => {
+    stubApi({ [GET]: () => Response.json(rulesOf("1. Empate\n   - Saem os dois")) })
+    renderInGroup(<Page />, "player")
+
+    const [outside] = await screen.findAllByRole("listitem")
+    expect(within(outside).getByRole("listitem").textContent).toBe("Saem os dois")
+  })
+
   test("RN-016: HTML shows as text and the link gets its rel", async () => {
     stubApi({ [GET]: () => Response.json(rulesOf('<img src=x onerror="alert(1)">\n\n[mapa](https://a.com)')) })
     renderInGroup(<Page />, "player")
@@ -57,6 +65,17 @@ describe("the reading", () => {
 })
 
 describe("without rules", () => {
+  test("turns empty when they are cleared under who reads", async () => {
+    const { handlers } = stubApi({ [GET]: () => Response.json(rulesOf("Chegar cedo.")) })
+    const queryClient = renderInGroup(<Page />, "player")
+    await screen.findByText("Chegar cedo.")
+    handlers[GET] = () => Response.json(NO_RULES)
+    await act(() => queryClient.invalidateQueries({ queryKey: KEY }))
+
+    expect(await screen.findByRole("heading", { name: "O grupo ainda não tem regras." })).toBeDefined()
+    expect(screen.queryByText(/^Versão/)).toBeNull()
+  })
+
   test.each(ROLES)("invites only who manages to write them: %s", async (role) => {
     const { writes } = stubApi({ [GET]: () => Response.json(NO_RULES) })
     renderInGroup(<Page />, role)

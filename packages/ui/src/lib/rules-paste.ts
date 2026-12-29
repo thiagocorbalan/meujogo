@@ -1,10 +1,9 @@
 import { Fragment, Slice, type Mark, type Node } from "prosemirror-model"
+import { MAX_EDITED_CONTAINERS } from "./rules-markdown"
 import { rulesSchema } from "./rules-schema"
 
 const { paragraph, hard_break } = rulesSchema.nodes
 
-// Deeper than this the text could be written but not read back.
-const MAX_CONTAINERS = 8
 const MAX_DEPTH = 200
 
 const EMBEDDED = "script, style, template, noscript, iframe, object, embed, svg, math, canvas, audio, video, head, title"
@@ -49,7 +48,7 @@ function isTooNested(body: HTMLElement): boolean {
     const parent = (element.parentElement && depths.get(element.parentElement)) ?? { depth: 0, containers: 0 }
     const depth = parent.depth + 1
     const containers = parent.containers + (element.matches("ul, ol, blockquote") ? 1 : 0)
-    if (depth > MAX_DEPTH || containers > MAX_CONTAINERS) return true
+    if (depth > MAX_DEPTH || containers > MAX_EDITED_CONTAINERS) return true
     depths.set(element, { depth, containers })
   }
   return false

@@ -119,7 +119,8 @@ describe("what an entry reads of the group", () => {
       [true, 1500],
       { requiresApproval: true, initialElo: 1500 },
     ],
-    ["group_rules", (entry) => entry.findRulesVersion(), [3], 3],
+    ["group_rules", (entry) => entry.findRulesVersion(), ["# Regras", 3], 3],
+    ["group_rules", (entry) => entry.findRulesVersion(), ["", 4], null],
   ])("cannot change until the end: %s", async (table, read, row, expected) => {
     const { result, queries } = await entering(read, (text) =>
       text.includes(`from "${table}"`) ? [row] : undefined

@@ -14,10 +14,11 @@ const LINE_BREAK = /\r\n?/g
 const LONE_SURROGATE = /\p{Cs}/gu
 
 export const saveGroupRulesRequestSchema = z.object({
+  /** A text with nothing to show, of any length, becomes empty and clears the rules. */
   contentMd: z
     .string(RULES_REQUIRED)
     .overwrite(cleanRules)
-    .refine((text) => !isBlank(text), { error: RULES_REQUIRED, abort: true })
+    .overwrite((text) => (isBlank(text) ? "" : text))
     .refine((text) => countCodePoints(text) <= MAX_GROUP_RULES, RULES_TOO_LONG),
 })
 
@@ -29,7 +30,7 @@ export const markGroupRulesSeenRequestSchema = z.object({
 })
 
 export const groupRulesSchema = z.object({
-  /** `null` when the group has not written its rules yet. */
+  /** `null` when the group has no rules, never written or cleared. */
   rules: z
     .object({
       contentMd: z.string().min(1),

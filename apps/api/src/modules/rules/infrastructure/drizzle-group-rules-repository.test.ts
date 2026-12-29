@@ -60,6 +60,17 @@ describe("DrizzleGroupRulesRepository.find (RN-002)", () => {
     })
   })
 
+  it("has no rules once they were cleared, and keeps the version seen", async () => {
+    const { repository } = repositoryAnswering(() => [
+      [2, "", 3, "2026-12-27 12:00:00+00"],
+    ])
+
+    await expect(repository.find(PEDRO)).resolves.toEqual({
+      rules: null,
+      seenVersion: 2,
+    })
+  })
+
   it("does not find a member outside the group", async () => {
     const { repository } = repositoryAnswering(() => [])
 
@@ -127,6 +138,20 @@ describe("DrizzleGroupRulesRepository.edit (RN-016)", () => {
       "group_1",
       "member_1",
     ])
+    expect(end?.text).toBe("commit")
+  })
+
+  it("clears only rules that have a text, raising the version, and touches nothing else", async () => {
+    const { repository, queries } = answering()
+
+    await repository.edit(ANA, (rules) => rules.clear())
+
+    expect(queries).toHaveLength(6)
+    const [clear, end] = queries.slice(4)
+    expect(clear?.text).toMatch(
+      /^update "group_rules" set "content_md" = \$1, "version" = "group_rules"."version" \+ 1, "updated_by" = \$2, "updated_at" = clock_timestamp\(\) where \("group_rules"."group_id" = \$3 and "group_rules"."content_md" <> \$4\)$/
+    )
+    expect(clear?.params).toEqual(["", "user_1", "group_1", ""])
     expect(end?.text).toBe("commit")
   })
 

@@ -26,7 +26,7 @@ export interface EntryInProgress {
   /** They stay as read until the end. Ask before `holdPlayer`. */
   findSettings(): Promise<EntrySettings>
   /**
-   * `null` when the group has not written its rules; a version stays as read until the end.
+   * `null` when the group has no rules; a version stays as read until the end.
    * Ask before `holdPlayer`.
    */
   findRulesVersion(): Promise<number | null>

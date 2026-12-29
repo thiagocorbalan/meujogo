@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { parseRules } from "./rules-markdown"
+import { isBlankRules, parseRules } from "./rules-markdown"
 
 const lines = (count: number, line: (index: number) => string) => Array.from({ length: count }, (_, index) => line(index + 1)).join("\n")
 const isFormatted = (markdown: string) => parseRules(markdown) !== null
@@ -40,5 +40,15 @@ describe("the limits of what is formatted", () => {
 
   test("dividers are not nested lists", () => {
     expect(isFormatted("- ".repeat(5_000))).toBe(true)
+  })
+})
+
+describe("a text that shows nothing", () => {
+  test.each(["", " \n ", "\u200b", "-", "- \n- ", "1.", "2) ", ">", "> - ", "#", "## ", "-\n  1. "])("%j is blank", (markdown) => {
+    expect(isBlankRules(markdown)).toBe(true)
+  })
+
+  test.each(["a", "- a", "2026", "1. 2", "---", "⚽", "\\-", "-a", "[ ]", ">".repeat(11)])("%j is not", (markdown) => {
+    expect(isBlankRules(markdown)).toBe(false)
   })
 })

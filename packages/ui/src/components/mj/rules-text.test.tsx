@@ -21,6 +21,14 @@ describe("the formatting", () => {
     expect(screen.getByRole("separator")).toBeDefined()
   })
 
+  test("shows lists inside lists, of both kinds", () => {
+    const container = show("- um\n  1. **dois**\n     - [três](https://a.com/x)\n- quatro")
+
+    expect(container.querySelector("ul > li > ol > li > strong")?.textContent).toBe("dois")
+    expect(container.querySelector("ul > li > ol > li > ul > li > a")?.textContent).toBe("três")
+    expect(container.querySelector("ul")?.children).toHaveLength(2)
+  })
+
   test("keeps the line breaks as they were typed", () => {
     expect(show("Terça, 20h\nQuadra 2\\\nLeve colete").querySelectorAll("p br")).toHaveLength(2)
   })

@@ -25,6 +25,16 @@ export function removalQuestion(member: Member) {
   }
 }
 
+/** Whether who is removed can come back by the link; `undefined` when the approval is not known. */
+export function returnText(requiresApproval: boolean | undefined): string | null {
+  if (requiresApproval === undefined) {
+    return "Se a aprovação estiver desligada, ela pode voltar pelo link do convite. Para evitar, gere um link novo."
+  }
+  return requiresApproval
+    ? null
+    : 'Com a aprovação desligada, ela pode voltar pelo link do convite. Para evitar, gere um link novo ou ligue "Aprovar quem entra".'
+}
+
 export function unlinkQuestion(member: Member) {
   const player = member.player ? ` do jogador ${displayName(member.player)}` : ""
   return {

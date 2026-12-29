@@ -15,10 +15,11 @@ import {
 import { Button } from "@meujogo/ui/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@meujogo/ui/components/ui/sheet"
 import { toast } from "@meujogo/ui/components/ui/sonner"
-import { useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ApiError, errorText } from "../../lib/api-client"
 import { SaveButton } from "../forms/save-button"
 import { ROLE_LABELS } from "../group-shell/roles"
+import { settingsQuery } from "../settings/settings-queries"
 import { MemberAvatar } from "./member-avatar"
 import { optionsFor, type MemberOptions } from "./member-options"
 import { isSavingMembers, MemberGoneError, useIsSavingMembers, useMemberAction, type MemberAction } from "./member-queries"
@@ -28,6 +29,7 @@ import {
   playerLine,
   removalQuestion,
   removedText,
+  returnText,
   roleChangedText,
   transferQuestion,
   transferredText,
@@ -195,7 +197,7 @@ function MemberActions({ group, member, options, onDone }: MemberActionsProps) {
 
       <ConfirmDialog
         question={question}
-        groupName={group.name}
+        group={group}
         isOpen={isAsking}
         isSaving={isSaving}
         error={roleError ? null : action.error}
@@ -247,7 +249,7 @@ function TransferChoice({ candidates, onChoose }: { candidates: readonly Member[
 
 type ConfirmDialogProps = {
   question: Question
-  groupName: string
+  group: GroupSummary
   isOpen: boolean
   isSaving: boolean
   error: Error | null
@@ -256,8 +258,8 @@ type ConfirmDialogProps = {
   returnFocus: () => boolean
 }
 
-function ConfirmDialog({ question, groupName, isOpen, isSaving, error, onCancel, onConfirm, returnFocus }: ConfirmDialogProps) {
-  const { title, description } = questionTexts(question, groupName)
+function ConfirmDialog({ question, group, isOpen, isSaving, error, onCancel, onConfirm, returnFocus }: ConfirmDialogProps) {
+  const { title, description } = questionTexts(question, group.name)
 
   return (
     <AlertDialog open={isOpen} onOpenChange={(open) => (open || isSaving ? undefined : onCancel())}>
@@ -265,6 +267,7 @@ function ConfirmDialog({ question, groupName, isOpen, isSaving, error, onCancel,
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
+          {question.type === "remove" ? <ReturnNotice slug={group.slug} /> : null}
         </AlertDialogHeader>
         {error ? <ErrorMessage>{errorText(error)}</ErrorMessage> : null}
         <AlertDialogFooter>
@@ -275,6 +278,19 @@ function ConfirmDialog({ question, groupName, isOpen, isSaving, error, onCancel,
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  )
+}
+
+/** Read while the question is open, because the approval can have changed since the last reading. */
+function ReturnNotice({ slug }: { slug: string }) {
+  const { data: settings, isError, isFetchedAfterMount } = useQuery({ ...settingsQuery(slug), staleTime: 0 })
+  const requiresApproval = isError ? undefined : settings?.requiresApproval
+
+  return (
+    // Here before the text, or a screen reader would not read it out. Empty, it takes no space from the grid.
+    <p role="status" className="text-sm text-balance text-muted-foreground empty:-mt-1.5 md:text-pretty">
+      {isFetchedAfterMount ? returnText(requiresApproval) : null}
+    </p>
   )
 }
 

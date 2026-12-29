@@ -313,6 +313,15 @@ describe("GET options", () => {
     })
   })
 
+  it("shows no rules to a visitor when they were cleared (RN-017)", async () => {
+    racha.rules = { contentMd: "", version: 4 }
+
+    const { body } = await options("nina")
+
+    expect(inviteOptionsSchema.parse(body)).toEqual(body)
+    expect(body).toMatchObject({ situation: "visitor", rules: null })
+  })
+
   it("lists in the Portuguese order, the inactive ones too", async () => {
     store.addPlayer(racha.id, "Zeca")
     store.addPlayer(racha.id, "Átila", { status: "inactive" })
@@ -541,6 +550,27 @@ describe("what changes before the entry gets its turn", () => {
       RULES_CHANGED
     )
   })
+
+  it.each([
+    [false, "active"],
+    [true, "pending"],
+  ])(
+    "is the text of the rules, cleared: enters without accepting (approval: %s)",
+    async (requiresApproval, status) => {
+      racha.requiresApproval = requiresApproval
+      racha.rules = { contentMd: "# Regras", version: 3 }
+      store.beforeLock = () => {
+        racha.rules = { contentMd: "", version: 4 }
+      }
+
+      expect(await join("nina", existing(igor.id, 3))).toMatchObject({
+        status: 200,
+        body: { status },
+      })
+      expect(store.state.acks).toEqual([])
+      expect(memberOf("nina").rulesSeenVersion).toBeNull()
+    }
+  )
 })
 
 describe("the rules (RN-017)", () => {
@@ -583,6 +613,35 @@ describe("the rules (RN-017)", () => {
     expect((await join("nina", existing(igor.id, 3))).status).toBe(200)
     expect(store.state.acks).toEqual([])
     expect(memberOf("nina").rulesSeenVersion).toBeNull()
+  })
+
+  it.each([
+    [false, undefined, "active"],
+    [false, 3, "active"],
+    [true, undefined, "pending"],
+    [true, 3, "pending"],
+  ])(
+    "have no acceptance once cleared (approval: %s, accepted version: %s)",
+    async (requiresApproval, acceptedVersion, status) => {
+      racha.requiresApproval = requiresApproval
+      racha.rules = { contentMd: "", version: 4 }
+
+      expect(
+        await join("nina", existing(igor.id, acceptedVersion))
+      ).toMatchObject({ status: 200, body: { status } })
+      expect(store.state.acks).toEqual([])
+      expect(memberOf("nina").rulesSeenVersion).toBeNull()
+    }
+  )
+
+  it("need a new acceptance when written again after being cleared", async () => {
+    racha.rules = { contentMd: "# De volta", version: 5 }
+
+    expect(await join("nina", existing(igor.id, 3))).toMatchObject(
+      RULES_CHANGED
+    )
+    expect((await join("nina", existing(igor.id, 5))).status).toBe(200)
+    expect(store.state.acks).toMatchObject([{ version: 5 }])
   })
 })
 

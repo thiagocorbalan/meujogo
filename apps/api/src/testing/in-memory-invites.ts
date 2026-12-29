@@ -32,6 +32,7 @@ import type {
   MemberStatus,
   Participation,
 } from "../modules/invites/domain/participation.js"
+import { rulesToAccept } from "../modules/invites/domain/rules-to-accept.js"
 
 export interface GroupRow extends InvitedGroup {
   requiresApproval: boolean
@@ -205,7 +206,7 @@ export class InMemoryInvites
   }
 
   async findRules(groupId: string) {
-    return this.group(groupId).rules
+    return rulesToAccept(this.group(groupId).rules)
   }
 
   replace<Result>(
@@ -246,7 +247,7 @@ export class InMemoryInvites
         participation: await this.findParticipation(person),
         findSettings: async () => this.group(groupId),
         findRulesVersion: async () =>
-          this.group(groupId).rules?.version ?? null,
+          rulesToAccept(this.group(groupId).rules)?.version ?? null,
         holdPlayer: async (playerId) =>
           this.state.players.some(
             (row) =>

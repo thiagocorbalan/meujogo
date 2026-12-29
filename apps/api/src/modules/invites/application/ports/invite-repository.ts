@@ -41,7 +41,7 @@ export interface InviteRepository {
   findParticipation(person: PersonInGroup): Promise<Participation | null>
   /** Without an account, not removed and not requested by anyone, in no particular order. */
   listClaimablePlayers(groupId: string): Promise<ClaimablePlayer[]>
-  /** `null` when the group has not written its rules. */
+  /** `null` when the group has no rules, never written or cleared. */
   findRules(groupId: string): Promise<RulesToAccept | null>
   /**
    * Waits for whoever is joining by the current link; saved whole or not at all.

@@ -23,6 +23,7 @@ import type { InviteAuditEntry } from "../domain/invite-audit.js"
 import type { FoundInvite } from "../domain/invite.js"
 import type { RequestedChoice } from "../domain/join-choice.js"
 import type { Participation } from "../domain/participation.js"
+import { rulesToAccept } from "../domain/rules-to-accept.js"
 import {
   INVITED_GROUP_COLUMNS,
   createLinkedPlayer,
@@ -93,11 +94,11 @@ class DrizzleEntryInProgress implements EntryInProgress {
 
   async findRulesVersion(): Promise<number | null> {
     const [found] = await this.tx
-      .select({ version: groupRules.version })
+      .select({ contentMd: groupRules.contentMd, version: groupRules.version })
       .from(groupRules)
       .where(eq(groupRules.groupId, this.person.groupId))
       .for("share")
-    return found?.version ?? null
+    return rulesToAccept(found)?.version ?? null
   }
 
   async holdPlayer(playerId: string): Promise<boolean> {

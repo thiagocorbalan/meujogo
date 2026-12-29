@@ -80,6 +80,18 @@ describe("DrizzleInviteRepository readings", () => {
     expect(queries[0]?.params).toEqual(["group_1"])
   })
 
+  it.each([
+    ["the text", [["# Regras", 3]], { contentMd: "# Regras", version: 3 }],
+    ["none when they were cleared", [["", 4]], null],
+    ["none when they were never written", [], null],
+  ])("finds the rules of the group: %s", async (_what, rows, expected) => {
+    const { invites, queries } = repositoryAnswering(() => rows)
+
+    await expect(invites.findRules("group_1")).resolves.toEqual(expected)
+    expect(queries[0]?.text).toContain(`where "group_rules"."group_id" = $1`)
+    expect(queries[0]?.params).toEqual(["group_1"])
+  })
+
   it("reads the participation only of the account in the group", async () => {
     const { invites, queries } = repositoryAnswering((text) =>
       text.includes(`from "group_member"`) ? [["member_1", "active"]] : []

@@ -23,6 +23,8 @@ type ImageUploadProps = {
   onFileChange: (file: File) => void
   /** No lugar da prévia comum. */
   preview?: React.ReactNode
+  /** Ao lado da escolha, como tirar a imagem. */
+  action?: React.ReactNode
   description?: React.ReactNode
   error?: React.ReactNode
   disabled?: boolean
@@ -37,14 +39,16 @@ function ImageUpload({
   file,
   onFileChange,
   preview,
+  action,
   description,
   error,
   disabled,
 }: ImageUploadProps) {
   const id = React.useId()
-  const [wasRefused, setWasRefused] = React.useState(false)
-  const shownError = wasRefused ? REFUSED_IMAGE_TEXT : error
-  const source = file ?? currentUrl
+  const source = file ?? currentUrl ?? null
+  // A recusa vale enquanto a imagem do campo é a mesma: trocada ou tirada, não há mais o que corrigir.
+  const [refusal, setRefusal] = React.useState<{ source: ImageSource | null } | null>(null)
+  const shownError = refusal?.source === source ? REFUSED_IMAGE_TEXT : error
   const errorId = `${id}-error`
   const descriptionId = `${id}-description`
   const describedBy = [shownError && errorId, description && descriptionId].filter(Boolean).join(" ")
@@ -53,7 +57,7 @@ function ImageUpload({
     const chosen = event.target.files?.[0]
     if (!chosen) return
     const isAccepted = isAcceptedImage(chosen)
-    setWasRefused(!isAccepted)
+    setRefusal(isAccepted ? null : { source })
     if (isAccepted) onFileChange(chosen)
     // Otherwise choosing the same file again would not fire a change.
     event.target.value = ""
@@ -72,28 +76,31 @@ function ImageUpload({
             {source ? <Preview source={source} /> : null}
           </span>
         )}
-        <div className="relative">
-          <input
-            ref={ref}
-            id={id}
-            type="file"
-            accept={ACCEPTED_TYPES.join(",")}
-            onChange={choose}
-            disabled={disabled}
-            aria-invalid={shownError ? true : undefined}
-            aria-describedby={describedBy || undefined}
-            className="peer sr-only"
-          />
-          <label
-            htmlFor={id}
-            className={cn(
-              buttonVariants({ variant: "secondary", size: "sm" }),
-              "cursor-pointer peer-focus-visible:ring-3 peer-focus-visible:ring-ring peer-disabled:pointer-events-none peer-disabled:opacity-45"
-            )}
-          >
-            <Icon path={iconPath("photo")} />
-            {source ? "Trocar imagem" : "Escolher imagem"}
-          </label>
+        <div className="flex min-w-0 flex-wrap gap-2">
+          <div className="relative">
+            <input
+              ref={ref}
+              id={id}
+              type="file"
+              accept={ACCEPTED_TYPES.join(",")}
+              onChange={choose}
+              disabled={disabled}
+              aria-invalid={shownError ? true : undefined}
+              aria-describedby={describedBy || undefined}
+              className="peer sr-only"
+            />
+            <label
+              htmlFor={id}
+              className={cn(
+                buttonVariants({ variant: "secondary", size: "sm" }),
+                "cursor-pointer peer-focus-visible:ring-3 peer-focus-visible:ring-ring peer-disabled:pointer-events-none peer-disabled:opacity-45"
+              )}
+            >
+              <Icon path={iconPath("photo")} />
+              {source ? "Trocar imagem" : "Escolher imagem"}
+            </label>
+          </div>
+          {action}
         </div>
       </div>
       {description ? <FieldDescription id={descriptionId}>{description}</FieldDescription> : null}

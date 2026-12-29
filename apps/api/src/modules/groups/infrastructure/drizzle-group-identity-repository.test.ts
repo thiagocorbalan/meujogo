@@ -181,6 +181,17 @@ describe("save", () => {
     )
   })
 
+  it("writes the missing color as null", async () => {
+    const { result, ofWork } = await editing(
+      (identity) => identity.save({ accentColor: null }),
+      (text) => (text.startsWith("update") ? [ROW] : [])
+    )
+
+    expect(result).toEqual(GROUP)
+    expect(ofWork[0]?.text).toMatch(/^update "group" set "accent_color" = \$1/)
+    expect(ofWork[0]?.params).toEqual([null, expect.any(String), "group_1"])
+  })
+
   it("only reads when there is nothing to write", async () => {
     const { result, ofWork } = await editing(
       (identity) => identity.save({}),
@@ -207,5 +218,15 @@ describe("replaceEmblem (RN-183)", () => {
       expect.any(String),
       "group_1",
     ])
+  })
+
+  it("writes null to leave the group without an emblem", async () => {
+    const { result, ofWork } = await editing((identity) =>
+      identity.replaceEmblem(null)
+    )
+
+    expect(result).toEqual({ previousKey: "old.webp" })
+    expect(ofWork[0]?.text).toMatch(/^update "group" set "emblem_key" = \$1/)
+    expect(ofWork[0]?.params).toEqual([null, expect.any(String), "group_1"])
   })
 })

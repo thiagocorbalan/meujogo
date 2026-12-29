@@ -576,8 +576,15 @@ const EMBLEM = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.
 const LONG_NAME = "Osamigosdofutebolderuadavilamadalena2026"
 
 function Emblem({ currentUrl }: { currentUrl?: string }) {
+  const [saved, setSaved] = React.useState(currentUrl)
   const [file, setFile] = React.useState<File | null>(null)
-  return <EmblemUpload label="Emblema" {...CREST} currentUrl={currentUrl} file={file} onFileChange={setFile} />
+
+  function remove() {
+    setSaved(undefined)
+    setFile(null)
+  }
+
+  return <EmblemUpload label="Emblema" {...CREST} currentUrl={saved} file={file} onFileChange={setFile} onRemove={remove} />
 }
 
 function GroupAddress({ initialValue, error }: { initialValue: string; error?: string }) {
@@ -596,6 +603,7 @@ function GroupColor({ initialValue = "#F2C200", disabled }: { initialValue?: str
       palette={GROUP_PALETTE}
       value={color}
       onChange={setColor}
+      onRemove={() => setColor("")}
       error={isFaded ? "Essa cor some no fundo claro. Que tal esta?" : undefined}
       suggestion={isFaded ? "#A88700" : undefined}
       disabled={disabled}
@@ -1054,7 +1062,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Avaliar vários jogadores" note="Os três atributos na própria linha, para avaliar o grupo sem abrir um jogador por vez. Tocar em um nível, mesmo no que já está marcado, põe o jogador entre os que vão ser salvos, e a linha escreve isso.">
+      <Block title="Avaliar vários jogadores" note="Os três atributos na própria linha, para avaliar o grupo sem abrir um jogador por vez. Tocar em um nível, mesmo no que já está marcado, deixa a avaliação para salvar, e a linha escreve isso.">
         <Demo>
           <PlayersToRate />
           <PlayersToRate disabled />
@@ -1084,7 +1092,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Emblema com recorte" note="Depois de escolher, a pessoa enquadra num quadrado com o dedo, o mouse ou as setas, e aproxima com a pinça, a roda ou o controle. Cancelar deixa o emblema como estava; o que sobe é o recorte.">
+      <Block title="Emblema com recorte" note="Depois de escolher, a pessoa enquadra num quadrado com o dedo, o mouse ou as setas, e aproxima com a pinça, a roda ou o controle. Cancelar deixa o emblema como estava; o que sobe é o recorte. Tirar emblema só aparece quando há um, e o foco passa para a escolha da imagem.">
         <Demo>
           <div className="flex flex-col gap-6 rounded-xl bg-surface p-4">
             <Emblem />
@@ -1112,7 +1120,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Cor do grupo" note={<>O seletor de cor com círculos no lugar dos coletes. A cor que some em um dos fundos do app traz a mensagem, a mais próxima que passa e Usar esta. Durante o salvamento, <Code>disabled</Code> bloqueia a escolha e o código continua com o foco.</>}>
+      <Block title="Cor do grupo" note={<>O seletor de cor com círculos no lugar dos coletes. A cor que some em um dos fundos do app traz a mensagem, a mais próxima que passa e Usar esta. Durante o salvamento, <Code>disabled</Code> bloqueia a escolha e o código continua com o foco. Com <Code>onRemove</Code>, Tirar cor aparece enquanto há uma cor.</>}>
         <Demo>
           <div className="rounded-xl bg-surface p-4">
             <GroupColor />
@@ -1130,7 +1138,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Endereço" note="Endereço em texto e link do mapa colado, sem busca nem pino. Cada erro fica ligado ao seu campo.">
+      <Block title="Endereço" note="Endereço em texto e link do mapa colado, sem busca nem pino. Só o link do mapa se diz opcional no rótulo, que o leitor de tela também lê. Cada erro fica ligado ao seu campo.">
         <Demo>
           <div className="flex flex-col gap-5 rounded-xl bg-surface p-4">
             <Address initialValue={{ address: "Rua Fradique Coutinho, 1187, Vila Madalena", mapsUrl: "https://maps.app.goo.gl/7kQ2" }} />

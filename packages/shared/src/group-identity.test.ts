@@ -20,12 +20,14 @@ describe("updateGroupIdentityRequestSchema (RN-015)", () => {
     { name: "Racha" },
     { slug: "racha-2" },
     { accentColor: "#2F6FD6" },
+    { accentColor: null },
+    { name: "Racha", slug: "racha", accentColor: null },
     { name: "Racha", slug: "racha", accentColor: "#2F6FD6" },
   ])("accepts %j", (body) => {
     expect(updateGroupIdentityRequestSchema.parse(body)).toEqual(body)
   })
 
-  it.each([{}, { role: "owner" }, { name: undefined }])(
+  it.each([{}, { role: "owner" }, { name: undefined }, { accentColor: undefined }])(
     "refuses %j, which changes nothing",
     (body) => {
       expect(errorsOf(body)).toEqual([["", CHANGE_REQUIRED]])
@@ -107,7 +109,7 @@ describe("updateGroupIdentityRequestSchema (RN-015)", () => {
     ).toEqual({ accentColor: "#2F6FD6" })
   })
 
-  it.each(["", "#FFF", "2F6FD6", "#2F6FDG", "#2F6FD6\n", "red", null, 10])(
+  it.each(["", "#FFF", "2F6FD6", "#2F6FDG", "#2F6FD6\n", "red", "null", 10])(
     "refuses the color %j",
     (accentColor) => {
       expect(errorsOf({ accentColor })).toEqual([

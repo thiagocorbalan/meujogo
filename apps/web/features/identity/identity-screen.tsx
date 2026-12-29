@@ -31,7 +31,7 @@ export function IdentityScreen() {
 
 function GroupIdentity({ group, currentSlug, email }: IdentityFormOptions) {
   const formId = useId()
-  const { formRef, texts, emblem, shown, errors, guard, canManage, isLocked, ...form } = useIdentityForm({
+  const { formRef, texts, shown, errors, guard, canManage, isLocked, ...form } = useIdentityForm({
     group,
     currentSlug,
     email,
@@ -90,9 +90,10 @@ function GroupIdentity({ group, currentSlug, email }: IdentityFormOptions) {
                 label="Emblema"
                 name={shown.name}
                 {...shown.colors}
-                currentUrl={group.emblemUrl}
-                file={emblem}
+                currentUrl={typeof shown.emblem === "string" ? shown.emblem : null}
+                file={shown.emblem instanceof File ? shown.emblem : null}
                 onFileChange={form.chooseEmblem}
+                onRemove={form.removeEmblem}
                 disabled={isLocked}
               />
             </Panel>
@@ -103,6 +104,7 @@ function GroupIdentity({ group, currentSlug, email }: IdentityFormOptions) {
                 palette={ACCENT_PALETTE}
                 value={texts.accentColor}
                 onChange={(color) => form.edit("accentColor", color)}
+                onRemove={() => form.edit("accentColor", "")}
                 error={errors.accentColor}
                 suggestion={form.suggestedColor}
                 disabled={isLocked}
@@ -114,7 +116,7 @@ function GroupIdentity({ group, currentSlug, email }: IdentityFormOptions) {
         )}
         <IdentityPreview
           name={shown.name}
-          emblem={emblem ?? group.emblemUrl}
+          emblem={shown.emblem}
           {...shown.colors}
           address={address}
         />
@@ -126,10 +128,11 @@ function GroupIdentity({ group, currentSlug, email }: IdentityFormOptions) {
 
 function IdentitySaveFailure({ error }: { error: Error }) {
   if (!(error instanceof EmblemNotSavedError)) return <SaveFailure error={error} />
+  const outcome = error.wasRemoval ? "emblema não saiu." : "emblema não subiu."
   return (
     <SaveFailure
       error={error.cause}
-      context={error.wereDetailsSaved ? "O resto foi salvo, mas o emblema não subiu." : "O emblema não subiu."}
+      context={error.wereDetailsSaved ? `O resto foi salvo, mas o ${outcome}` : `O ${outcome}`}
     />
   )
 }

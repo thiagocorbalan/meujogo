@@ -96,7 +96,7 @@ function ListRow({ start, title, meta, end, chevron, self, selected, height = "d
         {end || chevron || selected ? (
           <span className="flex shrink-0 items-center gap-2">
             {end}
-            {selected ? <Icon path={iconPath("check")} title="Escolhido" className="size-5 text-ink" /> : null}
+            {selected ? <Icon path={iconPath("check")} title="Sua escolha" className="size-5 text-ink" /> : null}
             {chevron ? <Icon path={iconPath("next")} className="size-5 text-muted-foreground" /> : null}
           </span>
         ) : null}

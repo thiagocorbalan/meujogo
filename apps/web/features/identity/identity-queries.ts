@@ -6,22 +6,28 @@ import {
   type UpdateGroupIdentityRequest,
 } from "@meujogo/shared"
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
-import { ApiError, apiGet, apiUpload, apiWrite, isSessionOver, mayHaveBeenWritten } from "../../lib/api-client"
+import { apiDelete, ApiError, apiGet, apiUpload, apiWrite, isSessionOver, mayHaveBeenWritten } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY } from "../../lib/query-client"
 import { confirmAccount, storeGroup } from "../access/access-query"
 import { groupQuery } from "../group-shell/group-queries"
+import { forgetInvitedGroups } from "../invite/invite-queries"
 
 const identityKey = (id: string) => ["identity", id] as const
 
-type Saving = { changes: UpdateGroupIdentityRequest | null; emblem: File | null }
+/** What was done to the emblem: another image, `null` to take it away, or nothing. */
+export type EmblemChange = File | null | undefined
+
+type Saving = { changes: UpdateGroupIdentityRequest | null; emblem: EmblemChange }
 
 /** The emblem goes after the rest, so it can fail with the rest saved. */
 export class EmblemNotSavedError extends Error {
+  readonly wasRemoval: boolean
   readonly wereDetailsSaved: boolean
 
-  constructor(cause: unknown, wereDetailsSaved: boolean) {
+  constructor(cause: unknown, { wasRemoval, wereDetailsSaved }: { wasRemoval: boolean; wereDetailsSaved: boolean }) {
     super("The emblem was not saved", { cause })
     this.name = "EmblemNotSavedError"
+    this.wasRemoval = wasRemoval
     this.wereDetailsSaved = wereDetailsSaved
   }
 }
@@ -43,19 +49,19 @@ export function useSaveIdentity({ group: { id, slug }, email, onDetailsSaved }: 
         await storeIdentity(queryClient, slug, await writeIdentity(slug, changes))
         onDetailsSaved()
       }
-      if (!emblem) return
+      if (emblem === undefined) return
       try {
-        const { emblemUrl } = await apiUpload(`/groups/${slug}/emblem`, emblem, groupEmblemSchema)
-        await storeGroup(queryClient, id, { emblemUrl })
+        await storeEmblem(queryClient, { id, slug }, emblem ? await uploadEmblem(slug, emblem) : await removeEmblem(slug))
       } catch (error) {
-        throw new EmblemNotSavedError(error, changes !== null)
+        throw new EmblemNotSavedError(error, { wasRemoval: emblem === null, wereDetailsSaved: changes !== null })
       }
     },
     networkMode: "always",
+    onSettled: () => forgetInvitedGroups(queryClient),
     onError: (error) => {
       const reason = error instanceof EmblemNotSavedError ? error.cause : error
       const hasLostRole = reason instanceof ApiError && reason.status === 403
-      // An upload without an answer can have changed the emblem, and taken the one on the screen away.
+      // A write without an answer can have changed the emblem, and taken the one on the screen away.
       const isEmblemOld = error instanceof EmblemNotSavedError && !isSessionOver(reason) && isUnanswered(reason)
       if (hasLostRole || isEmblemOld) void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
     },
@@ -78,6 +84,46 @@ async function writeIdentity(slug: string, changes: UpdateGroupIdentityRequest):
     if (current && wasWritten) return groupSummarySchema.parse(current)
     throw error
   }
+}
+
+async function uploadEmblem(slug: string, file: File): Promise<string> {
+  return (await apiUpload(`/groups/${slug}/emblem`, file, groupEmblemSchema)).emblemUrl
+}
+
+async function removeEmblem(slug: string): Promise<null> {
+  try {
+    await apiDelete(`/groups/${slug}/emblem`)
+  } catch (error) {
+    if (!isUnanswered(error)) throw error
+    const current = await apiGet(`/groups/${slug}`, groupDetailSchema).catch(() => null)
+    if (current?.emblemUrl !== null) throw error
+  }
+  return null
+}
+
+async function storeEmblem(
+  queryClient: QueryClient,
+  { id, slug }: Pick<GroupSummary, "id" | "slug">,
+  emblemUrl: string | null
+): Promise<void> {
+  // The group is cached by address, and it can have had more than one.
+  const queries = queryClient.getQueryCache().findAll({
+    predicate: ({ queryKey: [scope, address, ...rest], state }) =>
+      scope === "groups" &&
+      rest.length === 0 &&
+      (address === slug || (state.data as GroupSummary | null | undefined)?.id === id),
+  })
+  for (const query of queries) {
+    const { queryKey } = query
+    const wasReading = query.state.fetchStatus !== "idle"
+    // A read from before the change could still arrive and bring the old emblem back.
+    await queryClient.cancelQueries({ queryKey, exact: true })
+    const { data, dataUpdatedAt: updatedAt } = query.state
+    // Only the emblem is new: the rest is as old as it was.
+    if (data) queryClient.setQueryData(queryKey, { ...(data as GroupSummary), emblemUrl }, { updatedAt })
+    if (wasReading) void queryClient.invalidateQueries({ queryKey, exact: true })
+  }
+  await storeGroup(queryClient, id, { emblemUrl })
 }
 
 function isUnanswered(error: unknown): boolean {

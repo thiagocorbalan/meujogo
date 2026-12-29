@@ -397,7 +397,7 @@ function Overlays() {
                   <Icon path={iconPath("delete")} />
                 </AlertDialogMedia>
                 <AlertDialogTitle>Remover Caio do grupo?</AlertDialogTitle>
-                <AlertDialogDescription>Ele sai do ranking da temporada. O histórico das partidas fica.</AlertDialogDescription>
+                <AlertDialogDescription>A pessoa sai do ranking da temporada. O histórico das partidas fica.</AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Voltar</AlertDialogCancel>

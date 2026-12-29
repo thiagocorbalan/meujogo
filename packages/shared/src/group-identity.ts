@@ -22,7 +22,8 @@ export const updateGroupIdentityRequestSchema = z
     accentColor: z
       .string(COLOR_INVALID)
       .regex(/^#[0-9A-F]{6}$/i, COLOR_INVALID)
-      .toUpperCase(),
+      .toUpperCase()
+      .nullable(),
   })
   .partial()
   .refine(

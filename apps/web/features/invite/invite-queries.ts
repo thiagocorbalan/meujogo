@@ -47,6 +47,12 @@ export function inviteOptionsQuery(token: string) {
   })
 }
 
+/** For a change in how a group looks from outside, which the links already opened here would still show as it was. */
+export function forgetInvitedGroups(client: QueryClient): void {
+  client.removeQueries({ queryKey: ["invited-group"] })
+  client.removeQueries({ queryKey: ["invite-options"] })
+}
+
 const ACCOUNT_KEY = ["me"] as const
 
 export const accountQuery = queryOptions({

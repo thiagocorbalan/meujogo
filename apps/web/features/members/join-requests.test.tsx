@@ -161,7 +161,7 @@ describe("CA7: answering", () => {
     queryClient.setQueryData(playersKey, { players: [] })
     await press("Aprovar Igor")
 
-    expect(await screen.findByText("Igor aprovado.")).toBeDefined()
+    expect(await screen.findByText("Pedido de Igor aprovado.")).toBeDefined()
     await waitFor(() => expect(screen.queryByRole("button", { name: "Aprovar Igor" })).toBeNull())
     expect(screen.getByRole("button", { name: "Aprovar Caio" })).toBeDefined()
     await waitFor(() => expect(count(api, `GET ${MEMBERS_PATH}`)).toBe(2))
@@ -197,7 +197,7 @@ describe("CA7: answering", () => {
     await waitFor(() => expect(count(api, LIST)).toBe(2))
     api.handlers[LIST] = () => new Promise(() => {})
     await press("Aprovar Igor")
-    await screen.findByText("Igor aprovado.")
+    await screen.findByText("Pedido de Igor aprovado.")
 
     await act(async () => old.answer(Response.json({ requests: [igor, newcomer] })))
 
@@ -298,7 +298,7 @@ describe("when answering fails", () => {
     await press("Aprovar Igor")
 
     expect(await screen.findByText("Esse pedido já foi respondido.")).toBeDefined()
-    expect(screen.queryByText("Igor aprovado.")).toBeNull()
+    expect(screen.queryByText("Pedido de Igor aprovado.")).toBeNull()
   })
 
   test("without a connection, the request stays to try again", async () => {

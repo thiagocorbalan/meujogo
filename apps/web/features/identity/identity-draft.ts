@@ -37,7 +37,9 @@ export function changesOf(saved: IdentityTexts, edits: Partial<IdentityTexts>): 
 }
 
 export function parseChanges(changes: Partial<IdentityTexts>): Parsed {
-  const result = updateGroupIdentityRequestSchema.safeParse(changes)
+  const result = updateGroupIdentityRequestSchema.safeParse(
+    changes.accentColor === "" ? { ...changes, accentColor: null } : changes
+  )
   const errors: IdentityErrors = {}
   for (const { path, message } of result.error?.issues ?? []) errors[path[0] as IdentityField] ??= message
   const faded = changes.accentColor === undefined ? null : fadedColor(changes.accentColor)

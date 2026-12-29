@@ -22,7 +22,7 @@ function AddressField({ address, mapsUrl, onChange, errors = {}, readOnly }: Add
         readOnly={readOnly}
       />
       <TextField
-        label="Link do mapa"
+        label="Link do mapa (opcional)"
         icon={iconPath("link")}
         // A phone offers the keyboard with "/" and ".com", and the browser adds no check of its own.
         inputMode="url"

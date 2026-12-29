@@ -14,6 +14,7 @@ import type {
   GroupIdentityRepository,
   LockedGroupIdentity,
 } from "./ports/group-identity-repository.js"
+import { RemoveGroupEmblem } from "./remove-group-emblem.js"
 import { UpdateGroupIdentity } from "./update-group-identity.js"
 
 const editor: EditorRef = { groupId: "group_1", memberId: "member_1" }
@@ -25,7 +26,7 @@ interface Row {
   emblemKey: string | null
 }
 
-/** Saves only when the work ends well, as a transaction does. */
+/** One edition at a time, saved only when the work ends well, as a transaction does. */
 class FakeIdentities implements GroupIdentityRepository {
   editorRole: GroupRole | null = "admin"
   row: Row = {
@@ -37,8 +38,18 @@ class FakeIdentities implements GroupIdentityRepository {
   oldSlugs = new Set<string>()
   readonly takenByOthers = new Set<string>(["fut", "old-of-fut"])
   editions = 0
+  private lastEdition: Promise<unknown> = Promise.resolve()
 
-  async edit<Result>(
+  edit<Result>(
+    editor: EditorRef,
+    work: (identity: LockedGroupIdentity) => Promise<Result>
+  ): Promise<Result> {
+    const edition = this.lastEdition.then(() => this.editAlone(editor, work))
+    this.lastEdition = edition.catch(() => undefined)
+    return edition
+  }
+
+  private async editAlone<Result>(
     { groupId }: EditorRef,
     work: (identity: LockedGroupIdentity) => Promise<Result>
   ) {
@@ -58,7 +69,7 @@ class FakeIdentities implements GroupIdentityRepository {
       countOldSlugs: async () => oldSlugs.size,
       save: async ({ name, accentColor }) => {
         row.name = name ?? row.name
-        row.accentColor = accentColor ?? row.accentColor
+        if (accentColor !== undefined) row.accentColor = accentColor
         return { id: groupId, ...row }
       },
       replaceEmblem: async (emblemKey) => {
@@ -104,6 +115,43 @@ describe("UpdateGroupIdentity (UC-31)", () => {
       emblemKey: "old.webp",
     })
     expect(identities.oldSlugs).toEqual(new Set())
+  })
+
+  it("takes the color off alone and keeps the rest", async () => {
+    const { identities, update } = setup()
+    identities.row.accentColor = "#2F6FD6"
+
+    await expect(update({ accentColor: null })).resolves.toMatchObject({
+      accentColor: null,
+    })
+    expect(identities.row).toEqual({
+      name: "Racha",
+      slug: "racha",
+      accentColor: null,
+      emblemKey: "old.webp",
+    })
+  })
+
+  it("takes the color off along with a new name and address", async () => {
+    const { identities, update } = setup()
+    identities.row.accentColor = "#2F6FD6"
+
+    await update({ name: "Outro", slug: "outro", accentColor: null })
+
+    expect(identities.row).toEqual({
+      name: "Outro",
+      slug: "outro",
+      accentColor: null,
+      emblemKey: "old.webp",
+    })
+  })
+
+  it("takes no color off a group without one", async () => {
+    const { update } = setup()
+
+    await expect(update({ accentColor: null })).resolves.toMatchObject({
+      accentColor: null,
+    })
   })
 
   it("keeps the old address of the group when it changes (RN-015)", async () => {
@@ -214,6 +262,7 @@ describe("UpdateGroupIdentity (UC-31)", () => {
 
 class FakeImages {
   readonly saved = new Set<string>(["old.webp"])
+  readonly deletions: string[] = []
   private count = 0
 
   async save() {
@@ -223,6 +272,7 @@ class FakeImages {
   }
 
   async delete(key: string) {
+    this.deletions.push(key)
     this.saved.delete(key)
   }
 
@@ -294,6 +344,96 @@ describe("ChangeGroupEmblem (RN-015, RN-183)", () => {
       await expect(change()).rejects.toBeInstanceOf(expected)
       expect(identities.row.emblemKey).toBe("old.webp")
       expect([...images.saved]).toEqual(["old.webp"])
+    }
+  )
+})
+
+describe("RemoveGroupEmblem (RN-015)", () => {
+  function setup() {
+    const identities = new FakeIdentities()
+    const images = new FakeImages()
+    const removal = new RemoveGroupEmblem(identities, images)
+    const change = new ChangeGroupEmblem(identities, images)
+    return {
+      identities,
+      images,
+      remove: () => removal.execute(editor),
+      change: () => change.execute(editor, new Uint8Array([1])),
+    }
+  }
+
+  it("leaves the group without an emblem and deletes the file after saving", async () => {
+    const { identities, images, remove } = setup()
+    const keysAtDeletion: (string | null)[] = []
+    const deleteFile = images.delete.bind(images)
+    images.delete = async (key) => {
+      keysAtDeletion.push(identities.row.emblemKey)
+      await deleteFile(key)
+    }
+
+    await remove()
+
+    expect(identities.row).toEqual({
+      name: "Racha",
+      slug: "racha",
+      accentColor: null,
+      emblemKey: null,
+    })
+    expect(keysAtDeletion).toEqual([null])
+    expect(images.deletions).toEqual(["old.webp"])
+  })
+
+  it("deletes the file only once when repeated", async () => {
+    const { identities, images, remove } = setup()
+
+    await Promise.all([remove(), remove()])
+    await remove()
+
+    expect(identities.row.emblemKey).toBeNull()
+    expect(images.deletions).toEqual(["old.webp"])
+  })
+
+  it.each([new Error("boom"), new IdentityBusyError()])(
+    "deletes nothing when the database answers %s",
+    async (failure) => {
+      const { identities, images, remove } = setup()
+      identities.edit = () => Promise.reject(failure)
+
+      await expect(remove()).rejects.toBe(failure)
+      expect(images.deletions).toEqual([])
+    }
+  )
+
+  it.each([
+    ["player", ForbiddenError],
+    ["moderator", ForbiddenError],
+    [null, NotFoundError],
+  ] as const)(
+    "refuses who became %s after the guard and keeps the emblem",
+    async (role, expected) => {
+      const { identities, images, remove } = setup()
+      identities.editorRole = role
+
+      await expect(remove()).rejects.toBeInstanceOf(expected)
+      expect(identities.row.emblemKey).toBe("old.webp")
+      expect(images.deletions).toEqual([])
+    }
+  )
+
+  it.each([
+    ["change first", ["change", "remove"]],
+    ["removal first", ["remove", "change"]],
+  ] as const)(
+    "leaves no orphan file along with a change at the same time, %s",
+    async (_case, order) => {
+      const { identities, images, ...actions } = setup()
+
+      await Promise.all(order.map((action) => actions[action]()))
+
+      const { emblemKey } = identities.row
+      expect([...images.saved]).toEqual(emblemKey ? [emblemKey] : [])
+      expect(images.deletions).toContain("old.webp")
+      expect(new Set(images.deletions).size).toBe(images.deletions.length)
     }
   )
 })

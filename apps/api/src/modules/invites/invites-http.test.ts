@@ -270,6 +270,17 @@ describe("GET /invites/:token", () => {
     })
   })
 
+  it("shows a group without emblem and color", async () => {
+    store.state.groups = [{ ...racha, emblemKey: null, accentColor: null }]
+
+    const { status, body } = await app.send(null, "GET", `/invites/${token}`)
+
+    expect({ status, body }).toEqual({
+      status: 200,
+      body: { name: "Grupo racha", emblemUrl: null, accentColor: null },
+    })
+  })
+
   it("keeps working when the address of the group changes", async () => {
     store.state.groups = [{ ...racha, slug: "outro" }]
 

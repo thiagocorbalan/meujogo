@@ -107,7 +107,7 @@ class DrizzleLockedGroupIdentity implements LockedGroupIdentity {
   }
 
   async replaceEmblem(
-    emblemKey: string
+    emblemKey: string | null
   ): Promise<{ previousKey: string | null }> {
     await this.tx.update(group).set({ emblemKey }).where(this.isGroup())
     return { previousKey: this.before.emblemKey }

@@ -82,7 +82,7 @@ describe("a request that was declined", () => {
     openInvite({ address: WAIT, handlers: { [REQUESTS]: answer("declined") } })
 
     expect(await screen.findByRole("heading", { name: "O organizador não aprovou sua entrada." })).toBeDefined()
-    expect(screen.getByText("Fala com ele no grupo do WhatsApp.")).toBeDefined()
+    expect(screen.getByText("Fala com quem organiza no grupo do WhatsApp.")).toBeDefined()
     expect((await screen.findByRole("link", { name: "Pedir de novo" })).getAttribute("href")).toBe(INVITE)
   })
 
@@ -92,7 +92,7 @@ describe("a request that was declined", () => {
   ])("does not offer a link that is %s", async (_, closed) => {
     const { api } = openInvite({ address: WAIT, handlers: { [REQUESTS]: answer("declined"), [GROUP_OF_LINK]: closed } })
 
-    expect(await screen.findByText("Fala com ele no grupo do WhatsApp.")).toBeDefined()
+    expect(await screen.findByText("Fala com quem organiza no grupo do WhatsApp.")).toBeDefined()
     await waitFor(() => expect(api.reads().map(({ route }) => route)).toContain(GROUP_OF_LINK))
     expect(screen.queryByRole("link", { name: "Pedir de novo" })).toBeNull()
   })

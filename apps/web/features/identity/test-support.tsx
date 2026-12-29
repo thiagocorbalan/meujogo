@@ -8,6 +8,7 @@ import { IdentityScreen } from "./identity-screen"
 
 export const PATCH = `PATCH /groups/${SLUG}/identity`
 export const PUT = `PUT /groups/${SLUG}/emblem`
+export const DELETE = `DELETE /groups/${SLUG}/emblem`
 export const EMBLEM_URL = "https://api.test/uploads/novo.webp"
 export const SAVED = "Identidade salva."
 
@@ -26,6 +27,10 @@ export async function openIdentity({ role = "admin", initial = {}, handlers = {}
     [PUT]: () => {
       stored = { ...stored, emblemUrl: EMBLEM_URL }
       return Response.json({ emblemUrl: EMBLEM_URL })
+    },
+    [DELETE]: () => {
+      stored = { ...stored, emblemUrl: null }
+      return new Response(null, { status: 204 })
     },
     "GET /groups": () => Response.json({ groups: [stored, groupsAs(role)[1]] }),
     ...handlers,

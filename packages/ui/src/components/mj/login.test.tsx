@@ -19,7 +19,7 @@ describe("InviteCard", () => {
     render(<InviteCard crest={<GroupCrest name="Racha do Bolinha" />} group="Racha do Bolinha" />)
 
     const card = document.querySelector('[data-slot="invite-card"]')
-    expect(card?.textContent).toBe("RBVocê foi convidado para oRacha do Bolinha")
+    expect(card?.textContent).toBe("RBVocê recebeu um convite para oRacha do Bolinha")
     expect(card?.querySelector('[data-slot="group-crest"]')).not.toBeNull()
   })
 })

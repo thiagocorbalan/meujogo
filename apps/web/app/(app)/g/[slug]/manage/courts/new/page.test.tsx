@@ -57,7 +57,7 @@ test("CA1: registers a court, starting with the default vests", async () => {
 
   type("Nome", " Sesc Pompeia ")
   type("Endereço", "Rua Clélia, 93")
-  type("Link do mapa", "https://maps.app.goo.gl/7kQ2")
+  type("Link do mapa (opcional)", "https://maps.app.goo.gl/7kQ2")
   save()
 
   expect(await screen.findByText("Quadra salva.")).toBeDefined()
@@ -131,7 +131,7 @@ test("keeps the court when only marking it as the default fails, and tries only 
 describe("CA2: errors by field", () => {
   test("points at what the contract refuses, without asking the API", async () => {
     const { api } = await open()
-    type("Link do mapa", "javascript:alert(1)")
+    type("Link do mapa (opcional)", "javascript:alert(1)")
     save()
 
     expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([

@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
-import type { GroupRole, Member } from "@meujogo/shared"
+import type { GroupRole, GroupSettings, Member } from "@meujogo/shared"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { groupsAs, SESSION } from "../../../../../../features/group-shell/testing"
@@ -21,6 +21,7 @@ vi.mock("../../../../../../lib/auth-client", () => ({ authClient: { getSession: 
 const LIST = `GET ${MEMBERS_PATH}`
 const GROUPS = "GET /groups"
 const TRANSFER = `POST /groups/${SLUG}/ownership-transfer`
+const SETTINGS = `GET /groups/${SLUG}/settings`
 const OFFLINE = "Sem conexão. Tenta de novo em instantes."
 
 const rodrigo = memberOf({ name: "Rodrigo Ferraz", role: "owner", player: linkedPlayer("Rodrigo Ferraz", "Digão") })
@@ -28,6 +29,24 @@ const guga = memberOf({ name: "Guga", role: "admin" })
 const bia = memberOf({ name: "Bia", role: "moderator" })
 const igor = memberOf({ name: "Igor", role: "player", player: linkedPlayer("Igor") })
 const everyone = [rodrigo, guga, bia, igor]
+
+const settings: GroupSettings = {
+  fieldPlayersPerTeam: 4,
+  maxTeams: 3,
+  sessionDurationMin: 60,
+  matchDurationMin: 10,
+  changeoverEnabled: false,
+  changeoverMin: 2,
+  goalkeeperMode: "fixed",
+  rotationMode: "two_in_a_row",
+  leftoverPolicy: "rotate_loser",
+  assistsEnabled: true,
+  drawMode: "balanced",
+  eloKFactor: 32,
+  requiresApproval: true,
+  defaultVenueId: null,
+  initialElo: 1200,
+}
 
 const pathOf = ({ id }: Member) => `${MEMBERS_PATH}/${id}`
 
@@ -59,6 +78,7 @@ function open(role: GroupRole, members: Member[] = everyone, handlers: Handlers 
   const api = stubApi({
     [LIST]: () => Response.json({ members: server.members }),
     [GROUPS]: () => Response.json({ groups: groupsAs(server.role) }),
+    [SETTINGS]: () => Response.json(settings),
     [`GET /groups/${SLUG}/join-requests`]: () => Response.json({ requests: [] }),
     [`GET /groups/${SLUG}/invite`]: () => Response.json({ invite: null }),
     ...handlers,
@@ -430,7 +450,7 @@ describe("removing", () => {
     const dialog = await ask("Igor", "Remover do grupo")
 
     expect(dialog.getByRole("heading").textContent).toBe("Remover Igor do grupo?")
-    expect(dialog.getByText("Ele perde o acesso. O jogador e o histórico ficam.")).toBeDefined()
+    expect(dialog.getByText("A pessoa perde o acesso. O jogador e o histórico ficam.")).toBeDefined()
     fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }))
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
@@ -453,7 +473,7 @@ describe("removing", () => {
       confirm.click()
     })
 
-    expect(await screen.findByText("Igor removido.")).toBeDefined()
+    expect(await screen.findByText("Igor saiu do grupo.")).toBeDefined()
     await noOverlay()
     expect(rows()).toHaveLength(3)
     expect(api.writes()).toEqual([{ route: DELETE, body: undefined }])
@@ -480,12 +500,12 @@ describe("removing", () => {
     const dialog = await ask("Igor", "Remover do grupo")
     fireEvent.click(dialog.getByRole("button", { name: "Remover" }))
 
-    expect(await screen.findByText("Igor removido.")).toBeDefined()
+    expect(await screen.findByText("Igor saiu do grupo.")).toBeDefined()
     await noOverlay()
   })
 
   test("CA3: who became the owner meanwhile stays, with the text of the API", async () => {
-    const text = "O dono não pode ser alterado nem removido. Antes, ele precisa passar o grupo."
+    const text = "Não dá para alterar nem remover o dono. Antes, essa pessoa precisa passar o grupo."
     open("admin", everyone, { [DELETE]: () => refusal(409, "owner_is_protected", text) })
     const dialog = await ask("Igor", "Remover do grupo")
     fireEvent.click(dialog.getByRole("button", { name: "Remover" }))
@@ -507,6 +527,120 @@ describe("removing", () => {
     open("owner", [rodrigo, nameless, endless])
     const other = await ask("a".repeat(300), "Remover do grupo")
     expect(other.getByRole("heading").textContent).toBe(`Remover ${"a".repeat(60)}… do grupo?`)
+  })
+
+  test("says that an account without a name left", async () => {
+    const nameless = memberOf({ name: null })
+    open("owner", [rodrigo, nameless], {
+      [`DELETE ${pathOf(nameless)}`]: () => {
+        removeOnServer(nameless)
+        return new Response(null, { status: 204 })
+      },
+    })
+    const dialog = await ask("Sem nome", "Remover do grupo")
+    fireEvent.click(dialog.getByRole("button", { name: "Remover" }))
+
+    expect(await screen.findByText("Essa pessoa saiu do grupo.")).toBeDefined()
+  })
+})
+
+describe("CA7: who is removed and can come back by the link", () => {
+  const CAN_RETURN =
+    'Com a aprovação desligada, ela pode voltar pelo link do convite. Para evitar, gere um link novo ou ligue "Aprovar quem entra".'
+  const MAY_RETURN =
+    "Se a aprovação estiver desligada, ela pode voltar pelo link do convite. Para evitar, gere um link novo."
+  const SETTINGS_KEY = ["groups", SLUG, "settings"]
+  const approval = (requiresApproval: boolean) => () => Response.json({ ...settings, requiresApproval })
+  const notice = (dialog: ReturnType<typeof within>) => dialog.getByRole("status").textContent
+
+  test("with the approval off, says so and how to avoid it", async () => {
+    open("owner", everyone, { [SETTINGS]: approval(false) })
+    const dialog = await ask("Igor", "Remover do grupo")
+
+    await waitFor(() => expect(notice(dialog)).toBe(CAN_RETURN))
+    expect(dialog.getByText("A pessoa perde o acesso. O jogador e o histórico ficam.")).toBeDefined()
+  })
+
+  test("with the approval on, says nothing", async () => {
+    const { queryClient } = open("owner", everyone, { [SETTINGS]: approval(true) })
+    const dialog = await ask("Igor", "Remover do grupo")
+
+    await waitFor(() => expect(queryClient.getQueryData(SETTINGS_KEY)).toBeDefined())
+    expect(notice(dialog)).toBe("")
+  })
+
+  test("without knowing the approval, says when it can happen", async () => {
+    open("owner", everyone, { [SETTINGS]: () => refusal(400, "bad_request", "O pedido veio com dados inválidos.") })
+    const dialog = await ask("Igor", "Remover do grupo")
+
+    await waitFor(() => expect(notice(dialog)).toBe(MAY_RETURN))
+  })
+
+  test("removes without waiting for the reading", async () => {
+    const DELETE = `DELETE ${pathOf(igor)}`
+    const { api } = open("owner", everyone, {
+      [SETTINGS]: () => new Promise(() => {}),
+      [DELETE]: () => {
+        removeOnServer(igor)
+        return new Response(null, { status: 204 })
+      },
+    })
+    const dialog = await ask("Igor", "Remover do grupo")
+
+    expect(notice(dialog)).toBe("")
+    fireEvent.click(dialog.getByRole("button", { name: "Remover" }))
+
+    expect(await screen.findByText("Igor saiu do grupo.")).toBeDefined()
+    expect(api.writes().map(({ route }) => route)).toEqual([DELETE])
+  })
+
+  /** What a screen reader says of the question as it opens. */
+  const descriptionOf = (dialog: HTMLElement) =>
+    document.getElementById(dialog.getAttribute("aria-describedby") ?? "")?.textContent
+
+  test("is read as the sheet opens, and is already in the question when it comes up", async () => {
+    const { queryClient } = open("owner", everyone, { [SETTINGS]: approval(false) })
+    const sheet = await openSheet("Igor")
+    await waitFor(() => expect(queryClient.getQueryData(SETTINGS_KEY)).toBeDefined())
+
+    press(sheet.getByRole("button", { name: "Remover do grupo" }))
+
+    expect(descriptionOf(screen.getByRole("alertdialog"))).toContain(CAN_RETURN)
+  })
+
+  test("reads again when it asks, and follows what changed", async () => {
+    const { api, queryClient } = open("owner", everyone, { [SETTINGS]: approval(true) })
+    const sheet = await openSheet("Igor")
+    await waitFor(() => expect(queryClient.getQueryData(SETTINGS_KEY)).toBeDefined())
+
+    api.handlers[SETTINGS] = approval(false)
+    press(sheet.getByRole("button", { name: "Remover do grupo" }))
+    const dialog = within(await screen.findByRole("alertdialog"))
+
+    await waitFor(() => expect(notice(dialog)).toBe(CAN_RETURN))
+  })
+
+  test("does not trust a reading from before the sheet", async () => {
+    let answer: (response: Response) => void = () => {}
+    const { queryClient } = open("owner", everyone, { [SETTINGS]: () => new Promise((resolve) => (answer = resolve)) })
+    queryClient.setQueryData(SETTINGS_KEY, { ...settings, requiresApproval: false })
+    const dialog = await ask("Igor", "Remover do grupo")
+
+    expect(notice(dialog)).toBe("")
+    await act(async () => answer(Response.json(settings)))
+    await waitFor(() => expect(queryClient.getQueryData(SETTINGS_KEY)).toEqual(settings))
+    expect(notice(dialog)).toBe("")
+  })
+
+  test("the other question does not warn, and handing the group over does not read the approval", async () => {
+    const { api } = open("owner", everyone, { [SETTINGS]: approval(false) })
+    await askTransferTo("Guga")
+    expect(api.reads().map(({ route }) => route)).not.toContain(SETTINGS)
+    cleanup()
+
+    open("owner", everyone, { [SETTINGS]: approval(false) })
+    const dialog = await ask("Igor", "Desfazer vínculo com o jogador")
+    expect(dialog.queryByRole("status")).toBeNull()
   })
 })
 
@@ -557,7 +691,7 @@ describe("handing the group over", () => {
 
     expect(dialog.getByRole("heading").textContent).toBe("Passar o grupo para Guga?")
     expect(
-      dialog.getByText("O Guga passa a ser o dono do Racha do Bolinha e você fica como admin. Só ele pode devolver.")
+      dialog.getByText("Guga passa a ter a posse do Racha do Bolinha, e você fica como admin. Só essa pessoa pode devolver.")
     ).toBeDefined()
     fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }))
 
@@ -570,6 +704,7 @@ describe("handing the group over", () => {
     const { queryClient } = open("owner")
     const sheet = await openSheet("Rodrigo Ferraz")
     fireEvent.click(sheet.getByRole("button", { name: "Transferir a posse" }))
+    expect(sheet.getByText("Escolha quem vai ficar com a posse do grupo.")).toBeDefined()
     expect(sheet.getAllByRole("listitem")).toHaveLength(3)
 
     removeOnServer(guga)
@@ -704,7 +839,7 @@ describe("handing the group over", () => {
 
     expect(dialog.getByRole("heading").textContent).toBe("Passar o grupo para essa pessoa?")
     expect(
-      dialog.getByText("Essa pessoa passa a ser dona do Racha do Bolinha e você fica como admin. Só ela pode devolver.")
+      dialog.getByText("Essa pessoa passa a ter a posse do Racha do Bolinha, e você fica como admin. Só ela pode devolver.")
     ).toBeDefined()
   })
 })

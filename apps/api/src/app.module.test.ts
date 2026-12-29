@@ -300,7 +300,7 @@ describe("AppModule error filters", () => {
     ],
     [
       new OwnerIsProtectedError(),
-      "O dono não pode ser alterado nem removido. Antes, ele precisa passar o grupo.",
+      "Não dá para alterar nem remover o dono. Antes, essa pessoa precisa passar o grupo.",
     ],
     [new OnlyOwnerManagesAdminsError(), "Só o dono mexe em admins."],
     [

@@ -11,7 +11,7 @@ export const MEMBER_ERROR_RESPONSES: DomainErrorResponses = {
   [new OwnerIsProtectedError().code]: {
     status: HttpStatus.CONFLICT,
     message:
-      "O dono não pode ser alterado nem removido. Antes, ele precisa passar o grupo.",
+      "Não dá para alterar nem remover o dono. Antes, essa pessoa precisa passar o grupo.",
   },
   [new OnlyOwnerManagesAdminsError().code]: {
     status: HttpStatus.FORBIDDEN,

@@ -13,7 +13,7 @@ export const PLAYER_ERROR_RESPONSES: DomainErrorResponses = {
   },
   [new PlayerRemovedError().code]: {
     status: HttpStatus.CONFLICT,
-    message: "Este jogador foi removido e não pode mais ser alterado.",
+    message: "Não dá mais para alterar este jogador: a conta foi excluída.",
   },
   [new PlayerRequestedError().code]: {
     status: HttpStatus.CONFLICT,

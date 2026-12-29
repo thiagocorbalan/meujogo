@@ -40,8 +40,8 @@ const PlayerRatingRow = React.memo(function PlayerRatingRow({
         <div className="flex min-h-10 items-center gap-3">
           <PlayerAvatar initials={initials} photo={photo} />
           <span className="min-w-0 flex-1 truncate text-[15px] leading-snug font-bold text-foreground">{name}</span>
-          {status === "unrated" ? <StatusChip>Não avaliado</StatusChip> : null}
-          {status === "to-save" ? <StatusChip icon={iconPath("check")}>Vai ser salvo</StatusChip> : null}
+          {status === "unrated" ? <StatusChip>Sem avaliação</StatusChip> : null}
+          {status === "to-save" ? <StatusChip icon={iconPath("edit")}>Falta salvar</StatusChip> : null}
         </div>
         <AttributeRating
           label={`Atributos de ${name}`}

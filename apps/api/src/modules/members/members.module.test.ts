@@ -300,7 +300,7 @@ const PROTECTED = {
   body: {
     code: "owner_is_protected",
     message:
-      "O dono não pode ser alterado nem removido. Antes, ele precisa passar o grupo.",
+      "Não dá para alterar nem remover o dono. Antes, essa pessoa precisa passar o grupo.",
   },
 }
 const ONLY_OWNER = {

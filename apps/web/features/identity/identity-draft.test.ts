@@ -24,6 +24,12 @@ test("only what changed is sent, clean", () => {
   expect(parseChanges(changes)).toEqual({ request: { slug: "racha-novo", accentColor: "#8B4FD9" }, errors: null })
 })
 
+test("no color is sent as `null`, and only when the group had one", () => {
+  expect(parseChanges(changesOf(saved, { accentColor: "" }))).toEqual({ request: { accentColor: null }, errors: null })
+  expect(parseChanges(changesOf(saved, { accentColor: "  " }))).toEqual({ request: { accentColor: null }, errors: null })
+  expect(changesOf({ ...saved, accentColor: "" }, { accentColor: "" })).toEqual({})
+})
+
 test.each([
   ["name", "a".repeat(41), "O nome do grupo tem no máximo 40 caracteres."],
   ["name", "", "Dá um nome para o grupo."],

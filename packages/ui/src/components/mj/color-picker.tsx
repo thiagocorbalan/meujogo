@@ -18,6 +18,8 @@ type ColorPickerProps = {
   /** O texto do campo, que pode ainda não ser uma cor: `toHex` o converte. */
   value: string
   onChange: (value: string) => void
+  /** Deixa sem cor. Sem ela, só dá para trocar. */
+  onRemove?: () => void
   error?: string
   /** Cor que serve no lugar da escolhida; aparece com o erro. */
   suggestion?: string
@@ -34,6 +36,7 @@ function ColorPicker({
   taken = [],
   value,
   onChange,
+  onRemove,
   error,
   suggestion,
   swatch = "vest",
@@ -41,6 +44,7 @@ function ColorPicker({
 }: ColorPickerProps) {
   const id = React.useId()
   const codeRef = React.useRef<HTMLInputElement>(null)
+  const pickerRef = React.useRef<HTMLInputElement>(null)
   const hex = toHex(value)
   const isColor = HEX.test(hex)
 
@@ -48,6 +52,12 @@ function ColorPicker({
     onChange(color)
     // O botão some com o erro, e o foco iria junto.
     codeRef.current?.focus()
+  }
+
+  function remove() {
+    onRemove?.()
+    // O botão some com a cor. No campo do código, o foco abriria o teclado do celular.
+    pickerRef.current?.focus()
   }
 
   return (
@@ -83,6 +93,7 @@ function ColorPicker({
           >
             {isColor ? null : <Icon path={iconPath("identity")} className="size-5" />}
             <input
+              ref={pickerRef}
               type="color"
               aria-label="Escolher no seletor de cores"
               value={isColor ? hex.toLowerCase() : "#8e8a99"}
@@ -113,6 +124,13 @@ function ColorPicker({
             <span className="font-num text-lg font-semibold text-foreground">{suggestion}</span>
             <Button variant="secondary" size="sm" disabled={disabled} onClick={() => takeSuggestion(suggestion)}>
               Usar esta
+            </Button>
+          </div>
+        ) : null}
+        {onRemove && value.trim() ? (
+          <div className="flex">
+            <Button variant="ghost" size="sm" disabled={disabled} onClick={remove}>
+              Tirar cor
             </Button>
           </div>
         ) : null}

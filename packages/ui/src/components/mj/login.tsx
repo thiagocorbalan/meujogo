@@ -34,7 +34,7 @@ type InviteCardProps = Omit<React.ComponentProps<"section">, "children"> & {
 }
 
 /** Convite para o grupo, em branco 8% sobre o fundo do login. */
-function InviteCard({ crest, group, detail, lead = "Você foi convidado para o", className, ...props }: InviteCardProps) {
+function InviteCard({ crest, group, detail, lead = "Você recebeu um convite para o", className, ...props }: InviteCardProps) {
   return (
     <section
       data-slot="invite-card"

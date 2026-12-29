@@ -107,7 +107,7 @@ function Declined({ group, token }: { group: InvitedGroup; token: string }) {
         <EmptyTitle>
           <h2>O organizador não aprovou sua entrada.</h2>
         </EmptyTitle>
-        <EmptyDescription>Fala com ele no grupo do WhatsApp.</EmptyDescription>
+        <EmptyDescription>Fala com quem organiza no grupo do WhatsApp.</EmptyDescription>
       </EmptyHeader>
       {canAskAgain ? (
         <EmptyContent>

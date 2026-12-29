@@ -1034,7 +1034,7 @@ describe("removed player (RN-235, RN-236)", () => {
       status: 409,
       body: {
         code: "player_removed",
-        message: "Este jogador foi removido e não pode mais ser alterado.",
+        message: "Não dá mais para alterar este jogador: a conta foi excluída.",
       },
     })
     expect(players.rows).toEqual(before)

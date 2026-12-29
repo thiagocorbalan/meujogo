@@ -178,7 +178,7 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
       return
     }
     setPhoto(null)
-    toast.success(`${savedName} atualizado.`)
+    toast.success(`Cadastro de ${savedName} atualizado.`)
     leave()
   }
 
@@ -197,7 +197,7 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
       <div>
         <SectionTitle
           title="Atributos de jogo"
-          action={player && !player.attributesRatedAt ? <StatusChip>Não avaliado</StatusChip> : undefined}
+          action={player && !player.attributesRatedAt ? <StatusChip>Sem avaliação</StatusChip> : undefined}
         />
         <p className="mt-1 text-sm text-muted-foreground">Só você e os admins veem isso.</p>
       </div>

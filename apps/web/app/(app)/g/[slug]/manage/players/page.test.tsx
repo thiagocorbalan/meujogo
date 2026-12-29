@@ -595,10 +595,11 @@ describe("leaving the lists", () => {
 
     click("Inativar")
     await screen.findByRole("alertdialog", { name: "Inativar Lucão?" })
+    expect(confirm().getByText("A pessoa sai das listas e o histórico fica.")).toBeDefined()
     expect(api.writes()).toEqual([])
     fireEvent.click(confirm().getByRole("button", { name: "Inativar" }))
 
-    expect(await screen.findByText("Lucão inativado.")).toBeDefined()
+    expect(await screen.findByText("Cadastro de Lucão inativado.")).toBeDefined()
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(api.writes().map(({ route }) => route)).toEqual([DEACTIVATE])
   })
@@ -612,7 +613,7 @@ describe("leaving the lists", () => {
 
     click("Reativar")
 
-    expect(await screen.findByText("Caio Lemos reativado.")).toBeDefined()
+    expect(await screen.findByText("Cadastro de Caio Lemos reativado.")).toBeDefined()
     expect(api.writes().map(({ route }) => route)).toEqual([REACTIVATE])
   })
 
@@ -621,7 +622,7 @@ describe("leaving the lists", () => {
 
     await startDeleting()
 
-    expect(await screen.findByText("Lucão excluído.")).toBeDefined()
+    expect(await screen.findByText("Cadastro de Lucão excluído.")).toBeDefined()
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
 
@@ -674,11 +675,11 @@ describe("leaving the lists", () => {
     await startDeleting()
 
     await screen.findByRole("alertdialog", { name: "Lucão tem jogos no histórico" })
-    expect(confirm().getByText("Dá para inativar: ele sai das listas e o histórico fica.")).toBeDefined()
+    expect(confirm().getByText("Dá para inativar: a pessoa sai das listas e o histórico fica.")).toBeDefined()
     expect(confirm().getAllByRole("button").map((button) => button.textContent)).toEqual(["Cancelar", "Inativar"])
     fireEvent.click(confirm().getByRole("button", { name: "Inativar" }))
 
-    expect(await screen.findByText("Lucão inativado.")).toBeDefined()
+    expect(await screen.findByText("Cadastro de Lucão inativado.")).toBeDefined()
     expect(api.writes().map(({ route }) => route)).toEqual([DELETE, DEACTIVATE])
   })
 
@@ -691,6 +692,7 @@ describe("leaving the lists", () => {
     await startDeleting()
 
     await screen.findByRole("alertdialog", { name: "Lucão tem jogos no histórico" })
+    expect(confirm().getByText("Não dá para excluir. O cadastro já está inativo e o histórico fica.")).toBeDefined()
     expect(confirm().getAllByRole("button").map((button) => button.textContent)).toEqual(["Fechar"])
   })
 
@@ -713,7 +715,7 @@ describe("leaving the lists", () => {
 })
 
 describe("a removed player", () => {
-  const REMOVED = "Este jogador foi removido e não pode mais ser alterado."
+  const REMOVED = "Não dá mais para alterar este jogador: a conta foi excluída."
   const removed = playerOf({ name: "Jogador removido", status: "inactive", isRemoved: true })
 
   test("CA9: shows up among the inactive ones, with nothing to open", async () => {

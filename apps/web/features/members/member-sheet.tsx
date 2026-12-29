@@ -225,7 +225,7 @@ function TransferChoice({ candidates, onChoose }: { candidates: readonly Member[
       </Button>
       {isChoosing ? (
         <div id={choiceId} className="-mx-4 flex flex-col gap-1">
-          <p className="px-4 text-sm text-muted-foreground">Escolha quem vai ser o novo dono.</p>
+          <p className="px-4 text-sm text-muted-foreground">Escolha quem vai ficar com a posse do grupo.</p>
           <ListGroup className="shrink-0 rounded-none bg-transparent">
             {candidates.map((candidate) => (
               <ListRow

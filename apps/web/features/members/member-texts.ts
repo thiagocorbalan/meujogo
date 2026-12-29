@@ -21,7 +21,7 @@ export function playerLine({ player }: Member): string {
 export function removalQuestion(member: Member) {
   return {
     title: `Remover ${nameInSentence(member) ?? "essa pessoa"} do grupo?`,
-    description: "Ele perde o acesso. O jogador e o histórico ficam.",
+    description: "A pessoa perde o acesso. O jogador e o histórico ficam.",
   }
 }
 
@@ -38,8 +38,8 @@ export function transferQuestion(member: Member, groupName: string) {
   return {
     title: `Passar o grupo para ${name ?? "essa pessoa"}?`,
     description: name
-      ? `O ${name} passa a ser o dono do ${groupName} e você fica como admin. Só ele pode devolver.`
-      : `Essa pessoa passa a ser dona do ${groupName} e você fica como admin. Só ela pode devolver.`,
+      ? `${name} passa a ter a posse do ${groupName}, e você fica como admin. Só essa pessoa pode devolver.`
+      : `Essa pessoa passa a ter a posse do ${groupName}, e você fica como admin. Só ela pode devolver.`,
   }
 }
 
@@ -49,7 +49,7 @@ export function roleChangedText(member: Member, role: AssignableRole): string {
 }
 
 export function removedText(member: Member): string {
-  return `${nameInSentence(member) ?? "Membro"} removido.`
+  return `${nameInSentence(member) ?? "Essa pessoa"} saiu do grupo.`
 }
 
 export function unlinkedText(member: Member): string {
@@ -84,7 +84,7 @@ export function declineQuestion(request: JoinRequest) {
 
 export function answeredText(request: JoinRequest, answer: "approve" | "decline"): string {
   const name = shortName(knownRequester(request))
-  if (answer === "approve") return name ? `${name} aprovado.` : "Pedido aprovado."
+  if (answer === "approve") return name ? `Pedido de ${name} aprovado.` : "Pedido aprovado."
   return name ? `Pedido de ${name} recusado.` : "Pedido recusado."
 }
 

@@ -430,7 +430,7 @@ describe("removing", () => {
     const dialog = await ask("Igor", "Remover do grupo")
 
     expect(dialog.getByRole("heading").textContent).toBe("Remover Igor do grupo?")
-    expect(dialog.getByText("Ele perde o acesso. O jogador e o histórico ficam.")).toBeDefined()
+    expect(dialog.getByText("A pessoa perde o acesso. O jogador e o histórico ficam.")).toBeDefined()
     fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }))
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
@@ -453,7 +453,7 @@ describe("removing", () => {
       confirm.click()
     })
 
-    expect(await screen.findByText("Igor removido.")).toBeDefined()
+    expect(await screen.findByText("Igor saiu do grupo.")).toBeDefined()
     await noOverlay()
     expect(rows()).toHaveLength(3)
     expect(api.writes()).toEqual([{ route: DELETE, body: undefined }])
@@ -480,12 +480,12 @@ describe("removing", () => {
     const dialog = await ask("Igor", "Remover do grupo")
     fireEvent.click(dialog.getByRole("button", { name: "Remover" }))
 
-    expect(await screen.findByText("Igor removido.")).toBeDefined()
+    expect(await screen.findByText("Igor saiu do grupo.")).toBeDefined()
     await noOverlay()
   })
 
   test("CA3: who became the owner meanwhile stays, with the text of the API", async () => {
-    const text = "O dono não pode ser alterado nem removido. Antes, ele precisa passar o grupo."
+    const text = "Não dá para alterar nem remover o dono. Antes, essa pessoa precisa passar o grupo."
     open("admin", everyone, { [DELETE]: () => refusal(409, "owner_is_protected", text) })
     const dialog = await ask("Igor", "Remover do grupo")
     fireEvent.click(dialog.getByRole("button", { name: "Remover" }))
@@ -507,6 +507,20 @@ describe("removing", () => {
     open("owner", [rodrigo, nameless, endless])
     const other = await ask("a".repeat(300), "Remover do grupo")
     expect(other.getByRole("heading").textContent).toBe(`Remover ${"a".repeat(60)}… do grupo?`)
+  })
+
+  test("says that an account without a name left", async () => {
+    const nameless = memberOf({ name: null })
+    open("owner", [rodrigo, nameless], {
+      [`DELETE ${pathOf(nameless)}`]: () => {
+        removeOnServer(nameless)
+        return new Response(null, { status: 204 })
+      },
+    })
+    const dialog = await ask("Sem nome", "Remover do grupo")
+    fireEvent.click(dialog.getByRole("button", { name: "Remover" }))
+
+    expect(await screen.findByText("Essa pessoa saiu do grupo.")).toBeDefined()
   })
 })
 
@@ -557,7 +571,7 @@ describe("handing the group over", () => {
 
     expect(dialog.getByRole("heading").textContent).toBe("Passar o grupo para Guga?")
     expect(
-      dialog.getByText("O Guga passa a ser o dono do Racha do Bolinha e você fica como admin. Só ele pode devolver.")
+      dialog.getByText("Guga passa a ter a posse do Racha do Bolinha, e você fica como admin. Só essa pessoa pode devolver.")
     ).toBeDefined()
     fireEvent.click(dialog.getByRole("button", { name: "Cancelar" }))
 
@@ -570,6 +584,7 @@ describe("handing the group over", () => {
     const { queryClient } = open("owner")
     const sheet = await openSheet("Rodrigo Ferraz")
     fireEvent.click(sheet.getByRole("button", { name: "Transferir a posse" }))
+    expect(sheet.getByText("Escolha quem vai ficar com a posse do grupo.")).toBeDefined()
     expect(sheet.getAllByRole("listitem")).toHaveLength(3)
 
     removeOnServer(guga)
@@ -704,7 +719,7 @@ describe("handing the group over", () => {
 
     expect(dialog.getByRole("heading").textContent).toBe("Passar o grupo para essa pessoa?")
     expect(
-      dialog.getByText("Essa pessoa passa a ser dona do Racha do Bolinha e você fica como admin. Só ela pode devolver.")
+      dialog.getByText("Essa pessoa passa a ter a posse do Racha do Bolinha, e você fica como admin. Só ela pode devolver.")
     ).toBeDefined()
   })
 })

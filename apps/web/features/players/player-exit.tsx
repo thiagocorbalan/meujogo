@@ -75,11 +75,11 @@ export function PlayerExit({ slug, player, onDone }: PlayerExitProps) {
 
   function confirm() {
     if (!isDeleting) {
-      deactivation.mutate(undefined, { onSuccess: () => finish(`${name} inativado.`), onError: leaveIfRemoved })
+      deactivation.mutate(undefined, { onSuccess: () => finish(`Cadastro de ${name} inativado.`), onError: leaveIfRemoved })
       return
     }
     deletion.mutate(undefined, {
-      onSuccess: () => finish(`${name} excluído.`),
+      onSuccess: () => finish(`Cadastro de ${name} excluído.`),
       onError: (error) => {
         if (error instanceof ApiError && error.code === "player_has_history") setQuestion("has-history")
         leaveIfRemoved(error)
@@ -97,7 +97,10 @@ export function PlayerExit({ slug, player, onDone }: PlayerExitProps) {
             isSaving={reactivation.isPending}
             disabled={isSaving}
             onClick={() =>
-              reactivation.mutate(undefined, { onSuccess: () => finish(`${name} reativado.`), onError: leaveIfRemoved })
+              reactivation.mutate(undefined, {
+                onSuccess: () => finish(`Cadastro de ${name} reativado.`),
+                onError: leaveIfRemoved,
+              })
             }
           >
             Reativar
@@ -148,8 +151,8 @@ function titleOf(question: Question, name: string): string {
 
 function descriptionOf(question: Question, isInactive: boolean): string {
   if (question === "delete") return "O cadastro e a foto somem de vez."
-  if (question === "deactivate") return "Ele sai das listas e o histórico fica."
+  if (question === "deactivate") return "A pessoa sai das listas e o histórico fica."
   return isInactive
-    ? "Não dá para excluir. Ele já está inativo e o histórico fica."
-    : "Dá para inativar: ele sai das listas e o histórico fica."
+    ? "Não dá para excluir. O cadastro já está inativo e o histórico fica."
+    : "Dá para inativar: a pessoa sai das listas e o histórico fica."
 }

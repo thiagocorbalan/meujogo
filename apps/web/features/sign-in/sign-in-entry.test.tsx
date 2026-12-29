@@ -48,7 +48,7 @@ test("says which group invites, in its color", async () => {
   open(INVITE, () => Response.json(RACHA))
   await form()
 
-  expect(card()?.textContent).toBe("RBVocê foi convidado para oRacha do Bolinha")
+  expect(card()?.textContent).toBe("RBVocê recebeu um convite para oRacha do Bolinha")
   const crest = card()?.querySelector<HTMLElement>('[data-slot="group-crest"]')
   expect(crest?.style.backgroundColor).toBe("rgb(47, 111, 214)")
 })

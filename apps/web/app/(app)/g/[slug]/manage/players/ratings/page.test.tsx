@@ -415,7 +415,7 @@ describe("saving", () => {
     await loaded()
     api.handlers[SAVE] = () => {
       server.players = [lucao, bia]
-      return refusal(409, "player_removed", "Este jogador foi removido e não pode mais ser alterado.")
+      return refusal(409, "player_removed", "Não dá mais para alterar este jogador: a conta foi excluída.")
     }
     tap("Dudu", "Alta")
     tap("Lucão", "Alta")

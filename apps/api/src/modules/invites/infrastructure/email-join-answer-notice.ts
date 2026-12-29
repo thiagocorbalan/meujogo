@@ -33,7 +33,7 @@ export class EmailJoinAnswerNotice implements JoinAnswerNotice {
       subject: `Seu pedido para entrar no grupo ${group.name}`,
       text: paragraphs(
         `O organizador não aprovou sua entrada no grupo ${group.name}.`,
-        "Fala com ele no grupo do WhatsApp."
+        "Fala com quem organiza no grupo do WhatsApp."
       ),
     })
   }

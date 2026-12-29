@@ -38,7 +38,7 @@ describe("EmailJoinAnswerNotice", () => {
         subject: "Seu pedido para entrar no grupo Racha do Bolinha",
         text:
           "O organizador não aprovou sua entrada no grupo Racha do Bolinha.\n\n" +
-          "Fala com ele no grupo do WhatsApp.",
+          "Fala com quem organiza no grupo do WhatsApp.",
       },
     ])
   })

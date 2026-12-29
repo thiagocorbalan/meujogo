@@ -60,18 +60,18 @@ describe("saveGroupRulesRequestSchema (RN-016)", () => {
   })
 
   it.each([
-    "",
-    " \n\t\r\n ",
-    "\u0000",
-    "\u200b\u2060",
-    "\u2800",
-    "\u200b".repeat(20_001),
-    undefined,
-    null,
-    10,
-    ["a"],
-  ])("rejects a text with nothing to show, once (%#)", (text) => {
-    expect(issuesOf(text)).toEqual([["contentMd", REQUIRED]])
+    ["nothing", ""],
+    ["white space", " \n\t\r\n "],
+    ["control characters", "\u0000"],
+    ["invisible characters", "\u200b\u2060"],
+    ["blank Braille", "\u2800"],
+    ["invisible characters past the limit", "\u200b".repeat(20_001)],
+  ])("turns %s into an empty text, which clears the rules", (_name, text) => {
+    expect(save(text)).toBe("")
+  })
+
+  it.each([undefined, null, 10, ["a"]])("rejects %j, once", (contentMd) => {
+    expect(issuesOf(contentMd)).toEqual([["contentMd", REQUIRED]])
   })
 })
 

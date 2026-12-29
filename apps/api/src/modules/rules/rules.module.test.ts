@@ -326,8 +326,8 @@ describe("PUT rules (RN-016)", () => {
   it.each([
     ["a".repeat(20_001), "Passou do limite de 20 mil caracteres."],
     ["🔥".repeat(20_001), "Passou do limite de 20 mil caracteres."],
-    [" \n\u200b", "Escreva as regras do grupo."],
     [null, "Escreva as regras do grupo."],
+    [undefined, "Escreva as regras do grupo."],
   ])("refuses a bad text in its field (%#)", async (text, message) => {
     const { status, body } = await save(text)
 
@@ -342,6 +342,79 @@ describe("PUT rules (RN-016)", () => {
 
   it("refuses a request without a body", async () => {
     expect((await send("ana", "PUT")).status).toBe(400)
+  })
+})
+
+describe("PUT rules with nothing to show (RN-016)", () => {
+  const NO_RULES = { rules: null, hasUnseenVersion: false }
+  const stored = () => repository.rules.get("id-of-racha")
+
+  it.each(["", " \n\u200b"])(
+    "clears them, for everyone: %j",
+    async (contentMd) => {
+      await save(TEXT)
+
+      const answer = await save(contentMd, "olga")
+
+      expect(answer).toEqual({ status: 200, body: NO_RULES })
+      expect(groupRulesSchema.parse(answer.body)).toEqual(answer.body)
+      for (const account of ["ana", "olga", "mila", "pedro"]) {
+        expect((await read(account)).body).toEqual(NO_RULES)
+      }
+      expect(stored()).toMatchObject({
+        contentMd: "",
+        version: 2,
+        updatedBy: "olga",
+      })
+    }
+  )
+
+  it("creates nothing in a group that never wrote them", async () => {
+    expect(await save("")).toEqual({ status: 200, body: NO_RULES })
+    expect(repository.rules.size).toBe(0)
+  })
+
+  it("does not raise the version of rules already cleared", async () => {
+    await save(TEXT)
+    await save("")
+    await save("")
+
+    expect(stored()?.version).toBe(2)
+  })
+
+  it("never goes back: written, cleared and written again is version 3", async () => {
+    expect((await save(TEXT)).body.rules.version).toBe(1)
+    await send("pedro", "POST", "/seen", { version: 1 })
+    await save("")
+    expect((await save("De volta")).body.rules.version).toBe(3)
+
+    expect((await read("pedro")).body).toMatchObject({
+      rules: { contentMd: "De volta", version: 3 },
+      hasUnseenVersion: true,
+    })
+  })
+
+  it.each([
+    [null, 401],
+    ["stranger", 404],
+    ["pedro", 403],
+    ["mila", 403],
+  ])("is refused to %s with %i", async (account, status) => {
+    await save(TEXT)
+
+    expect((await send(account, "PUT", "", { contentMd: "" })).status).toBe(
+      status
+    )
+    expect(stored()).toMatchObject({ contentMd: TEXT, version: 1 })
+  })
+
+  it("leaves the rules of the other groups alone", async () => {
+    await save(TEXT)
+    await save("Outro", "ana", "other")
+    await save("", "ana", "other")
+
+    expect((await read("pedro")).body.rules.contentMd).toBe(TEXT)
+    expect((await read("pedro", "other")).body.rules).toBeNull()
   })
 })
 

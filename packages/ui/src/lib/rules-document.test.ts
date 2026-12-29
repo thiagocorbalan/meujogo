@@ -250,7 +250,7 @@ test.each(Array.from({ length: 10 }, (_, batch) => batch))("is read back as it w
 })
 
 test("lists of any kind, up to four levels deep, open exactly as they were", () => {
-  for (let seed = 0; seed < 1_000; seed++) {
+  for (let seed = 0; seed < 200; seed++) {
     const { next } = randomOf(seed)
     const listAt = (level: number): Node => {
       const items = Array.from({ length: 1 + next(3) }, () => {

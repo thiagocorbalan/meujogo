@@ -16,7 +16,8 @@
     "build": "tsc -p tsconfig.build.json",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "example:draw": "node examples/draw.ts"
   },
   "devDependencies": {
     "@meujogo/eslint-config": "workspace:*",

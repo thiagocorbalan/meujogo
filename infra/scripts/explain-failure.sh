@@ -12,6 +12,11 @@ services() {
     --format '{{.Label "com.docker.compose.service"}}{{"\t"}}{{.Status}}'
 }
 
+not_ready() {
+  echo "O serviço $1 não ficou pronto."
+  echo "  Veja o motivo: make logs SERVICE=$1"
+}
+
 explain() {
   while IFS="$tab" read -r service status; do
     case "$status" in
@@ -29,14 +34,22 @@ explain() {
         echo "O serviço $service parou com erro."
         echo "  Veja o motivo: make logs SERVICE=$service"
         ;;
-      *"(unhealthy)"* | *"(health: starting)"*)
-        echo "O serviço $service não ficou pronto."
-        echo "  Veja o motivo: make logs SERVICE=$service"
-        ;;
+      *"(unhealthy)"*) not_ready "$service" ;;
     esac
   done
 }
 
-message=$(services | explain)
+# Cut short by the failure of another service, unless there is no other to blame.
+explain_starting() {
+  while IFS="$tab" read -r service status; do
+    case "$status" in
+      *"(health: starting)"*) not_ready "$service" ;;
+    esac
+  done
+}
+
+found=$(services)
+message=$(echo "$found" | explain)
+[ -n "$message" ] || message=$(echo "$found" | explain_starting)
 echo >&2
 echo "${message:-O app não subiu. O motivo está na mensagem do Docker acima.}" >&2

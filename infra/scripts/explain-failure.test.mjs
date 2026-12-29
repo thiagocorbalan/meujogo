@@ -69,3 +69,24 @@ test("an invalid configuration says which variable and which file to fix", () =>
   assert.match(output, /openssl rand -base64 32/)
   assert.doesNotMatch(output, /O serviço api/)
 })
+
+test("a service that was still starting is not blamed when another one failed", () => {
+  const starting = ["web", "Up 3 seconds (health: starting)"]
+
+  for (const culprit of [
+    ["prepare", "Exited (1) 1 second ago"],
+    ["packages", "Up 2 minutes (unhealthy)"],
+    ["api", "Exited (78) 1 second ago"],
+  ]) {
+    assert.doesNotMatch(explain([starting, culprit]), /serviço web/)
+  }
+})
+
+test("a service that was still starting is named when no other failed", () => {
+  const output = explain([
+    ["db", "Up 3 minutes (healthy)"],
+    ["web", "Up 3 minutes (health: starting)"],
+  ])
+
+  assert.match(output, /O serviço web não ficou pronto/)
+})

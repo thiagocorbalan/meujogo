@@ -1,6 +1,9 @@
 #!/bin/sh
 set -eu
 
+# Not filtered: when nginx refuses the configuration, the container ends before the filter writes.
+nginx -t -q
+
 # A container that is started again keeps the pipe.
 [ -p /tmp/errors ] || mkfifo /tmp/errors
 # One sed for each line: the one of this image holds its output back until the end.

@@ -1,11 +1,14 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import type { GroupRole, GroupSettings } from "@meujogo/shared"
+import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime"
 import { toast } from "@meujogo/ui/components/ui/sonner"
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
 import { ACCESS_QUERY_KEY } from "../../../../../../lib/query-client"
 import { courtsKey, refreshAfterWrite } from "../../../../../../features/courts/court-queries"
 import { COURTS_PATH, courtOf } from "../../../../../../features/courts/test-support"
 import { groupsAs } from "../../../../../../features/group-shell/testing"
+import { answerLeaving, closeTab, isAskingToLeave } from "../../../../../../features/navigation/test-support"
+import { announceTraversals } from "../../../../../../features/navigation/traversal"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
 import Page from "./page"
 
@@ -87,6 +90,13 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+// Outside the bundler of Next, `Link` is the one of the Pages Router, and without its router it does not navigate.
+const page = (
+  <RouterContext value={navigation as never}>
+    <Page />
+  </RouterContext>
+)
+
 type Handlers = Parameters<typeof stubApi>[0]
 
 /** An API that keeps what it is sent. */
@@ -106,7 +116,7 @@ function render({
     },
     ...handlers,
   })
-  return { api, queryClient: renderInGroup(<Page />, role) }
+  return { api, queryClient: renderInGroup(page, role) }
 }
 
 async function open(options: Parameters<typeof render>[0] = {}) {
@@ -118,7 +128,7 @@ async function open(options: Parameters<typeof render>[0] = {}) {
 /** The screen as a new visit finds it, with an empty cache and the same API. */
 async function reopen() {
   cleanup()
-  renderInGroup(<Page />, "admin")
+  renderInGroup(page, "admin")
   await screen.findByRole("heading", { level: 2, name: "Partida" })
 }
 
@@ -335,15 +345,14 @@ describe("E1: out of the range", () => {
     }
   })
 
-  test.each(["35,5", "35.5", "-35"])("CA2: %s is not a number of minutes, and is not turned into one", async (typed) => {
-    const { api } = await open()
+  test.each(["35,5", "35.5", "-35"])("CA2: %s does not go in, and changes nothing", async (typed) => {
+    await open()
 
     type("Duração do jogo", typed)
-    save()
 
-    expect(messageOf(number("Duração do jogo"))).toBe("Use um número inteiro, entre 20 e 300.")
-    expect(number("Duração do jogo").value).toBe(typed)
-    expect(api.writes()).toEqual([])
+    expect(number("Duração do jogo").value).toBe("60")
+    expect(messageOf(number("Duração do jogo"))).toBeUndefined()
+    expect(hasSaveButton()).toBe(false)
   })
 
   test("CA2: does not complain while it is being typed", async () => {
@@ -823,6 +832,150 @@ describe("saving", () => {
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Salvar" }).disabled).toBe(true))
     expect(screen.getByRole("alert").textContent).toBe(REFUSED)
     expect(number("Fator K").value).toBe("40")
+  })
+})
+
+describe("leaving", () => {
+  const PARENT = `/g/${SLUG}/manage`
+  const lacking = () =>
+    Response.json(
+      { code: "not_enough_default_vests", message: "Faltam cores.", details: { fields: { maxTeams: [LACKING] } } },
+      { status: 400 }
+    )
+  const link = (name: string) => screen.getByRole("link", { name })
+
+  beforeAll(announceTraversals)
+
+  test("asks on the back button, and staying keeps what was typed", async () => {
+    await open()
+    type("Fator K", "40")
+
+    click("Voltar")
+    await answerLeaving("Continuar editando")
+    expect(number("Fator K").value).toBe("40")
+    expect(navigation.replace).not.toHaveBeenCalled()
+
+    click("Voltar")
+    await answerLeaving("Sair")
+    expect(navigation.replace).toHaveBeenCalledExactlyOnceWith(PARENT)
+  })
+
+  test("asks on the back of the browser, which goes on when the person agrees", async () => {
+    window.history.pushState(null, "", "/before")
+    window.history.pushState(null, "", "/settings")
+    await open()
+    type("Fator K", "40")
+
+    window.history.back()
+    await waitFor(() => expect(isAskingToLeave()).toBe(true))
+    await waitFor(() => expect(window.location.pathname).toBe("/settings"))
+    await answerLeaving("Continuar editando")
+    expect(number("Fator K").value).toBe("40")
+
+    window.history.back()
+    await waitFor(() => expect(isAskingToLeave()).toBe(true))
+    await waitFor(() => expect(window.location.pathname).toBe("/settings"))
+    await answerLeaving("Sair")
+    await waitFor(() => expect(window.location.pathname).toBe("/before"))
+  })
+
+  test.each(["", "40", "7"])("a number field with %j is a change, even when it cannot be saved", async (typed) => {
+    await open()
+    type("Fator K", typed)
+
+    expect(closeTab()).toBe(true)
+    click("Voltar")
+    await answerLeaving("Continuar editando")
+  })
+
+  test("asks nothing without changes, or once they are undone by hand", async () => {
+    await open()
+    expect(closeTab()).toBe(false)
+
+    type("Fator K", "40")
+    expect(closeTab()).toBe(true)
+    type("Fator K", "32")
+
+    expect(closeTab()).toBe(false)
+    click("Voltar")
+    expect(isAskingToLeave()).toBe(false)
+    expect(navigation.replace).toHaveBeenCalledExactlyOnceWith(PARENT)
+  })
+
+  test("asks nothing after saving, and asks again after another change", async () => {
+    await open()
+    type("Fator K", "40")
+    save()
+    await screen.findByText(SAVED)
+
+    expect(closeTab()).toBe(false)
+    click("Voltar")
+    expect(isAskingToLeave()).toBe(false)
+    expect(navigation.replace).toHaveBeenCalledTimes(1)
+
+    type("Fator K", "41")
+    expect(closeTab()).toBe(true)
+    click("Voltar")
+    await answerLeaving("Continuar editando")
+    expect(navigation.replace).toHaveBeenCalledTimes(1)
+  })
+
+  test("asks while it is being saved, and stops asking when it is", async () => {
+    let answer: (response: Response) => void = () => {}
+    const { api } = await open({ handlers: { [PUT]: () => new Promise((resolve) => (answer = resolve)) } })
+    type("Fator K", "40")
+    save()
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+
+    expect(closeTab()).toBe(true)
+    click("Voltar")
+    expect(isAskingToLeave()).toBe(true)
+
+    act(() => answer(Response.json({ ...settings, eloKFactor: 40 })))
+    await waitFor(() => expect(isAskingToLeave()).toBe(false))
+    expect(navigation.replace).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ["Adicionar quadra", `${COURTS_SCREEN}/new`],
+    ["Adicionar coletes à quadra", `${COURTS_SCREEN}/${arena.id}`],
+  ])("asks on %s, and in another tab it does not", async (name, path) => {
+    const hasNoCourt = name === "Adicionar quadra"
+    await open({
+      handlers: { [PUT]: lacking },
+      ...(hasNoCourt ? { initial: { ...settings, defaultVenueId: null }, courts: [] } : {}),
+    })
+    type("Máximo de times", "4")
+    if (!hasNoCourt) save()
+    await screen.findByRole("link", { name })
+
+    let isLeftToBrowser = false
+    const onClick = (event: Event) => {
+      isLeftToBrowser = !event.defaultPrevented
+      // jsdom does not open pages.
+      event.preventDefault()
+    }
+    window.addEventListener("click", onClick, { once: true })
+    fireEvent.click(link(name), { ctrlKey: true })
+    expect([isLeftToBrowser, isAskingToLeave()]).toEqual([true, false])
+
+    fireEvent.click(link(name))
+    await answerLeaving("Continuar editando")
+    expect(navigation.push).not.toHaveBeenCalled()
+    expect(number("Máximo de times").value).toBe("4")
+
+    fireEvent.click(link(name))
+    await answerLeaving("Sair")
+    expect(navigation.push).toHaveBeenCalledExactlyOnceWith(path)
+  })
+
+  test("follows the link to a new court at once without changes", async () => {
+    await open({ initial: { ...settings, defaultVenueId: null }, courts: [] })
+
+    fireEvent.click(link("Adicionar quadra"))
+
+    expect(isAskingToLeave()).toBe(false)
+    expect(navigation.push).toHaveBeenCalledExactlyOnceWith(`${COURTS_SCREEN}/new`)
   })
 })
 

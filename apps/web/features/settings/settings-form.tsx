@@ -1,5 +1,4 @@
 import { useId, useState, type FormEvent, type ReactNode, type RefObject } from "react"
-import Link from "next/link"
 import { GROUP_SETTINGS_RANGES, type Venue } from "@meujogo/shared"
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
@@ -12,6 +11,7 @@ import { Field, FieldDescription, FieldLabel } from "@meujogo/ui/components/ui/f
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meujogo/ui/components/ui/select"
 import { iconPath } from "@meujogo/ui/icons"
 import { courtName, courtsScreenPath } from "../courts/court-names"
+import { LeaveLink } from "../forms/leave-link"
 import { Panel } from "../forms/panel"
 import type { NumberSetting, SettingsEdits, SettingsErrors, SettingsFields } from "./settings-draft"
 import { DRAW_MODES, GOALKEEPER_MODES, LEFTOVER_POLICIES, NUMBER_LABELS, ROTATION_MODES } from "./settings-labels"
@@ -32,6 +32,8 @@ type SettingsFormProps = {
   onNumberCommit: (field: NumberSetting, value: number | null) => void
   isSaving: boolean
   onSubmit: (event: FormEvent) => void
+  /** Decides when a link may leave the screen. */
+  onLeave: (leave: () => void) => void
 }
 
 export function SettingsForm({
@@ -47,6 +49,7 @@ export function SettingsForm({
   onNumberCommit,
   isSaving,
   onSubmit,
+  onLeave,
 }: SettingsFormProps) {
   const courtsPath = courtsScreenPath(slug)
 
@@ -72,12 +75,13 @@ export function SettingsForm({
           <div className="flex flex-col items-start gap-2">
             {stepper("maxTeams")}
             {isLackingVests && fields.defaultVenueId ? (
-              <Link
+              <LeaveLink
                 href={`${courtsPath}/${fields.defaultVenueId}`}
+                onLeave={onLeave}
                 className={buttonVariants({ variant: "secondary", size: "sm" })}
               >
                 Adicionar coletes à quadra
-              </Link>
+              </LeaveLink>
             ) : null}
           </div>
           {stepper("sessionDurationMin")}
@@ -182,6 +186,7 @@ export function SettingsForm({
           <CourtField
             courts={courts}
             newCourtPath={`${courtsPath}/new`}
+            onLeave={onLeave}
             value={fields.defaultVenueId}
             onChange={(defaultVenueId) => onEdit({ defaultVenueId })}
             error={errors.defaultVenueId}
@@ -237,13 +242,14 @@ function Choice<Value extends string>({ options, value, ...props }: ChoiceProps<
 type CourtFieldProps = {
   courts: readonly Venue[]
   newCourtPath: string
+  onLeave: (leave: () => void) => void
   value: string | null
   onChange: (id: string) => void
   error: string | undefined
   disabled: boolean
 }
 
-function CourtField({ courts, newCourtPath, value, onChange, error, disabled }: CourtFieldProps) {
+function CourtField({ courts, newCourtPath, onLeave, value, onChange, error, disabled }: CourtFieldProps) {
   const id = useId()
   const active = courts.filter(({ isArchived }) => !isArchived)
   const chosenCourt = active.find((court) => court.id === value)
@@ -255,9 +261,9 @@ function CourtField({ courts, newCourtPath, value, onChange, error, disabled }: 
     return (
       <div className="flex flex-col items-start gap-3">
         <p className="text-sm text-fg-2">Nenhuma quadra ainda.</p>
-        <Link href={newCourtPath} className={buttonVariants({ variant: "secondary" })}>
+        <LeaveLink href={newCourtPath} onLeave={onLeave} className={buttonVariants({ variant: "secondary" })}>
           Adicionar quadra
-        </Link>
+        </LeaveLink>
         {error ? <ErrorMessage>{error}</ErrorMessage> : null}
       </div>
     )

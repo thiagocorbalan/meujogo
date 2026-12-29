@@ -20,7 +20,7 @@ export function WaitingRequests() {
 
   if (waiting.length === 0) return null
   return (
-    <div className="w-full text-left">
+    <div className="w-full pb-2 text-left">
       <ListGroup title="Falta aprovarem sua entrada">
         {waiting.map(({ groupId, group }) => (
           <ListRow

@@ -51,7 +51,7 @@ export function useSaveIdentity({ group: { id, slug }, email, onDetailsSaved }: 
       }
       if (emblem === undefined) return
       try {
-        await storeEmblem(queryClient, id, emblem ? await uploadEmblem(slug, emblem) : await removeEmblem(slug))
+        await storeEmblem(queryClient, { id, slug }, emblem ? await uploadEmblem(slug, emblem) : await removeEmblem(slug))
       } catch (error) {
         throw new EmblemNotSavedError(error, { wasRemoval: emblem === null, wereDetailsSaved: changes !== null })
       }
@@ -101,12 +101,27 @@ async function removeEmblem(slug: string): Promise<null> {
   return null
 }
 
-async function storeEmblem(queryClient: QueryClient, id: string, emblemUrl: string | null): Promise<void> {
+async function storeEmblem(
+  queryClient: QueryClient,
+  { id, slug }: Pick<GroupSummary, "id" | "slug">,
+  emblemUrl: string | null
+): Promise<void> {
   // The group is cached by address, and it can have had more than one.
-  for (const { queryKey, state } of queryClient.getQueryCache().findAll({ queryKey: ["groups"] })) {
-    if (queryKey.length !== 2 || (state.data as GroupSummary | null | undefined)?.id !== id) continue
+  const queries = queryClient.getQueryCache().findAll({
+    predicate: ({ queryKey: [scope, address, ...rest], state }) =>
+      scope === "groups" &&
+      rest.length === 0 &&
+      (address === slug || (state.data as GroupSummary | null | undefined)?.id === id),
+  })
+  for (const query of queries) {
+    const { queryKey } = query
+    const wasReading = query.state.fetchStatus !== "idle"
+    // A read from before the change could still arrive and bring the old emblem back.
+    await queryClient.cancelQueries({ queryKey, exact: true })
+    const { data, dataUpdatedAt: updatedAt } = query.state
     // Only the emblem is new: the rest is as old as it was.
-    queryClient.setQueryData(queryKey, { ...(state.data as GroupSummary), emblemUrl }, { updatedAt: state.dataUpdatedAt })
+    if (data) queryClient.setQueryData(queryKey, { ...(data as GroupSummary), emblemUrl }, { updatedAt })
+    if (wasReading) void queryClient.invalidateQueries({ queryKey, exact: true })
   }
   await storeGroup(queryClient, id, { emblemUrl })
 }

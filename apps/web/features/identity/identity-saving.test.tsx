@@ -418,6 +418,31 @@ describe("taking away the emblem", () => {
     expect(routes(api)).toEqual([DELETE])
   })
 
+  test("a reading of the group from before it does not bring the old one back", async () => {
+    const { queryClient, detail } = await openIdentity({ initial: withEmblem })
+    const { fetch } = globalThis
+    let answerOld: () => void = () => {}
+    let reads = 0
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (new URL(url).pathname !== `/groups/${SLUG}`) return fetch(url, init)
+      const now = detail()
+      reads += 1
+      if (reads > 1) return Promise.resolve(Response.json(now))
+      return new Promise((resolve) => (answerOld = () => resolve(Response.json(now))))
+    })
+    void queryClient.invalidateQueries({ queryKey: ["groups", SLUG], exact: true })
+    await waitFor(() => expect(reads).toBe(1))
+
+    click(TAKE)
+    save()
+    await screen.findByText(SAVED)
+    await act(async () => answerOld())
+
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    expect(queryClient.getQueryData<{ emblemUrl: string | null }>(["groups", SLUG])?.emblemUrl).toBeNull()
+    expect(reads).toBe(2)
+  })
+
   test("without an answer and with the emblem still there, says so and keeps the choice", async () => {
     const { detail } = await openIdentity({ initial: withEmblem, handlers: { [DELETE]: lost } })
     const { fetch } = globalThis

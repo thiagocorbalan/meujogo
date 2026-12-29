@@ -40,6 +40,6 @@ describe("ListRow", () => {
 
     const row = screen.getByRole("button", { name: /^Dudu/ })
     expect(row.getAttribute("aria-current")).toBe("true")
-    expect(screen.getByRole("img", { name: "Escolhido" })).toBeDefined()
+    expect(screen.getByRole("img", { name: "Sua escolha" })).toBeDefined()
   })
 })

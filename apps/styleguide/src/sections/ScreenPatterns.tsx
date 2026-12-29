@@ -1062,7 +1062,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Avaliar vários jogadores" note="Os três atributos na própria linha, para avaliar o grupo sem abrir um jogador por vez. Tocar em um nível, mesmo no que já está marcado, põe o jogador entre os que vão ser salvos, e a linha escreve isso.">
+      <Block title="Avaliar vários jogadores" note="Os três atributos na própria linha, para avaliar o grupo sem abrir um jogador por vez. Tocar em um nível, mesmo no que já está marcado, deixa a avaliação para salvar, e a linha escreve isso.">
         <Demo>
           <PlayersToRate />
           <PlayersToRate disabled />

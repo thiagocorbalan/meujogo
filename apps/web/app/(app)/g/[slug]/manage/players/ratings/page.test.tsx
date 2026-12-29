@@ -244,7 +244,7 @@ describe("saving", () => {
     tap("Dudu", "Média")
     tap("Lucão", "Alta")
     tap("Lucão", "Rápido")
-    expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+    expect(row("Dudu").getByText("Falta salvar")).toBeDefined()
     expect(pressed("Dudu")).toEqual(["Média", "Meio", "Normal"])
     expect(row("Igor").getByText("Sem avaliação")).toBeDefined()
     expect(screen.getByText(/para salvar$/).textContent).toBe("2 jogadores para salvar")
@@ -260,7 +260,7 @@ describe("saving", () => {
     await waitFor(() => expect(names()).toEqual(["Igor"]))
     click("Todos")
     expect(names()).toEqual(["Igor", "Bia", "Dudu", "Lucão"])
-    expect(screen.queryByText("Vai ser salvo")).toBeNull()
+    expect(screen.queryByText("Falta salvar")).toBeNull()
     expect(pressed("Lucão")).toEqual(["Alta", "Meio", "Rápido"])
   })
 
@@ -376,7 +376,7 @@ describe("saving", () => {
     fireEvent.click(saveButton())
 
     expect((await screen.findByRole("alert")).textContent).toBe(text)
-    expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+    expect(row("Dudu").getByText("Falta salvar")).toBeDefined()
     expect(pressed("Dudu")).toEqual(["Alta", "Meio", "Normal"])
 
     if (works) api.handlers[SAVE] = works
@@ -436,7 +436,7 @@ describe("saving", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Alguém que você marcou não está mais no grupo, e a lista não atualizou. Tenta salvar de novo."
     )
-    expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+    expect(row("Dudu").getByText("Falta salvar")).toBeDefined()
   })
 
   test("warns about a touched player that left the list before the save", async () => {
@@ -502,7 +502,7 @@ describe("saving", () => {
 
       act(() => void queryClient.setQueryData(ACCESS_QUERY_KEY, { ...signedIn, groups: groupsAs("admin") }))
       await loaded()
-      expect(screen.queryByText("Vai ser salvo")).toBeNull()
+      expect(screen.queryByText("Falta salvar")).toBeNull()
     })
 
     test("says nothing about marks when there were none", async () => {
@@ -526,7 +526,7 @@ describe("saving", () => {
 
     expect((await screen.findByRole("alert")).textContent).toContain("Sua sessão acabou.")
     expect(screen.getByRole("link", { name: "Entrar em outra aba" }).getAttribute("target")).toBe("_blank")
-    expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+    expect(row("Dudu").getByText("Falta salvar")).toBeDefined()
     expect(api.reads()).toHaveLength(1)
     expect(queryClient.getQueryState(ACCESS_QUERY_KEY)?.isInvalidated).toBe(false)
   })
@@ -681,7 +681,7 @@ describe("when the session is over", () => {
 
     await refresh(queryClient)
     expect(api.reads()).toHaveLength(1)
-    expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+    expect(row("Dudu").getByText("Falta salvar")).toBeDefined()
 
     if (save && list) Object.assign(api.handlers, { [SAVE]: save, [LIST]: list })
     fireEvent.click(saveButton())
@@ -705,7 +705,7 @@ describe("when the session is over", () => {
     await leaveAndComeBack(queryClient, { status: "signed_out" }, signedIn)
 
     await loaded()
-    expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+    expect(row("Dudu").getByText("Falta salvar")).toBeDefined()
     fireEvent.click(saveButton())
     await waitFor(() => expect(sent(api)).toEqual([[{ playerId: dudu.id, ...MEDIUM, skill: "high" }]]))
   })
@@ -728,7 +728,7 @@ describe("when the session is over", () => {
     )
 
     await loaded()
-    expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+    expect(row("Dudu").getByText("Falta salvar")).toBeDefined()
   })
 
   test("does not give them to another account, nor to who only left the screen", async () => {
@@ -742,12 +742,12 @@ describe("when the session is over", () => {
       { ...signedIn, account: { name: "Marta", email: "marta@example.com", image: null } }
     )
     await loaded()
-    expect(screen.queryByText("Vai ser salvo")).toBeNull()
+    expect(screen.queryByText("Falta salvar")).toBeNull()
 
     tap("Dudu", "Alta")
     await leaveAndComeBack(queryClient, { ...signedIn, groups: [] }, signedIn)
     await loaded()
-    expect(screen.queryByText("Vai ser salvo")).toBeNull()
+    expect(screen.queryByText("Falta salvar")).toBeNull()
   })
 
   test.each([
@@ -764,7 +764,7 @@ describe("when the session is over", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Sem conexão. Tenta de novo em instantes.")
     expect(api.writes()).toEqual([])
     expect(api.reads()).toHaveLength(1)
-    expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+    expect(row("Dudu").getByText("Falta salvar")).toBeDefined()
 
     stillSignedIn()
     fireEvent.click(saveButton())
@@ -785,7 +785,7 @@ describe("when the session is over", () => {
     fireEvent.click(saveButton())
 
     expect(await screen.findByRole("link", { name: "Entrar em outra aba" })).toBeDefined()
-    expect(row("Dudu").getByText("Vai ser salvo")).toBeDefined()
+    expect(row("Dudu").getByText("Falta salvar")).toBeDefined()
     expect(api.writes()).toEqual([])
     expect(api.reads()).toHaveLength(1)
 

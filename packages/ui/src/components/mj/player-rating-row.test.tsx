@@ -19,7 +19,7 @@ function renderRow(props: Partial<ComponentProps<typeof PlayerRatingRow>> = {}) 
 
 it.each([
   ["unrated", "Sem avaliação"],
-  ["to-save", "Vai ser salvo"],
+  ["to-save", "Falta salvar"],
 ] as const)("writes that the player is %s", (status, text) => {
   renderRow({ status })
 
@@ -30,7 +30,7 @@ it("has no chip for who is already rated", () => {
   renderRow({ status: "rated" })
 
   expect(screen.queryByText("Sem avaliação")).toBeNull()
-  expect(screen.queryByText("Vai ser salvo")).toBeNull()
+  expect(screen.queryByText("Falta salvar")).toBeNull()
 })
 
 it("tells whose level was chosen, with the other two, the current level included", () => {

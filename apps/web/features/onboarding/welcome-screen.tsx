@@ -10,6 +10,7 @@ import { useAccess } from "../access/access-query"
 import { AccountAvatar } from "../access/account-avatar"
 import { SignOutHeaderButton } from "../access/sign-out-button"
 import { EmptyScreen } from "../group-shell/empty-screen"
+import { WaitingRequests } from "./waiting-requests"
 
 /** For who is in no group yet. */
 export function WelcomeScreen() {
@@ -32,6 +33,7 @@ export function WelcomeScreen() {
           description="Crie o grupo da sua pelada ou peça o link de convite para quem organiza."
           action={
             <>
+              <WaitingRequests />
               <Link href="/new-group" className={buttonVariants({ className: "w-full" })}>
                 Criar grupo
               </Link>

@@ -1,5 +1,6 @@
 import type * as React from "react"
 import { Icon } from "@meujogo/ui/components/icon"
+import { BrandMark } from "@meujogo/ui/components/mj/brand-mark"
 import { GroupCrest, type GroupCrestProps } from "@meujogo/ui/components/mj/group-crest"
 import { iconPath } from "@meujogo/ui/icons"
 
@@ -14,9 +15,13 @@ function IdentityPreview({ address, ...crest }: IdentityPreviewProps) {
     <div data-slot="identity-preview" className="grid items-start gap-4 sm:grid-cols-2">
       <Sample caption="Assim fica no app">
         <div className="flex h-topbar items-center gap-2 rounded-xl bg-surface px-4 text-ink">
-          <GroupCrest {...crest} size={28} />
-          <span className="min-w-0 truncate font-display text-base font-semibold">{crest.name}</span>
-          <Icon path={iconPath("expand")} className="size-5" />
+          <BrandMark variant="symbol" label="" className="h-12" />
+          <span aria-hidden="true" className="h-6 w-px shrink-0 bg-line" />
+          <div className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
+            <GroupCrest {...crest} size={24} />
+            <span className="truncate">{crest.name}</span>
+            <Icon path={iconPath("expand")} className="size-[18px]" />
+          </div>
         </div>
       </Sample>
       <Sample caption="Assim chega no WhatsApp">

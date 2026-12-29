@@ -14,5 +14,6 @@ it("shows the group in the top of the app and in the card of WhatsApp", () => {
     expect(within(sample).getByText("Racha do Bolinha")).toBeDefined()
     expect(sample.querySelector<HTMLElement>('[data-slot="group-crest"]')?.style.backgroundColor).toBe("rgb(47, 111, 214)")
   }
+  expect(app.querySelector('[data-slot="brand-mark"]')).not.toBeNull()
   expect(within(card).getByText("meujogo.app/g/racha")).toBeDefined()
 })

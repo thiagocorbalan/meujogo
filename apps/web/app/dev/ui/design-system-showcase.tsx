@@ -13,7 +13,6 @@ export function DesignSystemShowcase() {
   return (
     <div className="mx-auto flex min-h-svh w-full max-w-md flex-col bg-background text-foreground">
       <RootHeader
-        brand="primary"
         group="Racha do Bolinha"
         notifications={3}
         onNotifications={() => {}}

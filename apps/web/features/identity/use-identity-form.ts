@@ -20,7 +20,7 @@ import {
   type IdentityField,
   type IdentityTexts,
 } from "./identity-draft"
-import { isSavingIdentity, useSaveIdentity } from "./identity-queries"
+import { isSavingIdentity, useSaveIdentity, type EmblemChange } from "./identity-queries"
 
 export type IdentityFormOptions = {
   group: GroupSummary
@@ -35,7 +35,7 @@ export function useIdentityForm({ group, currentSlug, email }: IdentityFormOptio
   const queryClient = useQueryClient()
   const formRef = useRef<HTMLFormElement>(null)
   const [edits, setEdits] = useState<Partial<IdentityTexts>>({})
-  const [emblem, setEmblem] = useState<File | null>(null)
+  const [emblem, setEmblem] = useState<EmblemChange>()
   const [errors, setErrors] = useState<IdentityErrors>({})
   const [isLeaving, setIsLeaving] = useState(false)
   const save = useSaveIdentity({ group, email, onDetailsSaved: () => setEdits({}) })
@@ -44,7 +44,7 @@ export function useIdentityForm({ group, currentSlug, email }: IdentityFormOptio
   const texts = { ...saved, ...edits }
   const changes = changesOf(saved, edits)
   const hasNewDetails = Object.keys(changes).length > 0
-  const isChanged = hasNewDetails || emblem !== null
+  const isChanged = hasNewDetails || (emblem === null ? group.emblemUrl !== null : emblem !== undefined)
   const canManage = isAdminRole(group.role)
   const isLocked = save.isPending || isLeaving
   const faded = changes.accentColor === undefined ? null : fadedColor(changes.accentColor)
@@ -54,7 +54,9 @@ export function useIdentityForm({ group, currentSlug, email }: IdentityFormOptio
   const shown = {
     name: texts.name.trim() || saved.name,
     slug: toSlug(texts.slug) || saved.slug,
-    colors: crestColors(toColor(texts.accentColor) ?? group.accentColor),
+    emblem: emblem === undefined ? group.emblemUrl : emblem,
+    // A text that is not a color yet leaves the saved one, and no text at all is no color.
+    colors: crestColors(texts.accentColor.trim() ? (toColor(texts.accentColor) ?? group.accentColor) : null),
   }
 
   function edit(field: IdentityField, text: string) {
@@ -65,6 +67,12 @@ export function useIdentityForm({ group, currentSlug, email }: IdentityFormOptio
 
   function chooseEmblem(file: File) {
     setEmblem(file)
+    if (save.error) save.reset()
+  }
+
+  /** Counts on saving. Without a saved one, there is only the one just chosen to forget. */
+  function removeEmblem() {
+    setEmblem(group.emblemUrl === null ? undefined : null)
     if (save.error) save.reset()
   }
 
@@ -96,7 +104,7 @@ export function useIdentityForm({ group, currentSlug, email }: IdentityFormOptio
   }
 
   function finish() {
-    setEmblem(null)
+    setEmblem(undefined)
     toast.success("Identidade salva.")
     // The ones of this drawing are from before the save.
     const access = queryClient.getQueryData(accessQuery.queryKey)
@@ -115,7 +123,6 @@ export function useIdentityForm({ group, currentSlug, email }: IdentityFormOptio
   return {
     formRef,
     texts,
-    emblem,
     shown,
     errors: { ...errors, accentColor: faded?.error ?? errors.accentColor },
     suggestedColor: faded?.suggestion ?? suggestionOf(save.error),
@@ -128,6 +135,7 @@ export function useIdentityForm({ group, currentSlug, email }: IdentityFormOptio
     isOpen: isChanged || isLeaving,
     edit,
     chooseEmblem,
+    removeEmblem,
     check,
     submit,
   }

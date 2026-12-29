@@ -1,5 +1,6 @@
 import { stubImages } from "@meujogo/ui/lib/testing"
 import { toast } from "@meujogo/ui/components/ui/sonner"
+import type { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, screen, waitFor } from "@testing-library/react"
 import { useSyncExternalStore } from "react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
@@ -10,6 +11,7 @@ import { refusal, SLUG } from "../players/test-support"
 import {
   chooseEmblem,
   click,
+  DELETE,
   EMBLEM_URL,
   field,
   openCrop,
@@ -275,6 +277,243 @@ describe("the emblem", () => {
     expect(images.drawn).toEqual([])
     expect(saveButton()).toBeNull()
     expect(crests()).toEqual(before)
+  })
+})
+
+describe("taking away the emblem", () => {
+  const OLD = "https://api.test/uploads/atual.webp"
+  const withEmblem = { emblemUrl: OLD }
+  const TAKE = "Tirar emblema"
+  const takeButton = () => screen.queryByRole("button", { name: TAKE })
+  const pictures = () => [...document.querySelectorAll("img")].map((image) => image.getAttribute("src"))
+  const listed = (queryClient: QueryClient) =>
+    queryClient.getQueryData<{ groups: { emblemUrl: string | null }[] }>(ACCESS_QUERY_KEY)?.groups[0]?.emblemUrl
+  const routes = (api: Awaited<ReturnType<typeof openIdentity>>["api"]) => api.writes().map(({ route }) => route)
+
+  test("CA3, CA5: shows the initials before saving, and saving takes it away everywhere", async () => {
+    const { api, queryClient } = await openIdentity({ initial: withEmblem })
+    queryClient.setQueryData(["invited-group", "um-convite"], { name: "Racha do Bolinha", ...withEmblem })
+    queryClient.setQueryData(["invite-options", "um-convite"], { group: withEmblem })
+    expect(pictures()).toContain(OLD)
+
+    click(TAKE)
+    expect(pictures()).toEqual([])
+    expect(takeButton()).toBeNull()
+    expect(api.writes()).toEqual([])
+    save()
+
+    await screen.findByText(SAVED)
+    expect(api.writes()).toEqual([{ route: DELETE, body: undefined }])
+    expect(listed(queryClient)).toBeNull()
+    expect(queryClient.getQueryData<{ emblemUrl: string | null }>(["groups", SLUG])?.emblemUrl).toBeNull()
+    expect(queryClient.getQueryData(["invited-group", "um-convite"])).toBeUndefined()
+    expect(queryClient.getQueryData(["invite-options", "um-convite"])).toBeUndefined()
+    expect(pictures()).toEqual([])
+    expect(saveButton()).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }))
+  })
+
+  test("there is nothing to take away from a group without one", async () => {
+    await openIdentity()
+
+    expect(takeButton()).toBeNull()
+  })
+
+  test("one that was just chosen, over none, leaves nothing to save", async () => {
+    const { api } = await openIdentity()
+    await chooseEmblem()
+    expect(saveButton()).not.toBeNull()
+
+    click(TAKE)
+
+    expect(saveButton()).toBeNull()
+    expect(api.writes()).toEqual([])
+  })
+
+  test("one that was just chosen, over another, takes the saved one away too", async () => {
+    const { api } = await openIdentity({ initial: withEmblem })
+    await chooseEmblem()
+
+    click(TAKE)
+    save()
+
+    await screen.findByText(SAVED)
+    expect(routes(api)).toEqual([DELETE])
+  })
+
+  test("choosing another afterwards is a trade", async () => {
+    const { api, queryClient } = await openIdentity({ initial: withEmblem })
+    click(TAKE)
+    await chooseEmblem()
+    save()
+
+    await screen.findByText(SAVED)
+    expect(routes(api)).toEqual([PUT])
+    expect(listed(queryClient)).toBe(EMBLEM_URL)
+  })
+
+  test("CA5: leaving without saving asks, and giving up keeps it", async () => {
+    const { api, queryClient } = await openIdentity({ initial: withEmblem })
+    click(TAKE)
+
+    click("Voltar")
+    await screen.findByRole("alertdialog", { name: "Sair sem salvar?" })
+    click("Sair")
+
+    expect(router.replace).toHaveBeenCalledWith(`/g/${SLUG}/manage`)
+    expect(api.writes()).toEqual([])
+    expect(listed(queryClient)).toBe(OLD)
+  })
+
+  test("when only it fails, says what was not saved, and the next try sends just it", async () => {
+    const { api } = await openIdentity({ initial: withEmblem })
+    const works = api.handlers[DELETE]!
+    api.handlers[DELETE] = () => refusal(503, "identity_busy", "Muita coisa mudando na identidade agora. Tenta de novo.")
+    type(NAME, "Racha do Zé")
+    click(TAKE)
+    save()
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "O resto foi salvo, mas o emblema não saiu. Muita coisa mudando na identidade agora. Tenta de novo."
+    )
+    expect(screen.queryByText(SAVED)).toBeNull()
+    expect(pictures()).toEqual([])
+
+    api.handlers[DELETE] = works
+    save()
+
+    await screen.findByText(SAVED)
+    expect(routes(api)).toEqual([PATCH, DELETE, DELETE])
+  })
+
+  test("when the rest is refused, it is not sent", async () => {
+    const { api } = await openIdentity({
+      initial: withEmblem,
+      handlers: { [PATCH]: () => refusal(503, "identity_busy", "Muita coisa mudando na identidade agora. Tenta de novo.") },
+    })
+    type(NAME, "Racha do Zé")
+    click(TAKE)
+    save()
+
+    await screen.findByRole("alert")
+    expect(routes(api)).toEqual([PATCH])
+    expect(saveButton()).not.toBeNull()
+  })
+
+  test("an answer that is lost after it was taken away counts as saved", async () => {
+    const { api, detail } = await openIdentity({ initial: withEmblem })
+    const write = api.handlers[DELETE]!
+    api.handlers[DELETE] = async (call) => {
+      await write(call)
+      return lost()
+    }
+    const { fetch } = globalThis
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      new URL(url).pathname === `/groups/${SLUG}` ? Promise.resolve(Response.json(detail())) : fetch(url, init)
+    )
+    click(TAKE)
+    save()
+
+    expect(await screen.findByText(SAVED)).toBeDefined()
+    expect(routes(api)).toEqual([DELETE])
+  })
+
+  test("without an answer and with the emblem still there, says so and keeps the choice", async () => {
+    const { detail } = await openIdentity({ initial: withEmblem, handlers: { [DELETE]: lost } })
+    const { fetch } = globalThis
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      new URL(url).pathname === `/groups/${SLUG}` ? Promise.resolve(Response.json(detail())) : fetch(url, init)
+    )
+    click(TAKE)
+    save()
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "O emblema não saiu. Sem conexão. Tenta de novo em instantes."
+    )
+    expect(takeButton()).toBeNull()
+    expect(saveButton()).not.toBeNull()
+  })
+
+  test("CA6: the role is lost before it: says so and cannot be saved", async () => {
+    const { api } = await openIdentity({
+      initial: withEmblem,
+      handlers: { [DELETE]: () => refusal(403, "forbidden", "Só um admin pode fazer isso.") },
+    })
+    api.handlers["GET /groups"] = () => Response.json({ groups: [{ ...groupsAs("player")[0], ...withEmblem }] })
+    click(TAKE)
+    save()
+
+    expect(await screen.findByText(/^Você não é mais admin/)).toBeDefined()
+    expect(saveButton()?.hasAttribute("disabled")).toBe(true)
+  })
+})
+
+describe("taking away the color", () => {
+  const BLUE = "#2F6FD6"
+  const COLOR = "Cor personalizada"
+  const TAKE = "Tirar cor"
+  const takeButton = () => screen.queryByRole("button", { name: TAKE })
+  const crestColors = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-slot="group-crest"]')].map((crest) => crest.style.backgroundColor)
+
+  test("CA4, CA5: shows the color of the app before saving, and sends `null`", async () => {
+    const { api, queryClient } = await openIdentity({ initial: { accentColor: BLUE } })
+
+    click(TAKE)
+    expect(crestColors()).toEqual(["", "", ""])
+    expect(takeButton()).toBeNull()
+    save()
+
+    await screen.findByText(SAVED)
+    expect(api.writes()).toEqual([{ route: PATCH, body: { accentColor: null } }])
+    const access = queryClient.getQueryData<{ groups: { accentColor: string | null }[] }>(ACCESS_QUERY_KEY)
+    expect(access?.groups[0]?.accentColor).toBeNull()
+    expect(field(COLOR).value).toBe("")
+    expect(saveButton()).toBeNull()
+  })
+
+  test("erasing the code is the same as taking it away", async () => {
+    const { api } = await openIdentity({ initial: { accentColor: BLUE } })
+
+    type(COLOR, "")
+    save()
+
+    await screen.findByText(SAVED)
+    expect(api.writes()[0]?.body).toEqual({ accentColor: null })
+  })
+
+  test("choosing the same one again leaves nothing to save, and another one is a trade", async () => {
+    const { api } = await openIdentity({ initial: { accentColor: BLUE } })
+    click(TAKE)
+    click("Azul")
+    expect(saveButton()).toBeNull()
+
+    click(TAKE)
+    click("Roxo")
+    save()
+
+    await screen.findByText(SAVED)
+    expect(api.writes()[0]?.body).toEqual({ accentColor: "#8B4FD9" })
+  })
+
+  test("there is nothing to take away from a group without one, and one just chosen goes without a trace", async () => {
+    await openIdentity()
+    expect(takeButton()).toBeNull()
+
+    click("Roxo")
+    click(TAKE)
+
+    expect(saveButton()).toBeNull()
+  })
+
+  test("CA5: leaving without saving asks", async () => {
+    const { api } = await openIdentity({ initial: { accentColor: BLUE } })
+    click(TAKE)
+
+    click("Voltar")
+
+    expect(await screen.findByRole("alertdialog", { name: "Sair sem salvar?" })).toBeDefined()
+    expect(api.writes()).toEqual([])
   })
 })
 

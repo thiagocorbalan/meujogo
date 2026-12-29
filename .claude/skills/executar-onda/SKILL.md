@@ -61,7 +61,7 @@ Spec do hub, depois a issue no Linear, depois os documentos do spec-workflow. O 
 - **Assumir** só num destes casos:
   - o arquivo não existe ou está em `released`;
   - está em `stopped` e o Thiago mandou retomar: zere `sessions_without_progress`;
-  - a dona não aparece em `claude agents --json` (campo `sessionId`) ou aparece como `done` (sessão `--bg` terminada continua na lista), ou o Thiago mandou trocar de sessão.
+  - a dona não aparece em `claude agents --json` (campo `sessionId`) ou aparece lá como `done` ou `failed`, ou o Thiago mandou trocar de sessão.
 - Ao assumir com aprovação ou V2 pendente, use `waiting_approval` ou `waiting_v2`, não `running`, confira se a resposta já veio e, se não, só lembre o Thiago do que falta e espere.
 - Antes de assumir de uma dona que caiu em `running`, confira o que ficou pela metade: PRs, worktrees e `findings.md` do passo.
 - Com outra dona ainda ativa, não execute nada: diga qual sessão é e pare.
@@ -196,7 +196,7 @@ O documento aprovado autoriza push, PR e squash merge das PRs da onda. Merge só
 ## Travas
 
 - No máximo dois devs ao mesmo tempo, cada um na sua worktree. Quem mexe no mesmo `package.json` ou no `pnpm-lock.yaml` vai em sequência.
-- Um `qa` por vez, com banco próprio: as portas e o Postgres local são os mesmos para todos.
+- Um `qa` por vez, com banco próprio: as portas e o Postgres local são os mesmos para todos. O `make down` para também o Postgres; antes de abrir o `qa`, com o app parado, suba só o banco e o Mailpit com `docker compose up -d` no checkout principal.
 - Uma sessão principal por vez, pelo `wave-run.json`.
 - Nenhuma issue começa antes da aprovação da onda.
 - A spec só muda por decisão do Thiago.

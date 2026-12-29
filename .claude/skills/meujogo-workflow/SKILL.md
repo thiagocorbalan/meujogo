@@ -120,7 +120,10 @@ corepack pnpm install && corepack pnpm --filter @meujogo/styleguide dev   # when
 
 - `make up` runs the whole app in Docker, installs the dependencies and applies the migrations: app on
   http://meujogo.localhost, API on http://api.meujogo.localhost. Google login and a phone on a cable
-  need `make up-localhost` (http://localhost:8080). `make ps` and `make logs` show what is wrong.
+  need `make up-localhost` (http://localhost:8080), with the same `API_ENV_FILE` in a worktree.
+- When something is wrong: `make ps`, then `timeout 10 make logs SERVICE=api` (it follows the log and
+  never exits by itself).
+- QA needs only the database: with the app down, `docker compose up -d` starts Postgres and Mailpit.
 - Every checkout shares the same containers and volumes, so one checkout is up at a time and the last
   `make up` wins. A migration from an unmerged branch stays in the shared database.
 - The volumes `meujogo_*` hold Thiago's test data: never delete or reset them without his word. Loading
@@ -143,7 +146,8 @@ corepack pnpm install && corepack pnpm --filter @meujogo/styleguide dev   # when
   test copied from the issue. Use the `pr` skill. Open it yourself.
 - On the issue: tick the acceptance criteria and automated tests that the gate and QA proved (the
   manual test is his and stays unticked), move it to In Review and comment the PR link.
-- Remove the worktree as soon as the PR is pushed. A later change gets a new worktree. Inside a wave,
+- Remove the worktree as soon as the PR is pushed, unless the app is running from it: the containers
+  mount that folder, so wait for his test and `make down` first. A later change gets a new worktree. Inside a wave,
   remove it only after the merge.
 
 ## 7. Merge (only when he says so)

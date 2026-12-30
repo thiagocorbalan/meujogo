@@ -153,6 +153,18 @@ export function requireCurrentPeople(
   if (!areSamePeople(ids, current)) throw new AttendanceChangedError()
 }
 
+/** For a screen that opens with the saved teams, which may have changed since. */
+export function requireSavedLineup(lineup: Lineup, saved: Lineup): void {
+  const isSaved =
+    lineup.teams.length === saved.teams.length &&
+    lineup.teams.every((team, index) =>
+      areSamePeople(team, saved.teams[index] ?? [])
+    ) &&
+    lineup.queue.length === saved.queue.length &&
+    lineup.queue.every((id, index) => id === saved.queue[index])
+  if (!isSaved) throw new AttendanceChangedError()
+}
+
 export function requireLineup(lineup: Lineup, rule: LineupRule): void {
   if (!hasRightPeople(lineup, rule)) throw new InvalidLineupError()
   if (hasSavedSizes(lineup, rule)) return

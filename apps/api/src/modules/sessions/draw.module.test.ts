@@ -126,6 +126,11 @@ function replaceIn(list: readonly string[], one: string, other: string) {
   return list.map((id) => (id === one ? other : id))
 }
 
+const swapFirsts = ([one = [], other = []]: OnScreen["teams"]) => [
+  [String(other[0]), ...one.slice(1)],
+  [String(one[0]), ...other.slice(1)],
+]
+
 const lineupOf = ({ teams, queue }: SessionResponse) => ({
   teams: divisionOf(teams.map(({ players }) => idsOf(players))),
   queue: idsOf(queue),
@@ -360,13 +365,7 @@ describe("drawing again (RN-219)", () => {
     turnInto("preparing", { fieldPlayersPerTeam: 2, maxTeams: 2 })
     confirm(4)
     const drawn = await drawOnScreen()
-    const [one, other] = [
-      String(drawn.teams[0]?.[0]),
-      String(drawn.teams[1]?.[0]),
-    ]
-    const moved = drawn.teams.map((team) =>
-      team.map((id) => (id === one ? other : id === other ? one : id))
-    )
+    const moved = swapFirsts(drawn.teams)
     expect(divisionOf(moved)).not.toEqual(divisionOf(drawn.teams))
 
     for (let attempt = 0; attempt < 12; attempt++) {
@@ -427,8 +426,10 @@ describe("moving by hand (RN-046, RN-220)", () => {
     const [last] = weak
     const teams = [strong, weak.slice(1)]
 
+    const { attendanceVersion } = await drawOnScreen()
+
     const moved = await preview(
-      { keepTeams: true, teams, queue: [last] },
+      { keepTeams: true, teams, queue: [last], attendanceVersion },
       "ana"
     )
 
@@ -459,7 +460,13 @@ describe("moving by hand (RN-046, RN-220)", () => {
   it("accepts an empty team on the screen", async () => {
     const people = confirm(6)
 
-    const { teams } = await preview({ keepTeams: true, teams: [people, []] })
+    const { attendanceVersion } = await drawOnScreen()
+
+    const { teams } = await preview({
+      keepTeams: true,
+      teams: [people, []],
+      attendanceVersion,
+    })
 
     expect(teams[1]).toMatchObject({
       players: [],
@@ -523,11 +530,6 @@ describe("moving by hand (RN-046, RN-220)", () => {
       queue: idsOf(queue),
     })
   }
-
-  const swapFirsts = ([one = [], other = []]: OnScreen["teams"]) => [
-    [String(other[0]), ...one.slice(1)],
-    [String(one[0]), ...other.slice(1)],
-  ]
 
   it.each(["rotate_loser", "distribute"] as const)(
     "swaps two players with a spot left and too few people to draw (%s)",
@@ -626,7 +628,7 @@ describe("moving by hand (RN-046, RN-220)", () => {
 
   it("gives no new version to teams older than the attendance", async () => {
     confirm(6)
-    const { teams } = await drawOnScreen()
+    const { teams } = await saveNewDraw()
     const late = register()
     await mark(late, "confirmed")
 
@@ -646,15 +648,41 @@ describe("moving after another operator saved", () => {
     const { teams, attendanceVersion } = await drawOnScreen()
     expect((await save(await drawOnScreen(), "ana")).status).toBe(200)
     const saved = await readSession()
-    const [one, other] = [String(teams[0]?.[0]), String(teams[1]?.[0])]
-    const moved = teams.map((team) =>
-      team.map((id) => (id === one ? other : id === other ? one : id))
-    )
+    const moved = swapFirsts(teams)
 
     expect(
       await requestPreview({ keepTeams: true, teams: moved, attendanceVersion })
     ).toEqual(CHANGED)
     expect(await readSession()).toEqual(saved)
+  })
+
+  it("is refused without a version to teams that are no longer the saved ones", async () => {
+    confirm(6)
+    const { teams: mine, queue } = await saveNewDraw()
+    const screen = await drawOnScreen()
+    const theirs = { ...screen, teams: swapFirsts(mine) }
+    expect((await save(theirs, "ana")).status).toBe(200)
+
+    expect(
+      await requestPreview({ keepTeams: true, teams: mine, queue })
+    ).toEqual(CHANGED)
+  })
+
+  it("is refused without a version to a queue in another order", async () => {
+    confirm(8)
+    const { teams, queue } = await saveNewDraw()
+    const open = (ids: readonly string[]) =>
+      requestPreview({ keepTeams: true, teams, queue: ids })
+
+    expect((await open(queue)).status).toBe(200)
+    expect(await open(queue.toReversed())).toEqual(CHANGED)
+  })
+
+  it("is refused without a version before any draw is saved", async () => {
+    confirm(6)
+    const { teams } = await drawOnScreen()
+
+    expect(await requestPreview({ keepTeams: true, teams })).toEqual(CHANGED)
   })
 
   it("goes on with the current version, or without one, as who opens the saved teams", async () => {
@@ -690,24 +718,26 @@ describe("the limits of the preview, per account", () => {
 
   it("limits the draws of an account, and lets it and the others work", async () => {
     confirm(6)
-    const { teams } = await drawOnScreen()
+    const screen = await drawOnScreen()
     await useUp(DRAW_LIMIT - 1, draw)
 
     const refused = await draw()
 
     expect(refused).toMatchObject(LIMITED)
     expect(apiErrorSchema.parse(refused.body)).toEqual(refused.body)
-    expect((await requestPreview({ keepTeams: true, teams })).status).toBe(200)
+    expect((await requestPreview({ keepTeams: true, ...screen })).status).toBe(
+      200
+    )
     expect((await draw("ana")).status).toBe(200)
   })
 
   it("limits the moves apart from the draws", async () => {
-    const teams = [confirm(3), confirm(3)]
-    await useUp(MOVE_LIMIT, () => requestPreview({ keepTeams: true, teams }))
+    confirm(6)
+    const screen = await drawOnScreen()
+    const move = () => requestPreview({ keepTeams: true, ...screen })
+    await useUp(MOVE_LIMIT, move)
 
-    expect(await requestPreview({ keepTeams: true, teams })).toMatchObject(
-      LIMITED
-    )
+    expect(await move()).toMatchObject(LIMITED)
     expect((await draw()).status).toBe(200)
   })
 
@@ -954,9 +984,8 @@ describe("what each role receives (RN-216, RN-220)", () => {
     confirm(7, { userId: "someone" })
 
     const drawn = await requestPreview({}, "mila")
-    const { teams, queue } = screenOf(drawn.body)
     const moved = await requestPreview(
-      { keepTeams: true, teams, queue },
+      { keepTeams: true, ...screenOf(drawn.body) },
       "mila"
     )
 

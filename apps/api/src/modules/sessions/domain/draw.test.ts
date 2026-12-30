@@ -7,6 +7,8 @@ import {
   requireCurrentPeople,
   requireDrawFits,
   requireLineup,
+  requireSavedLineup,
+  type Lineup,
   type LineupRule,
 } from "./draw.js"
 import {
@@ -169,6 +171,26 @@ describe("requireCurrentPeople", () => {
     ["took the place of another", ["a", "b", "x"]],
   ])("tells that the attendance changed when somebody %s", (_kind, ids) => {
     expect(check(ids)).toThrow(AttendanceChangedError)
+  })
+})
+
+describe("requireSavedLineup", () => {
+  const saved = { teams: [["a", "b"], ["c"]], queue: ["d", "e"] }
+  const check = (changes: Partial<Lineup>) => () =>
+    requireSavedLineup({ ...saved, ...changes }, saved)
+
+  it("accepts the saved teams, with the players in any order", () => {
+    expect(check({ teams: [["b", "a"], ["c"]] })).not.toThrow()
+  })
+
+  it.each<[string, Partial<Lineup>]>([
+    ["somebody in another team", { teams: [["a", "c"], ["b"]] }],
+    ["the teams in another order", { teams: [["c"], ["a", "b"]] }],
+    ["one team less", { teams: [["a", "b"]] }],
+    ["the queue in another order", { queue: ["e", "d"] }],
+    ["somebody else in the queue", { queue: ["d"] }],
+  ])("tells that they changed with %s", (_name, changes) => {
+    expect(check(changes)).toThrow(AttendanceChangedError)
   })
 })
 

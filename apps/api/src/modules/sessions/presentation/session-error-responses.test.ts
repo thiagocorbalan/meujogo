@@ -8,10 +8,9 @@ import {
 import { SESSION_ERROR_RESPONSES } from "./session-error-responses.js"
 
 describe("a goal without room (RN-036)", () => {
-  it("tells the edit of a player the limit and the day of the game, in São Paulo", () => {
+  it("tells the edit of a player the limit and which game, in São Paulo", () => {
     const startsAt = new Date("2027-01-06T01:30:00Z")
-    const message =
-      "O jogo de 05/01 já tem 2 goleiros confirmados, que é o máximo."
+    const message = "O jogo de 05/01 às 22h30 já tem o máximo de 2 goleiros."
 
     const { status, body } = toDomainErrorResponse(
       new GoalkeeperLimitInGameError(2, startsAt),

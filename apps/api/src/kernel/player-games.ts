@@ -10,8 +10,8 @@ export interface PlayerStatusChange {
 
 export interface PlayerGames {
   /**
-   * Throws when the player is confirmed in an open game whose goal has no room
-   * for one more goalkeeper. Call it in the transaction of the change of
+   * Throws when the player is confirmed or in the queue of an open game whose
+   * goal has no room for one more goalkeeper. Call it in the transaction of the change of
    * position and before writing the player.
    */
   requireRoomInGoal(player: {

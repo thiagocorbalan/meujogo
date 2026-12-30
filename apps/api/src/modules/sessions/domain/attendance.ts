@@ -95,15 +95,26 @@ export function isOffered(situation: AttendanceSituation): boolean {
   }
 }
 
-/** For a change of position, which does not touch the answer. */
-export function requireRoomToBecomeGoalkeeper(placement: Placement): void {
-  const { player, session } = placement
+/**
+ * For a change of position, which does not touch the answer. The queue counts
+ * because reopening the attendance confirms everyone who is in it.
+ */
+export function requireRoomToBecomeGoalkeeper({
+  player,
+  others,
+  session,
+}: {
+  readonly player: AttendancePlayer
+  readonly others: readonly AttendancePlayer[]
+  readonly session: AttendanceSession
+}): void {
   const { goalkeeperLimit, startsAt } = session
-  const isNewInGoal =
-    player.answer === "confirmed" && player.position !== "goalkeeper"
+  const isNewInGoal = hasPlace(player) && player.position !== "goalkeeper"
   if (!isNewInGoal || goalkeeperLimit === null) return
-  const asGoalkeeper = { ...player, position: "goalkeeper" } as const
-  if (isGoalFull({ ...placement, player: asGoalkeeper })) {
+  const otherGoalkeepers = others.filter(
+    (other) => hasPlace(other) && isGoalkeeper(other, session)
+  ).length
+  if (otherGoalkeepers >= goalkeeperLimit) {
     throw new GoalkeeperLimitInGameError(goalkeeperLimit, startsAt)
   }
 }
@@ -146,6 +157,10 @@ export function isGoalkeeper(
   { goalkeeperMode }: Pick<AttendanceSession, "goalkeeperMode">
 ): boolean {
   return position === "goalkeeper" && goalkeeperMode !== "none"
+}
+
+function hasPlace({ answer }: Pick<AttendancePlayer, "answer">): boolean {
+  return answer === "confirmed" || answer === "queued"
 }
 
 function requireSessionTakesAnswer({ actor, session }: AttendanceSituation) {

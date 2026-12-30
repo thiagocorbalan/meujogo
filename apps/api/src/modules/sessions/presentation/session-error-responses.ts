@@ -1,6 +1,6 @@
 import { HttpStatus } from "@nestjs/common"
 import type { DomainErrorResponses } from "../../../http/domain-error-response.js"
-import { shortDayOf } from "../domain/game-day.js"
+import { dayAndHourOf } from "../domain/game-day.js"
 import {
   AnswerDeadlinePassedError,
   AttendanceChangedError,
@@ -100,8 +100,8 @@ function describeFullGoal({
   limit,
   startsAt,
 }: GoalkeeperLimitInGameError["details"]): string {
-  const day = shortDayOf(new Date(startsAt))
-  return `O jogo de ${day} já tem ${String(limit)} goleiros confirmados, que é o máximo.`
+  const game = dayAndHourOf(new Date(startsAt))
+  return `O jogo de ${game} já tem o máximo de ${String(limit)} goleiros.`
 }
 
 function describeMissing(missingPlayers: number): string {

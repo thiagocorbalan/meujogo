@@ -573,44 +573,75 @@ describe("leavesTeam", () => {
 })
 
 describe("requireRoomToBecomeGoalkeeper (RN-036)", () => {
+  const keeper = (answer: AttendancePlayer["answer"]): AttendancePlayer => ({
+    ...PLAYER,
+    answer,
+    position: "goalkeeper",
+  })
+  const ONE = [keeper("confirmed")]
+  const TWO = [...ONE, keeper("confirmed")]
+
   const check =
     (
       player: Partial<AttendancePlayer>,
-      otherGoalkeepers: number,
+      others: readonly AttendancePlayer[],
       session: Partial<AttendanceSession> = {}
     ) =>
     () =>
       requireRoomToBecomeGoalkeeper({
-        player: { ...PLAYER, answer: "confirmed", ...player },
+        player: { ...PLAYER, ...player },
+        others,
         session: { ...PREPARING, ...session },
-        otherGoalkeepers,
       })
 
-  it("refuses only what passes the limit of the game, and tells which one", () => {
-    expect(check({}, 1)).not.toThrow()
-    expect(check({}, 2)).toThrow(
-      expect.objectContaining({
-        code: "goalkeeper_limit_in_game",
-        details: { limit: 2, startsAt: STARTS_AT.toISOString() },
-      })
+  it.each(["confirmed", "queued"] as const)(
+    "refuses who is %s only past the limit of the game, and tells which one",
+    (answer) => {
+      expect(check({ answer }, ONE)).not.toThrow()
+      expect(check({ answer }, TWO)).toThrow(
+        expect.objectContaining({
+          code: "goalkeeper_limit_in_game",
+          details: { limit: 2, startsAt: STARTS_AT.toISOString() },
+        })
+      )
+      expect(check({ answer }, TWO, { goalkeeperLimit: 3 })).not.toThrow()
+    }
+  )
+
+  it("counts the goalkeepers in the queue, and nobody else", () => {
+    const answer = "queued"
+    const others = [
+      keeper("injured"),
+      keeper("declined"),
+      keeper(null),
+      { ...PLAYER, answer: "confirmed" },
+      { ...PLAYER, answer },
+    ] as const
+
+    expect(check({ answer }, [...ONE, ...others])).not.toThrow()
+    expect(check({ answer }, [...ONE, ...others, keeper(answer)])).toThrow(
+      expect.objectContaining({ code: "goalkeeper_limit_in_game" })
     )
-    expect(check({}, 2, { goalkeeperLimit: 3 })).not.toThrow()
   })
 
   it("has no limit without a goalkeeper strategy", () => {
     const none = { goalkeeperMode: "none", goalkeeperLimit: null } as const
 
-    expect(check({}, 9, none)).not.toThrow()
+    expect(check({ answer: "confirmed" }, TWO, none)).not.toThrow()
+    expect(check({ answer: "queued" }, TWO, none)).not.toThrow()
   })
 
-  it.each(["queued", "injured", "declined", null] as const)(
+  it.each(["injured", "declined", null] as const)(
     "lets who is %s change",
     (answer) => {
-      expect(check({ answer }, 2)).not.toThrow()
+      expect(check({ answer }, TWO)).not.toThrow()
     }
   )
 
   it("lets who already is a goalkeeper stay, even over the limit", () => {
-    expect(check({ position: "goalkeeper" }, 3)).not.toThrow()
+    const three = [...TWO, keeper("queued")]
+
+    expect(check(keeper("confirmed"), three)).not.toThrow()
+    expect(check(keeper("queued"), three)).not.toThrow()
   })
 })

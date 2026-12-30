@@ -959,6 +959,12 @@ describe("PlayerGames: who becomes a goalkeeper (RN-036)", () => {
     return id
   }
 
+  function queued(name: string, queuePosition: number) {
+    const id = register(name)
+    answered(id, "queued", { queuePosition })
+    return id
+  }
+
   const fillGoal = (sessionId = TONIGHT) =>
     ["Um", "Dois"].map((name) => confirmed(name, goalkeeper, sessionId))
 
@@ -975,6 +981,71 @@ describe("PlayerGames: who becomes a goalkeeper (RN-036)", () => {
       })
       expect(positionOf(guga)).toBe("outfield")
       expect(store.published).toEqual([])
+    }
+  )
+
+  it.each(["preparing", "drawn", "in_progress"] as const)(
+    "is refused to who is in the queue of a %s game with the goal full",
+    async (status) => {
+      turnInto(status)
+      fillGoal()
+      const guga = queued("Guga", 1)
+
+      await expect(becomeGoalkeeper(guga)).rejects.toMatchObject({
+        ...REFUSED,
+        details: { limit: 2, startsAt: STARTS_AT.toISOString() },
+      })
+      expect(positionOf(guga)).toBe("outfield")
+    }
+  )
+
+  it("lets who is in the queue change with room, or without a goalkeeper strategy", async () => {
+    turnInto("drawn")
+    confirmed("Um", goalkeeper)
+    await becomeGoalkeeper(queued("Guga", 1))
+
+    turnInto("drawn", { goalkeeperMode: "none" })
+    await becomeGoalkeeper(queued("Pedro", 2))
+  })
+
+  it("counts who is in the queue for a confirmed player too", async () => {
+    turnInto("drawn")
+    confirmed("Um", goalkeeper)
+    await becomeGoalkeeper(queued("Guga", 1))
+
+    await expect(becomeGoalkeeper(confirmed("Pedro"))).rejects.toMatchObject(
+      REFUSED
+    )
+  })
+
+  it.each(["one after the other", "at the same time"])(
+    "keeps the limit when the attendance reopens after edits of the queue %s",
+    async (order) => {
+      turnInto("drawn")
+      confirmed("Um", goalkeeper)
+      const queue = ["Guga", "Pedro", "Rui"].map((name, index) =>
+        queued(name, index + 1)
+      )
+      const edit = (id: string) =>
+        becomeGoalkeeper(id).then(
+          () => true,
+          () => false
+        )
+
+      const accepted: boolean[] = []
+      if (order === "at the same time") {
+        accepted.push(...(await Promise.all(queue.map(edit))))
+      } else {
+        for (const id of queue) accepted.push(await edit(id))
+      }
+      const { status } = await send("mila", "POST", "/reopen")
+
+      expect(accepted.filter(Boolean)).toHaveLength(1)
+      expect(status).toBe(200)
+      expect(queue.map((id) => answerOf(id))).toEqual(
+        queue.map(() => "confirmed")
+      )
+      expect((await list()).counter.goalkeepersConfirmed).toBe(2)
     }
   )
 
@@ -1014,7 +1085,7 @@ describe("PlayerGames: who becomes a goalkeeper (RN-036)", () => {
     await becomeGoalkeeper(confirmed("Rui"))
   })
 
-  it("lets who is not confirmed change", async () => {
+  it("lets who has no place in the game change", async () => {
     fillGoal()
     const silent = register("Guga")
     const gone = register("Pedro")

@@ -5,10 +5,7 @@ import type {
 import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { requireRoomToBecomeGoalkeeper } from "../domain/attendance.js"
-import {
-  countOtherGoalkeepers,
-  type AttendanceRecorder,
-} from "./attendance-recorder.js"
+import type { AttendanceRecorder } from "./attendance-recorder.js"
 import type { PlayerRef, PlayerRegistry } from "./ports/player-registry.js"
 import type { OpenSessionsLock } from "./ports/session-lock.js"
 import { toAttendanceSession } from "./session-roster.js"
@@ -29,11 +26,11 @@ export class PlayerInGames implements PlayerGames {
       const isFound = await this.registry.lock(ref)
       if (!isFound) return
       for (const session of sessions) {
-        const found = await this.recorder.find(ref, session.id)
+        const { player, roster } = await this.recorder.find(ref, session.id)
         requireRoomToBecomeGoalkeeper({
-          player: found.player,
+          player,
+          others: roster.players.filter(({ id }) => id !== player.id),
           session: toAttendanceSession(session),
-          otherGoalkeepers: countOtherGoalkeepers(found, session),
         })
       }
     })

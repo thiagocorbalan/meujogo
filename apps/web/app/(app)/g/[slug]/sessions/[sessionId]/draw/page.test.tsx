@@ -18,7 +18,7 @@ import {
   SESSIONS_PATH,
   signInAsMarta,
 } from "../../../../../../../features/sessions/test-support"
-import { expectChangeNotice, signInOnAnotherTab } from "../../../../../../../features/access/test-support"
+import { expectChangeNotice, OTHER_SESSION, signInOnAnotherTab } from "../../../../../../../features/access/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -608,6 +608,17 @@ describe("saving", () => {
 
     await expectChangeNotice("O sorteio não foi feito.")
     expect(screen.queryByText("Ana")).toBeNull()
+  })
+
+  test("the reason of teams that cannot be saved stays when who signed in cannot be read", async () => {
+    const api = await open({ preview: () => Response.json({ ...first, saveRefusal: teamSize }) })
+    api.handlers["GET /groups"] = () => refusal(429, "rate_limited", "Muitas tentativas.")
+    auth.getSession.mockResolvedValue(OTHER_SESSION)
+    fireEvent.click(redraw())
+
+    await expectChangeNotice("O sorteio não foi feito.")
+    expect(isDisabled(save())).toBe(true)
+    expect(reasonOfSave()).toBe(TEAM_SIZE)
   })
 
   test("moves nobody when somebody else signed in on another tab", async () => {

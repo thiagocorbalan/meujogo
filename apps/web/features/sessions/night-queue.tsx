@@ -1,4 +1,4 @@
-import { useRef } from "react"
+import { useEffect, useRef, type RefObject } from "react"
 import Link from "next/link"
 import type { NextMatch, Session } from "@meujogo/shared"
 import { Icon } from "@meujogo/ui/components/icon"
@@ -16,12 +16,20 @@ type NightQueueProps = {
   email: string
   /** Missing until it is read, and for who does not run the game. */
   next: NextMatch | undefined
+  /** Kept for when the session ends and takes the choices with it. */
+  isUnsavedRef: RefObject<boolean>
 }
 
 /** The way to the queue and, for who runs the game, the team that it can form. */
-export function NightQueue({ slug, session, email, next }: NightQueueProps) {
+export function NightQueue({ slug, session, email, next, isUnsavedRef }: NightQueueProps) {
   const newTeam = useNewTeam({ slug, session, email, next })
   const formRef = useRef<HTMLButtonElement>(null)
+  const { hasChosenVest } = newTeam
+
+  useEffect(() => {
+    isUnsavedRef.current = hasChosenVest
+  }, [isUnsavedRef, hasChosenVest])
+
   return (
     <>
       <ListGroup>

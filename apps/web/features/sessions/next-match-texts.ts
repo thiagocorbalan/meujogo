@@ -1,4 +1,4 @@
-import type { NextMatch, SessionMatch, TeamIdentity } from "@meujogo/shared"
+import type { GameSessionStatus, NextMatch, SessionMatch, TeamIdentity } from "@meujogo/shared"
 
 /** Only the first match waits for who stays. */
 export const TIEBREAK_TEXT = "Partida 1 empatada. Falta escolher quem fica."
@@ -18,6 +18,11 @@ export const CHANGE_TEXTS = {
   rotationGone: "Já não falta escolher quem sai.",
 } as const
 export const CHECK_AGAIN_TEXT = "Confira antes de continuar."
+
+/** For who had chosen something when the session ended on another device. */
+export function lostChoiceText(status: GameSessionStatus): string {
+  return `A sessão foi ${status === "canceled" ? "cancelada" : "encerrada"}. O que você escolheu não foi salvo.`
+}
 
 type Suggestion = NonNullable<NextMatch["suggestion"]>
 

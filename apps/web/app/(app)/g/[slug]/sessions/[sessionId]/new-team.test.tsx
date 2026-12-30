@@ -13,9 +13,10 @@ import {
   session,
   SETTLED_MS,
   tap,
+  teams,
   withNewTeam,
 } from "../../../../../../features/sessions/next-match-test-support"
-import { matchOf, playedMatchOf } from "../../../../../../features/sessions/test-support"
+import { later, matchOf, playedMatchOf } from "../../../../../../features/sessions/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -107,4 +108,34 @@ test("the team that was being formed is of no use once the last match starts", a
   expect(screen.queryByRole("dialog")).toBeNull()
   expect(screen.getByText("A última partida já começou.")).toBeDefined()
   expect(api.writes()).toEqual([])
+})
+
+test.each([
+  ["closed", "encerrada"],
+  ["canceled", "cancelada"],
+] as const)("the color that was chosen is told as lost once the session is %s elsewhere", async (status, ending) => {
+  const api = await open("admin")
+  await tap(FORM)
+  await tap("Branco")
+  api.handlers[ROUTES.session] = () => Response.json({ ...session, ...playing, status })
+  await hear()
+
+  expect(screen.getByText(`A sessão foi ${ending}. O que você escolheu não foi salvo.`)).toBeDefined()
+  expect(api.writes()).toEqual([])
+})
+
+test("a team that somebody else formed is told as such, even when its session gets here later", async () => {
+  const api = await open("admin")
+  await tap(FORM)
+  const { response, answer } = later()
+  api.handlers[ROUTES.next] = () => Response.json(during(null))
+  api.handlers[ROUTES.session] = () => response
+  await hear()
+  expect(screen.queryByRole("dialog")).toBeNull()
+  const blue = { ...teams[2], id: matchOf().id, position: 4, name: "Time Azul", colorName: "Azul", colorHex: "#2F6FD6" }
+  answer(Response.json({ ...session, ...playing, teams: [...teams, { ...blue, players: [enzo, gil] }] }))
+  await pass(50)
+
+  expect(screen.getByText("Outra pessoa já formou esse time.")).toBeDefined()
+  expect(screen.queryByText("A fila ainda não completa um time.")).toBeNull()
 })

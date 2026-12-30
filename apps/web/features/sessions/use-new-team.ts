@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react"
 import { comparableVestName, type NextMatch, type Session, type VestColor } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
-import { useQueryClient } from "@tanstack/react-query"
+import { useIsFetching, useQueryClient } from "@tanstack/react-query"
 import { codeOf, errorText } from "../../lib/api-client"
 import { useFormTeam } from "./next-match-queries"
 import { CHANGE_TEXTS } from "./next-match-texts"
 import { idsOf, offerChanges, teamNameOf, teamsInGame } from "./next-match-view"
-import { isSavingSession } from "./session-queries"
+import { isSavingSession, sessionQuery } from "./session-queries"
 
 /** The team can no longer be formed as it was offered. */
 const OFFER_GONE_CODES: readonly (string | null)[] = [
@@ -43,14 +43,20 @@ export function useNewTeam({ slug, session, email, next }: NewTeamOptions) {
   const [shown, setShown] = useState(newTeam)
   /** In the open offer, on another device. */
   const [changes, setChanges] = useState<readonly string[]>([])
-  /** The last offer that went away while it was open, on another device. */
+  /** Of the offer that went away while it was open, on another device, until the session tells why. */
+  const [lostPosition, setLostPosition] = useState<number | null>(null)
   const [lost, setLost] = useState<{ text: string } | null>(null)
+  const isReadingSession = useIsFetching({ queryKey: sessionQuery(slug, session.id).queryKey }) > 0
 
   const isOffered = newTeam !== null && newTeam.position === position
   if (position !== null && !isOffered && !isForming) {
     setPosition(null)
+    setLostPosition(position)
+  }
+  if (lostPosition !== null && !isReadingSession) {
+    setLostPosition(null)
     if (!hasMatchToCome) setLost({ text: NO_MATCH_TO_COME_TEXT })
-    else setLost({ text: newTeam || teams.length >= position ? ALREADY_FORMED_TEXT : QUEUE_TOO_SHORT_TEXT })
+    else setLost({ text: newTeam || teams.length >= lostPosition ? ALREADY_FORMED_TEXT : QUEUE_TOO_SHORT_TEXT })
   }
   const owner = isForming ? undefined : chosenVest && teams.find((team) => isSameVest(chosenVest, team))
   const vest = owner ? null : chosenVest

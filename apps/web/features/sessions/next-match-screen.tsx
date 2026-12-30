@@ -21,7 +21,7 @@ import { FreshGame } from "./fresh-game"
 import { NewTeamSheet } from "./new-team-sheet"
 import { lastTeamsOf, LastMatchHero, NextMatchHero } from "./next-match-hero"
 import { nextMatchQuery, type TimedNextMatch } from "./next-match-queries"
-import { CHOOSE_QUEUE_TEAM, CHOOSE_WHO_LEAVES, ONLY_ADMIN_CHOOSES } from "./next-match-texts"
+import { CHOOSE_QUEUE_TEAM, CHOOSE_WHO_LEAVES, lostChoiceText, ONLY_ADMIN_CHOOSES } from "./next-match-texts"
 import { teamsInGame } from "./next-match-view"
 import { NextMatchup } from "./next-matchup"
 import { NextQueue, WaitingTeams } from "./next-queue"
@@ -94,8 +94,7 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
     )
   }
   if (session.status !== "in_progress") {
-    const ending = session.status === "canceled" ? "cancelada" : "encerrada"
-    const lostText = `A sessão foi ${ending}. O que você escolheu não foi salvo.`
+    const lostText = lostChoiceText(session.status)
     return <Lead path={gamePath} gamePath={gamePath} lostText={lostText} isUnsavedRef={isUnsavedRef} />
   }
 

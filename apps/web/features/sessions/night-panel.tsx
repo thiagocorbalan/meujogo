@@ -1,3 +1,4 @@
+import type { RefObject } from "react"
 import Link from "next/link"
 import { awaitsNextMatch } from "@meujogo/engines"
 import type { GroupRole } from "@meujogo/shared"
@@ -16,10 +17,16 @@ import type { TimedSession } from "./session-queries"
 import { isOperatorRole } from "./session-roles"
 import { WhenAndWhere } from "./when-and-where"
 
-type NightPanelProps = { slug: string; role: GroupRole; session: TimedSession; email: string }
+type NightPanelProps = {
+  slug: string
+  role: GroupRole
+  session: TimedSession
+  email: string
+  isUnsavedRef: RefObject<boolean>
+}
 
 /** A session that is being played. */
-export function NightPanel({ slug, role, session, email }: NightPanelProps) {
+export function NightPanel({ slug, role, session, email, isUnsavedRef }: NightPanelProps) {
   const isOperator = isOperatorRole(role)
   const isBetweenMatches = awaitsNextMatch(session)
   // While a match is played, only who runs the game can do something about the next ones.
@@ -47,7 +54,13 @@ export function NightPanel({ slug, role, session, email }: NightPanelProps) {
       <ProgressHero slug={slug} session={session} suggestion={next?.suggestion} isOperator={isOperator} />
       <NightMatches {...session} />
       <NightStandings {...session} />
-      <NightQueue slug={slug} session={session} email={email} next={isOperator ? data : undefined} />
+      <NightQueue
+        slug={slug}
+        session={session}
+        email={email}
+        next={isOperator ? data : undefined}
+        isUnsavedRef={isUnsavedRef}
+      />
     </>
   )
 }

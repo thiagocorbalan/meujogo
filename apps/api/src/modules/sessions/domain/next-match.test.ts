@@ -51,7 +51,7 @@ describe("the step", () => {
   )
 })
 
-describe("requireRotationDone (RN-096)", () => {
+describe("requireRotationDone", () => {
   it("only holds the match while the rotation is to do", () => {
     for (const step of ["queue_team", "leaving"] as const) {
       expect(() => requireRotationDone(step)).toThrow(

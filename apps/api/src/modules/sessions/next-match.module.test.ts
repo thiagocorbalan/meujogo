@@ -180,7 +180,7 @@ describe("GET /next-match", () => {
     expect(idsOf(next.queue)).toEqual([queued])
   })
 
-  it("the operator may start other teams than the suggested ones (RN-092)", async () => {
+  it("the operator may start other teams than the suggested ones", async () => {
     drawn({}, 3)
     await night.play(teamIds, team(0))
     const { status } = await send("mila", "POST", "/matches", {
@@ -473,7 +473,7 @@ describe("PUT /queue-team (RN-095)", () => {
   })
 })
 
-describe("starting with a rotation to do (RN-096)", () => {
+describe("starting with a rotation to do", () => {
   const PENDING = {
     code: "rotation_pending",
     message: "Falta escolher quem sai.",

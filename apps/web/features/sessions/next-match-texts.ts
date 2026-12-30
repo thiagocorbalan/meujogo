@@ -11,6 +11,7 @@ export const CHANGE_TEXTS = {
   suggestion: "A sugestão mudou.",
   team: (name: string) => `O ${name} mudou.`,
   queueTeam: (name: string) => `A fila agora entra no ${name}.`,
+  leavingTeam: "O time que recebe a fila mudou.",
   leavingCount: (count: number) => (count === 1 ? "Agora sai 1." : `Agora saem ${String(count)}.`),
   entering: "Quem entra mudou.",
   newTeam: (name: string) => `Agora é o ${name}.`,

@@ -7,8 +7,10 @@ import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../feat
 import {
   ana,
   button,
+  caio,
   enzo,
   gil,
+  hear,
   leaving,
   pass,
   queueTeamMissing,
@@ -132,6 +134,26 @@ describe("who leaves the team that receives the queue", () => {
     expect(screen.getByText("O rodízio dessa partida já foi feito.")).toBeDefined()
     expect(screen.queryByRole("checkbox")).toBeNull()
     expect(isOff(start())).toBe(false)
+  })
+
+  test("a correction that changed the team meanwhile is told, and nobody stays marked", async () => {
+    const api = await open(leaving(), twoTeams)
+    api.handlers[ROUTES.rotate] = () => {
+      api.handlers[ROUTES.next] = () => Response.json(leaving({ team: red, canLeave: [caio] }))
+      const reason = "Escolha só quem está no time que recebe a fila."
+      const details = { fields: { leavingPlayerIds: [reason] } }
+      return Response.json({ code: "invalid_match_request", message: reason, details }, { status: 400 })
+    }
+    fireEvent.click(box("Ana"))
+    await tap(CONFIRM)
+    await pass(50)
+
+    expect(screen.getByText(/O time que recebe a fila mudou\./)).toBeDefined()
+    expect(screen.queryByText(/Escolha só quem está/)).toBeNull()
+    expect(screen.getByRole("heading", { name: "Entra no Time Vermelho: 1 da fila" })).toBeDefined()
+    api.handlers[ROUTES.next] = () => Response.json(leaving())
+    await hear()
+    expect(box("Ana").getAttribute("aria-checked")).toBe("false")
   })
 })
 

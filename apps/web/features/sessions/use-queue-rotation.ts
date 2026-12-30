@@ -1,7 +1,7 @@
 import { useState } from "react"
 import type { NextMatch } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
-import { codeOf, errorText } from "../../lib/api-client"
+import { codeOf, errorText, fieldErrorsOf } from "../../lib/api-client"
 import { useApplyRotation, useChooseQueueTeam } from "./next-match-queries"
 import { idsOf, rotationChanges, type Gap } from "./next-match-view"
 import { CHANGE_TEXTS } from "./next-match-texts"
@@ -84,6 +84,10 @@ export function useQueueRotation({ slug, gap: { session, next }, email, news, be
           if (code === "entering_players_changed") {
             news.tell([CHANGE_TEXTS.entering])
             rotating.reset()
+          } else if (fieldErrorsOf(error).leavingPlayerIds) {
+            news.tell([CHANGE_TEXTS.leavingTeam])
+            rotating.reset()
+            setMarked([])
           } else if (ROTATION_GONE_CODES.includes(code)) {
             // The list of who leaves goes away, and the reason would go with it.
             toast.error(errorText(error))

@@ -87,5 +87,3 @@ export function valueOf<Value>(
   if (value === undefined) throw new Error("Player is not in the group")
   return value
 }
-
-export const NO_TEAM_ON_FIELD: readonly string[] = []

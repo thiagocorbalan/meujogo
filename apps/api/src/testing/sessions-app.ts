@@ -28,11 +28,9 @@ import {
   OPEN_SESSIONS_LOCK,
   SESSION_LOCK,
 } from "../modules/sessions/application/ports/session-lock.js"
-import {
-  SETUP_READER,
-  SETUP_WRITER,
-} from "../modules/sessions/application/ports/setup-store.js"
 import { VEST_SET_READER } from "../modules/sessions/application/ports/vest-set-reader.js"
+import { DrizzleMatches } from "../modules/sessions/infrastructure/drizzle-matches.js"
+import { DrizzleSetup } from "../modules/sessions/infrastructure/drizzle-setup.js"
 import { SessionTransactionRunner } from "../modules/sessions/infrastructure/session-transaction-runner.js"
 import { SESSION_ERROR_RESPONSES } from "../modules/sessions/presentation/session-error-responses.js"
 import { SessionsModule } from "../modules/sessions/sessions.module.js"
@@ -125,8 +123,8 @@ export async function openSessionsApp(
     DRAW_WRITER,
     PLAYER_ATTRIBUTES_READER,
     VEST_SET_READER,
-    SETUP_READER,
-    SETUP_WRITER,
+    DrizzleSetup,
+    DrizzleMatches,
   ]) {
     builder.overrideProvider(port).useValue(store)
   }

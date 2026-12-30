@@ -57,6 +57,7 @@ import type { SessionRef } from "./application/session-ref.js"
 import type { Period } from "./domain/game-day.js"
 import { SessionBusyError } from "./domain/session-errors.js"
 import type { Session, SessionConfig } from "./domain/session.js"
+import { DrizzleMatches } from "./infrastructure/drizzle-matches.js"
 import { SessionTransactionRunner } from "./infrastructure/session-transaction-runner.js"
 import { SESSION_ERROR_RESPONSES } from "./presentation/session-error-responses.js"
 import { SessionsModule } from "./sessions.module.js"
@@ -253,6 +254,9 @@ beforeEach(async () => {
   ]) {
     builder.overrideProvider(port).useValue(sessions)
   }
+  builder
+    .overrideProvider(DrizzleMatches)
+    .useValue({ listMatches: async () => [] })
   const moduleRef = await builder.compile()
   app = moduleRef.createNestApplication({ logger: false })
   await app.listen(0, "127.0.0.1")

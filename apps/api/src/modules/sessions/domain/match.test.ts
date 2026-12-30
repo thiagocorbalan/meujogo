@@ -1,0 +1,140 @@
+import { describe, expect, it } from "vitest"
+import {
+  EmptyTeamError,
+  MatchInProgressError,
+  MatchLimitReachedError,
+  OnlyAdminBeforeTimeError,
+  SameTeamError,
+} from "./match-errors.js"
+import {
+  lastFinishedAtOf,
+  requirePlayersInTeams,
+  requireStartable,
+  requireTimeToFinish,
+  statusAfterEnd,
+  teamIdsOnField,
+  type MatchSummary,
+} from "./match.js"
+import { InvalidTransitionError } from "./session-errors.js"
+import type { SessionStatus } from "./session-status.js"
+
+const at = (minute: number) => new Date(Date.UTC(2026, 11, 29, 23, minute))
+const teams = { teamAId: "yellow", teamBId: "red" }
+
+function matchOf(change: Partial<MatchSummary> = {}): MatchSummary {
+  return {
+    id: "match_1",
+    number: 1,
+    status: "finished",
+    ...teams,
+    advancingTeamId: null,
+    startedAt: at(0),
+    endedAt: at(10),
+    ...change,
+  }
+}
+
+describe("requireStartable (UC-11)", () => {
+  const start = (
+    change: {
+      status?: SessionStatus
+      matches?: MatchSummary[]
+      teamBId?: string
+    } = {}
+  ) =>
+    requireStartable(
+      { status: change.status ?? "in_progress", plannedMatches: 2 },
+      change.matches ?? [],
+      { ...teams, teamBId: change.teamBId ?? "red" }
+    )
+
+  it("accepts the first match and the ones after a finished one", () => {
+    expect(() => start({ status: "drawn" })).not.toThrow()
+    expect(() => start({ matches: [matchOf()] })).not.toThrow()
+  })
+
+  it.each(["preparing", "closed", "canceled", "voided"] as const)(
+    "refuses a %s session",
+    (status) => {
+      expect(() => start({ status })).toThrow(InvalidTransitionError)
+    }
+  )
+
+  it.each(["in_progress", "awaiting_tiebreak"] as const)(
+    "refuses while another match is %s (E1)",
+    (status) => {
+      const matches = [matchOf({ status })]
+      expect(() => start({ matches })).toThrow(MatchInProgressError)
+    }
+  )
+
+  it("refuses beyond the planned matches (E3)", () => {
+    const matches = [matchOf(), matchOf({ id: "match_2", number: 2 })]
+    expect(() => start({ matches })).toThrow(MatchLimitReachedError)
+  })
+
+  it("refuses a team against itself (E2)", () => {
+    expect(() => start({ teamBId: "yellow" })).toThrow(SameTeamError)
+  })
+})
+
+describe("requirePlayersInTeams", () => {
+  it("accepts a team that is short, and names the one without anybody", () => {
+    const short = { name: "Time Preto", size: 1 }
+    expect(() => requirePlayersInTeams([short])).not.toThrow()
+
+    const empty = { name: "Time Azul", size: 0 }
+    expect(() => requirePlayersInTeams([short, empty])).toThrow(EmptyTeamError)
+    expect(new EmptyTeamError("Time Azul").details).toEqual({
+      teamName: "Time Azul",
+    })
+  })
+})
+
+describe("requireTimeToFinish (RN-069)", () => {
+  it.each(["owner", "admin"] as const)("lets the %s end it early", (role) => {
+    expect(() => requireTimeToFinish(role, 1)).not.toThrow()
+  })
+
+  it("lets the moderator end it only when the time is up", () => {
+    expect(() => requireTimeToFinish("moderator", 0)).not.toThrow()
+    expect(() => requireTimeToFinish("moderator", 1)).toThrow(
+      OnlyAdminBeforeTimeError
+    )
+  })
+})
+
+describe("statusAfterEnd (RN-091)", () => {
+  const draw = { teamA: 1, teamB: 1 }
+
+  it("waits for the tiebreak only in a draw of the first match, with 3 teams or more", () => {
+    expect(statusAfterEnd(1, 3, draw)).toBe("awaiting_tiebreak")
+    expect(statusAfterEnd(1, 2, draw)).toBe("finished")
+    expect(statusAfterEnd(2, 3, draw)).toBe("finished")
+    expect(statusAfterEnd(1, 3, { teamA: 1, teamB: 2 })).toBe("finished")
+  })
+})
+
+describe("teamIdsOnField", () => {
+  it("has the teams of the open match, also while the tiebreak is awaited", () => {
+    expect(teamIdsOnField([])).toEqual([])
+    expect(teamIdsOnField([matchOf()])).toEqual([])
+    for (const status of ["in_progress", "awaiting_tiebreak"] as const) {
+      const open = matchOf({ status, teamAId: "black" })
+      expect(teamIdsOnField([matchOf(), open])).toEqual(["black", "red"])
+    }
+  })
+})
+
+describe("lastFinishedAtOf (RN-071)", () => {
+  it("is the end of the last finished match", () => {
+    expect(lastFinishedAtOf([])).toBeNull()
+    expect(
+      lastFinishedAtOf([
+        matchOf(),
+        matchOf({ number: 2, endedAt: at(22) }),
+        matchOf({ number: 3, status: "awaiting_tiebreak", endedAt: at(40) }),
+      ])
+    ).toEqual(at(22))
+  })
+})

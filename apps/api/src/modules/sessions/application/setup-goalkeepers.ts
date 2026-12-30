@@ -39,7 +39,7 @@ export function requireSetup(
   roster: Roster,
   config: Rule
 ): void {
-  requireTeamsOfSession(firstMatch, roster)
+  requireTeamsOfSession(firstMatch, roster, "firstMatch.")
   const outcome = assignGoalkeepers({
     ...goalOf(roster, config, firstMatch),
     requests: goalkeepers,
@@ -63,6 +63,17 @@ export function currentGoalkeepers(
     },
     none
   )
+}
+
+/** Whoever has a team is in the goal for a single match. */
+export function withoutImprovised(
+  goalkeepers: readonly GoalkeeperRequest[],
+  { players }: Pick<Roster, "players">
+): GoalkeeperRequest[] {
+  const inTeams = new Set(
+    players.filter(({ teamId }) => teamId !== null).map(({ id }) => id)
+  )
+  return goalkeepers.filter(({ playerId }) => !inTeams.has(playerId))
 }
 
 export function slotsOf(
@@ -94,13 +105,15 @@ function goalOf(roster: Roster, config: Rule, match: FieldTeams): Goal {
   }
 }
 
-function requireTeamsOfSession(
+/** `path` is where the teams are in the request. */
+export function requireTeamsOfSession(
   match: FieldTeams,
-  { teams }: Pick<Roster, "teams">
+  { teams }: Pick<Roster, "teams">,
+  path = ""
 ): void {
   for (const field of ["teamAId", "teamBId"] as const) {
     if (!teams.some(({ id }) => id === match[field])) {
-      throw new InvalidSetupError(`firstMatch.${field}`, "team_gone")
+      throw new InvalidSetupError(`${path}${field}`, "team_gone")
     }
   }
 }

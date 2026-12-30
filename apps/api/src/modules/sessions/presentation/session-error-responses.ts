@@ -18,7 +18,10 @@ import {
   VestAlreadyTakenError,
 } from "../domain/session-errors.js"
 
+import { MATCH_ERROR_RESPONSES } from "./match-error-responses.js"
+
 export const SESSION_ERROR_RESPONSES: DomainErrorResponses = {
+  ...MATCH_ERROR_RESPONSES,
   [new SessionSameDayError(new Date(0)).code]: {
     status: HttpStatus.CONFLICT,
     message: "Já existe um jogo neste dia.",

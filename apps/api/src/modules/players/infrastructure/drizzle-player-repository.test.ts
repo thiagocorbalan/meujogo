@@ -368,7 +368,11 @@ describe("DrizzlePlayerRepository by id (RN-002)", () => {
     expect(queries[0]?.text).toContain(`delete from "player" ${IN_GROUP}`)
   })
 
-  it.each(["attendance_player_fk", "player_injury_player_fk"])(
+  it.each([
+    "attendance_player_fk",
+    "player_injury_player_fk",
+    "match_player_player_fk",
+  ])(
     "does not delete who is still in %s: it is history (RN-004)",
     async (constraint) => {
       const { players } = repositoryAnswering(() => {

@@ -17,6 +17,9 @@ import { player } from "./players.js"
 import { team } from "./teams.js"
 import { timestamps } from "./timestamps.js"
 
+export const OPEN_MATCH_KEY = "match_single_open_idx"
+export const MATCH_NUMBER_KEY = "match_session_id_number_unique"
+
 export const match = pgTable(
   "match",
   {
@@ -44,7 +47,7 @@ export const match = pgTable(
       table.sessionId,
       table.id
     ),
-    unique("match_session_id_number_unique").on(table.sessionId, table.number),
+    unique(MATCH_NUMBER_KEY).on(table.sessionId, table.number),
     foreignKey({
       name: "match_session_fk",
       columns: [table.groupId, table.sessionId],
@@ -60,7 +63,7 @@ export const match = pgTable(
       columns: [table.groupId, table.sessionId, table.teamBId],
       foreignColumns: [team.groupId, team.sessionId, team.id],
     }),
-    uniqueIndex("match_single_open_idx")
+    uniqueIndex(OPEN_MATCH_KEY)
       .on(table.sessionId)
       .where(sql`${table.status} <> 'finished'`),
     check("match_number_min", sql`${table.number} >= 1`),

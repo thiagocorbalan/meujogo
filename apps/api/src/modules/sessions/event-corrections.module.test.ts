@@ -10,7 +10,6 @@ import {
   ANOTHER_SESSION,
   NOON,
   SessionsNight,
-  TONIGHT,
   UNKNOWN_ID,
 } from "../../testing/sessions-night.js"
 
@@ -381,20 +380,6 @@ describe("what a correction changes in the end of the first match", () => {
     expect(body).toMatchObject({
       ...{ status: "finished", advancingTeamId: match.teamIds[0] },
       score: { a: 0, b: 0 },
-    })
-  })
-
-  it("chooses nobody when the next match was already played", async () => {
-    await playing()
-    await finish()
-    await night.send("mila", "POST", "/matches", {
-      teamAId: match.teamIds[0],
-      teamBId: match.teamIds[2],
-    })
-    await erase()
-    expect(savedMatch()).toMatchObject({
-      sessionId: TONIGHT,
-      advancingTeamId: null,
     })
   })
 })

@@ -30,7 +30,6 @@ import type { AuthenticatedUser } from "../../../kernel/authenticated-user.js"
 import type { GroupAccess } from "../../../kernel/group-access.js"
 import { ChangeMatchClock } from "../application/change-match-clock.js"
 import { FinishMatch } from "../application/finish-match.js"
-import type { MatchRef } from "../application/ports/match-store.js"
 import { RecordEvent } from "../application/record-event.js"
 import { SetAssist } from "../application/set-assist.js"
 import { StartMatch } from "../application/start-match.js"
@@ -60,7 +59,7 @@ export class MatchesController {
     const ref = await this.startMatch
       .execute({ groupId, sessionId, teamAId, teamBId })
       .catch(throwAsInvalidMatchField)
-    return this.show(ref, user)
+    return this.presenter.show(ref, user)
   }
 
   @Get(":matchId")
@@ -71,7 +70,7 @@ export class MatchesController {
     @Param("sessionId", UuidParamPipe) sessionId: string,
     @Param("matchId", UuidParamPipe) matchId: string
   ): Promise<MatchResponse> {
-    return this.show({ groupId, sessionId, matchId }, user)
+    return this.presenter.show({ groupId, sessionId, matchId }, user)
   }
 
   @Post(":matchId/pause")
@@ -88,7 +87,7 @@ export class MatchesController {
     await this.changeClock
       .execute(ref, { ...request, type: "pause" })
       .catch(throwAsInvalidMatchField)
-    return this.show(ref, user)
+    return this.presenter.show(ref, user)
   }
 
   @Post(":matchId/resume")
@@ -105,7 +104,7 @@ export class MatchesController {
     await this.changeClock
       .execute(ref, { ...request, type: "resume" })
       .catch(throwAsInvalidMatchField)
-    return this.show(ref, user)
+    return this.presenter.show(ref, user)
   }
 
   @Post(":matchId/finish")
@@ -119,7 +118,7 @@ export class MatchesController {
   ): Promise<MatchResponse> {
     const ref = { groupId, sessionId, matchId }
     await this.finishMatch.execute({ ...ref, role })
-    return this.show(ref, user)
+    return this.presenter.show(ref, user)
   }
 
   /** 200 and not 201: a repeated request creates nothing, and has the same answer. */
@@ -138,7 +137,7 @@ export class MatchesController {
     await this.recordEvent
       .execute({ ...ref, userId: user.id }, request)
       .catch(throwAsInvalidMatchField)
-    return this.show(ref, user)
+    return this.presenter.show(ref, user)
   }
 
   @Put(":matchId/events/:eventId/assist")
@@ -157,10 +156,6 @@ export class MatchesController {
       { ...ref, goalEventId, assistPlayerId },
       { userId: user.id, role }
     )
-    return this.show(ref, user)
-  }
-
-  private show(ref: MatchRef, user: AuthenticatedUser): Promise<MatchResponse> {
     return this.presenter.show(ref, user)
   }
 }

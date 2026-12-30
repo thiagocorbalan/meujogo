@@ -41,10 +41,9 @@ export class CorrectedResult {
     { teams }: Roster,
     scores: { readonly before: Score; readonly after: Score }
   ): Promise<void> {
-    const matches = await this.matches.listMatches(ref)
     const advancingTeamId = advancingAfterCorrection({
       match,
-      isLast: matches.every(({ number }) => number <= match.number),
+      matches: await this.matches.listMatches(ref),
       teamCount: teams.length,
       ...scores,
     })

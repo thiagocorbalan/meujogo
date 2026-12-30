@@ -1,12 +1,7 @@
 import { correctEvent, type NewEvent } from "@meujogo/engines"
+import type { EventRequest } from "./event-request.js"
 import type { MatchCorrector } from "./match-corrector.js"
 import type { StoredEvent } from "./ports/match-event-store.js"
-import type { MatchRef } from "./ports/match-store.js"
-
-export interface EventRequest extends MatchRef {
-  readonly userId: string
-  readonly eventId: string
-}
 
 export class CorrectEvent {
   constructor(private readonly corrector: MatchCorrector) {}

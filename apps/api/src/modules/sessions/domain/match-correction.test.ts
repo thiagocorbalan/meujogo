@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest"
 import {
   advancingAfterCorrection,
+  requireNotVoided,
   requireOpenToCorrect,
   undoableEventIdOf,
-  wasUndoneBy,
+  wasVoidedBy,
   type CorrectedMatch,
   type EventHistory,
 } from "./match-correction.js"
@@ -53,16 +54,19 @@ describe("undoableEventIdOf (RN-073)", () => {
   })
 })
 
-describe("wasUndoneBy", () => {
-  it("knows the repeated request from the event that somebody else voided", () => {
-    expect(wasUndoneBy("mila", event("1"))).toBe(false)
-    const voided = (voidedBy: string | null) => ({ isVoided: true, voidedBy })
-    expect(wasUndoneBy("mila", voided("mila"))).toBe(true)
-    for (const voidedBy of ["ana", null]) {
-      expect(() => wasUndoneBy("mila", voided(voidedBy))).toThrow(
-        NotLastEventError
-      )
+describe("an event that was already voided", () => {
+  const voided = (voidedBy: string | null) => ({ isVoided: true, voidedBy })
+
+  it("is known by who voided it", () => {
+    expect(wasVoidedBy("mila", voided("mila"))).toBe(true)
+    for (const other of [voided("ana"), voided(null), event("1")]) {
+      expect(wasVoidedBy("mila", other)).toBe(false)
     }
+  })
+
+  it("is not there to undo", () => {
+    expect(() => requireNotVoided(event("1"))).not.toThrow()
+    expect(() => requireNotVoided(voided("ana"))).toThrow(NotLastEventError)
   })
 })
 
@@ -89,7 +93,7 @@ describe("advancingAfterCorrection", () => {
   const advancing = (change: Partial<CorrectedMatch> = {}) =>
     advancingAfterCorrection({
       match,
-      isLast: true,
+      matches: [match],
       teamCount: 3,
       before: { a: 1, b: 0 },
       after: { a: 1, b: 1 },
@@ -106,7 +110,7 @@ describe("advancingAfterCorrection", () => {
     ["it already was a draw", { before: { a: 0, b: 0 } }],
     ["there are only 2 teams", { teamCount: 2 }],
     ["it is not the first match", { match: { ...match, number: 2 } }],
-    ["the next match was played", { isLast: false }],
+    ["the next match was played", { matches: [match, { number: 2 }] }],
     [
       "somebody was already chosen",
       { match: { ...match, advancingTeamId: "red" } },

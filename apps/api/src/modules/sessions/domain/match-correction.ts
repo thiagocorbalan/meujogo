@@ -28,14 +28,20 @@ export function undoableEventIdOf(
   return last && !last.isVoided ? last.clientEventId : null
 }
 
-/** Whether that account already undid it. Voided by anyone else, it is no longer theirs to undo. */
-export function wasUndoneBy(
+type EventVoiding = Pick<EventHistory, "isVoided" | "voidedBy">
+
+export function wasVoidedBy(
   userId: string,
-  { isVoided, voidedBy }: Pick<EventHistory, "isVoided" | "voidedBy">
+  { isVoided, voidedBy }: EventVoiding
 ): boolean {
-  if (!isVoided) return false
-  if (voidedBy !== userId) throw new NotLastEventError()
-  return true
+  return isVoided && voidedBy === userId
+}
+
+/** One that somebody else voided is no longer the last event of anybody. */
+export function requireNotVoided({
+  isVoided,
+}: Pick<EventVoiding, "isVoided">): void {
+  if (isVoided) throw new NotLastEventError()
 }
 
 export function requireOpenToCorrect(status: SessionStatus): void {
@@ -44,7 +50,8 @@ export function requireOpenToCorrect(status: SessionStatus): void {
 
 export interface CorrectedMatch {
   readonly match: MatchSummary
-  readonly isLast: boolean
+  /** Of the whole session. */
+  readonly matches: readonly Pick<MatchSummary, "number">[]
   readonly teamCount: number
   readonly before: Score
   readonly after: Score
@@ -57,14 +64,17 @@ export interface CorrectedMatch {
  */
 export function advancingAfterCorrection({
   match,
-  isLast,
+  matches,
   teamCount,
   before,
   after,
 }: CorrectedMatch): string | null {
   const asksForChoice =
     statusAfterEnd(match.number, teamCount, after) === "awaiting_tiebreak"
-  if (!asksForChoice || !isLast || match.advancingTeamId !== null) return null
+  const hasNextMatch = matches.some(({ number }) => number > match.number)
+  if (!asksForChoice || hasNextMatch || match.advancingTeamId !== null) {
+    return null
+  }
   if (before.a === before.b) return null
   return before.a > before.b ? match.teamAId : match.teamBId
 }

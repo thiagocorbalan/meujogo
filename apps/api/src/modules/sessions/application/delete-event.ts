@@ -1,5 +1,5 @@
 import { deleteEvent } from "@meujogo/engines"
-import type { EventRequest } from "./correct-event.js"
+import type { EventRequest } from "./event-request.js"
 import type { MatchCorrector } from "./match-corrector.js"
 
 export class DeleteEvent {

@@ -1,4 +1,6 @@
+import type { AccountGames } from "../../../kernel/account-games.js"
 import type { ImageStore } from "../../../kernel/image-store.js"
+import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import {
   closesOnly,
   closingGroupIdsOf,
@@ -18,7 +20,9 @@ import type {
 export class DeleteAccount {
   constructor(
     private readonly accounts: Pick<AccountRepository, "delete">,
-    private readonly images: Pick<ImageStore, "delete">
+    private readonly images: Pick<ImageStore, "delete">,
+    private readonly games: AccountGames,
+    private readonly transactions: TransactionRunner
   ) {}
 
   /** Without `confirmed`, deletes whatever there is to delete. */
@@ -26,18 +30,28 @@ export class DeleteAccount {
     if (confirmed && confirmed.accountId !== userId) {
       throw new AccountDeletionChangedError()
     }
-    const photoKeys = await this.accounts.delete(userId, (account) =>
-      deleteAccount(account, confirmed)
+    const photoKeys = await this.transactions.run(() =>
+      this.accounts.delete(userId, async (account) => {
+        const closingGroupIds = decideClosingGroups(account, confirmed)
+        if (closingGroupIds.length > 0) {
+          await account.closeGroups(closingGroupIds)
+        }
+        await this.games.cancelAttendance(userId)
+        const removedPhotoKeys = await account.removePlayers()
+        await account.erase()
+        return removedPhotoKeys
+      })
     )
     // A file cannot be restored, so it only goes once the account is really gone.
     await Promise.all(photoKeys.map((key) => this.images.delete(key)))
   }
 }
 
-async function deleteAccount(
+/** Throws when the account cannot be deleted. */
+function decideClosingGroups(
   account: AccountInDeletion,
   confirmed: ConfirmedDeletion | undefined
-): Promise<readonly string[]> {
+): readonly string[] {
   const deletion = decideDeletion(account)
   if (deletion.outcome === "protected") throw new SuperadminIsProtectedError()
   if (deletion.outcome === "must_transfer") {
@@ -46,9 +60,5 @@ async function deleteAccount(
   if (confirmed && !closesOnly(deletion, confirmed)) {
     throw new AccountDeletionChangedError()
   }
-  const closingGroupIds = closingGroupIdsOf(deletion)
-  if (closingGroupIds.length > 0) await account.closeGroups(closingGroupIds)
-  const photoKeys = await account.removePlayers()
-  await account.erase()
-  return photoKeys
+  return closingGroupIdsOf(deletion)
 }

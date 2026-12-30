@@ -1,6 +1,11 @@
 import { Module, type Provider } from "@nestjs/common"
 import { DATABASE, type Database } from "../../db/database.js"
+import { ACCOUNT_GAMES, type AccountGames } from "../../kernel/account-games.js"
 import { IMAGE_STORE, type ImageStore } from "../../kernel/image-store.js"
+import {
+  TRANSACTION_RUNNER,
+  type TransactionRunner,
+} from "../../kernel/transaction-runner.js"
 import { DeleteAccount } from "./application/delete-account.js"
 import { GetAccount } from "./application/get-account.js"
 import {
@@ -25,9 +30,18 @@ const providers: Provider[] = [
   },
   {
     provide: DeleteAccount,
-    inject: [ACCOUNT_REPOSITORY, IMAGE_STORE],
-    useFactory: (accounts: AccountRepository, images: ImageStore) =>
-      new DeleteAccount(accounts, images),
+    inject: [
+      ACCOUNT_REPOSITORY,
+      IMAGE_STORE,
+      ACCOUNT_GAMES,
+      TRANSACTION_RUNNER,
+    ],
+    useFactory: (
+      accounts: AccountRepository,
+      images: ImageStore,
+      games: AccountGames,
+      transactions: TransactionRunner
+    ) => new DeleteAccount(accounts, images, games, transactions),
   },
 ]
 

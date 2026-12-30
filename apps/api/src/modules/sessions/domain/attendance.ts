@@ -1,0 +1,242 @@
+import { DomainError } from "../../../kernel/domain-error.js"
+import {
+  AnswerDeadlinePassedError,
+  GoalkeeperLimitReachedError,
+  InvalidTransitionError,
+} from "./session-errors.js"
+import {
+  hasNotStarted,
+  requireNotStarted,
+  type SessionStatus,
+} from "./session-status.js"
+import type { SessionConfig } from "./session.js"
+
+const ANSWER_DEADLINE_MS = 15 * 60 * 1000
+
+export type AttendanceStatus = "confirmed" | "queued" | "injured" | "declined"
+
+/** `null` means that the player has not answered. */
+export type Answer = AttendanceStatus | null
+
+/** The state of the player in the group, whatever the session. */
+export type Registration = "active" | "injured" | "inactive"
+
+export type AttendanceRequest =
+  "confirm" | "queue" | "decline" | "injure" | "recover"
+
+export type AttendanceActor = "self" | "operator"
+
+export interface AttendancePlayer {
+  readonly position: "outfield" | "goalkeeper"
+  readonly registration: Registration
+  readonly answer: Answer
+  /** The team where the player is now. */
+  readonly teamId: string | null
+}
+
+export interface AttendanceSession {
+  readonly status: SessionStatus
+  readonly startsAt: Date
+  readonly goalkeeperMode: SessionConfig["goalkeeperMode"]
+  /** `null` when any number of goalkeepers fits. */
+  readonly goalkeeperLimit: number | null
+}
+
+interface Placement {
+  readonly player: AttendancePlayer
+  readonly session: AttendanceSession
+  /** The confirmed ones, apart from the player. */
+  readonly otherGoalkeepers: number
+}
+
+export interface AttendanceSituation extends Placement {
+  readonly actor: AttendanceActor
+  readonly request: AttendanceRequest
+  readonly now: Date
+}
+
+export type AttendanceChange = Pick<AttendancePlayer, "answer" | "registration">
+
+const RESOLVERS: Readonly<
+  Record<
+    AttendanceRequest,
+    (situation: AttendanceSituation) => AttendanceChange
+  >
+> = { confirm, queue, decline, injure, recover }
+
+export function resolveAttendance(
+  situation: AttendanceSituation
+): AttendanceChange {
+  requireSessionTakesAnswer(situation)
+  requirePlayerTakesAnswer(situation)
+  return RESOLVERS[situation.request](situation)
+}
+
+/**
+ * Whether the request does something, and has no better name. Ignores the
+ * limit of goalkeepers, which is refused with a reason of its own.
+ */
+export function isOffered(situation: AttendanceSituation): boolean {
+  const { player, request, session } = situation
+  if (shownStatusOf(player) === "injured" && request !== "recover") return false
+  try {
+    const change = resolveAttendance({
+      ...situation,
+      session: { ...session, goalkeeperLimit: null },
+    })
+    return (
+      change.answer !== player.answer ||
+      change.registration !== player.registration
+    )
+  } catch (error) {
+    if (error instanceof DomainError) return false
+    throw error
+  }
+}
+
+/** What a change in the registration does to a session that has not started. */
+export function carryOver(
+  registration: Registration,
+  placement: Placement
+): Answer {
+  const { answer } = placement.player
+  if (registration === "inactive") return null
+  // Otherwise an injury would be a way around the deadline.
+  if (answer === "declined") return answer
+  if (registration === "injured") return answer && "injured"
+  if (answer !== "injured") return answer
+  return isGoalFull(placement) ? null : placeOf(placement)
+}
+
+export function shownStatusOf({
+  answer,
+  registration,
+}: Pick<AttendancePlayer, "answer" | "registration">): Answer {
+  return answer ?? (registration === "injured" ? "injured" : null)
+}
+
+export function leavesTeam(
+  { teamId }: Pick<AttendancePlayer, "teamId">,
+  next: Answer
+): boolean {
+  return teamId !== null && next !== "confirmed"
+}
+
+export function answerDeadlineOf(startsAt: Date): Date {
+  return new Date(startsAt.getTime() - ANSWER_DEADLINE_MS)
+}
+
+/** Without a strategy, a goalkeeper plays as an outfield player. */
+export function isGoalkeeper(
+  { position }: Pick<AttendancePlayer, "position">,
+  { goalkeeperMode }: Pick<AttendanceSession, "goalkeeperMode">
+): boolean {
+  return position === "goalkeeper" && goalkeeperMode !== "none"
+}
+
+function requireSessionTakesAnswer({ actor, session }: AttendanceSituation) {
+  if (actor === "self") requireNotStarted(session.status)
+  const isOpen =
+    hasNotStarted(session.status) || session.status === "in_progress"
+  if (!isOpen) throw new InvalidTransitionError()
+}
+
+function requirePlayerTakesAnswer({ player, request }: AttendanceSituation) {
+  const isLeaving = request === "decline" && player.answer !== null
+  if (player.registration === "inactive" && !isLeaving) {
+    throw new InvalidTransitionError()
+  }
+}
+
+function confirm(situation: AttendanceSituation): AttendanceChange {
+  return situation.actor === "self"
+    ? confirmMyself(situation)
+    : place(situation)
+}
+
+function confirmMyself(situation: AttendanceSituation): AttendanceChange {
+  const { player, session, now } = situation
+  if (player.answer === "confirmed" || player.answer === "queued") {
+    return { answer: player.answer, registration: player.registration }
+  }
+  if (player.registration === "injured") throw new InvalidTransitionError()
+  if (
+    player.answer === "declined" &&
+    now > answerDeadlineOf(session.startsAt)
+  ) {
+    throw new AnswerDeadlinePassedError()
+  }
+  return place(situation)
+}
+
+function queue({
+  actor,
+  player,
+  session,
+}: AttendanceSituation): AttendanceChange {
+  const isSubstitution =
+    player.teamId !== null && !hasNotStarted(session.status)
+  if (actor === "self" || isSubstitution || isGoalkeeper(player, session)) {
+    throw new InvalidTransitionError()
+  }
+  return { answer: "queued", registration: "active" }
+}
+
+function decline({ player, session }: AttendanceSituation): AttendanceChange {
+  if (shownStatusOf(player) === "injured") throw new InvalidTransitionError()
+  const mayLeaveNow = player.answer !== null && player.teamId === null
+  if (!hasNotStarted(session.status) && !mayLeaveNow) {
+    throw new InvalidTransitionError()
+  }
+  return { answer: "declined", registration: player.registration }
+}
+
+function injure({
+  actor,
+  player,
+  session,
+}: AttendanceSituation): AttendanceChange {
+  const isRepeated = shownStatusOf(player) === "injured"
+  if (isRepeated) return { answer: player.answer, registration: "injured" }
+  const isWayAroundDeadline = actor === "self" && player.answer === "declined"
+  const isOutOfQueue =
+    !hasNotStarted(session.status) && player.answer !== "queued"
+  if (isWayAroundDeadline || isOutOfQueue) throw new InvalidTransitionError()
+  return { answer: "injured", registration: "injured" }
+}
+
+function recover(situation: AttendanceSituation): AttendanceChange {
+  const { player } = situation
+  return shownStatusOf(player) === "injured"
+    ? place(situation)
+    : { answer: player.answer, registration: "active" }
+}
+
+function place(situation: AttendanceSituation): AttendanceChange {
+  if (situation.player.answer === "confirmed") {
+    return { answer: "confirmed", registration: "active" }
+  }
+  requireRoomInGoal(situation)
+  return { answer: placeOf(situation), registration: "active" }
+}
+
+function placeOf({ player, session }: Placement): "confirmed" | "queued" {
+  const skipsQueue =
+    session.status === "preparing" || isGoalkeeper(player, session)
+  return skipsQueue ? "confirmed" : "queued"
+}
+
+function requireRoomInGoal(placement: Placement): void {
+  const { goalkeeperLimit } = placement.session
+  if (goalkeeperLimit !== null && isGoalFull(placement)) {
+    throw new GoalkeeperLimitReachedError(goalkeeperLimit)
+  }
+}
+
+function isGoalFull({ player, session, otherGoalkeepers }: Placement): boolean {
+  return (
+    session.goalkeeperLimit !== null &&
+    isGoalkeeper(player, session) &&
+    otherGoalkeepers >= session.goalkeeperLimit
+  )
+}

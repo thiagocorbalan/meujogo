@@ -84,7 +84,10 @@ import {
 } from "./modules/players/domain/player-errors.js"
 import { RulesBusyError } from "./modules/rules/domain/rules-errors.js"
 import {
+  AnswerDeadlinePassedError,
+  GoalkeeperLimitReachedError,
   InvalidTransitionError,
+  NoOpenSpotError,
   SessionAlreadyExistsError,
   SessionAlreadyStartedError,
   SessionBusyError,
@@ -153,6 +156,10 @@ describe("AppModule sessions", () => {
     ["POST", "sessions"],
     ["GET", "sessions/1"],
     ["POST", "sessions/1/cancel"],
+    ["GET", "sessions/1/attendance"],
+    ["PUT", "sessions/1/attendance/me"],
+    ["PUT", "sessions/1/attendance/1"],
+    ["POST", "sessions/1/queue/promote"],
   ])("asks for a session on %s %s of a group", async (method, path) => {
     failure = new UnauthenticatedError()
 
@@ -299,6 +306,9 @@ describe("AppModule error filters", () => {
     [new SessionAlreadyStartedError(), 409, "session_already_started"],
     [new InvalidTransitionError(), 409, "invalid_transition"],
     [new SessionBusyError(), 503, "session_busy"],
+    [new GoalkeeperLimitReachedError(2), 409, "goalkeeper_limit_reached"],
+    [new AnswerDeadlinePassedError(), 409, "answer_deadline_passed"],
+    [new NoOpenSpotError(), 409, "no_open_spot"],
     [new Error("boom"), 500, "internal_error"],
   ])("answer %o with %i and %s", async (error, status, code) => {
     failure = error
@@ -336,6 +346,7 @@ describe("AppModule error filters", () => {
     [new OnlyOwnerManagesAdminsError(), "Só o dono mexe em admins."],
     [new VenueArchivedError(), "Essa quadra está arquivada. Desarquive antes."],
     [new InvalidTransitionError(), "Isso não dá mais para fazer neste jogo."],
+    [new GoalkeeperLimitReachedError(2), "Máximo de 2 goleiros."],
     [
       new SessionBusyError(),
       "Muita gente mexendo neste jogo agora. Tenta de novo.",

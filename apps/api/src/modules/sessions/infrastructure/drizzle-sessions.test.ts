@@ -294,6 +294,43 @@ describe("DrizzleSessionWriter", () => {
     await expect(writing([]).writer.lock(ref)).resolves.toBeNull()
   })
 
+  it("locks the ones that have not started, always in the same order", async () => {
+    const { writer, queries } = writing([SESSION_ROW])
+
+    await expect(writer.lockNotStarted("group_1")).resolves.toEqual([session])
+    expect(queries[0]?.text).toMatch(
+      new RegExp(
+        escaped(
+          `where ("game_session"."group_id" = $1 and "game_session"."status" in ($2, $3)) ` +
+            `order by "game_session"."id" asc for no key update of "game_session"`
+        ) + "$"
+      )
+    )
+    expect(queries[0]?.params).toEqual(["group_1", "preparing", "drawn"])
+  })
+
+  it("locks one more with them, in the same statement and only of the group", async () => {
+    const { writer, queries } = writing([SESSION_ROW])
+
+    await expect(writer.lockWithNotStarted(ref)).resolves.toEqual([session])
+    expect(queries).toHaveLength(1)
+    expect(queries[0]?.text).toMatch(
+      new RegExp(
+        escaped(
+          `where ("game_session"."group_id" = $1 and ` +
+            `("game_session"."id" = $2 or "game_session"."status" in ($3, $4))) ` +
+            `order by "game_session"."id" asc for no key update of "game_session"`
+        ) + "$"
+      )
+    )
+    expect(queries[0]?.params).toEqual([
+      "group_1",
+      "session_1",
+      "preparing",
+      "drawn",
+    ])
+  })
+
   it("cancels only inside the group, keeping the date", async () => {
     const { writer, queries } = writing([])
 

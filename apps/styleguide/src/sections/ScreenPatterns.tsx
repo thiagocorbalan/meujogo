@@ -792,7 +792,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Herói" note="Um por tela, raio 20, padrão branco saindo de um canto, o número-chave e no máximo uma ação. O par de resposta é a única exceção.">
+      <Block title="Herói" note="Um por tela, raio 20, padrão branco saindo de um canto, o número-chave e no máximo uma ação. O par de resposta é a única exceção; o que vem depois dele é texto.">
         <Demo>
           <div className="mx-auto flex w-full max-w-[358px] flex-col gap-4">
             <Hero
@@ -819,6 +819,30 @@ export function ScreenPatterns() {
                 <HeroPill>
                   Total <Num className="font-bold">14</Num> de <Num className="font-bold">19</Num>
                 </HeroPill>
+              </div>
+            </Hero>
+            <Hero>
+              <HeroNumber value="12" label="de linha confirmados" />
+              <div className="flex flex-col gap-2">
+                <p className="text-base font-bold">Você vai?</p>
+                <div className="flex items-center gap-2">
+                  <HeroAction>
+                    <Icon path={iconPath("check")} />
+                    Vou jogar
+                  </HeroAction>
+                  <HeroAction variant="outline">Não vou</HeroAction>
+                </div>
+                <HeroAction variant="text" className="self-start">
+                  <Icon path={iconPath("injured")} />
+                  Estou lesionado
+                </HeroAction>
+              </div>
+            </Hero>
+            <Hero>
+              <HeroNumber value="13" label="de linha confirmados" />
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-base font-bold">Você vai jogar</p>
+                <HeroAction variant="outline">Mudar</HeroAction>
               </div>
             </Hero>
             <Hero pattern="rhythm" action={<HeroAction>Ver ao vivo</HeroAction>}>

@@ -368,15 +368,21 @@ describe("DrizzlePlayerRepository by id (RN-002)", () => {
     expect(queries[0]?.text).toContain(`delete from "player" ${IN_GROUP}`)
   })
 
-  it("turns a foreign key violation into history (RN-004)", async () => {
-    const { players } = repositoryAnswering(() => {
-      throw Object.assign(new Error("violates"), { code: "23503" })
-    })
+  it.each(["attendance_player_fk", "player_injury_player_fk"])(
+    "does not delete who is still in %s: it is history (RN-004)",
+    async (constraint) => {
+      const { players } = repositoryAnswering(() => {
+        throw Object.assign(new Error("violates"), {
+          code: "23503",
+          constraint,
+        })
+      })
 
-    await expect(players.delete(ref)).rejects.toBeInstanceOf(
-      PlayerHasHistoryError
-    )
-  })
+      await expect(players.delete(ref)).rejects.toBeInstanceOf(
+        PlayerHasHistoryError
+      )
+    }
+  )
 
   it("tells the player that someone asked to join as (RN-231)", async () => {
     const { players } = repositoryAnswering(() => {

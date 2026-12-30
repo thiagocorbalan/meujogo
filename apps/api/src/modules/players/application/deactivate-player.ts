@@ -1,13 +1,11 @@
-import { NotFoundError } from "../../../kernel/domain-error.js"
+import type { PlayerStatusChange } from "../../../kernel/player-games.js"
 import type { Player } from "../domain/player.js"
-import type { PlayerRef, PlayerRepository } from "./ports/player-repository.js"
+import type { ChangePlayerStatus } from "./change-player-status.js"
 
 export class DeactivatePlayer {
-  constructor(private readonly players: Pick<PlayerRepository, "update">) {}
+  constructor(private readonly players: ChangePlayerStatus) {}
 
-  async execute(ref: PlayerRef): Promise<Player> {
-    const updated = await this.players.update(ref, { status: "inactive" })
-    if (!updated) throw new NotFoundError()
-    return updated
+  execute(request: Omit<PlayerStatusChange, "status">): Promise<Player> {
+    return this.players.execute({ ...request, status: "inactive" })
   }
 }

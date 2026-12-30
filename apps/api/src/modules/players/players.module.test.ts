@@ -22,6 +22,11 @@ import {
 import { AUTHORIZE_GROUP_MEMBER } from "../../kernel/group-access.js"
 import { hasMinimumRole, type GroupRole } from "../../kernel/group-role.js"
 import { IMAGE_STORE } from "../../kernel/image-store.js"
+import {
+  PLAYER_GAMES,
+  type PlayerStatusChange,
+} from "../../kernel/player-games.js"
+import { TRANSACTION_RUNNER } from "../../kernel/transaction-runner.js"
 import { UnexpectedErrorFilter } from "../../unexpected-error.filter.js"
 import {
   PLAYER_REPOSITORY,
@@ -158,16 +163,28 @@ class InMemoryPlayers implements PlayerRepository {
   }
 }
 
+const inTransaction = <Result>(work: () => Promise<Result>) => work()
+
 let players: InMemoryPlayers
+let changes: PlayerStatusChange[]
 let images: Set<string>
 let app: INestApplication
 let url: string
 
 beforeEach(async () => {
   players = new InMemoryPlayers()
+  changes = []
   images = new Set()
   const shared = [
     { provide: DATABASE, useValue: null },
+    { provide: TRANSACTION_RUNNER, useValue: { run: inTransaction } },
+    {
+      provide: PLAYER_GAMES,
+      useValue: {
+        statusChanged: async (change: PlayerStatusChange) =>
+          void changes.push(change),
+      },
+    },
     {
       provide: IMAGE_STORE,
       useValue: {
@@ -921,6 +938,18 @@ describe("deactivate and reactivate (UC-04 A2)", () => {
       expect(answer).toMatchObject({ status: 200, body: { status } })
       expect(playerWithAttributesSchema.parse(answer.body)).toEqual(answer.body)
     }
+  })
+
+  it("tell the games, with who asked (RN-034)", async () => {
+    const { id } = await register("Guga")
+
+    await send("ana", "POST", `/${id}/deactivate`)
+    await send("olga", "POST", `/${id}/reactivate`)
+
+    expect(changes).toEqual([
+      { groupId: "racha", playerId: id, status: "inactive", changedBy: "ana" },
+      { groupId: "racha", playerId: id, status: "active", changedBy: "olga" },
+    ])
   })
 })
 

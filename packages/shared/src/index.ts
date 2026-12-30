@@ -26,6 +26,30 @@ export {
 } from "./admin.ts"
 export { apiErrorSchema, type ApiError } from "./api-error.ts"
 export {
+  attendanceCounterSchema,
+  attendancePlayerSchema,
+  attendanceResponseSchema,
+  attendanceStatusSchema,
+  goalkeeperLimitReachedErrorSchema,
+  myAnswerRequestSchema,
+  myAnswerSchema,
+  myAttendanceSchema,
+  openSpotSchema,
+  promoteRequestSchema,
+  setAttendanceRequestSchema,
+  type AttendanceCounter,
+  type AttendancePlayer,
+  type AttendanceResponse,
+  type AttendanceStatus,
+  type GoalkeeperLimitReachedError,
+  type MyAnswer,
+  type MyAnswerRequest,
+  type MyAttendance,
+  type OpenSpot,
+  type PromoteRequest,
+  type SetAttendanceRequest,
+} from "./attendance.ts"
+export {
   INVALID_REQUEST_ID,
   createGroupRequestSchema,
   type CreateGroupRequest,

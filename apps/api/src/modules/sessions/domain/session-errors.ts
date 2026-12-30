@@ -29,3 +29,21 @@ export class InvalidTransitionError extends DomainError {
 export class SessionBusyError extends DomainError {
   readonly code = "session_busy"
 }
+
+export class GoalkeeperLimitReachedError extends DomainError {
+  readonly code = "goalkeeper_limit_reached"
+  override readonly details: { readonly limit: number }
+
+  constructor(limit: number) {
+    super()
+    this.details = { limit }
+  }
+}
+
+export class AnswerDeadlinePassedError extends DomainError {
+  readonly code = "answer_deadline_passed"
+}
+
+export class NoOpenSpotError extends DomainError {
+  readonly code = "no_open_spot"
+}

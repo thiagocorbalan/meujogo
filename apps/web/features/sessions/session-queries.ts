@@ -12,8 +12,8 @@ import { courtsKey } from "../courts/court-queries"
 import { groupQuery, isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
 import { isOpen } from "./session-status"
 
-const sessionsPath = (slug: string) => `/groups/${slug}/sessions`
-const sessionsKey = (slug: string) => ["groups", slug, "sessions"] as const
+export const sessionsPath = (slug: string) => `/groups/${slug}/sessions`
+export const sessionsKey = (slug: string) => ["groups", slug, "sessions"] as const
 
 /** The game of the tab Jogo, and what a new one would have. */
 export function currentSessionQuery(slug: string) {
@@ -102,7 +102,7 @@ export function isSavingSession(queryClient: QueryClient, slug: string): boolean
   return queryClient.isMutating({ mutationKey: sessionsKey(slug) }) > 0
 }
 
-function refreshAfterRefusal(queryClient: QueryClient, slug: string, error: Error): void {
+export function refreshAfterRefusal(queryClient: QueryClient, slug: string, error: Error): void {
   // Nothing was sent.
   if (error instanceof AccountNotConfirmedError) return
   const status = error instanceof ApiError ? error.status : null

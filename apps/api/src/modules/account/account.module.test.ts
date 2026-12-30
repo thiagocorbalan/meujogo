@@ -9,10 +9,12 @@ import type { AddressInfo } from "node:net"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { DATABASE } from "../../db/database.js"
 import { DomainErrorFilter } from "../../http/domain-error.filter.js"
+import { ACCOUNT_GAMES } from "../../kernel/account-games.js"
 import { AUTHENTICATE_REQUEST } from "../../kernel/authenticate-request.js"
 import { UnauthenticatedError } from "../../kernel/domain-error.js"
 import { FORGET_SESSION } from "../../kernel/forget-session.js"
 import { IMAGE_STORE } from "../../kernel/image-store.js"
+import { TRANSACTION_RUNNER } from "../../kernel/transaction-runner.js"
 import { UnexpectedErrorFilter } from "../../unexpected-error.filter.js"
 import { AccountModule } from "./account.module.js"
 import {
@@ -121,13 +123,19 @@ class InMemoryAccounts implements AccountRepository {
   }
 }
 
+const inTransaction = <Result>(work: () => Promise<Result>) => work()
+
 let accounts: InMemoryAccounts
+let canceled: string[]
+let gamesFailure: Error | null
 let images: Set<string>
 let app: INestApplication
 let url: string
 
 beforeEach(async () => {
   accounts = new InMemoryAccounts()
+  canceled = []
+  gamesFailure = null
   images = new Set(["ana.webp", "bia.webp"])
   const shared = [
     { provide: DATABASE, useValue: null },
@@ -136,6 +144,16 @@ beforeEach(async () => {
       useValue: {
         delete: async (key: string) => void images.delete(key),
         urlOf: (key: string) => `https://api.test/uploads/${key}`,
+      },
+    },
+    { provide: TRANSACTION_RUNNER, useValue: { run: inTransaction } },
+    {
+      provide: ACCOUNT_GAMES,
+      useValue: {
+        cancelAttendance: async (userId: string) => {
+          if (gamesFailure) throw gamesFailure
+          canceled.push(userId)
+        },
       },
     },
     { provide: FORGET_SESSION, useValue: { execute: async () => FORGOTTEN } },
@@ -298,6 +316,27 @@ describe("DELETE /me (UC-40)", () => {
 
     expect(accounts.removed).toEqual([PLAYER.player.id])
     expect([...images]).toEqual(["bia.webp"])
+  })
+
+  it("cancels the attendance of the account that is deleted (RN-239)", async () => {
+    accounts.add("ana", { players: [PLAYER] })
+
+    await remove("ana")
+
+    expect(canceled).toEqual(["ana"])
+  })
+
+  it("keeps the account when its attendance cannot be canceled (RN-239)", async () => {
+    accounts.add("ana", { players: [PLAYER] })
+    const before = stateOf(accounts)
+    gamesFailure = new Error("refused")
+
+    const { status, cookies } = await remove("ana")
+
+    expect(status).toBe(500)
+    expect(cookies).toEqual([])
+    expect(stateOf(accounts)).toEqual(before)
+    expect([...images]).toEqual(["ana.webp", "bia.webp"])
   })
 
   it("closes the groups of an owner who is alone in them (RN-238)", async () => {

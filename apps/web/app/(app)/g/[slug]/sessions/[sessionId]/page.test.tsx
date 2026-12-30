@@ -4,7 +4,7 @@ import type { GroupRole, Session } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION } from "../../../../../../features/group-shell/testing"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
-import { currentOf, sessionOf, SESSIONS_PATH } from "../../../../../../features/sessions/test-support"
+import { attendanceOf, currentOf, sessionOf, SESSIONS_PATH } from "../../../../../../features/sessions/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -19,6 +19,7 @@ vi.mock("../../../../../../lib/auth-client", () => ({ authClient: auth }))
 
 const session = sessionOf()
 const GET = `GET ${SESSIONS_PATH}/${session.id}`
+const ATTENDANCE = `GET ${SESSIONS_PATH}/${session.id}/attendance`
 const CANCEL = `POST ${SESSIONS_PATH}/${session.id}/cancel`
 const CURRENT_KEY = ["groups", SLUG, "sessions", "current"]
 
@@ -41,7 +42,7 @@ afterEach(() => {
 })
 
 function render(answer: () => Response | Promise<Response>, role: GroupRole = "admin") {
-  const api = stubApi({ [GET]: answer })
+  const api = stubApi({ [GET]: answer, [ATTENDANCE]: () => Response.json(attendanceOf()) })
   const queryClient = renderInGroup(<Page />, role)
   return { api, queryClient }
 }

@@ -10,3 +10,12 @@ export interface SessionLock {
    */
   lock(ref: SessionRef): Promise<Session | null>
 }
+
+export const OPEN_SESSIONS_LOCK = Symbol("OpenSessionsLock")
+
+/** For what reaches more than one session of the group: everyone locks them in the same order. */
+export interface OpenSessionsLock {
+  lockNotStarted(groupId: string): Promise<Session[]>
+  /** The one asked for, whatever its status, comes only when the group has it. */
+  lockWithNotStarted(ref: SessionRef): Promise<Session[]>
+}

@@ -41,9 +41,16 @@ function HeroNumber({ value, label, className, ...props }: HeroNumberProps) {
   )
 }
 
+const ACTION_VARIANTS = {
+  filled: "h-button flex-1 rounded-full bg-white px-6 text-base font-bold text-purple hover:brightness-95",
+  outline:
+    "h-button rounded-full border-[1.5px] border-white/60 px-6 text-[15px] font-semibold text-white hover:bg-white/10",
+  text: "min-h-11 rounded-sm text-sm font-semibold text-white underline-offset-4 hover:underline",
+} as const
+
 type HeroActionProps = React.ComponentProps<"button"> & {
-  /** `outline` só no par de resposta ("Vou jogar" / "Não vou"), ao lado da pílula branca. */
-  variant?: "filled" | "outline"
+  /** `outline` no par de resposta ("Vou jogar" / "Não vou") e no "Mudar"; `text` para o que vem depois da resposta. */
+  variant?: keyof typeof ACTION_VARIANTS
 }
 
 function HeroAction({ variant = "filled", className, type = "button", ...props }: HeroActionProps) {
@@ -52,10 +59,8 @@ function HeroAction({ variant = "filled", className, type = "button", ...props }
       type={type}
       data-slot="hero-action"
       className={cn(
-        "inline-flex h-button items-center justify-center gap-1.5 rounded-full px-6 font-body outline-none transition-[background-color,transform] duration-150 focus-visible:ring-3 focus-visible:ring-ring active:translate-y-px disabled:opacity-60 [&_svg]:size-5",
-        variant === "filled"
-          ? "flex-1 bg-white text-base font-bold text-purple hover:brightness-95"
-          : "border-[1.5px] border-white/60 text-[15px] font-semibold text-white hover:bg-white/10",
+        "inline-flex items-center justify-center gap-1.5 font-body outline-none transition-[background-color,transform] duration-150 focus-visible:ring-3 focus-visible:ring-ring active:translate-y-px disabled:opacity-60 [&_svg]:size-5",
+        ACTION_VARIANTS[variant],
         className
       )}
       {...props}

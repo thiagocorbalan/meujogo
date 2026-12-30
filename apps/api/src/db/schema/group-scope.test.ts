@@ -53,6 +53,7 @@ describe("group scope (RN-002, RN-004)", () => {
   it("covers the tables of the group", () => {
     expect(domainTables.map(({ name }) => name)).toEqual(
       expect.arrayContaining([
+        "attendance",
         "feature_flag_override",
         "game_session",
         "group_audit_log",
@@ -62,8 +63,11 @@ describe("group scope (RN-002, RN-004)", () => {
         "group_slug_history",
         "invite",
         "player",
+        "player_injury",
         "rules_ack",
         "season",
+        "team",
+        "team_player",
         "venue",
       ])
     )
@@ -171,6 +175,7 @@ describe("deleted account (RN-235, RN-236, RN-238)", () => {
     ["invite", "createdBy"],
     ["group_rules", "updatedBy"],
     ["game_session", "voidedBy"],
+    ["attendance", "updatedBy"],
     ["admin_audit_log", "actorId"],
     ["group_audit_log", "actorId"],
     ["group_audit_log", `("group_audit_log"."data" ->> 'userId')`],
@@ -427,6 +432,112 @@ describe("session constraints", () => {
       "voidedAt",
       "voidedBy",
     ])
+  })
+})
+
+describe("attendance constraints", () => {
+  const namesOf = (columns: { name: string }[] = []) =>
+    columns.map(({ name }) => name)
+  const uniquesOf = (name: string) =>
+    tableNamed(name).uniqueConstraints.map(({ columns }) => namesOf(columns))
+  const checksOf = (name: string) =>
+    tableNamed(name).checks.map(({ value }) => dialect.sqlToQuery(value).sql)
+  const optionalOf = (name: string) =>
+    namesOf(tableNamed(name).columns.filter(({ notNull }) => !notNull)).sort()
+
+  it.each([
+    ["attendance", schema.gameSession, ["groupId", "sessionId"]],
+    ["attendance", schema.player, ["groupId", "playerId"]],
+    ["player_injury", schema.gameSession, ["groupId", "sessionId"]],
+    ["player_injury", schema.player, ["groupId", "playerId"]],
+    ["team", schema.gameSession, ["groupId", "sessionId"]],
+    ["team_player", schema.player, ["groupId", "playerId"]],
+  ])(
+    "tie %s to its own group, and keep what it points to from being deleted (RN-002)",
+    (name, target, columns) => {
+      const key = tableNamed(name).foreignKeys.find(
+        (candidate) => candidate.reference().foreignTable === target
+      )
+
+      expect(namesOf(key?.reference().columns)).toEqual(columns)
+      expect(namesOf(key?.reference().foreignColumns)).toEqual([
+        "groupId",
+        "id",
+      ])
+      expect(key?.onDelete).toBe("no action")
+    }
+  )
+
+  it("allow a single answer per player and a single player per place in the queue", () => {
+    expect(uniquesOf("attendance")).toEqual([["sessionId", "playerId"]])
+    expect(uniqueIndexes("attendance")).toEqual([
+      {
+        columns: ["sessionId", "queuePosition"],
+        where: `"attendance"."queue_position" is not null`,
+      },
+    ])
+  })
+
+  it("give a place in the queue to who is queued, and only to them", () => {
+    expect(checksOf("attendance")).toEqual([
+      `("attendance"."status" = 'queued') = ("attendance"."queue_position" is not null)`,
+      `"attendance"."queue_position" >= 1`,
+    ])
+    expect(optionalOf("attendance")).toEqual(["queuePosition", "updatedBy"])
+  })
+
+  it("keep the answer when the account of its author goes away", () => {
+    const account = tableNamed("attendance").foreignKeys.find(
+      (key) => key.reference().foreignTable === schema.user
+    )
+    expect(account?.onDelete).toBe("set null")
+  })
+
+  it("allow a single open injury per player, with or without a session (RN-034)", () => {
+    expect(uniqueIndexes("player_injury")).toEqual([
+      {
+        columns: ["playerId"],
+        where: `"player_injury"."released_at" is null`,
+      },
+    ])
+    expect(optionalOf("player_injury")).toEqual(["releasedAt", "sessionId"])
+  })
+
+  it("allow a single team per color and per position in a session", () => {
+    expect(uniquesOf("team")).toEqual([
+      ["groupId", "sessionId", "id"],
+      ["sessionId", "colorHex"],
+      ["sessionId", "position"],
+    ])
+    expect(checksOf("team")).toEqual([`"team"."color_hex" ~ '^#[0-9A-F]{6}$'`])
+    expect(optionalOf("team")).toEqual([])
+  })
+
+  it("tie the player of a team to the session of that team", () => {
+    const key = tableNamed("team_player").foreignKeys.find(
+      (candidate) => candidate.reference().foreignTable === schema.team
+    )
+
+    expect(namesOf(key?.reference().columns)).toEqual([
+      "groupId",
+      "sessionId",
+      "teamId",
+    ])
+    expect(namesOf(key?.reference().foreignColumns)).toEqual([
+      "groupId",
+      "sessionId",
+      "id",
+    ])
+  })
+
+  it("allow a single open team per player in a session", () => {
+    expect(uniqueIndexes("team_player")).toEqual([
+      {
+        columns: ["sessionId", "playerId"],
+        where: `"team_player"."left_at" is null`,
+      },
+    ])
+    expect(optionalOf("team_player")).toEqual(["leftAt"])
   })
 })
 

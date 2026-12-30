@@ -59,6 +59,24 @@ export type {
   SessionPlayer,
 } from "./goalkeepers/types.ts"
 export { sumGoals } from "./goals.ts"
+export { applyLeftoverRotation } from "./rotation/apply-leftover-rotation.ts"
+export type {
+  ApplyLeftoverRotationInput,
+  LeftoverMove,
+  LeftoverRotationApplied,
+  LeftoverRotationRefusal,
+  LeftoverRotationRefused,
+} from "./rotation/apply-leftover-rotation.ts"
+export { canFormTeam } from "./rotation/can-form-team.ts"
+export type { CanFormTeamInput } from "./rotation/can-form-team.ts"
+export { leftoverRotation } from "./rotation/leftover-rotation.ts"
+export type {
+  LeftoverPolicy,
+  LeftoverRotation,
+  LeftoverRotationInput,
+  LeftoverRotationReady,
+  QueueTeamMissing,
+} from "./rotation/leftover-rotation.ts"
 export { suggestNextMatch } from "./rotation/suggest-next-match.ts"
 export type {
   NextMatch,

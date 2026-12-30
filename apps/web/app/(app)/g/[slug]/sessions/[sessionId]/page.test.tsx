@@ -78,13 +78,21 @@ describe("what the game shows", () => {
   test("the settings that the game copied", async () => {
     await open()
 
-    expect(valueOf("Partidas planejadas")).toBe("6")
-    expect(valueOf("Jogadores de linha por time")).toBe("5")
-    expect(valueOf("Duração da partida")).toBe("10 min")
-    expect(valueOf("Tempo de troca")).toBe("2 min")
-    expect(valueOf("Como funciona o gol")).toBe("Um por time")
-    expect(valueOf("Quem sobra")).toBe("Só substituição")
-    expect(valueOf("Marcar assistência")).toBe("Desligado")
+    const rows = screen.getAllByRole("term").map((term) => [term.textContent, term.nextElementSibling?.textContent])
+    expect(rows).toEqual([
+      ["Partidas planejadas", "6"],
+      ["Duração do jogo", "75 min"],
+      ["Duração da partida", "10 min"],
+      ["Tempo de troca", "2 min"],
+      ["Jogadores de linha por time", "5"],
+      ["Máximo de times", "3"],
+      ["Como funciona o gol", "Um por time"],
+      ["Quem fica depois da 2ª partida", "Vencedor fica"],
+      ["Quem sobra", "Só substituição"],
+      ["Modo do sorteio", "Equilibrado"],
+      ["Marcar assistência", "Desligado"],
+      ["Fator K", "32"],
+    ])
   })
 
   test("the time between matches when it is off", async () => {

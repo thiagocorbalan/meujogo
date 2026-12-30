@@ -7,8 +7,10 @@ import {
   GOALKEEPER_MODES,
   LEFTOVER_POLICIES,
   NUMBER_LABELS,
+  onOrOff,
   optionLabel,
   ROTATION_MODES,
+  SETTING_LABELS,
 } from "../settings/settings-labels"
 
 /** What the game copied from the settings of the group, which may have changed since. */
@@ -30,17 +32,17 @@ export function SessionDetails({ session: { plannedMatches, config } }: { sessio
         {numberRow("sessionDurationMin")}
         {numberRow("matchDurationMin")}
         {config.changeoverEnabled ? (
-          numberRow("changeoverMin", "Tempo de troca")
+          numberRow("changeoverMin", SETTING_LABELS.changeover)
         ) : (
-          <DetailRow label="Tempo de troca">Desligado</DetailRow>
+          <DetailRow label={SETTING_LABELS.changeover}>{onOrOff(false)}</DetailRow>
         )}
         {numberRow("fieldPlayersPerTeam")}
         {numberRow("maxTeams")}
-        <DetailRow label="Como funciona o gol">{optionLabel(GOALKEEPER_MODES, config.goalkeeperMode)}</DetailRow>
-        <DetailRow label="Quem fica depois da 2ª partida">{optionLabel(ROTATION_MODES, config.rotationMode)}</DetailRow>
-        <DetailRow label="Quem sobra">{optionLabel(LEFTOVER_POLICIES, config.leftoverPolicy)}</DetailRow>
+        <DetailRow label={SETTING_LABELS.goalkeeperMode}>{optionLabel(GOALKEEPER_MODES, config.goalkeeperMode)}</DetailRow>
+        <DetailRow label={SETTING_LABELS.rotationMode}>{optionLabel(ROTATION_MODES, config.rotationMode)}</DetailRow>
+        <DetailRow label={SETTING_LABELS.leftoverPolicy}>{optionLabel(LEFTOVER_POLICIES, config.leftoverPolicy)}</DetailRow>
         <DetailRow label="Modo do sorteio">{optionLabel(DRAW_MODES, config.drawMode)}</DetailRow>
-        <DetailRow label="Marcar assistência">{config.assistsEnabled ? "Ligado" : "Desligado"}</DetailRow>
+        <DetailRow label={SETTING_LABELS.assistsEnabled}>{onOrOff(config.assistsEnabled)}</DetailRow>
         {numberRow("eloKFactor")}
       </DetailList>
     </section>

@@ -14,7 +14,7 @@ import { CourtSelect } from "../courts/court-select"
 import { LeaveLink } from "../forms/leave-link"
 import { Panel } from "../forms/panel"
 import type { NumberSetting, SettingsEdits, SettingsErrors, SettingsFields } from "./settings-draft"
-import { DRAW_MODES, GOALKEEPER_MODES, LEFTOVER_POLICIES, NUMBER_LABELS, ROTATION_MODES } from "./settings-labels"
+import { DRAW_MODES, GOALKEEPER_MODES, LEFTOVER_POLICIES, NUMBER_LABELS, ROTATION_MODES, SETTING_LABELS } from "./settings-labels"
 
 const LEFTOVER_ICONS = { rotate_loser: "queue", substitution_only: "substitution", distribute: "group" } as const
 
@@ -87,7 +87,7 @@ export function SettingsForm({
           {stepper("sessionDurationMin")}
           {stepper("matchDurationMin")}
           <SwitchField
-            label="Tempo de troca"
+            label={SETTING_LABELS.changeover}
             description="Uma pausa para os times trocarem."
             isOn={fields.changeoverEnabled}
             onChange={(changeoverEnabled) => onEdit({ changeoverEnabled })}
@@ -157,7 +157,7 @@ export function SettingsForm({
             disabled={isSaving}
           />
           <SwitchField
-            label="Marcar assistência"
+            label={SETTING_LABELS.assistsEnabled}
             description="Pergunta quem deu o passe em cada gol."
             isOn={fields.assistsEnabled}
             onChange={(assistsEnabled) => onEdit({ assistsEnabled })}

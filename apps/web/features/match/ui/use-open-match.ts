@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
+import { useSessionLive } from "../../live/use-session-live"
 import { sessionQuery, type TimedSession } from "../../sessions/session-queries"
 import { buildMatchView, isInMatch, type ServerState } from "../application/build-match-view"
 import type { FailedCommand } from "../application/command-store"
@@ -30,6 +31,7 @@ export function useOpenMatch(place: MatchPlace, email: string) {
   const { data: match, error, refetch } = useQuery(matchQuery(place))
   const night = useQuery(sessionQuery(place.slug, place.sessionId))
   const assistsEnabled = night.data?.config.assistsEnabled
+  useSessionLive(place.slug, place.sessionId)
 
   useEffect(() => {
     if (!match) return

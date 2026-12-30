@@ -1,3 +1,7 @@
+import type {
+  LiveSubject,
+  SessionChange,
+} from "../../../kernel/live-updates.js"
 import { carryOver, leavesTeam, type Answer } from "../domain/attendance.js"
 import type { Session } from "../domain/session.js"
 import type {
@@ -5,7 +9,10 @@ import type {
   RosterPlayer,
   RosterReader,
 } from "./ports/attendance-roster.js"
-import type { AttendanceWriter } from "./ports/attendance-writer.js"
+import type {
+  AttendanceWriter,
+  PlayerInSession,
+} from "./ports/attendance-writer.js"
 import type { PlayerRef } from "./ports/player-registry.js"
 import {
   countGoalkeepers,
@@ -18,12 +25,17 @@ export interface Author {
   readonly at: Date
 }
 
+export interface AttendanceState {
+  readonly answer: Answer
+  readonly registration: RosterPlayer["registration"]
+}
+
 export interface PlayerInRoster {
   readonly player: RosterPlayer
   readonly roster: Roster
 }
 
-/** Writes in sessions that are already locked. */
+/** Writes in sessions that are already locked, and answers what changed for who follows them. */
 export class AttendanceRecorder {
   constructor(
     private readonly rosters: RosterReader,
@@ -40,15 +52,54 @@ export class AttendanceRecorder {
     return { player, roster }
   }
 
+  /**
+   * Call it before saving the registration: a new one shows in the list of the
+   * session, even where the answer stays.
+   */
   async record(
     { groupId, sessionId }: { groupId: string; sessionId: string },
     { player, roster }: PlayerInRoster,
-    answer: Answer,
+    { answer, registration }: AttendanceState,
     { changedBy, at }: Author
-  ): Promise<void> {
-    if (answer === player.answer) return
+  ): Promise<readonly LiveSubject[]> {
+    if (answer === player.answer) {
+      return registration === player.registration ? [] : ["attendance"]
+    }
     const ref = { groupId, sessionId, playerId: player.id }
-    if (leavesTeam(player, answer)) await this.writer.leaveTeam(ref, at)
+    const isLeaving = leavesTeam(player, answer)
+    if (isLeaving) await this.writer.leaveTeam(ref, at)
+    await this.save(ref, answer, roster, changedBy)
+    return isLeaving ? ["attendance", "teams"] : ["attendance"]
+  }
+
+  async carryOver(
+    ref: PlayerRef,
+    sessions: readonly Session[],
+    registration: RosterPlayer["registration"],
+    author: Author
+  ): Promise<SessionChange[]> {
+    const changed: SessionChange[] = []
+    for (const session of sessions) {
+      const found = await this.find(ref, session.id)
+      const answer = carryOver(registration, {
+        player: found.player,
+        session: toAttendanceSession(session),
+        otherGoalkeepers: countOtherGoalkeepers(found, session),
+      })
+      const sessionRef = { groupId: ref.groupId, sessionId: session.id }
+      const state = { answer, registration }
+      const changes = await this.record(sessionRef, found, state, author)
+      if (changes.length > 0) changed.push({ ...sessionRef, changes })
+    }
+    return changed
+  }
+
+  private async save(
+    ref: PlayerInSession,
+    answer: Answer,
+    roster: Roster,
+    changedBy: string
+  ): Promise<void> {
     if (answer === null) return this.writer.eraseAnswer(ref)
     const queuePosition =
       answer === "queued" ? endOfQueue(roster.players) : null
@@ -57,28 +108,6 @@ export class AttendanceRecorder {
       queuePosition,
       changedBy,
     })
-  }
-
-  async carryOver(
-    ref: PlayerRef,
-    sessions: readonly Session[],
-    registration: RosterPlayer["registration"],
-    author: Author
-  ): Promise<void> {
-    for (const session of sessions) {
-      const found = await this.find(ref, session.id)
-      const answer = carryOver(registration, {
-        player: found.player,
-        session: toAttendanceSession(session),
-        otherGoalkeepers: countOtherGoalkeepers(found, session),
-      })
-      await this.record(
-        { groupId: ref.groupId, sessionId: session.id },
-        found,
-        answer,
-        author
-      )
-    }
   }
 }
 

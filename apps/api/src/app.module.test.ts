@@ -72,6 +72,7 @@ import {
   RequestAlreadyAnsweredError,
   RulesChangedError,
 } from "./modules/invites/domain/invite-errors.js"
+import { LiveUpdatesUnavailableError } from "./modules/live/domain/live-errors.js"
 import {
   AlreadyOwnsGroupError,
   MembersBusyError,
@@ -166,6 +167,7 @@ describe("AppModule sessions", () => {
     ["POST", "sessions"],
     ["GET", "sessions/1"],
     ["POST", "sessions/1/cancel"],
+    ["GET", "sessions/1/events"],
     ["GET", "sessions/1/attendance"],
     ["PUT", "sessions/1/attendance/me"],
     ["PUT", "sessions/1/attendance/1"],
@@ -360,6 +362,7 @@ describe("AppModule error filters", () => {
     [new TooManyPausesError(), 409, "too_many_pauses"],
     [new MatchNotRunningError(), 409, "match_not_running"],
     [new OnlyAdminBeforeTimeError(), 403, "only_admin_before_time"],
+    [new LiveUpdatesUnavailableError(), 503, "live_updates_unavailable"],
     [new Error("boom"), 500, "internal_error"],
   ])("answer %o with %i and %s", async (error, status, code) => {
     failure = error

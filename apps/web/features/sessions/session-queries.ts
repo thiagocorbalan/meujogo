@@ -9,7 +9,15 @@ import {
   type Session,
   type StartMatchRequest,
 } from "@meujogo/shared"
-import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryClient, type UseMutationResult } from "@tanstack/react-query"
+import {
+  queryOptions,
+  useIsMutating,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey,
+  type UseMutationResult,
+} from "@tanstack/react-query"
 import { ApiError, apiGet, apiWrite, codeOf } from "../../lib/api-client"
 import { received } from "../../lib/device-clock"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
@@ -33,8 +41,10 @@ const timedSessionSchema = {
 export const sessionsPath = (slug: string) => `/groups/${slug}/sessions`
 export const sessionPathOf = (slug: string, id: string) => `${sessionsPath(slug)}/${id}`
 export const sessionsKey = (slug: string) => ["groups", slug, "sessions"] as const
+/** What the keys of all the matches of a session start with. */
+export const matchesKey = (slug: string, sessionId: string) => [...sessionsKey(slug), "match", sessionId] as const
 export const matchKey = (slug: string, sessionId: string, matchId: string) =>
-  [...sessionsKey(slug), "match", sessionId, matchId] as const
+  [...matchesKey(slug, sessionId), matchId] as const
 export const attendanceKey = (slug: string, id: string) => [...sessionsKey(slug), "attendance", id] as const
 
 /** The game of the tab Jogo, and what a new one would have. */
@@ -97,11 +107,14 @@ export function useRereadSession(slug: string, id: string) {
   })
 }
 
+/** Wherever a session is kept, without its matches. */
+export function sessionKeys(slug: string, id: string): QueryKey[] {
+  return [sessionQuery(slug, id).queryKey, attendanceKey(slug, id), currentSessionQuery(slug).queryKey]
+}
+
 /** For what changes the session without telling how it is now. */
 export function invalidateSession(queryClient: QueryClient, slug: string, id: string): void {
-  for (const queryKey of [sessionQuery(slug, id).queryKey, attendanceKey(slug, id), currentSessionQuery(slug).queryKey]) {
-    void queryClient.invalidateQueries({ queryKey })
-  }
+  for (const queryKey of sessionKeys(slug, id)) void queryClient.invalidateQueries({ queryKey })
 }
 
 /** For a game that is over: an old answer, even while it is read again, would make the tab Jogo lead back to it. */

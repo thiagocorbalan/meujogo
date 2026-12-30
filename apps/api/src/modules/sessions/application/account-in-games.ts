@@ -1,4 +1,5 @@
 import type { AccountGames } from "../../../kernel/account-games.js"
+import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import { hasNotStarted } from "../domain/session-status.js"
 import type { AccountAttendance } from "./ports/account-attendance.js"
 
@@ -6,7 +7,8 @@ import type { AccountAttendance } from "./ports/account-attendance.js"
 export class AccountInGames implements AccountGames {
   constructor(
     private readonly attendance: AccountAttendance,
-    private readonly now: () => Date
+    private readonly now: () => Date,
+    private readonly updates: LiveUpdates
   ) {}
 
   async isPlaying(userId: string): Promise<boolean> {
@@ -27,5 +29,12 @@ export class AccountInGames implements AccountGames {
       notStarted.map(({ id }) => id),
       this.now()
     )
+    for (const { id: sessionId, groupId, status } of notStarted) {
+      this.updates.publish({
+        groupId,
+        sessionId,
+        changes: status === "drawn" ? ["attendance", "teams"] : ["attendance"],
+      })
+    }
   }
 }

@@ -61,9 +61,12 @@ export async function storeMatch(
   const { queryKey } = matchQuery(place)
   // Canceling would stop what the next account is reading.
   if (!isStillSignedIn(queryClient, sender)) return
+  const wasReading = queryClient.isFetching({ queryKey }) > 0
   await queryClient.cancelQueries({ queryKey })
   if (!isStillSignedIn(queryClient, sender)) return
   queryClient.setQueryData(queryKey, (shown) => newestOf(shown, match))
+  // It could have brought what another device did after this answer.
+  if (wasReading) void queryClient.invalidateQueries({ queryKey })
   invalidateSession(queryClient, place.slug, place.sessionId)
 }
 

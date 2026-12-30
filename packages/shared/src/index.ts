@@ -170,6 +170,12 @@ export {
   type MyJoinRequests,
 } from "./invites.ts"
 export {
+  liveSubjectSchema,
+  liveUpdateSchema,
+  type LiveSubject,
+  type LiveUpdate,
+} from "./live-updates.ts"
+export {
   matchEventSchema,
   matchEventTypeSchema,
   recordEventRequestSchema,

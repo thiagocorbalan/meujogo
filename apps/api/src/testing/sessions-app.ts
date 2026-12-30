@@ -15,8 +15,10 @@ import {
 import { AUTHORIZE_GROUP_MEMBER } from "../kernel/group-access.js"
 import { hasMinimumRole, type GroupRole } from "../kernel/group-role.js"
 import { IMAGE_STORE } from "../kernel/image-store.js"
+import { LIVE_UPDATES } from "../kernel/live-updates.js"
 import { TRANSACTION_RUNNER } from "../kernel/transaction-runner.js"
 import { VENUE_VESTS } from "../kernel/venue-vests.js"
+import { AfterCommitLiveUpdates } from "../modules/live/infrastructure/after-commit-live-updates.js"
 import { ACCOUNT_ATTENDANCE } from "../modules/sessions/application/ports/account-attendance.js"
 import { ROSTER_READER } from "../modules/sessions/application/ports/attendance-roster.js"
 import { ATTENDANCE_WRITER } from "../modules/sessions/application/ports/attendance-writer.js"
@@ -66,6 +68,16 @@ export async function openSessionsApp(
     { provide: DATABASE, useValue: null },
     { provide: TRANSACTION_RUNNER, useValue: store },
     { provide: VENUE_VESTS, useValue: store.venueVests },
+    {
+      provide: LIVE_UPDATES,
+      useValue: new AfterCommitLiveUpdates(
+        store,
+        { publish: (change) => store.published.push(change) },
+        (error) => {
+          throw error
+        }
+      ),
+    },
     {
       provide: IMAGE_STORE,
       useValue: { urlOf: (key: string) => `https://api.test/uploads/${key}` },

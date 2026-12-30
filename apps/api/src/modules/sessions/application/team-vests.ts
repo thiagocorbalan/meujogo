@@ -37,6 +37,20 @@ export function changeTeamVests(
   return changed
 }
 
+export function hasNewVest(
+  teams: readonly RosterTeam[],
+  vests: readonly TeamVest[]
+): boolean {
+  return vests.some(({ teamId, name, colorName, colorHex }) => {
+    const team = teams.find(({ id }) => id === teamId)
+    return (
+      team?.name !== name ||
+      team.colorName !== colorName ||
+      team.colorHex !== colorHex
+    )
+  })
+}
+
 function coloredTeam({
   name,
   colorName,

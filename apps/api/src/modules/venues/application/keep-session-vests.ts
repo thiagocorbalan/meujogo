@@ -3,6 +3,7 @@ import type {
   NewVest,
   VenueRef,
   VenueVests,
+  VestAddition,
   VestRefusal,
 } from "../../../kernel/venue-vests.js"
 import type { Vest } from "../domain/venue.js"
@@ -20,16 +21,16 @@ export class KeepSessionVests implements VenueVests {
   addExtra(
     { groupId, venueId }: VenueRef,
     { name, hex }: NewVest
-  ): Promise<VestRefusal | null> {
+  ): Promise<VestAddition> {
     return this.venues.change(groupId, async (venues) => {
       const { vestSet } = await requireVenue(venues, venueId)
-      if (vestSet.some((vest) => vest.hex === hex)) return null
+      if (vestSet.some((vest) => vest.hex === hex)) return "kept"
       const refusal = refusalOf(vestSet, name)
       if (refusal) return refusal
       await venues.update(venueId, {
         vestSet: [...vestSet, { name, hex, isDefault: false }],
       })
-      return null
+      return "added"
     })
   }
 }

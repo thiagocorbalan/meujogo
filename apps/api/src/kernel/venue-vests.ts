@@ -13,6 +13,9 @@ export interface NewVest {
 /** Another color of the venue has the name, or no more colors fit. */
 export type VestRefusal = "name_taken" | "vest_set_full"
 
+/** `kept` means that the venue already had the color. */
+export type VestAddition = "added" | "kept" | VestRefusal
+
 /** Call it in the transaction of whoever needs the color. */
 export interface VenueVests {
   /**
@@ -20,6 +23,6 @@ export interface VenueVests {
    * sessions calls it before them: venues are always locked before sessions.
    */
   lock(groupId: string): Promise<void>
-  /** Keeps the color as an extra. `null` means that the venue has it. */
-  addExtra(venue: VenueRef, vest: NewVest): Promise<VestRefusal | null>
+  /** Keeps the color as an extra. */
+  addExtra(venue: VenueRef, vest: NewVest): Promise<VestAddition>
 }

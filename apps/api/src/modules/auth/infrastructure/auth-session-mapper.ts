@@ -10,6 +10,9 @@ export interface SessionUser {
   image?: string | null
   role?: string | null
   twoFactorEnabled?: boolean | null
+  banned?: boolean | null
+  /** `null` is for good. */
+  banExpires?: Date | null
 }
 
 export interface BetterAuthSession {
@@ -26,6 +29,13 @@ export function toAuthSession({
     signedInAt: session.createdAt,
     totpVerifiedAt: session.totpVerifiedAt ?? null,
   }
+}
+
+export function isBanned(
+  { banned, banExpires }: Pick<SessionUser, "banned" | "banExpires">,
+  now: Date
+): boolean {
+  return banned === true && (!banExpires || banExpires > now)
 }
 
 function toAuthenticatedUser(user: SessionUser): AuthenticatedUser {

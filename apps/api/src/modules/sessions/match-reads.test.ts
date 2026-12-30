@@ -1,7 +1,9 @@
+import { playedSeconds } from "@meujogo/engines"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { NOON, SessionsNight, TONIGHT } from "../../testing/sessions-night.js"
 import { DescribeSession } from "./application/describe-session.js"
 import { GetMatch } from "./application/get-match.js"
+import { toClock } from "./application/match-clock.js"
 
 const session = { groupId: "racha", sessionId: TONIGHT }
 const END = new Date(NOON.getTime() + 600_000)
@@ -88,6 +90,45 @@ describe("reading while the match ends", () => {
       expect(match.score).toEqual({ a: goals, b: 0 })
       expect(match.events).toHaveLength(goals)
       expect(match.teams.a.players).toHaveLength(1)
+    }
+  )
+
+  it("tells the hour from before its first read, so that a read that missed the goal is older than the answer of the goal", async () => {
+    const { ref, store, countReads } = await endingAt(5)
+    const hourOfRead = () => new Date(NOON.getTime() + countReads() * 1000)
+
+    const match = await new GetMatch(
+      store,
+      store,
+      store,
+      store,
+      hourOfRead
+    ).execute(ref)
+
+    expect(match.events).toEqual([])
+    expect(match.serverNow).toEqual(NOON)
+  })
+
+  it.each([
+    ["ends", 3, 300],
+    ["starts", 0, 0],
+  ])(
+    "keeps the clock right when the match %s after that hour",
+    async (_what, moment, playedS) => {
+      const { ref, store } = await endingAt(moment)
+      const before = new Date(NOON.getTime() + (playedS || -1) * 1000)
+
+      const match = await new GetMatch(
+        store,
+        store,
+        store,
+        store,
+        () => before
+      ).execute(ref)
+
+      expect(match.status).toBe("finished")
+      expect(playedSeconds(toClock(match), before.getTime())).toBe(playedS)
+      expect(playedSeconds(toClock(match), END.getTime() + 5000)).toBe(600)
     }
   )
 

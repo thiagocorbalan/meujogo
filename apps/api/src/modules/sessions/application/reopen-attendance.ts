@@ -1,4 +1,5 @@
 import { NotFoundError } from "../../../kernel/domain-error.js"
+import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { requireTeamsUnlocked } from "../domain/session-status.js"
 import type { Session } from "../domain/session.js"
@@ -10,20 +11,31 @@ export class ReopenAttendance {
   constructor(
     private readonly transactions: TransactionRunner,
     private readonly sessions: SessionLock,
-    private readonly writer: DrawWriter
+    private readonly writer: DrawWriter,
+    private readonly updates: LiveUpdates
   ) {}
 
-  execute({
+  async execute({
     changedBy,
     ...ref
   }: SessionRef & { readonly changedBy: string }): Promise<Session> {
-    return this.transactions.run(async () => {
+    const { session, hasChanged } = await this.transactions.run(async () => {
       const session = await this.sessions.lock(ref)
       if (!session) throw new NotFoundError()
       requireTeamsUnlocked(session.status)
-      if (session.status === "preparing") return session
+      if (session.status === "preparing") return { session, hasChanged: false }
       await this.writer.discardDraw(ref, changedBy)
-      return { ...session, status: "preparing" }
+      return {
+        session: { ...session, status: "preparing" } as const,
+        hasChanged: true,
+      }
     })
+    if (hasChanged) {
+      this.updates.publish({
+        ...ref,
+        changes: ["session", "attendance", "teams"],
+      })
+    }
+    return session
   }
 }

@@ -1,5 +1,6 @@
 import { ForbiddenError, NotFoundError } from "../../../kernel/domain-error.js"
 import { hasMinimumRole, type GroupRole } from "../../../kernel/group-role.js"
+import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import type { VenueVests, VestRefusal } from "../../../kernel/venue-vests.js"
 import { InvalidSetupError } from "../domain/session-errors.js"
@@ -7,10 +8,11 @@ import { requireSetupOpen } from "../domain/session-status.js"
 import type { Session } from "../domain/session.js"
 import type { Roster, RosterReader } from "./ports/attendance-roster.js"
 import type { SessionLock } from "./ports/session-lock.js"
-import type { Setup, SetupWriter } from "./ports/setup-store.js"
+import type { Setup, SetupReader, SetupWriter } from "./ports/setup-store.js"
 import type { SessionRef } from "./session-ref.js"
 import { requireSetup } from "./setup-goalkeepers.js"
-import { changeTeamVests, type VestChange } from "./team-vests.js"
+import { isSameSetup } from "./same-setup.js"
+import { changeTeamVests, hasNewVest, type VestChange } from "./team-vests.js"
 
 const VENUE_REFUSED_FIELDS: Readonly<
   Record<VestRefusal, "name" | "addToVenue">
@@ -36,7 +38,9 @@ export class SaveSetup {
     private readonly sessions: SessionLock,
     private readonly rosters: RosterReader,
     private readonly writer: SetupWriter,
-    private readonly venues: VenueVests
+    private readonly venues: VenueVests,
+    private readonly reader: SetupReader,
+    private readonly updates: LiveUpdates
   ) {}
 
   async execute({
@@ -50,7 +54,7 @@ export class SaveSetup {
     if (changesVenue && !hasMinimumRole(role, "admin")) {
       throw new ForbiddenError()
     }
-    return this.transactions.run(async () => {
+    const { session, hasChanged } = await this.transactions.run(async () => {
       if (changesVenue) await this.venues.lock(ref.groupId)
       const session = await this.sessions.lock(ref)
       if (!session) throw new NotFoundError()
@@ -60,31 +64,49 @@ export class SaveSetup {
       requirePlayersOfGroup(setup, roster)
       const teamVests = changeTeamVests(roster.teams, vests)
       requireSetup(setup, roster, session.config)
+      const saved = await this.reader.readSetup(ref)
       await this.writer.saveVests(ref, teamVests)
       await this.writer.saveSetup(ref, setup)
-      await this.keepInVenue(ref.groupId, session.venue.id, vests)
-      return session
+      const isVenueChanged = await this.keepInVenue(
+        ref.groupId,
+        session.venue.id,
+        vests
+      )
+      return {
+        session,
+        hasChanged:
+          isVenueChanged ||
+          hasNewVest(roster.teams, teamVests) ||
+          saved === null ||
+          !isSameSetup(saved, setup),
+      }
     })
+    if (hasChanged) this.updates.publish({ ...ref, changes: ["teams"] })
+    return session
   }
 
+  /** Whether the venue got a color that it did not have. */
   private async keepInVenue(
     groupId: string,
     venueId: string,
     vests: readonly NewTeamVest[]
-  ): Promise<void> {
+  ): Promise<boolean> {
+    let isChanged = false
     for (const [index, { name, hex, addToVenue }] of vests.entries()) {
       if (!addToVenue) continue
-      const refusal = await this.venues.addExtra(
+      const addition = await this.venues.addExtra(
         { groupId, venueId },
         { name, hex }
       )
-      if (refusal) {
+      if (addition === "added") isChanged = true
+      else if (addition !== "kept") {
         throw new InvalidSetupError(
-          `vests.${String(index)}.${VENUE_REFUSED_FIELDS[refusal]}`,
-          refusal
+          `vests.${String(index)}.${VENUE_REFUSED_FIELDS[addition]}`,
+          addition
         )
       }
     }
+    return isChanged
   }
 }
 

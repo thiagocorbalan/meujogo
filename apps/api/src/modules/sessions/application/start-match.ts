@@ -1,4 +1,5 @@
 import { NotFoundError } from "../../../kernel/domain-error.js"
+import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { InvalidMatchRequestError } from "../domain/match-errors.js"
 import {
@@ -23,16 +24,17 @@ export class StartMatch {
     private readonly goalkeepers: MatchGoalkeepers,
     private readonly matches: MatchReader,
     private readonly writer: MatchWriter,
-    private readonly now: () => Date
+    private readonly now: () => Date,
+    private readonly updates: LiveUpdates
   ) {}
 
-  execute({
+  async execute({
     teamAId,
     teamBId,
     ...ref
   }: SessionRef & MatchTeams): Promise<MatchRef> {
     const teams = { teamAId, teamBId }
-    return this.transactions.run(async () => {
+    const started = await this.transactions.run(async () => {
       const session = await this.sessions.lock(ref)
       if (!session) throw new NotFoundError()
       const played = await this.matches.listMatches(ref)
@@ -59,5 +61,7 @@ export class StartMatch {
       })
       return { ...ref, matchId }
     })
+    this.updates.publish({ ...started, changes: ["session", "match"] })
+    return started
   }
 }

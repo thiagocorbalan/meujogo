@@ -8,7 +8,9 @@ import {
   Param,
   Post,
   Put,
+  UseGuards,
 } from "@nestjs/common"
+import { Throttle, seconds } from "@nestjs/throttler"
 import {
   attendanceResponseSchema,
   myAnswerRequestSchema,
@@ -19,6 +21,7 @@ import {
   type PromoteRequest,
   type SetAttendanceRequest,
 } from "@meujogo/shared"
+import { AccountThrottlerGuard } from "../../../http/account-throttler.guard.js"
 import { CurrentGroup } from "../../../http/current-group.decorator.js"
 import { CurrentUser } from "../../../http/current-user.decorator.js"
 import { RequireGroupRole } from "../../../http/require-group-role.decorator.js"
@@ -32,6 +35,8 @@ import { GetAttendance } from "../application/get-attendance.js"
 import { PromoteFromQueue } from "../application/promote-from-queue.js"
 import { SetPlayerAttendance } from "../application/set-player-attendance.js"
 import { toPlayerResponse } from "./player-response.js"
+
+const ANSWERS_PER_MINUTE = 30
 
 @Controller("groups/:slug/sessions/:sessionId")
 export class AttendanceController {
@@ -55,6 +60,9 @@ export class AttendanceController {
 
   // Before `:playerId`, which would otherwise take it as an id.
   @Put("attendance/me")
+  @Throttle({ default: { ttl: seconds(60), limit: ANSWERS_PER_MINUTE } })
+  // Above the role: decorators apply from the bottom up, and the limit counts per account.
+  @UseGuards(AccountThrottlerGuard)
   @RequireGroupRole("player")
   async answer(
     @CurrentGroup() group: GroupAccess,

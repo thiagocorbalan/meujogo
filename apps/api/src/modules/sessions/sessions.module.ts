@@ -2,6 +2,7 @@ import { createHash, randomInt } from "node:crypto"
 import { Global, Module, type Provider } from "@nestjs/common"
 import { DATABASE, type Database } from "../../db/database.js"
 import { ACCOUNT_GAMES } from "../../kernel/account-games.js"
+import { LIVE_UPDATES, type LiveUpdates } from "../../kernel/live-updates.js"
 import { PLAYER_GAMES } from "../../kernel/player-games.js"
 import {
   TRANSACTION_RUNNER,
@@ -229,11 +230,12 @@ const useCases: Provider[] = [
   },
   {
     provide: CreateSession,
-    inject: [SessionTransactionRunner, SESSION_SCHEDULER],
+    inject: [SessionTransactionRunner, SESSION_SCHEDULER, LIVE_UPDATES],
     useFactory: (
       transactions: TransactionRunner,
-      scheduler: SessionScheduler
-    ) => new CreateSession(transactions, scheduler),
+      scheduler: SessionScheduler,
+      updates: LiveUpdates
+    ) => new CreateSession(transactions, scheduler, updates),
   },
   {
     provide: GetSession,
@@ -259,12 +261,18 @@ const useCases: Provider[] = [
   },
   {
     provide: CancelSession,
-    inject: [SessionTransactionRunner, SESSION_LOCK, SESSION_CANCELER],
+    inject: [
+      SessionTransactionRunner,
+      SESSION_LOCK,
+      SESSION_CANCELER,
+      LIVE_UPDATES,
+    ],
     useFactory: (
       transactions: TransactionRunner,
       sessions: SessionLock,
-      canceler: SessionCanceler
-    ) => new CancelSession(transactions, sessions, canceler, now),
+      canceler: SessionCanceler,
+      updates: LiveUpdates
+    ) => new CancelSession(transactions, sessions, canceler, now, updates),
   },
 ]
 
@@ -282,13 +290,23 @@ const attendanceUseCases: Provider[] = [
       OPEN_SESSIONS_LOCK,
       PLAYER_REGISTRY,
       AttendanceRecorder,
+      LIVE_UPDATES,
     ],
     useFactory: (
       transactions: TransactionRunner,
       sessions: OpenSessionsLock,
       registry: PlayerRegistry,
-      recorder: AttendanceRecorder
-    ) => new ChangeAttendance(transactions, sessions, registry, recorder, now),
+      recorder: AttendanceRecorder,
+      updates: LiveUpdates
+    ) =>
+      new ChangeAttendance(
+        transactions,
+        sessions,
+        registry,
+        recorder,
+        now,
+        updates
+      ),
   },
   {
     provide: GetAttendance,
@@ -319,13 +337,15 @@ const attendanceUseCases: Provider[] = [
       ROSTER_READER,
       ATTENDANCE_WRITER,
       MATCH_READER,
+      LIVE_UPDATES,
     ],
     useFactory: (
       transactions: TransactionRunner,
       sessions: SessionLock,
       rosters: RosterReader,
       writer: AttendanceWriter,
-      matches: MatchReader
+      matches: MatchReader,
+      updates: LiveUpdates
     ) =>
       new PromoteFromQueue(
         transactions,
@@ -333,7 +353,8 @@ const attendanceUseCases: Provider[] = [
         rosters,
         writer,
         matches,
-        now
+        now,
+        updates
       ),
   },
 ]
@@ -379,23 +400,27 @@ const drawUseCases: Provider[] = [
       DrawPoolLoader,
       VEST_SET_READER,
       DRAW_WRITER,
+      LIVE_UPDATES,
     ],
     useFactory: (
       transactions: TransactionRunner,
       sessions: SessionLock,
       pools: DrawPoolLoader,
       vests: VestSetReader,
-      writer: DrawWriter
-    ) => new SaveDraw(transactions, sessions, pools, vests, writer, now),
+      writer: DrawWriter,
+      updates: LiveUpdates
+    ) =>
+      new SaveDraw(transactions, sessions, pools, vests, writer, now, updates),
   },
   {
     provide: ReopenAttendance,
-    inject: [SessionTransactionRunner, SESSION_LOCK, DRAW_WRITER],
+    inject: [SessionTransactionRunner, SESSION_LOCK, DRAW_WRITER, LIVE_UPDATES],
     useFactory: (
       transactions: TransactionRunner,
       sessions: SessionLock,
-      writer: DrawWriter
-    ) => new ReopenAttendance(transactions, sessions, writer),
+      writer: DrawWriter,
+      updates: LiveUpdates
+    ) => new ReopenAttendance(transactions, sessions, writer, updates),
   },
 ]
 
@@ -408,14 +433,27 @@ const setupUseCases: Provider[] = [
       ROSTER_READER,
       SETUP_WRITER,
       VENUE_VESTS,
+      SETUP_READER,
+      LIVE_UPDATES,
     ],
     useFactory: (
       transactions: TransactionRunner,
       sessions: SessionLock,
       rosters: RosterReader,
       writer: SetupWriter,
-      venues: VenueVests
-    ) => new SaveSetup(transactions, sessions, rosters, writer, venues),
+      venues: VenueVests,
+      setups: SetupReader,
+      updates: LiveUpdates
+    ) =>
+      new SaveSetup(
+        transactions,
+        sessions,
+        rosters,
+        writer,
+        venues,
+        setups,
+        updates
+      ),
   },
 ]
 
@@ -435,6 +473,7 @@ const matchUseCases: Provider[] = [
       MatchGoalkeepers,
       MATCH_READER,
       MATCH_WRITER,
+      LIVE_UPDATES,
     ],
     useFactory: (
       transactions: TransactionRunner,
@@ -442,7 +481,8 @@ const matchUseCases: Provider[] = [
       rosters: RosterReader,
       goalkeepers: MatchGoalkeepers,
       matches: MatchReader,
-      writer: MatchWriter
+      writer: MatchWriter,
+      updates: LiveUpdates
     ) =>
       new StartMatch(
         transactions,
@@ -451,7 +491,8 @@ const matchUseCases: Provider[] = [
         goalkeepers,
         matches,
         writer,
-        now
+        now,
+        updates
       ),
   },
   {
@@ -466,12 +507,18 @@ const matchUseCases: Provider[] = [
   },
   {
     provide: ChangeMatchClock,
-    inject: [SessionTransactionRunner, LockedMatchLoader, MATCH_WRITER],
+    inject: [
+      SessionTransactionRunner,
+      LockedMatchLoader,
+      MATCH_WRITER,
+      LIVE_UPDATES,
+    ],
     useFactory: (
       transactions: TransactionRunner,
       matches: LockedMatchLoader,
-      writer: MatchWriter
-    ) => new ChangeMatchClock(transactions, matches, writer),
+      writer: MatchWriter,
+      updates: LiveUpdates
+    ) => new ChangeMatchClock(transactions, matches, writer, updates),
   },
   {
     provide: FinishMatch,
@@ -483,6 +530,7 @@ const matchUseCases: Provider[] = [
       MATCH_READER,
       MATCH_EVENT_READER,
       MATCH_WRITER,
+      LIVE_UPDATES,
     ],
     useFactory: (
       transactions: TransactionRunner,
@@ -491,7 +539,8 @@ const matchUseCases: Provider[] = [
       goalkeepers: MatchGoalkeepers,
       matches: MatchReader,
       events: MatchEventReader,
-      writer: MatchWriter
+      writer: MatchWriter,
+      updates: LiveUpdates
     ) =>
       new FinishMatch(
         transactions,
@@ -501,7 +550,8 @@ const matchUseCases: Provider[] = [
         matches,
         events,
         writer,
-        now
+        now,
+        updates
       ),
   },
   {
@@ -515,21 +565,33 @@ const matchUseCases: Provider[] = [
   },
   {
     provide: RecordEvent,
-    inject: [SessionTransactionRunner, LockedMatchLoader, MATCH_EVENT_WRITER],
+    inject: [
+      SessionTransactionRunner,
+      LockedMatchLoader,
+      MATCH_EVENT_WRITER,
+      LIVE_UPDATES,
+    ],
     useFactory: (
       transactions: TransactionRunner,
       matches: LockedMatchLoader,
-      writer: MatchEventWriter
-    ) => new RecordEvent(transactions, matches, writer),
+      writer: MatchEventWriter,
+      updates: LiveUpdates
+    ) => new RecordEvent(transactions, matches, writer, updates),
   },
   {
     provide: SetAssist,
-    inject: [SessionTransactionRunner, LockedMatchLoader, MATCH_EVENT_WRITER],
+    inject: [
+      SessionTransactionRunner,
+      LockedMatchLoader,
+      MATCH_EVENT_WRITER,
+      LIVE_UPDATES,
+    ],
     useFactory: (
       transactions: TransactionRunner,
       matches: LockedMatchLoader,
-      writer: MatchEventWriter
-    ) => new SetAssist(transactions, matches, writer),
+      writer: MatchEventWriter,
+      updates: LiveUpdates
+    ) => new SetAssist(transactions, matches, writer, updates),
   },
 ]
 
@@ -541,20 +603,29 @@ const offeredToOtherModules: Provider[] = [
       OPEN_SESSIONS_LOCK,
       PLAYER_REGISTRY,
       AttendanceRecorder,
+      LIVE_UPDATES,
     ],
     useFactory: (
       transactions: TransactionRunner,
       sessions: OpenSessionsLock,
       registry: PlayerRegistry,
-      recorder: AttendanceRecorder
+      recorder: AttendanceRecorder,
+      updates: LiveUpdates
     ) =>
-      new FollowPlayerStatus(transactions, sessions, registry, recorder, now),
+      new FollowPlayerStatus(
+        transactions,
+        sessions,
+        registry,
+        recorder,
+        now,
+        updates
+      ),
   },
   {
     provide: ACCOUNT_GAMES,
-    inject: [ACCOUNT_ATTENDANCE],
-    useFactory: (attendance: AccountAttendance) =>
-      new AccountInGames(attendance, now),
+    inject: [ACCOUNT_ATTENDANCE, LIVE_UPDATES],
+    useFactory: (attendance: AccountAttendance, updates: LiveUpdates) =>
+      new AccountInGames(attendance, now, updates),
   },
 ]
 

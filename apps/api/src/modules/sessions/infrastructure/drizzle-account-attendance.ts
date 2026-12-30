@@ -7,23 +7,27 @@ import {
   sessionGoalkeeper,
   teamPlayer,
 } from "../../../db/schema/index.js"
-import type { AccountAttendance } from "../application/ports/account-attendance.js"
+import type {
+  AccountAttendance,
+  OpenSession,
+} from "../application/ports/account-attendance.js"
 import { NOT_STARTED_STATUSES } from "../domain/session-status.js"
-import type { Session } from "../domain/session.js"
 
 /** Crosses the groups of the account, and touches only the players that are its own. */
 export class DrizzleAccountAttendance implements AccountAttendance {
   constructor(private readonly db: Database) {}
 
-  async lockOpenSessions(
-    userId: string
-  ): Promise<Pick<Session, "id" | "status">[]> {
+  async lockOpenSessions(userId: string): Promise<OpenSession[]> {
     const groupIds = this.db
       .select({ id: player.groupId })
       .from(player)
       .where(eq(player.userId, userId))
     return this.db
-      .select({ id: gameSession.id, status: gameSession.status })
+      .select({
+        id: gameSession.id,
+        groupId: gameSession.groupId,
+        status: gameSession.status,
+      })
       .from(gameSession)
       .where(
         and(

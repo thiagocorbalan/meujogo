@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { GroupRole, Session, SessionMatch } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION } from "../../../../../../features/group-shell/testing"
+import { FakeEventSource } from "../../../../../../features/live/test-support"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
 import {
   attendanceOf,
@@ -553,5 +554,48 @@ describe("with the teams drawn", () => {
     expect(await screen.findByText(locked)).toBeDefined()
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
     expect(screen.queryByRole("button", { name: "Reabrir presença" })).toBeNull()
+  })
+})
+
+describe("what others do shows without reloading", () => {
+  const teams = sessionTeamsOf([identityOf("Ana")], [identityOf("Caio")])
+  const match: SessionMatch = {
+    id: "77777777-7777-4777-8777-000000000001",
+    number: 1,
+    status: "in_progress",
+    teamAId: teams[0]!.id,
+    teamBId: teams[1]!.id,
+    advancingTeamId: null,
+    score: { a: 0, b: 0 },
+  }
+  const channelIsOpen = () => waitFor(() => expect(FakeEventSource.open).toHaveLength(1))
+
+  test("an answer to the attendance", async () => {
+    const { api } = await open()
+    await channelIsOpen()
+    expect(FakeEventSource.last.url).toContain(`${SESSIONS_PATH}/${session.id}/events`)
+    api.handlers[ATTENDANCE] = () =>
+      Response.json(attendanceOf({ players: [attendancePlayerOf({ name: "Igor Lima", status: "confirmed" })] }))
+    FakeEventSource.last.update({ changes: ["attendance"] })
+
+    expect(await screen.findByText("Igor Lima")).toBeDefined()
+  })
+
+  test("the draw, the start of the match and its goals, through the same channel", async () => {
+    const { api } = await open({}, "player")
+    await channelIsOpen()
+    const serve = (fields: Partial<Session>) => (api.handlers[GET] = () => Response.json({ ...session, ...fields }))
+    serve({ status: "drawn", teams })
+    FakeEventSource.last.update({ changes: ["session", "attendance", "teams"] })
+    expect(await screen.findByRole("heading", { name: "Time Amarelo" })).toBeDefined()
+
+    serve({ status: "in_progress", teams, matches: [match] })
+    FakeEventSource.last.update({ changes: ["session", "match"], matchId: match.id })
+    expect(await screen.findByRole("button", { name: "Ver ao vivo" })).toBeDefined()
+
+    serve({ status: "in_progress", teams, matches: [{ ...match, score: { a: 7, b: 0 } }] })
+    FakeEventSource.last.update({ changes: ["match"], matchId: match.id })
+    expect(await screen.findByText("7 × 0")).toBeDefined()
+    expect(FakeEventSource.opened).toHaveLength(1)
   })
 })

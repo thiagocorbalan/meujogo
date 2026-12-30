@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { ForbiddenError, NotFoundError } from "../../../kernel/domain-error.js"
-import type { VenueVests, VestRefusal } from "../../../kernel/venue-vests.js"
+import type { VenueVests, VestAddition } from "../../../kernel/venue-vests.js"
 import {
   GoalkeepersLockedError,
   InvalidSetupError,
@@ -13,7 +13,11 @@ import type {
   RosterReader,
 } from "./ports/attendance-roster.js"
 import type { SessionLock } from "./ports/session-lock.js"
-import type { SetupWriter } from "./ports/setup-store.js"
+import type {
+  LiveUpdates,
+  SessionChange,
+} from "../../../kernel/live-updates.js"
+import type { Setup, SetupReader, SetupWriter } from "./ports/setup-store.js"
 import { SaveSetup, type SaveSetupOrder } from "./save-setup.js"
 import type { SessionRef } from "./session-ref.js"
 
@@ -43,10 +47,19 @@ const KEEPER: RosterPlayer = {
 }
 
 /** The session "tonight" of "group_1", and the order of what is asked of the ports. */
-class FakePorts implements SessionLock, RosterReader, SetupWriter, VenueVests {
+class FakePorts
+  implements
+    SessionLock,
+    RosterReader,
+    SetupReader,
+    SetupWriter,
+    VenueVests,
+    LiveUpdates
+{
   readonly steps: string[] = []
   status: SessionStatus = "drawn"
-  refusal: VestRefusal | null = null
+  addition: VestAddition = "added"
+  saved: Setup | null = null
 
   async run<Result>(work: () => Promise<Result>): Promise<Result> {
     this.steps.push("begin")
@@ -78,6 +91,14 @@ class FakePorts implements SessionLock, RosterReader, SetupWriter, VenueVests {
     return { players: [KEEPER], teams }
   }
 
+  async readSetup() {
+    return this.saved
+  }
+
+  publish({ groupId, sessionId, changes }: SessionChange) {
+    this.steps.push(`publish ${changes.join()} of ${sessionId}, ${groupId}`)
+  }
+
   async saveVests() {
     this.steps.push("save vests")
   }
@@ -90,7 +111,7 @@ class FakePorts implements SessionLock, RosterReader, SetupWriter, VenueVests {
     ...[{ groupId, venueId }, { name }]: Parameters<VenueVests["addExtra"]>
   ) {
     this.steps.push(`add ${name} to ${venueId} of ${groupId}`)
-    return this.refusal
+    return this.addition
   }
 
   private session(): Session {
@@ -129,7 +150,7 @@ const newVest = (addToVenue: boolean) => ({
 })
 
 const save = (extra: Partial<SaveSetupOrder> = {}) =>
-  new SaveSetup(ports, ports, ports, ports, ports).execute({
+  new SaveSetup(ports, ports, ports, ports, ports, ports, ports).execute({
     groupId: "group_1",
     sessionId: "tonight",
     role: "moderator",
@@ -149,8 +170,54 @@ describe("SaveSetup (UC-10)", () => {
       "save vests",
       "save setup",
       "commit",
+      "publish teams of tonight, group_1",
     ])
   })
+
+  it.each([
+    ["nothing changes", {}, 0],
+    [
+      "the color is the one of the team",
+      {
+        vests: [
+          {
+            teamId: "team_1",
+            name: "Azul",
+            hex: "#000001",
+            addToVenue: false,
+          },
+        ],
+      },
+      0,
+    ],
+    ["the color changes", newVest(false), 1],
+    ["the goalkeeper leaves", { goalkeepers: [] }, 1],
+    [
+      "the goalkeeper changes side",
+      { goalkeepers: [{ slot: { side: "b" }, playerId: "keeper" }] },
+      1,
+    ],
+    [
+      "the sides change",
+      { firstMatch: { teamAId: "team_2", teamBId: "team_1" } },
+      1,
+    ],
+  ] as const)(
+    "tells who follows it only what is new: %s",
+    async (_what, extra, expected) => {
+      ports.saved = {
+        firstMatch: { teamAId: "team_1", teamBId: "team_2" },
+        goalkeepers: [
+          { slot: { side: "a" }, playerId: "keeper", replacementId: undefined },
+        ],
+      }
+
+      await save(extra)
+
+      const published = ports.steps.filter((step) => step.startsWith("publish"))
+      expect(published).toHaveLength(expected)
+    }
+  )
 
   it.each(["admin", "owner"] as const)(
     "locks the venues before the session when the %s keeps a color",
@@ -165,6 +232,7 @@ describe("SaveSetup (UC-10)", () => {
         "save setup",
         "add Lima to arena of group_1",
         "commit",
+        "publish teams of tonight, group_1",
       ])
     }
   )
@@ -199,7 +267,7 @@ describe("SaveSetup (UC-10)", () => {
   ] as const)(
     "undoes the saved setup when the venue refuses with %s",
     async (refusal, field) => {
-      ports.refusal = refusal
+      ports.addition = refusal
 
       const error = await save({ role: "admin", ...newVest(true) }).catch(
         (reason: unknown) => reason

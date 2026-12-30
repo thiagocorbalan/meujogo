@@ -1,4 +1,5 @@
 import { NotFoundError } from "../../../kernel/domain-error.js"
+import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { VenueArchivedError } from "../../../kernel/venue-archived.error.js"
 import { aroundTheDayOf } from "../domain/game-day.js"
@@ -18,12 +19,13 @@ export interface CreateSessionInput extends RequestedStart {
 export class CreateSession {
   constructor(
     private readonly transactions: TransactionRunner,
-    private readonly scheduler: SessionScheduler
+    private readonly scheduler: SessionScheduler,
+    private readonly updates: LiveUpdates
   ) {}
 
-  execute(input: CreateSessionInput): Promise<Session> {
+  async execute(input: CreateSessionInput): Promise<Session> {
     const { groupId, venueId, startsAt } = input
-    return this.transactions.run(async () => {
+    const created = await this.transactions.run(async () => {
       const config = await this.scheduler.lockConfig(groupId)
       await this.requireStartAllowed(input)
       const venue = await this.requireActiveVenue(groupId, venueId)
@@ -36,6 +38,12 @@ export class CreateSession {
       const id = await this.scheduler.create(groupId, { ...session, venueId })
       return { ...session, id, venue }
     })
+    this.updates.publish({
+      groupId,
+      sessionId: created.id,
+      changes: ["session"],
+    })
+    return created
   }
 
   private async requireStartAllowed(input: CreateSessionInput): Promise<void> {

@@ -118,4 +118,97 @@ describe("DatabaseTransactions", () => {
     await late
     expect(pool.log).toEqual(["1: begin", "1: commit"])
   })
+
+  describe("afterCommit", () => {
+    function record() {
+      const { pool, transactions, db } = setUp()
+      return {
+        pool,
+        transactions,
+        db,
+        note: (text: string) => () => void pool.log.push(text),
+      }
+    }
+
+    it("runs right away without a transaction", () => {
+      const { pool, transactions, note } = record()
+
+      transactions.afterCommit(note("told"))
+
+      expect(pool.log).toEqual(["told"])
+    })
+
+    it("waits for the outermost transaction, whoever is nested in it", async () => {
+      const { pool, transactions, note } = record()
+
+      await transactions.run(async () => {
+        await transactions.run(async () => {
+          transactions.afterCommit(note("inside"))
+        })
+        transactions.afterCommit(note("after the inner one"))
+      })
+
+      expect(pool.log).toEqual([
+        "1: begin",
+        "1: savepoint sp1",
+        "1: release savepoint sp1",
+        "1: commit",
+        "inside",
+        "after the inner one",
+      ])
+    })
+
+    it("forgets what was undone, and keeps the rest", async () => {
+      const { pool, transactions, note } = record()
+
+      await transactions.run(async () => {
+        await transactions
+          .run(async () => {
+            transactions.afterCommit(note("undone"))
+            throw new Error("refused")
+          })
+          .catch(() => {})
+        transactions.afterCommit(note("kept"))
+      })
+
+      expect(pool.log.slice(-2)).toEqual(["1: commit", "kept"])
+      expect(pool.log).not.toContain("undone")
+    })
+
+    it.each(["commit", "update"])(
+      "tells nothing when the database refuses the %s",
+      async (statement) => {
+        const { pool, transactions, db, note } = record()
+        pool.failOn = statement
+
+        await expect(
+          transactions.run(async () => {
+            transactions.afterCommit(note("told"))
+            await say(db, "update")
+          })
+        ).rejects.toThrow()
+
+        expect(pool.log).not.toContain("told")
+      }
+    )
+
+    it("keeps two transactions at the same time apart", async () => {
+      const { pool, transactions, note } = record()
+
+      await Promise.allSettled([
+        transactions.run(async () => {
+          transactions.afterCommit(note("a"))
+          await pause()
+        }),
+        transactions.run(async () => {
+          transactions.afterCommit(note("b"))
+          await pause()
+          throw new Error("refused")
+        }),
+      ])
+
+      expect(pool.log).toContain("a")
+      expect(pool.log).not.toContain("b")
+    })
+  })
 })

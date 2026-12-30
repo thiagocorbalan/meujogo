@@ -7,6 +7,7 @@ import {
 } from "@meujogo/engines"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { GroupRole } from "../../../kernel/group-role.js"
+import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { requireTimeToFinish, statusAfterEnd } from "../domain/match.js"
 import { endOf, toClock, toPause } from "./match-clock.js"
@@ -25,19 +26,20 @@ export class FinishMatch {
     private readonly matches: MatchReader,
     private readonly events: MatchEventReader,
     private readonly writer: MatchWriter,
-    private readonly now: () => Date
+    private readonly now: () => Date,
+    private readonly updates: LiveUpdates
   ) {}
 
   /** A match that already ended stays as it was saved, whoever asks. */
-  execute({
+  async execute({
     role,
     ...ref
   }: MatchRef & { readonly role: GroupRole }): Promise<void> {
-    return this.transactions.run(async () => {
+    const hasChanged = await this.transactions.run(async () => {
       const session = await this.sessions.lock(ref)
       const match = session && (await this.matches.findMatch(ref))
       if (!match) throw new NotFoundError()
-      if (match.endedAt !== null) return
+      if (match.endedAt !== null) return false
 
       const clock = toClock(match)
       const endedAt = endOf(clock, this.now().getTime())
@@ -53,11 +55,15 @@ export class FinishMatch {
       const score = scoreOf(await this.events.listEvents(ref), match)
       const status = statusAfterEnd(match.number, roster.teams.length, score)
       await this.writer.endMatch(ref, { status, endedAt: new Date(endedAt) })
-      if (status === "awaiting_tiebreak") return
+      if (status === "awaiting_tiebreak") return true
       await this.closePause(ref, clock, endedAt)
       await this.writer.closeParticipations(ref, playedS)
       await this.goalkeepers.releaseImprovised(ref, roster)
+      return true
     })
+    if (hasChanged) {
+      this.updates.publish({ ...ref, changes: ["session", "match"] })
+    }
   }
 
   private async closePause(

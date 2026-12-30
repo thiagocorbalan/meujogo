@@ -22,6 +22,7 @@ import {
 import { AUTHORIZE_GROUP_MEMBER } from "../../kernel/group-access.js"
 import { hasMinimumRole, type GroupRole } from "../../kernel/group-role.js"
 import { IMAGE_STORE } from "../../kernel/image-store.js"
+import { LIVE_UPDATES } from "../../kernel/live-updates.js"
 import {
   TRANSACTION_RUNNER,
   type TransactionRunner,
@@ -192,6 +193,7 @@ beforeEach(async () => {
     { provide: TRANSACTION_RUNNER, useValue: null },
     { provide: IMAGE_STORE, useValue: null },
     { provide: VENUE_VESTS, useValue: null },
+    { provide: LIVE_UPDATES, useValue: { publish: () => {} } },
     {
       provide: AUTHENTICATE_REQUEST,
       useValue: {

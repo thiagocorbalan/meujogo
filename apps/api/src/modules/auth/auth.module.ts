@@ -8,7 +8,10 @@ import { ConfigService } from "@nestjs/config"
 import { envShape, type Env } from "../../config/env.js"
 import { DATABASE, type Database } from "../../db/database.js"
 import { toDomainErrorResponse } from "../../http/domain-error-response.js"
-import { AUTHENTICATE_REQUEST } from "../../kernel/authenticate-request.js"
+import {
+  AUTHENTICATE_REQUEST,
+  CONFIRM_AUTHENTICATION,
+} from "../../kernel/authenticate-request.js"
 import { EMAIL_SENDER, type EmailSender } from "../../kernel/email-sender.js"
 import { FORGET_SESSION } from "../../kernel/forget-session.js"
 import { AUTHORIZE_SUPERADMIN } from "../../kernel/superadmin-access.js"
@@ -51,7 +54,10 @@ import { DrizzleUsedTotpCodes } from "./infrastructure/drizzle-used-totp-codes.j
 import type { TotpUseCases } from "./infrastructure/better-auth/totp-hooks.js"
 import { concealTwoFactorRoutes } from "./presentation/conceal-two-factor-routes.js"
 import { BetterAuthForgetSession } from "./infrastructure/better-auth-forget-session.js"
-import { BetterAuthSessionReader } from "./infrastructure/better-auth-session-reader.js"
+import {
+  BetterAuthSessionReader,
+  withoutRenewal,
+} from "./infrastructure/better-auth-session-reader.js"
 import { SIGN_IN_CODE_EMAIL_RATE_LIMIT } from "./domain/sign-in-code.js"
 import { authDatabase } from "./infrastructure/better-auth/auth-database.js"
 import {
@@ -190,6 +196,12 @@ const providers: Provider[] = [
   },
   { provide: AUTHENTICATE_REQUEST, useExisting: GetCurrentUser },
   {
+    provide: CONFIRM_AUTHENTICATION,
+    inject: [BETTER_AUTH],
+    useFactory: (auth: Auth) =>
+      new GetCurrentUser(new BetterAuthSessionReader(withoutRenewal(auth.api))),
+  },
+  {
     provide: AUTHORIZE_SUPERADMIN,
     inject: [SESSION_READER, AccessWindow],
     useFactory: (sessions: SessionReader, window: AccessWindow) =>
@@ -201,7 +213,12 @@ const providers: Provider[] = [
 @Module({
   controllers: [MeController],
   providers,
-  exports: [AUTHENTICATE_REQUEST, AUTHORIZE_SUPERADMIN, FORGET_SESSION],
+  exports: [
+    AUTHENTICATE_REQUEST,
+    CONFIRM_AUTHENTICATION,
+    AUTHORIZE_SUPERADMIN,
+    FORGET_SESSION,
+  ],
 })
 export class AuthModule {
   static httpHandler(app: INestApplicationContext): FetchHandler {

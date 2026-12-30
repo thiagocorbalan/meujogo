@@ -12,10 +12,9 @@ import {
 import { Button } from "@meujogo/ui/components/ui/button"
 import { iconPath } from "@meujogo/ui/icons"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { CONNECTION_ERROR_TEXT, isSessionOver } from "../../lib/api-client"
+import { CONNECTION_ERROR_TEXT } from "../../lib/api-client"
 import { AccountChangedError } from "../../lib/account-errors"
-import { confirmAccount } from "../access/access-query"
-import { forgetAccount, signOut } from "../access/sign-out"
+import { signOut } from "../access/sign-out"
 import { SaveButton } from "../forms/save-button"
 
 /** Its message is for the person. */
@@ -27,14 +26,8 @@ export function SignOutWithQuestion({ email }: { email: string }) {
   const queryClient = useQueryClient()
   const leaving = useMutation({
     mutationFn: async () => {
-      try {
-        await confirmAccount(queryClient, email, "A sessão dela continua aberta.")
-      } catch (error) {
-        if (!isSessionOver(error)) throw error
-        forgetAccount()
-        return
-      }
-      const failure = await signOut()
+      const failure = await signOut(queryClient, email)
+      if (failure?.kind === "account_changed") throw new AccountChangedError(null)
       if (failure) throw new SignOutFailedError(failure.kind === "refused" ? failure.text : CONNECTION_ERROR_TEXT)
     },
     networkMode: "always",

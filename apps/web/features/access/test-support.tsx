@@ -4,7 +4,7 @@ import { expect, type Mock } from "vitest"
 import { SESSION } from "../group-shell/testing"
 import { accessQuery, checkAccountChange } from "./access-query"
 
-const OTHER_SESSION = {
+export const OTHER_SESSION = {
   data: { ...SESSION, user: { ...SESSION.user, id: "u2", name: "Marta Reis", email: "marta@email.com" } },
   error: null,
 }

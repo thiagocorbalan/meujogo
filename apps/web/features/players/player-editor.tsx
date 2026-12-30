@@ -14,8 +14,10 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@meujogo/ui/compon
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
 import { initialsOf } from "@meujogo/ui/lib/initials"
+import { AccountChangedError } from "../../lib/account-errors"
 import { ApiError, errorText, mayHaveBeenWritten } from "../../lib/api-client"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
+import type { ConfirmAccount } from "../access/access-query"
 import { attributesOf } from "./player-attributes"
 import { PlayerExit } from "./player-exit"
 import { displayName, POSITIONS, readNames, type NameTexts } from "./player-names"
@@ -109,7 +111,7 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
   const isSaving = useIsSavingPlayers(slug)
   const save = usePlayersMutation(slug, {
     unsaved: "O cadastro não foi salvo.",
-    write: (saving: Saving) => savePlayer(slug, player, saving),
+    write: (saving: Saving, confirm) => savePlayer(slug, player, saving, confirm),
   })
   const rate = usePlayersMutation(slug, { unsaved: "Os atributos não foram salvos.", write: updateThisPlayer })
   const isUnsure = !player && save.error !== null && mayHaveBeenWritten(save.error)
@@ -294,16 +296,20 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
 async function savePlayer(
   slug: string,
   player: PlayerWithAttributes | null,
-  { details, attributes, photo }: Saving
+  { details, attributes, photo }: Saving,
+  confirm: ConfirmAccount
 ): Promise<{ player: PlayerWithAttributes; photoFailure: unknown }> {
   const saved = player
     ? await saveChanges(slug, player, changesOf(player, details))
     : await createPlayer(slug, { ...details, ...attributes })
   if (!photo) return { player: saved, photoFailure: null }
   try {
+    if (saved !== player) await confirm("A foto não foi salva.")
     const avatarUrl = await uploadPlayerPhoto(slug, saved.id, photo)
     return { player: { ...saved, avatarUrl }, photoFailure: null }
   } catch (photoFailure) {
+    // It says nothing about the photo, and whoever reads it is another person.
+    if (photoFailure instanceof AccountChangedError) throw photoFailure
     return { player: saved, photoFailure }
   }
 }

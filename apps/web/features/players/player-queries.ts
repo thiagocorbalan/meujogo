@@ -18,7 +18,7 @@ import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryCli
 import { apiDelete, ApiError, apiGet, apiUpload, apiWrite } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import { AccountNotConfirmedError, withoutAccountChange } from "../../lib/account-errors"
-import { confirmAccount, isStillSignedIn, useAccountEmail } from "../access/access-query"
+import { confirmAccount, isStillSignedIn, useAccountEmail, type ConfirmAccount } from "../access/access-query"
 import { isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
 import { compareForRating } from "./player-attributes"
 import type { RatingBoard } from "./rating-board"
@@ -106,7 +106,7 @@ export function refreshPlayers(queryClient: QueryClient, slug: string): void {
 type PlayersMutation<Input, Output> = {
   /** For the notice that another account signed in. */
   unsaved: string
-  write: (input: Input) => Promise<Output>
+  write: (input: Input, confirm: ConfirmAccount) => Promise<Output>
 }
 
 /** A write on the players of the group: refreshes the lists and, when refused by role, the access. */
@@ -116,12 +116,13 @@ export function usePlayersMutation<Input, Output>(slug: string, { unsaved, write
   const mutation = useMutation({
     mutationKey: playersKey(slug),
     mutationFn: async (input: Input) => {
-      await confirmAccount(queryClient, email, unsaved)
-      return write(input)
+      const confirm: ConfirmAccount = (left) => confirmAccount(queryClient, email, left)
+      await confirm(unsaved)
+      return write(input, confirm)
     },
     networkMode: "always",
     onSettled: (_output, error) => {
-      // Nothing was sent.
+      // Not sent, and the lists are not of whoever asked any more.
       if (error instanceof AccountNotConfirmedError) return
       void queryClient.invalidateQueries({ queryKey: playersKey(slug) })
       if (isAccessRefused(error)) void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })

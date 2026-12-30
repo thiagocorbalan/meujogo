@@ -85,6 +85,9 @@ export async function confirmAccount(client: QueryClient, email: string, unsaved
   throw new AccountChangedError(unsaved)
 }
 
+/** For a write in steps: called again right before each one, because the ones before it take time. */
+export type ConfirmAccount = (unsaved: string) => Promise<void>
+
 /** What the API answered to one person has their own data, and is not for who signed in after them. */
 export function isStillSignedIn(client: QueryClient, email: string): boolean {
   return signedInEmail(client) === email

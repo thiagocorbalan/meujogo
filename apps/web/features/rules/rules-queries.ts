@@ -61,12 +61,14 @@ export function isSavingRules(queryClient: QueryClient, slug: string): boolean {
 export async function markRulesSeen(queryClient: QueryClient, slug: string, version: number): Promise<void> {
   const queryKey = rulesKey(slug)
   const reader = signedInEmail(queryClient)
+  if (reader === null) return
   try {
+    await confirmAccount(queryClient, reader, null)
     await apiPost(`${apiPath(slug)}/seen`, { version } satisfies MarkGroupRulesSeenRequest)
   } catch {
     return
   }
-  if (signedInEmail(queryClient) !== reader) return
+  if (!isStillSignedIn(queryClient, reader)) return
   // A read from before this one would bring the notice back.
   const wasReading = queryClient.isFetching({ queryKey }) > 0
   await queryClient.cancelQueries({ queryKey })

@@ -1,4 +1,4 @@
-import { expectChangeNotice, signInOnAnotherTab } from "../access/test-support"
+import { expectChangeNotice, OTHER_SESSION, signInOnAnotherTab } from "../access/test-support"
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import type { GroupSettings } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
@@ -103,6 +103,19 @@ describe("CA7: the link", () => {
     expect(field.value).toBe(urlOf(NEW))
     expect(document.activeElement).toBe(field)
     expect(writes(api)).toEqual([CREATE])
+  })
+
+  test("is not made when somebody else signs in while the one of now is read", async () => {
+    const api = open(null)
+    const generate = await screen.findByRole("button", { name: "Gerar link" })
+    api.handlers[READ] = () => {
+      vi.mocked(authClient.getSession).mockResolvedValue(OTHER_SESSION)
+      return Response.json({ invite: null })
+    }
+    fireEvent.click(generate)
+
+    await expectChangeNotice("O link não foi gerado.")
+    expect(writes(api)).toEqual([])
   })
 
   test("made by another admin in the meantime is kept", async () => {

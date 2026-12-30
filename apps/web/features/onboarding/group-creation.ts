@@ -8,7 +8,6 @@ import {
   type Me,
 } from "@meujogo/shared"
 import { queryOptions, type QueryClient } from "@tanstack/react-query"
-import { AccountChangedError } from "../../lib/account-errors"
 import { ApiError, apiGet, apiWrite, fieldErrorsOf, mayHaveBeenWritten } from "../../lib/api-client"
 import { apiQueryDefaults } from "../../lib/query-client"
 import { accessQuery, confirmAccount, isStillSignedIn } from "../access/access-query"
@@ -62,7 +61,8 @@ function keepUnanswered(queryClient: QueryClient, unanswered: Unanswered | null)
 /** Creates the group, or finds the one a request without an answer created. */
 export async function createGroup(queryClient: QueryClient, email: string, creation: Creation): Promise<CreatedGroup> {
   const { accountName, request } = creation
-  await confirmAccount(queryClient, email, NOT_CREATED_TEXT)
+  const confirm = () => confirmAccount(queryClient, email, NOT_CREATED_TEXT)
+  await confirm()
 
   const unanswered = readUnanswered(queryClient)
   const earlier = unanswered?.creation.request.requestId === request.requestId ? unanswered : null
@@ -70,8 +70,12 @@ export async function createGroup(queryClient: QueryClient, email: string, creat
   const found = earlier && (await findGroup(request.requestId))
   if (found) return finish(queryClient, email, { group: found, hasEarlierAnswers: isChanged })
 
-  if (accountName !== null) await renameAccount(accountName)
-  if (!isStillSignedIn(queryClient, email)) throw new AccountChangedError(NOT_CREATED_TEXT)
+  // Again before each write, because what comes before it takes long enough for somebody else to sign in.
+  if (earlier) await confirm()
+  if (accountName !== null) {
+    await renameAccount(accountName)
+    await confirm()
+  }
   const lastGroup = readLastGroup()
   // After an earlier try, the last group is the one of the request itself.
   const previousGroup = earlier && lastGroup === request.requestId ? earlier.previousGroup : lastGroup

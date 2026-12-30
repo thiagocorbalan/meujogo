@@ -9,7 +9,7 @@ import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryCli
 import { AccountNotConfirmedError } from "../../lib/account-errors"
 import { apiDelete, ApiError, apiGet, apiWrite } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { confirmAccount, isStillSignedIn, useAccountEmail } from "../access/access-query"
+import { confirmAccount, isStillSignedIn, useAccountEmail, type ConfirmAccount } from "../access/access-query"
 import { isNotFound, markGroupUnavailable, settingsKey } from "../group-shell/group-queries"
 
 const courtsPath = (slug: string) => `/groups/${slug}/venues`
@@ -39,7 +39,7 @@ export async function listCourts(slug: string): Promise<Venue[]> {
 type CourtsMutation<Input, Output> = {
   /** For the notice that another account signed in. */
   unsaved: string
-  write: (input: Input) => Promise<Output>
+  write: (input: Input, confirm: ConfirmAccount) => Promise<Output>
 }
 
 /** A write on the courts of the group: refreshes the list and, when refused by role, the access. */
@@ -49,8 +49,9 @@ export function useCourtsMutation<Input, Output>(slug: string, { unsaved, write 
   return useMutation({
     mutationKey: courtsKey(slug),
     mutationFn: async (input: Input) => {
-      await confirmAccount(queryClient, email, unsaved)
-      return write(input)
+      const confirm: ConfirmAccount = (left) => confirmAccount(queryClient, email, left)
+      await confirm(unsaved)
+      return write(input, confirm)
     },
     networkMode: "always",
     onSettled: (_output, error) => refreshAfterWrite(queryClient, slug, error),
@@ -58,7 +59,7 @@ export function useCourtsMutation<Input, Output>(slug: string, { unsaved, write 
 }
 
 export function refreshAfterWrite(queryClient: QueryClient, slug: string, error: unknown): void {
-  // Nothing was sent.
+  // Not sent, and what was saved before it is already in the list.
   if (error instanceof AccountNotConfirmedError) return
   const status = error instanceof ApiError ? error.status : null
   // Reading again would be refused too, and that takes the screen away with what was typed on it.

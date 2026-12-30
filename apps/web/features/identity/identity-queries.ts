@@ -52,11 +52,12 @@ export function useSaveIdentity({ group: { id, slug }, email, onDetailsSaved }: 
         onDetailsSaved()
       }
       if (emblem === undefined) return
-      if (!isStillSignedIn(queryClient, email)) throw new AccountChangedError("O emblema não foi salvo.")
       try {
+        if (changes) await confirmAccount(queryClient, email, "O emblema não foi salvo.")
         const emblemUrl = emblem ? await uploadEmblem(slug, emblem) : await removeEmblem(slug)
         if (isStillSignedIn(queryClient, email)) await storeEmblem(queryClient, { id, slug }, emblemUrl)
       } catch (error) {
+        if (error instanceof AccountChangedError) throw error
         throw new EmblemNotSavedError(error, { wasRemoval: emblem === null, wereDetailsSaved: changes !== null })
       }
     },

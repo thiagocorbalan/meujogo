@@ -6,7 +6,7 @@ import { COURTS_PATH, courtOf } from "../../../../../../../features/courts/test-
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
 import { groupsAs, SESSION } from "../../../../../../../features/group-shell/testing"
 import { ACCESS_QUERY_KEY } from "../../../../../../../lib/query-client"
-import { expectChangeNotice, signInOnAnotherTab } from "../../../../../../../features/access/test-support"
+import { expectChangeNotice, OTHER_SESSION, signInOnAnotherTab } from "../../../../../../../features/access/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -291,6 +291,22 @@ describe("when the answer of the creation is lost", () => {
     expect(routes(api)).toEqual([CREATE, CREATE])
   })
 
+  test.each([
+    ["creates nothing", false, "A quadra não foi salva."],
+    ["changes nothing in the one that was created", true, "A última mudança não foi salva."],
+  ])("%s when somebody else signs in while it looks for it", async (_, wasCreated, unsaved) => {
+    const { api } = await loseTheAnswer({ wasCreated })
+    type("Endereço", "Rua Clélia, 93")
+    api.handlers[LIST] = () => {
+      auth.getSession.mockResolvedValue(OTHER_SESSION)
+      return Response.json({ venues: wasCreated ? [arena, sesc] : [arena] })
+    }
+    save()
+
+    await expectChangeNotice(unsaved)
+    expect(routes(api)).toEqual([CREATE])
+  })
+
   test("sends nothing while the list cannot be read", async () => {
     const { api } = await loseTheAnswer({ wasCreated: true })
     api.handlers[LIST] = () => Promise.reject(new TypeError("Failed to fetch"))
@@ -378,4 +394,37 @@ test("registers nothing when somebody else signed in on another tab", async () =
   await expectChangeNotice("A quadra não foi salva.")
   expect(api.writes()).toEqual([])
   expect(navigation.replace).not.toHaveBeenCalled()
+})
+
+describe("between saving the court and marking it as the default", () => {
+  async function saveThen(session: unknown) {
+    const { api } = await open([arena], {
+      [CREATE]: () => {
+        auth.getSession.mockResolvedValue(session)
+        return Response.json(sesc, { status: 201 })
+      },
+    })
+    type("Nome", "Sesc Pompeia")
+    fireEvent.click(byDefault())
+    save()
+    return api
+  }
+
+  test("somebody else that signs in marks nothing, and is told only of that", async () => {
+    const api = await saveThen(OTHER_SESSION)
+
+    await expectChangeNotice("A quadra padrão não mudou.")
+    expect(routes(api)).toEqual([CREATE])
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("a session that is over is not another account", async () => {
+    const api = await saveThen({ data: null, error: null })
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /^A quadra foi salva, mas não virou a padrão\. Sua sessão acabou\./
+    )
+    expect(screen.queryByText(/Outra conta/)).toBeNull()
+    expect(routes(api)).toEqual([CREATE])
+  })
 })

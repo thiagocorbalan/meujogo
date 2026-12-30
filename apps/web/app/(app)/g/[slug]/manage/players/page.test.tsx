@@ -5,7 +5,7 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
 import { groupsAs, SESSION } from "../../../../../../features/group-shell/testing"
 import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
-import { expectChangeNotice, signInOnAnotherTab } from "../../../../../../features/access/test-support"
+import { expectChangeNotice, OTHER_SESSION, signInOnAnotherTab } from "../../../../../../features/access/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -799,6 +799,63 @@ describe("when somebody else signed in on another tab", () => {
     await expectChangeNotice(unsaved)
     expect(api.writes()).toEqual([])
     expect(screen.queryByRole("alert")).toBeNull()
+  })
+})
+
+describe("between saving the player and the photo", () => {
+  const dudu = playerOf({ name: "Dudu" })
+  const CREATE = `POST ${PLAYERS_PATH}`
+  const PATCH = `PATCH ${PLAYERS_PATH}/${lucao.id}`
+  const PHOTO_FAILED = "Dudu está no grupo, mas a foto não subiu."
+  const choosePhoto = (sheet: ReturnType<typeof within>) =>
+    fireEvent.change(sheet.getByLabelText(/^Foto/), { target: { files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] } })
+
+  async function createThen(session: unknown) {
+    const { api } = openList("admin", everyone, {
+      [CREATE]: () => {
+        auth.getSession.mockResolvedValue(session)
+        return Response.json(dudu, { status: 201 })
+      },
+    })
+    const sheet = await openNewPlayer()
+    type("Nome", "Dudu")
+    choosePhoto(sheet)
+    click("Adicionar")
+    return api
+  }
+
+  test("somebody else that signs in after the player is created sends no photo", async () => {
+    const api = await createThen(OTHER_SESSION)
+
+    await expectChangeNotice("A foto não foi salva.")
+    expect(api.writes().map(({ route }) => route)).toEqual([CREATE])
+    expect(screen.queryByText(/não subiu/)).toBeNull()
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("somebody else that signs in after the player is changed sends no photo", async () => {
+    const { api } = openList("admin", everyone, {
+      [PATCH]: () => {
+        auth.getSession.mockResolvedValue(OTHER_SESSION)
+        return Response.json({ ...lucao, nickname: "Lucaço" })
+      },
+    })
+    const sheet = await openPlayer(/^Lucão/)
+    type("Apelido", "Lucaço")
+    choosePhoto(sheet)
+    click("Salvar")
+
+    await expectChangeNotice("A foto não foi salva.")
+    expect(api.writes().map(({ route }) => route)).toEqual([PATCH])
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("a session that is over is still a photo that did not go up", async () => {
+    const api = await createThen({ data: null, error: null })
+
+    expect(await screen.findByText(PHOTO_FAILED)).toBeDefined()
+    expect(screen.queryByText(/Outra conta/)).toBeNull()
+    expect(api.writes().map(({ route }) => route)).toEqual([CREATE])
   })
 })
 

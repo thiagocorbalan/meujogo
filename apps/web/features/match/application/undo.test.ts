@@ -96,11 +96,11 @@ describe("undoing", () => {
     expect(onFailure).not.toHaveBeenCalled()
   })
 
-  test("falls with the goal that did not work, without a second failure", async () => {
+  test("falls with the goal that was refused, without a second failure", async () => {
     submit(GOAL)
     const { settled } = submit(UNDO)
     await arrive()
-    gateway.answer(new AnswerLost())
+    gateway.answer({ status: "rejected", code: "match_not_running", message: "Essa partida já acabou." })
 
     expect(await settled).toMatchObject({ isDone: false })
     expect(gateway.sent).toHaveLength(1)
@@ -157,6 +157,52 @@ describe("undoing", () => {
 
     expect(shown().events).toEqual([])
     expect(onFailure).toHaveBeenCalledOnce()
+  })
+})
+
+describe("undoing a goal whose answer got lost", () => {
+  const NOT_FOUND = { status: "rejected", code: "not_found", message: "Não encontramos." } as const
+
+  async function undoLostGoal() {
+    const { command } = submit(GOAL)
+    const { settled } = submit(UNDO)
+    await arrive()
+    gateway.answer(new AnswerLost())
+    await arrive()
+    expect(gateway.sent[1]).toEqual({ type: "undo", targetId: FIRST_ID })
+    return { recorded: after(command), settled }
+  }
+
+  test("takes it out of the server that recorded it, with nothing to tell", async () => {
+    const { recorded, settled } = await undoLostGoal()
+    read(recorded)
+    expect(shown().events).toEqual([])
+    await acceptNext()
+
+    expect(await settled).toMatchObject({ isDone: true })
+    expect(server.match).toMatchObject({ events: [], voidedEventIds: [FIRST_ID] })
+    expect(onFailure).not.toHaveBeenCalled()
+  })
+
+  test("is done when the server never recorded it", async () => {
+    const { settled } = await undoLostGoal()
+    gateway.answer(NOT_FOUND)
+
+    expect(await settled).toMatchObject({ isDone: true })
+    expect(commands.getSnapshot()).toEqual({ pending: [], failures: [] })
+    expect(onFailure).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ["the match is gone", () => null],
+    ["the goal got there after it", (recorded: ReceivedMatch) => recorded],
+  ])("is told as a failure when %s", async (_, loaded) => {
+    const { recorded, settled } = await undoLostGoal()
+    gateway.loaded = loaded(recorded)
+    gateway.answer(NOT_FOUND)
+
+    expect(await settled).toMatchObject({ isDone: false })
+    expect(onFailure.mock.calls).toMatchObject([[{ command: { type: "undo" }, error: { code: "not_found" } }]])
   })
 })
 

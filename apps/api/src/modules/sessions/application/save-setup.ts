@@ -1,4 +1,3 @@
-import { MAX_VESTS } from "@meujogo/shared"
 import { ForbiddenError, NotFoundError } from "../../../kernel/domain-error.js"
 import { hasMinimumRole, type GroupRole } from "../../../kernel/group-role.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
@@ -13,14 +12,11 @@ import type { SessionRef } from "./session-ref.js"
 import { requireSetup } from "./setup-goalkeepers.js"
 import { changeTeamVests, type VestChange } from "./team-vests.js"
 
-const VENUE_REFUSALS: Readonly<
-  Record<VestRefusal, readonly [field: string, text: string]>
+const VENUE_REFUSED_FIELDS: Readonly<
+  Record<VestRefusal, "name" | "addToVenue">
 > = {
-  name_taken: ["name", "A quadra já tem uma cor com esse nome."],
-  vest_set_full: [
-    "addToVenue",
-    `A quadra já tem ${String(MAX_VESTS)} cores, o máximo.`,
-  ],
+  name_taken: "name",
+  vest_set_full: "addToVenue",
 }
 
 export interface NewTeamVest extends VestChange {
@@ -83,8 +79,10 @@ export class SaveSetup {
         { name, hex }
       )
       if (refusal) {
-        const [field, text] = VENUE_REFUSALS[refusal]
-        throw new InvalidSetupError(`vests.${String(index)}.${field}`, text)
+        throw new InvalidSetupError(
+          `vests.${String(index)}.${VENUE_REFUSED_FIELDS[refusal]}`,
+          refusal
+        )
       }
     }
   }

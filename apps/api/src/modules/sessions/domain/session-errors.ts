@@ -1,4 +1,5 @@
 import { DomainError } from "../../../kernel/domain-error.js"
+import type { VestRefusal } from "../../../kernel/venue-vests.js"
 
 export class SessionSameDayError extends DomainError {
   readonly code = "session_same_day"
@@ -90,15 +91,25 @@ export class GoalkeepersLockedError extends DomainError {
   readonly code = "goalkeepers_locked"
 }
 
+export type SetupRefusal =
+  | VestRefusal
+  | "team_gone"
+  | "mode_has_no_goalkeeper"
+  | "unknown_slot"
+  | "slot_taken"
+  | "player_repeated"
+  | "player_unavailable"
+  | "replacement_required"
+  | "replacement_unavailable"
+
 /** Something chosen on a screen that is older than the session, or did not come from it. */
 export class InvalidSetupError extends DomainError {
-  readonly code = "validation_failed"
-  override readonly details: {
-    readonly fields: Readonly<Record<string, readonly string[]>>
-  }
+  readonly code = "invalid_setup"
 
-  constructor(field: string, text: string) {
+  constructor(
+    override readonly field: string,
+    readonly reason: SetupRefusal
+  ) {
     super()
-    this.details = { fields: { [field]: [text] } }
   }
 }

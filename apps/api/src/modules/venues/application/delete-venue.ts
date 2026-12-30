@@ -1,5 +1,6 @@
+import type { VenueRef } from "../../../kernel/venue-vests.js"
 import { DefaultVenueRequiredError } from "../domain/venue-errors.js"
-import type { VenueRef, VenueRepository } from "./ports/venue-repository.js"
+import type { VenueRepository } from "./ports/venue-repository.js"
 import { requireVenue } from "./require-venue.js"
 
 export class DeleteVenue {

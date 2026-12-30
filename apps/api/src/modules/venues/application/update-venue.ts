@@ -1,9 +1,10 @@
+import type { VenueRef } from "../../../kernel/venue-vests.js"
 import {
   requireVestPerTeam,
   type Venue,
   type VenueDetails,
 } from "../domain/venue.js"
-import type { VenueRef, VenueRepository } from "./ports/venue-repository.js"
+import type { VenueRepository } from "./ports/venue-repository.js"
 import { requireVenue } from "./require-venue.js"
 
 export class UpdateVenue {

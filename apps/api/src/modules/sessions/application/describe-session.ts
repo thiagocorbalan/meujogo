@@ -39,12 +39,12 @@ export class DescribeSession {
       queue: queueOf(roster.players),
       setup:
         session.status === "drawn"
-          ? await this.describeSetup(ref, session, roster)
+          ? await this.readSetup(ref, session, roster)
           : null,
     }
   }
 
-  private async describeSetup(
+  private async readSetup(
     ref: SessionRef,
     { config }: Session,
     roster: Roster

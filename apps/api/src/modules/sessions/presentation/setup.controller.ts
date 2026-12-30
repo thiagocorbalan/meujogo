@@ -13,6 +13,7 @@ import type { AuthenticatedUser } from "../../../kernel/authenticated-user.js"
 import type { GroupAccess } from "../../../kernel/group-access.js"
 import { SaveSetup } from "../application/save-setup.js"
 import { SessionPresenter } from "./session-presenter.js"
+import { throwAsInvalidField } from "./setup-refusals.js"
 
 @Controller("groups/:slug/sessions/:sessionId")
 export class SetupController {
@@ -30,20 +31,22 @@ export class SetupController {
     @Body(new ZodValidationPipe(saveSetupRequestSchema))
     { vests, goalkeepers, firstMatch }: SaveSetupRequest
   ): Promise<SessionResponse> {
-    const session = await this.saveSetup.execute({
-      groupId,
-      sessionId,
-      role,
-      vests,
-      goalkeepers: goalkeepers.map(
-        ({ slot, playerId, replacementPlayerId }) => ({
-          slot,
-          playerId,
-          replacementId: replacementPlayerId,
-        })
-      ),
-      firstMatch,
-    })
+    const session = await this.saveSetup
+      .execute({
+        groupId,
+        sessionId,
+        role,
+        vests,
+        goalkeepers: goalkeepers.map(
+          ({ slot, playerId, replacementPlayerId }) => ({
+            slot,
+            playerId,
+            replacementId: replacementPlayerId,
+          })
+        ),
+        firstMatch,
+      })
+      .catch(throwAsInvalidField)
     return this.presenter.show(session, { groupId, userId })
   }
 }

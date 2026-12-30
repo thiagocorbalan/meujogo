@@ -2,8 +2,10 @@ import {
   assignGoalkeepers,
   goalkeeperSlots,
   type AssignGoalkeepersInput,
+  type AssignmentRefused,
   type FieldTeams,
   type GoalkeeperRefusal,
+  type GoalkeeperRequest,
   type GoalkeeperSlot,
   type GoalkeepersAssigned,
 } from "@meujogo/engines"
@@ -15,31 +17,21 @@ import type { SessionConfig } from "../domain/session.js"
 import type { Roster } from "./ports/attendance-roster.js"
 import type { Setup } from "./ports/setup-store.js"
 import { sessionPlayersOf } from "./session-players.js"
-import { TEAM_GONE } from "./team-vests.js"
 
 type Rule = Pick<SessionConfig, "goalkeeperMode">
 type Goal = Omit<AssignGoalkeepersInput, "requests">
 type Refusal = Exclude<GoalkeeperRefusal, "locked">
 
 const REFUSED_FIELDS: Readonly<
-  Record<Refusal, readonly [field: string, text: string]>
+  Record<Refusal, "slot" | "playerId" | "replacementPlayerId">
 > = {
-  mode_has_no_goalkeeper: ["slot", "Este jogo não tem goleiro fixo."],
-  unknown_slot: ["slot", "Este gol não é deste jogo."],
-  slot_taken: ["slot", "Este gol já tem goleiro."],
-  player_repeated: ["playerId", "Este jogador está repetido."],
-  player_unavailable: [
-    "playerId",
-    "Este jogador não pode ir para o gol agora.",
-  ],
-  replacement_required: [
-    "replacementPlayerId",
-    "Escolha quem entra na linha no lugar dele.",
-  ],
-  replacement_unavailable: [
-    "replacementPlayerId",
-    "Este jogador não pode entrar na linha agora.",
-  ],
+  mode_has_no_goalkeeper: "slot",
+  unknown_slot: "slot",
+  slot_taken: "slot",
+  player_repeated: "playerId",
+  player_unavailable: "playerId",
+  replacement_required: "replacementPlayerId",
+  replacement_unavailable: "replacementPlayerId",
 }
 
 export function requireSetup(
@@ -52,19 +44,7 @@ export function requireSetup(
     ...goalOf(roster, config, firstMatch),
     requests: goalkeepers,
   })
-  if (outcome.accepted) return
-  if (outcome.refusal === "locked") throw new GoalkeepersLockedError()
-  const { refusal, slot } = outcome
-  const index = goalkeepers.findIndex((request) => request.slot === slot)
-  const isOldTeam =
-    refusal === "unknown_slot" &&
-    config.goalkeeperMode === "per_team" &&
-    "teamId" in slot
-  const [field, text] = REFUSED_FIELDS[refusal]
-  throw new InvalidSetupError(
-    `goalkeepers.${String(index)}.${field}`,
-    isOldTeam ? TEAM_GONE : text
-  )
+  if (!outcome.accepted) throw errorOf(outcome, goalkeepers, config)
 }
 
 /** The saved goalkeepers that still hold, and the goals without one. */
@@ -120,7 +100,30 @@ function requireTeamsOfSession(
 ): void {
   for (const field of ["teamAId", "teamBId"] as const) {
     if (!teams.some(({ id }) => id === match[field])) {
-      throw new InvalidSetupError(`firstMatch.${field}`, TEAM_GONE)
+      throw new InvalidSetupError(`firstMatch.${field}`, "team_gone")
     }
   }
+}
+
+function errorOf(
+  outcome: AssignmentRefused,
+  requests: readonly GoalkeeperRequest[],
+  { goalkeeperMode }: Rule
+): GoalkeepersLockedError | InvalidSetupError {
+  if (outcome.refusal === "locked") return new GoalkeepersLockedError()
+  const { refusal, slot } = outcome
+  const index = requests.findIndex((request) => isSameSlot(request.slot, slot))
+  const isOldTeam =
+    refusal === "unknown_slot" &&
+    goalkeeperMode === "per_team" &&
+    "teamId" in slot
+  return new InvalidSetupError(
+    `goalkeepers.${String(index)}.${REFUSED_FIELDS[refusal]}`,
+    isOldTeam ? "team_gone" : refusal
+  )
+}
+
+function isSameSlot(one: GoalkeeperSlot, other: GoalkeeperSlot): boolean {
+  if ("side" in one) return "side" in other && one.side === other.side
+  return "teamId" in other && one.teamId === other.teamId
 }

@@ -106,6 +106,8 @@ export const drawPreviewResponseSchema = z.object({
   queue: z.array(playerIdentitySchema),
   /** No other balanced division is possible, so the teams are the same again. */
   repeated: z.boolean(),
+  /** What saving these teams, with this version, would answer now. */
+  canSave: z.boolean(),
   /** Goes back with the teams when they are saved. */
   attendanceVersion: z.string().min(1).max(MAX_ATTENDANCE_VERSION),
 })

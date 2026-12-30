@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { AttendancePlayer } from "./attendance.js"
 import {
+  isSavable,
   drawBasisOf,
   drawPoolOf,
   idsOf,
@@ -296,6 +297,32 @@ describe("requireLineup (RN-041, RN-042)", () => {
     expect(check([["a", "b", "c"], []], [], few)).toThrow(NotEnoughPlayersError)
     expect(check([["a"], ["b"]], ["c"], few)).toThrow(NotEnoughPlayersError)
     expect(check([["a", "x"], ["c"]], [], few)).toThrow(InvalidLineupError)
+  })
+
+  it("needs two teams, even with nobody to divide", () => {
+    const nobody = {
+      current: [],
+      queued: 0,
+      possible: { teamCount: 0, missingPlayers: 4 },
+    }
+
+    expect(check([], [], nobody)).toThrow(InvalidLineupError)
+    expect(check([], rule.current)).toThrow(InvalidLineupError)
+  })
+
+  it("says the same without throwing", () => {
+    const { current } = rule
+    const queue = current.slice(4)
+    const teams = [current.slice(0, 2), current.slice(2, 4)]
+
+    expect(isSavable({ teams, queue }, rule)).toBe(true)
+    expect(isSavable({ teams, queue: [] }, rule)).toBe(false)
+    expect(
+      isSavable(
+        { teams, queue },
+        { ...rule, possible: { teamCount: 1, missingPlayers: 1 } }
+      )
+    ).toBe(false)
   })
 
   it("refuses a goalkeeper in a team, and accepts one in the queue", () => {

@@ -1,20 +1,17 @@
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
-import { isGoalkeeper } from "../domain/attendance.js"
-import { idsOf, playersOf, requireLineup, type Lineup } from "../domain/draw.js"
+import { requireLineup, type Lineup } from "../domain/draw.js"
 import { requireTeamsUnlocked } from "../domain/session-status.js"
-import type { Session, SessionConfig } from "../domain/session.js"
+import type { Session } from "../domain/session.js"
 import {
   requireCurrentVersion,
-  type CurrentPool,
   type DrawPoolLoader,
 } from "./draw-pool-loader.js"
+import { lineupRuleOf } from "./lineup-rule.js"
 import type { DrawWriter, NewDraw } from "./ports/draw-writer.js"
 import type { SessionLock } from "./ports/session-lock.js"
 import type { VestSetReader } from "./ports/vest-set-reader.js"
 import type { SessionRef } from "./session-ref.js"
-import { measureTeams, queueOf } from "./session-roster.js"
-import { countPoolTeams } from "./team-count.js"
 import { readTeamLabels } from "./team-labels.js"
 
 export interface SaveDrawOrder extends SessionRef {
@@ -47,7 +44,7 @@ export class SaveDraw {
       requireTeamsUnlocked(session.status)
       const current = await this.pools.load(ref, session)
       requireCurrentVersion(current, attendanceVersion)
-      requireSavable(lineup, current, session.config)
+      requireLineup(lineup, lineupRuleOf(current, session.config))
       const draw = await this.toDraw(ref, lineup)
       await this.writer.saveDraw(ref, draw, { changedBy, at: this.now() })
       return { ...session, status: "drawn" }
@@ -67,22 +64,4 @@ export class SaveDraw {
       queue,
     }
   }
-}
-
-function requireSavable(
-  lineup: Lineup,
-  { pool, roster }: CurrentPool,
-  config: SessionConfig
-): void {
-  const players = playersOf(pool)
-  requireLineup(lineup, {
-    ...config,
-    possible: countPoolTeams(pool, config),
-    savedSizes: measureTeams(roster).map(({ size }) => size),
-    current: idsOf(players),
-    queued: queueOf(players).length,
-    goalkeepers: idsOf(
-      players.filter((player) => isGoalkeeper(player, config))
-    ),
-  })
 }

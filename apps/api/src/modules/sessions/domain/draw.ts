@@ -1,3 +1,4 @@
+import type { DomainError } from "../../../kernel/domain-error.js"
 import {
   isGoalkeeper,
   type AttendancePlayer,
@@ -10,6 +11,8 @@ import {
   TooManyPlayersError,
 } from "./session-errors.js"
 import type { SessionConfig } from "./session.js"
+
+const MIN_TEAMS = 2
 
 type Candidate = Pick<AttendancePlayer, "answer" | "position">
 
@@ -166,12 +169,26 @@ export function requireSavedLineup(lineup: Lineup, saved: Lineup): void {
 }
 
 export function requireLineup(lineup: Lineup, rule: LineupRule): void {
-  if (!hasRightPeople(lineup, rule)) throw new InvalidLineupError()
-  if (hasSavedSizes(lineup, rule)) return
+  const refusal = refusalOf(lineup, rule)
+  if (refusal) throw refusal
+}
+
+export function isSavable(lineup: Lineup, rule: LineupRule): boolean {
+  return refusalOf(lineup, rule) === null
+}
+
+function refusalOf(lineup: Lineup, rule: LineupRule): DomainError | null {
+  const { missingPlayers, teamCount } = rule.possible
+  if (!hasRightPeople(lineup, rule) || lineup.teams.length < MIN_TEAMS) {
+    return new InvalidLineupError()
+  }
+  if (hasSavedSizes(lineup, rule)) return null
+  if (missingPlayers > 0) return new NotEnoughPlayersError(missingPlayers)
+  // Who arrives after the draw may fill one more team, but does not force it.
+  const teamCounts = [teamCount, rule.savedSizes.length]
   const hasRightSizes =
-    acceptedTeamCounts(rule).includes(lineup.teams.length) &&
-    hasTeamSizes(lineup, rule)
-  if (!hasRightSizes) throw new InvalidLineupError()
+    teamCounts.includes(lineup.teams.length) && hasTeamSizes(lineup, rule)
+  return hasRightSizes ? null : new InvalidLineupError()
 }
 
 /** Who gives up leaves a spot, and the others can still change places. */
@@ -194,11 +211,6 @@ function hasRightPeople(
     areSamePeople([...inTeams, ...queue], current) &&
     !inTeams.some((id) => goalkeepers.includes(id))
   )
-}
-
-/** Who arrives after the draw may fill one more team, but does not force it. */
-function acceptedTeamCounts({ possible, savedSizes }: LineupRule): number[] {
-  return [requireTeamCount(possible), savedSizes.length]
 }
 
 function hasTeamSizes(lineup: Lineup, rule: LineupRule): boolean {

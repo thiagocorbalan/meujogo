@@ -1,7 +1,8 @@
 import { summarizeTeam, type TeamSummary } from "@meujogo/engines"
 import { hasMinimumRole, type GroupRole } from "../../../kernel/group-role.js"
-import type { Lineup } from "../domain/draw.js"
+import { isSavable, type Lineup } from "../domain/draw.js"
 import type { DrawState } from "./draw-state-loader.js"
+import { lineupRuleOf } from "./lineup-rule.js"
 import type { RosterPlayer } from "./ports/attendance-roster.js"
 import { valueOf } from "./session-roster.js"
 import type { TeamLabel } from "./team-labels.js"
@@ -22,11 +23,12 @@ export interface DrawPreview {
   readonly teams: readonly PreviewedTeam[]
   readonly queue: readonly RosterPlayer[]
   readonly repeated: boolean
+  readonly canSave: boolean
   readonly attendanceVersion: string
 }
 
 export function describeDraw(
-  { roster, rated, attendanceVersion }: DrawState,
+  state: DrawState,
   {
     lineup,
     labels,
@@ -39,6 +41,7 @@ export function describeDraw(
     readonly role: GroupRole
   }
 ): DrawPreview {
+  const { roster, rated, session, attendanceVersion } = state
   const byId = new Map(roster.players.map((player) => [player.id, player]))
   const toPlayers = (ids: readonly string[]) =>
     ids.map((id) => valueOf(byId, id))
@@ -54,6 +57,7 @@ export function describeDraw(
     }),
     queue: toPlayers(lineup.queue),
     repeated,
+    canSave: isSavable(lineup, lineupRuleOf(state, session.config)),
     attendanceVersion,
   }
 }

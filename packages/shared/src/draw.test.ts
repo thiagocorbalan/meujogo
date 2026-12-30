@@ -48,6 +48,7 @@ const preview = {
   ],
   queue: [{ ...player, id: idOf(2), isMe: false }],
   repeated: false,
+  canSave: true,
   attendanceVersion: "abc",
 }
 
@@ -193,6 +194,12 @@ describe("drawPreviewResponseSchema (RN-216, RN-220)", () => {
         drawPreviewResponseSchema.parse(response).teams[0]?.summary ?? {}
       )
     ).toEqual(["averageElo", "goalsPerMatch"])
+  })
+
+  it("needs to tell if the teams can be saved", () => {
+    expect(
+      issuesOf(drawPreviewResponseSchema, { ...preview, canSave: undefined })
+    ).toHaveLength(1)
   })
 
   it("drops the attributes of a player", () => {

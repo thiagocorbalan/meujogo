@@ -1,5 +1,5 @@
 import type { GoalkeeperRequest } from "@meujogo/engines"
-import { and, asc, eq, type SQL } from "drizzle-orm"
+import { and, asc, eq } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
 import {
   gameSession,
@@ -13,7 +13,7 @@ import type {
   TeamVest,
 } from "../application/ports/setup-store.js"
 import type { SessionRef } from "../application/session-ref.js"
-import { isSession } from "./session-rows.js"
+import { isGoalkeeperOf, isSession } from "./session-rows.js"
 
 type GoalkeeperRow = Pick<
   typeof sessionGoalkeeper.$inferSelect,
@@ -151,11 +151,4 @@ function slotOf({
   if (side) return { side }
   if (teamId) return { teamId }
   throw new Error("Goalkeeper without a side and a team")
-}
-
-function isGoalkeeperOf({ groupId, sessionId }: SessionRef): SQL | undefined {
-  return and(
-    eq(sessionGoalkeeper.groupId, groupId),
-    eq(sessionGoalkeeper.sessionId, sessionId)
-  )
 }

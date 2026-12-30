@@ -200,7 +200,7 @@ export class InMemoryAttendance
   }
 
   async saveAnswer(ref: PlayerInSession, answer: SavedAnswer) {
-    await this.eraseAnswer(ref)
+    this.removeAnswer(ref)
     const { groupId, sessionId, playerId } = ref
     const isTaken = this.tables.answers.some(
       (row) =>
@@ -213,8 +213,18 @@ export class InMemoryAttendance
   }
 
   async eraseAnswer(ref: PlayerInSession) {
-    this.requireTurn()
-    this.tables.answers = this.tables.answers.filter((row) => !isSame(row, ref))
+    this.removeAnswer(ref)
+    this.tables.setups = this.tables.setups.map((setup) =>
+      setup.groupId === ref.groupId && setup.sessionId === ref.sessionId
+        ? {
+            ...setup,
+            goalkeepers: setup.goalkeepers.filter(
+              ({ playerId, replacementId }) =>
+                ![playerId, replacementId].includes(ref.playerId)
+            ),
+          }
+        : setup
+    )
   }
 
   async joinTeam(ref: PlayerInSession, teamId: string) {
@@ -369,6 +379,11 @@ export class InMemoryAttendance
         : row
     )
     this.replaceStatus({ sessionId, groupId }, "preparing")
+  }
+
+  private removeAnswer(ref: PlayerInSession) {
+    this.requireTurn()
+    this.tables.answers = this.tables.answers.filter((row) => !isSame(row, ref))
   }
 
   private eraseSetup(sessionId: string) {

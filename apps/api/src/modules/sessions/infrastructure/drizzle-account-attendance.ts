@@ -1,9 +1,10 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm"
+import { and, asc, eq, inArray, isNull, or } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
 import {
   attendance,
   gameSession,
   player,
+  sessionGoalkeeper,
   teamPlayer,
 } from "../../../db/schema/index.js"
 import type { AccountAttendance } from "../application/ports/account-attendance.js"
@@ -44,6 +45,17 @@ export class DrizzleAccountAttendance implements AccountAttendance {
           inArray(teamPlayer.sessionId, [...sessionIds]),
           inArray(teamPlayer.playerId, playerIds),
           isNull(teamPlayer.leftAt)
+        )
+      )
+    await this.db
+      .delete(sessionGoalkeeper)
+      .where(
+        and(
+          inArray(sessionGoalkeeper.sessionId, [...sessionIds]),
+          or(
+            inArray(sessionGoalkeeper.playerId, playerIds),
+            inArray(sessionGoalkeeper.replacementPlayerId, playerIds)
+          )
         )
       )
     await this.db

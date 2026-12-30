@@ -14,7 +14,7 @@ import type {
 } from "../application/ports/draw-writer.js"
 import type { SessionRef } from "../application/session-ref.js"
 import type { SessionStatus } from "../domain/session-status.js"
-import { isSession } from "./session-rows.js"
+import { isGoalkeeperOf, isSession } from "./session-rows.js"
 
 export class DrizzleDrawWriter implements DrawWriter {
   constructor(private readonly db: Database) {}
@@ -74,14 +74,7 @@ export class DrizzleDrawWriter implements DrawWriter {
 
   /** Points to the teams, so it goes before them. */
   private async eraseSetup(ref: SessionRef): Promise<void> {
-    await this.db
-      .delete(sessionGoalkeeper)
-      .where(
-        and(
-          eq(sessionGoalkeeper.groupId, ref.groupId),
-          eq(sessionGoalkeeper.sessionId, ref.sessionId)
-        )
-      )
+    await this.db.delete(sessionGoalkeeper).where(isGoalkeeperOf(ref))
     await this.db
       .update(gameSession)
       .set({ firstTeamAId: null, firstTeamBId: null })

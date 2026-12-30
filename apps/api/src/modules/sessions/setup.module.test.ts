@@ -883,6 +883,22 @@ describe("a setup that grew old", () => {
     await expectOnlyMissing("a")
   })
 
+  it.each([
+    ["the goalkeeper", () => keeper(0), "b"],
+    ["the field player in the goal", () => memberOf(teamB), "a"],
+    ["who would take the line", () => waiting(), "a"],
+  ] as const)(
+    "%s is inactivated: nothing of the setup keeps the player in the group",
+    async (_who, playerOf, sideLeft) => {
+      await statusChanged(playerOf())
+
+      const [saved] = store.tables.setups
+      expect(saved?.goalkeepers.map(({ slot }) => slot)).toEqual([
+        { side: sideLeft },
+      ])
+    }
+  )
+
   it("the goalkeeper deletes the account", async () => {
     register(keeper(0), { userId: "gone" })
     const games = night.app.get<AccountGames>(ACCOUNT_GAMES, { strict: false })

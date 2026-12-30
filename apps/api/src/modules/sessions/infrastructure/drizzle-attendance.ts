@@ -1,8 +1,9 @@
-import { and, asc, eq, isNull, type SQL } from "drizzle-orm"
+import { and, asc, eq, isNull, or, type SQL } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
 import {
   attendance,
   player,
+  sessionGoalkeeper,
   team,
   teamPlayer,
 } from "../../../db/schema/index.js"
@@ -18,6 +19,7 @@ import type {
   SavedAnswer,
 } from "../application/ports/attendance-writer.js"
 import type { SessionRef } from "../application/session-ref.js"
+import { isGoalkeeperOf } from "./session-rows.js"
 
 export class DrizzleAttendance implements RosterReader, AttendanceWriter {
   constructor(private readonly db: Database) {}
@@ -45,6 +47,18 @@ export class DrizzleAttendance implements RosterReader, AttendanceWriter {
   }
 
   async eraseAnswer(ref: PlayerInSession): Promise<void> {
+    const { playerId } = ref
+    await this.db
+      .delete(sessionGoalkeeper)
+      .where(
+        and(
+          isGoalkeeperOf(ref),
+          or(
+            eq(sessionGoalkeeper.playerId, playerId),
+            eq(sessionGoalkeeper.replacementPlayerId, playerId)
+          )
+        )
+      )
     await this.db.delete(attendance).where(isIn(attendance, ref))
   }
 

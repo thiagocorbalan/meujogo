@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { apiErrorSchema } from "./api-error.ts"
+import { playerIdentitySchema, teamIdentitySchema } from "./attendance.ts"
 import { editableGroupSettingsSchema } from "./group-settings.ts"
 import { venueSchema } from "./venues.ts"
 
@@ -38,6 +39,13 @@ export const sessionConfigSchema = editableGroupSettingsSchema.pick({
 
 const plannedMatchesSchema = z.int().min(1)
 
+export const sessionTeamSchema = teamIdentitySchema.extend({
+  /** From 1, in the order of the session. */
+  position: z.int().min(1),
+  /** Who is in the team now. */
+  players: z.array(playerIdentitySchema),
+})
+
 export const sessionSchema = z.object({
   id: z.uuid(),
   startsAt: z.iso.datetime(),
@@ -50,6 +58,10 @@ export const sessionSchema = z.object({
     mapsUrl: true,
   }),
   config: sessionConfigSchema,
+  /** Empty before the draw. */
+  teams: z.array(sessionTeamSchema),
+  /** In order. */
+  queue: z.array(playerIdentitySchema),
 })
 
 export const createSessionRequestSchema = z.object({
@@ -81,6 +93,7 @@ export const sessionSameDayErrorSchema = apiErrorSchema.extend({
 
 export type GameSessionStatus = z.infer<typeof gameSessionStatusSchema>
 export type SessionConfig = z.infer<typeof sessionConfigSchema>
+export type SessionTeam = z.infer<typeof sessionTeamSchema>
 export type Session = z.infer<typeof sessionSchema>
 export type CreateSessionRequest = z.infer<typeof createSessionRequestSchema>
 export type CurrentSessionResponse = z.infer<

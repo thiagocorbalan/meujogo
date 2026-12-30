@@ -16,30 +16,39 @@ export const myAnswerSchema = z.enum(
   OPTION_REQUIRED
 )
 
-export const attendancePlayerSchema = playerSchema
-  .pick({
-    id: true,
-    name: true,
-    nickname: true,
-    avatarUrl: true,
-    position: true,
-    type: true,
-    elo: true,
-    isMe: true,
-  })
-  .extend({
-    /** `null` while the player has not answered. */
-    status: attendanceStatusSchema.nullable(),
-    /** The place in the queue, from 1, and only of who is `queued`. */
-    queuePosition: z.int().min(1).nullable(),
-    teamId: z.uuid().nullable(),
-  })
+/** What every member sees of a player in a session. */
+export const playerIdentitySchema = playerSchema.pick({
+  id: true,
+  name: true,
+  nickname: true,
+  avatarUrl: true,
+  position: true,
+  type: true,
+  elo: true,
+  isMe: true,
+})
+
+export const attendancePlayerSchema = playerIdentitySchema.extend({
+  /** `null` while the player has not answered. */
+  status: attendanceStatusSchema.nullable(),
+  /** The place in the queue, from 1, and only of who is `queued`. */
+  queuePosition: z.int().min(1).nullable(),
+  teamId: z.uuid().nullable(),
+})
+
+export const teamIdentitySchema = z.object({
+  id: z.uuid(),
+  name: z.string().min(1),
+  colorName: z.string().min(1),
+  colorHex: z.string().regex(/^#[0-9A-F]{6}$/),
+})
 
 export const attendanceCounterSchema = z.object({
   /** Includes the goalkeepers when the session has no goalkeeper strategy. */
   outfieldConfirmed: z.int().min(0),
+  /** The teams of the draw or, before it, the ones that the confirmed fill. */
   teamCount: z.int().min(0),
-  /** `null` when the session already has its maximum of teams. */
+  /** `null` after the draw, or when the confirmed already fill the maximum of teams. */
   missingForNextTeam: z.int().min(1).nullable(),
   goalkeepersConfirmed: z.int().min(0),
   /** `null` when there is no limit. */
@@ -48,12 +57,7 @@ export const attendanceCounterSchema = z.object({
 
 /** A team that takes one more player now. */
 export const openSpotSchema = z.object({
-  team: z.object({
-    id: z.uuid(),
-    name: z.string().min(1),
-    colorName: z.string().min(1),
-    colorHex: z.string().regex(/^#[0-9A-F]{6}$/),
-  }),
+  team: teamIdentitySchema,
   /** The first of the queue, or `null` when nobody waits. */
   suggestedPlayerId: z.uuid().nullable(),
 })
@@ -93,8 +97,10 @@ export const goalkeeperLimitReachedErrorSchema = apiErrorSchema.extend({
 
 export type AttendanceStatus = z.infer<typeof attendanceStatusSchema>
 export type MyAnswer = z.infer<typeof myAnswerSchema>
+export type PlayerIdentity = z.infer<typeof playerIdentitySchema>
 export type AttendancePlayer = z.infer<typeof attendancePlayerSchema>
 export type AttendanceCounter = z.infer<typeof attendanceCounterSchema>
+export type TeamIdentity = z.infer<typeof teamIdentitySchema>
 export type OpenSpot = z.infer<typeof openSpotSchema>
 export type MyAttendance = z.infer<typeof myAttendanceSchema>
 export type AttendanceResponse = z.infer<typeof attendanceResponseSchema>

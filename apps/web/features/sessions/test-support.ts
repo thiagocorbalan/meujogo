@@ -33,6 +33,8 @@ export function sessionOf(fields: Partial<Session> = {}): Session {
       drawMode: "balanced",
       eloKFactor: 32,
     },
+    teams: [],
+    queue: [],
     ...fields,
   }
 }

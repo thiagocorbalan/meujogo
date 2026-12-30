@@ -21,6 +21,11 @@ import { ACCOUNT_ATTENDANCE } from "../modules/sessions/application/ports/accoun
 import { ROSTER_READER } from "../modules/sessions/application/ports/attendance-roster.js"
 import { ATTENDANCE_WRITER } from "../modules/sessions/application/ports/attendance-writer.js"
 import { DRAW_WRITER } from "../modules/sessions/application/ports/draw-writer.js"
+import { GOAL_HISTORY } from "../modules/sessions/application/ports/goal-history.js"
+import {
+  MATCH_EVENT_READER,
+  MATCH_EVENT_WRITER,
+} from "../modules/sessions/application/ports/match-event-store.js"
 import {
   MATCH_READER,
   MATCH_WRITER,
@@ -133,6 +138,9 @@ export async function openSessionsApp(
     SETUP_WRITER,
     MATCH_READER,
     MATCH_WRITER,
+    MATCH_EVENT_READER,
+    MATCH_EVENT_WRITER,
+    GOAL_HISTORY,
   ]) {
     builder.overrideProvider(port).useValue(store)
   }

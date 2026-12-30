@@ -1,6 +1,6 @@
-import { playedSeconds } from "@meujogo/engines"
+import { playedSeconds, scoreOf } from "@meujogo/engines"
 import { NotFoundError } from "../../../kernel/domain-error.js"
-import { lastFinishedAtOf, type Match } from "../domain/match.js"
+import { lastFinishedAtOf, type Match, type Score } from "../domain/match.js"
 import { toClock } from "./match-clock.js"
 import type {
   Roster,
@@ -8,6 +8,10 @@ import type {
   RosterReader,
   RosterTeam,
 } from "./ports/attendance-roster.js"
+import type {
+  MatchEventReader,
+  StoredEvent,
+} from "./ports/match-event-store.js"
 import type {
   MatchReader,
   MatchRef,
@@ -23,6 +27,9 @@ export interface TeamOnField extends RosterTeam {
 
 export interface MatchView extends Match {
   readonly teams: { readonly a: TeamOnField; readonly b: TeamOnField }
+  /** In the order they were recorded, without the voided ones. */
+  readonly events: readonly StoredEvent[]
+  readonly score: Score
   readonly durationMin: number
   readonly lastFinishedAt: Date | null
   readonly serverNow: Date
@@ -33,6 +40,7 @@ export class GetMatch {
     private readonly sessions: SessionFinder,
     private readonly rosters: RosterReader,
     private readonly matches: MatchReader,
+    private readonly events: MatchEventReader,
     private readonly now: () => Date
   ) {}
 
@@ -44,6 +52,8 @@ export class GetMatch {
     const participations = await this.matches.listParticipations(ref)
     const match = await this.matches.findMatch(ref)
     if (!match) throw new NotFoundError()
+    // After the match: read before its end, the last goal would be missing from an ended one.
+    const events = await this.events.listEvents(ref)
     const lastFinishedAt = lastFinishedAtOf(await this.matches.listMatches(ref))
 
     const present = onField(participations, match)
@@ -53,6 +63,8 @@ export class GetMatch {
         a: describeTeam(match.teamAId, present, roster),
         b: describeTeam(match.teamBId, present, roster),
       },
+      events: events.filter(({ isVoided }) => !isVoided),
+      score: scoreOf(events, match),
       durationMin: session.config.matchDurationMin,
       lastFinishedAt,
       serverNow: this.now(),

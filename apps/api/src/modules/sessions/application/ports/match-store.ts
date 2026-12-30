@@ -19,7 +19,9 @@ export interface Participant {
 }
 
 export interface Participation extends Participant {
-  /** In seconds of played time. `null` while on the field. */
+  /** In seconds of played time, as when the player left. */
+  readonly enteredAtS: number
+  /** `null` while on the field. */
   readonly leftAtS: number | null
 }
 

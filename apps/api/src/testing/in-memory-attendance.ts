@@ -1,3 +1,8 @@
+import {
+  SCORING_TYPES,
+  type MatchEvent,
+  type ScoringEvent,
+} from "@meujogo/engines"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { randomUUID } from "node:crypto"
 import type { TransactionRunner } from "../kernel/transaction-runner.js"
@@ -18,6 +23,16 @@ import type {
   DrawWriter,
   NewDraw,
 } from "../modules/sessions/application/ports/draw-writer.js"
+import type {
+  GoalHistory,
+  GoalTally,
+} from "../modules/sessions/application/ports/goal-history.js"
+import type {
+  EventRecord,
+  MatchEventReader,
+  MatchEventWriter,
+  StoredEvent,
+} from "../modules/sessions/application/ports/match-event-store.js"
 import type {
   MatchEnd,
   MatchReader,
@@ -72,6 +87,7 @@ type StoredInjury = Injury & { releasedAt: Date | null }
 
 type StoredMatch = Match & SessionRef
 type StoredParticipation = Participation & MatchRef
+type EventRow = MatchRef & { event: StoredEvent }
 
 interface Tables {
   sessions: StoredSession[]
@@ -83,6 +99,9 @@ interface Tables {
   setups: (SessionRef & Setup)[]
   matches: StoredMatch[]
   participations: StoredParticipation[]
+  events: EventRow[]
+  /** Of the sessions that are closed. */
+  tallies: GoalTally[]
   /** Of the only venue. */
   vestSet: Vest[]
 }
@@ -110,7 +129,10 @@ export class InMemoryAttendance
     SetupReader,
     SetupWriter,
     MatchReader,
-    MatchWriter
+    MatchWriter,
+    MatchEventReader,
+    MatchEventWriter,
+    GoalHistory
 {
   tables: Tables = {
     sessions: [],
@@ -122,6 +144,8 @@ export class InMemoryAttendance
     setups: [],
     matches: [],
     participations: [],
+    events: [],
+    tallies: [],
     vestSet: [
       { name: "Amarelo", hex: "#F2C200", isDefault: true },
       { name: "Vermelho", hex: "#D93636", isDefault: true },
@@ -478,6 +502,7 @@ export class InMemoryAttendance
         ...ref,
         ...participant,
         matchId: id,
+        enteredAtS: 0,
         leftAtS: null,
       }))
     )
@@ -509,6 +534,61 @@ export class InMemoryAttendance
         ? { ...row, leftAtS }
         : row
     )
+  }
+
+  async listEvents(ref: MatchRef) {
+    return this.tables.events
+      .filter((row) => isOfMatch(row, ref))
+      .map(({ event }) => event)
+  }
+
+  async listScoringEvents(ref: SessionRef) {
+    const events = new Map<string, ScoringEvent[]>()
+    for (const { id: matchId } of await this.listMatches(ref)) {
+      const recorded = await this.listEvents({ ...ref, matchId })
+      events.set(
+        matchId,
+        recorded.flatMap(({ type, teamId, isVoided }) => {
+          const scoring = SCORING_TYPES.find((known) => known === type)
+          return scoring && !isVoided ? [{ type: scoring, teamId }] : []
+        })
+      )
+    }
+    return events
+  }
+
+  async recordEvent(
+    ref: MatchRef,
+    event: MatchEvent,
+    { recordedBy }: EventRecord
+  ) {
+    this.requireTurn()
+    const { groupId, sessionId, matchId } = ref
+    const isRepeated = (await this.listEvents(ref)).some(
+      ({ clientEventId }) => clientEventId === event.clientEventId
+    )
+    if (isRepeated) return
+    this.tables.events.push({
+      groupId,
+      sessionId,
+      matchId,
+      event: { ...event, recordedBy },
+    })
+  }
+
+  async saveAssist(ref: MatchRef, goalEventId: string, assistPlayerId: string) {
+    this.requireTurn()
+    this.tables.events = this.tables.events.map((row) =>
+      isOfMatch(row, ref) &&
+      row.event.type === "goal" &&
+      row.event.clientEventId === goalEventId
+        ? { ...row, event: { ...row.event, relatedPlayerId: assistPlayerId } }
+        : row
+    )
+  }
+
+  async listTallies() {
+    return this.tables.tallies
   }
 
   private changeMatch({ matchId }: MatchRef, change: Partial<Match>) {
@@ -596,6 +676,14 @@ export class InMemoryAttendance
       throw new Error("The sessions have to be locked first")
     }
   }
+}
+
+function isOfMatch(row: MatchRef, ref: MatchRef): boolean {
+  return (
+    row.groupId === ref.groupId &&
+    row.sessionId === ref.sessionId &&
+    row.matchId === ref.matchId
+  )
 }
 
 function isSame(row: PlayerInSession, ref: PlayerInSession): boolean {

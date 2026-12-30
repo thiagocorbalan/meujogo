@@ -1,18 +1,23 @@
+import { ForbiddenError } from "../../../kernel/domain-error.js"
 import { hasMinimumRole, type GroupRole } from "../../../kernel/group-role.js"
 import {
   EmptyTeamError,
   MatchInProgressError,
   MatchLimitReachedError,
+  MatchNotRunningError,
   OnlyAdminBeforeTimeError,
   SameTeamError,
+  TooManyEventsError,
   TooManyPausesError,
 } from "./match-errors.js"
 import { InvalidTransitionError } from "./session-errors.js"
-import { takesIntoTeams } from "./session-status.js"
+import { takesIntoTeams, type SessionStatus } from "./session-status.js"
 import type { Session } from "./session.js"
 
 const TEAMS_FOR_TIEBREAK = 3
 export const MAX_PAUSES = 100
+/** With the voided ones. */
+const MAX_EVENTS = 300
 
 export type MatchStatus = "in_progress" | "awaiting_tiebreak" | "finished"
 
@@ -45,9 +50,10 @@ export interface Match extends MatchSummary {
   readonly pauses: readonly MatchPause[]
 }
 
+/** `a` is team A. */
 export interface Score {
-  readonly teamA: number
-  readonly teamB: number
+  readonly a: number
+  readonly b: number
 }
 
 export function requireStartable(
@@ -73,6 +79,31 @@ export function requirePausesWithinLimit(count: number): void {
   if (count > MAX_PAUSES) throw new TooManyPausesError()
 }
 
+export function requireEventsWithinLimit(count: number): void {
+  if (count > MAX_EVENTS) throw new TooManyEventsError()
+}
+
+/** `recordedBy` is `null` when that account was deleted. */
+export function requireAssistAuthor(
+  { userId, role }: { readonly userId: string; readonly role: GroupRole },
+  recordedBy: string | null
+): void {
+  if (recordedBy !== userId && !hasMinimumRole(role, "admin")) {
+    throw new ForbiddenError()
+  }
+}
+
+export function requireOpenToAssist(
+  role: GroupRole,
+  sessionStatus: SessionStatus,
+  matchEndedAt: number | null
+): void {
+  if (sessionStatus !== "in_progress") throw new InvalidTransitionError()
+  if (matchEndedAt !== null && !hasMinimumRole(role, "admin")) {
+    throw new MatchNotRunningError()
+  }
+}
+
 export function requireTimeToFinish(role: GroupRole, remainingS: number): void {
   if (remainingS > 0 && !hasMinimumRole(role, "admin")) {
     throw new OnlyAdminBeforeTimeError()
@@ -82,10 +113,10 @@ export function requireTimeToFinish(role: GroupRole, remainingS: number): void {
 export function statusAfterEnd(
   matchNumber: number,
   teamCount: number,
-  { teamA, teamB }: Score
+  { a, b }: Score
 ): "awaiting_tiebreak" | "finished" {
   const needsTiebreak =
-    matchNumber === 1 && teamCount >= TEAMS_FOR_TIEBREAK && teamA === teamB
+    matchNumber === 1 && teamCount >= TEAMS_FOR_TIEBREAK && a === b
   return needsTiebreak ? "awaiting_tiebreak" : "finished"
 }
 

@@ -3,8 +3,9 @@ import {
   type Match as MatchResponse,
   type SessionMatch,
 } from "@meujogo/shared"
+import type { MatchResult } from "../application/describe-session.js"
 import type { MatchView, TeamOnField } from "../application/get-match.js"
-import type { MatchSummary } from "../domain/match.js"
+import type { StoredEvent } from "../application/ports/match-event-store.js"
 import { toPlayerResponse, type PlayerReader } from "./player-response.js"
 
 /** The schema is what keeps the account and the attributes from leaving. */
@@ -29,9 +30,17 @@ export function toMatchResponse(
       pausedAt: pausedAt.toISOString(),
       resumedAt: resumedAt?.toISOString() ?? null,
     })),
+    events: view.events.map((event) => toEventResponse(event, reader)),
     serverNow: view.serverNow.toISOString(),
     lastFinishedAt: view.lastFinishedAt?.toISOString() ?? null,
   })
+}
+
+function toEventResponse(
+  { clientEventId, recordedBy, ...event }: StoredEvent,
+  { userId }: PlayerReader
+) {
+  return { ...event, id: clientEventId, recordedByMe: recordedBy === userId }
 }
 
 export function toSessionMatch({
@@ -41,6 +50,7 @@ export function toSessionMatch({
   teamAId,
   teamBId,
   advancingTeamId,
-}: MatchSummary): SessionMatch {
-  return { id, number, status, teamAId, teamBId, advancingTeamId }
+  score,
+}: MatchResult): SessionMatch {
+  return { id, number, status, teamAId, teamBId, advancingTeamId, score }
 }

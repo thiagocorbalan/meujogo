@@ -54,6 +54,7 @@ const match = {
   teamAId: "3f0c2b1e-8a4d-4c6f-9b7e-00000000000a",
   teamBId: "3f0c2b1e-8a4d-4c6f-9b7e-00000000000b",
   advancingTeamId: null,
+  score: { a: 0, b: 0 },
 }
 
 const player = {

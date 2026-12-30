@@ -1,15 +1,14 @@
 import { z } from "zod"
 import { playerIdentitySchema, teamIdentitySchema } from "./attendance.ts"
 import { editableGroupSettingsSchema } from "./group-settings.ts"
-
-/** A day: far beyond any match, even one that somebody forgot to finish. */
-export const MAX_PLAYED_SECONDS = 86_400
+import { matchEventSchema, scoreSchema } from "./match-events.ts"
+import { PLAYED_SECOND_INVALID, secondsSchema } from "./played-seconds.ts"
 
 const TEAM_INVALID = "Time inválido."
 /** What each field of the clock says when it is refused, by the schema or by the server. */
 export const CLOCK_FIELD_TEXTS = {
   clientEventId: "Pausa inválida.",
-  playedS: "Tempo de jogo inválido.",
+  playedS: PLAYED_SECOND_INVALID,
   pausedForS: "Tempo de pausa inválido.",
 } as const
 
@@ -33,6 +32,7 @@ export const sessionMatchSchema = z.object({
   teamBId: z.uuid(),
   /** Who was chosen to stay after a draw. */
   advancingTeamId: z.uuid().nullable(),
+  score: scoreSchema,
 })
 
 const matchTeamSchema = teamIdentitySchema.extend({
@@ -58,6 +58,10 @@ export const matchSchema = z.object({
   /** `null` while the match is played. */
   endedAt: z.iso.datetime().nullable(),
   pauses: z.array(matchPauseSchema),
+  /** In the order that the server recorded them, without the voided ones. */
+  events: z.array(matchEventSchema),
+  /** Always the sum of `events`. */
+  score: scoreSchema,
   durationMin: editableGroupSettingsSchema.shape.matchDurationMin,
   advancingTeamId: sessionMatchSchema.shape.advancingTeamId,
   serverNow: z.iso.datetime(),
@@ -93,7 +97,3 @@ export type Match = z.infer<typeof matchSchema>
 export type StartMatchRequest = z.infer<typeof startMatchRequestSchema>
 export type PauseRequest = z.infer<typeof pauseRequestSchema>
 export type ResumeRequest = z.infer<typeof resumeRequestSchema>
-
-function secondsSchema(error: string) {
-  return z.int(error).min(0, error).max(MAX_PLAYED_SECONDS, error)
-}

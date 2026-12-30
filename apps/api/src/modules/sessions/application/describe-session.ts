@@ -1,7 +1,9 @@
+import { scoreOf } from "@meujogo/engines"
 import {
   lastFinishedAtOf,
   openMatchOf,
   type MatchSummary,
+  type Score,
 } from "../domain/match.js"
 import type { Session } from "../domain/session.js"
 import type {
@@ -9,6 +11,7 @@ import type {
   RosterPlayer,
   RosterReader,
 } from "./ports/attendance-roster.js"
+import type { MatchEventReader } from "./ports/match-event-store.js"
 import type { MatchReader } from "./ports/match-store.js"
 import type { SetupReader } from "./ports/setup-store.js"
 import type { VestSetReader } from "./ports/vest-set-reader.js"
@@ -25,12 +28,16 @@ export interface Changeover {
   readonly serverNow: Date
 }
 
+export interface MatchResult extends MatchSummary {
+  readonly score: Score
+}
+
 export interface SessionDescription {
   readonly teams: readonly TeamWithPlayers[]
   readonly queue: readonly RosterPlayer[]
   /** Only while the first match can be set up. */
   readonly setup: SetupView | null
-  readonly matches: readonly MatchSummary[]
+  readonly matches: readonly MatchResult[]
   /** Only while the next match is awaited. */
   readonly changeover: Changeover | null
 }
@@ -41,6 +48,7 @@ export class DescribeSession {
     private readonly setups: SetupReader,
     private readonly vests: VestSetReader,
     private readonly matches: MatchReader,
+    private readonly events: MatchEventReader,
     private readonly now: () => Date
   ) {}
 
@@ -51,6 +59,8 @@ export class DescribeSession {
     const ref = { groupId, sessionId: session.id }
     const roster = await this.rosters.read(ref)
     const matches = await this.matches.listMatches(ref)
+    // After the matches: read before the end of one, its last goal would be missing.
+    const events = await this.events.listScoringEvents(ref)
     return {
       teams: teamsWithPlayers(roster),
       queue: queueOf(roster.players),
@@ -58,7 +68,10 @@ export class DescribeSession {
         session.status === "drawn"
           ? await this.readSetup(ref, session, roster)
           : null,
-      matches,
+      matches: matches.map((match) => ({
+        ...match,
+        score: scoreOf(events.get(match.id) ?? [], match),
+      })),
       changeover: this.describeChangeover(session, matches),
     }
   }

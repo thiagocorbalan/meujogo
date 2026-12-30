@@ -19,7 +19,6 @@ import type { SessionConfig } from "./domain/session.js"
 
 const FIRST_PAUSE = "0b0f4c0e-3f59-4c55-9a55-0d5c6a1f0a01"
 const SECOND_PAUSE = "0b0f4c0e-3f59-4c55-9a55-0d5c6a1f0a02"
-const NAMES = ["Amarelo", "Vermelho", "Preto"]
 
 let night: SessionsNight
 let store: InMemoryAttendance
@@ -45,42 +44,10 @@ const at = (second: number) => new Date(NOON.getTime() + second * 1000)
 /** The clock of the server, in seconds from noon. */
 const goTo = (second: number) => vi.setSystemTime(at(second))
 
-/** Teams of three, two goalkeepers and one in the queue. */
 function drawn(config: Partial<SessionConfig> = {}, teamCount = 3): void {
-  night.turnInto("drawn", config)
-  const ids = NAMES.slice(0, teamCount).map((name, index) => {
-    const id = night.newId()
-    store.tables.teams.push({
-      id,
-      sessionId: TONIGHT,
-      name: `Time ${name}`,
-      colorName: name,
-      colorHex: "#1C1426",
-      position: index + 1,
-    })
-    for (let place = 0; place < 3; place++) {
-      const playerId = night.register(`${name} ${place}`)
-      night.answered(playerId, "confirmed")
-      store.tables.members.push({
-        groupId: "racha",
-        sessionId: TONIGHT,
-        teamId: id,
-        playerId,
-        leftAt: null,
-      })
-    }
-    return id
-  })
-  teamA = String(ids[0])
-  teamB = String(ids[1])
-  teamC = String(ids[2])
-  keepers = ["Keeper 0", "Keeper 1"].map((name) => {
-    const id = night.register(name, { position: "goalkeeper" })
-    night.answered(id, "confirmed")
-    return id
-  })
-  queued = night.register("Queued")
-  night.answered(queued, "queued", { queuePosition: 1 })
+  const { teamIds, ...others } = night.drawTeams(config, teamCount)
+  ;[teamA, teamB, teamC] = teamIds.concat("") as [string, string, string]
+  ;({ keepers, queued } = others)
 }
 
 type Goalkeepers = InMemoryAttendance["tables"]["setups"][number]["goalkeepers"]
@@ -303,6 +270,7 @@ describe("POST /matches (UC-11)", () => {
         teamAId: teamA,
         teamBId: teamB,
         advancingTeamId: null,
+        score: { a: 0, b: 0 },
       },
     ])
   })

@@ -680,7 +680,14 @@ describe("UC-11: starting the 1st match", () => {
   const START = `POST ${PATH}/matches`
   const match = matchOf()
   const MATCH_PATH = `${GAME_PATH}/matches/${match.id}`
-  const openMatch = { id: match.id, number: 1, status: "in_progress" as const, ...firstMatch, advancingTeamId: null }
+  const openMatch = {
+    id: match.id,
+    number: 1,
+    status: "in_progress" as const,
+    ...firstMatch,
+    advancingTeamId: null,
+    score: { a: 0, b: 0 },
+  }
   const started = gameOf({}, "fixed", { status: "in_progress", setup: null, matches: [openMatch] })
   const start = () => button("Começar a partida")
   const routes = (api: { writes: () => { route: string }[] }) => api.writes().map(({ route }) => route)

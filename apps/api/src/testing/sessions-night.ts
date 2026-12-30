@@ -20,6 +20,8 @@ const CONFIG: SessionConfig = {
   eloKFactor: 32,
 }
 
+const VESTS = ["Amarelo", "Vermelho", "Preto"]
+
 export const idOf = (number: number) =>
   `3f0c2b1e-8a4d-4c6f-9b7e-${String(number).padStart(12, "0")}`
 
@@ -83,6 +85,43 @@ export class SessionsNight {
         ? { ...session, status, config: { ...session.config, ...config } }
         : session
     )
+  }
+
+  /** Teams of three, two goalkeepers and one in the queue. */
+  drawTeams(config: Partial<SessionConfig> = {}, teamCount = 3) {
+    const { tables } = this.store
+    this.turnInto("drawn", config)
+    const teamIds = VESTS.slice(0, teamCount).map((name, index) => {
+      const id = this.newId()
+      tables.teams.push({
+        id,
+        sessionId: TONIGHT,
+        name: `Time ${name}`,
+        colorName: name,
+        colorHex: "#1C1426",
+        position: index + 1,
+      })
+      for (let place = 0; place < 3; place++) {
+        const playerId = this.register(`${name} ${place}`)
+        this.answered(playerId, "confirmed")
+        tables.members.push({
+          groupId: "racha",
+          sessionId: TONIGHT,
+          teamId: id,
+          playerId,
+          leftAt: null,
+        })
+      }
+      return id
+    })
+    const keepers = ["Keeper 0", "Keeper 1"].map((name) => {
+      const id = this.register(name, { position: "goalkeeper" })
+      this.answered(id, "confirmed")
+      return id
+    })
+    const queued = this.register("Queued")
+    this.answered(queued, "queued", { queuePosition: 1 })
+    return { teamIds, keepers, queued }
   }
 
   register(name: string, extra: Partial<StoredPlayer> = {}): string {

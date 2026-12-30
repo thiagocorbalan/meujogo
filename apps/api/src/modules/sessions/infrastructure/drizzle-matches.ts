@@ -62,6 +62,7 @@ export class DrizzleMatches implements MatchReader, MatchWriter {
         playerId: matchPlayer.playerId,
         teamId: matchPlayer.teamId,
         role: matchPlayer.role,
+        enteredAtS: matchPlayer.enteredAtS,
         leftAtS: matchPlayer.leftAtS,
       })
       .from(matchPlayer)

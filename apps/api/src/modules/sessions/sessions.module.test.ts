@@ -36,6 +36,7 @@ import {
   CURRENT_SESSION_READER,
   type CurrentSessionReader,
 } from "./application/ports/current-session-reader.js"
+import { MATCH_EVENT_READER } from "./application/ports/match-event-store.js"
 import { MATCH_READER } from "./application/ports/match-store.js"
 import {
   SESSION_CANCELER,
@@ -257,6 +258,8 @@ beforeEach(async () => {
   builder
     .overrideProvider(MATCH_READER)
     .useValue({ listMatches: async () => [] })
+    .overrideProvider(MATCH_EVENT_READER)
+    .useValue({ listScoringEvents: async () => new Map() })
   const moduleRef = await builder.compile()
   app = moduleRef.createNestApplication({ logger: false })
   await app.listen(0, "127.0.0.1")

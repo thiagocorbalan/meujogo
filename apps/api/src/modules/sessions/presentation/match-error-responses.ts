@@ -1,12 +1,16 @@
 import { HttpStatus } from "@nestjs/common"
 import type { DomainErrorResponses } from "../../../http/domain-error-response.js"
 import {
+  AssistAlreadySetError,
+  AssistNotAllowedError,
   EmptyTeamError,
   MatchInProgressError,
   MatchLimitReachedError,
   MatchNotRunningError,
   OnlyAdminBeforeTimeError,
+  PlayerNotOnFieldError,
   SameTeamError,
+  TooManyEventsError,
   TooManyPausesError,
 } from "../domain/match-errors.js"
 
@@ -35,6 +39,22 @@ export const MATCH_ERROR_RESPONSES: DomainErrorResponses = {
   [new TooManyPausesError().code]: {
     status: HttpStatus.CONFLICT,
     message: "Essa partida já teve pausas demais.",
+  },
+  [new TooManyEventsError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Essa partida já teve lances demais.",
+  },
+  [new PlayerNotOnFieldError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Essa pessoa não estava em campo.",
+  },
+  [new AssistNotAllowedError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Esse lance não tem assistência.",
+  },
+  [new AssistAlreadySetError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Esse gol já tem assistência. Só o admin muda.",
   },
   [new OnlyAdminBeforeTimeError().code]: {
     status: HttpStatus.FORBIDDEN,

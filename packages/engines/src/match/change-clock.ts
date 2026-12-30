@@ -22,7 +22,7 @@ export interface ResumeRequest extends PauseRequest {
 }
 
 /** Whether a device can have seen this second, by the clock of the server. */
-function isPossiblePlayedSecond(
+export function isPossiblePlayedSecond(
   clock: MatchClock,
   playedS: number,
   now: number

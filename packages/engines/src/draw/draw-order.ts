@@ -15,23 +15,18 @@ export interface DrawOrder<P> {
 
 /** Shuffles the players and decides what the previous teams rule out. */
 export function drawOrder<P extends DrawPlayer>(
-  {
-    mode,
-    players,
-    teamCount,
-    playersPerTeam,
-    previousTeams = [],
-  }: DrawInput<P>,
+  { mode, players, teamCount, previousTeams = [] }: DrawInput<P>,
+  drawnCount: number,
   random: SeededRandom
 ): DrawOrder<P> {
-  const drawnCount = teamCount * playersPerTeam
   const previousIn = (order: readonly P[]) =>
-    previousDivision(order.slice(0, drawnCount), playersPerTeam, previousTeams)
+    previousDivision(order.slice(0, drawnCount), teamCount, previousTeams)
 
   const order = random.shuffle(players)
   const previous = mode === "balanced" ? previousIn(order) : undefined
   if (previous === undefined) return { order, repeated: false }
-  if (playersPerTeam > 1) return { order, avoided: previous, repeated: false }
+  const hasTeamsOfOne = drawnCount === teamCount
+  if (!hasTeamsOfOne) return { order, avoided: previous, repeated: false }
   if (players.length === drawnCount) return { order, repeated: true }
 
   // Teams of 1 change only with who plays, so the queue has to change.

@@ -1,8 +1,8 @@
+import type { FieldTeams } from "../field-teams.ts"
 import { canKeepGoal, canTakeTheLine } from "./eligibility.ts"
 import { hasRepeatedPerson } from "./people.ts"
 import { refused } from "./refused.ts"
 import type {
-  FieldTeams,
   GoalkeeperAssignment,
   GoalkeeperRefused,
   GoalkeeperRequest,

@@ -1,35 +1,25 @@
+import { assertIntegerAtLeast, assertUniqueIds } from "../validation.ts"
 import { balancedDivision } from "./balanced-division.ts"
 import { drawOrder } from "./draw-order.ts"
 import { DEFAULT_DRAW_WEIGHTS } from "./imbalance-cost.ts"
-import { seededRandom } from "./seeded-random.ts"
+import { seededRandom, type SeededRandom } from "./seeded-random.ts"
 import { summarizeTeam } from "./summarize-team.ts"
 import type { DrawInput, DrawPlayer, DrawResult } from "./types.ts"
-import {
-  assertIntegerAtLeast,
-  assertPlayers,
-  assertUniqueIds,
-  assertWeights,
-} from "./validation.ts"
+import { assertPlayers, assertWeights } from "./validation.ts"
 
 export function drawTeams<P extends DrawPlayer>(
   input: DrawInput<P>
 ): DrawResult<P> {
   assertInput(input)
-  const {
-    mode,
-    teamCount,
-    playersPerTeam,
-    weights = DEFAULT_DRAW_WEIGHTS,
-    seed,
-  } = input
+  const { mode, teamCount, weights = DEFAULT_DRAW_WEIGHTS, seed } = input
   const random = seededRandom(seed)
-  const { order, avoided, repeated } = drawOrder(input, random)
-  const drawnCount = teamCount * playersPerTeam
+  const drawnCount = drawnCountOf(input)
+  const { order, avoided, repeated } = drawOrder(input, drawnCount, random)
   const drawn = order.slice(0, drawnCount)
 
   const teams =
     mode === "random"
-      ? dealInTurns(drawn, teamCount)
+      ? randomDivision(drawn, teamCount, random)
       : balancedDivision(drawn, teamCount, weights, random, avoided)
 
   return {
@@ -40,6 +30,27 @@ export function drawTeams<P extends DrawPlayer>(
     queue: order.slice(drawnCount),
     repeated,
   }
+}
+
+function drawnCountOf({
+  players,
+  teamCount,
+  playersPerTeam,
+  leftovers = "queue",
+}: DrawInput<DrawPlayer>): number {
+  return leftovers === "distribute"
+    ? players.length
+    : teamCount * playersPerTeam
+}
+
+function randomDivision<P>(
+  players: readonly P[],
+  teamCount: number,
+  random: SeededRandom
+): P[][] {
+  const teams = dealInTurns(players, teamCount)
+  const hasLargerTeams = players.length % teamCount > 0
+  return hasLargerTeams ? random.shuffle(teams) : teams
 }
 
 function dealInTurns<P>(players: readonly P[], teamCount: number): P[][] {
@@ -53,12 +64,16 @@ function assertInput({
   players,
   teamCount,
   playersPerTeam,
+  leftovers = "queue",
   weights = DEFAULT_DRAW_WEIGHTS,
   seed,
   previousTeams = [],
 }: DrawInput<DrawPlayer>): void {
   if (mode !== "random" && mode !== "balanced") {
     throw new RangeError(`unknown draw mode: ${String(mode)}`)
+  }
+  if (leftovers !== "queue" && leftovers !== "distribute") {
+    throw new RangeError(`unknown leftovers: ${String(leftovers)}`)
   }
   assertIntegerAtLeast("teamCount", teamCount, 2)
   assertIntegerAtLeast("playersPerTeam", playersPerTeam, 1)

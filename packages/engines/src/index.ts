@@ -14,6 +14,7 @@ export { summarizeTeam } from "./draw/summarize-team.ts"
 export type {
   DrawFieldPosition,
   DrawInput,
+  DrawLeftovers,
   DrawMode,
   DrawPace,
   DrawPlayer,
@@ -23,6 +24,7 @@ export type {
   DrawnTeam,
   TeamSummary,
 } from "./draw/types.ts"
+export type { FieldTeams } from "./field-teams.ts"
 export { assignGoalkeepers } from "./goalkeepers/assign-goalkeepers.ts"
 export type {
   AssignGoalkeepersInput,
@@ -49,7 +51,6 @@ export type {
 export { goalkeeperSlots } from "./goalkeepers/slots.ts"
 export type {
   FieldSide,
-  FieldTeams,
   GoalkeeperAssignment,
   GoalkeeperMode,
   GoalkeeperRefusal,
@@ -59,4 +60,33 @@ export type {
   SessionPlayer,
 } from "./goalkeepers/types.ts"
 export { sumGoals } from "./goals.ts"
+export { applyLeftoverRotation } from "./rotation/apply-leftover-rotation.ts"
+export type {
+  ApplyLeftoverRotationInput,
+  LeftoverMove,
+  LeftoverRotationApplied,
+  LeftoverRotationRefusal,
+  LeftoverRotationRefused,
+} from "./rotation/apply-leftover-rotation.ts"
+export { canFormTeam } from "./rotation/can-form-team.ts"
+export type { CanFormTeamInput } from "./rotation/can-form-team.ts"
+export { leftoverRotation } from "./rotation/leftover-rotation.ts"
+export type {
+  LeftoverPolicy,
+  LeftoverRotation,
+  LeftoverRotationInput,
+  LeftoverRotationReady,
+  QueueTeamMissing,
+} from "./rotation/leftover-rotation.ts"
+export { suggestNextMatch } from "./rotation/suggest-next-match.ts"
+export type {
+  NextMatch,
+  SuggestNextMatchInput,
+} from "./rotation/suggest-next-match.ts"
+export type {
+  FinishedMatch,
+  NextMatchReason,
+  RotationMode,
+  RotationTeam,
+} from "./rotation/types.ts"
 export { normalizeSlug } from "./text/normalize-slug.ts"

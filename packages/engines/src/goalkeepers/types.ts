@@ -6,12 +6,6 @@ export type FieldSide = "a" | "b"
 export type GoalkeeperSlot =
   { readonly side: FieldSide } | { readonly teamId: string }
 
-/** The match in progress or the next one. Team A plays on side `a`. */
-export interface FieldTeams {
-  readonly teamAId: string
-  readonly teamBId: string
-}
-
 export type SessionPlayer =
   | {
       readonly id: string

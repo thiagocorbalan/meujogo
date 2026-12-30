@@ -1,14 +1,13 @@
-import { assertUniqueIds } from "../draw/validation.ts"
+import { assertDifferentTeams, type FieldTeams } from "../field-teams.ts"
+import { assertUniqueIds } from "../validation.ts"
 import { canBeGuest, canLeaveTheLine, canTakeTheLine } from "./eligibility.ts"
 import { peopleIn } from "./people.ts"
 import { findAssignment, teamDefendedBy } from "./slots.ts"
 import type {
-  FieldTeams,
   GoalkeeperAssignment,
   GoalkeeperSlot,
   SessionPlayer,
 } from "./types.ts"
-import { assertDifferentTeams } from "./validation.ts"
 
 export interface GoalkeeperFallbacksInput {
   /** The empty slot. */

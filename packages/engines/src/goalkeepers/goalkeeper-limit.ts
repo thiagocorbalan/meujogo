@@ -1,4 +1,4 @@
-import { assertIntegerAtLeast } from "../draw/validation.ts"
+import { assertIntegerAtLeast } from "../validation.ts"
 import type { GoalkeeperMode } from "./types.ts"
 
 const SIDES_OF_THE_FIELD = 2

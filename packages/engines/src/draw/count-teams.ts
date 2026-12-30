@@ -1,4 +1,4 @@
-import { assertIntegerAtLeast } from "./validation.ts"
+import { assertIntegerAtLeast } from "../validation.ts"
 
 export interface CountTeamsInput {
   readonly fieldPlayers: number

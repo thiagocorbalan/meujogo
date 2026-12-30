@@ -21,7 +21,17 @@ export function rankedDivisions(
   playersPerTeam: number,
   weights?: DrawWeights
 ): RankedDivision[] {
-  return allDivisions(players, playersPerTeam)
+  const teamCount = players.length / playersPerTeam
+  const sizes = Array.from({ length: teamCount }, () => playersPerTeam)
+  return rankedDivisionsOfSizes(players, sizes, weights)
+}
+
+export function rankedDivisionsOfSizes(
+  players: readonly DrawPlayer[],
+  sizes: readonly number[],
+  weights?: DrawWeights
+): RankedDivision[] {
+  return allDivisions(players, sizes)
     .map((teams) => ({
       key: divisionKey(teams),
       ids: teams.map(idsOf),
@@ -48,19 +58,22 @@ export function allowedKeys(
   )
 }
 
-/** Every way to split the players into teams of the same size, once each. */
+/** Every way to split the players into teams of these sizes, once each. */
 function allDivisions(
   players: readonly DrawPlayer[],
-  playersPerTeam: number
+  sizes: readonly number[]
 ): DrawPlayer[][][] {
   if (players.length === 0) return [[]]
   const [first, ...others] = players
-  return combinations(others, playersPerTeam - 1).flatMap((mates) => {
-    const left = others.filter((other) => !mates.includes(other))
-    return allDivisions(left, playersPerTeam).map((rest) => [
-      [first, ...mates],
-      ...rest,
-    ])
+  return [...new Set(sizes)].flatMap((size) => {
+    const otherSizes = sizes.toSpliced(sizes.indexOf(size), 1)
+    return combinations(others, size - 1).flatMap((mates) => {
+      const left = others.filter((other) => !mates.includes(other))
+      return allDivisions(left, otherSizes).map((rest) => [
+        [first, ...mates],
+        ...rest,
+      ])
+    })
   })
 }
 

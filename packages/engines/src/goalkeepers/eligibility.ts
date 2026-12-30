@@ -1,5 +1,6 @@
+import type { FieldTeams } from "../field-teams.ts"
 import { teamDefendedBy } from "./slots.ts"
-import type { FieldTeams, GoalkeeperSlot, SessionPlayer } from "./types.ts"
+import type { GoalkeeperSlot, SessionPlayer } from "./types.ts"
 
 export function canBeGuest(
   player: SessionPlayer,

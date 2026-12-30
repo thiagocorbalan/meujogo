@@ -281,6 +281,14 @@ describe("suggestNextMatch input", () => {
     matches: [match("RB", "R wins")],
   }
 
+  it("RN-091: a first draw among 3 teams needs the choice of who stays", () => {
+    const suggestAfterDraw = () =>
+      suggestNextMatch({ ...valid, matches: [match("RB", "draw")] })
+
+    expect(suggestAfterDraw).toThrow(RangeError)
+    expect(suggestAfterDraw).toThrow("stayingTeamId")
+  })
+
   it("leaves the input alone and repeats the answer", () => {
     const input = {
       ...valid,

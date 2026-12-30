@@ -145,4 +145,21 @@ function assertInput({ mode, teams, matches }: SuggestNextMatchInput): void {
   if (matches.length === 0 && teams.length > 2) {
     throw new RangeError("the first match among 3 or more teams is chosen")
   }
+  assertChoiceAfterFirstDraw(teams, matches)
+}
+
+/** A team formed later does not ask for a choice that nobody had to make. */
+function assertChoiceAfterFirstDraw(
+  teams: readonly RotationTeam[],
+  matches: readonly FinishedMatch[]
+): void {
+  if (matches.length !== 1 || yieldingTeamOf(matches[0]) !== undefined) return
+  const initialTeams = teams.filter(
+    ({ matchesBeforeCreation }) => matchesBeforeCreation === 0
+  )
+  if (initialTeams.length > 2) {
+    throw new RangeError(
+      "a first match drawn among 3 or more teams needs stayingTeamId"
+    )
+  }
 }

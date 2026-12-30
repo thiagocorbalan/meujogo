@@ -3,9 +3,9 @@ import path from "node:path"
 const WEB_ROOT = path.resolve(import.meta.dirname, "..")
 const MATCH_ROOT = path.join(WEB_ROOT, "features/match")
 /** Outside the feature, what some layer may import. */
-const SHARED_MODULES = ["lib/api-client", "lib/server-clock"]
+const SHARED_MODULES = ["lib/api-client", "lib/double-tap", "lib/server-clock"]
 /** Outside the feature, what holds to the same as the use cases, which import it. */
-const APPLICATION_MODULES = ["lib/server-clock"]
+const APPLICATION_MODULES = ["lib/double-tap", "lib/server-clock"]
 
 /** What each layer may import from the app. `ui` puts the others together, and may import anything. */
 const ALLOWED_TARGETS = {

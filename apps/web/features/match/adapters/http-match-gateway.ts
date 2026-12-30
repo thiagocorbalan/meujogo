@@ -1,0 +1,96 @@
+import {
+  matchSchema,
+  MAX_PLAYED_SECONDS,
+  type Match,
+  type PauseRequest,
+  type RecordEventRequest,
+  type ResumeRequest,
+  type SetAssistRequest,
+} from "@meujogo/shared"
+import { ApiError, apiGet, apiWrite, NetworkError } from "../../../lib/api-client"
+import {
+  GatewayUnavailable,
+  SignInRequired,
+  type GatewayCommand,
+  type MatchGateway,
+  type ReceivedMatch,
+  type SendResult,
+} from "../application/match-gateway"
+
+type HttpMatchGatewayOptions = {
+  /** `/groups/:slug/sessions/:sessionId/matches/:matchId` */
+  path: string
+  /** The clock of the device, in milliseconds. */
+  now: () => number
+  /** Runs right before each write, and rejects when it would not be signed by who gave the command. */
+  confirmSender: () => Promise<void>
+}
+
+type Write = { method: "POST" | "PUT"; path: string; body?: unknown }
+
+export function createHttpMatchGateway({ path, now, confirmSender }: HttpMatchGatewayOptions): MatchGateway {
+  const receive = (match: Match): ReceivedMatch => ({ ...match, receivedAtMs: now() })
+
+  async function load(): Promise<ReceivedMatch | null> {
+    try {
+      return receive(await apiGet(path, matchSchema))
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null
+      throw toGatewayError(error)
+    }
+  }
+
+  async function send(command: GatewayCommand): Promise<SendResult> {
+    const write = writeOf(command)
+    try {
+      await confirmSender()
+      const match = await apiWrite(write.method, `${path}${write.path}`, matchSchema, write.body)
+      return { status: "accepted", match: receive(match) }
+    } catch (error) {
+      const failure = toGatewayError(error)
+      if (!(failure instanceof ApiError) || failure.code === null) throw failure
+      return { status: "rejected", code: failure.code, message: failure.message }
+    }
+  }
+
+  return { load, send }
+}
+
+function writeOf(command: GatewayCommand): Write {
+  switch (command.type) {
+    case "finish":
+      return { method: "POST", path: "/finish" }
+    case "pause": {
+      const { clientEventId, playedS } = command
+      const body: PauseRequest = { clientEventId, playedS: sendable(playedS) }
+      return { method: "POST", path: "/pause", body }
+    }
+    case "resume": {
+      const { clientEventId, playedS, pausedForS } = command
+      const body: ResumeRequest = { clientEventId, playedS: sendable(playedS), pausedForS: sendable(pausedForS) }
+      return { method: "POST", path: "/resume", body }
+    }
+    case "assist": {
+      const body: SetAssistRequest = { assistPlayerId: command.assistPlayerId }
+      return { method: "PUT", path: `/events/${command.goalEventId}/assist`, body }
+    }
+    default: {
+      const body: RecordEventRequest = { ...command, playedS: sendable(command.playedS) }
+      return { method: "POST", path: "/events", body }
+    }
+  }
+}
+
+/** Within what the API takes, also for a match that somebody forgot to end. */
+function sendable(seconds: number): number {
+  return Math.min(Math.max(0, seconds), MAX_PLAYED_SECONDS)
+}
+
+/** Leaves alone what the API itself said about the request. */
+function toGatewayError(error: unknown): unknown {
+  if (error instanceof NetworkError) return new GatewayUnavailable(error)
+  if (!(error instanceof ApiError)) return error
+  if (error.status === 401) return new SignInRequired(error)
+  // Without a code, it was not the API that answered.
+  return error.status >= 500 || error.code === null ? new GatewayUnavailable(error) : error
+}

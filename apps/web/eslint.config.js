@@ -1,6 +1,7 @@
 import react from "@meujogo/eslint-config/react"
 import nextPlugin from "@next/eslint-plugin-next"
 import { defineConfig, globalIgnores } from "eslint/config"
+import matchLayers from "./eslint-rules/match-layers.js"
 
 export default defineConfig([
   globalIgnores([".next", "next-env.d.ts"]),
@@ -8,5 +9,10 @@ export default defineConfig([
   {
     files: ["**/*.{ts,tsx}"],
     extends: [nextPlugin.configs["core-web-vitals"]],
+  },
+  {
+    files: ["features/match/**/*.{ts,tsx}"],
+    plugins: { "match-layers": matchLayers },
+    rules: { "match-layers/dependency-direction": "error" },
   },
 ])

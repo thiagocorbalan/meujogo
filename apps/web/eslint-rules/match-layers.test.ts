@@ -1,0 +1,83 @@
+// @vitest-environment node
+import path from "node:path"
+import { ESLint } from "eslint"
+import { describe, expect, test } from "vitest"
+
+const WEB_ROOT = path.resolve(import.meta.dirname, "..")
+const RULE = "match-layers/dependency-direction"
+
+/** With the configuration of the app, so that the rule being left out of it fails here too. */
+const eslint = new ESLint({ cwd: WEB_ROOT })
+
+async function violationsOf(code: string, file = "application/use-case.ts") {
+  const [result] = await eslint.lintText(code, { filePath: path.join(WEB_ROOT, "features/match", file) })
+  return result!.messages.filter(({ ruleId }) => ruleId === RULE).map(({ message }) => message)
+}
+
+describe("the use cases", () => {
+  test.each([
+    `import { useState } from "react"`,
+    `import { useQuery } from "@tanstack/react-query"`,
+    `import { useRouter } from "next/navigation"`,
+    `import { Icon } from "@meujogo/ui/components/icon"`,
+    `import { apiGet } from "../../../lib/api-client"`,
+    `import { createHttpMatchGateway } from "../adapters/http-match-gateway"`,
+    `import { MatchScreen } from "../ui/match-screen"`,
+    `import { sessionPath } from "../../sessions/session-paths"`,
+    `import { matchSchema } from "@meujogo/shared"`,
+    `import { matchSchema, type Match } from "@meujogo/shared"`,
+    `export { apiGet } from "../../../lib/api-client"`,
+    `export * from "../ui/match-screen"`,
+    `export const load = () => import("../../../lib/api-client")`,
+  ])("cannot have %s", async (code) => {
+    expect(await violationsOf(code)).toHaveLength(1)
+  })
+
+  test.each(["fetch('/')", "indexedDB.open('x')", "window.location", "document.title", "navigator.onLine", "globalThis.fetch"])(
+    "cannot use the global %s",
+    async (code) => {
+      expect(await violationsOf(`export const read = () => ${code}`)).toHaveLength(1)
+    }
+  )
+
+  test.each([
+    `import { scoreOf } from "@meujogo/engines"`,
+    `import type { Match } from "@meujogo/shared"`,
+    `import { type Match } from "@meujogo/shared"`,
+    `import { playedAt } from "./match-time"`,
+    `export const read = (window: string) => window`,
+  ])("can have %s", async (code) => {
+    expect(await violationsOf(code)).toEqual([])
+  })
+
+  test("only a test has the test runner", async () => {
+    const code = `import { test } from "vitest"`
+
+    expect(await violationsOf(code)).toHaveLength(1)
+    expect(await violationsOf(code, "application/use-case.test.ts")).toEqual([])
+  })
+})
+
+describe("the adapters", () => {
+  test.each([
+    `import { GatewayUnavailable } from "../application/match-gateway"`,
+    `import { apiGet } from "../../../lib/api-client"`,
+    `import { matchSchema } from "@meujogo/shared"`,
+  ])("can have %s", async (code) => {
+    expect(await violationsOf(code, "adapters/gateway.ts")).toEqual([])
+  })
+
+  test.each([
+    `import { useState } from "react"`,
+    `import { MatchScreen } from "../ui/match-screen"`,
+    `import { confirmAccount } from "../../access/access-query"`,
+  ])("cannot have %s", async (code) => {
+    expect(await violationsOf(code, "adapters/gateway.ts")).toHaveLength(1)
+  })
+})
+
+test("the screens put everything together", async () => {
+  const code = `import { useState } from "react"\nimport { apiGet } from "../../../lib/api-client"\nwindow.scrollTo(0, 0)`
+
+  expect(await violationsOf(code, "ui/match-screen.tsx")).toEqual([])
+})

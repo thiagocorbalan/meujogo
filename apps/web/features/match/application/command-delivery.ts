@@ -48,7 +48,7 @@ export function createCommandDelivery({ gateway, store, ids, storeMatch, onFailu
       const { command } = given
       const match = await (command.type === "undo" && doubtful.has(given) ? undoIfRecorded(command) : send(given))
       if (match) await storeMatch(match)
-      // The server takes a repeated event as done, also when the admin deleted it after the try that got no answer.
+      // The server takes a repeated event as done, also when another device voided it after the try that got no answer.
       if (match && isVoided(command, match)) throw new CommandRefused("voided_event")
       ids.settle(given)
       maybeWritten.delete(identityOf(given))

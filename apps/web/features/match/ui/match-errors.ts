@@ -4,8 +4,8 @@ import { ApiError, isSessionOver } from "../../../lib/api-client"
 import { AccountChangedError, AccountNotConfirmedError } from "../../../lib/account-errors"
 import { CommandRefused, GatewayUnavailable, SignInRequired } from "../application/match-gateway"
 
-/** What the API says for each of them, for when the device refuses first. */
-export const REFUSAL_TEXTS: Record<MatchRefusal | "not_found", string> = {
+/** What the API says for each of them, for when the device refuses first. A voided event is refused only here. */
+export const REFUSAL_TEXTS: Record<MatchRefusal | "not_found" | "voided_event", string> = {
   match_not_running: "Essa partida já acabou.",
   impossible_played_second: CLOCK_FIELD_TEXTS.playedS,
   impossible_pause_length: CLOCK_FIELD_TEXTS.pausedForS,
@@ -18,6 +18,7 @@ export const REFUSAL_TEXTS: Record<MatchRefusal | "not_found", string> = {
   event_id_taken: EVENT_FIELD_TEXTS.clientEventId,
   impossible_minute: EVENT_FIELD_TEXTS.minuteS,
   not_found: "Não encontramos.",
+  voided_event: "Esse lance já foi mexido em outro aparelho.",
 }
 
 /** In the words of the match, why the write was not sent. */

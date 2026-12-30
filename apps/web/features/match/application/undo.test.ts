@@ -251,12 +251,15 @@ describe("nothing goes, or comes back, without a word", () => {
     expect(submit(GOAL).command).not.toMatchObject({ clientEventId: FIRST_ID })
   })
 
-  test("the goal scored again right after its undo is not taken for a double tap", () => {
+  test("the goal scored again right after its undo is not taken for a double tap, unlike the others", () => {
+    const other: MatchIntent = { type: "own_goal", playerId: CAIO }
+    submit(other)
     submit(GOAL)
-    submit(UNDO)
+    submit(undoOf(idOf(102)))
     submit(GOAL)
 
-    expect(shown().score).toEqual({ a: 1, b: 0 })
+    expect(commands.submit(other)).toEqual({ status: "ignored" })
+    expect(shown().score).toEqual({ a: 2, b: 0 })
   })
 
   test("the assist of a lost goal is sent, and stays with it", async () => {
@@ -278,7 +281,7 @@ describe("nothing goes, or comes back, without a word", () => {
     expect(told()).toEqual(["goal"])
   })
 
-  test("a goal tried again that the admin had already deleted is told", async () => {
+  test("a goal tried again that was already voided is told", async () => {
     const { command } = submit(GOAL)
     await arrive()
     gateway.answer(new AnswerLost())

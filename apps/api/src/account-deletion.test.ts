@@ -12,9 +12,11 @@ import { AUTHENTICATE_REQUEST } from "./kernel/authenticate-request.js"
 import { FORGET_SESSION } from "./kernel/forget-session.js"
 import { AUTHORIZE_GROUP_MEMBER } from "./kernel/group-access.js"
 import { IMAGE_STORE } from "./kernel/image-store.js"
+import { LIVE_UPDATES } from "./kernel/live-updates.js"
 import { TRANSACTION_RUNNER } from "./kernel/transaction-runner.js"
 import { VENUE_VESTS } from "./kernel/venue-vests.js"
 import { AccountModule } from "./modules/account/account.module.js"
+import { AfterCommitLiveUpdates } from "./modules/live/infrastructure/after-commit-live-updates.js"
 import { SESSION_ERROR_RESPONSES } from "./modules/sessions/presentation/session-error-responses.js"
 import { SessionsModule } from "./modules/sessions/sessions.module.js"
 import { databaseAnswering } from "./testing/fake-database.js"
@@ -28,7 +30,19 @@ afterEach(() => app.close())
 async function start(answer: (text: string) => unknown[][]) {
   const { db, queries } = databaseAnswering(answer)
   const transactions = new DatabaseTransactions(db)
+  /** Each change, after the statement that came right before it. */
+  const published: unknown[] = []
+  const updates = new AfterCommitLiveUpdates(
+    transactions,
+    {
+      publish: (change) => published.push([queries.at(-1)?.text, change]),
+    },
+    (error) => {
+      throw error
+    }
+  )
   const shared = [
+    { provide: LIVE_UPDATES, useValue: updates },
     { provide: DATABASE, useValue: transactions.database },
     { provide: TRANSACTION_RUNNER, useValue: transactions },
     { provide: IMAGE_STORE, useValue: {} },
@@ -63,7 +77,7 @@ async function start(answer: (text: string) => unknown[][]) {
   app = moduleRef.createNestApplication({ logger: false })
   await app.listen(0, "127.0.0.1")
   const { port } = app.getHttpServer().address() as AddressInfo
-  return { url: `http://127.0.0.1:${port}/me`, queries }
+  return { url: `http://127.0.0.1:${port}/me`, queries, published }
 }
 
 const isSessionLock = (text: string) =>
@@ -99,7 +113,7 @@ describe("DELETE /me with the sessions of the account", () => {
 
   it("keeps the account of who is in a game in progress", async () => {
     const { url, queries } = await start((text) => {
-      if (isSessionLock(text)) return [["session_1", "in_progress"]]
+      if (isSessionLock(text)) return [["session_1", "group_1", "in_progress"]]
       if (text.includes(`from "attendance"`)) return [["attendance_1"]]
       return accountOfAna(text)
     })
@@ -118,8 +132,10 @@ describe("DELETE /me with the sessions of the account", () => {
   })
 
   it("waits for the sessions with a limit, in the transaction of the deletion", async () => {
-    const { url, queries } = await start((text) =>
-      isSessionLock(text) ? [["session_1", "drawn"]] : accountOfAna(text)
+    const { url, queries, published } = await start((text) =>
+      isSessionLock(text)
+        ? [["session_1", "group_1", "drawn"]]
+        : accountOfAna(text)
     )
 
     expect((await fetch(url, { method: "DELETE" })).status).toBe(204)
@@ -138,5 +154,28 @@ describe("DELETE /me with the sessions of the account", () => {
     ]
     expect(order).not.toContain(-1)
     expect(order).toEqual(order.toSorted((a, b) => a - b))
+    expect(published).toEqual([
+      [
+        "commit",
+        {
+          groupId: "group_1",
+          sessionId: "session_1",
+          changes: ["attendance", "teams"],
+        },
+      ],
+    ])
+  })
+
+  it("tells nobody when the deletion is undone at the end", async () => {
+    const { url, published } = await start((text) => {
+      if (text === "commit") throw new Error("refused")
+      return isSessionLock(text)
+        ? [["session_1", "group_1", "drawn"]]
+        : accountOfAna(text)
+    })
+
+    expect((await fetch(url, { method: "DELETE" })).status).toBe(500)
+
+    expect(published).toEqual([])
   })
 })

@@ -12,7 +12,10 @@ import { ConsumeTotpAttempt } from "./application/consume-totp-attempt.js"
 import { AccessWindow } from "./domain/access-window.js"
 import { TOTP_ATTEMPT_RATE_LIMIT } from "./domain/totp.js"
 import { BetterAuthForgetSession } from "./infrastructure/better-auth-forget-session.js"
-import { BetterAuthSessionReader } from "./infrastructure/better-auth-session-reader.js"
+import {
+  BetterAuthSessionReader,
+  withoutRenewal,
+} from "./infrastructure/better-auth-session-reader.js"
 import { concealTwoFactorRoutes } from "./presentation/conceal-two-factor-routes.js"
 import { AUTH_ERROR_RESPONSES } from "./presentation/auth-error-responses.js"
 import { withApiErrorBody } from "./presentation/with-api-error-body.js"
@@ -761,5 +764,63 @@ describe("TOTP routes for anyone else", () => {
     await expect(
       call({ body, headers: new Headers({ cookie }) })
     ).rejects.toMatchObject({ statusCode: 404, body: { code: "not_found" } })
+  })
+})
+
+describe("reading a session that is already in use", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000
+
+  async function signedIn() {
+    const cookie = cookieOf(await signIn("player@example.com"))
+    const [session] = tables.session ?? []
+    if (!session) throw new Error("Nobody signed in")
+    const headers = new Headers({ cookie })
+    return {
+      session,
+      renewing: () => new BetterAuthSessionReader(auth.api).read(headers),
+      confirming: () =>
+        new BetterAuthSessionReader(withoutRenewal(auth.api)).read(headers),
+    }
+  }
+
+  it("confirms it without renewing it, unlike a request", async () => {
+    const { session, renewing, confirming } = await signedIn()
+    const expiresAt = new Date(Date.now() + 2 * DAY_MS)
+    session.expiresAt = expiresAt
+
+    expect((await confirming())?.user.email).toBe("player@example.com")
+    expect(session.expiresAt).toEqual(expiresAt)
+
+    await renewing()
+    expect(session.expiresAt).not.toEqual(expiresAt)
+  })
+
+  it("does not confirm one that expired", async () => {
+    const { session, confirming } = await signedIn()
+    session.expiresAt = new Date(Date.now() - 1)
+
+    await expect(confirming()).resolves.toBeNull()
+  })
+
+  it("does not confirm one that was revoked", async () => {
+    const { confirming } = await signedIn()
+    tables.session = []
+
+    await expect(confirming()).resolves.toBeNull()
+  })
+
+  it.each([
+    ["for good", null, false],
+    ["until tomorrow", DAY_MS, false],
+    ["until yesterday", -DAY_MS, true],
+  ])("takes an account banned %s", async (_until, banLeft, isAccepted) => {
+    const { renewing, confirming } = await signedIn()
+    Object.assign(accountOf("player@example.com"), {
+      banned: true,
+      banExpires: banLeft === null ? null : new Date(Date.now() + banLeft),
+    })
+
+    expect((await renewing()) !== null).toBe(isAccepted)
+    expect((await confirming()) !== null).toBe(isAccepted)
   })
 })

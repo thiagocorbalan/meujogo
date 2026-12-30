@@ -1,5 +1,6 @@
 import { ForbiddenError, NotFoundError } from "../../../kernel/domain-error.js"
 import { hasMinimumRole, type GroupRole } from "../../../kernel/group-role.js"
+import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import type { VenueVests, VestRefusal } from "../../../kernel/venue-vests.js"
 import { InvalidSetupError } from "../domain/session-errors.js"
@@ -7,10 +8,10 @@ import { requireSetupOpen } from "../domain/session-status.js"
 import type { Session } from "../domain/session.js"
 import type { Roster, RosterReader } from "./ports/attendance-roster.js"
 import type { SessionLock } from "./ports/session-lock.js"
-import type { Setup, SetupWriter } from "./ports/setup-store.js"
+import type { Setup, SetupReader, SetupWriter } from "./ports/setup-store.js"
 import type { SessionRef } from "./session-ref.js"
 import { requireSetup } from "./setup-goalkeepers.js"
-import { changeTeamVests, type VestChange } from "./team-vests.js"
+import { changeTeamVests, hasNewVest, type VestChange } from "./team-vests.js"
 
 const VENUE_REFUSED_FIELDS: Readonly<
   Record<VestRefusal, "name" | "addToVenue">
@@ -36,7 +37,9 @@ export class SaveSetup {
     private readonly sessions: SessionLock,
     private readonly rosters: RosterReader,
     private readonly writer: SetupWriter,
-    private readonly venues: VenueVests
+    private readonly venues: VenueVests,
+    private readonly reader: SetupReader,
+    private readonly updates: LiveUpdates
   ) {}
 
   async execute({
@@ -50,7 +53,7 @@ export class SaveSetup {
     if (changesVenue && !hasMinimumRole(role, "admin")) {
       throw new ForbiddenError()
     }
-    return this.transactions.run(async () => {
+    const { session, hasChanged } = await this.transactions.run(async () => {
       if (changesVenue) await this.venues.lock(ref.groupId)
       const session = await this.sessions.lock(ref)
       if (!session) throw new NotFoundError()
@@ -60,11 +63,20 @@ export class SaveSetup {
       requirePlayersOfGroup(setup, roster)
       const teamVests = changeTeamVests(roster.teams, vests)
       requireSetup(setup, roster, session.config)
+      const saved = await this.reader.readSetup(ref)
       await this.writer.saveVests(ref, teamVests)
       await this.writer.saveSetup(ref, setup)
       await this.keepInVenue(ref.groupId, session.venue.id, vests)
-      return session
+      return {
+        session,
+        hasChanged:
+          changesVenue ||
+          hasNewVest(roster.teams, teamVests) ||
+          !isSameSetup(saved, setup),
+      }
     })
+    if (hasChanged) this.updates.publish({ ...ref, changes: ["teams"] })
+    return session
   }
 
   private async keepInVenue(
@@ -86,6 +98,22 @@ export class SaveSetup {
       }
     }
   }
+}
+
+function isSameSetup(saved: Setup | null, setup: Setup): boolean {
+  return saved !== null && describeSetup(saved) === describeSetup(setup)
+}
+
+/** The goalkeepers have no order. */
+function describeSetup({ firstMatch, goalkeepers }: Setup): string {
+  const places = goalkeepers.map(({ slot, playerId, replacementId }) =>
+    [
+      "side" in slot ? slot.side : slot.teamId,
+      playerId,
+      replacementId ?? "",
+    ].join(" ")
+  )
+  return [firstMatch.teamAId, firstMatch.teamBId, ...places.sort()].join()
 }
 
 /** The same answer to a player of another group and to one that does not exist. */

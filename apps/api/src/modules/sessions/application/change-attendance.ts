@@ -1,4 +1,8 @@
 import { NotFoundError } from "../../../kernel/domain-error.js"
+import type {
+  LiveUpdates,
+  SessionChange,
+} from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import {
   resolveAttendance,
@@ -10,6 +14,7 @@ import { hasNotStarted } from "../domain/session-status.js"
 import type { Session } from "../domain/session.js"
 import {
   countOtherGoalkeepers,
+  withAttendance,
   type AttendanceRecorder,
   type Author,
 } from "./attendance-recorder.js"
@@ -32,16 +37,17 @@ export class ChangeAttendance {
     private readonly sessions: OpenSessionsLock,
     private readonly registry: PlayerRegistry,
     private readonly recorder: AttendanceRecorder,
-    private readonly now: () => Date
+    private readonly now: () => Date,
+    private readonly updates: LiveUpdates
   ) {}
 
   /** `lockPlayer` runs with the sessions locked, and throws when there is no player. */
-  execute(
+  async execute(
     order: AttendanceOrder,
     lockPlayer: () => Promise<string>
   ): Promise<void> {
     const { groupId, sessionId } = order
-    return this.transactions.run(async () => {
+    const changed = await this.transactions.run(async () => {
       const locked = await this.sessions.lockWithNotStarted({
         groupId,
         sessionId,
@@ -51,23 +57,40 @@ export class ChangeAttendance {
       const player = { groupId, playerId: await lockPlayer() }
       const author = { changedBy: order.changedBy, at: this.now() }
 
-      const registration = await this.change(order, session, player, author)
-      if (registration === null) return
-      await this.follow(registration, player, sessionId, author)
+      const { registration, changes } = await this.change(
+        order,
+        session,
+        player,
+        author
+      )
+      const here = { groupId, sessionId, changes }
+      if (registration === null) return changes.length > 0 ? [here] : []
       const others = locked.filter(
         ({ id, status }) => id !== sessionId && hasNotStarted(status)
       )
-      await this.recorder.carryOver(player, others, registration, author)
+      const elsewhere = await this.recorder.carryOver(
+        player,
+        others,
+        registration,
+        author
+      )
+      await this.follow(registration, player, sessionId, author)
+      return [{ ...here, changes: withAttendance(changes) }, ...elsewhere]
     })
+    for (const change of changed) this.updates.publish(change)
   }
 
-  /** Answers the new state of the player in the group, or `null` when it stays. */
+  /** The new state of the player in the group is `null` when it stays. */
   private async change(
     { actor, request, ...ref }: AttendanceOrder,
     session: Session,
     playerRef: PlayerRef,
     author: Author
-  ): Promise<Registration | null> {
+  ): Promise<
+    Pick<SessionChange, "changes"> & {
+      readonly registration: Registration | null
+    }
+  > {
     const found = await this.recorder.find(playerRef, session.id)
     const { answer, registration } = resolveAttendance({
       actor,
@@ -77,8 +100,9 @@ export class ChangeAttendance {
       session: toAttendanceSession(session),
       otherGoalkeepers: countOtherGoalkeepers(found, session),
     })
-    await this.recorder.record(ref, found, answer, author)
-    return registration === found.player.registration ? null : registration
+    const changes = await this.recorder.record(ref, found, answer, author)
+    const isKept = registration === found.player.registration
+    return { changes, registration: isKept ? null : registration }
   }
 
   private async follow(

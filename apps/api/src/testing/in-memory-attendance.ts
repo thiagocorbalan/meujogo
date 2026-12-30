@@ -5,7 +5,11 @@ import {
 } from "@meujogo/engines"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { randomUUID } from "node:crypto"
-import type { TransactionRunner } from "../kernel/transaction-runner.js"
+import type { SessionChange } from "../kernel/live-updates.js"
+import type {
+  AfterCommit,
+  TransactionRunner,
+} from "../kernel/transaction-runner.js"
 import type { VenueVests } from "../kernel/venue-vests.js"
 import type { AccountAttendance } from "../modules/sessions/application/ports/account-attendance.js"
 import type {
@@ -110,12 +114,14 @@ interface Transaction {
   release: (() => void) | null
   before: Tables | null
   holdsVenues: boolean
+  effects: (() => void)[]
 }
 
 /** One transaction at a time holds the sessions, and undoes what it wrote when it fails. */
 export class InMemoryAttendance
   implements
     TransactionRunner,
+    AfterCommit,
     SessionFinder,
     SessionLock,
     OpenSessionsLock,
@@ -160,6 +166,8 @@ export class InMemoryAttendance
     | "saveSetup"
     | "startMatch"
     | null = null
+  /** What reached who follows the sessions. */
+  published: SessionChange[] = []
   /** Offered by the module of the venues. */
   readonly venueVests: VenueVests = this.keepVests()
   private readonly transactions = new AsyncLocalStorage<Transaction>()
@@ -171,15 +179,24 @@ export class InMemoryAttendance
       release: null,
       before: null,
       holdsVenues: false,
+      effects: [],
     }
     try {
-      return await this.transactions.run(transaction, work)
+      const result = await this.transactions.run(transaction, work)
+      for (const effect of transaction.effects) effect()
+      return result
     } catch (error) {
       if (transaction.before) this.tables = transaction.before
       throw error
     } finally {
       transaction.release?.()
     }
+  }
+
+  afterCommit(effect: () => void) {
+    const transaction = this.transactions.getStore()
+    if (transaction) transaction.effects.push(effect)
+    else effect()
   }
 
   async find({ groupId, sessionId }: SessionRef) {
@@ -347,7 +364,7 @@ export class InMemoryAttendance
           groupIds.includes(groupId) &&
           (hasNotStarted(status) || status === "in_progress")
       )
-      .map(({ id, status }) => ({ id, status }))
+      .map(({ id, groupId, status }) => ({ id, groupId, status }))
   }
 
   async hasPlace(userId: string, sessionIds: readonly string[]) {

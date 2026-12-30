@@ -1,4 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest"
+import type {
+  LiveUpdates,
+  SessionChange,
+} from "../../../kernel/live-updates.js"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { VenueArchivedError } from "../../../kernel/venue-archived.error.js"
@@ -174,15 +178,21 @@ class FakeSessions
 }
 
 let sessions: FakeSessions
+let published: SessionChange[]
+
+const updates: LiveUpdates = {
+  publish: (change) => published.push(change),
+}
 
 beforeEach(() => {
   sessions = new FakeSessions()
+  published = []
 })
 
 function create(
   input: Partial<Parameters<CreateSession["execute"]>[0]> = {}
 ): Promise<Session> {
-  return new CreateSession(sessions, sessions).execute({
+  return new CreateSession(sessions, sessions, updates).execute({
     groupId: "group_1",
     venueId: "arena",
     startsAt: TEN,
@@ -221,6 +231,14 @@ describe("CreateSession (UC-06)", () => {
       plannedMatches: 5,
       config: { ...CONFIG, changeoverEnabled: true, drawMode: "random" },
     })
+  })
+
+  it("tells who follows the new session", async () => {
+    const { id } = await create()
+
+    expect(published).toEqual([
+      { groupId: "group_1", sessionId: id, changes: ["session"] },
+    ])
   })
 
   it("accepts a date in the past", async () => {
@@ -363,10 +381,12 @@ describe("GetCurrentSession", () => {
 
 describe("CancelSession (RN-142)", () => {
   const cancel = (sessionId: string, groupId = "group_1") =>
-    new CancelSession(sessions, sessions, sessions, () => now).execute({
-      groupId,
-      sessionId,
-    })
+    new CancelSession(sessions, sessions, sessions, () => now, updates).execute(
+      {
+        groupId,
+        sessionId,
+      }
+    )
 
   it.each(["preparing", "drawn"] as const)("cancels a %s", async (status) => {
     const session = sessions.given(TEN, status)
@@ -377,6 +397,9 @@ describe("CancelSession (RN-142)", () => {
     })
     expect(sessions.saved).toMatchObject([{ status: "canceled" }])
     expect(sessions.canceledAt).toEqual(now)
+    expect(published).toEqual([
+      { groupId: "group_1", sessionId: session.id, changes: ["session"] },
+    ])
   })
 
   it("answers an already canceled one as it is", async () => {
@@ -384,6 +407,7 @@ describe("CancelSession (RN-142)", () => {
 
     await expect(cancel(session.id)).resolves.toEqual(session)
     expect(sessions.canceledAt).toBeNull()
+    expect(published).toEqual([])
   })
 
   it.each(["in_progress", "closed", "voided"] as const)(
@@ -392,6 +416,7 @@ describe("CancelSession (RN-142)", () => {
       const { id } = sessions.given(TEN, status)
 
       await expect(cancel(id)).rejects.toThrow(SessionAlreadyStartedError)
+      expect(published).toEqual([])
       expect(sessions.saved).toMatchObject([{ status }])
     }
   )

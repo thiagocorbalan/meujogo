@@ -1,6 +1,7 @@
 import { applyMatchCommand, findUnvoidedEvent } from "@meujogo/engines"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { GroupRole } from "../../../kernel/group-role.js"
+import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { requireAssistAuthor, requireOpenToAssist } from "../domain/match.js"
 import type { LockedMatchLoader } from "./locked-match-loader.js"
@@ -23,14 +24,15 @@ export class SetAssist {
   constructor(
     private readonly transactions: TransactionRunner,
     private readonly matches: LockedMatchLoader,
-    private readonly writer: MatchEventWriter
+    private readonly writer: MatchEventWriter,
+    private readonly updates: LiveUpdates
   ) {}
 
-  execute(
+  async execute(
     { goalEventId, assistPlayerId, ...ref }: AssistRequest,
     author: AssistAuthor
   ): Promise<void> {
-    return this.transactions.run(async () => {
+    const hasChanged = await this.transactions.run(async () => {
       const { session, state, now } = await this.matches.load(ref)
       const goal = findUnvoidedEvent(state.events, goalEventId)
       if (!goal) throw new NotFoundError()
@@ -41,10 +43,12 @@ export class SetAssist {
         { type: "assist", goalEventId, assistPlayerId },
         now.getTime()
       )
-      if (change.accepted && change.state === state) return
+      if (change.accepted && change.state === state) return false
       requireOpenToAssist(author.role, session.status, state.clock.endedAt)
       requireAccepted(change)
       await this.writer.saveAssist(ref, goalEventId, assistPlayerId)
+      return true
     })
+    if (hasChanged) this.updates.publish({ ...ref, changes: ["match"] })
   }
 }

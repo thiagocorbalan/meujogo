@@ -1,4 +1,5 @@
 import { NotFoundError } from "../../../kernel/domain-error.js"
+import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { teamIdsOnField } from "../domain/match.js"
 import { requirePromotion } from "../domain/team-spots.js"
@@ -18,10 +19,11 @@ export class PromoteFromQueue {
     private readonly rosters: RosterReader,
     private readonly writer: AttendanceWriter,
     private readonly matches: MatchReader,
-    private readonly now: () => Date
+    private readonly now: () => Date,
+    private readonly updates: LiveUpdates
   ) {}
 
-  execute({
+  async execute({
     teamId,
     changedBy,
     ...ref
@@ -29,7 +31,7 @@ export class PromoteFromQueue {
     readonly teamId: string
     readonly changedBy: string
   }): Promise<void> {
-    return this.transactions.run(async () => {
+    await this.transactions.run(async () => {
       const session = await this.sessions.lock(ref)
       if (!session) throw new NotFoundError()
       const roster = await this.rosters.read(ref)
@@ -50,6 +52,12 @@ export class PromoteFromQueue {
         changedBy,
       })
       await this.writer.joinTeam(ref, teamId, this.now())
+    })
+    const { groupId, sessionId } = ref
+    this.updates.publish({
+      groupId,
+      sessionId,
+      changes: ["attendance", "teams"],
     })
   }
 }

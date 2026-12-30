@@ -1,4 +1,5 @@
 import { NotFoundError } from "../../../kernel/domain-error.js"
+import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { requireLineup, type Lineup } from "../domain/draw.js"
 import { requireTeamsUnlocked } from "../domain/session-status.js"
@@ -29,16 +30,17 @@ export class SaveDraw {
     private readonly pools: DrawPoolLoader,
     private readonly vests: VestSetReader,
     private readonly writer: DrawWriter,
-    private readonly now: () => Date
+    private readonly now: () => Date,
+    private readonly updates: LiveUpdates
   ) {}
 
-  execute({
+  async execute({
     lineup,
     attendanceVersion,
     changedBy,
     ...ref
   }: SaveDrawOrder): Promise<Session> {
-    return this.transactions.run(async () => {
+    const drawn = await this.transactions.run(async () => {
       const session = await this.sessions.lock(ref)
       if (!session) throw new NotFoundError()
       requireTeamsUnlocked(session.status)
@@ -47,8 +49,13 @@ export class SaveDraw {
       requireLineup(lineup, lineupRuleOf(current, session.config))
       const draw = await this.toDraw(ref, lineup)
       await this.writer.saveDraw(ref, draw, { changedBy, at: this.now() })
-      return { ...session, status: "drawn" }
+      return { ...session, status: "drawn" } as const
     })
+    this.updates.publish({
+      ...ref,
+      changes: ["session", "attendance", "teams"],
+    })
+    return drawn
   }
 
   private async toDraw(

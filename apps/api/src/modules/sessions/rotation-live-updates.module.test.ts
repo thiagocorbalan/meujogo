@@ -59,7 +59,10 @@ describe("what is chosen between two matches", () => {
         {
           method: "POST",
           path: `/matches/${matchId}/tiebreak`,
-          body: { action, teamId: teamIds[0] },
+          body: {
+            ...{ action, teamId: teamIds[0] },
+            endedAt: NOON.toISOString(),
+          },
           changes: ["session", "match"],
           matchId,
         }

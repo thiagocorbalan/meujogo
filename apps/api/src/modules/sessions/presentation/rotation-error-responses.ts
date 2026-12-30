@@ -2,6 +2,7 @@ import { HttpStatus } from "@nestjs/common"
 import type { DomainErrorResponses } from "../../../http/domain-error-response.js"
 import {
   EnteringPlayersChangedError,
+  MatchEndChangedError,
   NotAwaitingTiebreakError,
   QueueTeamChangedError,
   QueueTeamMissingError,
@@ -17,6 +18,10 @@ export const ROTATION_ERROR_RESPONSES: DomainErrorResponses = {
   [new NotAwaitingTiebreakError().code]: {
     status: HttpStatus.CONFLICT,
     message: "Essa partida não está esperando desempate.",
+  },
+  [new MatchEndChangedError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "A partida foi encerrada de novo. Confira antes de cancelar.",
   },
   [new RotationPendingError().code]: {
     status: HttpStatus.CONFLICT,

@@ -4,6 +4,11 @@ export class NotAwaitingTiebreakError extends DomainError {
   readonly code = "not_awaiting_tiebreak"
 }
 
+/** Someone else went back to the match and ended it again. */
+export class MatchEndChangedError extends DomainError {
+  readonly code = "match_end_changed"
+}
+
 export class RotationPendingError extends DomainError {
   readonly code = "rotation_pending"
 }

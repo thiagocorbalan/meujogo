@@ -4,7 +4,10 @@ import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { InvalidMatchRequestError } from "../domain/match-errors.js"
 import { requireReopeningWithinLimit, type Match } from "../domain/match.js"
-import { NotAwaitingTiebreakError } from "../domain/rotation-errors.js"
+import {
+  MatchEndChangedError,
+  NotAwaitingTiebreakError,
+} from "../domain/rotation-errors.js"
 import { toClock, toPause } from "./match-clock.js"
 import type { MatchCloser } from "./match-closer.js"
 import type { RosterReader } from "./ports/attendance-roster.js"
@@ -13,7 +16,11 @@ import type { SessionLock } from "./ports/session-lock.js"
 
 export type TiebreakChoice =
   | { readonly action: "advance"; readonly teamId: string }
-  | { readonly action: "cancel" }
+  | {
+      readonly action: "cancel"
+      /** The end that the person saw. */
+      readonly endedAt: string
+    }
 
 /** After a draw in the first match, chooses who stays or goes back to the match. */
 export class SettleTiebreak {
@@ -36,7 +43,7 @@ export class SettleTiebreak {
       if (!match) throw new NotFoundError()
       return choice.action === "advance"
         ? this.advance(ref, match, choice.teamId)
-        : this.cancel(ref, match)
+        : this.cancel(ref, match, Date.parse(choice.endedAt))
     })
     if (hasChanged) {
       this.updates.publish({ ...ref, changes: ["session", "match"] })
@@ -61,9 +68,14 @@ export class SettleTiebreak {
     return true
   }
 
-  private async cancel(ref: MatchRef, match: Match): Promise<boolean> {
+  private async cancel(
+    ref: MatchRef,
+    match: Match,
+    seenEndedAt: number
+  ): Promise<boolean> {
     if (match.status === "in_progress") return false
     const endedAt = endOfDraw(match)
+    if (endedAt !== seenEndedAt) throw new MatchEndChangedError()
     await this.writer.reopenMatch(ref)
     if (match.pauses.some(({ resumedAt }) => resumedAt === null)) return true
 

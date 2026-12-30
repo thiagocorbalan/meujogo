@@ -98,15 +98,19 @@ describe("the choices between two matches", () => {
   })
 
   it("asks who stays, or the cancel", () => {
-    expect(tiebreakRequestSchema.parse({ action: "cancel" })).toEqual({
-      action: "cancel",
-    })
+    const cancel = { action: "cancel", endedAt: "2026-12-29T23:10:00.123Z" }
+    expect(tiebreakRequestSchema.parse(cancel)).toEqual(cancel)
     expect(issuesOf(tiebreakRequestSchema, {})).toEqual([
       ["action", "Escolha quem fica ou cancele."],
     ])
     expect(issuesOf(tiebreakRequestSchema, { action: "advance" })).toEqual([
       ["teamId", "Time inválido."],
     ])
+    for (const endedAt of [undefined, "ontem"]) {
+      expect(
+        issuesOf(tiebreakRequestSchema, { action: "cancel", endedAt })
+      ).toEqual([["endedAt", "Fim da partida inválido."]])
+    }
   })
 
   it.each([

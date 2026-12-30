@@ -35,8 +35,9 @@ const settle = (matchId: string, choice: object, account = "mila") =>
   night.send(account, "POST", `/matches/${matchId}/tiebreak`, choice)
 const advance = (matchId: string, teamId: string, account?: string) =>
   settle(matchId, { action: "advance", teamId }, account)
-const cancel = (matchId: string, account?: string) =>
-  settle(matchId, { action: "cancel" }, account)
+/** The end that the screen shows is, by default, the first one. */
+const cancel = (matchId: string, endedAt = at(600)) =>
+  settle(matchId, { action: "cancel", endedAt: endedAt.toISOString() })
 const finish = (matchId: string) =>
   night.send("ana", "POST", `/matches/${matchId}/finish`)
 
@@ -200,6 +201,21 @@ describe("cancelling the end", () => {
     const saved = structuredClone(store.tables)
     matchIn(await cancel(matchId))
     expect(store.tables).toEqual(saved)
+  })
+
+  it("repeating it does not undo an end that came after it", async () => {
+    const matchId = await drawnMatch()
+    goTo(700)
+    await cancel(matchId)
+    goTo(800)
+    const { endedAt } = matchIn(await finish(matchId))
+
+    await expectRefused(() => cancel(matchId), 409, {
+      code: "match_end_changed",
+      message: "A partida foi encerrada de novo. Confira antes de cancelar.",
+    })
+    const { status } = matchIn(await cancel(matchId, new Date(String(endedAt))))
+    expect(status).toBe("in_progress")
   })
 
   it("goes beyond the pauses that people can make, up to a limit of its own", async () => {

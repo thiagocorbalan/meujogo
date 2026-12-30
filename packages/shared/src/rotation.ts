@@ -17,6 +17,7 @@ const LEAVING_REQUIRED = "Escolha quem sai."
 const ENTERING_INVALID = "Quem entra é inválido."
 const TOO_MANY_PLAYERS = `São no máximo ${String(MAX_EXCHANGED)} jogadores.`
 const ACTION_REQUIRED = "Escolha quem fica ou cancele."
+const END_INVALID = "Fim da partida inválido."
 const VEST_REQUIRED = "Escolha a cor do time."
 const POSITION_INVALID = "Time novo inválido."
 
@@ -102,7 +103,11 @@ export const tiebreakRequestSchema = z.discriminatedUnion(
   "action",
   [
     z.object({ action: z.literal("advance"), teamId: teamIdSchema }),
-    z.object({ action: z.literal("cancel") }),
+    z.object({
+      action: z.literal("cancel"),
+      /** The end that the screen showed, so that a repeated request does not undo a later one. */
+      endedAt: z.iso.datetime(END_INVALID),
+    }),
   ],
   {
     error: ({ code }) =>

@@ -1,3 +1,4 @@
+import { assertUniqueIds } from "../validation.ts"
 import type {
   LeftoverRotationReady,
   QueueTeamMissing,
@@ -24,7 +25,10 @@ export interface LeftoverRotationApplied {
 }
 
 export type LeftoverRotationRefusal =
-  "queue_team_missing" | "wrong_leaving_count" | "not_in_team"
+  | "queue_team_missing"
+  | "wrong_leaving_count"
+  | "player_repeated"
+  | "not_in_team"
 
 export interface LeftoverRotationRefused {
   readonly accepted: false
@@ -40,8 +44,13 @@ export function applyLeftoverRotation({
   if (rotation.status === "queue_team_missing") {
     return refused("queue_team_missing")
   }
-  if (!areDistinct(leavingPlayerIds, rotation.leavingCount)) {
+  assertPlayers(rotation, teamPlayerIds)
+
+  if (leavingPlayerIds.length !== rotation.leavingCount) {
     return refused("wrong_leaving_count")
+  }
+  if (new Set(leavingPlayerIds).size < leavingPlayerIds.length) {
+    return refused("player_repeated")
   }
   if (!leavingPlayerIds.every((id) => teamPlayerIds.includes(id))) {
     return refused("not_in_team")
@@ -57,8 +66,25 @@ export function applyLeftoverRotation({
   }
 }
 
-function areDistinct(ids: readonly string[], count: number): boolean {
-  return ids.length === count && new Set(ids).size === count
+function assertPlayers(
+  {
+    enteringPlayerIds,
+    leavingCount,
+    stillQueuedPlayerIds,
+  }: LeftoverRotationReady,
+  teamPlayerIds: readonly string[]
+): void {
+  if (leavingCount !== enteringPlayerIds.length) {
+    throw new RangeError(
+      `leavingCount must match the ${String(enteringPlayerIds.length)} players entering, got ${String(leavingCount)}`
+    )
+  }
+  assertUniqueIds(
+    "the team and the queue",
+    [...teamPlayerIds, ...enteringPlayerIds, ...stillQueuedPlayerIds].map(
+      (id) => ({ id })
+    )
+  )
 }
 
 function refused(refusal: LeftoverRotationRefusal): LeftoverRotationRefused {

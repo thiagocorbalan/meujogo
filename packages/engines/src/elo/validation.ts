@@ -1,6 +1,6 @@
 import { assertMatchScore } from "../standings/validation.ts"
 import { assertIntegerAtLeast, assertUniqueIds } from "../validation.ts"
-import type { EloMatch, PlayerElo } from "./types.ts"
+import type { EloMatch, PlayerElo, TierCuts } from "./types.ts"
 
 export function assertKFactor(kFactor: number): void {
   if (!Number.isFinite(kFactor) || kFactor <= 0) {
@@ -10,13 +10,15 @@ export function assertKFactor(kFactor: number): void {
   }
 }
 
+export function assertFiniteElo(name: string, elo: number): void {
+  if (!Number.isFinite(elo)) throw new RangeError(`${name} must be finite`)
+}
+
 export function assertPlayerElos(players: readonly PlayerElo[]): void {
   assertUniqueIds("players", players)
   let magnitude = 0
   for (const { id, elo } of players) {
-    if (!Number.isFinite(elo)) {
-      throw new RangeError(`elo of ${id} must be finite`)
-    }
+    assertFiniteElo(`elo of ${id}`, elo)
     magnitude += Math.abs(elo)
   }
   // Finite values can still overflow once the average adds them up.
@@ -42,5 +44,12 @@ export function assertEloMatches(
       }
       assertIntegerAtLeast(`enteredAtS of ${playerId}`, enteredAtS, 0)
     }
+  }
+}
+
+export function assertTierCuts({ silver, gold, diamond }: TierCuts): void {
+  const areFinite = [silver, gold, diamond].every(Number.isFinite)
+  if (!areFinite || silver >= gold || gold >= diamond) {
+    throw new RangeError("tier cuts must be finite and go up at each tier")
   }
 }

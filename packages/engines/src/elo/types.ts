@@ -38,3 +38,8 @@ export interface EloChange {
   readonly delta: number
   readonly after: number
 }
+
+export type EloTier = "bronze" | "silver" | "gold" | "diamond"
+
+/** The lowest ELO of each tier. Below `silver` is bronze. */
+export type TierCuts = Readonly<Record<Exclude<EloTier, "bronze">, number>>

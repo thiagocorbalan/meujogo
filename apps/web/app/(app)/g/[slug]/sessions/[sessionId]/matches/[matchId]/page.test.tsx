@@ -332,7 +332,7 @@ describe("RN-072: pausing and resuming", () => {
     fireEvent.click(button("Pausar o cronômetro"))
     await waitFor(() => expect(api.writes()).toHaveLength(2))
     await settled(api)
-    expect(screen.queryByRole("alert")).toBeNull()
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
     expect(idOf(1)).toBe(idOf(0))
 
     fireEvent.click(button("Pausar o cronômetro"))
@@ -389,7 +389,7 @@ describe("RN-072: pausing and resuming", () => {
     }
     fireEvent.click(button(tap))
     expect(await screen.findByRole("button", { name: next })).toBeDefined()
-    expect(screen.queryByRole("alert")).toBeNull()
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
   })
 
   test("the connection that comes back without the pause does not take the failure away", async () => {
@@ -635,7 +635,9 @@ describe("RN-066 and RN-067: own goal and penalty", () => {
     api.handlers[EVENTS] = never
     fireEvent.click(button("Pênalti"))
     await choose("Quem bate?", "Caio")
-    fireEvent.click(await screen.findByRole("button", { name: result }))
+    const row = await screen.findByRole("button", { name: result })
+    pass(1)
+    fireEvent.click(row)
 
     expect(await screen.findByText(notice)).toBeDefined()
     expect(screen.getByLabelText(`Time Amarelo 0, Time Vermelho ${String(goals)}`)).toBeDefined()
@@ -670,6 +672,7 @@ describe("RN-066 and RN-067: own goal and penalty", () => {
     fireEvent.click(button("Pênalti"))
     await choose("Quem bate?", "Caio")
     const saved = await screen.findByRole("button", { name: "Defendido" })
+    pass(1)
     const scored = screen.getByRole("button", { name: "Gol" })
     fireEvent.click(saved)
     fireEvent.click(saved)
@@ -678,6 +681,23 @@ describe("RN-066 and RN-067: own goal and penalty", () => {
 
     expect(await screen.findAllByText(/^Pênalti de Caio defendido por/)).toHaveLength(1)
     expect(screen.queryByText(/Gol de pênalti/)).toBeNull()
+  })
+
+  test("the second tap on who takes the penalty does not choose its result", async () => {
+    const api = await open()
+    api.handlers[EVENTS] = never
+    fireEvent.click(button("Pênalti"))
+    await choose("Quem bate?", "Caio")
+    const row = await screen.findByRole("button", { name: "Gol" })
+    fireEvent.click(row)
+    pass(0.3)
+    fireEvent.click(row)
+    expect(screen.getByRole("dialog", { name: "Deu o quê?" })).toBeDefined()
+    expect(screen.queryByText(/registrado/)).toBeNull()
+
+    pass(0.3)
+    fireEvent.click(row)
+    expect(await screen.findByText("Gol de pênalti de Caio registrado")).toBeDefined()
   })
 
   test("a save counts for nobody when the other team has no goalkeeper", async () => {
@@ -714,12 +734,17 @@ describe("a command that does not work", () => {
     tapGoal("Caio")
     await waitFor(() => expect(alerts()).toHaveLength(2))
 
-    expect(alerts()).toEqual([
+    expect(alerts().sort()).toEqual([
       expect.stringMatching(/^Gol de Ana não foi registrado\. Sem conexão/),
       expect.stringMatching(/^Gol de Caio não foi registrado\. Sem conexão/),
     ])
-    fireEvent.click(button("Fechar aviso: Gol de Ana não foi registrado."))
-    expect(alerts()).toEqual([expect.stringMatching(/^Gol de Caio/)])
+    expect(screen.queryByRole("button", { name: /Fechar/ })).toBeNull()
+
+    pass(2)
+    await waitFor(() => expect(isDisabled(button("Marcar gol de Ana"))).toBe(false), { timeout: 3000 })
+    api.handlers[EVENTS] = () => new Promise(() => {})
+    tapGoal("Ana")
+    await waitFor(() => expect(alerts()).toEqual([expect.stringMatching(/^Gol de Caio/)]))
   })
 
   test("a refusal that only the API knows reads the access again", async () => {
@@ -766,7 +791,6 @@ describe("a command that does not work", () => {
       pass(2)
       fireEvent.click(button("Ir e vir"))
       await screen.findByRole("button", { name: "Marcar gol de Ana" })
-      expect(alerts()).toHaveLength(1)
       tapGoal("Ana")
       await waitFor(() => expect(api.writes()).toHaveLength(2))
       const [first, second] = eventIds(api)

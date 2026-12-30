@@ -3,7 +3,7 @@ import { buildMatchView, changeOf, type ServerState } from "./build-match-view"
 import { createCommandDelivery, type CommandDeliveryOptions, type Settlement } from "./command-delivery"
 import { createCommandIds } from "./command-ids"
 import { commandOf, isEventIntent, type EventIntent, type MatchIntent } from "./command-of"
-import { createCommandStore, type CommandsSnapshot, type CommandStore, type GivenCommand } from "./command-store"
+import { createCommandStore, type CommandsSnapshot, type CommandStore, type FailedCommand, type GivenCommand } from "./command-store"
 import { CommandRefused, type GatewayCommand, type ReceivedMatch } from "./match-gateway"
 import { stateOf } from "./match-state"
 
@@ -16,6 +16,8 @@ export type MatchCommandsOptions = Pick<CommandDeliveryOptions, "gateway" | "sto
   newId: () => string
   /** `null` while there is no match to change. */
   readServer: () => ServerState | null
+  /** There is nothing to tell about it any more. */
+  onForgotten: (failure: FailedCommand) => void
 }
 
 export type Submission =
@@ -29,13 +31,15 @@ export type MatchCommands = {
   submit: (intent: MatchIntent) => Submission
   getSnapshot: () => CommandsSnapshot
   subscribe: CommandStore["subscribe"]
-  dismiss: CommandStore["dismiss"]
+  /** For a failure that turned out to have worked. */
+  forget: (failure: FailedCommand) => void
 }
 
 const IGNORED: Submission = { status: "ignored" }
 
 /** Shows each command at once, and lets through only what holds in the match of the screen. */
-export function createMatchCommands({ now, newId, readServer, ...delivering }: MatchCommandsOptions): MatchCommands {
+export function createMatchCommands(options: MatchCommandsOptions): MatchCommands {
+  const { now, newId, readServer, onForgotten, ...delivering } = options
   const store = createCommandStore()
   const ids = createCommandIds(newId)
   const delivery = createCommandDelivery({ ...delivering, store, ids })
@@ -51,7 +55,8 @@ export function createMatchCommands({ now, newId, readServer, ...delivering }: M
     if (!given) return IGNORED
     const state = stateOf(shown, server.assistsEnabled)
     const change = changeOf(state, given, shown)
-    store.forgetFailureOf(intent)
+    const retried = store.failureOf(intent)
+    if (retried) forget(retried)
     if (!change.accepted) {
       delivery.fail(given, new CommandRefused(change.refusal))
       return { status: "refused" }
@@ -76,12 +81,17 @@ export function createMatchCommands({ now, newId, readServer, ...delivering }: M
     }
   }
 
+  function forget(failure: FailedCommand): void {
+    store.forget(failure)
+    onForgotten(failure)
+  }
+
   /** The second tap of a double one would undo the first. */
   function isClockChanging(intent: MatchIntent): boolean {
     return isOfClock(intent) && store.getSnapshot().pending.some(({ command }) => isOfClock(command))
   }
 
-  return { submit, getSnapshot: store.getSnapshot, subscribe: store.subscribe, dismiss: store.dismiss }
+  return { submit, getSnapshot: store.getSnapshot, subscribe: store.subscribe, forget }
 }
 
 /** Without the rules of the session, nobody knows whether the goal has to ask for its assist. */

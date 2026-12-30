@@ -16,7 +16,6 @@ import { sessionPath } from "../../sessions/session-paths"
 import { isOperatorRole } from "../../sessions/session-roles"
 import { canCompleteAssist } from "../application/can-complete-assist"
 import { openPauseOf } from "../application/match-time"
-import { CommandFailures } from "./command-failures"
 import { FinishMatch } from "./finish-match"
 import type { MatchPlace } from "./match-queries"
 import { MatchTabs, useMatchTab } from "./match-tabs"
@@ -60,7 +59,7 @@ type LiveMatchProps = Omit<OpenMatchProps, "email"> & { view: OpenMatchView; nig
 
 function LiveMatch({ place, group: { name, role }, view, night }: LiveMatchProps) {
   const session = night.data
-  const { match, assistsEnabled, failures, submit } = view
+  const { match, assistsEnabled, submit } = view
   const scoring = useScoring({ match, assistsEnabled, submit })
   const gamePath = sessionPath(place.slug, place.sessionId)
   const isOperator = isOperatorRole(role)
@@ -103,7 +102,6 @@ function LiveMatch({ place, group: { name, role }, view, night }: LiveMatchProps
 
   return (
     <MatchFrame top={<MatchTop match={match} header={header} onToggleClock={isOperated ? toggleClock : undefined} />}>
-      <CommandFailures failures={failures} />
       <MatchTabs
         tab={tab}
         onOpen={open}

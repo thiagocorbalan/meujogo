@@ -14,7 +14,7 @@ import { BottomNav } from "@meujogo/ui/components/mj/bottom-nav"
 import { GroupSwitcher } from "@meujogo/ui/components/mj/group-switcher"
 import { Button } from "@meujogo/ui/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@meujogo/ui/components/ui/sheet"
-import { toastNotice } from "@meujogo/ui/components/ui/sonner"
+import { toastFailure, toastNotice } from "@meujogo/ui/components/ui/sonner"
 import { StatusChip, ListRow, ListGroup, SectionTitle } from "@meujogo/ui/components/mj/list"
 import { OperatorActions, PlayerRow, TeamPanel } from "@meujogo/ui/components/mj/operator"
 import { AssistPicker } from "@meujogo/ui/components/mj/assist-picker"
@@ -1383,7 +1383,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Aviso do lance" note={<><Code>toastNotice</Code> conta o que aconteceu no pé da tela, sem ação, e deixa o toque passar para o que está embaixo.</>}>
+      <Block title="Aviso do lance" note={<><Code>toastNotice</Code> conta o que aconteceu no pé da tela, sem ação, e deixa o toque passar para o que está embaixo. <Code>toastFailure</Code> diz no topo o que não deu certo, um embaixo do outro, por mais tempo.</>}>
         <Demo>
           <Button
             variant="secondary"
@@ -1391,6 +1391,13 @@ export function ScreenPatterns() {
             onClick={() => toastNotice("Gol de Rafa registrado", { icon: iconPath("goal") })}
           >
             Mostrar o aviso
+          </Button>
+          <Button
+            variant="secondary"
+            className="self-start"
+            onClick={() => toastFailure("Gol de Rafa não foi registrado. Sem conexão. Tenta de novo em instantes.")}
+          >
+            Mostrar a falha
           </Button>
         </Demo>
       </Block>

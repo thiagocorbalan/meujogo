@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query"
-import { toast } from "@meujogo/ui/components/ui/sonner"
+import { toast, toastFailure } from "@meujogo/ui/components/ui/sonner"
 import { deviceMoment } from "../../../lib/device-clock"
 import { isStillSignedIn } from "../../access/access-query"
 import { failureReason } from "../../courts/save-failure"
@@ -11,8 +11,6 @@ import { matchGateway, matchQuery, storeMatch, type MatchPlace } from "./match-q
 import { failureText } from "./match-texts"
 
 const KEY = "match-commands"
-/** Nobody asked for it on the screen that is open by then, so it takes longer to be noticed. */
-const NOTICE_MS = 10_000
 
 /**
  * The commands of a match outlive its screen, with what is on its way and the identity of what may have been written.
@@ -32,12 +30,15 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, email: string):
   const { slug, sessionId } = place
   const readMatch = () => queryClient.getQueryData(matchQuery(place).queryKey)
 
-  function handleFailure({ command, error }: FailedCommand, isWatched: boolean): void {
+  function handleFailure(failure: FailedCommand, isWatched: boolean): void {
+    const { command, error } = failure
     const reason = toAppError(error)
     refreshAfterRefusal(queryClient, slug, reason)
     const match = readMatch()
-    if (isWatched || !match || !isStillSignedIn(queryClient, email)) return
-    toast.error(`${failureText(match, command)} ${failureReason(reason)}`, { duration: NOTICE_MS })
+    // The question that asked for the end tells why it did not happen, while it is on the screen.
+    const isTold = command.type === "finish" && isWatched
+    if (isTold || !match || !isStillSignedIn(queryClient, email)) return
+    toastFailure(`${failureText(match, command)} ${failureReason(reason)}`, { id: toastIdOf(failure) })
   }
 
   return createMatchCommands({
@@ -51,5 +52,11 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, email: string):
     },
     storeMatch: (match) => storeMatch(queryClient, place, match, email),
     onFailure: handleFailure,
+    onForgotten: (failure) => void toast.dismiss(toastIdOf(failure)),
   })
+}
+
+/** Another one each time, because a retry can fail with the same identity. */
+function toastIdOf({ clientEventId, momentMs }: FailedCommand): string {
+  return `${clientEventId} ${String(momentMs)}`
 }

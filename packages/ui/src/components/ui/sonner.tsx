@@ -3,7 +3,17 @@ import { Toaster as Sonner, toast, type ToasterProps } from "sonner"
 import { Icon } from "@meujogo/ui/components/icon"
 import { mdiAlert, mdiCheckCircle, mdiCloseOctagon, mdiInformation, mdiLoading } from "@mdi/js"
 
-const Toaster = ({ ...props }: ToasterProps) => {
+const FAILURES = "failures"
+
+const Toaster = (props: ToasterProps) => (
+  <>
+    <ThemedSonner {...props} />
+    {/* Apart, because the others pile up with only the last one readable. */}
+    <ThemedSonner {...props} id={FAILURES} position="top-center" expand visibleToasts={5} containerAriaLabel="Falhas" />
+  </>
+)
+
+const ThemedSonner = (props: ToasterProps) => {
   const { theme = "system" } = useTheme()
 
   return (
@@ -83,6 +93,19 @@ function toastNotice(message: string, { icon, duration = 5000, id }: NoticeToast
 }
 
 /**
+ * O que não deu certo, um por falha e todos legíveis, no topo da tela. O toque passa por ele, para não
+ * travar o que está embaixo.
+ */
+function toastFailure(message: string, { id, duration = 10_000 }: Omit<NoticeToastOptions, "icon"> = {}) {
+  return toast.error(<span role="alert">{message}</span>, {
+    id,
+    duration,
+    toasterId: FAILURES,
+    className: "pointer-events-none!",
+  })
+}
+
+/**
  * Snackbar escuro de desfazer: superfície `snackbar`, texto branco e a ação em
  * lavender. Fecha sozinho depois de `duration` ou ao tocar na ação.
  */
@@ -110,5 +133,5 @@ function toastUndo(
   )
 }
 
-export { Toaster, toast, toastNotice, toastUndo }
+export { Toaster, toast, toastFailure, toastNotice, toastUndo }
 export type { NoticeToastOptions, UndoToastOptions }

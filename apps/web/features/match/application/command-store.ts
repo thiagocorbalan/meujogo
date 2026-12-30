@@ -15,7 +15,7 @@ export type FailedCommand = GivenCommand & { readonly error: unknown }
 export type CommandsSnapshot = {
   /** Given and without an answer yet, in order. */
   readonly pending: readonly GivenCommand[]
-  /** Until each one is asked again or dismissed. The end of the match is told only to who asked for it. */
+  /** Until each one is asked again, or turns out to have worked. The end of the match is told only to who asked for it. */
   readonly failures: readonly FailedCommand[]
 }
 
@@ -42,12 +42,9 @@ export function createCommandStore() {
     remove: (commands: readonly GivenCommand[]) =>
       change({ pending: snapshot.pending.filter((one) => !commands.includes(one)) }),
     addFailure: (failure: FailedCommand) => change({ failures: [...snapshot.failures, failure] }),
-    /** One at a time, because each try is for one of the times that it failed. */
-    forgetFailureOf(intent: MatchIntent): void {
-      const retried = snapshot.failures.find((failure) => keyOf(failure.intent) === keyOf(intent))
-      if (retried) change({ failures: snapshot.failures.filter((one) => one !== retried) })
-    },
-    dismiss: (failure: FailedCommand) => change({ failures: snapshot.failures.filter((one) => one !== failure) }),
+    /** Only the oldest one, because each try is for one of the times that it failed. */
+    failureOf: (intent: MatchIntent) => snapshot.failures.find((failure) => keyOf(failure.intent) === keyOf(intent)),
+    forget: (failure: FailedCommand) => change({ failures: snapshot.failures.filter((one) => one !== failure) }),
   }
 }
 

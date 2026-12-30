@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { Sheet, SheetContent, SheetTitle } from "./sheet.tsx"
-import { Toaster, toast, toastNotice, toastUndo } from "./sonner.tsx"
+import { Toaster, toast, toastFailure, toastNotice, toastUndo } from "./sonner.tsx"
 
 beforeEach(() => {
   // Sonner takes a toast away with timers that it never cancels, and that would outlive the DOM of this file.
@@ -70,4 +70,25 @@ it("undoes with the action, and goes away", async () => {
 
   fireEvent.click(await screen.findByRole("button", { name: "Desfazer" }))
   expect(onUndo).toHaveBeenCalledOnce()
+})
+
+it("keeps every failure readable, for longer than a notice, without stopping the taps under it", async () => {
+  toastFailure("Gol de Guga não foi registrado.")
+  toastFailure("Gol de Rafa não foi registrado.")
+  const alerts = await screen.findAllByRole("alert")
+  expect(alerts.map(({ textContent }) => textContent).sort()).toEqual([
+    "Gol de Guga não foi registrado.",
+    "Gol de Rafa não foi registrado.",
+  ])
+  for (const alert of alerts) {
+    const item = alert.closest("[data-sonner-toast]")
+    expect(item?.className).toContain("pointer-events-none!")
+    expect(item?.getAttribute("data-expanded")).toBe("true")
+    expect(alert.closest("[aria-live]")).not.toBeNull()
+  }
+
+  await act(() => vi.advanceTimersByTimeAsync(9_000))
+  expect(screen.getAllByRole("alert")).toHaveLength(2)
+  await act(() => vi.advanceTimersByTimeAsync(2_000))
+  expect(screen.queryByRole("alert")).toBeNull()
 })

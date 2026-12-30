@@ -17,6 +17,7 @@ let server: { match: ReceivedMatch; assistsEnabled: boolean | undefined }
 let gateway: FakeGateway
 let commands: MatchCommands
 const onFailure = vi.fn()
+const onForgotten = vi.fn()
 
 beforeEach(() => {
   let created = 0
@@ -33,6 +34,7 @@ beforeEach(() => {
       server = { ...server, match: newestMatch(server.match, match) }
     },
     onFailure,
+    onForgotten,
   })
 })
 
@@ -106,6 +108,7 @@ describe("a command", () => {
       readServer: () => null,
       storeMatch: async () => {},
       onFailure,
+      onForgotten,
     })
 
     expect(commands.submit(goalOf(ANA))).toEqual({ status: "ignored" })
@@ -240,17 +243,19 @@ describe("a command that did not work", () => {
     return command
   }
 
-  test("stays with the next ones until each is asked again or dismissed", async () => {
+  test("stays with the next ones until each is asked again or forgotten", async () => {
     await lose(goalOf(ANA))
     await lose(goalOf(CAIO))
     await lose(goalOf(BIA))
     const scorers = () => commands.getSnapshot().failures.map(({ intent }) => "playerId" in intent && intent.playerId)
     expect(scorers()).toEqual([ANA, CAIO, BIA])
 
-    commands.dismiss(commands.getSnapshot().failures[1]!)
+    const [first, second] = commands.getSnapshot().failures
+    commands.forget(second!)
     deviceMs += REPEATED_TAP_MS + 1
     submit(goalOf(ANA))
     expect(scorers()).toEqual([BIA])
+    expect(onForgotten.mock.calls).toEqual([[second], [first]])
   })
 
   test("two of the same player keep both identities", async () => {

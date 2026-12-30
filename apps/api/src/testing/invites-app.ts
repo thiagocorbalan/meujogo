@@ -20,6 +20,7 @@ import {
 } from "../kernel/group-access.js"
 import { hasMinimumRole } from "../kernel/group-role.js"
 import { IMAGE_STORE } from "../kernel/image-store.js"
+import { OPEN_GAMES, type OpenGames } from "../kernel/open-games.js"
 import { ENTRY_REPOSITORY } from "../modules/invites/application/ports/entry-repository.js"
 import { INVITE_REPOSITORY } from "../modules/invites/application/ports/invite-repository.js"
 import { JOIN_REQUEST_REPOSITORY } from "../modules/invites/application/ports/join-request-repository.js"
@@ -48,7 +49,8 @@ export interface InvitesApp {
 
 export async function startInvitesApp(
   store: InMemoryInvites,
-  emails: EmailSender = { send: async () => {} }
+  emails: EmailSender = { send: async () => {} },
+  openGames: Pick<OpenGames, "playersChanged"> = { playersChanged: () => {} }
 ): Promise<InvitesApp> {
   const shared = [
     { provide: DATABASE, useValue: null },
@@ -57,6 +59,7 @@ export async function startInvitesApp(
       useValue: { urlOf: (key: string) => `http://api.test/uploads/${key}` },
     },
     { provide: EMAIL_SENDER, useValue: emails },
+    { provide: OPEN_GAMES, useValue: openGames },
     {
       provide: ConfigService,
       useValue: { get: () => "https://app.test" },

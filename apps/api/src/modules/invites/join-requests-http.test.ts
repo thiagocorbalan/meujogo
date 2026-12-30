@@ -29,6 +29,8 @@ let igor: PlayerRow
 let token: string
 let emails: Email[]
 let deliver: () => Promise<void>
+/** The group of each time that the open games were told. */
+let told: string[]
 let app: InvitesApp
 
 beforeEach(async () => {
@@ -48,12 +50,17 @@ beforeEach(async () => {
   igor = store.addPlayer(racha.id, "Igor", { avatarKey: "igor.webp" })
   emails = []
   deliver = async () => undefined
-  app = await startInvitesApp(store, {
-    send: (email) => {
-      emails.push(email)
-      return deliver()
+  told = []
+  app = await startInvitesApp(
+    store,
+    {
+      send: (email) => {
+        emails.push(email)
+        return deliver()
+      },
     },
-  })
+    { playersChanged: (groupId) => void told.push(groupId) }
+  )
 })
 
 afterEach(async () => {
@@ -86,6 +93,19 @@ const approve = (account: string | null, id: string) =>
   app.send(account, "POST", `/groups/racha/join-requests/${id}/approve`)
 const decline = (account: string | null, id: string) =>
   app.send(account, "POST", `/groups/racha/join-requests/${id}/decline`)
+
+describe("the open games", () => {
+  it("are told of a new player, directly or by approval", async () => {
+    await approve("ana", await askAsNew("nina"))
+    expect(told.splice(0)).toEqual([racha.id])
+
+    racha.requiresApproval = false
+    await app.send("rui", "POST", `/invites/${token}/join`, {
+      choice: { kind: "new", position: "outfield" },
+    })
+    expect(told).toEqual([racha.id])
+  })
+})
 
 describe("GET G/join-requests", () => {
   it.each([

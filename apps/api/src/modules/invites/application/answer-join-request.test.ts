@@ -98,13 +98,20 @@ class FakeNotice implements JoinAnswerNotice {
 const NOTHING = new FakeRequests().saved
 let requests: FakeRequests
 let notice: FakeNotice
+/** The group of each time that the open games were told. */
+let told: string[]
+const openGames = {
+  playersChanged: (groupId: string) => void told.push(groupId),
+}
 
 beforeEach(() => {
   requests = new FakeRequests()
   notice = new FakeNotice()
+  told = []
 })
 
-const approve = () => new ApproveJoinRequest(requests, notice).execute(REF)
+const approve = () =>
+  new ApproveJoinRequest(requests, notice, openGames).execute(REF)
 const decline = () => new DeclineJoinRequest(requests, notice).execute(REF)
 
 describe("ApproveJoinRequest", () => {
@@ -124,6 +131,7 @@ describe("ApproveJoinRequest", () => {
       ],
     })
     expect(notice.sent).toEqual([["approved", NINA]])
+    expect(told).toEqual([])
   })
 
   it("creates who is new as the request says, with the ELO of the group", async () => {
@@ -144,6 +152,7 @@ describe("ApproveJoinRequest", () => {
     expect(requests.saved.log).toMatchObject([
       { data: { playerId: "new_player" } },
     ])
+    expect(told).toEqual(["group_1"])
   })
 
   it("is refused when the player already has an account", async () => {
@@ -218,9 +227,11 @@ describe.each([
   )
 
   it("tells nobody when nothing was saved", async () => {
+    requests.request = AS_NEW
     requests.commitFails = true
 
     await expect(answer()).rejects.toThrow(InviteBusyError)
     expect(notice.sent).toEqual([])
+    expect(told).toEqual([])
   })
 })

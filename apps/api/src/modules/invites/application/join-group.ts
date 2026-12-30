@@ -1,4 +1,5 @@
 import { AccountNameRequiredError } from "../../../kernel/account-name-required.error.js"
+import type { OpenGames } from "../../../kernel/open-games.js"
 import { newcomerPlayer } from "../domain/claimable-player.js"
 import {
   InviteExpiredError,
@@ -30,34 +31,45 @@ export type JoinGroupResult =
   | { readonly status: "active"; readonly slug: string }
   | { readonly status: "pending"; readonly groupId: string }
 
+interface Entry {
+  readonly status: JoinGroupResult["status"]
+  /** Whether the open games show something new, to anyone who may be on them. */
+  readonly changesGames: boolean
+}
+
 export class JoinGroup {
   constructor(
     private readonly entries: EntryRepository,
+    private readonly openGames: Pick<OpenGames, "playersChanged">,
     private readonly now: () => Date
   ) {}
 
   async execute(input: JoinGroupInput): Promise<JoinGroupResult> {
     requireWellFormed(input.token)
-    return this.entries.enter(input, async (entry) => {
-      if (!entry) throw new InviteExpiredError()
-      const group = requireOpen(entry.invite, this.now())
-      const status = await this.join(entry, input)
-      return status === "active"
-        ? { status, slug: group.slug }
-        : { status, groupId: group.id }
-    })
+    const { group, status, changesGames } = await this.entries.enter(
+      input,
+      async (entry) => {
+        if (!entry) throw new InviteExpiredError()
+        const group = requireOpen(entry.invite, this.now())
+        return { group, ...(await this.join(entry, input)) }
+      }
+    )
+    if (changesGames) this.openGames.playersChanged(group.id)
+    return status === "active"
+      ? { status, slug: group.slug }
+      : { status, groupId: group.id }
   }
 
   private async join(
     entry: EntryInProgress,
     input: JoinGroupInput
-  ): Promise<JoinGroupResult["status"]> {
+  ): Promise<Entry> {
     const situation = situationOf(entry.participation)
     switch (situation.kind) {
       case "member":
-        return "active"
+        return { status: "active", changesGames: false }
       case "pending":
-        return "pending"
+        return { status: "pending", changesGames: false }
       case "member_without_player": {
         const choice = namedChoice(entry, input.choice)
         const { initialElo } = await entry.findSettings()
@@ -67,10 +79,14 @@ export class JoinGroup {
           targetId: situation.memberId,
           data: { userId: input.userId, playerId },
         })
-        return "active"
+        // Whoever is already a member may be on a game, which now takes their answer.
+        return { status: "active", changesGames: true }
       }
-      case "visitor":
-        return joinAsVisitor(entry, input)
+      case "visitor": {
+        const status = await joinAsVisitor(entry, input)
+        const isNewPlayer = status === "active" && input.choice.kind === "new"
+        return { status, changesGames: isNewPlayer }
+      }
     }
   }
 }

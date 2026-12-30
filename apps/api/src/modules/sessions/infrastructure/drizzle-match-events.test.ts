@@ -31,13 +31,12 @@ const rowOf = (
   type: string,
   payload: object,
   {
-    matchId = "match_1",
     player = "ana" as string | null,
     related = null as string | null,
     voidedAt = null as string | null,
   } = {}
 ) => [
-  ...[matchId, "event_1", type, 60, "team_1", player, related],
+  ...["event_1", type, 60, "team_1", player, related],
   ...[payload, "mila", voidedAt],
 ]
 
@@ -51,9 +50,8 @@ describe("DrizzleMatchEvents: reading", () => {
     const { events, queries } = using()
 
     await events.listEvents(ref)
-    await events.listEventsByMatch(session)
 
-    const [ofMatch, ofSession] = queries
+    const [ofMatch] = queries
     expect(ofMatch?.text).toContain(
       `("match_event"."group_id" = $1 and "match_event"."session_id" = $2) and "match_event"."match_id" = $3`
     )
@@ -62,12 +60,9 @@ describe("DrizzleMatchEvents: reading", () => {
       "session_1",
       "match_1",
     ])
-    expect(ofSession?.params.slice(0, 2)).toEqual(["group_1", "session_1"])
-    for (const query of queries) {
-      expect(query.text).toMatch(
-        /order by "match_event"\."created_at" asc, "match_event"\."id" asc$/
-      )
-    }
+    expect(ofMatch?.text).toMatch(
+      /order by "match_event"\."created_at" asc, "match_event"\."id" asc$/
+    )
   })
 
   it("asks only for the types that it knows", async () => {
@@ -112,13 +107,33 @@ describe("DrizzleMatchEvents: reading", () => {
     expect(event).toMatchObject({ type: "goal", playerId: "ana" })
   })
 
-  it("separates the events of a session by match", async () => {
-    const own = (matchId: string) => rowOf("own_goal", {}, { matchId })
-    const { events } = using([own("m1"), own("m2"), own("m1")])
-    const byMatch = await events.listEventsByMatch(session)
-    expect([...byMatch].map(([id, list]) => [id, list.length])).toEqual([
-      ["m1", 2],
-      ["m2", 1],
+  it("asks the session only for the goals that count, with nothing but what the score needs", async () => {
+    const { events, queries } = using()
+    await events.listScoringEvents(session)
+    expect(queries).toEqual([
+      {
+        text: `select "match_id", "type", "team_id" from "match_event" where (("match_event"."group_id" = $1 and "match_event"."session_id" = $2) and "match_event"."type" in ($3, $4) and "match_event"."voided_at" is null)`,
+        params: ["group_1", "session_1", "goal", "own_goal"],
+      },
+    ])
+  })
+
+  it("separates the goals of a session by match", async () => {
+    const { events } = using([
+      ["m1", "goal", "team_1"],
+      ["m2", "own_goal", "team_1"],
+      ["m1", "own_goal", "team_2"],
+    ])
+    const byMatch = await events.listScoringEvents(session)
+    expect([...byMatch]).toEqual([
+      [
+        "m1",
+        [
+          { type: "goal", teamId: "team_1", isVoided: false },
+          { type: "own_goal", teamId: "team_2", isVoided: false },
+        ],
+      ],
+      ["m2", [{ type: "own_goal", teamId: "team_1", isVoided: false }]],
     ])
   })
 })

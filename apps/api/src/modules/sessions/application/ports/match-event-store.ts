@@ -1,4 +1,4 @@
-import type { MatchEvent } from "@meujogo/engines"
+import type { MatchEvent, ScoringEvent } from "@meujogo/engines"
 import type { SessionRef } from "../session-ref.js"
 import type { MatchRef } from "./match-store.js"
 
@@ -9,13 +9,13 @@ export type StoredEvent = MatchEvent & {
 
 export const MATCH_EVENT_READER = Symbol("MatchEventReader")
 
-/** In the order they were recorded, with the voided ones. */
 export interface MatchEventReader {
+  /** In the order they were recorded, with the voided ones. */
   listEvents(ref: MatchRef): Promise<StoredEvent[]>
-  /** By the id of the match. One without events is not there. */
-  listEventsByMatch(
+  /** Only what counts for the score, in no order, by the id of the match. One without goals is not there. */
+  listScoringEvents(
     ref: SessionRef
-  ): Promise<ReadonlyMap<string, readonly MatchEvent[]>>
+  ): Promise<ReadonlyMap<string, readonly ScoringEvent[]>>
 }
 
 export interface EventRecord {

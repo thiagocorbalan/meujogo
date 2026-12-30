@@ -101,6 +101,7 @@ export type {
   ReceivedClock,
   ReceivedPause,
   Score,
+  ScoringEvent,
 } from "./match/types.ts"
 export { validEvent } from "./match/valid-event.ts"
 export { applyLeftoverRotation } from "./rotation/apply-leftover-rotation.ts"

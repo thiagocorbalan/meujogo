@@ -1,4 +1,4 @@
-import type { MatchEvent } from "@meujogo/engines"
+import type { MatchEvent, ScoringEvent } from "@meujogo/engines"
 import { and, asc, eq, inArray, isNull, type SQL } from "drizzle-orm"
 import { z } from "zod"
 import type { Database } from "../../../db/database.js"
@@ -45,22 +45,45 @@ const READ_TYPES = [
   "missed_penalty",
 ] as const satisfies readonly MatchEvent["type"][]
 
+/** The ones that change the score. */
+const SCORING_TYPES = ["goal", "own_goal"] as const
+
+const scoringSchema = z.object({
+  type: z.enum(SCORING_TYPES),
+  teamId: z.string(),
+})
+
 export class DrizzleMatchEvents implements MatchEventReader, MatchEventWriter {
   constructor(private readonly db: Database) {}
 
   async listEvents(ref: MatchRef): Promise<StoredEvent[]> {
-    const rows = await this.select(isInMatch(ref))
+    const rows = await this.select(ref)
     return rows.map(toEvent)
   }
 
-  async listEventsByMatch(
+  async listScoringEvents(
     ref: SessionRef
-  ): Promise<Map<string, StoredEvent[]>> {
-    const byMatch = new Map<string, StoredEvent[]>()
-    for (const row of await this.select(isInSession(ref))) {
-      const events = byMatch.get(row.matchId)
-      if (events) events.push(toEvent(row))
-      else byMatch.set(row.matchId, [toEvent(row)])
+  ): Promise<Map<string, ScoringEvent[]>> {
+    const rows = await this.db
+      .select({
+        matchId: matchEvent.matchId,
+        type: matchEvent.type,
+        teamId: matchEvent.teamId,
+      })
+      .from(matchEvent)
+      .where(
+        and(
+          isInSession(ref),
+          inArray(matchEvent.type, [...SCORING_TYPES]),
+          isNull(matchEvent.voidedAt)
+        )
+      )
+    const byMatch = new Map<string, ScoringEvent[]>()
+    for (const { matchId, ...row } of rows) {
+      const event = { ...scoringSchema.parse(row), isVoided: false }
+      const events = byMatch.get(matchId)
+      if (events) events.push(event)
+      else byMatch.set(matchId, [event])
     }
     return byMatch
   }
@@ -111,10 +134,9 @@ export class DrizzleMatchEvents implements MatchEventReader, MatchEventWriter {
       )
   }
 
-  private select(where: SQL | undefined) {
+  private select(ref: MatchRef) {
     return this.db
       .select({
-        matchId: matchEvent.matchId,
         clientEventId: matchEvent.clientEventId,
         type: matchEvent.type,
         minuteS: matchEvent.minuteS,
@@ -126,7 +148,7 @@ export class DrizzleMatchEvents implements MatchEventReader, MatchEventWriter {
         voidedAt: matchEvent.voidedAt,
       })
       .from(matchEvent)
-      .where(and(where, inArray(matchEvent.type, [...READ_TYPES])))
+      .where(and(isInMatch(ref), inArray(matchEvent.type, [...READ_TYPES])))
       .orderBy(asc(matchEvent.createdAt), asc(matchEvent.id))
   }
 }

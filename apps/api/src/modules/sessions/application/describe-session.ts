@@ -60,7 +60,7 @@ export class DescribeSession {
     const roster = await this.rosters.read(ref)
     const matches = await this.matches.listMatches(ref)
     // After the matches: read before the end of one, its last goal would be missing.
-    const events = await this.events.listEventsByMatch(ref)
+    const events = await this.events.listScoringEvents(ref)
     return {
       teams: teamsWithPlayers(roster),
       queue: queueOf(roster.players),

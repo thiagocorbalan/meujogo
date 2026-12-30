@@ -1,9 +1,9 @@
 import type { FieldTeams } from "../field-teams.ts"
-import type { MatchEvent, Score } from "./types.ts"
+import type { Score, ScoringEvent } from "./types.ts"
 
 /** The only source of the score: the events that were not voided. */
 export function scoreOf(
-  events: readonly MatchEvent[],
+  events: readonly ScoringEvent[],
   teams: FieldTeams
 ): Score {
   const scorers = events.flatMap((event) => {
@@ -16,7 +16,7 @@ export function scoreOf(
 }
 
 function teamThatScored(
-  { type, teamId }: MatchEvent,
+  { type, teamId }: ScoringEvent,
   teams: FieldTeams
 ): string | null {
   const opponentId = opponentOf(teamId, teams)

@@ -259,7 +259,7 @@ beforeEach(async () => {
     .overrideProvider(MATCH_READER)
     .useValue({ listMatches: async () => [] })
     .overrideProvider(MATCH_EVENT_READER)
-    .useValue({ listEventsByMatch: async () => new Map() })
+    .useValue({ listScoringEvents: async () => new Map() })
   const moduleRef = await builder.compile()
   app = moduleRef.createNestApplication({ logger: false })
   await app.listen(0, "127.0.0.1")

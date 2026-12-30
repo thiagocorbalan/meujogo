@@ -1,4 +1,4 @@
-import type { MatchEvent } from "@meujogo/engines"
+import type { MatchEvent, ScoringEvent } from "@meujogo/engines"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { randomUUID } from "node:crypto"
 import type { TransactionRunner } from "../kernel/transaction-runner.js"
@@ -538,10 +538,16 @@ export class InMemoryAttendance
       .map(({ event }) => event)
   }
 
-  async listEventsByMatch(ref: SessionRef) {
-    const events = new Map<string, MatchEvent[]>()
+  async listScoringEvents(ref: SessionRef) {
+    const events = new Map<string, ScoringEvent[]>()
     for (const { id: matchId } of await this.listMatches(ref)) {
-      events.set(matchId, await this.listEvents({ ...ref, matchId }))
+      const recorded = await this.listEvents({ ...ref, matchId })
+      events.set(
+        matchId,
+        recorded.filter(
+          ({ type, isVoided }) => type !== "missed_penalty" && !isVoided
+        )
+      )
     }
     return events
   }

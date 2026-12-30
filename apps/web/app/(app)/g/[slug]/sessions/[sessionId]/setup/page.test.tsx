@@ -475,18 +475,51 @@ describe("CA5: a team of the 1st match without a goalkeeper", () => {
     expect(screen.queryByRole("dialog")).toBeNull()
   })
 
-  test("a goal filled on another device is not asked about again", async () => {
-    const api = await saveMissing([emptySide("a")])
-    await sheetOf(YELLOW_EMPTY)
-    api.handlers[GET] = () => Response.json(gameOf(bothIn))
-    await reread(api.queryClient)
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  test("a goal filled before the question shows is not asked about after the next choice", async () => {
+    const api = await open(gameOf({ firstMatch }))
+    const filled = gameOf(bothIn)
+    // Another device saves between the answer of the API and the screen.
+    const stop = api.queryClient.getMutationCache().subscribe(({ mutation }) => {
+      if (mutation?.state.status === "success") {
+        stop()
+        api.queryClient.setQueryData(["groups", SLUG, "sessions", "detail", base.id], filled)
+      }
+    })
+    api.handlers[SAVE] = () => Response.json(gameOf({ firstMatch, missingGoalkeepers: [emptySide("a")] }))
+    fireEvent.click(save())
+    await screen.findByText("Preparo salvo.")
+    await waitFor(() => expect(goal("Lado B · Time Vermelho").textContent).toBe("Juninho"))
     await pickGoalkeeper("Lado A · Time Amarelo", "Sem goleiro")
     api.handlers[GET] = () => Response.json(gameOf({ firstMatch, missingGoalkeepers: [emptySide("a")] }))
     await reread(api.queryClient)
 
-    await waitFor(() => expect(goal("Lado B · Time Vermelho").textContent).toBe("Sem goleiro"))
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Lado B · Time Vermelho", hidden: true }).textContent).toBe(
+        "Sem goleiro"
+      )
+    )
     expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  test("a second tap while the sheet leaves does not ask again, nor saves", async () => {
+    const api = await saveMissing([emptySide("a"), emptySide("b")])
+    fireEvent.click((await sheetOf(YELLOW_EMPTY)).getByRole("button", { name: /^Jogar assim/ }))
+    const last = (await sheetOf("Time Vermelho está sem goleiro")).getByRole("button", { name: /^Jogar assim/ })
+    // The sheet stays on the page until its animations end.
+    const animations = vi.fn(() => [{ finished: new Promise(() => {}), pending: false, playState: "running" }])
+    Object.defineProperty(HTMLElement.prototype, "getAnimations", { configurable: true, value: animations })
+    try {
+      fireEvent.click(last)
+      expect(last.isConnected).toBe(true)
+      fireEvent.click(last)
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+
+      expect(document.querySelector('[data-slot="sheet-content"][data-open]')).toBeNull()
+      expect(document.body.textContent).not.toContain(YELLOW_EMPTY)
+      expect(api.writes()).toHaveLength(1)
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, "getAnimations")
+    }
   })
 
   test("CA6: calling a goalkeeper is offered nowhere", async () => {
@@ -551,6 +584,20 @@ describe("CA7: the teams of the 1st match", () => {
         goalkeepers: [{ slot: { side: "b" }, playerId: juninho.id }],
         firstMatch: match,
       })
+    })
+
+    test("saved by another device for the match that was changed here, is not in the goal nor sent", async () => {
+      const api = await open(gameOf({ goalkeepers: [inGoal("b", juninho)], firstMatch }))
+      tapTeam("Time A", "Time Preto")
+      api.handlers[GET] = () => Response.json(gameOf(improvised, "fixed", { venue: { ...base.venue, name: "Arena nova" } }))
+      await reread(api.queryClient)
+      await screen.findByText("Arena nova")
+      expect(goal("Lado A · Time Preto").textContent).toBe("Sem goleiro")
+      api.handlers[SAVE] = () => Response.json(gameOf(bothIn))
+      fireEvent.click(save())
+      await screen.findByText("Preparo salvo.")
+
+      expect(bodyOf(api).goalkeepers).toEqual([{ slot: { side: "b" }, playerId: juninho.id }])
     })
 
     test("trading the teams takes them along, with who takes the line", async () => {

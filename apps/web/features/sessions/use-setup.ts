@@ -107,18 +107,20 @@ export function useSetup({ slug, session, email }: SetupOptions) {
 
   /** Saves again, now with somebody in the empty goal. */
   function fillGoal(goalkeeper: GoalkeeperRequest) {
-    if (isSavingSession(queryClient, slug)) return
+    // The sheet can still be tapped on its way out.
+    if (!asking || isSavingSession(queryClient, slug)) return
     const saved = requestOf(session, edits)
     const request = { ...saved, goalkeepers: [...saved.goalkeepers, goalkeeper] }
     const parsed = saveSetupRequestSchema.safeParse(request)
-    if (parsed.success) return send(parsed.data, asking?.leftEmpty ?? NO_GOALS)
+    if (parsed.success) return send(parsed.data, asking.leftEmpty)
     // The game changed behind the question: what is wrong shows on the screen, under it.
     setAsking(null)
     setErrors(errorsByPlace(request, fieldsOf(parsed.error.issues)))
   }
 
   function leaveEmpty({ key }: EmptyGoal) {
-    const leftEmpty = new Set([...(asking?.leftEmpty ?? []), key])
+    if (!asking) return
+    const leftEmpty = new Set([...asking.leftEmpty, key])
     saving.reset()
     setAsking(firstEmpty(session, leftEmpty) ? { leftEmpty, wasShown: false } : null)
   }

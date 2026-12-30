@@ -103,16 +103,11 @@ export function draftOf(session: DrawnSession, edits: SetupEdits): SetupDraft {
   const vests = standingVests(session.teams, edits.vests)
   const teams = session.teams.map((team) => teamWith(team, vests[team.id]))
   const match = matchOf(session, edits)
-  const saved = savedChoices(session.setup)
+  const choices = standingChoices(session, edits.goals, match)
   const goals = slotsOf(session).map((slot) => {
     const key = goalKeyOf(slot)
     const teamId = defenderId(slot, match)
-    return {
-      key,
-      slot,
-      team: teams.find(({ id }) => id === teamId),
-      choice: edits.goals[key] === undefined ? (saved.get(key) ?? null) : edits.goals[key],
-    }
+    return { key, slot, team: teams.find(({ id }) => id === teamId), choice: choices.get(key) ?? null }
   })
   return { teams, goals, match }
 }
@@ -125,10 +120,7 @@ export function chooseGoalkeeper(edits: SetupEdits, key: string, choice: GoalCho
   return { ...edits, goals: { ...edits.goals, [key]: choice } }
 }
 
-/**
- * Trading the teams trades the goalkeepers too, because the side A is always of the Time A. Any other change
- * empties the goals of who was improvised for a match that is not this one.
- */
+/** Trading the teams trades the goalkeepers too, because the side A is always of the Time A. */
 export function chooseTeam(
   session: DrawnSession,
   edits: SetupEdits,
@@ -140,11 +132,7 @@ export function chooseTeam(
   if (!isComplete(match)) return { ...edits, match }
   const isTraded = match.teamAId === placed?.teamBId && match.teamBId === placed.teamAId
   const goals = isTraded && session.config.goalkeeperMode === "fixed" ? tradedGoals(session, edits) : edits.goals
-  const next = { ...edits, match, placedMatch: match, goals }
-  const emptied = draftOf(session, next).goals.filter(
-    ({ slot, choice }) => choice && !canStay(session.teams, slot, choice, match)
-  )
-  return { ...next, goals: { ...goals, ...Object.fromEntries(emptied.map(({ key }) => [key, null])) } }
+  return { ...edits, match, placedMatch: match, goals }
 }
 
 /** What happened to the goalkeepers when the teams of the match changed. */
@@ -160,11 +148,13 @@ export function goalNews(before: SetupDraft, after: SetupDraft): string {
 
 /** Whoever can be in this goal now, by name. Includes who is already there. */
 export function goalkeeperOptions({ setup, teams }: DrawnSession, { goals, match }: SetupDraft, key: string): GoalChoice[] {
-  const current = goals.find((goal) => goal.key === key)?.choice
+  const goal = goals.find((one) => one.key === key)
+  if (!goal) return []
+  const current = goal.choice
   const others = new Set(goals.flatMap(({ key: other, choice }) => (other === key || !choice ? [] : [choice.player.id])))
   const saved = setup.goalkeepers.filter(
     ({ slot, isImprovised, ...choice }) =>
-      !isImprovised || (goalKeyOf(slot) === key && (!isComplete(match) || canStay(teams, slot, choice, match)))
+      !isImprovised || (isComplete(match) ? canStay(teams, goal.slot, choice, match) : goalKeyOf(slot) === key)
   )
   const choices: GoalChoice[] = [
     ...(current ? [current] : []),
@@ -253,6 +243,30 @@ function slotsOf({ config, teams }: DrawnSession): GoalkeeperSlot[] {
 function defenderId(slot: GoalkeeperSlot, { teamAId, teamBId }: MatchTeams): string | null {
   if ("teamId" in slot) return slot.teamId
   return slot.side === "a" ? teamAId : teamBId
+}
+
+/**
+ * By the key of the goal. Who was improvised for another match is left out only while the teams are not the ones
+ * of that match. Between the two taps of a trade nobody is, because the goalkeepers are still to go along.
+ */
+function standingChoices(
+  session: DrawnSession,
+  edited: SetupEdits["goals"],
+  match: MatchTeams
+): Map<string, GoalChoice> {
+  const saved = savedChoices(session.setup)
+  const standing = slotsOf(session).flatMap((slot) => {
+    const key = goalKeyOf(slot)
+    const choice = edited[key] === undefined ? saved.get(key) : edited[key]
+    if (!choice || (isComplete(match) && !canStay(session.teams, slot, choice, match))) return []
+    return [{ key, choice, isEdited: edited[key] !== undefined }]
+  })
+  const movedIds = new Set(standing.flatMap(({ choice, isEdited }) => (isEdited ? [choice.player.id] : [])))
+  return new Map(
+    standing.flatMap(({ key, choice, isEdited }) =>
+      isEdited || !movedIds.has(choice.player.id) ? [[key, choice] as const] : []
+    )
+  )
 }
 
 /** Whoever has a team is in the goal for this match only: as a guest, or with somebody in their place in the line. */

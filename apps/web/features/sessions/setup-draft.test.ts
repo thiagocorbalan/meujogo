@@ -179,6 +179,39 @@ describe("the 1st match", () => {
     expect(goalkeeperOptions(game, draftOf(game, edits), "a").map(({ player }) => player.name)).toEqual([])
   })
 
+  test("who was improvised comes back when the change of team is undone", () => {
+    const game = gameOf({ goalkeepers: [improvisedIn({ side: "a" }, ana, gil)], firstMatch: saved })
+    const changed = chooseTeam(game, NO_EDITS, "a", black)
+    const undone = chooseTeam(game, changed, "a", yellow)
+
+    expect(namesOf(game, changed)).toEqual([null, null])
+    expect(namesOf(game, undone)).toEqual(["Ana", null])
+    expect(hasChanges(game, undone)).toBe(false)
+  })
+
+  test("who another device improvised for the saved match is not in the goal of the one chosen here", () => {
+    const edits = chooseTeam(gameOf({ firstMatch: saved }), NO_EDITS, "a", black)
+    const reloaded = gameOf({ goalkeepers: [improvisedIn({ side: "a" }, ana, gil)], firstMatch: saved })
+
+    expect(namesOf(reloaded, edits)).toEqual([null, null])
+    expect(requestOf(reloaded, edits).goalkeepers).toEqual([])
+  })
+
+  test("after the trade, who was improvised is offered where the team is now, and is in one goal only", () => {
+    const game = gameOf({ goalkeepers: [improvisedIn({ side: "a" }, ana, gil)], firstMatch: saved })
+    const optionsOf = (edits: SetupEdits, key: string) =>
+      goalkeeperOptions(game, draftOf(game, edits), key).map(({ player }) => player.name)
+    const half = chooseTeam(game, chooseTeam(game, NO_EDITS, "a", null), "b", yellow)
+    const without = chooseGoalkeeper(chooseTeam(game, half, "a", red), "b", null)
+    expect(optionsOf(without, "a")).toEqual([])
+    expect(optionsOf(without, "b")).toEqual(["Ana"])
+
+    const elsewhere = chooseTeam(game, chooseTeam(game, chooseTeam(game, NO_EDITS, "a", black), "b", yellow), "a", black)
+    expect(optionsOf(elsewhere, "b")).toEqual(["Ana"])
+    const again = chooseGoalkeeper(elsewhere, "b", { player: ana, replacement: gil })
+    expect(namesOf(game, chooseTeam(game, again, "a", null))).toEqual([null, "Ana"])
+  })
+
   test("the improvised one that still holds stays", () => {
     const game = gameOf({ goalkeepers: [improvisedIn({ side: "a" }, ana, gil)], firstMatch: saved })
     const edits = chooseTeam(game, NO_EDITS, "b", black)

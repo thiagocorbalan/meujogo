@@ -17,11 +17,11 @@ export function Brand() {
       title="Um escudo, com as cores dele."
       lead={
         <>
-          Uma versão só: o escudo colorido, com o jogador, a bola e o nome. Ele é o mesmo em qualquer fundo e entra sempre pelo <Code>BrandMark</Code>. O arquivo é provisório, em imagem, até o vetor ficar pronto.
+          O escudo colorido, com o jogador correndo, a bola e o nome. Até 48 px de altura entra a versão pequena, sem o nome e com menos faixas. As cores são as mesmas em qualquer fundo, e a marca entra sempre pelo <Code>BrandMark</Code>.
         </>
       }
     >
-      <Block title="O escudo nos cinco fundos" note="O contorno branco faz parte do desenho: some no branco e separa o escudo dos outros fundos.">
+      <Block title="O escudo nos cinco fundos" note="O escudo não tem contorno claro: no roxo, quem segura a forma é o filete rosa e ciano.">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {BACKGROUNDS.map((f) => (
             <figure
@@ -29,7 +29,7 @@ export function Brand() {
               className="flex aspect-[4/3] flex-col items-center justify-center gap-2 rounded-xl p-3"
               style={{ background: f.bg, color: f.ink, boxShadow: f.border ? "inset 0 0 0 1px var(--mj-line)" : undefined }}
             >
-              <BrandMark variant="symbol" className="h-20" />
+              <BrandMark className="h-20" />
               <figcaption className="font-num text-xs font-bold tracking-[0.12em] uppercase opacity-80">{f.name}</figcaption>
             </figure>
           ))}
@@ -41,7 +41,7 @@ export function Brand() {
           title="Tamanhos"
           note={
             <>
-              O <Code>primary</Code> é o uso grande e o <Code>symbol</Code>, o pequeno: o desenho é o mesmo, muda o peso do arquivo. O mínimo é 48 px de altura; abaixo disso, só o ícone da aba.
+              O <Code>primary</Code> é o escudo completo, acima de 48 px de altura. O <Code>symbol</Code> é a versão pequena, até 48 px: sem o nome, filete mais grosso e jogador maior. Em 16 e 32 px, só o ícone da aba.
             </>
           }
         >
@@ -51,7 +51,7 @@ export function Brand() {
               <figcaption className="text-xs text-muted-foreground">Login · 160 px</figcaption>
             </figure>
             <figure className="flex flex-col items-center gap-3">
-              <BrandMark variant="symbol" className="h-20" />
+              <BrandMark className="h-20" />
               <figcaption className="text-xs text-muted-foreground">Tela vazia · 80 px</figcaption>
             </figure>
             <figure className="flex flex-col items-center gap-3">
@@ -73,10 +73,10 @@ export function Brand() {
       <Block title="Nunca">
         <ul className="grid gap-2 sm:grid-cols-2">
           <Never>Mudar as cores do escudo, passar para uma tinta só ou deixar transparente.</Never>
-          <Never>Somar outro contorno, sombra ou gradiente ao que o desenho já tem.</Never>
+          <Never>Somar contorno, sombra ou gradiente ao desenho.</Never>
           <Never>Digitar “Meu Jogo” numa fonte. O nome é desenho.</Never>
           <Never>Redesenhar o escudo, tirar o jogador de dentro dele ou separar a bola.</Never>
-          <Never>Usar o escudo abaixo de 48 px de altura, esticado ou cortado.</Never>
+          <Never>Usar o escudo completo em 48 px ou menos, a versão pequena acima disso, ou qualquer uma esticada ou cortada.</Never>
           <Never>Colocar a marca sobre as barras dos padrões. Ela mora no campo vazio.</Never>
         </ul>
       </Block>

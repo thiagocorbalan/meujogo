@@ -91,7 +91,7 @@ export function App() {
 
       <footer className="border-t border-border">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-10 text-sm text-fg-2 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <BrandMark variant="symbol" className="h-20 self-start" />
+          <BrandMark className="h-20 self-start" />
           <p className="max-w-[60ch]">
             Componentes em <Code>packages/ui</Code>, arquivos da marca em <Code>packages/brand</Code>, esta vitrine em <Code>apps/styleguide</Code>. <Code>pnpm --filter @meujogo/styleguide dev</Code> para editar.
           </p>

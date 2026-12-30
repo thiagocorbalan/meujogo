@@ -4,10 +4,10 @@ Arquivos finais da marca usados pela interface: logo (`logo/`), padrões gráfic
 
 São cópias. A fonte e os geradores ficam no hub da marca (`~/Documents/Clientes/MeuJogo/marca/`); quando um arquivo muda lá, ele é copiado de novo para cá. Nada aqui se edita à mão.
 
-O logo em uso é o escudo colorido, em `logo/meujogo-escudo-{80,160,240,320,480}.webp` (o número é a altura em pixels). É provisório até o vetor. Os SVGs em `logo/` são do logo anterior.
+O logo é o escudo com o jogador correndo, em dois desenhos: `logo/meujogo-escudo.svg`, completo, acima de 48 px de altura, e `logo/meujogo-escudo-pequeno.svg`, sem o nome, até 48 px. Os dois e os ícones do app saem de `marca/logo/meu_jogo_logo_runner_final/web/gerar.py`, no hub.
 
-Nas telas, use o `BrandMark` de `@meujogo/ui`, que escolhe o arquivo pela densidade da tela.
+Nas telas, use o `BrandMark` de `@meujogo/ui`, com `variant="primary"` ou `variant="symbol"`.
 
 ```ts
-import escudo from "@meujogo/brand/logo/meujogo-escudo-160.webp?url"
+import escudo from "@meujogo/brand/logo/meujogo-escudo.svg?url"
 ```

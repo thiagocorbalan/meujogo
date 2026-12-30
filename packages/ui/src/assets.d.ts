@@ -3,7 +3,7 @@ declare module "*.svg?raw" {
   export default conteudo
 }
 
-declare module "*.webp?url" {
+declare module "*.svg?url" {
   const url: string
   export default url
 }

@@ -10,6 +10,7 @@ import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { iconPath } from "@meujogo/ui/icons"
 import { useQuery } from "@tanstack/react-query"
 import { courtName } from "../courts/court-names"
+import { isWebLink } from "../courts/web-link"
 import { EmptyScreen } from "../group-shell/empty-screen"
 import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
@@ -54,7 +55,7 @@ function WhenAndWhere({ session: { startsAt, venue } }: { session: Session }) {
       <div className="flex flex-col items-start wrap-anywhere">
         <p className="text-base font-bold">{courtName(venue)}</p>
         {venue.address ? <p className="text-sm text-white/80">{venue.address}</p> : null}
-        {venue.mapsUrl ? (
+        {venue.mapsUrl && isWebLink(venue.mapsUrl) ? (
           <a
             href={venue.mapsUrl}
             target="_blank"

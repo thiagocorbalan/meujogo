@@ -9,7 +9,11 @@ import type {
 import type { Period } from "../domain/game-day.js"
 import type { ScheduledSession } from "../domain/scheduling.js"
 import type { SessionConfig } from "../domain/session.js"
-import { VENUE_COLUMNS, selectGroupConfig } from "./session-rows.js"
+import {
+  VENUE_COLUMNS,
+  isInProgress,
+  selectGroupConfig,
+} from "./session-rows.js"
 
 export class DrizzleSessionScheduler implements SessionScheduler {
   constructor(private readonly db: Database) {}
@@ -25,12 +29,7 @@ export class DrizzleSessionScheduler implements SessionScheduler {
     const found = await this.db
       .select({ id: gameSession.id })
       .from(gameSession)
-      .where(
-        and(
-          eq(gameSession.groupId, groupId),
-          eq(gameSession.status, "in_progress")
-        )
-      )
+      .where(isInProgress(groupId))
       .limit(1)
     return found.length > 0
   }

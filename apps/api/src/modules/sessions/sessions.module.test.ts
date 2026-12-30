@@ -150,7 +150,7 @@ class InMemorySessions
     if (row) row.status = "canceled"
   }
 
-  async listOpen(groupId: string) {
+  async listCandidates(groupId: string) {
     return this.of(groupId).filter(({ status }) =>
       ["preparing", "drawn", "in_progress"].includes(status)
     )

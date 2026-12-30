@@ -23,16 +23,15 @@ const STARTED_STATUSES: readonly SessionStatus[] = [
   "voided",
 ]
 
-/** The sessions that are still to end. */
-export const OPEN_STATUSES = [
+export const NOT_STARTED_STATUSES = [
   "preparing",
   "drawn",
-  "in_progress",
 ] as const satisfies readonly SessionStatus[]
 
 /** The sessions that count as a game of the group. */
 export const GAME_STATUSES = [
-  ...OPEN_STATUSES,
+  ...NOT_STARTED_STATUSES,
+  "in_progress",
   "closed",
 ] as const satisfies readonly SessionStatus[]
 

@@ -65,18 +65,36 @@ describe("DrizzleSessionReader (RN-002)", () => {
     await expect(reading([]).reader.find(ref)).resolves.toBeNull()
   })
 
-  it("lists the open ones of the group", async () => {
+  it("lists the candidates of the group: in progress, and the closest before and after now", async () => {
     const { reader, queries } = reading([SESSION_ROW])
+    const now = new Date("2026-12-29T15:00:00Z")
 
-    await expect(reader.listOpen("group_1")).resolves.toEqual([session])
-    expect(queries[0]?.text).toContain(
-      `where ("game_session"."group_id" = $1 and "game_session"."status" in ($2, $3, $4))`
+    await expect(reader.listCandidates("group_1", now)).resolves.toEqual([
+      session,
+    ])
+    const [query, ...others] = queries
+    const parts = query?.text.split(" union all ") ?? []
+    const notStarted = ["group_1", "preparing", "drawn", now.toISOString(), 1]
+
+    expect(others).toEqual([])
+    expect(parts).toHaveLength(3)
+    expect(parts[0]).toContain(
+      `where ("game_session"."group_id" = $1 and "game_session"."status" = $2) limit $3`
     )
-    expect(queries[0]?.params).toEqual([
+    expect(parts[1]).toContain(
+      `"game_session"."status" in ($5, $6)) and "game_session"."starts_at" <= $7) ` +
+        `order by "game_session"."starts_at" desc limit $8`
+    )
+    expect(parts[2]).toContain(
+      `"game_session"."status" in ($10, $11)) and "game_session"."starts_at" > $12) ` +
+        `order by "game_session"."starts_at" asc limit $13`
+    )
+    expect(query?.params).toEqual([
       "group_1",
-      "preparing",
-      "drawn",
       "in_progress",
+      1,
+      ...notStarted,
+      ...notStarted,
     ])
   })
 

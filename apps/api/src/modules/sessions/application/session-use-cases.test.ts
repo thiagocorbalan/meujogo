@@ -10,7 +10,7 @@ import {
   SessionSameDayError,
 } from "../domain/session-errors.js"
 import {
-  OPEN_STATUSES,
+  NOT_STARTED_STATUSES,
   countsAsGame,
   type SessionStatus,
 } from "../domain/session-status.js"
@@ -139,9 +139,16 @@ class FakeSessions
     this.replace(sessionId, { status: "canceled" })
   }
 
-  async listOpen(groupId: string) {
-    const open: readonly SessionStatus[] = OPEN_STATUSES
-    return this.of(groupId).filter(({ status }) => open.includes(status))
+  async listCandidates(groupId: string, now: Date) {
+    const notStarted: readonly SessionStatus[] = NOT_STARTED_STATUSES
+    const byStart = this.of(groupId)
+      .filter(({ status }) => notStarted.includes(status))
+      .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+    return [
+      this.of(groupId).find(({ status }) => status === "in_progress"),
+      byStart.findLast(({ startsAt }) => startsAt <= now),
+      byStart.find(({ startsAt }) => startsAt > now),
+    ].filter((session) => session !== undefined)
   }
 
   async findLatestStart(groupId: string) {

@@ -20,13 +20,14 @@ export class GetCurrentSession {
   ) {}
 
   async execute(groupId: string): Promise<CurrentSession> {
-    const [open, latestStart, config] = await Promise.all([
-      this.sessions.listOpen(groupId),
+    const now = this.now()
+    const [candidates, latestStart, config] = await Promise.all([
+      this.sessions.listCandidates(groupId, now),
       this.sessions.findLatestStart(groupId),
       this.sessions.readConfig(groupId),
     ])
     return {
-      session: pickCurrentSession(open, this.now()),
+      session: pickCurrentSession(candidates, now),
       suggestedStartsAt: latestStart && oneWeekAfter(latestStart),
       newSession: {
         plannedMatches: countPlannedMatches(config),

@@ -37,6 +37,13 @@ export function isSession({ groupId, sessionId }: SessionRef): SQL | undefined {
   return and(eq(gameSession.groupId, groupId), eq(gameSession.id, sessionId))
 }
 
+export function isInProgress(groupId: string): SQL | undefined {
+  return and(
+    eq(gameSession.groupId, groupId),
+    eq(gameSession.status, "in_progress")
+  )
+}
+
 function configColumnsOf<
   Table extends typeof gameSession | typeof groupSettings,
 >(table: Table) {

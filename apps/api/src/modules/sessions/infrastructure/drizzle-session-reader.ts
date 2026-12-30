@@ -1,16 +1,22 @@
-import { and, desc, eq, inArray, type SQL } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, lte, type SQL } from "drizzle-orm"
+import { unionAll } from "drizzle-orm/pg-core"
 import type { Database } from "../../../db/database.js"
 import { gameSession } from "../../../db/schema/index.js"
 import type { CurrentSessionReader } from "../application/ports/current-session-reader.js"
 import type { SessionFinder } from "../application/ports/session-finder.js"
 import type { SessionRef } from "../application/session-ref.js"
 import {
-  OPEN_STATUSES,
   GAME_STATUSES,
+  NOT_STARTED_STATUSES,
   type SessionStatus,
 } from "../domain/session-status.js"
 import type { Session, SessionConfig } from "../domain/session.js"
-import { isSession, selectGroupConfig, selectSessions } from "./session-rows.js"
+import {
+  isInProgress,
+  isSession,
+  selectGroupConfig,
+  selectSessions,
+} from "./session-rows.js"
 
 export class DrizzleSessionReader
   implements SessionFinder, CurrentSessionReader
@@ -22,10 +28,20 @@ export class DrizzleSessionReader
     return found ?? null
   }
 
-  listOpen(groupId: string): Promise<Session[]> {
-    return selectSessions(this.db)
-      .where(isIn(groupId, OPEN_STATUSES))
-      .orderBy(desc(gameSession.startsAt))
+  listCandidates(groupId: string, now: Date): Promise<Session[]> {
+    const { startsAt } = gameSession
+    const isNotStarted = isIn(groupId, NOT_STARTED_STATUSES)
+    return unionAll(
+      selectSessions(this.db).where(isInProgress(groupId)).limit(1),
+      selectSessions(this.db)
+        .where(and(isNotStarted, lte(startsAt, now)))
+        .orderBy(desc(startsAt))
+        .limit(1),
+      selectSessions(this.db)
+        .where(and(isNotStarted, gt(startsAt, now)))
+        .orderBy(asc(startsAt))
+        .limit(1)
+    )
   }
 
   async findLatestStart(groupId: string): Promise<Date | null> {

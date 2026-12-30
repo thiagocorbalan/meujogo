@@ -41,7 +41,8 @@ export interface LineupRule extends SizeRule {
   readonly savedSizes: readonly number[]
   /** Everyone of the pool. */
   readonly current: readonly string[]
-  readonly alreadyQueued: readonly string[]
+  /** How many are in the queue. */
+  readonly queued: number
   /** The ones of the pool that only guard the goal. */
   readonly goalkeepers: readonly string[]
 }
@@ -196,14 +197,14 @@ function hasTeamSizes(lineup: Lineup, rule: LineupRule): boolean {
 
 function isDistributed(
   { teams, queue }: Lineup,
-  { fieldPlayersPerTeam, alreadyQueued }: LineupRule
+  { fieldPlayersPerTeam, queued }: LineupRule
 ): boolean {
   const sizes = teams.map(({ length }) => length)
   const smallest = Math.min(...sizes)
   return (
     smallest >= fieldPlayersPerTeam &&
     Math.max(...sizes) - smallest <= 1 &&
-    queue.every((id) => alreadyQueued.includes(id))
+    queue.length <= queued
   )
 }
 

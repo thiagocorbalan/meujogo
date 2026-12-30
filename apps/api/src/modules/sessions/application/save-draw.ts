@@ -79,7 +79,7 @@ function requireSavable(
     possible: countPoolTeams(pool, config),
     savedSizes: measureTeams(roster).map(({ size }) => size),
     current: idsOf(players),
-    alreadyQueued: idsOf(queueOf(players)),
+    queued: queueOf(players).length,
     goalkeepers: idsOf(
       players.filter((player) => isGoalkeeper(player, config))
     ),

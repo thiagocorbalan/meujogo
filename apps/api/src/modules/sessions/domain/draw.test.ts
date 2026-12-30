@@ -179,7 +179,7 @@ describe("requireLineup (RN-041, RN-042)", () => {
     possible: { teamCount: 2, missingPlayers: 0 },
     savedSizes: [],
     current: ["a", "b", "c", "d", "e"],
-    alreadyQueued: ["e"],
+    queued: 1,
     goalkeepers: [],
   }
   const check =
@@ -304,7 +304,7 @@ describe("requireLineup (RN-041, RN-042)", () => {
   describe("distributing (RN-095)", () => {
     const distribute = { leftoverPolicy: "distribute" } as const
 
-    it("accepts teams at most 1 apart, and in the queue only who was there", () => {
+    it("accepts teams at most 1 apart, and a queue no larger than it was", () => {
       expect(
         check(
           [
@@ -327,18 +327,23 @@ describe("requireLineup (RN-041, RN-042)", () => {
       ).not.toThrow()
     })
 
-    it.each([
-      [
-        "leaves out who was not in the queue",
-        [
-          ["a", "b"],
-          ["c", "e"],
-        ],
-        ["d"],
-      ],
-      ["has a team too small", [["a", "b", "c", "d"], ["e"]], []],
-    ])("refuses what %s", (_name, teams, queue) => {
-      expect(check(teams, queue, distribute)).toThrow(InvalidLineupError)
+    it.each([["has a team too small", [["a", "b", "c", "d"], ["e"]], []]])(
+      "refuses what %s",
+      (_name, teams, queue) => {
+        expect(check(teams, queue, distribute)).toThrow(InvalidLineupError)
+      }
+    )
+
+    it("limits how many are in the queue, not who", () => {
+      const teams = [
+        ["a", "b"],
+        ["c", "e"],
+      ]
+
+      expect(check(teams, ["d"], distribute)).not.toThrow()
+      expect(check(teams, ["d"], { ...distribute, queued: 0 })).toThrow(
+        InvalidLineupError
+      )
     })
 
     it("refuses teams 2 apart", () => {

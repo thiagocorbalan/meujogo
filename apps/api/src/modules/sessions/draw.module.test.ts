@@ -782,6 +782,25 @@ describe("PUT draw (UC-08)", () => {
     expect(store.tables.members).toEqual([])
   })
 
+  it("trades a player of a team for who arrived late, when distributing (UC-08 A1)", async () => {
+    turnInto("preparing", { leftoverPolicy: "distribute" })
+    confirm(7)
+    const [late] = enqueue(1)
+    const { teams, ...screen } = await drawOnScreen()
+    const left = String(teams[0]?.[0])
+    const traded = {
+      ...screen,
+      teams: teams.map((team) => replaceIn(team, left, String(late))),
+      queue: [left],
+    }
+
+    expect((await save(traded)).status).toBe(200)
+    expect(lineupOf(await readSession())).toEqual({
+      teams: divisionOf(traded.teams),
+      queue: [left],
+    })
+  })
+
   it("refuses to leave in the queue who should be in a team, when distributing", async () => {
     turnInto("preparing", { leftoverPolicy: "distribute" })
     confirm(7)

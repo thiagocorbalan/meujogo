@@ -68,7 +68,7 @@ export function createMatchCommands(options: MatchCommandsOptions): MatchCommand
   function submit(intent: MatchIntent): Submission {
     const server = readServer()
     const momentMs = now()
-    if (!server || isRepeatedTap(intent, momentMs)) return IGNORED
+    if (!server || isRepeatedTap(intent, momentMs) || isClockChanging(intent)) return IGNORED
 
     const shown = buildMatchView(server, store.getSnapshot().pending)
     const command = commandOf(intent, { match: shown, momentMs, clientEventId: ids.next(intent, shown) })
@@ -90,6 +90,11 @@ export function createMatchCommands(options: MatchCommandsOptions): MatchCommand
     if (!isTappedGoal(intent)) return false
     const lastMs = lastGoals.get(intent.playerId)
     return lastMs !== undefined && momentMs - lastMs <= REPEATED_TAP_MS
+  }
+
+  /** The second tap of a double one would undo the first. */
+  function isClockChanging(intent: MatchIntent): boolean {
+    return isOfClock(intent) && store.getSnapshot().pending.some(({ command }) => isOfClock(command))
   }
 
   function enqueue(queued: QueuedCommand): Promise<Settlement> {
@@ -116,7 +121,7 @@ export function createMatchCommands(options: MatchCommandsOptions): MatchCommand
 
   async function send(queued: QueuedCommand): Promise<ReceivedMatch | null> {
     const { intent } = queued
-    if (intent.type !== "pause" && intent.type !== "resume") return answerTo(queued.command)
+    if (!isOfClock(intent)) return answerTo(queued.command)
     // The clock of the browser can stop while the phone sleeps, and the match on the screen is then in the past.
     const match = await gateway.load()
     if (!match) throw new CommandRefused("not_found")
@@ -147,12 +152,14 @@ function isTappedGoal(intent: MatchIntent): intent is TappedGoal {
   return intent.type === "goal" && !intent.isPenalty
 }
 
+function isOfClock({ type }: Pick<GatewayCommand, "type">): boolean {
+  return type === "pause" || type === "resume"
+}
+
 /** Whoever ends the match agreed with everything that was on the screen. */
 function dependsOn({ command }: PendingCommand, failed: PendingCommand): boolean {
   if (command.type === "finish") return true
-  const failedId = idIn(failed.command)
-  if (command.type === "assist") return command.goalEventId === failedId
-  return command.type === "resume" && command.clientEventId === failedId
+  return command.type === "assist" && command.goalEventId === idIn(failed.command)
 }
 
 function idIn(command: GatewayCommand): string {

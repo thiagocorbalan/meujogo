@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { clockLabel, received, serverTimeAt } from "./server-clock"
+import { clockLabel, received, serverTimeNow } from "./server-clock"
 
 const SERVER_NOW = "2026-11-10T23:05:00.000Z"
 
@@ -14,11 +14,11 @@ afterEach(() => {
 test("goes on from the hour of the server, whatever the clock of the device says", () => {
   const answer = received({ serverNow: SERVER_NOW })
   vi.advanceTimersByTime(2_000)
-  expect(new Date(serverTimeAt(answer)).toISOString()).toBe("2026-11-10T23:05:02.000Z")
+  expect(new Date(serverTimeNow(answer)).toISOString()).toBe("2026-11-10T23:05:02.000Z")
 
   vi.setSystemTime(Date.UTC(2001, 0))
   vi.advanceTimersByTime(1_000)
-  expect(new Date(serverTimeAt(answer)).toISOString()).toBe("2026-11-10T23:05:03.000Z")
+  expect(new Date(serverTimeNow(answer)).toISOString()).toBe("2026-11-10T23:05:03.000Z")
 })
 
 test.each([

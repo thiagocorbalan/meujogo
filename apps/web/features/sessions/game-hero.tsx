@@ -3,7 +3,7 @@ import { Hero, HeroAction, HeroNumber, HeroPill } from "@meujogo/ui/components/m
 import { courtName } from "../courts/court-names"
 import { dayLabel, hourLabel } from "./game-clock"
 import { HeroNum } from "./hero-num"
-import { clockLabel, serverTimeAt, useTimeReading } from "./server-clock"
+import { clockLabel, serverTimeNow, useTimeReading } from "./server-clock"
 import { matchPath } from "./session-paths"
 import type { TimedSession } from "./session-queries"
 import { openMatchOf } from "./session-status"
@@ -44,7 +44,7 @@ type ChangeoverProps = { changeover: NonNullable<TimedSession["changeover"]>; mi
 /** Only tells the time: the next match can start before or after it. */
 function Changeover({ changeover, minutes }: ChangeoverProps) {
   const remaining = useTimeReading(() => {
-    const elapsedMs = serverTimeAt(changeover) - Date.parse(changeover.lastFinishedAt)
+    const elapsedMs = serverTimeNow(changeover) - Date.parse(changeover.lastFinishedAt)
     return Math.max(0, minutes * 60 - Math.floor(elapsedMs / 1000))
   })
   if (remaining === 0) return null

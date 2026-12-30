@@ -246,10 +246,17 @@ describe("RN-072: pausing and resuming", () => {
     expect(shown().pauses).toEqual(pauses)
   })
 
-  test("already so on the screen, does nothing", () => {
-    submit({ type: "pause" })
+  test("one at a time, so that a double tap does not undo itself", async () => {
+    const { settled } = submit({ type: "pause" })
+    expect(commands.submit({ type: "pause" })).toEqual({ status: "ignored" })
+    expect(commands.submit({ type: "resume" })).toEqual({ status: "ignored" })
+    await arrive()
+    gateway.accept(matchWith(gateway.sent[0]!, 60))
+    await settled
 
     expect(commands.submit({ type: "pause" })).toEqual({ status: "ignored" })
+    submit({ type: "resume" })
+    expect(shown().pauses[0]?.resumedAt).toBe(instant(60))
   })
 
   test("without the match, fails", async () => {

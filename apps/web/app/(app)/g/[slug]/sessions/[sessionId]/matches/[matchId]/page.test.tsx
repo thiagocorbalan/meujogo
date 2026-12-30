@@ -1,10 +1,10 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import type { GroupRole, Match, PauseRequest, ResumeRequest } from "@meujogo/shared"
+import type { GroupRole, Match, MatchEvent, PauseRequest, RecordEventRequest, ResumeRequest } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION } from "../../../../../../../../features/group-shell/testing"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../../features/players/test-support"
-import { later, matchOf, sessionOf, SESSIONS_PATH, signInAsMarta } from "../../../../../../../../features/sessions/test-support"
+import { later, matchOf as anyMatchOf, sessionOf, SESSIONS_PATH, signInAsMarta } from "../../../../../../../../features/sessions/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({
@@ -24,20 +24,48 @@ vi.mock("next/navigation", () => ({
 }))
 vi.mock("../../../../../../../../lib/auth-client", () => ({ authClient: auth }))
 
-const session = sessionOf()
-const match = matchOf()
+type Player = Match["teams"]["a"]["players"][number]
+
+const session = sessionOf({ status: "in_progress" })
+const withAssists = sessionOf({ ...session, config: { ...session.config, assistsEnabled: true } })
+const match = anyMatchOf()
+/** Always the same players. */
+const matchOf = (fields: Partial<Match> = {}) => ({ ...match, ...fields })
 const PATH = `${SESSIONS_PATH}/${session.id}/matches/${match.id}`
 const GET = `GET ${PATH}`
 const PAUSE = `POST ${PATH}/pause`
 const RESUME = `POST ${PATH}/resume`
 const FINISH = `POST ${PATH}/finish`
+const EVENTS = `POST ${PATH}/events`
+const GET_SESSION = `GET ${SESSIONS_PATH}/${session.id}`
 const GAME_PATH = `/g/${SLUG}/sessions/${session.id}`
 const PAUSE_ID = "88888888-8888-4888-8888-000000000001"
+
+const [keeper, ana] = match.teams.a.players as [Player, Player]
+const [caio] = match.teams.b.players as [Player]
+const teamOf = ({ id }: Player) => (id === caio.id ? match.teams.b.id : match.teams.a.id)
+
+let recorded = 0
+const eventOf = (player: Player) => ({
+  id: `99999999-9999-4999-8999-${String((recorded += 1)).padStart(12, "0")}`,
+  minuteS: 30 as number | null,
+  teamId: teamOf(player),
+  playerId: player.id,
+  recordedByMe: true,
+})
+const goalOf = (player: Player, fields: Partial<Extract<MatchEvent, { type: "goal" }>> = {}): MatchEvent => ({
+  ...eventOf(player),
+  type: "goal",
+  isPenalty: false,
+  relatedPlayerId: null,
+  ...fields,
+})
 
 /** `minute:second` of the match, by the clock of the server. */
 const at = (time: string) => `2026-11-10T23:${time}.000Z`
 const paused = (fields: Partial<Match> = {}) =>
   matchOf({ pauses: [{ clientEventId: PAUSE_ID, pausedAt: at("02:00"), resumedAt: null }], ...fields })
+const resumed = matchOf({ pauses: [{ clientEventId: PAUSE_ID, pausedAt: at("02:00"), resumedAt: at("02:30") }] })
 const overtime = { serverNow: at("12:00") }
 
 beforeEach(() => {
@@ -56,24 +84,36 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-function render(answer: () => Response | Promise<Response>, role: GroupRole = "admin") {
-  const api = stubApi({ [GET]: answer })
+function render(answer: () => Response | Promise<Response>, role: GroupRole = "admin", game = session) {
+  const api = stubApi({ [GET]: answer, [GET_SESSION]: () => Response.json(game) })
   return { ...api, queryClient: renderInGroup(<Page />, role) }
 }
 
-async function open(fields: Partial<Match> = {}, role?: GroupRole) {
-  const api = render(() => Response.json(matchOf(fields)), role)
+async function open(fields: Partial<Match> = {}, role?: GroupRole, game = session) {
+  const api = render(() => Response.json(matchOf(fields)), role, game)
   await screen.findByRole("timer")
+  await screen.findByRole("heading", { name: /de 6$/ })
   return api
 }
 
 const button = (name: string) => screen.getByRole("button", { name })
+const panel = (team: string) => within(screen.getByRole("region", { name: team }))
+const rowsOf = (team: string) =>
+  panel(team)
+    .getAllByRole("button")
+    .map((row) => row.getAttribute("aria-label") ?? row.textContent)
 const time = () => screen.getByRole("timer").textContent
 const pass = (seconds: number) => vi.advanceTimersByTime(seconds * 1000)
 const showsTime = (text: string) => waitFor(() => expect(time()).toBe(text))
 const isDisabled = (element: HTMLElement) =>
   element.hasAttribute("disabled") || element.getAttribute("aria-disabled") === "true"
-const settled = (api: ReturnType<typeof render>) => waitFor(() => expect(api.queryClient.isMutating()).toBe(0))
+type Api = ReturnType<typeof render>
+const matchReads = (api: Api) => api.reads().filter(({ route }) => route === GET)
+/** Everything that is on its way gets here, and to the screen. */
+const settled = async (api: Api) => {
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  await waitFor(() => expect(api.queryClient.isFetching() + api.queryClient.isMutating()).toBe(0), { timeout: 3000 })
+}
 
 async function askToFinish() {
   fireEvent.click(button("Encerrar partida"))
@@ -81,17 +121,37 @@ async function askToFinish() {
 }
 
 describe("what the match shows", () => {
-  test("its number, and each team with who is on the field, in the order of the API", async () => {
+  test("its number in the session, the day, the teams and the score", async () => {
+    await open({ score: { a: 1, b: 2 } })
+
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Partida 4 de 6")
+    expect(screen.getByText(/· terça$/)).toBeDefined()
+    expect(screen.getByText("Ao vivo")).toBeDefined()
+    expect(screen.getByLabelText("Time Amarelo 1, Time Vermelho 2")).toBeDefined()
+  })
+
+  test("who scored, with the minute and the mark of the penalty, and not who scored against", async () => {
+    await open({
+      events: [
+        goalOf(ana, { minuteS: 61 }),
+        goalOf(caio, { minuteS: 170, isPenalty: true }),
+        goalOf(caio, { minuteS: null }),
+        { ...eventOf(ana), type: "own_goal", relatedPlayerId: null },
+      ],
+      score: { a: 1, b: 3 },
+    })
+
+    expect(screen.getByText("Ana 2'")).toBeDefined()
+    expect(screen.getByText("Caio 3' pen")).toBeDefined()
+    expect(screen.getAllByText("Caio")).toHaveLength(2)
+    expect(screen.queryByText(/Ana 1'/)).toBeNull()
+  })
+
+  test("to who operates, the players of each team in the order of the API", async () => {
     await open()
 
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Partida 4")
-    expect(screen.getByText("Ao vivo")).toBeDefined()
-    const rows = (team: string) =>
-      [...screen.getByRole("heading", { name: team }).closest("section")!.querySelectorAll("li")].map((row) =>
-        row.textContent?.replace(/^[A-Z]{1,2}(?=[A-Z])/, "")
-      )
-    expect(rows("Time Amarelo")).toEqual(["Marcãogoleiro", "Ana"])
-    expect(rows("Time Vermelho")).toEqual(["Caio"])
+    expect(rowsOf("Amarelo")).toEqual(["Marcar gol de Marcão, goleiro", "Marcar gol de Ana"])
+    expect(rowsOf("Vermelho")).toEqual(["Marcar gol de Caio"])
   })
 })
 
@@ -174,7 +234,7 @@ describe("RN-072: pausing and resuming", () => {
     pass(10)
     api.handlers[GET] = () => Response.json(matchOf({ serverNow: at("03:10") }))
     fireEvent.click(button("Pausar o cronômetro"))
-    fireEvent.click(button("Pausar o cronômetro"))
+    fireEvent.click(button("Retomar o cronômetro"))
     await waitFor(() => expect(api.writes()).toHaveLength(1))
     const { playedS, clientEventId } = api.writes()[0]?.body as PauseRequest
     expect(playedS).toBe(190)
@@ -224,12 +284,12 @@ describe("RN-072: pausing and resuming", () => {
     expect((await screen.findByRole("alert")).textContent).toMatch(/Sem conexão/)
     await settled(api)
 
-    const resumed = matchOf()
+    const answered = matchOf()
     api.handlers[PAUSE] = ({ body }) => {
       const { clientEventId } = body as PauseRequest
-      resumed.pauses = [{ clientEventId, pausedAt: at("03:00"), resumedAt: at("03:00") }]
-      api.handlers[GET] = () => Response.json(resumed)
-      return Response.json(resumed)
+      answered.pauses = [{ clientEventId, pausedAt: at("03:00"), resumedAt: at("03:00") }]
+      api.handlers[GET] = () => Response.json(answered)
+      return Response.json(answered)
     }
     fireEvent.click(button("Pausar o cronômetro"))
     await waitFor(() => expect(api.writes()).toHaveLength(2))
@@ -251,7 +311,7 @@ describe("RN-072: pausing and resuming", () => {
 
   test.each([
     ["pause", PAUSE, matchOf(), "Pausar o cronômetro", paused(), "Retomar o cronômetro"],
-    ["resume", RESUME, paused(), "Retomar o cronômetro", matchOf(), "Pausar o cronômetro"],
+    ["resume", RESUME, paused(), "Retomar o cronômetro", resumed, "Pausar o cronômetro"],
   ] as const)("a %s whose answer got lost shows no failure once the match shows that it worked", async (_, route, before, tap, after, next) => {
     const api = await open(before)
     api.handlers[route] = () => {
@@ -269,7 +329,7 @@ describe("RN-072: pausing and resuming", () => {
   const badGateway = () => new Response(null, { status: 502 })
   test.each([
     ["pause", "without a connection", PAUSE, matchOf(), lost, "Pausar o cronômetro", paused(), "Retomar o cronômetro"],
-    ["resume", "without a connection", RESUME, paused(), lost, "Retomar o cronômetro", matchOf(), "Pausar o cronômetro"],
+    ["resume", "without a connection", RESUME, paused(), lost, "Retomar o cronômetro", resumed, "Pausar o cronômetro"],
     ["pause", "at a bad gateway", PAUSE, matchOf(), badGateway, "Pausar o cronômetro", paused(), "Retomar o cronômetro"],
   ] as const)("a %s lost %s says so until the next tap, which works", async (_, __, route, before, fail, tap, after, next) => {
     const api = await open(before)
@@ -277,10 +337,10 @@ describe("RN-072: pausing and resuming", () => {
       api.handlers[GET] = readLater(before)
       return fail()
     }
-    const readsBefore = api.reads().length
+    const readsBefore = matchReads(api).length
     fireEvent.click(button(tap))
     // The one before the write and the one after its failure.
-    await waitFor(() => expect(api.reads()).toHaveLength(readsBefore + 2))
+    await waitFor(() => expect(matchReads(api)).toHaveLength(readsBefore + 2))
     await waitFor(() => expect(api.queryClient.isFetching()).toBe(0))
     await settled(api)
     expect(screen.getByRole("alert").textContent).toMatch(/Sem conexão/)
@@ -300,6 +360,7 @@ describe("RN-072: pausing and resuming", () => {
     api.handlers[GET] = lost
     fireEvent.click(button("Pausar o cronômetro"))
     expect((await screen.findByRole("alert", {}, { timeout: 3000 })).textContent).toMatch(/Sem conexão/)
+    await settled(api)
 
     api.handlers[GET] = readLater(matchOf({ serverNow: at("04:00") }))
     act(() => window.dispatchEvent(new Event("online")))
@@ -356,13 +417,208 @@ describe("the account that signs", () => {
     const { response, answer } = later()
     api.handlers[GET] = () => response
     fireEvent.click(button("Pausar o cronômetro"))
-    await waitFor(() => expect(api.reads()).toHaveLength(2))
+    await waitFor(() => expect(matchReads(api)).toHaveLength(2))
     auth.getSession.mockResolvedValue({
       data: { ...SESSION, user: { ...SESSION.user, email: "marta@email.com" } },
       error: null,
     })
     answer(Response.json(matchOf()))
     await settled(api)
+
+    expect(api.writes()).toEqual([])
+  })
+})
+
+describe("RN-064 and RN-065: a goal with one tap", () => {
+  const tapGoal = (name: string) => fireEvent.click(button(`Marcar gol de ${name}`))
+  const scoreIs = (a: number, b: number) =>
+    expect(screen.getByLabelText(`Time Amarelo ${String(a)}, Time Vermelho ${String(b)}`)).toBeDefined()
+  const passTimers = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  const asks = () => screen.queryByRole("region", { name: "Assistência de?" }) !== null
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: Date.UTC(2031, 0), shouldAdvanceTime: true })
+  })
+
+  /** Answers each event as the API does, with the match that it leaves. */
+  function takeEvents(api: Api) {
+    const events: MatchEvent[] = []
+    api.handlers[EVENTS] = ({ body }) => {
+      const { type, clientEventId: id, playerId, playedS } = body as RecordEventRequest
+      const player = [keeper, ana, caio].find((one) => one.id === playerId)!
+      if (type === "goal") events.push(goalOf(player, { id, minuteS: playedS }))
+      const goals = (teamId: string) => events.filter((event) => event.teamId === teamId).length
+      const score = { a: goals(match.teams.a.id), b: goals(match.teams.b.id) }
+      const answered = matchOf({ events: [...events], score, serverNow: new Date(Date.parse(at("03:00")) + (events.length + 1) * 1000).toISOString() })
+      api.handlers[GET] = () => Response.json(answered)
+      return Response.json(answered)
+    }
+    return events
+  }
+
+  test("goes up on the score before the API answers, and tells what was recorded", async () => {
+    const api = await open()
+    api.handlers[EVENTS] = () => new Promise(() => {})
+    tapGoal("Caio")
+
+    scoreIs(0, 1)
+    expect(rowsOf("Vermelho")).toEqual(["Marcar gol de Caio, 1 gol na partida"])
+    expect(await screen.findByText("Gol de Caio registrado")).toBeDefined()
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    expect(api.writes()[0]?.body).toMatchObject({ type: "goal", playerId: caio.id, isPenalty: false, playedS: 180 })
+  })
+
+  test("a second tap on the same player waits 1.8 s, and shows that it is locked", async () => {
+    const api = await open()
+    takeEvents(api)
+    tapGoal("Caio")
+    const row = () => button("Marcar gol de Caio, 1 gol na partida")
+    expect(row().getAttribute("aria-disabled")).toBe("true")
+    await passTimers(1700)
+    fireEvent.click(row())
+    scoreIs(0, 1)
+
+    await passTimers(200)
+    expect(row().getAttribute("aria-disabled")).toBeNull()
+    fireEvent.click(row())
+    scoreIs(0, 2)
+  })
+
+  test("asks for the assist only in the panel of who scored, among the teammates", async () => {
+    const api = await open({}, "admin", withAssists)
+    takeEvents(api)
+    const ASSIST = "PUT " + PATH
+    tapGoal("Ana")
+    const step = panel("Assistência de?")
+    expect(step.getAllByRole("button").map((one) => one.getAttribute("aria-label") ?? one.textContent)).toEqual([
+      "Assistência de Marcão",
+      "Sem assistência",
+    ])
+    expect(rowsOf("Vermelho")).toEqual(["Marcar gol de Caio"])
+
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    const { clientEventId } = api.writes()[0]?.body as RecordEventRequest
+    api.handlers[`${ASSIST}/events/${clientEventId}/assist`] = () =>
+      Response.json(matchOf({ events: [goalOf(ana, { id: clientEventId, relatedPlayerId: keeper.id })], score: { a: 1, b: 0 }, serverNow: at("03:10") }))
+    fireEvent.click(step.getByRole("button", { name: "Assistência de Marcão" }))
+    expect(asks()).toBe(false)
+    expect(await screen.findByText("Gol de Ana, assistência de Marcão")).toBeDefined()
+    await waitFor(() => expect(api.writes()).toHaveLength(2))
+    expect(api.writes()[1]?.body).toEqual({ assistPlayerId: keeper.id })
+  })
+
+  test("the question goes away after 5 s, without an assist", async () => {
+    const api = await open({}, "admin", withAssists)
+    takeEvents(api)
+    tapGoal("Ana")
+    await passTimers(4900)
+    expect(asks()).toBe(true)
+    await passTimers(200)
+
+    expect(asks()).toBe(false)
+    expect(api.writes()).toHaveLength(1)
+  })
+
+  test("a goal of the other team closes the question, and a tap on nobody too", async () => {
+    const api = await open({}, "admin", withAssists)
+    takeEvents(api)
+    tapGoal("Ana")
+    tapGoal("Caio")
+    expect(asks()).toBe(false)
+    scoreIs(1, 1)
+
+    await passTimers(2000)
+    fireEvent.click(button("Marcar gol de Ana, 1 gol na partida"))
+    fireEvent.click(button("Sem assistência"))
+    expect(asks()).toBe(false)
+    scoreIs(2, 1)
+  })
+
+  test("keeps the focus of the keyboard in the panel that changes", async () => {
+    const api = await open({}, "admin", withAssists)
+    takeEvents(api)
+    button("Marcar gol de Ana").focus()
+    tapGoal("Ana")
+    const side = () => document.activeElement?.contains(screen.getByRole("region", { name: /Assistência de|Amarelo/ }))
+    expect(side()).toBe(true)
+    button("Sem assistência").focus()
+    fireEvent.click(button("Sem assistência"))
+
+    expect(side()).toBe(true)
+  })
+
+  test("without assists in the group, or without a teammate, asks nothing", async () => {
+    const api = await open()
+    takeEvents(api)
+    tapGoal("Ana")
+
+    expect(asks()).toBe(false)
+  })
+
+  test("that did not get there leaves the score, with its question and its notice, and says why", async () => {
+    const api = await open({}, "admin", withAssists)
+    api.handlers[EVENTS] = () => Promise.reject(new TypeError("Failed to fetch"))
+    tapGoal("Ana")
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Sem conexão/)
+    scoreIs(0, 0)
+    expect(asks()).toBe(false)
+    await waitFor(() => expect(screen.queryByText("Gol de Ana registrado")).toBeNull())
+  })
+})
+
+describe("RN-066 and RN-067: own goal and penalty", () => {
+  const choose = async (question: string, player: string) =>
+    fireEvent.click(await within(await screen.findByRole("group", { name: question })).findByRole("button", { name: player }))
+  const never = () => new Promise<Response>(() => {})
+  const sentBy = async (api: Api) => {
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    return api.writes()[0]?.body
+  }
+
+  test("the own goal goes to the other team, and asks for no assist", async () => {
+    const api = await open({}, "admin", withAssists)
+    api.handlers[EVENTS] = never
+    fireEvent.click(button("Gol contra"))
+    await choose("Quem fez contra?", "Ana")
+
+    expect(screen.getByLabelText("Time Amarelo 0, Time Vermelho 1")).toBeDefined()
+    expect(await screen.findByText("Gol contra de Ana registrado")).toBeDefined()
+    expect(screen.queryByText("Assistência de?")).toBeNull()
+    expect(await sentBy(api)).toMatchObject({ type: "own_goal", playerId: ana.id })
+  })
+
+  test.each([
+    ["Gol", { type: "goal", isPenalty: true }, "Gol de pênalti de Caio registrado", 1],
+    ["Defendido", { type: "missed_penalty", result: "saved" }, "Pênalti de Caio defendido", 0],
+    ["Pra fora", { type: "missed_penalty", result: "off_target" }, "Pênalti de Caio pra fora", 0],
+  ] as const)("the penalty that was \"%s\"", async (result, body, notice, goals) => {
+    const api = await open({}, "admin", withAssists)
+    api.handlers[EVENTS] = never
+    fireEvent.click(button("Pênalti"))
+    await choose("Quem bate?", "Caio")
+    fireEvent.click(await screen.findByRole("button", { name: result }))
+
+    expect(await screen.findByText(notice)).toBeDefined()
+    expect(screen.getByLabelText(`Time Amarelo 0, Time Vermelho ${String(goals)}`)).toBeDefined()
+    expect(screen.queryByText("Assistência de?")).toBeNull()
+    expect(await sentBy(api)).toMatchObject({ ...body, playerId: caio.id })
+  })
+
+  test("a save counts for nobody when the other team has no goalkeeper", async () => {
+    await open()
+    fireEvent.click(button("Pênalti"))
+    await choose("Quem bate?", "Ana")
+
+    expect(await screen.findByText("Sem goleiro registrado: a defesa não conta para ninguém.")).toBeDefined()
+  })
+
+  test("closed halfway, records nothing", async () => {
+    const api = await open()
+    fireEvent.click(button("Pênalti"))
+    await choose("Quem bate?", "Ana")
+    fireEvent.click(await screen.findByRole("button", { name: /Fechar/ }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 
     expect(api.writes()).toEqual([])
   })
@@ -389,15 +645,16 @@ describe("CA9: who can end it, and when", () => {
     const api = await open({ serverNow: at("06:48") }, role)
     const question = await askToFinish()
 
-    expect(question.getByText("Ainda faltam 3:12.")).toBeDefined()
+    expect(question.getByText("Amarelo 0 × 0 Vermelho. O placar fica assim. Ainda faltam 3:12.")).toBeDefined()
     fireEvent.click(question.getByRole("button", { name: "Continuar jogando" }))
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
     expect(api.writes()).toEqual([])
   })
 
-  test("the player only watches", async () => {
-    await open(overtime, "player")
+  test("CA10: the player only watches", async () => {
+    await open({ ...overtime, score: { a: 2, b: 1 } }, "player")
 
+    expect(screen.getByLabelText("Time Amarelo 2, Time Vermelho 1")).toBeDefined()
     expect(screen.getAllByRole("button").map((one) => one.getAttribute("aria-label"))).toEqual(["Voltar"])
   })
 
@@ -441,14 +698,17 @@ describe("a match that is not played any more", () => {
     expect(navigation.replace).not.toHaveBeenCalled()
   })
 
-  test("one that waits for the tiebreak has the clock stopped and nothing to do", async () => {
+  test("one that waits for the tiebreak has the clock stopped and nothing to record", async () => {
     await open({ status: "awaiting_tiebreak", endedAt: at("02:00") })
     pass(60)
     await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
 
     expect(time()).toBe("08:00")
     expect(screen.queryByText("Ao vivo")).toBeNull()
-    expect(screen.getAllByRole("button").map((one) => one.getAttribute("aria-label"))).toEqual(["Voltar"])
+    expect(screen.getAllByRole("button").map((one) => one.getAttribute("aria-label"))).toEqual([
+      "Voltar",
+      "Mais opções",
+    ])
   })
 })
 

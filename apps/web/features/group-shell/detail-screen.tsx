@@ -1,9 +1,8 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { useRouter } from "next/navigation"
 import { DetailHeader } from "@meujogo/ui/components/mj/header"
-import { hasPreviousScreen } from "./screen-history"
+import { useGoBack } from "./use-go-back"
 
 type DetailScreenProps = {
   title: string
@@ -21,12 +20,7 @@ type DetailScreenProps = {
 
 /** A screen pushed over a tab. */
 export function DetailScreen({ title, subtitle, action, parentPath, onLeave, children, footer }: DetailScreenProps) {
-  const router = useRouter()
-
-  function goBack() {
-    if (hasPreviousScreen()) router.back()
-    else router.replace(parentPath)
-  }
+  const goBack = useGoBack(parentPath)
 
   return (
     <div className="mx-auto flex min-h-svh w-full max-w-2xl flex-col">

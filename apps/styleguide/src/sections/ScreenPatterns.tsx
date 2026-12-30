@@ -1073,9 +1073,12 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Filtros" note="Pílulas com a contagem em Rajdhani; sempre uma escolhida, em roxo cheio. Quando não cabem, a fila rola de lado. As setas do teclado andam entre elas.">
+      <Block title="Filtros" note="Pílulas com a contagem em Rajdhani; sempre uma escolhida, em roxo cheio. Quando não cabem, a fila rola de lado. As setas do teclado andam entre elas. Desabilitadas enquanto a escolha está sendo aplicada.">
         <Demo>
-          <PlayerFilters />
+          <div className="flex flex-col gap-4">
+            <PlayerFilters />
+            <FilterPills label="Filtrar jogadores, desabilitado" options={PLAYER_FILTERS} value="active" onChange={() => {}} disabled />
+          </div>
         </Demo>
       </Block>
 

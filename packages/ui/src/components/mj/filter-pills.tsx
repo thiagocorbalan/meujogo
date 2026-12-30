@@ -13,11 +13,13 @@ type FilterPillsProps<Value extends string> = {
   options: readonly FilterOption<Value>[]
   value: Value
   onChange: (value: Value) => void
+  /** Sem efeito por enquanto; as pílulas seguem alcançáveis pelo teclado. */
+  disabled?: boolean
   className?: string
 }
 
 /** Pílulas de filtro com contagem; sempre uma escolhida, e a fila rola de lado quando não cabe. */
-function FilterPills<Value extends string>({ label, options, value, onChange, className }: FilterPillsProps<Value>) {
+function FilterPills<Value extends string>({ label, options, value, onChange, disabled = false, className }: FilterPillsProps<Value>) {
   return (
     // The padding keeps the focus ring from being cut by the scroll container.
     <div data-slot="filter-pills" className={cn("-m-1 overflow-x-auto p-1 [scrollbar-width:none]", className)}>
@@ -26,11 +28,16 @@ function FilterPills<Value extends string>({ label, options, value, onChange, cl
         value={[value]}
         onValueChange={(values: string[]) => {
           const chosen = options.find((option) => option.value === values[0])
-          if (chosen) onChange(chosen.value)
+          if (chosen && !disabled) onChange(chosen.value)
         }}
       >
         {options.map((option) => (
-          <ToggleGroupItem key={option.value} value={option.value}>
+          <ToggleGroupItem
+            key={option.value}
+            value={option.value}
+            aria-disabled={disabled || undefined}
+            className="aria-disabled:pointer-events-none aria-disabled:opacity-45"
+          >
             {option.count === undefined ? (
               option.label
             ) : (

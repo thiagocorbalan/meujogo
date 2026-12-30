@@ -37,6 +37,7 @@ export class PromoteFromQueue {
         sessionStatus: session.status,
         player,
         team,
+        goalkeeperMode: session.config.goalkeeperMode,
         fieldPlayersPerTeam: session.config.fieldPlayersPerTeam,
         teamIdsOnField: NO_TEAM_ON_FIELD,
       })

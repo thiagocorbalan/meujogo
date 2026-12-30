@@ -3,14 +3,15 @@ import type { MyAnswer } from "@meujogo/shared"
 import {
   answerDeadlineOf,
   isGoalkeeper,
+  isOffered,
   shownStatusOf,
-  wouldChange,
   type Answer,
   type AttendanceActor,
-  type AttendanceRequest,
 } from "../domain/attendance.js"
 import type { Session } from "../domain/session.js"
-import { teamsWithOpenSpot } from "../domain/team-spots.js"
+import { takesIntoTeams } from "../domain/session-status.js"
+import { canTakeSpot, teamsWithOpenSpot } from "../domain/team-spots.js"
+import { REQUEST_OF_ANSWER } from "./attendance-request.js"
 import type {
   Roster,
   RosterPlayer,
@@ -22,14 +23,6 @@ import {
   queueOf,
   toAttendanceSession,
 } from "./session-roster.js"
-
-export const REQUEST_OF_ANSWER: Readonly<Record<MyAnswer, AttendanceRequest>> =
-  {
-    going: "confirm",
-    not_going: "decline",
-    injured: "injure",
-    recovered: "recover",
-  }
 
 const MY_ANSWERS = Object.keys(REQUEST_OF_ANSWER) as MyAnswer[]
 
@@ -102,11 +95,12 @@ export function countAttendance(
 
 export function findOpenSpots(
   roster: Roster,
-  { config }: Session,
+  { config, status }: Session,
   teamIdsOnField: readonly string[]
 ): OpenSpot[] {
-  const first = queueOf(roster.players).find(
-    ({ registration }) => registration === "active"
+  if (!takesIntoTeams(status)) return []
+  const first = queueOf(roster.players).find((player) =>
+    canTakeSpot(player, config)
   )
   const { fieldPlayersPerTeam } = config
   return teamsWithOpenSpot(measureTeams(roster), {
@@ -137,7 +131,7 @@ export function describeMine(
   return {
     playerId: player.id,
     answers: MY_ANSWERS.filter((answer) =>
-      wouldChange({ ...situation, request: REQUEST_OF_ANSWER[answer] })
+      isOffered({ ...situation, request: REQUEST_OF_ANSWER[answer] })
     ),
     answerDeadline: answerDeadlineOf(session.startsAt),
   }

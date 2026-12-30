@@ -6,8 +6,9 @@ import {
   leavesTeam,
   resolveAttendance,
   shownStatusOf,
-  wouldChange,
+  isOffered,
   type AttendancePlayer,
+  type AttendanceActor,
   type AttendanceRequest,
   type AttendanceSession,
 } from "./attendance.js"
@@ -455,13 +456,14 @@ describe("shownStatusOf", () => {
   )
 })
 
-describe("wouldChange", () => {
+describe("isOffered", () => {
   const ask = (
     request: AttendanceRequest,
-    { player, session = PREPARING, now = EARLY }: Case = {}
+    { player, session = PREPARING, now = EARLY }: Case = {},
+    actor: AttendanceActor = "self"
   ) =>
-    wouldChange({
-      actor: "self",
+    isOffered({
+      actor,
       request,
       now,
       session,
@@ -483,6 +485,20 @@ describe("wouldChange", () => {
       })
     ).toBe(true)
   })
+
+  it.each(["self", "operator"] as const)(
+    "to %s who shows as injured, is only the recovery",
+    (actor) => {
+      for (const answer of [null, "injured"] as const) {
+        const player = { answer, registration: "injured" } as const
+
+        expect(ask("recover", { player }, actor)).toBe(true)
+        for (const request of ["confirm", "decline", "injure"] as const) {
+          expect(ask(request, { player }, actor)).toBe(false)
+        }
+      }
+    }
+  )
 
   it("does not hide the answer of a goalkeeper when the goal is full", () => {
     expect(ask("confirm", { player: { position: "goalkeeper" } })).toBe(true)

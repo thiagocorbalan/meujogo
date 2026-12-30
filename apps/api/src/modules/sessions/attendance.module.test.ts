@@ -822,6 +822,41 @@ describe("the queue (RN-035)", () => {
     }
   )
 
+  it("passes over a goalkeeper who is queued, in the suggestion and in the promotion", async () => {
+    turnInto("drawn")
+    const team = draw("Amarelo", [register("A"), register("B")])
+    const goalkeeper = register("Goleiro", { position: "goalkeeper" })
+    const outfield = register("Linha")
+    answered(goalkeeper, "queued", { queuePosition: 1 })
+    answered(outfield, "queued", { queuePosition: 2 })
+
+    expect((await list()).openSpots).toMatchObject([
+      { suggestedPlayerId: outfield },
+    ])
+    expect(await promote(goalkeeper, team)).toMatchObject({
+      status: 409,
+      body: { code: "invalid_transition" },
+    })
+    expect([answerOf(goalkeeper), teamOf(goalkeeper)]).toEqual(["queued", null])
+  })
+
+  it.each([
+    ["preparing", 0],
+    ["drawn", 1],
+    ["in_progress", 1],
+    ["closed", 0],
+    ["canceled", 0],
+    ["voided", 0],
+  ] as const)(
+    "in a %s session, a team short of players is %i open spot",
+    async (status, amount) => {
+      turnInto(status)
+      draw("Amarelo", [register("A")])
+
+      expect((await list()).openSpots).toHaveLength(amount)
+    }
+  )
+
   it("a team of 5 against one of 4 has no spot (RN-095)", async () => {
     turnInto("drawn", { leftoverPolicy: "distribute" })
     draw(
@@ -912,6 +947,15 @@ describe("injury (RN-034)", () => {
     ])
     expect(store.tables.injuries).toMatchObject([{ releasedAt: later }])
   })
+
+  it.each(["pedro", "mila"])(
+    "offers only the recovery to %s, who shows as injured",
+    async (account) => {
+      register("Me", { userId: account, registration: "injured" })
+
+      expect((await list(account)).me.answers).toEqual(["recovered"])
+    }
+  )
 
   it.each(["saveStatus", "openInjury"] as const)(
     "saves nothing when %s fails",
@@ -1032,28 +1076,12 @@ describe("injury (RN-034)", () => {
 describe("PlayerGames: what changes in the registration (RN-034)", () => {
   const change = (
     playerId: string,
-    status: "active" | "injured" | "inactive",
+    status: "active" | "inactive",
     groupId = "racha"
   ) =>
     app
       .get<PlayerGames>(PLAYER_GAMES, { strict: false })
       .statusChanged({ groupId, playerId, status, changedBy: "ana" })
-
-  it("an injury takes the player out of the sessions, without a session in the history", async () => {
-    schedule(NEXT_WEEK)
-    const guga = register("Guga")
-    answered(guga, "confirmed")
-    answered(guga, "declined", { sessionId: NEXT_WEEK })
-
-    await change(guga, "injured")
-    await change(guga, "injured")
-
-    expect(answerOf(guga)).toBe("injured")
-    expect(answerOf(guga, NEXT_WEEK)).toBe("declined")
-    expect(store.tables.injuries).toMatchObject([
-      { playerId: guga, sessionId: null, injuredAt: NOON, releasedAt: null },
-    ])
-  })
 
   it("reactivating brings the player back, and does not fail with the goal full", async () => {
     schedule(NEXT_WEEK, { status: "drawn" })

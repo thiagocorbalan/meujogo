@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest"
 import type { DomainError } from "../../../kernel/domain-error.js"
-import { teamsWithOpenSpot, requirePromotion } from "./team-spots.js"
+import {
+  canTakeSpot,
+  requirePromotion,
+  teamsWithOpenSpot,
+} from "./team-spots.js"
 
 const FULL = { id: "yellow", size: 4 }
 const SHORT = { id: "blue", size: 3 }
 const LONG = { id: "red", size: 5 }
+
+const WAITING = {
+  answer: "queued",
+  registration: "active",
+  position: "outfield",
+} as const
 
 const rule = { fieldPlayersPerTeam: 4, teamIdsOnField: [] as string[] }
 
@@ -29,7 +39,8 @@ describe("requirePromotion (RN-035)", () => {
     try {
       requirePromotion({
         sessionStatus: "drawn",
-        player: { answer: "queued", registration: "active" },
+        player: WAITING,
+        goalkeeperMode: "fixed",
         team: SHORT,
         ...rule,
         ...change,
@@ -54,7 +65,7 @@ describe("requirePromotion (RN-035)", () => {
   it.each([null, "confirmed", "injured", "declined"] as const)(
     "refuses who is %s",
     (answer) => {
-      expect(promote({ player: { answer, registration: "active" } })).toBe(
+      expect(promote({ player: { ...WAITING, answer } })).toBe(
         "invalid_transition"
       )
     }
@@ -63,7 +74,7 @@ describe("requirePromotion (RN-035)", () => {
   it.each(["injured", "inactive"] as const)(
     "refuses who is queued but %s",
     (registration) => {
-      expect(promote({ player: { answer: "queued", registration } })).toBe(
+      expect(promote({ player: { ...WAITING, registration } })).toBe(
         "invalid_transition"
       )
     }
@@ -81,4 +92,20 @@ describe("requirePromotion (RN-035)", () => {
     )
     expect(promote({ sessionStatus, teamIdsOnField: ["red"] })).toBe("allowed")
   })
+
+  it.each([
+    ["fixed", "invalid_transition"],
+    ["per_team", "invalid_transition"],
+    ["none", "allowed"],
+  ] as const)(
+    "a goalkeeper who is queued, with the strategy %s: %s",
+    (goalkeeperMode, expected) => {
+      const player = { ...WAITING, position: "goalkeeper" } as const
+
+      expect(canTakeSpot(player, { goalkeeperMode })).toBe(
+        expected === "allowed"
+      )
+      expect(promote({ player, goalkeeperMode })).toBe(expected)
+    }
+  )
 })

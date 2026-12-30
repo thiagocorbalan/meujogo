@@ -47,6 +47,11 @@ export function hasNotStarted(status: SessionStatus): boolean {
   return NOT_STARTED_STATUSES.some((notStarted) => notStarted === status)
 }
 
+/** Before the draw there are no teams, and after the end nobody joins them. */
+export function takesIntoTeams(status: SessionStatus): boolean {
+  return status === "drawn" || status === "in_progress"
+}
+
 export function requireNotStarted(status: SessionStatus) {
   if (STARTED_STATUSES.includes(status)) throw new SessionAlreadyStartedError()
   if (!hasNotStarted(status)) throw new InvalidTransitionError()

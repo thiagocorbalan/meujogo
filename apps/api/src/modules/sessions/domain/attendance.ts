@@ -72,9 +72,13 @@ export function resolveAttendance(
   return RESOLVERS[situation.request](situation)
 }
 
-/** Ignores the limit of goalkeepers, which is refused with a reason of its own. */
-export function wouldChange(situation: AttendanceSituation): boolean {
-  const { player, session } = situation
+/**
+ * Whether the request does something, and has no better name. Ignores the
+ * limit of goalkeepers, which is refused with a reason of its own.
+ */
+export function isOffered(situation: AttendanceSituation): boolean {
+  const { player, request, session } = situation
+  if (shownStatusOf(player) === "injured" && request !== "recover") return false
   try {
     const change = resolveAttendance({
       ...situation,

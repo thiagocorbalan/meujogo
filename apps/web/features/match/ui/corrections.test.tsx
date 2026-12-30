@@ -170,6 +170,37 @@ describe("correcting an event", () => {
     expect(screen.queryByText(/mexido em outro aparelho/)).toBeNull()
   })
 
+  test.each([
+    ["another correction", async () => {
+      await press("AutorCaio")
+      await press("Marcão")
+      fireEvent.click(button("Salvar"))
+    }],
+    ["the deletion", async () => {
+      fireEvent.click(button("Excluir lance"))
+      const question = within(await screen.findByRole("alertdialog"))
+      settle()
+      fireEvent.click(question.getByRole("button", { name: "Excluir lance" }))
+    }],
+  ])("with the answer lost after it worked, %s is told that it did", async (_, askAgain) => {
+    const api = await openMatch(matchWith([goal], ENDED))
+    api.handlers[CORRECT] = ({ body }) => {
+      api.has.match = matchWith([goalOf(0, CAIO, { id: (body as CorrectEventRequest).clientEventId })], { ...ENDED, voidedEventIds: [goal.id] })
+      api.handlers[ROUTES.match] = lost
+      return lost()
+    }
+    await openSheet(GOAL_ROW)
+    await chooseAuthor("Caio")
+    fireEvent.click(button("Salvar"))
+    await screen.findByText("Sem conexão. Tenta de novo em instantes.")
+    api.handlers[ROUTES.match] = () => Response.json(api.has.match)
+    await askAgain()
+
+    expect(await screen.findAllByText(/^O envio anterior deu certo/)).not.toHaveLength(0)
+    expect(screen.queryByText(/mexido em outro aparelho/)).toBeNull()
+    expect(api.writes()).toHaveLength(1)
+  })
+
   test("a refusal of the API stays in the sheet, with its words", async () => {
     const api = await openMatch(matchWith([goal], ENDED))
     api.handlers[CORRECT] = () => {

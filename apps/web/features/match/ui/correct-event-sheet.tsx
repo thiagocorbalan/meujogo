@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
 } from "@meujogo/ui/components/ui/alert-dialog"
 import { Button } from "@meujogo/ui/components/ui/button"
+import { codeOf } from "../../../lib/api-client"
 import { SaveFailure } from "../../courts/save-failure"
 import { SaveButton } from "../../forms/save-button"
 import { isStillThere } from "../application/event-change"
@@ -20,7 +21,7 @@ import type { ReceivedMatch } from "../application/match-gateway"
 import { EventSteps, GOAL_CHOICE, PENALTY_CHOICE, type EventStep } from "./event-steps"
 import type { MatchPlace } from "./match-queries"
 import { MatchSheet } from "./match-sheet"
-import { CHANGED_ELSEWHERE_TEXT, eventText, questionAbout } from "./match-texts"
+import { CHANGED_ELSEWHERE_TEXT, EARLIER_LANDED_TEXT, eventText, questionAbout } from "./match-texts"
 import { useEventChange } from "./use-event-change"
 import { useSettled } from "./use-settled"
 
@@ -56,6 +57,9 @@ export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, o
   })
   const { isPending, isDone } = changing
   const isGone = !isPending && !isDone && !isStillThere(match, event)
+  // What this device did itself is not told as the work of another one.
+  const goneText = codeOf(changing.error) === "earlier_landed" ? EARLIER_LANDED_TEXT : CHANGED_ELSEWHERE_TEXT
+  const gone = isGone ? goneText : null
   const correction = correctionOf(draft, { event, match, assistsEnabled })
   const failureOf = (type: "correct" | "delete") => (changing.change?.type === type ? changing.error : null)
 
@@ -80,7 +84,7 @@ export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, o
       >
         <CorrectionActions
           failure={failureOf("correct")}
-          isGone={isGone}
+          gone={gone}
           isUnchanged={isSameEvent(event, correction)}
           isSaving={isPending}
           onSave={() => changing.submit({ type: "correct", event, correction })}
@@ -92,7 +96,7 @@ export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, o
           <DeleteQuestion
             title={questionAbout("Excluir", match, event)}
             failure={failureOf("delete")}
-            isGone={isGone}
+            gone={gone}
             isSaving={isPending}
             onConfirm={() => changing.submit({ type: "delete", event })}
           />
@@ -102,19 +106,24 @@ export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, o
   )
 }
 
-type ActionsState = { failure: Error | null; isGone: boolean; isSaving: boolean }
+type ActionsState = {
+  failure: Error | null
+  /** Why the event of the sheet cannot be changed any more. */
+  gone: string | null
+  isSaving: boolean
+}
 
 type CorrectionActionsProps = ActionsState & { isUnchanged: boolean; onSave: () => void; onDelete: () => void }
 
-function CorrectionActions({ failure, isGone, isUnchanged, isSaving, onSave, onDelete }: CorrectionActionsProps) {
+function CorrectionActions({ failure, gone, isUnchanged, isSaving, onSave, onDelete }: CorrectionActionsProps) {
   const settled = useSettled()
   return (
     <>
-      <Failure failure={failure} isGone={isGone} />
-      <SaveButton isSaving={isSaving} disabled={isGone || isUnchanged} onClick={settled(onSave)}>
+      <Failure failure={failure} gone={gone} />
+      <SaveButton isSaving={isSaving} disabled={gone !== null || isUnchanged} onClick={settled(onSave)}>
         Salvar
       </SaveButton>
-      <Button variant="destructive" disabled={isGone || isSaving} onClick={settled(onDelete)}>
+      <Button variant="destructive" disabled={gone !== null || isSaving} onClick={settled(onDelete)}>
         Excluir lance
       </Button>
     </>
@@ -123,7 +132,7 @@ function CorrectionActions({ failure, isGone, isUnchanged, isSaving, onSave, onD
 
 type DeleteQuestionProps = ActionsState & { title: string; onConfirm: () => void }
 
-function DeleteQuestion({ title, failure, isGone, isSaving, onConfirm }: DeleteQuestionProps) {
+function DeleteQuestion({ title, failure, gone, isSaving, onConfirm }: DeleteQuestionProps) {
   const settled = useSettled()
   return (
     <>
@@ -131,10 +140,10 @@ function DeleteQuestion({ title, failure, isGone, isSaving, onConfirm }: DeleteQ
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription>O placar e as estatísticas são recalculados.</AlertDialogDescription>
       </AlertDialogHeader>
-      <Failure failure={failure} isGone={isGone} />
+      <Failure failure={failure} gone={gone} />
       <AlertDialogFooter>
         <AlertDialogCancel disabled={isSaving}>Cancelar</AlertDialogCancel>
-        <SaveButton variant="destructive" isSaving={isSaving} disabled={isGone} onClick={settled(onConfirm)}>
+        <SaveButton variant="destructive" isSaving={isSaving} disabled={gone !== null} onClick={settled(onConfirm)}>
           Excluir lance
         </SaveButton>
       </AlertDialogFooter>
@@ -142,7 +151,7 @@ function DeleteQuestion({ title, failure, isGone, isSaving, onConfirm }: DeleteQ
   )
 }
 
-function Failure({ failure, isGone }: Pick<ActionsState, "failure" | "isGone">) {
-  if (isGone) return <ErrorMessage>{CHANGED_ELSEWHERE_TEXT}</ErrorMessage>
+function Failure({ failure, gone }: Pick<ActionsState, "failure" | "gone">) {
+  if (gone) return <ErrorMessage>{gone}</ErrorMessage>
   return failure ? <SaveFailure error={failure} /> : null
 }

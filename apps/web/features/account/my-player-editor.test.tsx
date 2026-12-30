@@ -330,7 +330,7 @@ describe("what goes wrong", () => {
     const { api } = openAccount(accountOf(), {
       [PHOTO]: savesPhoto,
       [PATCH]: saves,
-      [limited]: () => refusal(429, "too_many_requests", "Muitas tentativas. Espera um pouco."),
+      [limited]: () => refusal(429, "rate_limited", "Muitas tentativas. Espera um pouco."),
     })
     await openPlayer()
     type("Nome", "Rodrigo Neto")

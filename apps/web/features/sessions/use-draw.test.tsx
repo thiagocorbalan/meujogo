@@ -346,7 +346,7 @@ describe("a request on its way when somebody else changes the game", () => {
 })
 
 describe("a check that fails for now", () => {
-  const limited = () => apiFailure(429, "too_many_requests", "Muitas tentativas. Espera um pouco.")
+  const limited = () => apiFailure(429, "rate_limited", "Muitas tentativas. Espera um pouco.")
   const offline = () => Promise.reject(new TypeError("Failed to fetch"))
 
   beforeEach(() => void vi.spyOn(Math, "random").mockReturnValue(1))
@@ -457,6 +457,24 @@ describe("without teams on the screen", () => {
     answerPreview(() => Response.json(first))
     await hear()
     expect(namesOnScreen()).toEqual(namesOf(first))
+  })
+
+  test("for lack of people, draws again when somebody confirmed before the answer came", async () => {
+    const drawing = later()
+    const { handlers, answerPreview, namesOnScreen, writes } = await open({}, () => drawing.response)
+    const attendance = later()
+    handlers[ATTENDANCE] = () => attendance.response
+    await hear()
+    answerPreview(() => Response.json(first))
+    drawing.answer(missing(3)())
+    await pass(0)
+    expect(writes()).toHaveLength(1)
+
+    attendance.answer(attendanceMissing(0)())
+    await pass(0)
+    await pass(0)
+    expect(namesOnScreen()).toEqual(namesOf(first))
+    expect(writes()).toHaveLength(2)
   })
 
   test("after another failure, the new try is up to the person", async () => {

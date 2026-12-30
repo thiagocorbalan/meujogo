@@ -514,7 +514,7 @@ describe("editing a player", () => {
 
   test.each([
     ["is only busy", 503, "image_busy", "Tenta de novo."],
-    ["has had too many requests", 429, "too_many_requests", "Muitas tentativas. Espera um pouco."],
+    ["has had too many requests", 429, "rate_limited", "Muitas tentativas. Espera um pouco."],
   ])("keeps the photo to try again when the API %s", async (_, status, code, message) => {
     const { api } = openList("admin", everyone, { [PHOTO]: () => refusal(status, code, message) })
     const sheet = await openPlayer(/^Lucão/)

@@ -66,8 +66,8 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   const hasFailedToOpen = board !== null && !board.attendanceVersion && !outdated && preview.isError
   /** Too few people to draw, which the attendance can solve. */
   const isShort = board === null && codeOf(preview.error) === "not_enough_players"
-  useQuery({ ...attendanceQuery(slug, session.id), enabled: isShort })
-  const { askForCheck, checkLater } = useRecheck(check, isBusy)
+  const attendance = useQuery({ ...attendanceQuery(slug, session.id), enabled: isShort })
+  const { askForCheck, checkLater } = useRecheck(check, isBusy || attendance.isFetching)
   useSessionLive(slug, session.id, { onRead: askForCheck })
   const isLocked = () => isAsking.current || isSaved || isSavingSession(queryClient, slug)
 
@@ -213,9 +213,9 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
 
   /** Otherwise a draw would be refused again, and the API takes only a few per minute. */
   function hasMissingChanged(): boolean {
-    const attendance = queryClient.getQueryData(attendanceQuery(slug, session.id).queryKey)
+    const latest = queryClient.getQueryData(attendanceQuery(slug, session.id).queryKey)
     const told = preview.error instanceof ApiError ? preview.error.details.missingPlayers : undefined
-    return attendance !== undefined && attendance.counter.missingForDraw !== told
+    return latest !== undefined && latest.counter.missingForDraw !== told
   }
 
   /** Nothing on the screen waits for the answer. Without a version, the API compares with what is `saved`. */

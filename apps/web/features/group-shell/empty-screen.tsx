@@ -22,7 +22,7 @@ export function EmptyScreen({ title, level: Heading = "h2", description, action 
     <Empty className="bg-transparent">
       <EmptyHeader>
         <EmptyMedia>
-          <BrandMark variant="symbol" label="" className="h-20" />
+          <BrandMark label="" fetchPriority="low" className="h-20" />
         </EmptyMedia>
         <EmptyTitle>
           <Heading>{title}</Heading>

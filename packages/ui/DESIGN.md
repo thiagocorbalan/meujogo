@@ -13,10 +13,10 @@ Budget per screen (the live red badge counts as one): at most 2 distinct vivid c
 ## Brand
 
 - Name: Meu Jogo (never "MatchSoccer").
-- Logo: a full-color shield, taller than wide (0.88:1), with the player, the ball and "MEU JOGO" at the bottom. There is one version, always through `BrandMark`. The image files are provisional until the vector arrives; never type the name in a font, never redraw the shield.
-- Its own colors: the same shield on white, on dark and on the purple hero. Never recolor or fade it. The white outline is part of the drawing; never add another outline, a shadow or a gradient.
-- Where it goes: 160 px tall on the Login; 48 px in the 56 px top bar of the five tabs; 80 px on empty screens. In generated mockups the logo is a placeholder: an empty rectangle labeled "LOGO MEU JOGO" (0.88:1), nothing drawn inside.
-- Clear space: the ball's diameter on all sides, which the 4 px left in the top bar already gives. Minimum height: 48 px. Only the tab icon goes below that.
+- Logo: a full-color shield, taller than wide (0.88:1), with the running player, the ball and "MEU JOGO" at the bottom. Two drawings, always through `BrandMark`: `primary`, the full shield, above 48 px tall; `symbol`, the small one, up to 48 px, without the name, with fewer stripes and a larger player. Never type the name in a font, never redraw the shield.
+- Its own colors: the same shield on white, on dark and on the purple hero. Never recolor or fade it. It has no light outline: on purple the pink and cyan lines hold the shape. Never add an outline, a shadow or a gradient.
+- Where it goes: 160 px tall on the Login; the small one at 48 px in the 56 px top bar of the five tabs; 80 px on empty screens. In generated mockups the logo is a placeholder: an empty rectangle labeled "LOGO MEU JOGO" (0.88:1), nothing drawn inside.
+- Clear space: the ball's diameter on all sides, which the 4 px left in the top bar already gives. Only the tab icon goes below 48 px.
 
 ## Colors
 

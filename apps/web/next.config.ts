@@ -12,8 +12,10 @@ const nextConfig: NextConfig = {
   turbopack: {
     rules: {
       // @meujogo/ui imports the brand files with Vite's `?raw` and `?url`, which Turbopack does not handle on its own.
-      "*.svg": { condition: { query: "?raw" }, type: "text" },
-      "*.webp": { condition: { query: "?url" }, type: "asset" },
+      "*.svg": [
+        { condition: { query: "?raw" }, type: "text" },
+        { condition: { query: "?url" }, type: "asset" },
+      ],
     },
   },
   headers: () =>

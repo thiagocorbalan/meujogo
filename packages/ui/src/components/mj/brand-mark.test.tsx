@@ -23,17 +23,12 @@ describe("BrandMark", () => {
   })
 
   it.each([
-    ["primary", [160, 320, 480]],
-    ["symbol", [80, 160, 240]],
-  ] as const)("%s has one file for each screen density", (variant, heights) => {
+    ["primary", "meujogo-escudo.svg"],
+    ["symbol", "meujogo-escudo-pequeno.svg"],
+  ] as const)("%s shows %s", (variant, file) => {
     render(<BrandMark variant={variant} />)
 
-    const files = image()?.getAttribute("srcset")?.split(", ") ?? []
-    expect(files).toHaveLength(3)
-    heights.forEach((height, index) => {
-      expect(files[index]).toMatch(new RegExp(`meujogo-escudo-${height}\\.webp.* ${index + 1}x$`))
-    })
-    expect(image()?.getAttribute("src")).toContain(`meujogo-escudo-${heights[0]}.webp`)
+    expect(image()?.getAttribute("src")).toContain(file)
   })
 
   it.each(["primary", "symbol"] as const)("%s reserves the width of the shield before it loads", (variant) => {
@@ -54,6 +49,10 @@ describe("BrandMark", () => {
     ["symbol", false],
   ] as const)("%s asks for its file ahead in the HTML of the server: %s", (variant, expected) => {
     expect(renderToString(<BrandMark variant={variant} />).includes('rel="preload"')).toBe(expected)
+  })
+
+  it("does not ask for the full shield ahead with a low priority", () => {
+    expect(renderToString(<BrandMark fetchPriority="low" />)).not.toContain('rel="preload"')
   })
 
   it("takes the class and the props of the span", () => {

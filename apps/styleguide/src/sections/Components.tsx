@@ -602,7 +602,7 @@ function Avatars() {
         <Empty>
           <EmptyHeader>
             <EmptyMedia>
-              <BrandMark variant="symbol" label="" className="h-20" />
+              <BrandMark label="" className="h-20" />
             </EmptyMedia>
             <EmptyTitle>Nenhuma pelada marcada</EmptyTitle>
             <EmptyDescription>Crie a primeira e mande o convite para a galera. A presença e o sorteio vêm junto.</EmptyDescription>

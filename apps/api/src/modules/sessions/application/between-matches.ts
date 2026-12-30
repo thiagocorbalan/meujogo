@@ -1,4 +1,5 @@
 import {
+  awaitsNextMatch,
   leftoverRotation,
   scoreOf,
   type FinishedMatch,
@@ -8,8 +9,8 @@ import {
 } from "@meujogo/engines"
 import { winnerOf, type MatchSummary } from "../domain/match.js"
 import {
-  awaitsNextMatch,
-  nextMatchStepOf,
+  stepOfRotation,
+  stepWithoutNextMatch,
   type NextMatchStep,
 } from "../domain/next-match.js"
 import type { Session } from "../domain/session.js"
@@ -31,6 +32,7 @@ export interface BetweenMatches {
   readonly roster: Roster
   readonly matches: readonly MatchSummary[]
   readonly finished: readonly FinishedMatch[]
+  readonly awaitsNextMatch: boolean
   readonly step: NextMatchStep | null
   readonly rotation: LeftoverRotation
   /** The last match was a draw, and the rotation was not applied. */
@@ -66,10 +68,8 @@ export class BetweenMatchesReader {
       stayingTeamId: match.advancingTeamId ?? undefined,
     }))
     const lastMatch = finished.at(-1)
-    const isOpen =
-      lastMatch !== undefined &&
-      moves.length === 0 &&
-      awaitsNextMatch(session, matches)
+    const isAwaited = awaitsNextMatch({ ...session, matches })
+    const isOpen = lastMatch !== undefined && moves.length === 0 && isAwaited
     const input = isOpen && rotationInputOf(session, roster, lastMatch)
     const rotation = input
       ? leftoverRotation({
@@ -81,7 +81,10 @@ export class BetweenMatchesReader {
       roster,
       matches,
       finished,
-      step: nextMatchStepOf(session, matches, rotation.status),
+      awaitsNextMatch: isAwaited,
+      step: isAwaited
+        ? stepOfRotation(rotation.status)
+        : stepWithoutNextMatch(session, matches),
       rotation,
       canChooseQueueTeam:
         input && leftoverRotation(input).status === "queue_team_missing",

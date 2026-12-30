@@ -1,5 +1,6 @@
 import {
   canFormTeam,
+  changeoverEnd,
   suggestNextMatch,
   type GoalkeeperSlot,
   type NextMatch,
@@ -9,7 +10,7 @@ import { NotFoundError } from "../../../kernel/domain-error.js"
 import { hasMinimumRole, type GroupRole } from "../../../kernel/group-role.js"
 import { lastFinishedAtOf } from "../domain/match.js"
 import { hasMatchToCome } from "../domain/new-team.js"
-import { awaitsNextMatch, type NextMatchStep } from "../domain/next-match.js"
+import type { NextMatchStep } from "../domain/next-match.js"
 import type { Session } from "../domain/session.js"
 import {
   nextFreeColor,
@@ -33,8 +34,6 @@ import type { SessionRef } from "./session-ref.js"
 import { queueOf, valueOf } from "./session-roster.js"
 import { currentGoalkeepers } from "./setup-goalkeepers.js"
 import { coloredTeam } from "./team-vests.js"
-
-const MINUTE_MS = 60_000
 
 export interface NextMatchView {
   readonly step: NextMatchStep | null
@@ -84,9 +83,7 @@ export class GetNextMatch {
     if (!session) throw new NotFoundError()
     const between = await this.between.read(ref, session)
     const { roster, matches, step } = between
-    const next = awaitsNextMatch(session, matches)
-      ? suggestionOf(session, between)
-      : null
+    const next = between.awaitsNextMatch ? suggestionOf(session, between) : null
     const teamsById = byId(roster.teams)
     return {
       step,
@@ -205,7 +202,9 @@ function changeoverEndOf(
 ): Date | null {
   const lastFinishedAt = lastFinishedAtOf(matches)
   if (!changeoverEnabled || !lastFinishedAt) return null
-  return new Date(lastFinishedAt.getTime() + changeoverMin * MINUTE_MS)
+  return new Date(
+    changeoverEnd({ lastFinishedAt: lastFinishedAt.getTime(), changeoverMin })
+  )
 }
 
 function byId<Item extends { readonly id: string }>(

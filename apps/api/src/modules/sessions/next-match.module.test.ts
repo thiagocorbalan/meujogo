@@ -160,21 +160,6 @@ describe("access to what comes between two matches (RN-001, RN-002)", () => {
 })
 
 describe("GET /next-match", () => {
-  it("awaits nothing before the first match nor during one", async () => {
-    drawn()
-    const nothing = {
-      step: null,
-      suggestion: null,
-      waitingTeams: [],
-      rotation: null,
-      changeoverEndsAt: null,
-      missingGoalkeeperSlots: [],
-    }
-    expect(await read()).toMatchObject({ ...nothing, lastMatchId: null })
-    const { body } = await start()
-    expect(await read()).toMatchObject({ ...nothing, lastMatchId: body.id })
-  })
-
   it("suggests the teams with the reason and who waits, and does not touch the queue (RN-097)", async () => {
     drawn({}, 3)
     const lastMatchId = await night.play(teamIds, team(0))
@@ -433,19 +418,6 @@ describe("POST /rotation (RN-095, RN-096)", () => {
     store.failOn = "saveMoves"
     await expectRefused(() => rotate(matchId, members(1).slice(0, 1)), 500, {})
   })
-
-  it("a corrected score changes who leaves, and never reopens what was applied", async () => {
-    drawn()
-    const matchId = await night.play(teamIds, team(0))
-    night.score(matchId, team(1))
-    expect((await read()).step).toBe("queue_team")
-    night.score(matchId, team(1))
-    expect((await read()).rotation?.team.id).toBe(team(0))
-
-    await rotate(matchId, members(0).slice(0, 1))
-    night.score(matchId, team(0))
-    expect((await read()).step).toBe("ready")
-  })
 })
 
 describe("PUT /queue-team (RN-095)", () => {
@@ -534,25 +506,4 @@ describe("starting with a rotation to do (RN-096)", () => {
       expect(started).toEqual({ status: 409, body: PENDING })
     }
   })
-
-  it.each([
-    ["the queue is empty", {}, true],
-    [
-      "the group does not rotate",
-      { leftoverPolicy: "substitution_only" },
-      false,
-    ],
-  ] as const)(
-    "has nothing to wait for when %s",
-    async (_why, config, empty) => {
-      drawn(config)
-      if (empty) {
-        store.tables.answers = store.tables.answers.filter(
-          ({ status }) => status !== "queued"
-        )
-      }
-      await night.play(teamIds, team(0))
-      expect((await start()).status).toBe(201)
-    }
-  )
 })

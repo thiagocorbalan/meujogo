@@ -17,28 +17,17 @@ const STEP_OF_ROTATION: Readonly<Record<RotationStatus, NextMatchStep>> = {
   ready: "leaving",
 }
 
-type Planned = Pick<Session, "status" | "plannedMatches">
-
-/** Only between two matches can the queue enter a team by itself. */
-export function awaitsNextMatch(
-  { status, plannedMatches }: Planned,
-  matches: readonly MatchSummary[]
-): boolean {
-  return (
-    status === "in_progress" &&
-    !openMatchOf(matches) &&
-    matches.length < plannedMatches
-  )
+/** Between two matches, only the rotation can still be missing. */
+export function stepOfRotation(rotation: RotationStatus): NextMatchStep {
+  return STEP_OF_ROTATION[rotation]
 }
 
-/** `null` while a match is played, and when the session is not in progress. */
-export function nextMatchStepOf(
-  session: Planned,
-  matches: readonly MatchSummary[],
-  rotation: RotationStatus
+/** When no next match is awaited. `null` in a match, and when the session is not in progress. */
+export function stepWithoutNextMatch(
+  { status }: Pick<Session, "status">,
+  matches: readonly MatchSummary[]
 ): NextMatchStep | null {
-  if (awaitsNextMatch(session, matches)) return STEP_OF_ROTATION[rotation]
-  if (session.status !== "in_progress") return null
+  if (status !== "in_progress") return null
   const open = openMatchOf(matches)
   if (!open) return "limit_reached"
   return open.status === "awaiting_tiebreak" ? "tiebreak" : null

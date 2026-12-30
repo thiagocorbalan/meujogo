@@ -113,6 +113,7 @@ export class DrizzleAttendance implements RosterReader, AttendanceWriter {
         name: team.name,
         colorName: team.colorName,
         colorHex: team.colorHex,
+        position: team.position,
       })
       .from(team)
       .where(and(eq(team.groupId, groupId), eq(team.sessionId, sessionId)))

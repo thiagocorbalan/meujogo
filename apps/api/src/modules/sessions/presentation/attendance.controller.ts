@@ -31,6 +31,7 @@ import { AnswerMyAttendance } from "../application/answer-my-attendance.js"
 import { GetAttendance } from "../application/get-attendance.js"
 import { PromoteFromQueue } from "../application/promote-from-queue.js"
 import { SetPlayerAttendance } from "../application/set-player-attendance.js"
+import { toPlayerResponse } from "./player-response.js"
 
 @Controller("groups/:slug/sessions/:sessionId")
 export class AttendanceController {
@@ -124,8 +125,7 @@ export class AttendanceController {
       ...view,
       players: players.map((player) => ({
         ...player,
-        avatarUrl: player.avatarKey && this.images.urlOf(player.avatarKey),
-        isMe: player.userId === userId,
+        ...toPlayerResponse(player, { userId, images: this.images }),
       })),
       me: me && { ...me, answerDeadline: me.answerDeadline.toISOString() },
       serverNow: serverNow.toISOString(),

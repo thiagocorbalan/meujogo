@@ -1,3 +1,4 @@
+import { createHash, randomInt } from "node:crypto"
 import { Global, Module, type Provider } from "@nestjs/common"
 import { DATABASE, type Database } from "../../db/database.js"
 import { ACCOUNT_GAMES } from "../../kernel/account-games.js"
@@ -12,9 +13,12 @@ import { CancelAccountAttendance } from "./application/cancel-account-attendance
 import { CancelSession } from "./application/cancel-session.js"
 import { ChangeAttendance } from "./application/change-attendance.js"
 import { CreateSession } from "./application/create-session.js"
+import { DrawPoolReader } from "./application/draw-pool-reader.js"
+import { DrawStateReader } from "./application/draw-state-reader.js"
 import { FollowPlayerStatus } from "./application/follow-player-status.js"
 import { GetAttendance } from "./application/get-attendance.js"
 import { GetCurrentSession } from "./application/get-current-session.js"
+import { GetSessionTeams } from "./application/get-session-teams.js"
 import { GetSession } from "./application/get-session.js"
 import {
   ACCOUNT_ATTENDANCE,
@@ -32,6 +36,18 @@ import {
   CURRENT_SESSION_READER,
   type CurrentSessionReader,
 } from "./application/ports/current-session-reader.js"
+import {
+  DRAW_WRITER,
+  type DrawWriter,
+} from "./application/ports/draw-writer.js"
+import {
+  GOAL_HISTORY,
+  type GoalHistory,
+} from "./application/ports/goal-history.js"
+import {
+  PLAYER_ATTRIBUTES_READER,
+  type PlayerAttributesReader,
+} from "./application/ports/player-attributes-reader.js"
 import {
   PLAYER_REGISTRY,
   type PlayerRegistry,
@@ -54,19 +70,37 @@ import {
   SESSION_SCHEDULER,
   type SessionScheduler,
 } from "./application/ports/session-scheduler.js"
+import {
+  VEST_SET_READER,
+  type VestSetReader,
+} from "./application/ports/vest-set-reader.js"
+import { PreviewDraw } from "./application/preview-draw.js"
+import { PreviewLineup } from "./application/preview-lineup.js"
 import { PromoteFromQueue } from "./application/promote-from-queue.js"
+import { ReopenAttendance } from "./application/reopen-attendance.js"
+import { SaveDraw } from "./application/save-draw.js"
 import { SetPlayerAttendance } from "./application/set-player-attendance.js"
 import { DrizzleAccountAttendance } from "./infrastructure/drizzle-account-attendance.js"
 import { DrizzleAttendance } from "./infrastructure/drizzle-attendance.js"
+import { DrizzleDrawSources } from "./infrastructure/drizzle-draw-sources.js"
+import { DrizzleDrawWriter } from "./infrastructure/drizzle-draw-writer.js"
 import { DrizzlePlayerRegistry } from "./infrastructure/drizzle-player-registry.js"
 import { DrizzleSessionReader } from "./infrastructure/drizzle-session-reader.js"
 import { DrizzleSessionScheduler } from "./infrastructure/drizzle-session-scheduler.js"
 import { DrizzleSessionWriter } from "./infrastructure/drizzle-session-writer.js"
 import { SessionTransactionRunner } from "./infrastructure/session-transaction-runner.js"
 import { AttendanceController } from "./presentation/attendance.controller.js"
+import { DrawController } from "./presentation/draw.controller.js"
 import { SessionsController } from "./presentation/sessions.controller.js"
 
+// The limit of `randomInt`.
+const SEEDS = 2 ** 48 - 1
+
 const now = () => new Date()
+const newSeed = () => randomInt(SEEDS)
+const digest = (text: string) =>
+  createHash("sha256").update(text).digest("base64url")
+const NO_GOALS: GoalHistory = { listTallies: async () => [] }
 
 const adapters: Provider[] = [
   {
@@ -112,6 +146,19 @@ const adapters: Provider[] = [
     inject: [DATABASE],
     useFactory: (db: Database) => new DrizzleAccountAttendance(db),
   },
+  {
+    provide: DrizzleDrawSources,
+    inject: [DATABASE],
+    useFactory: (db: Database) => new DrizzleDrawSources(db),
+  },
+  { provide: PLAYER_ATTRIBUTES_READER, useExisting: DrizzleDrawSources },
+  { provide: VEST_SET_READER, useExisting: DrizzleDrawSources },
+  {
+    provide: DRAW_WRITER,
+    inject: [DATABASE],
+    useFactory: (db: Database) => new DrizzleDrawWriter(db),
+  },
+  { provide: GOAL_HISTORY, useValue: NO_GOALS },
 ]
 
 const useCases: Provider[] = [
@@ -133,6 +180,11 @@ const useCases: Provider[] = [
     provide: GetSession,
     inject: [SESSION_FINDER],
     useFactory: (sessions: SessionFinder) => new GetSession(sessions),
+  },
+  {
+    provide: GetSessionTeams,
+    inject: [ROSTER_READER],
+    useFactory: (rosters: RosterReader) => new GetSessionTeams(rosters),
   },
   {
     provide: CancelSession,
@@ -202,6 +254,67 @@ const attendanceUseCases: Provider[] = [
   },
 ]
 
+const drawUseCases: Provider[] = [
+  {
+    provide: DrawPoolReader,
+    inject: [ROSTER_READER],
+    useFactory: (rosters: RosterReader) => new DrawPoolReader(rosters, digest),
+  },
+  {
+    provide: DrawStateReader,
+    inject: [
+      SESSION_FINDER,
+      DrawPoolReader,
+      PLAYER_ATTRIBUTES_READER,
+      GOAL_HISTORY,
+    ],
+    useFactory: (
+      sessions: SessionFinder,
+      pools: DrawPoolReader,
+      attributes: PlayerAttributesReader,
+      goals: GoalHistory
+    ) => new DrawStateReader(sessions, pools, attributes, goals),
+  },
+  {
+    provide: PreviewDraw,
+    inject: [DrawStateReader, VEST_SET_READER],
+    useFactory: (states: DrawStateReader, vests: VestSetReader) =>
+      new PreviewDraw(states, vests, newSeed),
+  },
+  {
+    provide: PreviewLineup,
+    inject: [DrawStateReader, VEST_SET_READER],
+    useFactory: (states: DrawStateReader, vests: VestSetReader) =>
+      new PreviewLineup(states, vests),
+  },
+  {
+    provide: SaveDraw,
+    inject: [
+      SessionTransactionRunner,
+      SESSION_LOCK,
+      DrawPoolReader,
+      VEST_SET_READER,
+      DRAW_WRITER,
+    ],
+    useFactory: (
+      transactions: TransactionRunner,
+      sessions: SessionLock,
+      pools: DrawPoolReader,
+      vests: VestSetReader,
+      writer: DrawWriter
+    ) => new SaveDraw(transactions, sessions, pools, vests, writer, now),
+  },
+  {
+    provide: ReopenAttendance,
+    inject: [SessionTransactionRunner, SESSION_LOCK, DRAW_WRITER],
+    useFactory: (
+      transactions: TransactionRunner,
+      sessions: SessionLock,
+      writer: DrawWriter
+    ) => new ReopenAttendance(transactions, sessions, writer),
+  },
+]
+
 const offeredToOtherModules: Provider[] = [
   {
     provide: PLAYER_GAMES,
@@ -229,11 +342,12 @@ const offeredToOtherModules: Provider[] = [
 
 @Global()
 @Module({
-  controllers: [SessionsController, AttendanceController],
+  controllers: [SessionsController, AttendanceController, DrawController],
   providers: [
     ...adapters,
     ...useCases,
     ...attendanceUseCases,
+    ...drawUseCases,
     ...offeredToOtherModules,
   ],
   exports: [PLAYER_GAMES, ACCOUNT_GAMES],

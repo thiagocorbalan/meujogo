@@ -26,6 +26,10 @@ import {
 } from "../../kernel/transaction-runner.js"
 import { UnexpectedErrorFilter } from "../../unexpected-error.filter.js"
 import {
+  ROSTER_READER,
+  type RosterReader,
+} from "./application/ports/attendance-roster.js"
+import {
   CURRENT_SESSION_READER,
   type CurrentSessionReader,
 } from "./application/ports/current-session-reader.js"
@@ -88,7 +92,7 @@ type Row = { -readonly [Key in keyof Session]: Session[Key] } & {
   groupId: string
 }
 
-/** Every group has the same venues; the first one has no name nor address. */
+/** Every group has the same venues, without a name nor an address, and no players. */
 class InMemorySessions
   implements
     TransactionRunner,
@@ -96,7 +100,8 @@ class InMemorySessions
     SessionFinder,
     SessionLock,
     SessionCanceler,
-    CurrentSessionReader
+    CurrentSessionReader,
+    RosterReader
 {
   rows: Row[] = []
   config = CONFIG
@@ -160,6 +165,10 @@ class InMemorySessions
 
   async findLatestStart(groupId: string) {
     return this.of(groupId).at(-1)?.startsAt ?? null
+  }
+
+  async read() {
+    return { players: [], teams: [] }
   }
 
   private of(groupId: string) {
@@ -232,6 +241,7 @@ beforeEach(async () => {
     SESSION_LOCK,
     SESSION_CANCELER,
     CURRENT_SESSION_READER,
+    ROSTER_READER,
   ]) {
     builder.overrideProvider(port).useValue(sessions)
   }
@@ -372,6 +382,8 @@ describe("POST sessions (UC-06)", () => {
       plannedMatches: 6,
       venue: { id: ARENA_ID, name: null, address: null, mapsUrl: null },
       config: CONFIG,
+      teams: [],
+      queue: [],
     })
   })
 

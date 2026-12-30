@@ -68,7 +68,7 @@ export function listPlayers({ players }: Roster): ListedPlayer[] {
 }
 
 export function countAttendance(
-  { players }: Roster,
+  { players, teams }: Roster,
   { config }: Session
 ): AttendanceCounter {
   const { fieldPlayersPerTeam: playersPerTeam, goalkeeperMode: mode } = config
@@ -76,20 +76,28 @@ export function countAttendance(
   const outfieldConfirmed = players.filter(
     (player) => player.answer === "confirmed" && !isGoalkeeper(player, config)
   ).length
-  const { teamCount } = countTeams({
-    fieldPlayers: outfieldConfirmed,
-    playersPerTeam,
-    maxTeams,
-  })
   return {
     outfieldConfirmed,
+    ...(teams.length > 0
+      ? { teamCount: teams.length, missingForNextTeam: null }
+      : countPossibleTeams(outfieldConfirmed, { playersPerTeam, maxTeams })),
+    goalkeepersConfirmed: countGoalkeepers(players, config),
+    goalkeeperLimit: goalkeeperLimit({ mode, maxTeams }),
+  }
+}
+
+function countPossibleTeams(
+  fieldPlayers: number,
+  size: { readonly playersPerTeam: number; readonly maxTeams: number }
+): Pick<AttendanceCounter, "teamCount" | "missingForNextTeam"> {
+  const { playersPerTeam, maxTeams } = size
+  const { teamCount } = countTeams({ fieldPlayers, ...size })
+  return {
     teamCount,
     missingForNextTeam:
       teamCount < maxTeams
-        ? (teamCount + 1) * playersPerTeam - outfieldConfirmed
+        ? (teamCount + 1) * playersPerTeam - fieldPlayers
         : null,
-    goalkeepersConfirmed: countGoalkeepers(players, config),
-    goalkeeperLimit: goalkeeperLimit({ mode, maxTeams }),
   }
 }
 

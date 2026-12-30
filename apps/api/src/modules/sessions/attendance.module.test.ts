@@ -1,52 +1,16 @@
-import { Global, Module, type INestApplication } from "@nestjs/common"
-import { APP_FILTER } from "@nestjs/core"
-import { Test } from "@nestjs/testing"
+import type { INestApplication } from "@nestjs/common"
 import {
   attendanceResponseSchema,
   goalkeeperLimitReachedErrorSchema,
 } from "@meujogo/shared"
-import type { AddressInfo } from "node:net"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { DATABASE } from "../../db/database.js"
-import { DomainErrorFilter } from "../../http/domain-error.filter.js"
 import { ACCOUNT_GAMES, type AccountGames } from "../../kernel/account-games.js"
-import { AUTHENTICATE_REQUEST } from "../../kernel/authenticate-request.js"
-import {
-  ForbiddenError,
-  NotFoundError,
-  UnauthenticatedError,
-} from "../../kernel/domain-error.js"
-import { AUTHORIZE_GROUP_MEMBER } from "../../kernel/group-access.js"
-import { hasMinimumRole, type GroupRole } from "../../kernel/group-role.js"
-import { IMAGE_STORE } from "../../kernel/image-store.js"
 import { PLAYER_GAMES, type PlayerGames } from "../../kernel/player-games.js"
-import { TRANSACTION_RUNNER } from "../../kernel/transaction-runner.js"
 import { InMemoryAttendance } from "../../testing/in-memory-attendance.js"
-import { UnexpectedErrorFilter } from "../../unexpected-error.filter.js"
-import { ACCOUNT_ATTENDANCE } from "./application/ports/account-attendance.js"
-import { ROSTER_READER } from "./application/ports/attendance-roster.js"
-import { ATTENDANCE_WRITER } from "./application/ports/attendance-writer.js"
-import { PLAYER_REGISTRY } from "./application/ports/player-registry.js"
-import { SESSION_FINDER } from "./application/ports/session-finder.js"
-import {
-  OPEN_SESSIONS_LOCK,
-  SESSION_LOCK,
-} from "./application/ports/session-lock.js"
+import { openSessionsApp } from "../../testing/sessions-app.js"
 import type { AttendanceStatus } from "./domain/attendance.js"
 import type { SessionStatus } from "./domain/session-status.js"
 import type { SessionConfig } from "./domain/session.js"
-import { SessionTransactionRunner } from "./infrastructure/session-transaction-runner.js"
-import { SESSION_ERROR_RESPONSES } from "./presentation/session-error-responses.js"
-import { SessionsModule } from "./sessions.module.js"
-
-const ROLES: Record<string, GroupRole> = {
-  olga: "owner",
-  ana: "admin",
-  mila: "moderator",
-  pedro: "player",
-  rui: "player",
-  visitor: "player",
-}
 
 const STARTS_AT = new Date("2026-12-29T23:00:00Z")
 const DEADLINE = new Date("2026-12-29T22:45:00Z")
@@ -82,76 +46,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOON })
   store = new InMemoryAttendance()
   nextId = 100
-  const shared = [
-    { provide: DATABASE, useValue: null },
-    { provide: TRANSACTION_RUNNER, useValue: store },
-    {
-      provide: IMAGE_STORE,
-      useValue: { urlOf: (key: string) => `https://api.test/uploads/${key}` },
-    },
-    {
-      provide: AUTHENTICATE_REQUEST,
-      useValue: {
-        execute: async (headers: Headers) => {
-          const id = headers.get("cookie")
-          if (!id) throw new UnauthenticatedError()
-          return { id, name: null, email: `${id}@example.com`, image: null }
-        },
-      },
-    },
-    {
-      provide: AUTHORIZE_GROUP_MEMBER,
-      useValue: {
-        execute: async (input: {
-          slug: string
-          userId: string
-          minimumRole: GroupRole
-        }) => {
-          const role = ROLES[input.userId]
-          if (!role) throw new NotFoundError()
-          if (!hasMinimumRole(role, input.minimumRole)) {
-            throw new ForbiddenError()
-          }
-          return {
-            groupId: input.slug,
-            slug: input.slug,
-            memberId: "member_1",
-            role,
-          }
-        },
-      },
-    },
-  ]
-
-  @Global()
-  @Module({ providers: shared, exports: shared.map(({ provide }) => provide) })
-  class SharedModule {}
-
-  const builder = Test.createTestingModule({
-    imports: [SharedModule, SessionsModule],
-    providers: [
-      { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
-      {
-        provide: APP_FILTER,
-        useFactory: () => new DomainErrorFilter(SESSION_ERROR_RESPONSES),
-      },
-    ],
-  })
-  for (const port of [
-    SessionTransactionRunner,
-    SESSION_FINDER,
-    SESSION_LOCK,
-    OPEN_SESSIONS_LOCK,
-    ROSTER_READER,
-    ATTENDANCE_WRITER,
-    PLAYER_REGISTRY,
-    ACCOUNT_ATTENDANCE,
-  ]) {
-    builder.overrideProvider(port).useValue(store)
-  }
-  app = (await builder.compile()).createNestApplication({ logger: false })
-  await app.listen(0, "127.0.0.1")
-  url = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`
+  ;({ app, url } = await openSessionsApp(store))
   schedule(TONIGHT)
 })
 
@@ -240,6 +135,7 @@ function draw(name: string, playerIds: readonly string[], sessionId = TONIGHT) {
     name: `Time ${name}`,
     colorName: name,
     colorHex: "#FFD400",
+    position: store.tables.teams.length + 1,
   })
   for (const playerId of playerIds) {
     answered(playerId, "confirmed", { sessionId })

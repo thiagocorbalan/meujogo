@@ -1,0 +1,957 @@
+import type { INestApplication } from "@nestjs/common"
+import {
+  apiErrorSchema,
+  attendanceResponseSchema,
+  drawPreviewResponseSchema,
+  notEnoughPlayersErrorSchema,
+  sessionSchema,
+  type DrawPreviewResponse,
+  type Session as SessionResponse,
+} from "@meujogo/shared"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { InMemoryAttendance } from "../../testing/in-memory-attendance.js"
+import { openSessionsApp } from "../../testing/sessions-app.js"
+import type { AttendanceStatus } from "./domain/attendance.js"
+import type { SessionStatus } from "./domain/session-status.js"
+import type { SessionConfig } from "./domain/session.js"
+
+const CONFIG: SessionConfig = {
+  fieldPlayersPerTeam: 3,
+  maxTeams: 3,
+  sessionDurationMin: 60,
+  matchDurationMin: 10,
+  changeoverEnabled: false,
+  changeoverMin: 2,
+  goalkeeperMode: "fixed",
+  rotationMode: "two_in_a_row",
+  leftoverPolicy: "rotate_loser",
+  assistsEnabled: true,
+  drawMode: "balanced",
+  eloKFactor: 32,
+}
+
+const idOf = (number: number) =>
+  `3f0c2b1e-8a4d-4c6f-9b7e-${String(number).padStart(12, "0")}`
+const TONIGHT = idOf(1)
+const ELSEWHERE = idOf(2)
+const UNKNOWN_ID = "7b9d4e2a-5c1f-4a8b-8e3d-6f0a1b2c3d4e"
+const INVALID = { status: 400, body: { code: "validation_failed" } }
+const CHANGED = {
+  status: 409,
+  body: {
+    code: "attendance_changed",
+    message: "A presença mudou. Sorteia de novo.",
+  },
+}
+
+let store: InMemoryAttendance
+let app: INestApplication
+let url: string
+let nextId: number
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-29T15:00:00Z") })
+  store = new InMemoryAttendance()
+  nextId = 100
+  ;({ app, url } = await openSessionsApp(store))
+  schedule(TONIGHT, "racha")
+})
+
+afterEach(async () => {
+  await app.close()
+  vi.useRealTimers()
+})
+
+function schedule(id: string, groupId: string) {
+  store.tables.sessions.push({
+    id,
+    groupId,
+    startsAt: new Date("2026-12-29T23:00:00Z"),
+    status: "preparing",
+    plannedMatches: 6,
+    venue: { id: idOf(9), name: null, address: null, mapsUrl: null },
+    config: CONFIG,
+  })
+}
+
+/** Changes the session of tonight. */
+function turnInto(
+  status: SessionStatus,
+  config: Partial<SessionConfig> = {}
+): void {
+  store.tables.sessions = store.tables.sessions.map((session) =>
+    session.id === TONIGHT
+      ? { ...session, status, config: { ...session.config, ...config } }
+      : session
+  )
+}
+
+type StoredPlayer = (typeof store.tables.players)[number]
+
+function register(extra: Partial<StoredPlayer> = {}): string {
+  const id = idOf(nextId++)
+  store.tables.players.push({
+    id,
+    groupId: "racha",
+    userId: null,
+    name: `Player ${id.slice(-3)}`,
+    nickname: null,
+    avatarKey: null,
+    position: "outfield",
+    type: "regular",
+    elo: 1200,
+    registration: "active",
+    skill: "medium",
+    pace: "medium",
+    fieldPosition: "midfield",
+    ...extra,
+  })
+  return id
+}
+
+function answered(playerId: string, status: AttendanceStatus, place = 0) {
+  store.tables.answers.push({
+    groupId: "racha",
+    sessionId: TONIGHT,
+    playerId,
+    status,
+    queuePosition: status === "queued" ? place : null,
+    changedBy: "ana",
+  })
+  return playerId
+}
+
+const confirm = (amount: number, extra: Partial<StoredPlayer> = {}) =>
+  Array.from({ length: amount }, () => answered(register(extra), "confirmed"))
+const enqueue = (amount: number, extra: Partial<StoredPlayer> = {}) =>
+  Array.from({ length: amount }, (_, index) =>
+    answered(register(extra), "queued", index + 1)
+  )
+
+async function send(
+  account: string | null,
+  method: string,
+  path: string,
+  body?: unknown,
+  { slug = "racha", sessionId = TONIGHT } = {}
+) {
+  const response = await fetch(
+    `${url}/groups/${slug}/sessions/${sessionId}${path}`,
+    {
+      method,
+      headers: {
+        ...(account && { cookie: account }),
+        ...(body !== undefined && { "Content-Type": "application/json" }),
+      },
+      ...(body !== undefined && { body: JSON.stringify(body) }),
+    }
+  )
+  return { status: response.status, body: JSON.parse(await response.text()) }
+}
+
+interface OnScreen {
+  teams: readonly (readonly string[])[]
+  queue: readonly string[]
+  attendanceVersion: string
+}
+
+const requestPreview = (body: object = {}, account = "mila") =>
+  send(account, "POST", "/draw/preview", { mode: "balanced", ...body })
+const save = (screen: OnScreen, account = "mila") =>
+  send(account, "PUT", "/draw", screen)
+const reopen = (account = "mila") => send(account, "POST", "/reopen")
+const mark = (playerId: string, status: AttendanceStatus) =>
+  send("mila", "PUT", `/attendance/${playerId}`, { status })
+
+async function preview(
+  body: object = {},
+  account = "mila"
+): Promise<DrawPreviewResponse> {
+  const response = await requestPreview(body, account)
+  expect(response.status).toBe(200)
+  expect(drawPreviewResponseSchema.parse(response.body)).toEqual(response.body)
+  return response.body
+}
+
+async function readSession(account = "pedro"): Promise<SessionResponse> {
+  const { status, body } = await send(account, "GET", "")
+  expect(status).toBe(200)
+  expect(sessionSchema.parse(body)).toEqual(body)
+  return body
+}
+
+const idsOf = (players: readonly { id: string }[]) =>
+  players.map(({ id }) => id)
+
+function screenOf({
+  teams,
+  queue,
+  attendanceVersion,
+}: DrawPreviewResponse): OnScreen {
+  return {
+    teams: teams.map(({ players }) => idsOf(players)),
+    queue: idsOf(queue),
+    attendanceVersion,
+  }
+}
+
+const drawOnScreen = async (body: object = {}) => screenOf(await preview(body))
+
+async function saveNewDraw(body: object = {}): Promise<OnScreen> {
+  const screen = await drawOnScreen(body)
+  expect((await save(screen)).status).toBe(200)
+  return screen
+}
+
+/** The same teams, in any order of teams and players. */
+const divisionOf = (teams: readonly (readonly string[])[]) =>
+  teams.map((team) => team.toSorted().join()).toSorted()
+
+function replaceIn(list: readonly string[], one: string, other: string) {
+  return list.map((id) => (id === one ? other : id))
+}
+
+const lineupOf = ({ teams, queue }: SessionResponse) => ({
+  teams: divisionOf(teams.map(({ players }) => idsOf(players))),
+  queue: idsOf(queue),
+})
+
+const ROUTES = [
+  ["POST", "/draw/preview"],
+  ["PUT", "/draw"],
+  ["POST", "/reopen"],
+] as const
+
+describe.each(ROUTES)("access to %s %s (RN-001, RN-002)", (method, path) => {
+  const requestOf = async () =>
+    path === "/draw/preview"
+      ? { mode: "balanced" }
+      : path === "/draw"
+        ? drawOnScreen()
+        : undefined
+
+  it.each([
+    [null, 401, "unauthenticated"],
+    ["stranger", 404, "not_found"],
+    ["pedro", 403, "forbidden"],
+    ["mila", 200, undefined],
+    ["ana", 200, undefined],
+    ["olga", 200, undefined],
+  ])("%s receives %i", async (account, status, code) => {
+    confirm(6)
+    const request = await requestOf()
+    const before = structuredClone(store.tables)
+
+    const response = await send(account, method, path, request)
+
+    expect(response.status).toBe(status)
+    expect(response.body.code).toBe(code)
+    if (status !== 200) {
+      expect(apiErrorSchema.parse(response.body)).toEqual(response.body)
+      expect(store.tables).toEqual(before)
+    }
+  })
+
+  it("answers the same 404 to a session of another group, unknown and malformed", async () => {
+    confirm(6)
+    schedule(ELSEWHERE, "other")
+    const request = await requestOf()
+    const before = structuredClone(store.tables)
+    const call = (sessionId: string) =>
+      send("ana", method, path, request, { sessionId })
+
+    const ofAnotherGroup = await call(ELSEWHERE)
+
+    expect(ofAnotherGroup.status).toBe(404)
+    expect(ofAnotherGroup.body.code).toBe("not_found")
+    expect(await call(UNKNOWN_ID)).toEqual(ofAnotherGroup)
+    expect(await call("1")).toEqual(ofAnotherGroup)
+    expect(store.tables).toEqual(before)
+  })
+
+  it("looks at the role before the session", async () => {
+    const request = await requestOf().catch(() => ({}))
+
+    for (const sessionId of [ELSEWHERE, UNKNOWN_ID, "1"]) {
+      const { status } = await send("pedro", method, path, request, {
+        sessionId,
+      })
+      expect(status).toBe(403)
+    }
+  })
+
+  it.each([
+    ["in_progress", "teams_locked"],
+    ["closed", "teams_locked"],
+    ["voided", "teams_locked"],
+    ["canceled", "invalid_transition"],
+  ] as const)("is refused in a %s session", async (status, code) => {
+    confirm(6)
+    const request = await requestOf()
+    turnInto(status)
+    const before = structuredClone(store.tables)
+
+    const response = await send("olga", method, path, request)
+
+    expect(response).toMatchObject({ status: 409, body: { code } })
+    expect(store.tables).toEqual(before)
+    if (code === "teams_locked") {
+      expect(response.body.message).toBe(
+        "A 1ª partida já começou. Os times estão definidos."
+      )
+    }
+  })
+})
+
+describe("bodies", () => {
+  it.each([
+    ["POST", "/draw/preview", undefined],
+    ["POST", "/draw/preview", {}],
+    ["POST", "/draw/preview", { mode: "fair" }],
+    ["POST", "/draw/preview", { mode: "random", teams: [["1"]] }],
+    [
+      "POST",
+      "/draw/preview",
+      { mode: "random", teams: [[UNKNOWN_ID], [UNKNOWN_ID]] },
+    ],
+    ["PUT", "/draw", undefined],
+    ["PUT", "/draw", { teams: [], queue: [], attendanceVersion: "a" }],
+    ["PUT", "/draw", { teams: [[], []], queue: [] }],
+  ])("answers 400 to %s %s with %j", async (method, path, body) => {
+    confirm(6)
+
+    expect(await send("ana", method, path, body)).toMatchObject(INVALID)
+    expect(store.tables.teams).toEqual([])
+  })
+})
+
+describe("who is drawn (RN-040, RN-041)", () => {
+  it("takes only the confirmed outfield players, and keeps the queue in its order", async () => {
+    const waiting = enqueue(2)
+    const confirmed = confirm(7)
+    confirm(1, { position: "goalkeeper" })
+    register()
+    answered(register(), "declined")
+    answered(register(), "injured")
+    confirm(1, { groupId: "other" })
+
+    const { teams, queue } = await drawOnScreen()
+
+    expect(teams.map(({ length }) => length)).toEqual([3, 3])
+    expect([...teams.flat(), queue[0]].toSorted()).toEqual(confirmed)
+    expect(queue.slice(1)).toEqual(waiting)
+  })
+
+  it("takes the goalkeepers without a goalkeeper strategy", async () => {
+    turnInto("preparing", { goalkeeperMode: "none" })
+    const people = [...confirm(5), ...confirm(1, { position: "goalkeeper" })]
+
+    expect((await drawOnScreen()).teams.flat().toSorted()).toEqual(people)
+  })
+
+  it.each([
+    [0, 6, "Faltam 6 jogadores."],
+    [4, 2, "Faltam 2 jogadores."],
+    [5, 1, "Falta 1 jogador."],
+  ])(
+    "with %i confirmed, tells that %i are missing",
+    async (confirmed, missingPlayers, message) => {
+      confirm(confirmed)
+      confirm(2, { position: "goalkeeper" })
+      enqueue(3)
+
+      const { status, body } = await requestPreview()
+
+      expect(status).toBe(409)
+      expect(notEnoughPlayersErrorSchema.parse(body)).toEqual(body)
+      expect(body).toMatchObject({ message, details: { missingPlayers } })
+    }
+  )
+
+  it("refuses at once a draw that could not be saved", async () => {
+    turnInto("preparing", { maxTeams: 2, leftoverPolicy: "distribute" })
+    confirm(80)
+    expect((await requestPreview({ mode: "random" })).status).toBe(200)
+
+    confirm(1)
+
+    expect(await requestPreview({ mode: "random" })).toEqual({
+      status: 409,
+      body: {
+        code: "too_many_players",
+        message: "Tem gente demais para um sorteio só.",
+      },
+    })
+  })
+})
+
+describe("the teams of a draw (RN-042, RN-045, RN-095)", () => {
+  it.each(["random", "balanced"])(
+    "%s: exact teams, and the rest in the queue",
+    async (mode) => {
+      confirm(11)
+
+      const { teams, queue } = await drawOnScreen({ mode })
+
+      expect(teams.map(({ length }) => length)).toEqual([3, 3, 3])
+      expect(queue).toHaveLength(2)
+    }
+  )
+
+  it.each(["random", "balanced"])(
+    "%s: distributing, teams at most 1 apart and nobody new in the queue",
+    async (mode) => {
+      turnInto("preparing", { leftoverPolicy: "distribute" })
+      const waiting = enqueue(1)
+      confirm(8)
+
+      const screen = await drawOnScreen({ mode })
+
+      expect(screen.teams.map(({ length }) => length)).toEqual([4, 4])
+      expect(screen.queue).toEqual(waiting)
+      expect((await save(screen)).status).toBe(200)
+    }
+  )
+
+  it("follows the default vests of the venue, and saves the same colors", async () => {
+    store.vestSet = [
+      { name: "Verde", hex: "#2E9E4F", isDefault: false },
+      { name: "Azul", hex: "#2F6FD6", isDefault: true },
+    ]
+    confirm(9)
+    const labelsOf = (
+      teams: readonly { name: string; colorName: string; colorHex: string }[]
+    ) => teams.map((team) => [team.name, team.colorName, team.colorHex])
+
+    const drawn = await preview()
+    const { body } = await save(screenOf(drawn))
+
+    expect(labelsOf(drawn.teams)).toEqual([
+      ["Time Azul", "Azul", "#2F6FD6"],
+      ["Time Verde", "Verde", "#2E9E4F"],
+      ["Time Amarelo", "Amarelo", "#F2C200"],
+    ])
+    expect(labelsOf(body.teams)).toEqual(labelsOf(drawn.teams))
+    expect(
+      body.teams.map(({ position }: { position: number }) => position)
+    ).toEqual([1, 2, 3])
+  })
+})
+
+describe("drawing again (RN-219)", () => {
+  it("avoids the teams on the screen, even moved by hand", async () => {
+    confirm(6)
+    const { teams } = await drawOnScreen()
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const again = await preview({ teams })
+      expect(divisionOf(screenOf(again).teams)).not.toEqual(divisionOf(teams))
+      expect(again.repeated).toBe(false)
+    }
+  })
+
+  it("tells when no other division is possible", async () => {
+    turnInto("preparing", { fieldPlayersPerTeam: 1, maxTeams: 2 })
+    confirm(2)
+    const { teams } = await drawOnScreen()
+
+    const again = await preview({ teams })
+
+    expect(again.repeated).toBe(true)
+    expect(divisionOf(screenOf(again).teams)).toEqual(divisionOf(teams))
+  })
+
+  it("draws the queue too after saving, and replaces the teams until the first match", async () => {
+    const people = confirm(7)
+    const first = await saveNewDraw()
+    const { teams: firstTeams } = await readSession()
+
+    const second = await saveNewDraw({ teams: first.teams })
+
+    const session = await readSession()
+    expect([...second.teams.flat(), ...second.queue].toSorted()).toEqual(people)
+    expect(lineupOf(session)).toEqual({
+      teams: divisionOf(second.teams),
+      queue: second.queue,
+    })
+    expect(store.tables.teams).toHaveLength(2)
+    expect(store.tables.members).toHaveLength(6)
+    expect(idsOf(firstTeams)).not.toEqual(idsOf(session.teams))
+  })
+})
+
+describe("moving by hand (RN-046, RN-220)", () => {
+  it("summarizes the teams as they came, without drawing", async () => {
+    const strong = confirm(3, { elo: 1500, skill: "high", pace: "fast" })
+    const weak = confirm(3, { elo: 1200, skill: "low", pace: "slow" })
+    const [last] = weak
+    const teams = [strong, weak.slice(1)]
+
+    const moved = await preview(
+      { keepTeams: true, teams, queue: [last] },
+      "ana"
+    )
+
+    expect(screenOf(moved)).toMatchObject({ teams, queue: [last] })
+    expect(moved.repeated).toBe(false)
+    expect(moved.teams.map(({ summary }) => summary)).toEqual([
+      {
+        averageElo: 1500,
+        goalsPerMatch: 0,
+        attributes: {
+          positions: { defense: 0, midfield: 3, attack: 0 },
+          skill: 9,
+          pace: 9,
+        },
+      },
+      {
+        averageElo: 1200,
+        goalsPerMatch: 0,
+        attributes: {
+          positions: { defense: 0, midfield: 2, attack: 0 },
+          skill: 2,
+          pace: 2,
+        },
+      },
+    ])
+  })
+
+  it("accepts an empty team on the screen", async () => {
+    const people = confirm(6)
+
+    const { teams } = await preview({ keepTeams: true, teams: [people, []] })
+
+    expect(teams[1]).toMatchObject({
+      players: [],
+      summary: { averageElo: 0, goalsPerMatch: 0 },
+    })
+  })
+
+  it("saves a change between a team and the queue, before and after saving", async () => {
+    confirm(7)
+    const swapFirst = ({ teams, queue, attendanceVersion }: OnScreen) => {
+      const [inTeam, inQueue] = [String(teams[0]?.[0]), String(queue[0])]
+      return {
+        teams: teams.map((team) => replaceIn(team, inTeam, inQueue)),
+        queue: [inTeam],
+        attendanceVersion,
+      }
+    }
+    const moved = swapFirst(await drawOnScreen())
+    expect((await save(moved)).status).toBe(200)
+    expect(lineupOf(await readSession())).toEqual({
+      teams: divisionOf(moved.teams),
+      queue: moved.queue,
+    })
+
+    const { teams, queue } = moved
+    const reopened = await drawOnScreen({ keepTeams: true, teams, queue })
+    const movedAgain = swapFirst(reopened)
+
+    expect((await save(movedAgain)).status).toBe(200)
+    expect(lineupOf(await readSession())).toEqual({
+      teams: divisionOf(movedAgain.teams),
+      queue: movedAgain.queue,
+    })
+  })
+
+  it("keeps the saved teams even when who arrived would fill one more", async () => {
+    confirm(6)
+    const { teams } = await saveNewDraw()
+    const late = [register(), register(), register()]
+    for (const id of late) await mark(id, "confirmed")
+
+    const kept = await drawOnScreen({ keepTeams: true, teams, queue: late })
+    const drawnAgain = await drawOnScreen({ teams })
+
+    expect(drawnAgain.teams).toHaveLength(3)
+    expect((await save(kept)).status).toBe(200)
+    expect(lineupOf(await readSession())).toEqual({
+      teams: divisionOf(teams),
+      queue: late,
+    })
+  })
+
+  it("opens the saved teams with a spot left by who gave up, and does not save them so", async () => {
+    confirm(6)
+    const { teams } = await saveNewDraw()
+    const [gaveUp] = teams.flat()
+    const late = register()
+    await mark(String(gaveUp), "declined")
+    await mark(late, "confirmed")
+    const current = await readSession()
+    const screen = {
+      teams: current.teams.map(({ players }) => idsOf(players)),
+      queue: idsOf(current.queue),
+    }
+
+    const reopened = await drawOnScreen({ keepTeams: true, ...screen })
+
+    expect(reopened).toMatchObject(screen)
+    expect(await save(reopened)).toMatchObject(INVALID)
+    const completed = screen.teams.map((team) =>
+      team.length < 3 ? [...team, late] : team
+    )
+    expect(
+      (await save({ ...reopened, teams: completed, queue: [] })).status
+    ).toBe(200)
+  })
+
+  it.each([
+    ["repeated", (ids: string[]) => [[...ids, String(ids[0])], []]],
+    ["unknown", (ids: string[]) => [[...ids.slice(1), UNKNOWN_ID], []]],
+  ])("answers 400 to a player %s", async (_kind, change) => {
+    const teams = change(confirm(6))
+
+    expect(await requestPreview({ keepTeams: true, teams })).toMatchObject(
+      INVALID
+    )
+  })
+
+  it("answers 400 to a player of another group, without telling who it is", async () => {
+    const people = confirm(6)
+    const alien = register({ groupId: "other", name: "Alien" })
+
+    const response = await requestPreview({
+      keepTeams: true,
+      teams: [people, [alien]],
+    })
+
+    expect(response).toMatchObject(INVALID)
+    expect(JSON.stringify(response.body)).not.toContain("Alien")
+  })
+
+  it("gives no new version to teams older than the attendance", async () => {
+    confirm(6)
+    const { teams } = await drawOnScreen()
+    const late = register()
+    await mark(late, "confirmed")
+
+    expect(await requestPreview({ keepTeams: true, teams })).toEqual(CHANGED)
+
+    await mark(late, "declined")
+    expect((await requestPreview({ keepTeams: true, teams })).status).toBe(200)
+    await mark(String(teams[0]?.[0]), "declined")
+    expect(await requestPreview({ keepTeams: true, teams })).toEqual(CHANGED)
+  })
+})
+
+describe("PUT draw (UC-08)", () => {
+  it("saves the teams and the queue, and shows them to every member", async () => {
+    const waiting = enqueue(2)
+    confirm(7)
+    const screen = await drawOnScreen()
+
+    const { status, body } = await save(screen)
+
+    expect(status).toBe(200)
+    expect(sessionSchema.parse(body)).toEqual(body)
+    expect(body.status).toBe("drawn")
+    expect(await readSession()).toEqual(body)
+    expect(lineupOf(body)).toEqual({
+      teams: divisionOf(screen.teams),
+      queue: screen.queue,
+    })
+    expect(screen.queue.slice(1)).toEqual(waiting)
+    const { body: list } = await send("pedro", "GET", "/attendance")
+    const queued = attendanceResponseSchema
+      .parse(list)
+      .players.filter((player) => player.status === "queued")
+      .toSorted((a, b) => (a.queuePosition ?? 0) - (b.queuePosition ?? 0))
+    expect(idsOf(queued)).toEqual(screen.queue)
+    expect(queued.map(({ queuePosition }) => queuePosition)).toEqual([1, 2, 3])
+  })
+
+  const LINEUPS: [string, (screen: OnScreen, outsider: string) => object][] = [
+    [
+      "a repeated player",
+      ({ teams, queue }) => ({
+        teams: teams.map((team) =>
+          replaceIn(team, String(teams[0]?.[0]), String(teams[1]?.[0]))
+        ),
+        queue,
+      }),
+    ],
+    [
+      "a player from outside the attendance",
+      ({ teams }, outsider) => ({ teams, queue: [outsider] }),
+    ],
+    ["somebody missing", () => ({ queue: [] })],
+    ["a player of nobody", ({ teams }) => ({ teams, queue: [UNKNOWN_ID] })],
+    [
+      "a team too large and another too small",
+      ({ teams: [one = [], other = []] }) => ({
+        teams: [[...one, String(other[0])], other.slice(1)],
+      }),
+    ],
+    [
+      "one team more",
+      ({ teams, queue }) => ({ teams: [...teams, queue], queue: [] }),
+    ],
+  ]
+
+  it.each(LINEUPS)("refuses %s", async (_name, change) => {
+    confirm(7)
+    const outsider = register()
+    const screen = await drawOnScreen()
+    const before = structuredClone(store.tables)
+
+    const response = await save({ ...screen, ...change(screen, outsider) })
+
+    expect(response).toMatchObject(INVALID)
+    expect(store.tables).toEqual(before)
+  })
+
+  it("refuses a player of another group, without telling who it is", async () => {
+    confirm(7)
+    const alien = register({ groupId: "other", name: "Alien" })
+    const screen = await drawOnScreen()
+
+    const response = await save({ ...screen, queue: [alien] })
+
+    expect(response).toMatchObject(INVALID)
+    expect(JSON.stringify(response.body)).not.toContain("Alien")
+    expect(store.tables.members).toEqual([])
+  })
+
+  it("refuses to leave in the queue who should be in a team, when distributing", async () => {
+    turnInto("preparing", { leftoverPolicy: "distribute" })
+    confirm(7)
+    const { teams, ...screen } = await drawOnScreen()
+    const larger = teams.findIndex(({ length }) => length === 4)
+    const left = String(teams[larger]?.[0])
+
+    expect(
+      await save({
+        ...screen,
+        teams: teams.map((team) => team.filter((id) => id !== left)),
+        queue: [left],
+      })
+    ).toMatchObject(INVALID)
+  })
+
+  it.each([
+    [
+      "somebody new confirmed",
+      (_team: string, other: string) => mark(other, "confirmed"),
+    ],
+    ["somebody of a team gave up", (team: string) => mark(team, "declined")],
+    [
+      "somebody of a team went to the queue",
+      (team: string) => mark(team, "queued"),
+    ],
+  ])("is refused when %s after the draw", async (_name, change) => {
+    confirm(7)
+    const outsider = register()
+    const screen = await drawOnScreen()
+    await change(String(screen.teams[0]?.[0]), outsider)
+    const before = structuredClone(store.tables)
+
+    expect(await save(screen)).toEqual(CHANGED)
+    expect(store.tables).toEqual(before)
+  })
+
+  it("does not bring back to a team who left it after the preview", async () => {
+    confirm(6)
+    await saveNewDraw()
+    const old = await drawOnScreen()
+    const gaveUp = String(old.teams[0]?.[0])
+    await mark(gaveUp, "declined")
+
+    expect(await save(old)).toEqual(CHANGED)
+    const { teams } = await readSession()
+    expect(teams.flatMap(({ players }) => idsOf(players))).not.toContain(gaveUp)
+  })
+
+  it("does not mind a goalkeeper who answers in the meantime", async () => {
+    confirm(6)
+    const screen = await drawOnScreen()
+    await mark(register({ position: "goalkeeper" }), "confirmed")
+
+    expect((await save(screen)).status).toBe(200)
+  })
+
+  it("of two at the same time, keeps one of them whole", async () => {
+    confirm(7)
+    const screens = [await drawOnScreen(), await drawOnScreen()]
+
+    const responses = await Promise.all(screens.map((screen) => save(screen)))
+
+    expect(responses.map(({ status }) => status)).toEqual([200, 409])
+    expect(responses[1]).toEqual(CHANGED)
+    expect(lineupOf(await readSession())).toEqual({
+      teams: divisionOf(screens[0]?.teams ?? []),
+      queue: screens[0]?.queue,
+    })
+  })
+
+  it("changes nothing when the database fails halfway", async () => {
+    confirm(7)
+    await saveNewDraw()
+    const screen = await drawOnScreen()
+    const before = structuredClone(store.tables)
+    store.failOn = "saveDraw"
+
+    expect((await save(screen)).status).toBe(500)
+    expect(store.tables).toEqual(before)
+  })
+})
+
+describe("what each role receives (RN-216, RN-220)", () => {
+  const ATTRIBUTES =
+    /attribute|skill|pace|fieldPosition|field_position|positions|defense|midfield|attack|"(low|medium|high|slow|fast)"/i
+
+  it("a moderator receives only the ELO and the goals, drawing and moving", async () => {
+    confirm(7, { userId: "someone" })
+
+    const drawn = await requestPreview({}, "mila")
+    const { teams, queue } = screenOf(drawn.body)
+    const moved = await requestPreview(
+      { keepTeams: true, teams, queue },
+      "mila"
+    )
+
+    for (const { status, body } of [drawn, moved]) {
+      expect(status).toBe(200)
+      expect(JSON.stringify(body)).not.toMatch(ATTRIBUTES)
+      expect(JSON.stringify(body)).not.toContain("someone")
+      for (const { summary } of body.teams) {
+        expect(Object.keys(summary)).toEqual(["averageElo", "goalsPerMatch"])
+      }
+    }
+  })
+
+  it.each(["ana", "olga"])(
+    "%s receives the sums of each team, and not the attributes of each player",
+    async (account) => {
+      confirm(7, { userId: "someone" })
+
+      const { teams, queue } = await preview({}, account)
+
+      for (const { summary } of teams) {
+        expect(summary.attributes).toEqual({
+          positions: { defense: 0, midfield: 3, attack: 0 },
+          skill: 6,
+          pace: 6,
+        })
+      }
+      const people = JSON.stringify([
+        queue,
+        teams.map(({ players }) => players),
+      ])
+      expect(people).not.toMatch(ATTRIBUTES)
+      expect(people).not.toContain("someone")
+    }
+  )
+
+  it.each(["pedro", "mila", "ana", "olga"])(
+    "%s sees the saved teams without any attribute",
+    async (account) => {
+      confirm(7, { userId: "someone" })
+      const saved = await save(await drawOnScreen(), "ana")
+      const text = JSON.stringify([
+        saved.body,
+        await readSession(account),
+        (await send(account, "GET", "/attendance")).body,
+      ])
+
+      expect(text).not.toMatch(ATTRIBUTES)
+      expect(text).not.toContain("someone")
+    }
+  )
+
+  it("tells the reader who they are", async () => {
+    confirm(5)
+    const [mine] = confirm(1, { userId: "pedro", avatarKey: "p.webp" })
+    await saveNewDraw()
+
+    const players = (await readSession("pedro")).teams.flatMap(
+      (team) => team.players
+    )
+
+    expect(players.filter(({ isMe }) => isMe)).toMatchObject([
+      { id: mine, avatarUrl: "https://api.test/uploads/p.webp" },
+    ])
+  })
+})
+
+describe("the saved draw", () => {
+  it("does not change when a player is rated again (UC-39 A2)", async () => {
+    confirm(9)
+    await saveNewDraw()
+    const before = await readSession()
+
+    store.tables.players = store.tables.players.map((player, index) => ({
+      ...player,
+      skill: index % 2 ? "low" : "high",
+      pace: "slow",
+      fieldPosition: "attack",
+    }))
+
+    expect(await readSession()).toEqual(before)
+  })
+
+  it("shows nobody in a team they left", async () => {
+    confirm(6)
+    const { teams } = await saveNewDraw()
+    const gaveUp = String(teams[0]?.[0])
+    await mark(gaveUp, "declined")
+
+    const session = await readSession()
+
+    expect(JSON.stringify(session)).not.toContain(gaveUp)
+    expect(session.teams.map(({ players }) => players.length)).toEqual([2, 3])
+  })
+
+  it("sets the counter of the attendance, whoever arrives or leaves", async () => {
+    confirm(7)
+    const { teams } = await saveNewDraw()
+    await mark(String(teams[0]?.[0]), "declined")
+
+    const { body } = await send("pedro", "GET", "/attendance")
+
+    expect(body.counter).toMatchObject({
+      outfieldConfirmed: 5,
+      teamCount: 2,
+      missingForNextTeam: null,
+    })
+  })
+})
+
+describe("POST reopen (UC-09)", () => {
+  it("discards the teams and confirms again who is in the queue", async () => {
+    const people = [...enqueue(1), ...confirm(7)]
+    await saveNewDraw()
+
+    const { status, body } = await reopen()
+
+    expect(status).toBe(200)
+    expect(sessionSchema.parse(body)).toEqual(body)
+    expect(body).toMatchObject({ status: "preparing", teams: [], queue: [] })
+    expect(store.tables.members).toEqual([])
+    expect(store.tables.answers.map(({ status }) => status)).toEqual(
+      people.map(() => "confirmed")
+    )
+    expect((await drawOnScreen()).teams).toHaveLength(2)
+  })
+
+  it("does not bring back who gave up", async () => {
+    confirm(6)
+    const { teams } = await saveNewDraw()
+    const gaveUp = String(teams[0]?.[0])
+    await mark(gaveUp, "declined")
+
+    await reopen()
+
+    expect(
+      store.tables.answers.find(({ playerId }) => playerId === gaveUp)?.status
+    ).toBe("declined")
+  })
+
+  it("repeated, does not touch the queue of a session in preparation", async () => {
+    const [first, second] = enqueue(2)
+
+    expect((await reopen()).status).toBe(200)
+    expect(idsOf((await readSession()).queue)).toEqual([first, second])
+  })
+})

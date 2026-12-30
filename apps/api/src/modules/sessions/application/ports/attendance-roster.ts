@@ -20,6 +20,8 @@ export interface RosterTeam {
   readonly name: string
   readonly colorName: string
   readonly colorHex: string
+  /** From 1. */
+  readonly position: number
 }
 
 export interface Roster {

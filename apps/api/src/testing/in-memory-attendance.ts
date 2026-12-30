@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks"
+import { randomUUID } from "node:crypto"
 import type { TransactionRunner } from "../kernel/transaction-runner.js"
 import type { AccountAttendance } from "../modules/sessions/application/ports/account-attendance.js"
 import type {
@@ -13,6 +14,14 @@ import type {
   SavedAnswer,
 } from "../modules/sessions/application/ports/attendance-writer.js"
 import type {
+  DrawWriter,
+  NewDraw,
+} from "../modules/sessions/application/ports/draw-writer.js"
+import type {
+  PlayerAttributes,
+  PlayerAttributesReader,
+} from "../modules/sessions/application/ports/player-attributes-reader.js"
+import type {
   Injury,
   PlayerRef,
   PlayerRegistry,
@@ -22,14 +31,14 @@ import type {
   OpenSessionsLock,
   SessionLock,
 } from "../modules/sessions/application/ports/session-lock.js"
+import type { VestSetReader } from "../modules/sessions/application/ports/vest-set-reader.js"
 import type { SessionRef } from "../modules/sessions/application/session-ref.js"
 import { hasNotStarted } from "../modules/sessions/domain/session-status.js"
 import type { Session } from "../modules/sessions/domain/session.js"
+import type { VestColor } from "../modules/sessions/domain/team-colors.js"
 
-type StoredPlayer = Omit<
-  RosterPlayer,
-  "answer" | "queuePosition" | "teamId"
-> & { groupId: string }
+type StoredPlayer = Omit<RosterPlayer, "answer" | "queuePosition" | "teamId"> &
+  PlayerAttributes & { groupId: string }
 type StoredSession = Session & { groupId: string }
 type StoredTeam = RosterTeam & { sessionId: string }
 type StoredAnswer = PlayerInSession & SavedAnswer
@@ -60,7 +69,10 @@ export class InMemoryAttendance
     RosterReader,
     AttendanceWriter,
     PlayerRegistry,
-    AccountAttendance
+    AccountAttendance,
+    DrawWriter,
+    PlayerAttributesReader,
+    VestSetReader
 {
   tables: Tables = {
     sessions: [],
@@ -71,7 +83,12 @@ export class InMemoryAttendance
     injuries: [],
   }
   /** The write that the database refuses. */
-  failOn: "saveStatus" | "openInjury" | null = null
+  failOn: "saveStatus" | "openInjury" | "saveDraw" | null = null
+  vestSet: VestColor[] = [
+    { name: "Amarelo", hex: "#F2C200", isDefault: true },
+    { name: "Vermelho", hex: "#D93636", isDefault: true },
+    { name: "Preto", hex: "#1C1426", isDefault: true },
+  ]
   private readonly transactions = new AsyncLocalStorage<Transaction>()
   private turn: Promise<void> = Promise.resolve()
 
@@ -252,6 +269,62 @@ export class InMemoryAttendance
         await this.eraseAnswer({ groupId, sessionId, playerId })
       }
     }
+  }
+
+  async readAttributes(groupId: string) {
+    return new Map(
+      this.tables.players
+        .filter((player) => player.groupId === groupId)
+        .map(({ id, skill, fieldPosition, pace }) => [
+          id,
+          { skill, fieldPosition, pace },
+        ])
+    )
+  }
+
+  async readVestSet() {
+    return this.vestSet
+  }
+
+  async saveDraw(
+    ref: SessionRef,
+    { teams, queue }: NewDraw,
+    { changedBy }: { changedBy: string }
+  ) {
+    await this.discardDraw(ref, changedBy)
+    for (const [index, { playerIds, ...label }] of teams.entries()) {
+      const id = randomUUID()
+      this.tables.teams.push({ ...ref, ...label, id, position: index + 1 })
+      for (const playerId of playerIds) {
+        await this.joinTeam({ ...ref, playerId }, id)
+      }
+    }
+    for (const [index, playerId] of queue.entries()) {
+      const queuePosition = index + 1
+      const answer = { status: "queued", queuePosition, changedBy } as const
+      await this.saveAnswer({ ...ref, playerId }, answer)
+    }
+    this.replaceStatus(ref, "drawn")
+    if (this.failOn === "saveDraw") throw new Error("refused")
+  }
+
+  async discardDraw({ sessionId, groupId }: SessionRef, changedBy: string) {
+    this.requireTurn()
+    const { teams, members, answers } = this.tables
+    this.tables.teams = teams.filter((team) => team.sessionId !== sessionId)
+    this.tables.members = members.filter((row) => row.sessionId !== sessionId)
+    this.tables.answers = answers.map((row) =>
+      row.sessionId === sessionId && row.status === "queued"
+        ? { ...row, status: "confirmed", queuePosition: null, changedBy }
+        : row
+    )
+    this.replaceStatus({ sessionId, groupId }, "preparing")
+  }
+
+  private replaceStatus({ sessionId }: SessionRef, status: Session["status"]) {
+    this.tables.sessions = this.tables.sessions.map((session) =>
+      session.id === sessionId ? { ...session, status } : session
+    )
   }
 
   private playersOf(userId: string) {

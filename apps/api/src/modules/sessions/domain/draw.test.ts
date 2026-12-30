@@ -1,0 +1,309 @@
+import { describe, expect, it } from "vitest"
+import type { AttendancePlayer } from "./attendance.js"
+import {
+  drawPoolOf,
+  requireCurrentPeople,
+  requireDrawFits,
+  requireLineup,
+  type LineupRule,
+} from "./draw.js"
+import {
+  AttendanceChangedError,
+  InvalidLineupError,
+  TooManyPlayersError,
+} from "./session-errors.js"
+
+type Player = Pick<AttendancePlayer, "position" | "answer"> & { id: string }
+
+const outfield = (id: string, answer: Player["answer"]): Player => ({
+  id,
+  answer,
+  position: "outfield",
+})
+const goalkeeper = (id: string, answer: Player["answer"]): Player => ({
+  ...outfield(id, answer),
+  position: "goalkeeper",
+})
+const idsOf = (players: readonly Player[]) => players.map(({ id }) => id)
+
+const LATE_FIRST = [outfield("q2", "queued"), outfield("q1", "queued")]
+const PEOPLE = [
+  outfield("a", "confirmed"),
+  outfield("b", "declined"),
+  outfield("c", "injured"),
+  outfield("d", null),
+  goalkeeper("g", "confirmed"),
+  ...LATE_FIRST,
+]
+
+function poolOf(
+  status: "preparing" | "drawn",
+  goalkeeperMode: "fixed" | "none" = "fixed",
+  players = PEOPLE,
+  queue = LATE_FIRST
+) {
+  const pool = drawPoolOf({ players, queue }, { status, goalkeeperMode })
+  return { drawable: idsOf(pool.drawable), waiting: idsOf(pool.waiting) }
+}
+
+describe("drawPoolOf (RN-040)", () => {
+  it("before the draw, takes the confirmed outfield players and leaves the queue as it is", () => {
+    expect(poolOf("preparing")).toEqual({
+      drawable: ["a"],
+      waiting: ["q2", "q1"],
+    })
+  })
+
+  it("after the draw, takes the queue too, which is drawn again (RN-219)", () => {
+    expect(poolOf("drawn")).toEqual({
+      drawable: ["a", "q2", "q1"],
+      waiting: [],
+    })
+  })
+
+  it("without a goalkeeper strategy, takes the goalkeepers", () => {
+    expect(poolOf("preparing", "none").drawable).toEqual(["a", "g"])
+  })
+
+  it("never takes a goalkeeper out of the queue into a team", () => {
+    const queue = [goalkeeper("k", "queued"), outfield("q", "queued")]
+
+    expect(poolOf("drawn", "fixed", queue, queue)).toEqual({
+      drawable: ["q"],
+      waiting: ["k"],
+    })
+  })
+})
+
+describe("requireDrawFits", () => {
+  const limits = { teamPlayers: 40, queue: 200 }
+  const fits = (
+    drawable: number,
+    waiting: number,
+    leftoverPolicy: "distribute" | "rotate_loser"
+  ) => {
+    requireDrawFits(
+      { drawable, waiting, teamCount: 2 },
+      { fieldPlayersPerTeam: 5, leftoverPolicy },
+      limits
+    )
+  }
+
+  it.each([
+    [80, 200, "distribute"],
+    [210, 0, "rotate_loser"],
+    [110, 100, "rotate_loser"],
+  ] as const)(
+    "accepts %i and %i waiting with %s",
+    (drawable, waiting, policy) => {
+      expect(() => fits(drawable, waiting, policy)).not.toThrow()
+    }
+  )
+
+  it.each([
+    [81, 0, "distribute"],
+    [80, 201, "distribute"],
+    [211, 0, "rotate_loser"],
+    [110, 101, "rotate_loser"],
+  ] as const)(
+    "refuses %i and %i waiting with %s",
+    (drawable, waiting, policy) => {
+      expect(() => fits(drawable, waiting, policy)).toThrow(TooManyPlayersError)
+    }
+  )
+})
+
+describe("requireCurrentPeople", () => {
+  const groupIds = ["a", "b", "c", "x"]
+  const check = (ids: readonly string[]) => () =>
+    requireCurrentPeople(ids, { current: ["a", "b", "c"], groupIds })
+
+  it("accepts exactly who can be drawn now, in any order", () => {
+    expect(check(["c", "a", "b"])).not.toThrow()
+  })
+
+  it.each([
+    ["repeated", ["a", "b", "c", "c"]],
+    ["from outside the group", ["a", "b", "stranger"]],
+  ])("refuses a player %s", (_kind, ids) => {
+    expect(check(ids)).toThrow(InvalidLineupError)
+  })
+
+  it.each([
+    ["is missing", ["a", "b"]],
+    ["can no longer be drawn", ["a", "b", "c", "x"]],
+    ["took the place of another", ["a", "b", "x"]],
+  ])("tells that the attendance changed when somebody %s", (_kind, ids) => {
+    expect(check(ids)).toThrow(AttendanceChangedError)
+  })
+})
+
+describe("requireLineup (RN-041, RN-042)", () => {
+  const rule: LineupRule = {
+    fieldPlayersPerTeam: 2,
+    leftoverPolicy: "rotate_loser",
+    teamCounts: [2],
+    current: ["a", "b", "c", "d", "e"],
+    alreadyQueued: ["e"],
+    goalkeepers: [],
+  }
+  const check =
+    (
+      teams: readonly (readonly string[])[],
+      queue: readonly string[],
+      changes: Partial<LineupRule> = {}
+    ) =>
+    () =>
+      requireLineup({ teams, queue }, { ...rule, ...changes })
+
+  it("accepts teams of the exact size with anyone in the queue", () => {
+    expect(
+      check(
+        [
+          ["a", "e"],
+          ["c", "d"],
+        ],
+        ["b"]
+      )
+    ).not.toThrow()
+  })
+
+  it.each([
+    [
+      "a repeated player",
+      [
+        ["a", "a"],
+        ["b", "c"],
+      ],
+      ["d", "e"],
+    ],
+    [
+      "a stranger",
+      [
+        ["a", "x"],
+        ["b", "c"],
+      ],
+      ["d", "e"],
+    ],
+    [
+      "a stranger in the place of another",
+      [
+        ["a", "x"],
+        ["b", "c"],
+      ],
+      ["d"],
+    ],
+    [
+      "somebody missing",
+      [
+        ["a", "b"],
+        ["c", "d"],
+      ],
+      [],
+    ],
+    [
+      "a team too large",
+      [
+        ["a", "b", "c"],
+        ["d", "e"],
+      ],
+      [],
+    ],
+    ["a team too small", [["a", "b"], ["c"]], ["d", "e"]],
+    ["an empty team", [["a", "b"], []], ["c", "d", "e"]],
+  ])("refuses %s", (_name, teams, queue) => {
+    expect(check(teams, queue)).toThrow(InvalidLineupError)
+  })
+
+  it("accepts only the amounts of teams that are possible now", () => {
+    const teams = [
+      ["a", "b"],
+      ["c", "d"],
+    ]
+
+    expect(check(teams, ["e"], { teamCounts: [3] })).toThrow(InvalidLineupError)
+    expect(check(teams, ["e"], { teamCounts: [3, 2] })).not.toThrow()
+  })
+
+  it("refuses a goalkeeper in a team, and accepts one in the queue", () => {
+    const goalkeepers = ["e"]
+
+    expect(
+      check(
+        [
+          ["a", "e"],
+          ["c", "d"],
+        ],
+        ["b"],
+        { goalkeepers }
+      )
+    ).toThrow(InvalidLineupError)
+    expect(
+      check(
+        [
+          ["a", "b"],
+          ["c", "d"],
+        ],
+        ["e"],
+        { goalkeepers }
+      )
+    ).not.toThrow()
+  })
+
+  describe("distributing (RN-095)", () => {
+    const distribute = { leftoverPolicy: "distribute" } as const
+
+    it("accepts teams at most 1 apart, and in the queue only who was there", () => {
+      expect(
+        check(
+          [
+            ["a", "b", "c"],
+            ["d", "e"],
+          ],
+          [],
+          distribute
+        )
+      ).not.toThrow()
+      expect(
+        check(
+          [
+            ["a", "b"],
+            ["c", "d"],
+          ],
+          ["e"],
+          distribute
+        )
+      ).not.toThrow()
+    })
+
+    it.each([
+      [
+        "leaves out who was not in the queue",
+        [
+          ["a", "b"],
+          ["c", "e"],
+        ],
+        ["d"],
+      ],
+      ["has a team too small", [["a", "b", "c", "d"], ["e"]], []],
+    ])("refuses what %s", (_name, teams, queue) => {
+      expect(check(teams, queue, distribute)).toThrow(InvalidLineupError)
+    })
+
+    it("refuses teams 2 apart", () => {
+      expect(
+        check(
+          [
+            ["a", "b", "c", "f"],
+            ["d", "e"],
+          ],
+          [],
+          {
+            ...distribute,
+            current: [...rule.current, "f"],
+          }
+        )
+      ).toThrow(InvalidLineupError)
+    })
+  })
+})

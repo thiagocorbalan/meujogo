@@ -1,0 +1,29 @@
+import { NotFoundError } from "../../../kernel/domain-error.js"
+import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
+import { requireTeamsUnlocked } from "../domain/session-status.js"
+import type { Session } from "../domain/session.js"
+import type { DrawWriter } from "./ports/draw-writer.js"
+import type { SessionLock } from "./ports/session-lock.js"
+import type { SessionRef } from "./session-ref.js"
+
+export class ReopenAttendance {
+  constructor(
+    private readonly transactions: TransactionRunner,
+    private readonly sessions: SessionLock,
+    private readonly writer: DrawWriter
+  ) {}
+
+  execute({
+    changedBy,
+    ...ref
+  }: SessionRef & { readonly changedBy: string }): Promise<Session> {
+    return this.transactions.run(async () => {
+      const session = await this.sessions.lock(ref)
+      if (!session) throw new NotFoundError()
+      requireTeamsUnlocked(session.status)
+      if (session.status === "preparing") return session
+      await this.writer.discardDraw(ref, changedBy)
+      return { ...session, status: "preparing" }
+    })
+  }
+}

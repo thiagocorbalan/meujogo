@@ -230,7 +230,6 @@ export function errorsByPlace(
     else if (field === "firstMatch") sides[sideOf(position, chosen)] ??= text
     else other ??= text
   }
-  if (sides.a === sides.b) delete sides.b
   return { vests, goals, sides, ...(other === undefined ? {} : { other }) }
 }
 

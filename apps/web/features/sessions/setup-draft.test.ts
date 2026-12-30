@@ -330,10 +330,4 @@ describe("the refused fields", () => {
   ])("the missing match is told on the first side without a team: %j", (match, sides) => {
     expect(errorsByPlace(request, { firstMatch: "Escolha." }, match).sides).toEqual(sides)
   })
-
-  test("the same text on both sides is told once", () => {
-    const fields = { "firstMatch.teamBId": "Saiu.", "firstMatch.teamAId": "Saiu." }
-
-    expect(errorsByPlace(request, fields, saved).sides).toEqual({ a: "Saiu." })
-  })
 })

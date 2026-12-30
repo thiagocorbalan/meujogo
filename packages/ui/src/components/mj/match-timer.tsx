@@ -43,7 +43,7 @@ function MatchTimer({ remaining, duration, paused = false, onToggle, label = "re
           <button
             type="button"
             onClick={onToggle}
-            aria-label={paused ? "Retomar" : "Pausar"}
+            aria-label={paused ? "Retomar o cronômetro" : "Pausar o cronômetro"}
             className="relative flex size-9 items-center justify-center rounded-full bg-white text-purple outline-none before:absolute before:-inset-1 before:content-[''] hover:brightness-95 focus-visible:ring-3 focus-visible:ring-ring active:translate-y-px"
           >
             <Icon path={iconPath(paused ? "resume" : "pause")} className="size-5" />

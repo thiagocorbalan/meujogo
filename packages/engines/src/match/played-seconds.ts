@@ -1,5 +1,5 @@
 import { assertIntegerAtLeast } from "../validation.ts"
-import type { MatchClock } from "./types.ts"
+import type { ClockPause, MatchClock } from "./types.ts"
 import { assertInstant, assertPauses, inOrder } from "./validation.ts"
 
 const SECOND_MS = 1000
@@ -37,7 +37,7 @@ export function instantOfPlayedSecond(
   return Math.min(instant, last)
 }
 
-function lastInstantOf(
+export function lastInstantOf(
   { startedAt, endedAt }: MatchClock,
   now: number
 ): number {
@@ -52,7 +52,13 @@ function lastInstantOf(
   return Math.max(startedAt, Math.min(endedAt, now))
 }
 
-function pausesOf({ startedAt, pauses }: MatchClock) {
+export function pausesOf<Pause extends ClockPause>({
+  startedAt,
+  pauses,
+}: {
+  readonly startedAt: number
+  readonly pauses: readonly Pause[]
+}): Pause[] {
   const ordered = inOrder(pauses)
   assertPauses(ordered, startedAt)
   return ordered

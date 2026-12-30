@@ -6,9 +6,12 @@ import { editableGroupSettingsSchema } from "./group-settings.ts"
 export const MAX_PLAYED_SECONDS = 86_400
 
 const TEAM_INVALID = "Time inválido."
-const PAUSE_INVALID = "Pausa inválida."
-const PLAYED_INVALID = "Tempo de jogo inválido."
-const PAUSED_FOR_INVALID = "Tempo de pausa inválido."
+/** What each field of the clock says when it is refused, by the schema or by the server. */
+export const CLOCK_FIELD_TEXTS = {
+  clientEventId: "Pausa inválida.",
+  playedS: "Tempo de jogo inválido.",
+  pausedForS: "Tempo de pausa inválido.",
+} as const
 
 export const matchStatusSchema = z.enum([
   "in_progress",
@@ -33,7 +36,7 @@ export const sessionMatchSchema = z.object({
 })
 
 const matchTeamSchema = teamIdentitySchema.extend({
-  /** Who is on the field, or was when the match ended. */
+  /** Who is on the field, or was when the match ended, with the goalkeeper first. */
   players: z.array(playerIdentitySchema.extend({ role: matchRoleSchema })),
 })
 
@@ -72,13 +75,13 @@ export const startMatchRequestSchema = z.object({
 
 export const pauseRequestSchema = z.object({
   /** The played time on the device when it was paused. */
-  playedS: secondsSchema(PLAYED_INVALID),
-  clientEventId: z.uuid(PAUSE_INVALID).toLowerCase(),
+  playedS: secondsSchema(CLOCK_FIELD_TEXTS.playedS),
+  clientEventId: z.uuid(CLOCK_FIELD_TEXTS.clientEventId).toLowerCase(),
 })
 
 export const resumeRequestSchema = pauseRequestSchema.extend({
   /** How long the pause took on the device. */
-  pausedForS: secondsSchema(PAUSED_FOR_INVALID),
+  pausedForS: secondsSchema(CLOCK_FIELD_TEXTS.pausedForS),
 })
 
 export type MatchStatus = z.infer<typeof matchStatusSchema>

@@ -6,7 +6,10 @@ export function assertInstant(name: string, instant: number): void {
   }
 }
 
-export function inOrder(pauses: readonly ClockPause[]): ClockPause[] {
+export function inOrder<Pause extends ClockPause>(
+  pauses: readonly Pause[]
+): Pause[] {
+  // Two open pauses give `Infinity - Infinity`, and the order cannot be `NaN`.
   return pauses.toSorted(
     (a, b) => a.pausedAt - b.pausedAt || endOf(a) - endOf(b) || 0
   )

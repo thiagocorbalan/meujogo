@@ -22,7 +22,7 @@ export interface ResumeRequest extends PauseRequest {
 }
 
 /** Whether a device can have seen this second, by the clock of the server. */
-export function isPossiblePlayedSecond(
+function isPossiblePlayedSecond(
   clock: MatchClock,
   playedS: number,
   now: number
@@ -101,7 +101,10 @@ function isOpen({ resumedAt }: ClockPause): boolean {
 
 /** The start of the match when it was never paused. */
 function lastResumeOf({ startedAt, pauses }: MatchClock): number {
-  return Math.max(startedAt, ...pauses.map(({ resumedAt }) => resumedAt ?? 0))
+  return pauses.reduce(
+    (last, { resumedAt }) => Math.max(last, resumedAt ?? last),
+    startedAt
+  )
 }
 
 function isWholeSecond(seconds: number): boolean {

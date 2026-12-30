@@ -13,6 +13,15 @@ export interface MatchClock {
   readonly pauses: readonly ClockPause[]
 }
 
+export interface ReceivedPause extends ClockPause {
+  /** When the server learned that the match went on, later than `resumedAt` on a slow network. */
+  readonly resumeReceivedAt: number | null
+}
+
+export interface ReceivedClock extends MatchClock {
+  readonly pauses: readonly ReceivedPause[]
+}
+
 export type ClockRefusal =
   | "match_ended"
   | "impossible_played_second"

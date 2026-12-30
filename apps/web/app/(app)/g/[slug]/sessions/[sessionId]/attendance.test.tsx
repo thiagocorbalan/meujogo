@@ -46,6 +46,7 @@ beforeEach(() => {
 afterEach(() => {
   toast.dismiss()
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
@@ -307,10 +308,16 @@ describe("until 15 minutes before the game, by the clock of the server", () => {
   })
 
   test("the text takes the place of the button with the screen open", async () => {
-    await open(declinedAt("2026-11-10T22:44:59.700Z"))
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { queryClient } = await open(declinedAt("2026-11-10T22:44:50.000Z"))
+    vi.setTimerTickMode("manual")
+    const readAt = queryClient.getQueryState(["groups", SLUG, "sessions", "attendance", session.id])!.dataUpdatedAt
+    await act(() => vi.advanceTimersByTimeAsync(readAt + 10_000 - Date.now()))
     expect(button("Mudar")).toBeDefined()
+    expect(screen.queryByText(TOO_LATE)).toBeNull()
 
-    expect(await screen.findByText(TOO_LATE)).toBeDefined()
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(screen.getByText(TOO_LATE)).toBeDefined()
     expect(queryButton("Mudar")).toBeNull()
   })
 

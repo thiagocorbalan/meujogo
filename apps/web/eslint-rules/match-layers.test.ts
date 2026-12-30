@@ -1,7 +1,7 @@
 // @vitest-environment node
 import path from "node:path"
 import { ESLint } from "eslint"
-import { describe, expect, test } from "vitest"
+import { beforeAll, describe, expect, test } from "vitest"
 
 const WEB_ROOT = path.resolve(import.meta.dirname, "..")
 const RULE = "match-layers/dependency-direction"
@@ -13,6 +13,11 @@ async function violationsOf(code: string, file = "application/use-case.ts") {
   const [result] = await eslint.lintText(code, { filePath: path.join(WEB_ROOT, "features/match", file) })
   return result!.messages.filter(({ ruleId }) => ruleId === RULE).map(({ message }) => message)
 }
+
+// The first run loads the configuration and its plugins, which would count in the time of the first case.
+beforeAll(async () => {
+  await violationsOf("")
+})
 
 describe("the use cases", () => {
   test.each([

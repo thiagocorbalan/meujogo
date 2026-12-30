@@ -98,6 +98,9 @@ export function useReopenSession(slug: string, id: string, email: string) {
   return useSessionWrite(slug, email, () => apiWrite("POST", `${sessionPathOf(slug, id)}/reopen`, sessionSchema))
 }
 
+/** What changes the session without anything to fill in. */
+export type SessionChange = ReturnType<typeof useCancelSession>
+
 /** A write that the API answers with the whole session. */
 function useSessionWrite<Input = void>(slug: string, email: string, write: (input: Input) => Promise<Session>) {
   const queryClient = useQueryClient()

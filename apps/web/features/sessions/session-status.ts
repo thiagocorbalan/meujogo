@@ -14,3 +14,8 @@ export function isOpen(status: GameSessionStatus): boolean {
 export function openMatchOf({ matches }: Session): SessionMatch | undefined {
   return matches.find(({ status }) => status !== "finished")
 }
+
+/** Between two matches. */
+export function awaitsNextMatch(session: Session): boolean {
+  return session.status === "in_progress" && !openMatchOf(session) && session.matches.length < session.plannedMatches
+}

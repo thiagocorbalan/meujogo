@@ -4,8 +4,10 @@ import type {
   CurrentSessionResponse,
   DrawPreviewResponse,
   Match,
+  NextMatch,
   PlayerIdentity,
   Session,
+  SessionMatch,
   SessionTeam,
   Setup,
   TeamSummary,
@@ -67,6 +69,39 @@ export function matchOf(fields: Partial<Match> = {}): Match {
     advancingTeamId: null,
     serverNow: "2026-11-10T23:03:00.000Z",
     lastFinishedAt: null,
+    ...fields,
+  }
+}
+
+/** A match of a session that is over, between its first two teams. */
+export function playedMatchOf(fields: Partial<SessionMatch> = {}): SessionMatch {
+  const [a, b] = sessionTeamsOf([], []) as [SessionTeam, SessionTeam]
+  return {
+    id: "77777777-7777-4777-8777-000000000001",
+    number: 1,
+    status: "finished",
+    teamAId: a.id,
+    teamBId: b.id,
+    advancingTeamId: null,
+    score: { a: 0, b: 1 },
+    ...fields,
+  }
+}
+
+/** After `playedMatchOf`, with nothing to choose: the red stays and the black enters. */
+export function nextMatchOf(fields: Partial<NextMatch> = {}): NextMatch {
+  const [yellow, red, black] = sessionTeamsOf([], [], []) as [SessionTeam, SessionTeam, SessionTeam]
+  return {
+    step: "ready",
+    lastMatchId: playedMatchOf().id,
+    suggestion: { teamA: red, teamB: black, reason: "loser_leaves" },
+    waitingTeams: [yellow],
+    queue: [],
+    rotation: null,
+    newTeam: null,
+    missingGoalkeeperSlots: [],
+    changeoverEndsAt: null,
+    serverNow: "2026-11-10T23:12:00.000Z",
     ...fields,
   }
 }

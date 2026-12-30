@@ -3,7 +3,7 @@
 import { useRef } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import type { GroupSummary } from "@meujogo/shared"
+import type { GroupRole, GroupSummary } from "@meujogo/shared"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { useQuery } from "@tanstack/react-query"
 import { LoadError } from "../group-shell/load-error"
@@ -35,9 +35,9 @@ export function SessionScreen() {
   ) : null
 }
 
-function SessionTop({ slug, session }: { slug: string; session: TimedSession }) {
+function SessionTop({ slug, role, session }: { slug: string; role: GroupRole; session: TimedSession }) {
   if (isUpcoming(session.status)) return <WhenAndWhere session={session} />
-  if (session.status === "in_progress") return <NightPanel slug={slug} session={session} />
+  if (session.status === "in_progress") return <NightPanel slug={slug} role={role} session={session} />
   return <GameHero session={session} />
 }
 
@@ -54,7 +54,7 @@ function Game({ group, id, email }: GameProps) {
   return (
     <div className="flex flex-col gap-6">
       {session.status === "canceled" ? <CanceledNotice ref={canceledRef} /> : null}
-      <SessionTop slug={slug} session={session} />
+      <SessionTop slug={slug} role={role} session={session} />
       {session.status === "preparing" ? <AttendancePanel group={group} session={session} email={email} /> : null}
       {session.status === "drawn" ? <DrawnGame group={group} session={session} email={email} /> : null}
       <DrawnActions group={group} session={session} email={email} />

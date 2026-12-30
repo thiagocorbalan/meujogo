@@ -1,0 +1,26 @@
+import type { NextMatchReason } from "@meujogo/shared"
+import { expect, test } from "vitest"
+import { reasonText } from "./next-match-texts"
+import { sessionTeamsOf } from "./test-support"
+
+const [yellow, red, black] = sessionTeamsOf([], [], []) as [Team, Team, Team]
+type Team = ReturnType<typeof sessionTeamsOf>[number]
+
+test.each<[NextMatchReason, string]>([
+  ["loser_leaves", "Amarelo perdeu e sai."],
+  ["chosen_stays", "Empate: Vermelho fica."],
+  ["two_in_a_row", "Amarelo completou 2 seguidas e sai."],
+  ["winner_stays", "Vencedor fica: Vermelho fica."],
+  ["longest_on_field", "Amarelo está há mais tempo em campo e sai."],
+])("%s, when the yellow gives its place to the black", (reason, text) => {
+  expect(reasonText({ teamA: red, teamB: black, reason }, [yellow, red])).toBe(text)
+})
+
+test("two teams, and two that leave together, name nobody", () => {
+  expect(reasonText({ teamA: yellow, teamB: red, reason: "same_teams" }, [yellow, red])).toBe(
+    "Com 2 times, jogam sempre os mesmos."
+  )
+  expect(reasonText({ teamA: black, teamB: yellow, reason: "both_leave" }, [red, red])).toBe(
+    "O vencedor completou 2 seguidas, e saem os dois."
+  )
+})

@@ -353,15 +353,15 @@ describe("a game in progress", () => {
   })
 
   test.each([
-    ["admin", "in_progress"],
-    ["player", "awaiting_tiebreak"],
-  ] as const)("leads the %s to the match that is %s", async (role, status) => {
-    await open({ status: "in_progress", teams, matches: [matchIn(1, "finished"), matchIn(2, status)] }, role)
+    ["admin", "in_progress", "Partida 1 em andamento"],
+    ["player", "awaiting_tiebreak", "Partida 1 empatada. Falta escolher quem fica."],
+  ] as const)("leads the %s to the match that is %s", async (role, status, text) => {
+    await open({ status: "in_progress", teams, matches: [matchIn(1, status)] }, role)
 
-    expect(hero()).toContain("Partida 2 em andamento")
+    expect(hero()).toContain(text)
     fireEvent.click(screen.getByRole("button", { name: "Ver ao vivo" }))
     expect(navigation.push).toHaveBeenCalledWith(
-      `/g/${SLUG}/sessions/${session.id}/matches/${matchIn(2, status).id}`
+      `/g/${SLUG}/sessions/${session.id}/matches/${matchIn(1, status).id}`
     )
   })
 

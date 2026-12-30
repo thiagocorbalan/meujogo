@@ -72,6 +72,21 @@ export type {
   SessionPlayer,
 } from "./goalkeepers/types.ts"
 export { sumGoals } from "./goals.ts"
+export {
+  isPossiblePlayedSecond,
+  pauseAt,
+  resumeAfter,
+} from "./match/change-clock.ts"
+export type { PauseRequest, ResumeRequest } from "./match/change-clock.ts"
+export { instantOfPlayedSecond, playedSeconds } from "./match/played-seconds.ts"
+export { remainingSeconds } from "./match/remaining-seconds.ts"
+export type { RemainingSecondsInput } from "./match/remaining-seconds.ts"
+export type {
+  ClockChange,
+  ClockPause,
+  ClockRefusal,
+  MatchClock,
+} from "./match/types.ts"
 export { applyLeftoverRotation } from "./rotation/apply-leftover-rotation.ts"
 export type {
   ApplyLeftoverRotationInput,

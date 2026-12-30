@@ -1,4 +1,3 @@
-import type { INestApplication } from "@nestjs/common"
 import {
   apiErrorSchema,
   attendanceResponseSchema,
@@ -9,32 +8,16 @@ import {
   type Session as SessionResponse,
 } from "@meujogo/shared"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { InMemoryAttendance } from "../../testing/in-memory-attendance.js"
-import { openSessionsApp } from "../../testing/sessions-app.js"
+import type { InMemoryAttendance } from "../../testing/in-memory-attendance.js"
+import {
+  ANOTHER_SESSION,
+  NOON,
+  SessionsNight,
+  UNKNOWN_ID,
+  type StoredPlayer,
+} from "../../testing/sessions-night.js"
 import type { AttendanceStatus } from "./domain/attendance.js"
-import type { SessionStatus } from "./domain/session-status.js"
-import type { SessionConfig } from "./domain/session.js"
 
-const CONFIG: SessionConfig = {
-  fieldPlayersPerTeam: 3,
-  maxTeams: 3,
-  sessionDurationMin: 60,
-  matchDurationMin: 10,
-  changeoverEnabled: false,
-  changeoverMin: 2,
-  goalkeeperMode: "fixed",
-  rotationMode: "two_in_a_row",
-  leftoverPolicy: "rotate_loser",
-  assistsEnabled: true,
-  drawMode: "balanced",
-  eloKFactor: 32,
-}
-
-const idOf = (number: number) =>
-  `3f0c2b1e-8a4d-4c6f-9b7e-${String(number).padStart(12, "0")}`
-const TONIGHT = idOf(1)
-const ELSEWHERE = idOf(2)
-const UNKNOWN_ID = "7b9d4e2a-5c1f-4a8b-8e3d-6f0a1b2c3d4e"
 const INVALID = { status: 400, body: { code: "validation_failed" } }
 const CHANGED = {
   status: 409,
@@ -44,80 +27,32 @@ const CHANGED = {
   },
 }
 
+let night: SessionsNight
 let store: InMemoryAttendance
-let app: INestApplication
-let url: string
-let nextId: number
 
 beforeEach(async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-29T15:00:00Z") })
-  store = new InMemoryAttendance()
-  nextId = 100
-  ;({ app, url } = await openSessionsApp(store))
-  schedule(TONIGHT, "racha")
+  vi.useFakeTimers({ toFake: ["Date"], now: NOON })
+  night = await SessionsNight.open()
+  store = night.store
 })
 
 afterEach(async () => {
-  await app.close()
+  await night.close()
   vi.useRealTimers()
 })
 
-function schedule(id: string, groupId: string) {
-  store.tables.sessions.push({
-    id,
-    groupId,
-    startsAt: new Date("2026-12-29T23:00:00Z"),
-    status: "preparing",
-    plannedMatches: 6,
-    venue: { id: idOf(9), name: null, address: null, mapsUrl: null },
-    config: CONFIG,
-  })
-}
+const turnInto = (...args: Parameters<SessionsNight["turnInto"]>) =>
+  night.turnInto(...args)
+const send = (...args: Parameters<SessionsNight["send"]>) => night.send(...args)
+const register = (extra: Partial<StoredPlayer> = {}) =>
+  night.register("Player", extra)
 
-/** Changes the session of tonight. */
-function turnInto(
-  status: SessionStatus,
-  config: Partial<SessionConfig> = {}
-): void {
-  store.tables.sessions = store.tables.sessions.map((session) =>
-    session.id === TONIGHT
-      ? { ...session, status, config: { ...session.config, ...config } }
-      : session
-  )
-}
-
-type StoredPlayer = (typeof store.tables.players)[number]
-
-function register(extra: Partial<StoredPlayer> = {}): string {
-  const id = idOf(nextId++)
-  store.tables.players.push({
-    id,
-    groupId: "racha",
-    userId: null,
-    name: `Player ${id.slice(-3)}`,
-    nickname: null,
-    avatarKey: null,
-    position: "outfield",
-    type: "regular",
-    elo: 1200,
-    registration: "active",
-    skill: "medium",
-    pace: "medium",
-    fieldPosition: "midfield",
-    ...extra,
-  })
-  return id
-}
-
-function answered(playerId: string, status: AttendanceStatus, place = 0) {
-  store.tables.answers.push({
-    groupId: "racha",
-    sessionId: TONIGHT,
-    playerId,
-    status,
-    queuePosition: status === "queued" ? place : null,
-    changedBy: "ana",
-  })
+function answered(
+  playerId: string,
+  status: AttendanceStatus,
+  queuePosition: number | null = null
+): string {
+  night.answered(playerId, status, { queuePosition })
   return playerId
 }
 
@@ -127,27 +62,6 @@ const enqueue = (amount: number, extra: Partial<StoredPlayer> = {}) =>
   Array.from({ length: amount }, (_, index) =>
     answered(register(extra), "queued", index + 1)
   )
-
-async function send(
-  account: string | null,
-  method: string,
-  path: string,
-  body?: unknown,
-  { slug = "racha", sessionId = TONIGHT } = {}
-) {
-  const response = await fetch(
-    `${url}/groups/${slug}/sessions/${sessionId}${path}`,
-    {
-      method,
-      headers: {
-        ...(account && { cookie: account }),
-        ...(body !== undefined && { "Content-Type": "application/json" }),
-      },
-      ...(body !== undefined && { body: JSON.stringify(body) }),
-    }
-  )
-  return { status: response.status, body: JSON.parse(await response.text()) }
-}
 
 interface OnScreen {
   teams: readonly (readonly string[])[]
@@ -254,13 +168,13 @@ describe.each(ROUTES)("access to %s %s (RN-001, RN-002)", (method, path) => {
 
   it("answers the same 404 to a session of another group, unknown and malformed", async () => {
     confirm(6)
-    schedule(ELSEWHERE, "other")
+    night.schedule(ANOTHER_SESSION, { groupId: "other" })
     const request = await requestOf()
     const before = structuredClone(store.tables)
     const call = (sessionId: string) =>
       send("ana", method, path, request, { sessionId })
 
-    const ofAnotherGroup = await call(ELSEWHERE)
+    const ofAnotherGroup = await call(ANOTHER_SESSION)
 
     expect(ofAnotherGroup.status).toBe(404)
     expect(ofAnotherGroup.body.code).toBe("not_found")
@@ -270,9 +184,10 @@ describe.each(ROUTES)("access to %s %s (RN-001, RN-002)", (method, path) => {
   })
 
   it("looks at the role before the session", async () => {
-    const request = await requestOf().catch(() => ({}))
+    confirm(6)
+    const request = await requestOf()
 
-    for (const sessionId of [ELSEWHERE, UNKNOWN_ID, "1"]) {
+    for (const sessionId of [ANOTHER_SESSION, UNKNOWN_ID, "1"]) {
       const { status } = await send("pedro", method, path, request, {
         sessionId,
       })
@@ -440,12 +355,22 @@ describe("the teams of a draw (RN-042, RN-045, RN-095)", () => {
 
 describe("drawing again (RN-219)", () => {
   it("avoids the teams on the screen, even moved by hand", async () => {
-    confirm(6)
-    const { teams } = await drawOnScreen()
+    // Four alike players in pairs have only three divisions, all as balanced.
+    turnInto("preparing", { fieldPlayersPerTeam: 2, maxTeams: 2 })
+    confirm(4)
+    const drawn = await drawOnScreen()
+    const [one, other] = [
+      String(drawn.teams[0]?.[0]),
+      String(drawn.teams[1]?.[0]),
+    ]
+    const moved = drawn.teams.map((team) =>
+      team.map((id) => (id === one ? other : id === other ? one : id))
+    )
+    expect(divisionOf(moved)).not.toEqual(divisionOf(drawn.teams))
 
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const again = await preview({ teams })
-      expect(divisionOf(screenOf(again).teams)).not.toEqual(divisionOf(teams))
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const again = await preview({ teams: moved })
+      expect(divisionOf(screenOf(again).teams)).not.toEqual(divisionOf(moved))
       expect(again.repeated).toBe(false)
     }
   })
@@ -461,7 +386,21 @@ describe("drawing again (RN-219)", () => {
     expect(divisionOf(screenOf(again).teams)).toEqual(divisionOf(teams))
   })
 
-  it("draws the queue too after saving, and replaces the teams until the first match", async () => {
+  it("draws the queue too after saving, each time", async () => {
+    confirm(7)
+    const { teams, queue } = await saveNewDraw()
+    const queued = new Set(queue)
+
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const again = await drawOnScreen({ teams })
+      expect(again.queue).toHaveLength(1)
+      queued.add(String(again.queue[0]))
+    }
+
+    expect(queued.size).toBeGreaterThan(1)
+  })
+
+  it("replaces the saved teams until the first match", async () => {
     const people = confirm(7)
     const first = await saveNewDraw()
     const { teams: firstTeams } = await readSession()
@@ -777,11 +716,11 @@ describe("PUT draw (UC-08)", () => {
 
     const responses = await Promise.all(screens.map((screen) => save(screen)))
 
-    expect(responses.map(({ status }) => status)).toEqual([200, 409])
-    expect(responses[1]).toEqual(CHANGED)
+    const winner = responses.findIndex(({ status }) => status === 200)
+    expect(responses[1 - winner]).toEqual(CHANGED)
     expect(lineupOf(await readSession())).toEqual({
-      teams: divisionOf(screens[0]?.teams ?? []),
-      queue: screens[0]?.queue,
+      teams: divisionOf(screens[winner]?.teams ?? []),
+      queue: screens[winner]?.queue,
     })
   })
 

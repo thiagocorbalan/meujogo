@@ -367,8 +367,15 @@
   from { background-position: 0 0; }
   to { background-position: 64px 0; }
 }
+@keyframes mj-drain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
 .mj-appear {
   animation: mj-appear 400ms cubic-bezier(0, 0, 0.2, 1) both;
+}
+.mj-drain {
+  animation: mj-drain linear both;
 }
 .mj-bars {
   background-image: repeating-linear-gradient(105deg, #ffffff22 0 14px, transparent 14px 32px);
@@ -390,4 +397,10 @@
   :root:has([data-slot="sheet-content"][data-open]) [data-sonner-toaster][data-y-position="top"] [data-content] {
     flex-basis: 8rem;
   }
+}
+
+/* What the match tells goes under a sheet, where it would cover the options. */
+:root:has([data-slot="sheet-content"][data-open]) [data-sonner-toaster][data-y-position="bottom"],
+:root:has([data-slot="sheet-content"][data-open]) [data-sonner-toaster].toaster-failures {
+  z-index: 40;
 }

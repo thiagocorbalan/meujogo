@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { Sheet, SheetContent, SheetTitle } from "./sheet.tsx"
-import { Toaster, toast } from "./sonner.tsx"
+import { Toaster, toast, toastFailure, toastNotice, toastUndo } from "./sonner.tsx"
 
 beforeEach(() => {
   // Sonner takes a toast away with timers that it never cancels, and that would outlive the DOM of this file.
@@ -50,4 +50,75 @@ it("makes room for the close button of a sheet only while it is open", async () 
   rerender(sheet(false))
 
   expect(document.querySelectorAll(selector)).toHaveLength(0)
+})
+
+it("tells what happened at the bottom, without a button and without stopping the taps under it", async () => {
+  const id = toastNotice("Gol de Guga registrado")
+  const notice = await screen.findByText("Gol de Guga registrado")
+  expect(screen.queryByRole("button")).toBeNull()
+  expect(notice.closest("[data-sonner-toast]")?.className).toContain("pointer-events-none!")
+  expect(notice.closest("[data-sonner-toaster]")?.getAttribute("data-y-position")).toBe("bottom")
+
+  toastNotice("Gol de Guga, assistência de Teteu", { id })
+  await screen.findByText("Gol de Guga, assistência de Teteu")
+  expect(screen.queryByText("Gol de Guga registrado")).toBeNull()
+})
+
+it("undoes with the action, and goes away", async () => {
+  const onUndo = vi.fn()
+  toastUndo("Gol de Guga registrado", onUndo)
+
+  fireEvent.click(await screen.findByRole("button", { name: "Desfazer" }))
+  expect(onUndo).toHaveBeenCalledOnce()
+})
+
+it("keeps every failure readable, for longer than a notice, without stopping the taps under it", async () => {
+  toastFailure("Gol de Guga não foi registrado.")
+  toastFailure("Gol de Rafa não foi registrado.")
+  const alerts = await screen.findAllByRole("alert")
+  expect(alerts.map(({ textContent }) => textContent).sort()).toEqual([
+    "Gol de Guga não foi registrado.",
+    "Gol de Rafa não foi registrado.",
+  ])
+  for (const alert of alerts) {
+    const item = alert.closest("[data-sonner-toast]")
+    expect(item?.className).toContain("pointer-events-none!")
+    expect(item?.getAttribute("data-expanded")).toBe("true")
+    expect(alert.closest("[aria-live]")).not.toBeNull()
+  }
+
+  await act(() => vi.advanceTimersByTimeAsync(9_000))
+  expect(screen.getAllByRole("alert")).toHaveLength(2)
+  await act(() => vi.advanceTimersByTimeAsync(2_000))
+  expect(screen.queryByRole("alert")).toBeNull()
+})
+
+it("does not cover the options of a sheet, and keeps the failures for when it closes", async () => {
+  const globals = readFileSync("src/styles/globals.css", "utf8")
+  const selector = /^(:root:has\([^{]*) \{\n\s+z-index/m.exec(globals)?.[1] ?? "none"
+  const covered = () => [...document.querySelectorAll(selector)].map((toaster) => toaster.textContent)
+  const sheet = (open: boolean) => (
+    <Sheet open={open}>
+      <SheetContent side="bottom">
+        <SheetTitle>Deu o quê?</SheetTitle>
+      </SheetContent>
+    </Sheet>
+  )
+  toastFailure("Gol de Guga não foi registrado.")
+  toastNotice("Gol de Rafa registrado")
+  await screen.findByText("Gol de Rafa registrado")
+  expect(covered()).toEqual([])
+  const { rerender } = render(sheet(true))
+  await screen.findByRole("dialog")
+  expect(covered().sort()).toEqual(["Gol de Guga não foi registrado.", "Gol de Rafa registrado"])
+  toastFailure("Gol de Dudu não foi registrado.")
+  await act(() => vi.advanceTimersByTimeAsync(30_000))
+  expect(screen.getAllByRole("alert")).toHaveLength(2)
+
+  rerender(sheet(false))
+  expect(covered()).toEqual([])
+  await act(() => vi.advanceTimersByTimeAsync(9_000))
+  expect(screen.getAllByRole("alert")).toHaveLength(2)
+  await act(() => vi.advanceTimersByTimeAsync(2_000))
+  expect(screen.queryByRole("alert")).toBeNull()
 })

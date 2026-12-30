@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import type { PlayerIdentity, Session } from "@meujogo/shared"
 import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
 import { PlayerPicker, type PickerSection } from "@meujogo/ui/components/mj/player-picker"
 import { Button } from "@meujogo/ui/components/ui/button"
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@meujogo/ui/components/ui/sheet"
-import { initialsOf } from "@meujogo/ui/lib/initials"
-import { displayName } from "../players/player-names"
+import { Sheet, SheetContent } from "@meujogo/ui/components/ui/sheet"
+import { SheetStep } from "../forms/sheet-step"
+import { pickerPlayer } from "../players/picker-player"
 import type { EmptyGoal, GoalkeeperRequest } from "./setup-draft"
 import { SetupFailure } from "./setup-failure"
 
@@ -168,27 +168,12 @@ function PickStep({ title, teamName, session, ids, failure, isSaving, onChoose, 
 
 type StepPanelProps = { title: string; description: string; failure: Error | null; children: ReactNode }
 
-function StepPanel({ title, description, failure, children }: StepPanelProps) {
-  const titleRef = useRef<HTMLHeadingElement>(null)
-
-  useEffect(() => {
-    // The row that led here left with the last step.
-    if (document.activeElement === document.body) titleRef.current?.focus()
-  }, [])
-
+function StepPanel({ failure, children, ...step }: StepPanelProps) {
   return (
-    <>
-      <SheetHeader className="pr-14">
-        <SheetTitle ref={titleRef} tabIndex={-1} className="wrap-anywhere outline-none">
-          {title}
-        </SheetTitle>
-        <SheetDescription className="wrap-anywhere">{description}</SheetDescription>
-      </SheetHeader>
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pt-1 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        {failure ? <SetupFailure error={failure} /> : null}
-        {children}
-      </div>
-    </>
+    <SheetStep {...step}>
+      {failure ? <SetupFailure error={failure} /> : null}
+      {children}
+    </SheetStep>
   )
 }
 
@@ -199,15 +184,4 @@ function sectionsOf({ teams, queue }: Session, ids: readonly string[]): PickerSe
     ...teams.map(({ name, colorHex, players }) => ({ title: name, vestHex: colorHex, players: among(players) })),
     { title: "Na fila", players: among(queue) },
   ]
-}
-
-function pickerPlayer(player: PlayerIdentity): PickerSection["players"][number] {
-  const name = displayName(player)
-  return {
-    id: player.id,
-    name,
-    fullName: player.name,
-    initials: initialsOf(name),
-    photo: player.avatarUrl ?? undefined,
-  }
 }

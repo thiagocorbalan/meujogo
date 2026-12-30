@@ -9,8 +9,7 @@ import {
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { fieldErrorsOf } from "../../lib/api-client"
-import type { useStartMatch } from "./match-queries"
-import { isSavingSession, useRereadSession, useSaveSetup } from "./session-queries"
+import { isSavingSession, useRereadSession, useSaveSetup, type useStartMatch } from "./session-queries"
 import {
   changeVest,
   chooseGoalkeeper,

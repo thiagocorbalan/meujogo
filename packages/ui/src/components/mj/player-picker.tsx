@@ -27,6 +27,8 @@ type PlayerPickerProps = {
   label: string
   /** A seção sem ninguém não aparece. */
   sections: readonly PickerSection[]
+  /** Sem a busca, para poucas pessoas. */
+  searchable?: boolean
   /** O texto quando não há ninguém em nenhuma seção. */
   emptyMessage: string
   onChoose: (id: string) => void
@@ -34,8 +36,8 @@ type PlayerPickerProps = {
   disabled?: boolean
 }
 
-/** Escolha de uma pessoa com um toque, em seções e com busca por nome. */
-function PlayerPicker({ label, sections, emptyMessage, onChoose, disabled = false }: PlayerPickerProps) {
+/** Escolha de uma pessoa com um toque, em seções. */
+function PlayerPicker({ label, sections, emptyMessage, searchable = true, onChoose, disabled = false }: PlayerPickerProps) {
   const [search, setSearch] = React.useState("")
   const isEmpty = sections.every(({ players }) => players.length === 0)
   const found = sections
@@ -48,15 +50,17 @@ function PlayerPicker({ label, sections, emptyMessage, onChoose, disabled = fals
         <Message>{emptyMessage}</Message>
       ) : (
         <>
-          <Input
-            type="search"
-            icon={iconPath("search")}
-            aria-label="Buscar jogador"
-            placeholder="Buscar jogador"
-            autoComplete="off"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
+          {searchable ? (
+            <Input
+              type="search"
+              icon={iconPath("search")}
+              aria-label="Buscar jogador"
+              placeholder="Buscar jogador"
+              autoComplete="off"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          ) : null}
           {found.map((section) => (
             <PlayersSection key={section.title} {...section} disabled={disabled} onChoose={onChoose} />
           ))}

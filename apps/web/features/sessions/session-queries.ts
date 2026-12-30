@@ -1,19 +1,22 @@
 import {
   currentSessionResponseSchema,
+  matchSchema,
   sessionSchema,
   type CreateSessionRequest,
   type GameSessionStatus,
   type SaveDrawRequest,
   type SaveSetupRequest,
   type Session,
+  type StartMatchRequest,
 } from "@meujogo/shared"
 import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryClient, type UseMutationResult } from "@tanstack/react-query"
 import { ApiError, apiGet, apiWrite, codeOf } from "../../lib/api-client"
+import { received } from "../../lib/device-clock"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
+import type { Received } from "../../lib/server-clock"
 import { AccountNotConfirmedError, confirmAccount, isStillSignedIn } from "../access/access-query"
 import { courtsKey } from "../courts/court-queries"
 import { groupQuery, isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
-import { received, type Received } from "./server-clock"
 import { isOpen } from "./session-status"
 
 /** A session as it is kept here, where the time since the last match goes on counting. */
@@ -30,6 +33,8 @@ const timedSessionSchema = {
 export const sessionsPath = (slug: string) => `/groups/${slug}/sessions`
 export const sessionPathOf = (slug: string, id: string) => `${sessionsPath(slug)}/${id}`
 export const sessionsKey = (slug: string) => ["groups", slug, "sessions"] as const
+export const matchKey = (slug: string, sessionId: string, matchId: string) =>
+  [...sessionsKey(slug), "match", sessionId, matchId] as const
 export const attendanceKey = (slug: string, id: string) => [...sessionsKey(slug), "attendance", id] as const
 
 /** The game of the tab Jogo, and what a new one would have. */
@@ -145,6 +150,26 @@ export function useSaveSetup(slug: string, id: string, email: string) {
 /** Throws the teams away, and the session goes back to taking the attendance. */
 export function useReopenSession(slug: string, id: string, email: string) {
   return useSessionWrite(slug, email, () => apiWrite("POST", `${sessionPathOf(slug, id)}/reopen`, timedSessionSchema))
+}
+
+/** Leaves the match read, for the screen that opens next. */
+export function useStartMatch(slug: string, id: string, email: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: sessionsKey(slug),
+    mutationFn: async (teams: StartMatchRequest) => {
+      await confirmAccount(queryClient, email)
+      const match = received(await apiWrite("POST", `${sessionPathOf(slug, id)}/matches`, matchSchema, teams))
+      // Not in `onSuccess`, which would have the account of the last render.
+      if (isStillSignedIn(queryClient, email)) {
+        queryClient.setQueryData(matchKey(slug, id, match.id), match)
+        invalidateSession(queryClient, slug, id)
+      }
+      return match
+    },
+    networkMode: "always",
+    onError: (error) => refreshAfterRefusal(queryClient, slug, error),
+  })
 }
 
 /** What changes the session, or its match, without anything to fill in. */

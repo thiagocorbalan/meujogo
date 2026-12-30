@@ -27,8 +27,17 @@ it.each([
 })
 
 it.each([
-  [true, ["both"]],
-  [false, []],
-])("obeys outline=%s over the color", (outline, outlines) => {
-  expect(drawn(<Vest hex="#FFFFFF" outline={outline} />).outlines).toEqual(outlines)
+  ["yellow", "#F2C200", []],
+  ["white", "#FFFFFF", []],
+  ["blue", "#2F6FD6", []],
+  ["black", "#1C1426", ["hero"]],
+  ["the purple of the hero", "#5B2A9E", ["hero"]],
+  ["a violet", "#7A4FC0", ["hero"]],
+])("over the hero, draws %s with an outline only when it vanishes there", (_, hex, outlines) => {
+  expect(drawn(<Vest hex={hex} onHero />).outlines).toEqual(outlines)
+})
+
+it("measures a named color over the hero as well", () => {
+  expect(drawn(<Vest color="black" onHero />).outlines).toEqual(["hero"])
+  expect(drawn(<Vest color="red" onHero />).outlines).toEqual([])
 })

@@ -14,8 +14,13 @@ import { BottomNav } from "@meujogo/ui/components/mj/bottom-nav"
 import { GroupSwitcher } from "@meujogo/ui/components/mj/group-switcher"
 import { Button } from "@meujogo/ui/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@meujogo/ui/components/ui/sheet"
+import { toastFailure, toastNotice } from "@meujogo/ui/components/ui/sonner"
 import { StatusChip, ListRow, ListGroup, SectionTitle } from "@meujogo/ui/components/mj/list"
 import { OperatorActions, PlayerRow, TeamPanel } from "@meujogo/ui/components/mj/operator"
+import { AssistPicker } from "@meujogo/ui/components/mj/assist-picker"
+import { MatchRow } from "@meujogo/ui/components/mj/match-row"
+import { StandingsTable, type StandingsTeam } from "@meujogo/ui/components/mj/standings-table"
+import { TimelineRow } from "@meujogo/ui/components/mj/timeline-row"
 import { Stat, StatGroup } from "@meujogo/ui/components/mj/stat"
 import { BarChart, LineChart } from "@meujogo/ui/components/mj/chart"
 import { InviteCard, LoginBackground, LoginButton, LoginCodeInput, LoginField } from "@meujogo/ui/components/mj/login"
@@ -73,10 +78,17 @@ const LINEUP: Record<"red" | "yellow", Player[]> = {
 
 const INITIAL_GOALS: Record<string, number> = { gu: 1, ra: 1, du: 1 }
 
-const STANDINGS: { pos: number; color: VestColor; name: string; p: number; j: number; v: number; e: number; d: number; sg: string }[] = [
-  { pos: 1, color: "red", name: "Vermelho", p: 4, j: 2, v: 1, e: 1, d: 0, sg: "+1" },
-  { pos: 2, color: "black", name: "Preto", p: 3, j: 2, v: 1, e: 0, d: 1, sg: "0" },
-  { pos: 3, color: "yellow", name: "Amarelo", p: 1, j: 2, v: 0, e: 1, d: 1, sg: "−1" },
+const STANDINGS: StandingsTeam[] = [
+  { id: "red", color: "red", name: "Vermelho", position: 1, leader: true, points: 4, played: 2, wins: 1, draws: 1, losses: 0, goalDifference: 1 },
+  { id: "black", color: "black", name: "Preto", position: 2, leader: false, points: 3, played: 2, wins: 1, draws: 0, losses: 1, goalDifference: 0 },
+  { id: "yellow", color: "yellow", name: "Amarelo", position: 3, leader: false, points: 1, played: 2, wins: 0, draws: 1, losses: 1, goalDifference: -1 },
+]
+
+/** Dois times empatados em tudo dividem o título. */
+const CO_CHAMPIONS: StandingsTeam[] = [
+  { id: "wine", hex: "#5B1A2E", name: "Vinho", position: 1, leader: true, points: 12, played: 6, wins: 4, draws: 0, losses: 2, goalDifference: 11 },
+  { id: "white", hex: "#FFFFFF", name: "Branco", position: 1, leader: true, points: 12, played: 6, wins: 4, draws: 0, losses: 2, goalDifference: 11 },
+  { id: "teal", hex: "#0FA3A3", name: "Verde-água florescente", position: 3, leader: false, points: 0, played: 6, wins: 0, draws: 0, losses: 6, goalDifference: -22 },
 ]
 
 const VEST_COLORS: VestColor[] = ["yellow", "red", "black", "blue", "white"]
@@ -329,10 +341,43 @@ function LiveMatch() {
             </TeamPanel>
           ))}
         </div>
-        <OperatorActions onUndo={undo} undoDisabled={!history.length} onFinish={() => {}} />
+        <OperatorActions onUndo={undo} undoDisabled={!history.length} />
         {lastScorer ? <Snackbar action="Desfazer">Gol de {lastScorer} registrado</Snackbar> : null}
       </ImmersiveSheet>
     </Phone>
+  )
+}
+
+function AssistStep() {
+  const [isOpen, setIsOpen] = React.useState(true)
+  const [round, setRound] = React.useState(0)
+  const close = () => setIsOpen(false)
+  React.useEffect(() => {
+    if (!isOpen) return
+    const id = window.setTimeout(close, 5000)
+    return () => window.clearTimeout(id)
+  }, [isOpen])
+  const reopen = () => {
+    setRound((n) => n + 1)
+    setIsOpen(true)
+  }
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      {isOpen ? (
+        <AssistPicker key={round} color="red" players={LINEUP.red.slice(1, 4)} onChoose={close} onSkip={close} durationMs={5000} />
+      ) : (
+        <TeamPanel color="red" name="Vermelho" goals={2}>
+          {LINEUP.red.slice(0, 3).map((j) => (
+            <PlayerRow key={j.id} name={j.name} initials={j.initials} tone={j.tone} goalkeeper={j.goalkeeper} goals={INITIAL_GOALS[j.id]} onScore={reopen} />
+          ))}
+        </TeamPanel>
+      )}
+      <TeamPanel hex="#1C1426" name="Preto" goals={2}>
+        {LINEUP.yellow.slice(0, 3).map((j) => (
+          <PlayerRow key={j.id} name={j.name} initials={j.initials} tone={j.tone} goalkeeper={j.goalkeeper} disabled />
+        ))}
+      </TeamPanel>
+    </div>
   )
 }
 
@@ -582,7 +627,7 @@ const WAITING_PLAYERS: PickerSection[] = [
   },
 ]
 
-function GuestGoalkeeper(props: { sections?: PickerSection[]; disabled?: boolean }) {
+function GuestGoalkeeper(props: { sections?: PickerSection[]; disabled?: boolean; searchable?: boolean }) {
   return <PlayerPicker label="Goleiro convidado" sections={WAITING_PLAYERS} emptyMessage="Ninguém esperando." onChoose={() => {}} {...props} />
 }
 
@@ -948,11 +993,10 @@ export function ScreenPatterns() {
           <div className="flex items-end gap-4">
             <Vest color="white" size="sm" />
             <Vest color="white" size="lg" />
-            <Vest color="yellow" size="lg" outline />
             <span className="relative flex gap-3 overflow-hidden rounded-xl bg-hero p-3">
               {VEST_COLORS.map((c) => (
                 <span key={c} className="flex size-12 items-center justify-center rounded-full bg-on-hero-12">
-                  <Vest color={c} size="lg" outline={false} className="size-8" />
+                  <Vest color={c} size="lg" onHero className="size-8" />
                 </span>
               ))}
             </span>
@@ -1047,34 +1091,6 @@ export function ScreenPatterns() {
             </ListGroup>
           </div>
           <div className="flex flex-col gap-5">
-            <ListGroup title="Classificação">
-              {STANDINGS.map((t) => (
-                <ListRow
-                  key={t.name}
-                  start={
-                    <span className="flex items-center gap-2">
-                      <span className="flex w-8 items-center gap-1">
-                        <Num className={cn("text-base", t.pos === 1 ? "font-bold text-foreground" : "text-muted-foreground")}>{t.pos}</Num>
-                        {t.pos === 1 ? <Icon path={iconPath("champion")} title="1º lugar" className="size-4 text-gold" /> : null}
-                      </span>
-                      <Vest color={t.color} />
-                    </span>
-                  }
-                  title={t.name}
-                  meta={
-                    <>
-                      <Num>{t.j}</Num> J · <Num>{t.v}</Num> V · <Num>{t.e}</Num> E · <Num>{t.d}</Num> D · saldo <Num>{t.sg}</Num>
-                    </>
-                  }
-                  end={
-                    <span className="flex items-baseline gap-1">
-                      <Num className="text-lg font-bold text-foreground">{t.p}</Num>
-                      <span className="text-xs font-medium text-muted-foreground">pts</span>
-                    </span>
-                  }
-                />
-              ))}
-            </ListGroup>
             <ListGroup title="Grupo" action={<a href="#screen-patterns">Editar</a>}>
               <ListRow start={<Icon path={iconPath("season")} className="size-5 text-ink" />} title="Temporada 2026" end={<Num className="text-muted-foreground">18 jogos</Num>} chevron onClick={() => {}} />
               <ListRow start={<Icon path={iconPath("group")} className="size-5 text-ink" />} title="Jogadores" end={<Num className="text-muted-foreground">19</Num>} chevron onClick={() => {}} />
@@ -1317,6 +1333,7 @@ export function ScreenPatterns() {
           </div>
           <div className="rounded-xl bg-surface p-4">
             <GuestGoalkeeper sections={WAITING_PLAYERS.slice(0, 1)} disabled />
+            <GuestGoalkeeper sections={WAITING_PLAYERS.slice(0, 1)} searchable={false} />
           </div>
           <div className="rounded-xl bg-surface p-4">
             <GuestGoalkeeper sections={[]} />
@@ -1358,8 +1375,81 @@ export function ScreenPatterns() {
                 ))}
               </TeamPanel>
             </div>
-            <OperatorActions onOwnGoal={() => {}} onPenalty={() => {}} onUndo={() => {}} onFinish={() => {}} />
+            <OperatorActions onOwnGoal={() => {}} onPenalty={() => {}} onUndo={() => {}} />
           </div>
+          <div className="flex flex-col gap-4">
+            <AssistStep />
+            <OperatorActions onOwnGoal={() => {}} onPenalty={() => {}} />
+          </div>
+        </Demo>
+      </Block>
+
+      <Block title="Aviso do lance" note={<><Code>toastNotice</Code> conta o que aconteceu no pé da tela, sem ação, e deixa o toque passar para o que está embaixo. <Code>toastFailure</Code> diz no topo o que não deu certo, um embaixo do outro, por mais tempo.</>}>
+        <Demo>
+          <Button
+            variant="secondary"
+            className="self-start"
+            onClick={() => toastNotice("Gol de Rafa registrado", { icon: iconPath("goal") })}
+          >
+            Mostrar o aviso
+          </Button>
+          <Button
+            variant="secondary"
+            className="self-start"
+            onClick={() => toastFailure("Gol de Rafa não foi registrado. Sem conexão. Tenta de novo em instantes.")}
+          >
+            Mostrar a falha
+          </Button>
+        </Demo>
+      </Block>
+
+      <Block title="Linha do tempo" note="O lance mais novo em cima: minuto em Rajdhani, ícone roxo do tipo, o que aconteceu e o colete do time. O que falta completar fica numa linha embaixo.">
+        <Demo>
+          <ListGroup>
+            <TimelineRow color="yellow" teamName="Amarelo" minute="7'" icon={iconPath("goal")}>
+              Gol de Dudu · assist. Rafa
+            </TimelineRow>
+            <TimelineRow color="yellow" teamName="Amarelo" minute="5'" icon={iconPath("goal")} mark="pen">
+              Gol de pênalti de Rafa
+            </TimelineRow>
+            <TimelineRow color="red" teamName="Vermelho" minute="4'" icon={iconPath("penalty")}>
+              Pênalti de Maximiliano Albuquerque defendido por Juninho
+            </TimelineRow>
+            <TimelineRow
+              color="red"
+              teamName="Vermelho"
+              minute="2'"
+              icon={iconPath("goal")}
+              action={
+                <Button variant="ghost" className="h-11 px-0 text-sm">
+                  Completar assistência
+                </Button>
+              }
+            >
+              Gol de Guga
+            </TimelineRow>
+            <TimelineRow color="red" teamName="Vermelho" icon={iconPath("goal")}>
+              Gol contra de Teteu
+            </TimelineRow>
+          </ListGroup>
+        </Demo>
+      </Block>
+
+      <Block title="Tabela da noite" note="Números em Rajdhani e a coroa ouro pequena no 1º lugar. Empatados em tudo dividem a posição e a coroa.">
+        <Demo>
+          <StandingsTable label="Classificação" teams={STANDINGS} />
+          <StandingsTable label="Classificação com cocampeões" teams={CO_CHAMPIONS} />
+        </Demo>
+      </Block>
+
+      <Block title="Partidas da sessão" note="O empate diz quem ficou. A partida ao vivo leva roxo 6% e o ponto vermelho; a que ainda não tem times fica a definir.">
+        <Demo>
+          <ListGroup title="Partidas">
+            <MatchRow number={1} match={{ home: { color: "red", name: "Vermelho" }, away: { color: "black", name: "Preto" }, homeGoals: 2, awayGoals: 1 }} />
+            <MatchRow number={2} match={{ home: { color: "red", name: "Vermelho" }, away: { color: "yellow", name: "Amarelo" }, homeGoals: 1, awayGoals: 1, note: "Empate · Amarelo ficou" }} />
+            <MatchRow number={3} match={{ home: { color: "yellow", name: "Amarelo" }, away: { hex: "#0FA3A3", name: "Verde-água florescente" }, homeGoals: 0, awayGoals: 1, live: true }} />
+            <MatchRow number={4} />
+          </ListGroup>
         </Demo>
       </Block>
 

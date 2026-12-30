@@ -1,21 +1,26 @@
 import { useSyncExternalStore } from "react"
+import { serverTimeAt, type DeviceMoment, type Received } from "./server-clock"
 
 /** Short enough for no second to be skipped on the screen. */
 const READ_EVERY_MS = 250
 
-/** An answer with the hour of the server, and when it got here by a clock that nobody can adjust. */
-export type Received<Answer extends { serverNow: string }> = Answer & { receivedAtMs: number }
-
 export function received<Answer extends { serverNow: string }>(answer: Answer): Received<Answer> {
-  return { ...answer, receivedAtMs: performance.now() }
+  const { ms, wallMs } = deviceMoment()
+  return { ...answer, receivedAtMs: ms, receivedAtWallMs: wallMs }
 }
 
-/** The hour of the server, in milliseconds, at a moment of `performance.now()`. */
-export function serverTimeAt(
-  { serverNow, receivedAtMs }: Received<{ serverNow: string }>,
-  momentMs = performance.now()
-): number {
-  return Date.parse(serverNow) + momentMs - receivedAtMs
+export function deviceMoment(): DeviceMoment {
+  return { ms: deviceNow(), wallMs: Date.now() }
+}
+
+/** The hour of the server, in milliseconds. */
+export function serverTimeNow(answer: Received<{ serverNow: string }>): number {
+  return serverTimeAt(answer, deviceNow())
+}
+
+/** A clock that nobody can adjust, in milliseconds. */
+export function deviceNow(): number {
+  return performance.now()
 }
 
 /** Reads a number that changes with time, and draws the screen again only when it is another one. */

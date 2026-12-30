@@ -4,6 +4,7 @@ import { cn } from "cn"
 
 import { Button } from "@meujogo/ui/components/ui/button"
 import { Icon } from "@meujogo/ui/components/icon"
+import { coverToasts } from "@meujogo/ui/components/ui/sonner"
 import { mdiClose } from "@mdi/js"
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
@@ -34,6 +35,12 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
   )
 }
 
+/** For as long as the sheet is on the screen. */
+function ToastCover() {
+  React.useEffect(coverToasts, [])
+  return null
+}
+
 function SheetContent({
   className,
   children,
@@ -56,6 +63,7 @@ function SheetContent({
         )}
         {...props}
       >
+        <ToastCover />
         {children}
         {showCloseButton && (
           <SheetPrimitive.Close

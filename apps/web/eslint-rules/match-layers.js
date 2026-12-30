@@ -1,0 +1,149 @@
+import path from "node:path"
+
+const WEB_ROOT = path.resolve(import.meta.dirname, "..")
+const MATCH_ROOT = path.join(WEB_ROOT, "features/match")
+/** Outside the feature, what some layer may import. */
+const SHARED_MODULES = ["lib/api-client", "lib/server-clock"]
+/** Outside the feature, what holds to the same as the use cases, which import it. */
+const APPLICATION_MODULES = ["lib/server-clock"]
+
+/** What each layer may import from the app. `ui` puts the others together, and may import anything. */
+const ALLOWED_TARGETS = {
+  application: ["application", ...APPLICATION_MODULES],
+  adapters: ["application", "adapters", ...SHARED_MODULES],
+}
+
+/** Of `@meujogo/shared`, the use cases take only types: its schemas belong to the network. */
+const PACKAGES = {
+  application: { "@meujogo/engines": "all", "@meujogo/shared": "types" },
+  adapters: { "@meujogo/engines": "all", "@meujogo/shared": "all" },
+}
+
+const TEST_PACKAGES = ["vitest"]
+
+const BROWSER_GLOBALS = [
+  "fetch",
+  "indexedDB",
+  "window",
+  "document",
+  "navigator",
+  "globalThis",
+  "self",
+  "XMLHttpRequest",
+  "localStorage",
+  "sessionStorage",
+  "EventSource",
+  "WebSocket",
+]
+
+function moduleOf(file) {
+  return path.relative(WEB_ROOT, file).replace(/\.[jt]sx?$/, "")
+}
+
+function layerOf(file) {
+  if (APPLICATION_MODULES.includes(moduleOf(file))) return "application"
+  const [layer, ...rest] = path.relative(MATCH_ROOT, file).split(path.sep)
+  return rest.length > 0 && layer in ALLOWED_TARGETS ? layer : null
+}
+
+function targetOf(resolved) {
+  const inWeb = moduleOf(resolved)
+  if (SHARED_MODULES.includes(inWeb)) return inWeb
+  const [first, ...rest] = path.relative(MATCH_ROOT, resolved).split(path.sep)
+  return first === ".." || rest.length === 0 ? "outside" : first
+}
+
+function packageName(source) {
+  const parts = source.split("/")
+  return source.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0]
+}
+
+/** `import type { A }`, `export type { A } from` and `import { type A }`. */
+function isTypeOnly({ importKind, exportKind, specifiers = [] }) {
+  if (importKind === "type" || exportKind === "type") return true
+  return (
+    specifiers.length > 0 &&
+    specifiers.every(
+      (specifier) =>
+        specifier.importKind === "type" || specifier.exportKind === "type"
+    )
+  )
+}
+
+function isAllowedPackage(layer, source, declaration, isTest) {
+  const name = packageName(source)
+  if (isTest && TEST_PACKAGES.includes(name)) return true
+  const allowed = PACKAGES[layer][name]
+  return allowed === "all" || (allowed === "types" && isTypeOnly(declaration))
+}
+
+const dependencyDirection = {
+  meta: {
+    type: "problem",
+    docs: {
+      description: "The use cases of the match know neither React nor the network.",
+    },
+    messages: {
+      layer: "{{from}} cannot import {{target}}: dependencies point inward.",
+      package: "{{from}} cannot import {{source}}.",
+      dynamic: "{{from}} cannot import what is only known when it runs.",
+      global: "{{from}} cannot use {{name}}: it has to come in as a parameter.",
+    },
+    schema: [],
+  },
+  create(context) {
+    const from = layerOf(context.filename)
+    if (!from) return {}
+    const isTest = /\.test\.ts$/.test(context.filename)
+    const directory = path.dirname(context.filename)
+
+    function check(node, declaration) {
+      const source = node?.value
+      if (typeof source !== "string") return
+      if (!source.startsWith(".")) {
+        if (!isAllowedPackage(from, source, declaration, isTest)) {
+          context.report({ node, messageId: "package", data: { from, source } })
+        }
+        return
+      }
+      const target = targetOf(path.resolve(directory, source))
+      if (!ALLOWED_TARGETS[from].includes(target)) {
+        context.report({ node, messageId: "layer", data: { from, target } })
+      }
+    }
+
+    function checkDynamic(node) {
+      if (typeof node.source.value === "string") check(node.source, node)
+      else context.report({ node: node.source, messageId: "dynamic", data: { from } })
+    }
+
+    function checkGlobals() {
+      const { globalScope } = context.sourceCode.scopeManager
+      const declared = globalScope.variables.flatMap(({ defs, references }) =>
+        defs.length === 0 ? references : []
+      )
+      for (const { identifier } of [...globalScope.through, ...declared]) {
+        if (!BROWSER_GLOBALS.includes(identifier.name)) continue
+        context.report({
+          node: identifier,
+          messageId: "global",
+          data: { from, name: identifier.name },
+        })
+      }
+    }
+
+    return {
+      ImportDeclaration: (node) => check(node.source, node),
+      ExportNamedDeclaration: (node) => check(node.source, node),
+      ExportAllDeclaration: (node) => check(node.source, node),
+      ImportExpression: checkDynamic,
+      TSImportType: (node) => check(node.source, { importKind: "type" }),
+      ...(from === "application" ? { "Program:exit": checkGlobals } : {}),
+    }
+  },
+}
+
+export default {
+  meta: { name: "match-layers" },
+  rules: { "dependency-direction": dependencyDirection },
+}

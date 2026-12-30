@@ -1,9 +1,27 @@
 import { useTheme } from "next-themes"
-import { Toaster as Sonner, toast, type ToasterProps } from "sonner"
+import { Toaster as Sonner, toast, type ExternalToast, type ToasterProps } from "sonner"
 import { Icon } from "@meujogo/ui/components/icon"
 import { mdiAlert, mdiCheckCircle, mdiCloseOctagon, mdiInformation, mdiLoading } from "@mdi/js"
 
-const Toaster = ({ ...props }: ToasterProps) => {
+const FAILURES = "failures"
+
+const Toaster = (props: ToasterProps) => (
+  <>
+    <ThemedSonner {...props} />
+    {/* Apart, because the others pile up with only the last one readable. */}
+    <ThemedSonner
+      {...props}
+      id={FAILURES}
+      position="top-center"
+      expand
+      visibleToasts={5}
+      className="toaster-failures"
+      containerAriaLabel="Falhas"
+    />
+  </>
+)
+
+const ThemedSonner = (props: ToasterProps) => {
   const { theme = "system" } = useTheme()
 
   return (
@@ -40,12 +58,83 @@ const Toaster = ({ ...props }: ToasterProps) => {
   )
 }
 
-type UndoToastOptions = {
+/** Quantos sheets estão na tela: embaixo deles, uma falha espera em vez de passar sem ser vista. */
+let covers = 0
+
+/** Deixa os avisos de lance embaixo do que abriu, até chamar o que ela devolve. */
+function coverToasts(): () => void {
+  covers += 1
+  renewFailures()
+  return () => {
+    covers -= 1
+    renewFailures()
+  }
+}
+
+/** O Sonner só recomeça a contar o tempo de um aviso que muda. */
+function renewFailures() {
+  for (const shown of toast.getToasts()) {
+    if ("title" in shown && shown.toasterId === FAILURES) showFailure(shown.title, shown.id)
+  }
+}
+
+function showFailure(title: ExternalToast["description"], id?: string | number) {
+  return toast.error(title, {
+    id,
+    duration: covers > 0 ? Infinity : 10_000,
+    toasterId: FAILURES,
+    className: "pointer-events-none!",
+  })
+}
+
+type SnackbarOptions = {
   /** Caminho MDI mostrado antes da mensagem. */
   icon?: string
   /** Em milissegundos. */
   duration?: number
+}
+
+type NoticeToastOptions = SnackbarOptions & {
+  /** De um aviso que já está na tela, para trocar o texto dele. */
+  id?: string | number
+}
+
+type UndoToastOptions = SnackbarOptions & {
   label?: string
+}
+
+function Snackbar({ icon, message, children }: { icon?: string; message: string; children?: React.ReactNode }) {
+  return (
+    <div
+      role="status"
+      className="flex min-h-12 w-(--width) max-w-[calc(100vw-2rem)] items-center gap-2 rounded-lg bg-snackbar py-1 pr-2 pl-4 font-body text-white dark:ring-1 dark:ring-white/10"
+    >
+      {icon ? <Icon path={icon} className="size-5 shrink-0 text-white" /> : null}
+      <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-tight font-semibold wrap-anywhere">{message}</span>
+      {children}
+    </div>
+  )
+}
+
+/**
+ * Snackbar escuro que só conta o que aconteceu, no pé da tela. O toque passa por
+ * ele, para não travar o que está embaixo.
+ */
+function toastNotice(message: string, { icon, duration = 5000, id }: NoticeToastOptions = {}) {
+  return toast.custom(() => <Snackbar icon={icon} message={message} />, {
+    id,
+    duration,
+    position: "bottom-center",
+    className: "pointer-events-none!",
+  })
+}
+
+/**
+ * O que não deu certo, um por falha e todos legíveis, no topo da tela. O toque passa por ele, para não
+ * travar o que está embaixo.
+ */
+function toastFailure(message: string, { id }: Pick<NoticeToastOptions, "id"> = {}) {
+  return showFailure(<span role="alert">{message}</span>, id)
 }
 
 /**
@@ -59,12 +148,7 @@ function toastUndo(
 ) {
   return toast.custom(
     (id) => (
-      <div
-        role="status"
-        className="flex h-12 w-(--width) max-w-[calc(100vw-2rem)] items-center gap-2 rounded-lg bg-snackbar pr-2 pl-4 font-body text-white dark:ring-1 dark:ring-white/10"
-      >
-        {icon ? <Icon path={icon} className="size-5 text-white" /> : null}
-        <span className="min-w-0 flex-1 truncate text-sm font-semibold">{message}</span>
+      <Snackbar icon={icon} message={message}>
         <button
           type="button"
           className="relative ml-auto inline-flex h-9 shrink-0 items-center rounded-full px-3 text-sm font-bold text-lavender outline-none after:absolute after:inset-x-0 after:-inset-y-1 hover:bg-white/8 focus-visible:ring-3 focus-visible:ring-ring"
@@ -75,11 +159,11 @@ function toastUndo(
         >
           {label}
         </button>
-      </div>
+      </Snackbar>
     ),
     { duration }
   )
 }
 
-export { Toaster, toast, toastUndo }
-export type { UndoToastOptions }
+export { coverToasts, Toaster, toast, toastFailure, toastNotice, toastUndo }
+export type { NoticeToastOptions, UndoToastOptions }

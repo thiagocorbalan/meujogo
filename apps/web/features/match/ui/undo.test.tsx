@@ -6,7 +6,7 @@ import { expectChangeNotice, signInOnAnotherTab } from "../../access/test-suppor
 import { SESSION as ACCOUNT } from "../../group-shell/testing"
 import { refusal } from "../../players/test-support"
 import { later } from "../../sessions/test-support"
-import { button, changeElsewhere, goalOf, idOf, matchWith, openMatch, PLACE, PLAYERS, ROUTES, scoreIs, type OpenedMatch } from "./testing"
+import { button, changeElsewhere, goalOf, idOf, matchWith, openMatch, PLACE, PLAYERS, ROUTES, scoreIs, startMatch, type OpenedMatch } from "./testing"
 
 const { KEEPER, ANA, CAIO } = PLAYERS
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
@@ -20,30 +20,30 @@ vi.mock("next/navigation", () => ({
 vi.mock("../../../lib/auth-client", () => ({ authClient: auth }))
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: Date.UTC(2031, 0), shouldAdvanceTime: true })
+  vi.useFakeTimers({ now: Date.UTC(2031, 0), toFake: ["Date", "performance"] })
   auth.getSession.mockResolvedValue({ data: ACCOUNT, error: null })
 })
 
 afterEach(() => {
   toast.dismiss()
   cleanup()
-  vi.clearAllTimers()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
 
-const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+/** What just showed up starts to take the taps. */
+const settle = () => vi.advanceTimersByTime(500)
+const refreshed = (api: OpenedMatch) => waitFor(() => expect(api.queryClient.isFetching() + api.queryClient.isMutating()).toBe(0))
+const lost = () => Promise.reject(new TypeError("Failed to fetch"))
 const undoButton = () => screen.queryByRole("button", { name: "Desfazer" })
 const undone = (event: MatchEvent) => matchWith([], { voidedEventIds: [event.id] })
 const undoes = (api: OpenedMatch) => api.writes().filter(({ route }) => route === ROUTES.undo)
 const last = goalOf(1, ANA)
 const withLast = (event = last) => matchWith([event], { undoableEventId: event.id })
 
-/** The API takes the goals and the assists, and undoes nothing until the test says so. */
-async function openAndScore(name: string) {
-  const api = await openMatch(matchWith([]))
-  await pass(500)
+/** The API takes the goals and the assists, and undoes the last one. */
+function takeEverything(api: OpenedMatch) {
   api.handlers[ROUTES.events] = ({ body }) => {
     const { clientEventId: id, playerId } = body as RecordEventRequest
     const player = [KEEPER, ANA, CAIO].find((one) => one.id === playerId)!
@@ -58,9 +58,15 @@ async function openAndScore(name: string) {
     api.has.match = matchWith([], { voidedEventIds: api.has.match.events.map(({ id }) => id) })
     return Response.json(api.has.match)
   }
+}
+
+async function openAndScore(name: string) {
+  const api = await openMatch(matchWith([]))
+  takeEverything(api)
+  settle()
   fireEvent.click(button(`Marcar gol de ${name}`))
   await screen.findByText(`Gol de ${name} registrado`)
-  await pass(500)
+  settle()
   return api
 }
 
@@ -76,7 +82,7 @@ describe("the notice of what was just recorded", () => {
     expect(screen.queryByRole("region", { name: "Assistência de?" })).toBeNull()
     expect(await screen.findByText("Gol de Ana desfeito.")).toBeDefined()
     await waitFor(() => expect(undoes(api)).toHaveLength(1))
-    await pass(100)
+    await refreshed(api)
     scoreIs(0, 0)
     expect(undoes(api)).toHaveLength(1)
   })
@@ -87,47 +93,57 @@ describe("the notice of what was just recorded", () => {
   ])("undoes what came from \"%s\" too", async (action, name, results, recorded, undone) => {
     const api = await openMatch(matchWith([]))
     api.handlers[ROUTES.events] = () => later().response
-    await pass(500)
+    settle()
     fireEvent.click(button(action))
     const sheet = within(await screen.findByRole("dialog"))
-    await pass(500)
+    settle()
     fireEvent.click(await sheet.findByRole("button", { name }))
-    await pass(500)
+    settle()
     for (const result of results) fireEvent.click(await sheet.findByRole("button", { name: result }))
     await screen.findByText(recorded)
-    await pass(500)
+    settle()
     fireEvent.click(screen.getByRole("button", { name: "Desfazer", hidden: true }))
 
     expect(await screen.findByText(undone)).toBeDefined()
     scoreIs(0, 0)
   })
 
-  test("offers it for 5 s", async () => {
-    await openAndScore("Ana")
-    await pass(4000)
-    expect(undoButton()).not.toBeNull()
-    await pass(1500)
+  describe("with every timer moved by the test", () => {
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
 
-    expect(undoButton()).toBeNull()
-  })
+    beforeEach(async () => {
+      vi.useFakeTimers({ now: Date.UTC(2031, 0) })
+      takeEverything(startMatch(matchWith([])))
+      await pass(500)
+      fireEvent.click(button("Marcar gol de Ana"))
+      await pass(500)
+    })
 
-  test("still offers it once the assist is chosen", async () => {
-    await openAndScore("Ana")
-    fireEvent.click(button("Assistência de Marcão"))
-    await screen.findByText("Gol de Ana, assistência de Marcão")
-    expect(screen.getAllByRole("button", { name: "Desfazer" })).toHaveLength(1)
-    await pass(500)
-    fireEvent.click(undoButton()!)
+    test("offers it for 5 s", async () => {
+      await pass(4000)
+      expect(undoButton()).not.toBeNull()
+      await pass(1500)
 
-    scoreIs(0, 0)
-    expect(await screen.findByText("Gol de Ana desfeito.")).toBeDefined()
+      expect(undoButton()).toBeNull()
+    })
+
+    test("still offers it once the assist is chosen", async () => {
+      fireEvent.click(button("Assistência de Marcão"))
+      await pass(500)
+      expect(screen.getByText("Gol de Ana, assistência de Marcão")).toBeDefined()
+      expect(screen.getAllByRole("button", { name: "Desfazer" })).toHaveLength(1)
+      fireEvent.click(undoButton()!)
+      await pass(500)
+
+      scoreIs(0, 0)
+      expect(screen.getByText("Gol de Ana desfeito.")).toBeDefined()
+    })
   })
 
   test("goes away when the event cannot be undone any more", async () => {
     const api = await openAndScore("Ana")
     await changeElsewhere(api, matchWith([], { voidedEventIds: api.has.match.events.map(({ id }) => id) }))
-    await pass(100)
-    scoreIs(0, 0)
+    await waitFor(() => scoreIs(0, 0))
 
     await waitFor(() => expect(undoButton()).toBeNull())
   })
@@ -137,7 +153,7 @@ describe("\"Desfazer último\"", () => {
   const ask = async () => {
     fireEvent.click(button("Desfazer último"))
     const question = within(await screen.findByRole("alertdialog"))
-    await pass(500)
+    settle()
     return question
   }
 
@@ -190,22 +206,23 @@ describe("\"Desfazer último\"", () => {
     expect(await question.findByText("Esse não é mais o seu último lance.")).toBeDefined()
     expect(screen.getByRole("alertdialog", { name: "Desfazer o gol de Ana?" })).toBeDefined()
     fireEvent.click(question.getByRole("button", { name: "Desfazer" }))
-    await pass(100)
+    await refreshed(api)
     expect(api.writes()).toEqual([])
     scoreIs(1, 1)
   })
 
   test.each([
-    ["changed by the admin", undone(last), "Esse lance já foi mexido pelo admin."],
-    ["not the last one", withLast(), "Gol de Ana não foi desfeito. Esse não é mais o seu último lance."],
-  ])("refused because it was %s, says so", async (_, known, text) => {
+    ["changed by the admin", () => Response.json(undone(last)), "Esse lance já foi mexido pelo admin."],
+    ["not the last one", () => Response.json(withLast()), "Gol de Ana não foi desfeito. Esse não é mais o seu último lance."],
+    ["refused, with no way to know why", lost, "Gol de Ana não foi desfeito. Esse não é mais o seu último lance."],
+    ["of a match that is gone", () => refusal(404, "not_found", "Não encontramos."), "Gol de Ana não foi desfeito. Esse não é mais o seu último lance."],
+  ])("one that turns out to be %s says so", async (_, readAgain, text) => {
     const api = await openMatch(withLast())
-    const { response, answer } = later()
-    api.handlers[ROUTES.undo] = () => response
+    api.handlers[ROUTES.undo] = () => {
+      api.handlers[ROUTES.match] = readAgain
+      return refusal(409, "not_last_event", "Esse não é mais o seu último lance.")
+    }
     fireEvent.click((await ask()).getByRole("button", { name: "Desfazer" }))
-    await waitFor(() => expect(undoes(api)).toHaveLength(1))
-    await changeElsewhere(api, { ...known, serverNow: new Date(Date.parse(known.serverNow) + 60_000).toISOString() })
-    answer(refusal(409, "not_last_event", "Esse não é mais o seu último lance."))
 
     expect((await screen.findByRole("alert")).textContent).toBe(text)
   })

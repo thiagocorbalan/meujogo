@@ -70,18 +70,24 @@ export function matchWith(events: MatchEvent[], fields: Partial<Match> = {}): Ma
 export const ENDED = { status: "finished", endedAt: "2026-11-10T23:02:59.000Z" } as const
 
 /** Opens the match, and lets the test change what the API has. */
-export async function openMatch(match: Match, { role = "admin", session = SESSION }: { role?: GroupRole; session?: Session } = {}) {
+export async function openMatch(...opening: Parameters<typeof startMatch>) {
+  const opened = startMatch(...opening)
+  await screen.findByRole("heading", { name: /de 6$/ })
+  return opened
+}
+
+/** Without waiting for it, for a test that moves every timer by itself. */
+export function startMatch(match: Match, { role = "admin", session = SESSION }: { role?: GroupRole; session?: Session } = {}) {
   const has = { match, session }
   const api = stubApi({
     [ROUTES.match]: () => Response.json(has.match),
     [ROUTES.session]: () => Response.json(has.session),
   })
   const queryClient = renderInGroup(<MatchScreen />, role)
-  await screen.findByRole("heading", { name: /de 6$/ })
   return { ...api, has, queryClient }
 }
 
-export type OpenedMatch = Awaited<ReturnType<typeof openMatch>>
+export type OpenedMatch = ReturnType<typeof startMatch>
 
 /** What another device did gets here. */
 export async function changeElsewhere({ has, queryClient }: OpenedMatch, match: Match) {

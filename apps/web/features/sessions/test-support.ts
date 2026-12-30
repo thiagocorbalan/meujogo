@@ -67,6 +67,8 @@ export function sessionOf(fields: Partial<Session> = {}): Session {
     teams: [],
     queue: [],
     setup: null,
+    matches: [],
+    changeover: null,
     ...fields,
   }
 }

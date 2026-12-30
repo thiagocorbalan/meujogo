@@ -1,7 +1,7 @@
 import { lastInstantOf, pausesOf, playedSeconds } from "./played-seconds.ts"
 import type { ReceivedClock } from "./types.ts"
 
-/** In all the pauses together, so that the delay of the network holds nobody back. */
+/** For the delay of the network in all the pauses together: beyond it, the confirmed time falls behind the played one. */
 const ARRIVAL_TOLERANCE_S = 5
 const SECOND_MS = 1000
 

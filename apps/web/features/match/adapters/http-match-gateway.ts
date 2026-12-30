@@ -1,5 +1,6 @@
 import {
   matchSchema,
+  MAX_PAUSES,
   MAX_PLAYED_SECONDS,
   type Match,
   type PauseRequest,
@@ -75,7 +76,12 @@ function writeOf(command: GatewayCommand): Write {
       return { method: "PUT", path: `/events/${command.goalEventId}/assist`, body }
     }
     default: {
-      const body: RecordEventRequest = { ...command, playedS: sendable(command.playedS) }
+      const body: RecordEventRequest = {
+        ...command,
+        playedS: sendable(command.playedS),
+        // In order, only the last one can be too many: a pause of this device that the server will not take.
+        seenPauses: command.seenPauses.slice(0, MAX_PAUSES),
+      }
       return { method: "POST", path: "/events", body }
     }
   }

@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest"
 import { applyMatchCommand, type MatchCommand } from "./apply-match-command.ts"
 import { scoreOf } from "./score-of.ts"
-import { PAUSE_1, PAUSE_2, clockWith, pause, second } from "./testing/clocks.ts"
+import {
+  PAUSE_1,
+  PAUSE_2,
+  PAUSE_3,
+  clockWith,
+  pause,
+  second,
+} from "./testing/clocks.ts"
 import { EXAMPLE_MATCH } from "./testing/example-match.ts"
 import {
   goal,
@@ -12,12 +19,13 @@ import {
   stateWith,
   stay,
 } from "./testing/states.ts"
-import type { MatchState } from "./types.ts"
+import type { MatchClock, MatchState } from "./types.ts"
 
 const GOAL = {
   type: "goal",
   clientEventId: "goal-1",
   playedS: 60,
+  seenPauses: [],
   playerId: "ana",
   isPenalty: false,
 } as const
@@ -25,12 +33,14 @@ const OWN_GOAL = {
   type: "own_goal",
   clientEventId: "own-goal-1",
   playedS: 60,
+  seenPauses: [],
   playerId: "ana",
 } as const
 const PENALTY = {
   type: "missed_penalty",
   clientEventId: "penalty-1",
   playedS: 60,
+  seenPauses: [],
   playerId: "ana",
   result: "saved",
 } as const
@@ -68,7 +78,12 @@ describe("recording an event", () => {
     "changes nothing when a $type is repeated, whatever it says now",
     (command) => {
       const recorded = stateOf(apply(stateWith(), command))
-      const again = { ...command, playerId: "nobody", playedS: 9_999 }
+      const again = {
+        ...command,
+        playerId: "nobody",
+        playedS: 9_999,
+        seenPauses: [PAUSE_1],
+      }
       const over = { ...recorded, clock: ended(100) }
       const voided = {
         ...recorded,
@@ -109,6 +124,127 @@ describe("recording an event", () => {
   it("accepts an event while the match is paused, in the second it stopped", () => {
     const state = stateWith({ clock: clockWith([pause(PAUSE_1, 60, null)]) })
     expect(eventsAfter(state, GOAL, 300)).toEqual([goal()])
+  })
+})
+
+describe("the second of an event, from a device that missed a pause", () => {
+  const STOPPED = clockWith([pause(PAUSE_1, 60, null)])
+  const RESUMED = clockWith([pause(PAUSE_1, 60, 660)])
+  const TWICE = clockWith([pause(PAUSE_1, 60, 100), pause(PAUSE_2, 160, 360)])
+
+  const secondOf = (
+    clock: MatchClock,
+    playedS: number,
+    seenPauses: readonly string[],
+    elapsed: number
+  ) => {
+    const command = { ...GOAL, playedS, seenPauses }
+    return eventsAfter(stateWith({ clock }), command, elapsed)[0]?.minuteS
+  }
+
+  it.each([GOAL, OWN_GOAL, PENALTY])(
+    "is where the time stopped, for a $type 10 minutes into the pause",
+    (command) => {
+      const state = stateWith({ clock: STOPPED })
+      const late = { ...command, playedS: 660 }
+      expect(eventsAfter(state, late, 660)).toMatchObject([
+        { type: command.type, minuteS: 60 },
+      ])
+    }
+  )
+
+  it("is where the time stopped, also when the event comes after the resume", () => {
+    expect(secondOf(RESUMED, 300, [], 900)).toBe(60)
+  })
+
+  it("is the time really played, for an event after the resume", () => {
+    expect(secondOf(RESUMED, 700, [], 700)).toBe(100)
+    expect(secondOf(RESUMED, 700, [], 2_000)).toBe(100)
+  })
+
+  it("leaves out only the pauses that the device did not know", () => {
+    expect(secondOf(TWICE, 200, [PAUSE_1], 1_000)).toBe(120)
+    expect(secondOf(TWICE, 340, [PAUSE_1], 1_000)).toBe(140)
+    expect(secondOf(TWICE, 200, [PAUSE_2], 1_000)).toBe(160)
+    expect(secondOf(TWICE, 200, [], 1_000)).toBe(120)
+    expect(secondOf(TWICE, 140, [PAUSE_1, PAUSE_2], 1_000)).toBe(140)
+  })
+
+  it("stays where the device saw it stop, when it knew of the pause and not of the resume", () => {
+    expect(secondOf(RESUMED, 60, [PAUSE_1], 800)).toBe(60)
+  })
+
+  it("ignores a pause that the match does not have, and one said twice", () => {
+    expect(secondOf(STOPPED, 62, [PAUSE_2], 300)).toBe(60)
+    expect(secondOf(RESUMED, 62, [PAUSE_2], 900)).toBe(60)
+    expect(secondOf(TWICE, 200, [PAUSE_1, PAUSE_1, PAUSE_3], 1_000)).toBe(120)
+  })
+
+  it("never comes after the played time, for a device up to 5 seconds ahead", () => {
+    expect(secondOf(STOPPED, 65, [PAUSE_1], 300)).toBe(60)
+    expect(secondOf(STOPPED, 305, [], 300)).toBe(60)
+    expect(secondOf(RESUMED, 705, [], 700)).toBe(100)
+  })
+
+  it("holds when the pauses do not start and end in whole seconds", () => {
+    const clock = clockWith([pause(PAUSE_1, 60.4, 100.7)])
+    expect(secondOf(clock, 60, [], 200)).toBe(60)
+    expect(secondOf(clock, 80, [], 200)).toBe(60)
+    expect(secondOf(clock, 101, [], 200)).toBe(60)
+    expect(secondOf(clock, 102, [], 200)).toBe(61)
+    for (let playedS = 0; playedS <= 159; playedS += 1) {
+      expect(secondOf(clock, playedS, [PAUSE_1], 200)).toBe(playedS)
+    }
+  })
+
+  it("refuses a second that the device cannot have seen", () => {
+    for (const [clock, playedS, seenPauses, elapsed] of [
+      [STOPPED, 66, [PAUSE_1], 300],
+      [STOPPED, 306, [], 300],
+      [STOPPED, 306, [PAUSE_2], 300],
+      [RESUMED, 106, [PAUSE_1], 700],
+      [RESUMED, 706, [], 700],
+      [STOPPED, -1, [], 300],
+      [STOPPED, 1.5, [], 300],
+    ] as const) {
+      const command = { ...GOAL, playedS, seenPauses }
+      expect(apply(stateWith({ clock }), command, elapsed)).toEqual(
+        refusedAs("impossible_played_second")
+      )
+    }
+  })
+
+  it("refuses the event when the match ended, whatever pauses it knew", () => {
+    const state = stateWith({ clock: { ...RESUMED, endedAt: second(700) } })
+    for (const seenPauses of [[], [PAUSE_1]]) {
+      expect(apply(state, { ...GOAL, seenPauses }, 800)).toEqual(
+        refusedAs("match_not_running")
+      )
+    }
+  })
+
+  it("is the one in which the players and the goalkeeper have to be there", () => {
+    const state = stateWith({
+      clock: STOPPED,
+      stays: [
+        stay("ana", "A", { leftAtS: 60 }),
+        stay("bia", "A", { leftAtS: 60 }),
+        stay("late", "A", { enteredAtS: 61 }),
+        stay("keo", "B", { role: "goalkeeper", leftAtS: 60 }),
+      ],
+    })
+    const late = { ...GOAL, playedS: 300 }
+    expect(eventsAfter(state, { ...late, assistPlayerId: "bia" }, 300)).toEqual(
+      [goal({ relatedPlayerId: "bia" })]
+    )
+    expect(eventsAfter(state, { ...PENALTY, playedS: 300 }, 300)).toEqual([
+      missedPenalty({ result: "saved", relatedPlayerId: "keo" }),
+    ])
+    for (const wrong of [{ playerId: "late" }, { assistPlayerId: "late" }]) {
+      expect(apply(state, { ...late, ...wrong }, 300)).toEqual(
+        refusedAs("player_not_on_field")
+      )
+    }
   })
 })
 

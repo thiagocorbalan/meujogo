@@ -328,6 +328,7 @@ describe("the match", () => {
           isPenalty: false,
           clientEventId: GOAL,
           playedS: 60,
+          seenPauses: [],
           playerId: scorer,
         },
       ],
@@ -362,5 +363,30 @@ describe("the match", () => {
       await send(method, `${path}${action}`, body)
       expect(told()).toEqual([])
     }
+  })
+
+  it("tells an event from a device that missed a pause, but not when it is refused", async () => {
+    const { id, path, scorer } = await start()
+    goTo(60)
+    await send("POST", `${path}/pause`, { clientEventId: PAUSE, playedS: 60 })
+    goTo(660)
+    told()
+    const goal = {
+      type: "goal",
+      isPenalty: false,
+      clientEventId: GOAL,
+      playedS: 660,
+      seenPauses: [PAUSE],
+      playerId: scorer,
+    }
+
+    await send("POST", `${path}/events`, goal, { expected: 400 })
+    expect(told()).toEqual([])
+
+    await send("POST", `${path}/events`, { ...goal, seenPauses: [] })
+    expect(told()).toEqual([here(["match"], { matchId: id })])
+
+    await send("POST", `${path}/events`, goal)
+    expect(told()).toEqual([])
   })
 })

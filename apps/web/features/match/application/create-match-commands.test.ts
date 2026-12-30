@@ -1,3 +1,4 @@
+import type { MatchPause } from "@meujogo/shared"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { buildMatchView } from "./build-match-view"
 import { idIn } from "./command-ids"
@@ -43,6 +44,11 @@ afterEach(() => {
 })
 
 const goalOf = (playerId: string): MatchIntent => ({ type: "goal", playerId, isPenalty: false })
+const pauseOf = (number: number, from: number, to?: number): MatchPause => ({
+  clientEventId: idOf(number),
+  pausedAt: instant(from),
+  resumedAt: to === undefined ? null : instant(to),
+})
 const shown = () => buildMatchView(server, commands.getSnapshot().pending)
 const errors = () => commands.getSnapshot().failures.map(({ error }) => error)
 const arrive = () => new Promise((resolve) => setTimeout(resolve))
@@ -70,7 +76,7 @@ describe("a command", () => {
     expect(shown().score).toEqual({ a: 1, b: 0 })
     await arrive()
     expect(gateway.sent).toEqual([
-      { type: "goal", playerId: ANA, isPenalty: false, clientEventId: idOf(101), playedS: 60 },
+      { type: "goal", playerId: ANA, isPenalty: false, clientEventId: idOf(101), playedS: 60, seenPauses: [] },
     ])
     gateway.accept(matchWith(command, 61))
 
@@ -311,7 +317,17 @@ describe("after the phone slept", () => {
     deviceMs += 5_000
     await arrive()
 
-    expect(gateway.sent).toEqual([{ ...intent, clientEventId: idOf(101), playedS: 300 }])
+    expect(gateway.sent).toEqual([{ ...intent, clientEventId: idOf(101), playedS: 300, seenPauses: [] }])
+  })
+
+  test("the goal goes with the pauses of the match that gives its second, and not with the ones of the screen", async () => {
+    sleptMs = 240_000
+    gateway.loaded = { ...awake(), pauses: [pauseOf(7, 100, 220)] }
+    submit(goalOf(ANA))
+    await arrive()
+
+    expect(gateway.sent).toMatchObject([{ playedS: 180, seenPauses: [idOf(7)] }])
+    expect(matchWith(gateway.sent[0]!, 301).events).toMatchObject([{ minuteS: 180 }])
   })
 
   test("without a way to read the match, the goal fails instead of going with the wrong second", async () => {
@@ -338,6 +354,87 @@ test("before the rules of the session are known, only the clock and the end can 
 
   submit({ type: "pause" })
   submit({ type: "finish" })
+})
+
+describe("the second of an event and the pauses that the device knew", () => {
+  const minuteS = (match: ReceivedMatch) => match.events.map((event) => event.minuteS)
+
+  /** The match that another device paused, once this one gets to know it. */
+  const receive = (pauses: MatchPause[], elapsed: number) => {
+    server = {
+      ...server,
+      match: exampleMatch({ pauses, serverNow: instant(elapsed), receivedAtMs: deviceMs, receivedAtWallMs: deviceMs }),
+    }
+  }
+
+  test.each<MatchIntent>([
+    goalOf(ANA),
+    { type: "own_goal", playerId: ANA },
+    { type: "missed_penalty", playerId: ANA, result: "saved" },
+  ])("%o goes with every pause of the match on the screen, also the ones that are over", (intent) => {
+    receive([pauseOf(7, 10, 20), pauseOf(8, 50)], 60)
+
+    expect(submit(intent).command).toMatchObject({ playedS: 40, seenPauses: [idOf(7), idOf(8)] })
+  })
+
+  test.each([
+    ["still open", pauseOf(7, 40), 70, 40],
+    ["already over, tapped during it", pauseOf(7, 40, 100), 110, 40],
+    ["already over, tapped after it", pauseOf(7, 40, 55), 70, 45],
+  ])("a goal on its way moves to its real second when a pause arrives, %s", async (_, pause, elapsed, expected) => {
+    const { command } = submit(goalOf(ANA))
+    await arrive()
+    expect(command).toMatchObject({ playedS: 60, seenPauses: [] })
+    expect(minuteS(shown())).toEqual([60])
+
+    deviceMs = elapsed * 1000
+    receive([pause], elapsed)
+    expect(minuteS(shown())).toEqual([expected])
+
+    gateway.accept(matchWith(command, elapsed + 1))
+    await arrive()
+    expect(commands.getSnapshot().pending).toEqual([])
+    expect(minuteS(shown())).toEqual([expected])
+  })
+
+  test("a goal after the pause of this device, still without an answer, stays where the time stopped", async () => {
+    gateway.loaded = server.match
+    submit({ type: "pause" })
+    deviceMs += 30_000
+    const { command } = submit(goalOf(ANA))
+    expect(command).toMatchObject({ playedS: 60, seenPauses: [idOf(101)] })
+    expect(minuteS(shown())).toEqual([60])
+
+    await arrive()
+    gateway.accept(matchWith(gateway.sent[0]!, 91))
+    await arrive()
+    expect(gateway.sent[1]).toEqual(command)
+    expect(minuteS(matchWith(command, 92))).toEqual([60])
+  })
+
+  test("the pause of this device that lost to an earlier one leaves the goal in the second of that one", async () => {
+    submit({ type: "pause" })
+    deviceMs += 30_000
+    const { command } = submit(goalOf(ANA))
+    gateway.loaded = exampleMatch({ pauses: [pauseOf(7, 40)], serverNow: instant(90), receivedAtMs: deviceMs })
+    await arrive()
+
+    expect(gateway.sent).toEqual([command])
+    expect(minuteS(shown())).toEqual([40])
+    expect(minuteS(matchWith(command, 91))).toEqual([40])
+  })
+
+  test("asked again after the network failed, both come from the match of the new tap", async () => {
+    const { settled } = submit(goalOf(ANA))
+    await arrive()
+    gateway.answer(new AnswerLost())
+    await settled
+    deviceMs = 90_000
+    receive([pauseOf(7, 40)], 90)
+    const { command } = submit(goalOf(ANA))
+
+    expect(command).toMatchObject({ clientEventId: idOf(101), playedS: 40, seenPauses: [idOf(7)] })
+  })
 })
 
 describe("RN-072: pausing and resuming", () => {

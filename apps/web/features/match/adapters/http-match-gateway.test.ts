@@ -1,4 +1,4 @@
-import { matchSchema, type Match } from "@meujogo/shared"
+import { MAX_PAUSES, matchSchema, type Match } from "@meujogo/shared"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { AnswerLost, GatewayUnavailable, SignInRequired, type GatewayCommand } from "../application/match-gateway"
 import { exampleMatch, idOf, PLAYERS } from "../application/testing/example"
@@ -28,7 +28,7 @@ const refuse = (status: number, body: unknown) => fetchStub.mockImplementation(a
 const failWith = (error: Error) => fetchStub.mockRejectedValue(error)
 
 describe("sending", () => {
-  const event = { clientEventId: idOf(5), playedS: 60, playerId: PLAYERS.ANA }
+  const event = { clientEventId: idOf(5), playedS: 60, seenPauses: [idOf(7)], playerId: PLAYERS.ANA }
 
   test.each<[GatewayCommand, string, unknown]>([
     [{ ...event, type: "goal", isPenalty: true }, "POST /events", { ...event, type: "goal", isPenalty: true }],
@@ -57,6 +57,13 @@ describe("sending", () => {
     expect(`${init?.method ?? ""} ${url.split(PATH)[1] ?? ""}`).toBe(route)
     expect(init?.body ? JSON.parse(init.body as string) : null).toEqual(body)
     expect(result).toEqual({ status: "accepted", match: { ...match, ...received } })
+  })
+
+  test("leaves out the pause without an answer when the server already has as many as it takes", async () => {
+    const answered = Array.from({ length: MAX_PAUSES }, (_, index) => idOf(1000 + index))
+    await gateway.send({ ...event, type: "own_goal", seenPauses: [...answered, idOf(7)] })
+
+    expect(JSON.parse(fetchStub.mock.calls[0]![1]?.body as string)).toMatchObject({ seenPauses: answered })
   })
 
   test("a refusal of the API brings its code and its words", async () => {

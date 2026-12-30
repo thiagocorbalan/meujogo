@@ -1,5 +1,10 @@
 import { z } from "zod"
-import { PLAYED_SECOND_INVALID, secondsSchema } from "./played-seconds.ts"
+import {
+  MAX_PAUSES,
+  PAUSE_INVALID,
+  PLAYED_SECOND_INVALID,
+  secondsSchema,
+} from "./played-seconds.ts"
 
 const EVENT_INVALID = "Lance inválido."
 const PLAYER_INVALID = "Jogador inválido."
@@ -59,6 +64,10 @@ const newEventSchema = z.object({
   clientEventId: z.uuid(EVENT_INVALID).toLowerCase(),
   /** The played time on the device when it happened. */
   playedS: secondsSchema(PLAYED_SECOND_INVALID),
+  /** The `clientEventId` of the pauses that the device knew when it read `playedS`. */
+  seenPauses: z
+    .array(z.uuid(PAUSE_INVALID).toLowerCase(), PAUSE_INVALID)
+    .max(MAX_PAUSES, PAUSE_INVALID),
   playerId: playerIdSchema,
 })
 

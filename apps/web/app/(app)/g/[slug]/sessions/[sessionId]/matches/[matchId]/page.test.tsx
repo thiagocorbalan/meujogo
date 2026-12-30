@@ -509,7 +509,7 @@ describe("RN-064 and RN-065: a goal with one tap", () => {
     expect(rowsOf("Vermelho")).toEqual(["Marcar gol de Caio, 1 gol na partida"])
     expect(await screen.findByText("Gol de Caio registrado")).toBeDefined()
     await waitFor(() => expect(api.writes()).toHaveLength(1))
-    expect(api.writes()[0]?.body).toMatchObject({ type: "goal", playerId: caio.id, isPenalty: false, playedS: 180 })
+    expect(api.writes()[0]?.body).toMatchObject({ type: "goal", playerId: caio.id, isPenalty: false, playedS: 180, seenPauses: [] })
   })
 
   test("a second tap on the same player waits 1.8 s, and shows that it is locked", async () => {
@@ -1334,6 +1334,19 @@ describe("the channel of the match", () => {
     publish(api, withGoals([goalOf(ana, { recordedByMe: false })], "03:05"))
 
     await scoreIs(1, 1)
+  })
+
+  test("a goal on its way moves to the minute of the pause that this device did not know of", async () => {
+    const api = await openLive()
+    api.handlers[EVENTS] = () => new Promise(() => {})
+    fireEvent.click(button("Marcar gol de Caio"))
+    expect(await screen.findByText("Caio 4'")).toBeDefined()
+
+    await reread(api, paused({ serverNow: at("03:05") }))
+    expect(await screen.findByText("Caio 3'")).toBeDefined()
+
+    await reread(api, matchOf({ pauses: resumed.pauses, serverNow: at("03:10") }))
+    expect(await screen.findByText("Caio 3'")).toBeDefined()
   })
 
   test("a read from before what is on the screen does not take the score back", async () => {

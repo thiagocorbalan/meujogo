@@ -91,6 +91,7 @@ import { DrizzleSessionWriter } from "./infrastructure/drizzle-session-writer.js
 import { SessionTransactionRunner } from "./infrastructure/session-transaction-runner.js"
 import { AttendanceController } from "./presentation/attendance.controller.js"
 import { DrawController } from "./presentation/draw.controller.js"
+import { SessionPresenter } from "./presentation/session-presenter.js"
 import { SessionsController } from "./presentation/sessions.controller.js"
 
 // The limit of `randomInt`.
@@ -344,6 +345,7 @@ const offeredToOtherModules: Provider[] = [
 @Module({
   controllers: [SessionsController, AttendanceController, DrawController],
   providers: [
+    SessionPresenter,
     ...adapters,
     ...useCases,
     ...attendanceUseCases,

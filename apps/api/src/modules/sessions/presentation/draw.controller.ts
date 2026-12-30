@@ -29,17 +29,14 @@ import type { AuthenticatedUser } from "../../../kernel/authenticated-user.js"
 import type { GroupAccess } from "../../../kernel/group-access.js"
 import { IMAGE_STORE, type ImageStore } from "../../../kernel/image-store.js"
 import type { DrawPreview } from "../application/draw-preview.js"
-import { GetSessionTeams } from "../application/get-session-teams.js"
 import type { RosterPlayer } from "../application/ports/attendance-roster.js"
 import { PreviewDraw } from "../application/preview-draw.js"
 import { PreviewLineup } from "../application/preview-lineup.js"
 import { ReopenAttendance } from "../application/reopen-attendance.js"
 import { SaveDraw } from "../application/save-draw.js"
-import type { SessionRef } from "../application/session-ref.js"
-import type { Session } from "../domain/session.js"
 import { DRAW_PREVIEW_THROTTLE } from "./draw-preview-throttle.js"
 import { toPlayerResponse } from "./player-response.js"
-import { toSessionResponse } from "./session-response.js"
+import { SessionPresenter } from "./session-presenter.js"
 
 @Controller("groups/:slug/sessions/:sessionId")
 export class DrawController {
@@ -48,7 +45,7 @@ export class DrawController {
     private readonly previewLineup: PreviewLineup,
     private readonly saveDraw: SaveDraw,
     private readonly reopenAttendance: ReopenAttendance,
-    private readonly getSessionTeams: GetSessionTeams,
+    private readonly presenter: SessionPresenter,
     @Inject(IMAGE_STORE) private readonly images: ImageStore
   ) {}
 
@@ -84,14 +81,14 @@ export class DrawController {
     @Body(new ZodValidationPipe(saveDrawRequestSchema))
     { teams, queue, attendanceVersion }: SaveDrawRequest
   ): Promise<SessionResponse> {
-    const ref = { groupId, sessionId }
     const session = await this.saveDraw.execute({
-      ...ref,
+      groupId,
+      sessionId,
       lineup: { teams, queue },
       attendanceVersion,
       changedBy: userId,
     })
-    return this.showSession(session, ref, userId)
+    return this.presenter.show(session, { groupId, userId })
   }
 
   @Post("reopen")
@@ -102,12 +99,12 @@ export class DrawController {
     @CurrentUser() { id: userId }: AuthenticatedUser,
     @Param("sessionId", UuidParamPipe) sessionId: string
   ): Promise<SessionResponse> {
-    const ref = { groupId, sessionId }
     const session = await this.reopenAttendance.execute({
-      ...ref,
+      groupId,
+      sessionId,
       changedBy: userId,
     })
-    return this.showSession(session, ref, userId)
+    return this.presenter.show(session, { groupId, userId })
   }
 
   private showPreview(
@@ -125,14 +122,5 @@ export class DrawController {
       })),
       queue: queue.map(toResponse),
     })
-  }
-
-  private async showSession(
-    session: Session,
-    ref: SessionRef,
-    userId: string
-  ): Promise<SessionResponse> {
-    const teams = await this.getSessionTeams.execute(ref)
-    return toSessionResponse(session, teams, { userId, images: this.images })
   }
 }

@@ -11,8 +11,6 @@ import { stateOf } from "./match-state"
 /** How long a second tap for the same player is taken as the same one. */
 export const REPEATED_TAP_MS = 1800
 
-export { DOUBLE_TAP_MS }
-
 export type MatchCommandsOptions = Pick<CommandDeliveryOptions, "gateway" | "storeMatch" | "onFailure"> & {
   /** Only differences are used. */
   now: () => DeviceMoment

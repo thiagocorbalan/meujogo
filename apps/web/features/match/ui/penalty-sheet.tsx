@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
+import { useSettled } from "../../../lib/use-settled"
 import { SheetStep } from "../../forms/sheet-step"
 import type { EventIntent } from "../application/command-of"
 import type { ReceivedMatch } from "../application/match-gateway"
@@ -7,7 +8,6 @@ import { hasGoalkeeperAgainst, teamsOf } from "../application/on-field"
 import { FieldPlayerPicker } from "./field-player-picker"
 import { MatchSheet } from "./match-sheet"
 import { playerNameIn } from "./match-texts"
-import { useSettled } from "./use-settled"
 
 type PenaltyIntent = Extract<EventIntent, { type: "goal" | "missed_penalty" }>
 

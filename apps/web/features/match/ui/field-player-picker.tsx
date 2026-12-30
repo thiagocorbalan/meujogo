@@ -1,7 +1,7 @@
 import type { MatchTeam } from "@meujogo/shared"
 import { PlayerPicker } from "@meujogo/ui/components/mj/player-picker"
+import { useSettled } from "../../../lib/use-settled"
 import { pickerPlayer } from "../../players/picker-player"
-import { useSettled } from "./use-settled"
 
 type FieldPlayerPickerProps = {
   label: string

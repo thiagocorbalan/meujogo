@@ -11,11 +11,11 @@ import {
   AlertDialogTitle,
 } from "@meujogo/ui/components/ui/alert-dialog"
 import { Button } from "@meujogo/ui/components/ui/button"
+import { useSettled } from "../../../lib/use-settled"
 import { scoreWithout } from "../application/build-match-view"
 import type { ReceivedMatch } from "../application/match-gateway"
 import { REFUSAL_TEXTS } from "./match-errors"
 import { questionAbout } from "./match-texts"
-import { useSettled } from "./use-settled"
 
 type UndoQuestionProps = {
   match: ReceivedMatch

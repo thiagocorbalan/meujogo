@@ -9,6 +9,7 @@ import type {
   RotationWriter,
 } from "../application/ports/rotation-store.js"
 import type { SessionRef } from "../application/session-ref.js"
+import { isMatch } from "./match-scope.js"
 
 export class DrizzleRotation implements RotationReader, RotationWriter {
   constructor(private readonly db: Database) {}
@@ -34,20 +35,8 @@ export class DrizzleRotation implements RotationReader, RotationWriter {
       )
   }
 
-  async saveQueueTeam(
-    { groupId, sessionId, matchId }: MatchRef,
-    teamId: string
-  ): Promise<void> {
-    await this.db
-      .update(match)
-      .set({ queueTeamId: teamId })
-      .where(
-        and(
-          eq(match.groupId, groupId),
-          eq(match.sessionId, sessionId),
-          eq(match.id, matchId)
-        )
-      )
+  async saveQueueTeam(ref: MatchRef, teamId: string): Promise<void> {
+    await this.db.update(match).set({ queueTeamId: teamId }).where(isMatch(ref))
   }
 
   async saveMoves(

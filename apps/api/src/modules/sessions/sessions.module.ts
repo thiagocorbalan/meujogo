@@ -388,7 +388,7 @@ const attendanceUseCases: Provider[] = [
       SessionTransactionRunner,
       SESSION_LOCK,
       ROSTER_READER,
-      ATTENDANCE_WRITER,
+      TeamMoves,
       MATCH_READER,
       LIVE_UPDATES,
     ],
@@ -396,7 +396,7 @@ const attendanceUseCases: Provider[] = [
       transactions: TransactionRunner,
       sessions: SessionLock,
       rosters: RosterReader,
-      writer: AttendanceWriter,
+      teamMoves: TeamMoves,
       matches: MatchReader,
       updates: LiveUpdates
     ) =>
@@ -404,7 +404,7 @@ const attendanceUseCases: Provider[] = [
         transactions,
         sessions,
         rosters,
-        writer,
+        teamMoves,
         matches,
         now,
         updates

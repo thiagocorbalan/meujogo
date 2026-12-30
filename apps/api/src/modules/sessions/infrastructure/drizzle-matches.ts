@@ -27,6 +27,7 @@ import type { SessionRef } from "../application/session-ref.js"
 import { MatchInProgressError } from "../domain/match-errors.js"
 import type { Match, MatchPause, MatchSummary } from "../domain/match.js"
 import { SessionInProgressError } from "../domain/session-errors.js"
+import { isMatch } from "./match-scope.js"
 import { isSession } from "./session-rows.js"
 
 const MATCH_COLUMNS = {
@@ -207,14 +208,6 @@ export class DrizzleMatches implements MatchReader, MatchWriter {
       throw error
     }
   }
-}
-
-function isMatch({ groupId, sessionId, matchId }: MatchRef): SQL | undefined {
-  return and(
-    eq(match.groupId, groupId),
-    eq(match.sessionId, sessionId),
-    eq(match.id, matchId)
-  )
 }
 
 function isInMatch({ groupId, sessionId, matchId }: MatchRef): SQL | undefined {

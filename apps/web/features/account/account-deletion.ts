@@ -54,11 +54,14 @@ export function useAccountDeletion(email: string) {
   /** The answer of a try was lost, so a missing session tells that it worked. */
   const mayBeDeleted = useRef(false)
 
+  /** The callbacks can be of a later render, with the account that signed in since then. */
+  const onMutate = () => email
+
   // For the whole mutation, and not where it is called, because the new access takes the screen away.
-  function onError(error: Error) {
+  function onError(error: Error, _input: unknown, sender = email) {
     if (error instanceof AccountChangedError) {
       warnAccountChanged(mayBeDeleted.current ? MAYBE_DELETED_TEXT : NOTHING_DELETED_TEXT)
-    } else if (isAnotherSignedIn(queryClient, email)) {
+    } else if (isAnotherSignedIn(queryClient, sender)) {
       return
     } else if (isSessionOver(error)) {
       if (mayBeDeleted.current) {
@@ -68,21 +71,23 @@ export function useAccountDeletion(email: string) {
       toast.error(SESSION_OVER_TEXT)
       forgetSignedOutAccount(queryClient)
     } else {
-      storeRefusal(queryClient, email, error)
+      storeRefusal(queryClient, sender, error)
     }
   }
 
   const reading = useMutation({
     mutationFn: () => rereadAccount(queryClient, email),
     networkMode: "always",
+    onMutate,
     onError,
   })
   const deletion = useMutation({
     mutationKey: DELETION_KEY,
     mutationFn: (confirmation: Confirmation) => deleteAccount(queryClient, email, confirmation, mayBeDeleted),
     networkMode: "always",
-    onSuccess: () => {
-      if (!isAnotherSignedIn(queryClient, email)) forgetAccount()
+    onMutate,
+    onSuccess: (_output, _confirmation, sender) => {
+      if (!isAnotherSignedIn(queryClient, sender)) forgetAccount()
     },
     onError,
   })

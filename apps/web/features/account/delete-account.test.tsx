@@ -4,6 +4,7 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { authClient } from "../../lib/auth-client"
 import { AccessGate } from "../access/access-gate"
+import { comeBackToTab, settle } from "../access/test-support"
 import { readLastGroup, saveLastGroup } from "../access/last-group"
 import { leaveApp } from "../access/leave-app"
 import { SESSION } from "../group-shell/testing"
@@ -471,6 +472,36 @@ describe("whose account it is", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
     expect(api.writes()).toEqual([])
     expect(leaveApp).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ["worked", deleted],
+    ["was refused", () => mustPassOn({ id: RACHA_GROUP.id, slug: RACHA_GROUP.slug, name: RACHA_GROUP.name })],
+    ["found the session over", () => refusal(401, "unauthenticated", "Entre para continuar.")],
+  ])("a deletion that %s after another account signed in leaves that one alone", async (_, answerLate) => {
+    let release = () => {}
+    const released = new Promise<void>((resolve) => (release = resolve))
+    const { api, queryClient } = openAccount(
+      accountOf(),
+      { [DELETE]: () => released.then(answerLate), "GET /groups": () => Response.json({ groups: [] }) },
+      (page) => <AccessGate>{page}</AccessGate>
+    )
+    await ask()
+    answer("Excluir conta")
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    api.handlers[ACCOUNT] = () => Response.json(accountOf({ email: "bia@email.com", players: [] }))
+    getSession.mockResolvedValue(OTHER)
+    await comeBackToTab(queryClient)
+    await screen.findByText("bia@email.com")
+    saveLastGroup("racha-da-bia")
+    release()
+    await act(settle)
+
+    expect(leaveApp).not.toHaveBeenCalled()
+    expect(readLastGroup()).toBe("racha-da-bia")
+    expect(screen.getByText("bia@email.com")).toBeDefined()
+    expect(notices()).toEqual([])
+    expect(screen.queryByRole("alertdialog")).toBeNull()
   })
 
   test("does not ask about an account that is not the one on the screen", async () => {

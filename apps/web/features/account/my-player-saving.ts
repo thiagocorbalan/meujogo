@@ -76,8 +76,10 @@ export function useSaveMyPlayer({ email, entry: { group, player }, onPhotoSaved 
       }
     },
     networkMode: "always",
-    onError: (error) => {
-      if (isAnotherSignedIn(queryClient, email)) return
+    // The callbacks can be of a later render, with the account that signed in since then.
+    onMutate: () => email,
+    onError: (error, _saving, sender = email) => {
+      if (isAnotherSignedIn(queryClient, sender)) return
       // Reading again without the session would take the screen away, with what was typed on it.
       if (error instanceof AccountNotConfirmedError || error instanceof PhotoRefusedError || isSessionOver(error)) return
       if (isMyPlayerGone(error)) {

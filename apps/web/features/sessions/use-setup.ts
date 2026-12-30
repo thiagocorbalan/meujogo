@@ -1,0 +1,134 @@
+import { useState } from "react"
+import {
+  saveSetupRequestSchema,
+  type FieldSide,
+  type SaveSetupRequest,
+  type Session,
+} from "@meujogo/shared"
+import { toast } from "@meujogo/ui/components/ui/sonner"
+import { useQueryClient } from "@tanstack/react-query"
+import { fieldErrorsOf } from "../../lib/api-client"
+import { isSavingSession, useSaveSetup } from "./session-queries"
+import {
+  changeVest,
+  chooseGoalkeeper,
+  chooseTeam,
+  draftOf,
+  errorsByPlace,
+  hasChanges,
+  isDrawn,
+  missingInMatch,
+  NO_EDITS,
+  requestOf,
+  teamIdsIn,
+  type DrawnSession,
+  type EmptyGoal,
+  type GoalChoice,
+  type GoalkeeperRequest,
+  type SetupErrors,
+  type SetupEdits,
+  type SetupRequestDraft,
+  type TeamVest,
+} from "./setup-draft"
+
+const NO_ERRORS: SetupErrors = { vests: {}, goals: {} }
+const NO_GOALS: ReadonlySet<string> = new Set()
+
+type SetupOptions = { slug: string; session: DrawnSession; email: string }
+
+/** What the person changed until it is saved, and then the goals of the 1st match that are still empty. */
+export function useSetup({ slug, session, email }: SetupOptions) {
+  const queryClient = useQueryClient()
+  const saving = useSaveSetup(slug, session.id, email)
+  const [edits, setEdits] = useState<SetupEdits>(NO_EDITS)
+  const [errors, setErrors] = useState<SetupErrors>(NO_ERRORS)
+  const [news, setNews] = useState("")
+  /** The goals that the person left empty, while the others are asked about. */
+  const [leftEmpty, setLeftEmpty] = useState<ReadonlySet<string> | null>(null)
+
+  const draft = draftOf(session, edits)
+  const emptyGoal = leftEmpty ? firstEmpty(session, leftEmpty) : null
+  /** The teams were drawn again on another device, and what was sent named the old ones. */
+  const haveTeamsChanged = saving.isError && namesOldTeam(session, saving.variables)
+
+  function edit(next: SetupEdits, happened = "") {
+    // A second tap can come before the screen is drawn again.
+    if (isSavingSession(queryClient, slug)) return
+    saving.reset()
+    setErrors(NO_ERRORS)
+    setNews(happened)
+    setEdits(next)
+  }
+
+  function pickTeam(side: FieldSide, teamId: string | null) {
+    const next = chooseTeam(session, edits, side, teamId)
+    const haveTraded = next.goals !== edits.goals && draft.goals.some(({ choice }) => choice)
+    edit(next, haveTraded ? "Os goleiros trocaram de lado com os times." : "")
+  }
+
+  function send(request: SaveSetupRequest, skipped: ReadonlySet<string>, onRefused?: (error: Error) => void) {
+    saving.mutate(request, {
+      onSuccess: (saved) => {
+        setEdits(NO_EDITS)
+        setNews("")
+        setLeftEmpty(isDrawn(saved) && firstEmpty(saved, skipped) ? skipped : null)
+        toast.success("Preparo salvo.")
+      },
+      onError: onRefused,
+    })
+  }
+
+  function save() {
+    if (isSavingSession(queryClient, slug)) return
+    saving.reset()
+    const request = requestOf(session, edits)
+    const parsed = saveSetupRequestSchema.safeParse(request)
+    setErrors(parsed.success ? NO_ERRORS : errorsByPlace(request, fieldsOf(parsed.error.issues)))
+    if (parsed.success) {
+      send(parsed.data, NO_GOALS, (error) => setErrors(errorsByPlace(request, fieldErrorsOf(error))))
+    }
+  }
+
+  /** Saves again, now with somebody in the empty goal. */
+  function fillGoal(goalkeeper: GoalkeeperRequest) {
+    if (isSavingSession(queryClient, slug)) return
+    const { goalkeepers, ...request } = requestOf(session, edits)
+    const parsed = saveSetupRequestSchema.safeParse({ ...request, goalkeepers: [...goalkeepers, goalkeeper] })
+    if (parsed.success) send(parsed.data, leftEmpty ?? NO_GOALS)
+  }
+
+  function leaveEmpty({ key }: EmptyGoal) {
+    const skipped = new Set([...(leftEmpty ?? []), key])
+    saving.reset()
+    setLeftEmpty(firstEmpty(session, skipped) ? skipped : null)
+  }
+
+  return {
+    draft,
+    news,
+    errors: haveTeamsChanged ? NO_ERRORS : errors,
+    failure: saving.error,
+    haveTeamsChanged,
+    isUnsaved: hasChanges(session, edits),
+    isSaving: saving.isPending,
+    emptyGoal,
+    pickVest: (teamId: string, vest: TeamVest) => edit(changeVest(edits, teamId, vest)),
+    pickGoalkeeper: (key: string, choice: GoalChoice | null) => edit(chooseGoalkeeper(edits, key, choice)),
+    pickTeam,
+    save,
+    fillGoal,
+    leaveEmpty,
+  }
+}
+
+function firstEmpty(session: DrawnSession, skipped: ReadonlySet<string>): EmptyGoal | null {
+  return missingInMatch(session).find(({ key }) => !skipped.has(key)) ?? null
+}
+
+function namesOldTeam({ teams }: Session, request: SetupRequestDraft): boolean {
+  return teamIdsIn(request).some((teamId) => !teams.some(({ id }) => id === teamId))
+}
+
+function fieldsOf(issues: readonly { path: readonly PropertyKey[]; message: string }[]): Record<string, string> {
+  return Object.fromEntries(issues.toReversed().map(({ path, message }) => [path.join("."), message]))
+}

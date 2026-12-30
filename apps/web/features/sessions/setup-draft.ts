@@ -1,0 +1,272 @@
+import {
+  comparableVestName,
+  type FieldSide,
+  type GoalkeeperFallbacks,
+  type GoalkeeperSlot,
+  type PlayerIdentity,
+  type SaveSetupRequest,
+  type Session,
+  type SessionTeam,
+  type Setup,
+  type VestColor,
+} from "@meujogo/shared"
+
+export type DrawnSession = Session & { setup: Setup }
+
+export type TeamVest = VestColor & { addToVenue: boolean }
+
+export type GoalChoice = {
+  player: PlayerIdentity
+  /** Who takes the line in the place of a field player. */
+  replacement: PlayerIdentity | null
+}
+
+export type MatchTeams = { teamAId: string | null; teamBId: string | null }
+
+/** Only what the person changed: the rest follows the game, even when it changes behind the screen. */
+export type SetupEdits = {
+  /** By the id of the team. */
+  vests: Readonly<Record<string, TeamVest>>
+  /** By the key of the goal; `null` leaves it empty. */
+  goals: Readonly<Record<string, GoalChoice | null>>
+  match: MatchTeams | null
+  /** The last match with both teams, which the goalkeepers of the sides are in place for. */
+  placedMatch: MatchTeams | null
+}
+
+export type SetupTeam = { id: string; name: string; vest: VestColor }
+
+export type SetupGoal = {
+  /** The side or the id of the team. */
+  key: string
+  slot: GoalkeeperSlot
+  /** Who defends it. Missing for a side until the match is chosen. */
+  team: SetupTeam | undefined
+  choice: GoalChoice | null
+}
+
+export type SetupDraft = {
+  teams: readonly SetupTeam[]
+  /** None when the game has no goalkeepers. */
+  goals: readonly SetupGoal[]
+  match: MatchTeams
+}
+
+/** `firstMatch` is missing while a team is. */
+export type SetupRequestDraft = Omit<SaveSetupRequest, "firstMatch"> & Partial<Pick<SaveSetupRequest, "firstMatch">>
+
+export type GoalkeeperRequest = SaveSetupRequest["goalkeepers"][number]
+
+export type SetupErrors = {
+  vests: Readonly<Record<string, string>>
+  goals: Readonly<Record<string, string>>
+  match?: string
+}
+
+export type EmptyGoal = { key: string; slot: GoalkeeperSlot; team: SessionTeam; fallbacks: GoalkeeperFallbacks }
+
+export const NO_EDITS: SetupEdits = { vests: {}, goals: {}, match: null, placedMatch: null }
+
+const SIDES: readonly FieldSide[] = ["a", "b"]
+const { compare } = new Intl.Collator("pt-BR")
+
+export function isDrawn(session: Session): session is DrawnSession {
+  return session.status === "drawn" && session.setup !== null
+}
+
+export function draftOf(session: DrawnSession, edits: SetupEdits): SetupDraft {
+  const vests = standingVests(session.teams, edits.vests)
+  const teams = session.teams.map((team) => teamWith(team, vests[team.id]))
+  const match = matchOf(session, edits)
+  const saved = savedChoices(session.setup)
+  const goals = slotsOf(session).map((slot) => {
+    const key = goalKeyOf(slot)
+    const teamId = defenderId(slot, match)
+    return {
+      key,
+      slot,
+      team: teams.find(({ id }) => id === teamId),
+      choice: edits.goals[key] === undefined ? (saved.get(key) ?? null) : edits.goals[key],
+    }
+  })
+  return { teams, goals, match }
+}
+
+export function changeVest(edits: SetupEdits, teamId: string, vest: TeamVest): SetupEdits {
+  return { ...edits, vests: { ...edits.vests, [teamId]: vest } }
+}
+
+export function chooseGoalkeeper(edits: SetupEdits, key: string, choice: GoalChoice | null): SetupEdits {
+  return { ...edits, goals: { ...edits.goals, [key]: choice } }
+}
+
+/** Trading the teams trades the goalkeepers too, because the side A is always of the Time A. */
+export function chooseTeam(
+  session: DrawnSession,
+  edits: SetupEdits,
+  side: FieldSide,
+  teamId: string | null
+): SetupEdits {
+  const match = { ...matchOf(session, edits), [side === "a" ? "teamAId" : "teamBId"]: teamId }
+  const placed = edits.placedMatch ?? session.setup.firstMatch
+  if (!isComplete(match)) return { ...edits, match }
+  const isTraded = match.teamAId === placed?.teamBId && match.teamBId === placed.teamAId
+  const goals = isTraded && session.config.goalkeeperMode === "fixed" ? tradedGoals(session, edits) : edits.goals
+  return { ...edits, match, placedMatch: match, goals }
+}
+
+/** Whoever can be in this goal now, by name. Includes who is already there. */
+export function goalkeeperOptions({ setup }: DrawnSession, { goals }: SetupDraft, key: string): GoalChoice[] {
+  const current = goals.find((goal) => goal.key === key)?.choice
+  const others = new Set(goals.flatMap(({ key: other, choice }) => (other === key || !choice ? [] : [choice.player.id])))
+  const saved = setup.goalkeepers.filter(({ slot, isImprovised }) => !isImprovised || goalKeyOf(slot) === key)
+  const choices: GoalChoice[] = [
+    ...(current ? [current] : []),
+    ...saved.map(({ player, replacement }) => ({ player, replacement })),
+    ...setup.availableGoalkeepers.map((player) => ({ player, replacement: null })),
+  ]
+  const byId = new Map(choices.toReversed().map((choice) => [choice.player.id, choice]))
+  return [...byId.values()]
+    .filter(({ player }) => !others.has(player.id))
+    .sort((one, other) => compare(one.player.nickname ?? one.player.name, other.player.nickname ?? other.player.name))
+}
+
+export function requestOf(session: DrawnSession, edits: SetupEdits): SetupRequestDraft {
+  const { goals, match } = draftOf(session, edits)
+  const vests = Object.entries(standingVests(session.teams, edits.vests)).map(([teamId, vest]) => ({ teamId, ...vest }))
+  return {
+    vests: vests.toSorted((one, other) => positionOf(session, one.teamId) - positionOf(session, other.teamId)),
+    goalkeepers: goals.flatMap(({ slot, choice }) => (choice ? [goalkeeperRequest(slot, choice)] : [])),
+    ...(isComplete(match) ? { firstMatch: match } : {}),
+  }
+}
+
+export function hasChanges(session: DrawnSession, edits: SetupEdits): boolean {
+  const matchKey = ({ teamAId, teamBId }: MatchTeams) => JSON.stringify([teamAId, teamBId])
+  return (
+    JSON.stringify(requestOf(session, edits)) !== JSON.stringify(requestOf(session, NO_EDITS)) ||
+    matchKey(matchOf(session, edits)) !== matchKey(matchOf(session, NO_EDITS))
+  )
+}
+
+/** The goals of the saved 1st match without anybody, the one of the Time A first. */
+export function missingInMatch({ teams, setup }: DrawnSession): EmptyGoal[] {
+  const match = setup.firstMatch
+  if (!match) return []
+  return [match.teamAId, match.teamBId].flatMap((teamId) => {
+    const team = teams.find(({ id }) => id === teamId)
+    const missing = setup.missingGoalkeepers.find(({ slot }) => defenderId(slot, match) === teamId)
+    return team && missing ? [{ ...missing, key: goalKeyOf(missing.slot), team }] : []
+  })
+}
+
+export function teamsWithoutGoalkeeper({ goals, match }: SetupDraft): SetupTeam[] {
+  return goals.flatMap(({ team, choice }) => (team && !choice && isPlaying(match, team.id) && isComplete(match) ? [team] : []))
+}
+
+export function waitingTeams({ teams, match }: SetupDraft): SetupTeam[] {
+  return isComplete(match) ? teams.filter(({ id }) => !isPlaying(match, id)) : []
+}
+
+/** `fields` by the path in the body, as the API and the contract tell them. */
+export function errorsByPlace(request: SetupRequestDraft, fields: Readonly<Record<string, string>>): SetupErrors {
+  const vests: Record<string, string> = {}
+  const goals: Record<string, string> = {}
+  let match: string | undefined
+  for (const [path, text] of Object.entries(fields)) {
+    const [field, position] = path.split(".")
+    const teamId = field === "vests" ? request.vests[Number(position)]?.teamId : undefined
+    const slot = field === "goalkeepers" ? request.goalkeepers[Number(position)]?.slot : undefined
+    if (teamId) vests[teamId] ??= text
+    if (slot) goals[goalKeyOf(slot)] ??= text
+    if (field === "firstMatch") match ??= text
+  }
+  return { vests, goals, ...(match === undefined ? {} : { match }) }
+}
+
+/** Every team that a request names. */
+export function teamIdsIn({ vests, goalkeepers, firstMatch }: SetupRequestDraft): string[] {
+  return [
+    ...vests.map(({ teamId }) => teamId),
+    ...goalkeepers.flatMap(({ slot }) => ("teamId" in slot ? [slot.teamId] : [])),
+    ...(firstMatch ? [firstMatch.teamAId, firstMatch.teamBId] : []),
+  ]
+}
+
+function goalKeyOf(slot: GoalkeeperSlot): string {
+  return "side" in slot ? slot.side : slot.teamId
+}
+
+function slotsOf({ config, teams }: DrawnSession): GoalkeeperSlot[] {
+  if (config.goalkeeperMode === "none") return []
+  return config.goalkeeperMode === "fixed" ? SIDES.map((side) => ({ side })) : teams.map(({ id }) => ({ teamId: id }))
+}
+
+function defenderId(slot: GoalkeeperSlot, { teamAId, teamBId }: MatchTeams): string | null {
+  if ("teamId" in slot) return slot.teamId
+  return slot.side === "a" ? teamAId : teamBId
+}
+
+function savedChoices({ goalkeepers }: Setup): Map<string, GoalChoice> {
+  return new Map(goalkeepers.map(({ slot, player, replacement }) => [goalKeyOf(slot), { player, replacement }]))
+}
+
+function goalkeeperRequest(slot: GoalkeeperSlot, { player, replacement }: GoalChoice): GoalkeeperRequest {
+  return { slot, playerId: player.id, ...(replacement ? { replacementPlayerId: replacement.id } : {}) }
+}
+
+function tradedGoals(session: DrawnSession, edits: SetupEdits): SetupEdits["goals"] {
+  const [a, b] = draftOf(session, edits).goals
+  return { a: b?.choice ?? null, b: a?.choice ?? null }
+}
+
+/** Without a team that left the game. */
+function matchOf({ teams, setup }: DrawnSession, edits: SetupEdits): MatchTeams {
+  const { teamAId, teamBId } = edits.match ?? setup.firstMatch ?? { teamAId: null, teamBId: null }
+  const inGame = (teamId: string | null) => (teams.some(({ id }) => id === teamId) ? teamId : null)
+  return { teamAId: inGame(teamAId), teamBId: inGame(teamBId) }
+}
+
+function isComplete(match: MatchTeams): match is { teamAId: string; teamBId: string } {
+  return match.teamAId !== null && match.teamBId !== null
+}
+
+function isPlaying({ teamAId, teamBId }: MatchTeams, teamId: string): boolean {
+  return teamId === teamAId || teamId === teamBId
+}
+
+function teamWith({ id, name, colorName, colorHex }: SessionTeam, vest: VestColor | undefined): SetupTeam {
+  return vest
+    ? { id, name: `Time ${vest.name}`, vest: { name: vest.name, hex: vest.hex } }
+    : { id, name, vest: { name: colorName, hex: colorHex } }
+}
+
+function positionOf({ teams }: Session, teamId: string): number {
+  return teams.findIndex(({ id }) => id === teamId)
+}
+
+/** The changes that are still possible: not the ones of a color that another team got meanwhile. */
+function standingVests(teams: readonly SessionTeam[], vests: SetupEdits["vests"]): Record<string, TeamVest> {
+  const standing = teams.flatMap((team) => {
+    const vest = vests[team.id]
+    return vest && (vest.addToVenue || !isSameVest(vest, colorOf(team))) ? [{ team, vest }] : []
+  })
+  const kept = standing.filter(
+    ({ vest }) => !teams.some((other) => !standing.some(({ team }) => team === other) && isClash(vest, colorOf(other)))
+  )
+  const result = Object.fromEntries(kept.map(({ team, vest }) => [team.id, vest]))
+  // A team that goes back to its color can take the one that another change counted on.
+  return kept.length === standing.length ? result : standingVests(teams, result)
+}
+
+function colorOf({ colorName, colorHex }: SessionTeam): VestColor {
+  return { name: colorName, hex: colorHex }
+}
+
+function isSameVest(one: VestColor, other: VestColor): boolean {
+  return one.name === other.name && one.hex === other.hex
+}
+
+function isClash(one: VestColor, other: VestColor): boolean {
+  return one.hex === other.hex || comparableVestName(one.name) === comparableVestName(other.name)
+}

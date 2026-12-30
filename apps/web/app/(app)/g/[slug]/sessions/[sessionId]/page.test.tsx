@@ -332,7 +332,7 @@ describe("with the teams drawn", () => {
       expect.stringMatching(/Igor.*Convidado · ELO 1200$/),
     ])
     expect(await screen.findByText("Goleiros")).toBeDefined()
-    expect(hero()).toBe("2times sorteados3 de linha · 2 na filaGoleiros 1/3")
+    expect(hero()).toBe("2times sorteados3 de linha · 2 na filaGoleiros 1/3Preparar a 1ª partida")
     expect(document.querySelectorAll('[data-slot="hero"]')).toHaveLength(1)
   })
 
@@ -374,7 +374,10 @@ describe("with the teams drawn", () => {
     expect(linkTo("Ver a presença")).toBe(`${GAME_PATH}/attendance`)
     expect(linkTo("Ressortear")).toBe(canChange ? `${GAME_PATH}/draw` : undefined)
     expect(screen.queryByRole("button", { name: "Reabrir presença" }) !== null).toBe(canChange)
-    expect(screen.queryByText(/1ª partida/)).toBeNull()
+    const prepare = screen.queryByRole("button", { name: "Preparar a 1ª partida" })
+    expect(prepare !== null).toBe(canChange)
+    if (prepare) fireEvent.click(prepare)
+    expect(navigation.push.mock.calls).toEqual(canChange ? [[`${GAME_PATH}/setup`]] : [])
   })
 
   test("a spot that opened is filled from here", async () => {

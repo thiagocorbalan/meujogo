@@ -1,0 +1,166 @@
+"use client"
+
+import { useEffect, useRef } from "react"
+import { useParams } from "next/navigation"
+import type { GroupRole, Session } from "@meujogo/shared"
+import { Icon } from "@meujogo/ui/components/icon"
+import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
+import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
+import { Button } from "@meujogo/ui/components/ui/button"
+import { iconPath } from "@meujogo/ui/icons"
+import { courtName } from "../courts/court-names"
+import { LeaveDialog } from "../forms/leave-dialog"
+import { SaveButton } from "../forms/save-button"
+import { DetailScreen } from "../group-shell/detail-screen"
+import { LoadError } from "../group-shell/load-error"
+import { isAdminRole } from "../group-shell/roles"
+import { useCurrentGroup } from "../group-shell/use-current-group"
+import { useLeaveGuard } from "../navigation/use-leave-guard"
+import { ClosedGame, useTitleFocusWhenOver } from "./closed-game"
+import { EmptyGoalSheet } from "./empty-goal-sheet"
+import { FreshGame } from "./fresh-game"
+import { sessionPath } from "./session-paths"
+import { useReloadSession } from "./session-queries"
+import { isOperatorRole } from "./session-roles"
+import { isDrawn, type DrawnSession, type SetupErrors } from "./setup-draft"
+import { SetupFailure } from "./setup-failure"
+import { SetupGoalkeepers } from "./setup-goalkeepers"
+import { SetupMatch } from "./setup-match"
+import { SetupVests } from "./setup-vests"
+import { useSetup } from "./use-setup"
+
+const TITLE = "Preparo da 1ª partida"
+
+export function SetupScreen() {
+  const { sessionId } = useParams<{ sessionId: string }>()
+  const { group, signedIn } = useCurrentGroup()
+  if (!group || !signedIn) return null
+
+  const { slug, role } = group
+  const { email } = signedIn.account
+  if (!isOperatorRole(role)) {
+    const gamePath = sessionPath(slug, sessionId)
+    return (
+      <DetailScreen title={TITLE} parentPath={gamePath}>
+        <ClosedGame title="Só quem é admin ou moderador prepara a partida." gamePath={gamePath} />
+      </DetailScreen>
+    )
+  }
+  // What is on the screen belongs to who chose it, in the role they had: not every role adds a color to the court.
+  return (
+    <FreshGame key={`${email} ${role} ${sessionId}`} title={TITLE} slug={slug} id={sessionId}>
+      {(session) => <GameSetup slug={slug} role={role} session={session} email={email} />}
+    </FreshGame>
+  )
+}
+
+type GameSetupProps<Game = Session> = { slug: string; role: GroupRole; session: Game; email: string }
+
+function GameSetup({ session, ...props }: GameSetupProps) {
+  const reload = useReloadSession(props.slug, session.id)
+  const gamePath = sessionPath(props.slug, session.id)
+  const isOver = session.status !== "drawn"
+  useTitleFocusWhenOver(isOver)
+
+  if (isDrawn(session)) return <OpenSetup {...props} session={session} />
+  return (
+    <DetailScreen title={TITLE} parentPath={gamePath}>
+      {isOver ? <ClosedGame title={overText(session)} gamePath={gamePath} /> : <LoadError onRetry={reload} />}
+    </DetailScreen>
+  )
+}
+
+function OpenSetup({ slug, role, session, email }: GameSetupProps<DrawnSession>) {
+  const setup = useSetup({ slug, session, email })
+  const { draft, errors, isSaving, emptyGoal } = setup
+  const guard = useLeaveGuard(setup.isUnsaved)
+  const contentRef = useErrorFocus(errors)
+
+  return (
+    <DetailScreen
+      title={TITLE}
+      subtitle={courtName(session.venue)}
+      parentPath={sessionPath(slug, session.id)}
+      onLeave={guard.onLeave}
+      footer={<SetupActions setup={setup} />}
+    >
+      {/* Always here, because a live region that arrives with its text is not read out. */}
+      <p role="status" aria-label="Andamento do preparo" className="sr-only">
+        {setup.news}
+      </p>
+      {/* The margins keep what has the focus clear of the header and of the action bar, which stay over it. */}
+      <div ref={contentRef} className="flex flex-col gap-6 [&_button]:scroll-mt-20 [&_button]:scroll-mb-48">
+        <SetupVests
+          teams={draft.teams}
+          vestSet={session.setup.vestSet}
+          isAdmin={isAdminRole(role)}
+          errors={errors.vests}
+          isBusy={isSaving}
+          onChange={setup.pickVest}
+        />
+        {draft.goals.length > 0 ? (
+          <SetupGoalkeepers
+            session={session}
+            draft={draft}
+            errors={errors.goals}
+            isBusy={isSaving}
+            onChange={setup.pickGoalkeeper}
+          />
+        ) : null}
+        <SetupMatch draft={draft} error={errors.match} isBusy={isSaving} onChange={setup.pickTeam} />
+      </div>
+      <EmptyGoalSheet
+        goal={emptyGoal}
+        session={session}
+        failure={setup.failure}
+        isSaving={isSaving}
+        onFill={setup.fillGoal}
+        onLeaveEmpty={setup.leaveEmpty}
+      />
+      <LeaveDialog open={guard.isAsking} onStay={guard.stay} onLeave={guard.leave} />
+    </DetailScreen>
+  )
+}
+
+function SetupActions({ setup }: { setup: ReturnType<typeof useSetup> }) {
+  const { failure, errors, haveTeamsChanged, emptyGoal, isSaving, save } = setup
+  return (
+    <ActionBar>
+      {haveTeamsChanged ? (
+        <ErrorMessage>Os times mudaram. Confira o preparo e salve de novo.</ErrorMessage>
+      ) : failure && !emptyGoal && !hasErrors(errors) ? (
+        <SetupFailure error={failure} />
+      ) : null}
+      <p className="pb-2 text-sm text-muted-foreground">A cor e os goleiros travam quando a partida começar.</p>
+      <div className="flex flex-wrap gap-2 *:flex-1">
+        <Button variant="secondary" disabled>
+          <Icon path={iconPath("whistle")} />
+          Começar a partida
+        </Button>
+        <SaveButton isSaving={isSaving} onClick={save}>
+          Salvar preparo
+        </SaveButton>
+      </div>
+    </ActionBar>
+  )
+}
+
+/** Takes who tried to save to the first thing to fix. */
+function useErrorFocus(errors: SetupErrors) {
+  const contentRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!hasErrors(errors)) return
+    contentRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"] button')?.focus()
+  }, [errors])
+  return contentRef
+}
+
+function hasErrors({ vests, goals, match }: SetupErrors): boolean {
+  return match !== undefined || Object.keys(vests).length > 0 || Object.keys(goals).length > 0
+}
+
+function overText({ status }: Session): string {
+  if (status === "canceled") return "Este jogo foi cancelado."
+  if (status === "preparing") return "Sorteie os times antes de preparar a 1ª partida."
+  return "A 1ª partida já começou. Coletes e goleiros estão definidos."
+}

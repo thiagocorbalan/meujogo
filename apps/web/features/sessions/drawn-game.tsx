@@ -1,11 +1,15 @@
 import { useRef } from "react"
+import { useRouter } from "next/navigation"
 import type { AttendanceCounter, GroupSummary, Session } from "@meujogo/shared"
-import { Hero, HeroNumber, HeroPill } from "@meujogo/ui/components/mj/hero"
+import { Icon } from "@meujogo/ui/components/icon"
+import { Hero, HeroAction, HeroNumber, HeroPill } from "@meujogo/ui/components/mj/hero"
+import { iconPath } from "@meujogo/ui/icons"
 import { LoadError } from "../group-shell/load-error"
 import { useAttendance, useSaveAttendance } from "./attendance-queries"
 import { HeroNum } from "./hero-num"
 import { OpenSpots } from "./open-spots"
 import { PlayerRow } from "./player-row"
+import { setupPath } from "./session-paths"
 import { isOperatorRole } from "./session-roles"
 import { QueueSection, TeamSection } from "./team-section"
 
@@ -13,6 +17,7 @@ type DrawnGameProps = { group: GroupSummary; session: Session; email: string }
 
 /** The teams of a game that did not start yet. */
 export function DrawnGame({ group: { slug, role }, session, email }: DrawnGameProps) {
+  const router = useRouter()
   const { attendance, savingIds, error, reload } = useAttendance(slug, session)
   const save = useSaveAttendance(slug, session.id, email)
   const isOperator = isOperatorRole(role)
@@ -31,7 +36,12 @@ export function DrawnGame({ group: { slug, role }, session, email }: DrawnGamePr
       ) : error ? (
         <LoadError onRetry={reload} />
       ) : null}
-      <DrawnHero session={session} counter={attendance?.counter} place={isOperator ? null : placeText(session)} />
+      <DrawnHero
+        session={session}
+        counter={attendance?.counter}
+        place={isOperator ? null : placeText(session)}
+        onSetUp={isOperator ? () => router.push(setupPath(slug, session.id)) : undefined}
+      />
       <section
         ref={teamsRef}
         tabIndex={-1}
@@ -57,13 +67,24 @@ type DrawnHeroProps = {
   counter: AttendanceCounter | undefined
   /** Where the reader plays. */
   place: string | null
+  /** Leads to the setup of the 1st match. */
+  onSetUp?: () => void
 }
 
-function DrawnHero({ session: { teams, queue }, counter, place }: DrawnHeroProps) {
+function DrawnHero({ session: { teams, queue }, counter, place, onSetUp }: DrawnHeroProps) {
   const playerCount = teams.reduce((count, { players }) => count + players.length, 0)
 
   return (
-    <Hero>
+    <Hero
+      action={
+        onSetUp ? (
+          <HeroAction onClick={onSetUp}>
+            <Icon path={iconPath("whistle")} />
+            Preparar a 1ª partida
+          </HeroAction>
+        ) : undefined
+      }
+    >
       <div>
         <HeroNumber value={teams.length} label="times sorteados" />
         <p className="mt-1 text-sm text-white/80">

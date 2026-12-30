@@ -64,6 +64,24 @@ describe("goalkeepersOnField", () => {
     ).toEqual({ teamA: null, teamB: null })
   })
 
+  it.each([
+    { mode: "fixed", why: "a team", assignments: [ofRed, onSideA] },
+    { mode: "per_team", why: "a side", assignments: [ofRed, onSideB] },
+    { mode: "none", why: "a side", assignments: [onSideA] },
+    { mode: "none", why: "a team", assignments: [ofRed] },
+  ] as const)(
+    "RN-050: $mode rejects an assignment to $why",
+    ({ mode, assignments }) => {
+      expect(() =>
+        goalkeepersOnField({
+          mode,
+          assignments,
+          match: { teamAId: "red", teamBId: "blue" },
+        })
+      ).toThrow(RangeError)
+    }
+  )
+
   it("RN-050: rejects a match of a team against itself", () => {
     expect(() =>
       goalkeepersOnField({

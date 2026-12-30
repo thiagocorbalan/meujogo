@@ -29,6 +29,20 @@ function isSameSlot(one: GoalkeeperSlot, other: GoalkeeperSlot): boolean {
   return "teamId" in other && one.teamId === other.teamId
 }
 
+export function isSlotOfMode(
+  slot: GoalkeeperSlot,
+  mode: GoalkeeperMode
+): boolean {
+  switch (mode) {
+    case "fixed":
+      return "side" in slot
+    case "per_team":
+      return "teamId" in slot
+    case "none":
+      return false
+  }
+}
+
 export function includesSlot(
   slots: readonly GoalkeeperSlot[],
   slot: GoalkeeperSlot

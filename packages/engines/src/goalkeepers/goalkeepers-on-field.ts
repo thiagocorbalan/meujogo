@@ -4,7 +4,7 @@ import type {
   GoalkeeperAssignment,
   GoalkeeperMode,
 } from "./types.ts"
-import { assertDifferentTeams } from "./validation.ts"
+import { assertDifferentTeams, assertSlotsOfMode } from "./validation.ts"
 
 export interface GoalkeepersOnFieldInput {
   readonly mode: GoalkeeperMode
@@ -23,7 +23,7 @@ export function goalkeepersOnField({
   match,
 }: GoalkeepersOnFieldInput): GoalkeepersOnField {
   assertDifferentTeams(match)
-  if (mode === "none") return { teamA: null, teamB: null }
+  assertSlotsOfMode(assignments, mode)
 
   const goalkeeperOf = (teamId: string) =>
     assignments.find(({ slot }) => teamDefendedBy(slot, match) === teamId) ??

@@ -1,8 +1,9 @@
 import { hasRepeatedPerson } from "./people.ts"
-import { findAssignment, includesSlot } from "./slots.ts"
+import { findAssignment, includesSlot, isSlotOfMode } from "./slots.ts"
 import type {
   FieldTeams,
   GoalkeeperAssignment,
+  GoalkeeperMode,
   GoalkeeperSlot,
 } from "./types.ts"
 
@@ -21,6 +22,15 @@ export function assertTeamsOfTheSession(
     if (!teamIds.includes(teamId)) {
       throw new RangeError(`team of the match is not in teamIds: ${teamId}`)
     }
+  }
+}
+
+export function assertSlotsOfMode(
+  assignments: readonly GoalkeeperAssignment[],
+  mode: GoalkeeperMode
+): void {
+  if (!assignments.every(({ slot }) => isSlotOfMode(slot, mode))) {
+    throw new RangeError(`an assignment has a slot that is not of mode ${mode}`)
   }
 }
 

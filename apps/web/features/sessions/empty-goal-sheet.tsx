@@ -17,10 +17,12 @@ type EmptyGoalSheetProps = {
   isSaving: boolean
   onFill: (goalkeeper: GoalkeeperRequest) => void
   onLeaveEmpty: (goal: EmptyGoal) => void
+  /** Closed without an answer. */
+  onDismiss: (goal: EmptyGoal) => void
 }
 
 /** A team without a goalkeeper plays anyway, or somebody goes to the goal. */
-export function EmptyGoalSheet({ goal, onLeaveEmpty, ...props }: EmptyGoalSheetProps) {
+export function EmptyGoalSheet({ goal, onLeaveEmpty, onDismiss, ...props }: EmptyGoalSheetProps) {
   // Stays on the way out.
   const [shown, setShown] = useState(goal)
   if (goal && goal !== shown) setShown(goal)
@@ -29,7 +31,7 @@ export function EmptyGoalSheet({ goal, onLeaveEmpty, ...props }: EmptyGoalSheetP
     <Sheet
       open={goal !== null}
       onOpenChange={(isOpen) => {
-        if (!isOpen && goal && !props.isSaving) onLeaveEmpty(goal)
+        if (!isOpen && goal && !props.isSaving) onDismiss(goal)
       }}
     >
       <SheetContent side="bottom" className="mx-auto max-h-[92dvh] w-full max-w-lg gap-0">
@@ -41,7 +43,7 @@ export function EmptyGoalSheet({ goal, onLeaveEmpty, ...props }: EmptyGoalSheetP
 
 type Step = { name: "options" | "guest" | "fieldPlayer" } | { name: "replacement"; playerId: string }
 
-type GoalStepsProps = Omit<EmptyGoalSheetProps, "goal" | "onLeaveEmpty"> & { goal: EmptyGoal; onLeaveEmpty: () => void }
+type GoalStepsProps = Omit<EmptyGoalSheetProps, "goal" | "onLeaveEmpty" | "onDismiss"> & { goal: EmptyGoal; onLeaveEmpty: () => void }
 
 function GoalSteps({ goal: { slot, team, fallbacks }, onFill, onLeaveEmpty, ...props }: GoalStepsProps) {
   const [step, setStep] = useState<Step>({ name: "options" })

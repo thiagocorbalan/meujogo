@@ -1,15 +1,13 @@
 import { z } from "zod"
 import { playerIdentitySchema, teamIdentitySchema } from "./attendance.ts"
 import { editableGroupSettingsSchema } from "./group-settings.ts"
-
-/** A day: far beyond any match, even one that somebody forgot to finish. */
-export const MAX_PLAYED_SECONDS = 86_400
+import { PLAYED_SECOND_INVALID, secondsSchema } from "./played-seconds.ts"
 
 const TEAM_INVALID = "Time inválido."
 /** What each field of the clock says when it is refused, by the schema or by the server. */
 export const CLOCK_FIELD_TEXTS = {
   clientEventId: "Pausa inválida.",
-  playedS: "Tempo de jogo inválido.",
+  playedS: PLAYED_SECOND_INVALID,
   pausedForS: "Tempo de pausa inválido.",
 } as const
 
@@ -93,7 +91,3 @@ export type Match = z.infer<typeof matchSchema>
 export type StartMatchRequest = z.infer<typeof startMatchRequestSchema>
 export type PauseRequest = z.infer<typeof pauseRequestSchema>
 export type ResumeRequest = z.infer<typeof resumeRequestSchema>
-
-function secondsSchema(error: string) {
-  return z.int(error).min(0, error).max(MAX_PLAYED_SECONDS, error)
-}

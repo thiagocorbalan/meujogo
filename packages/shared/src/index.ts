@@ -170,8 +170,19 @@ export {
   type MyJoinRequests,
 } from "./invites.ts"
 export {
+  matchEventSchema,
+  matchEventTypeSchema,
+  recordEventRequestSchema,
+  scoreSchema,
+  setAssistRequestSchema,
+  type MatchEvent,
+  type MatchEventType,
+  type RecordEventRequest,
+  type Score,
+  type SetAssistRequest,
+} from "./match-events.ts"
+export {
   CLOCK_FIELD_TEXTS,
-  MAX_PLAYED_SECONDS,
   matchPauseSchema,
   matchRoleSchema,
   matchSchema,
@@ -208,6 +219,7 @@ export {
   type TransferOwnershipRequest,
   type UpdateMemberRequest,
 } from "./members.ts"
+export { MAX_PLAYED_SECONDS } from "./played-seconds.ts"
 export {
   MAX_BATCH_NAMES,
   MAX_NICKNAME,

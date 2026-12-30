@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { z } from "zod"
 import {
-  MAX_PLAYED_SECONDS,
   matchRoleSchema,
   matchSchema,
   matchStatusSchema,
@@ -10,6 +9,7 @@ import {
   sessionMatchSchema,
   startMatchRequestSchema,
 } from "./matches.ts"
+import { MAX_PLAYED_SECONDS } from "./played-seconds.ts"
 
 const idOf = (number: number) =>
   `3f0c2b1e-8a4d-4c6f-9b7e-${String(number).padStart(12, "0")}`

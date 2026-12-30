@@ -59,6 +59,7 @@ describe("group scope (RN-002, RN-004)", () => {
         "group_audit_log",
         "group_member",
         "match",
+        "match_event",
         "match_pause",
         "match_player",
         "group_rules",
@@ -180,6 +181,8 @@ describe("deleted account (RN-235, RN-236, RN-238)", () => {
     ["group_rules", "updatedBy"],
     ["game_session", "voidedBy"],
     ["attendance", "updatedBy"],
+    ["match_event", "createdBy"],
+    ["match_event", "voidedBy"],
     ["admin_audit_log", "actorId"],
     ["group_audit_log", "actorId"],
     ["group_audit_log", `("group_audit_log"."data" ->> 'userId')`],
@@ -750,6 +753,85 @@ describe("match constraints", () => {
         onDelete: "no action",
       },
     ])
+  })
+})
+
+describe("match event constraints", () => {
+  const event = () => tableNamed("match_event")
+  const keys = () =>
+    event().foreignKeys.map((key) => {
+      const { columns, foreignColumns, foreignTable } = key.reference()
+      return [
+        columns.map(({ name }) => name).join(),
+        getTableConfig(foreignTable).name,
+        foreignColumns.map(({ name }) => name).join(),
+        key.onDelete,
+      ]
+    })
+
+  it("keep each event once per match", () => {
+    expect(
+      event().uniqueConstraints.map(({ columns }) =>
+        columns.map(({ name }) => name)
+      )
+    ).toEqual([["matchId", "clientEventId"]])
+  })
+
+  it("tie the event to a match, a team and players of the same group", () => {
+    expect(keys()).toEqual([
+      ["groupId", "group", "id", "no action"],
+      ["createdBy", "user", "id", "set null"],
+      ["voidedBy", "user", "id", "set null"],
+      [
+        "groupId,sessionId,matchId",
+        "match",
+        "groupId,sessionId,id",
+        "no action",
+      ],
+      ["groupId,sessionId,teamId", "team", "groupId,sessionId,id", "no action"],
+      ["groupId,playerId", "player", "groupId,id", "no action"],
+      ["groupId,relatedPlayerId", "player", "groupId,id", "no action"],
+    ])
+  })
+
+  it("start at the beginning of the match, with two people, and are voided at some time", () => {
+    expect(
+      event().checks.map(({ value }) => dialect.sqlToQuery(value).sql)
+    ).toEqual([
+      `"match_event"."minute_s" >= 0`,
+      `"match_event"."related_player_id" <> "match_event"."player_id"`,
+      `"match_event"."voided_by" is null or "match_event"."voided_at" is not null`,
+    ])
+  })
+
+  it("make optional only what an event may not have", () => {
+    expect(
+      event()
+        .columns.filter(({ notNull }) => !notNull)
+        .map(({ name }) => name)
+        .sort()
+    ).toEqual([
+      "createdBy",
+      "minuteS",
+      "playerId",
+      "relatedPlayerId",
+      "voidedAt",
+      "voidedBy",
+    ])
+  })
+
+  it("are found by match, by session and by player", () => {
+    expect(
+      event().indexes.map(({ config }) =>
+        config.columns.map((column) => (column as IndexColumn).name)
+      )
+    ).toEqual(
+      expect.arrayContaining([
+        ["matchId", "minuteS"],
+        ["groupId", "sessionId"],
+        ["groupId", "playerId"],
+      ])
+    )
   })
 })
 

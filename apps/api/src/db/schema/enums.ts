@@ -7,6 +7,7 @@ import {
   groupPlanSchema,
   groupRoleSchema,
   leftoverPolicySchema,
+  matchEventTypeSchema,
   matchRoleSchema,
   matchStatusSchema,
   memberStatusSchema,
@@ -46,6 +47,10 @@ export const attendanceStatus = pgEnum(
 )
 export const matchStatus = pgEnum("match_status", matchStatusSchema.enum)
 export const matchRole = pgEnum("match_role", matchRoleSchema.enum)
+export const matchEventType = pgEnum(
+  "match_event_type",
+  matchEventTypeSchema.enum
+)
 export const playerPosition = pgEnum(
   "player_position",
   playerPositionSchema.enum

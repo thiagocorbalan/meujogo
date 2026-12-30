@@ -69,7 +69,10 @@ export function createLiveRefresh({ client, slug, confirmAccount, onDenied }: Li
   return { request, stop }
 }
 
-/** The key of every write inside the group starts with the one of the group. */
+/**
+ * Sees only the mutations, whose keys start with the one of the group. The events and the clock of a match are sent
+ * without one, and `storeMatch` keeps their answers in order with the reads.
+ */
 function isWriting(client: QueryClient, slug: string): boolean {
   return client.isMutating({ mutationKey: groupQuery(slug).queryKey }) > 0
 }

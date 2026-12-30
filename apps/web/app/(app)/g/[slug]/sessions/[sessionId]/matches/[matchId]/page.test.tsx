@@ -1,10 +1,11 @@
+import { useSyncExternalStore } from "react"
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import type { GroupRole, Match, MatchEvent, PauseRequest, RecordEventRequest, ResumeRequest } from "@meujogo/shared"
+import type { GroupRole, Match, MatchEvent, PauseRequest, RecordEventRequest, ResumeRequest, SessionMatch } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION } from "../../../../../../../../features/group-shell/testing"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../../features/players/test-support"
-import { later, matchOf as anyMatchOf, sessionOf, SESSIONS_PATH, signInAsMarta } from "../../../../../../../../features/sessions/test-support"
+import { later, matchOf as anyMatchOf, sessionOf, SESSIONS_PATH, sessionTeamsOf, signInAsMarta } from "../../../../../../../../features/sessions/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({
@@ -15,18 +16,48 @@ const navigation = vi.hoisted(() => ({
   replace: vi.fn(),
   back: vi.fn(),
 }))
+/** Next tells `useSearchParams` about `replaceState`; here it is the stub of the history that does. */
+const addressListeners = new Set<() => void>()
+function onAddressChange(listener: () => void) {
+  addressListeners.add(listener)
+  return () => addressListeners.delete(listener)
+}
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 
 vi.mock("next/navigation", () => ({
   useParams: () => navigation,
   useRouter: () => navigation,
+  useSearchParams: () => new URLSearchParams(useSyncExternalStore(onAddressChange, () => window.location.search)),
   useSelectedLayoutSegments: () => ["sessions", navigation.sessionId, "matches", navigation.matchId],
 }))
 vi.mock("../../../../../../../../lib/auth-client", () => ({ authClient: auth }))
 
 type Player = Match["teams"]["a"]["players"][number]
 
-const session = sessionOf({ status: "in_progress" })
+const teams = sessionTeamsOf([], [], [])
+const [yellow, red, black] = teams.map(({ id }) => id) as [string, string, string]
+let listed = 0
+const listedMatch = (a: string, b: string, score: SessionMatch["score"], fields: Partial<SessionMatch> = {}): SessionMatch => ({
+  id: `77777777-7777-4777-8777-${String((listed += 1)).padStart(12, "0")}`,
+  number: listed,
+  status: "finished",
+  teamAId: a,
+  teamBId: b,
+  advancingTeamId: null,
+  score,
+  ...fields,
+})
+/** The 4 matches of the validated screen. The last one is the open one. */
+const session = sessionOf({
+  status: "in_progress",
+  teams,
+  matches: [
+    listedMatch(yellow, red, { a: 1, b: 1 }, { advancingTeamId: yellow }),
+    listedMatch(yellow, black, { a: 0, b: 1 }),
+    listedMatch(black, red, { a: 1, b: 2 }),
+    listedMatch(yellow, red, { a: 0, b: 0 }, { status: "in_progress" }),
+  ],
+})
 const withAssists = sessionOf({ ...session, config: { ...session.config, assistsEnabled: true } })
 const match = anyMatchOf()
 /** Always the same players. */
@@ -74,12 +105,19 @@ beforeEach(() => {
   auth.getSession.mockResolvedValue({ data: SESSION, error: null })
   Object.assign(navigation, { slug: SLUG, sessionId: session.id, matchId: match.id })
   vi.stubGlobal("scrollTo", vi.fn())
+  const replaceState = window.history.replaceState.bind(window.history)
+  replaceState(null, "", "/")
+  vi.spyOn(window.history, "replaceState").mockImplementation((...change) => {
+    replaceState(...change)
+    addressListeners.forEach((listener) => listener())
+  })
 })
 
 afterEach(() => {
   toast.dismiss()
   cleanup()
   vi.useRealTimers()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
@@ -683,6 +721,136 @@ describe("CA9: who can end it, and when", () => {
 
     expect((await question.findByRole("alert")).textContent).toBe("Só o admin pode encerrar antes.")
     expect(navigation.replace).not.toHaveBeenCalled()
+  })
+})
+
+const tabNames = () => screen.getAllByRole("tab").map((tab) => tab.textContent)
+const openTab = async (name: string) => {
+  fireEvent.click(screen.getByRole("tab", { name }))
+  return within(await screen.findByRole("tabpanel", { name }))
+}
+
+describe("the tabs", () => {
+  test("who operates records first, and the address keeps the tab", async () => {
+    await open()
+    expect(tabNames()).toEqual(["Marcar", "Linha do tempo", "Tabela"])
+    await openTab("Tabela")
+    expect(window.location.search).toBe("?tab=table")
+    expect(screen.queryByRole("button", { name: "Encerrar partida" })).toBeNull()
+
+    await openTab("Marcar")
+    expect(window.location.search).toBe("")
+    expect(button("Encerrar partida")).toBeDefined()
+  })
+
+  test("CA10: the player has only what happened and the table, whatever the address says", async () => {
+    window.history.replaceState(null, "", "?tab=score")
+    await open({ events: [goalOf(ana)], score: { a: 1, b: 0 } }, "player", withAssists)
+
+    expect(tabNames()).toEqual(["Linha do tempo", "Tabela"])
+    expect(screen.getByText("Gol de Ana")).toBeDefined()
+    expect(screen.queryByRole("button", { name: /Marcar gol|Completar|Gol contra|Pênalti|cronômetro|Encerrar/ })).toBeNull()
+  })
+})
+
+describe("CA9: the timeline", () => {
+  test("has every event in order, with its minute, from the newest", async () => {
+    window.history.replaceState(null, "", "?tab=timeline")
+    await open({
+      events: [
+        goalOf(ana, { minuteS: 10, relatedPlayerId: keeper.id }),
+        { ...eventOf(ana), type: "own_goal", relatedPlayerId: null, minuteS: 70 },
+        goalOf(caio, { minuteS: 130, isPenalty: true }),
+        { ...eventOf(caio), type: "missed_penalty", result: "saved", relatedPlayerId: keeper.id, minuteS: 190 },
+        { ...eventOf(ana), type: "missed_penalty", result: "saved", relatedPlayerId: null, minuteS: 250 },
+        { ...eventOf(ana), type: "missed_penalty", result: "off_target", relatedPlayerId: null, minuteS: 310 },
+      ],
+      score: { a: 1, b: 2 },
+    })
+
+    const rows = within(screen.getByRole("tabpanel")).getAllByRole("listitem")
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "6'Pênalti de Ana pra fora",
+      "5'Pênalti de Ana defendido",
+      "4'Pênalti de Caio defendido por Marcão",
+      "3'Gol de pênalti de Caiopen",
+      "2'Gol contra de Ana",
+      "1'Gol de Ana · assist. Marcão",
+    ])
+  })
+
+  test("says when nothing happened yet", async () => {
+    await open({}, "player")
+
+    expect(screen.getByText("Nenhum lance ainda.")).toBeDefined()
+  })
+
+  const mine = goalOf(ana)
+  const ofOthers = goalOf(ana, { recordedByMe: false })
+  const lonely = goalOf(caio)
+  const penalty = goalOf(ana, { isPenalty: true })
+  const complete = goalOf(ana, { relatedPlayerId: keeper.id })
+
+  test.each([
+    ["admin", withAssists, 2],
+    ["moderator", withAssists, 1],
+    ["player", withAssists, 0],
+    ["admin", session, 0],
+  ] as const)("RN-065: lets the %s complete the assist of the goals that they can", async (role, game, count) => {
+    window.history.replaceState(null, "", "?tab=timeline")
+    await open({ events: [mine, ofOthers, lonely, penalty, complete] }, role, game)
+
+    expect(screen.queryAllByRole("button", { name: /Completar assistência/ })).toHaveLength(count)
+  })
+
+  test("completes it with one of the teammates", async () => {
+    window.history.replaceState(null, "", "?tab=timeline")
+    const api = await open({ events: [mine], score: { a: 1, b: 0 } }, "moderator", withAssists)
+    api.handlers[`PUT ${PATH}/events/${mine.id}/assist`] = () => new Promise(() => {})
+    fireEvent.click(button("Completar assistência: Gol de Ana"))
+    const sheet = within(await screen.findByRole("dialog", { name: "Assistência de?" }))
+    expect(sheet.queryByRole("button", { name: "Ana" })).toBeNull()
+    fireEvent.click(sheet.getByRole("button", { name: "Marcão" }))
+
+    expect(await screen.findByText("Gol de Ana · assist. Marcão")).toBeDefined()
+    await waitFor(() => expect(api.writes().map(({ body }) => body)).toEqual([{ assistPlayerId: keeper.id }]))
+  })
+})
+
+describe("CA9 and CALC-04: the table", () => {
+  test("ranks by the matches that are over, and shows this one as it is now", async () => {
+    window.history.replaceState(null, "", "?tab=table")
+    await open({ score: { a: 0, b: 3 } }, "player")
+
+    const [, ...rows] = within(await screen.findByRole("table", { name: "Classificação" })).getAllByRole("row")
+    expect(rows.map((row) => [...row.querySelectorAll("td")].slice(1).map((cell) => cell.textContent))).toEqual([
+      ["Vermelho", "4", "2", "1", "1", "0", "+1"],
+      ["Preto", "3", "2", "1", "0", "1", "0"],
+      ["Amarelo", "1", "2", "0", "1", "1", "−1"],
+    ])
+    const matches = within(screen.getByRole("heading", { name: "Partidas" }).closest("section")!).getAllByRole("listitem")
+    expect(matches.map((row) => row.textContent)).toEqual([
+      "1Amarelo1 × 1VermelhoEmpate · Amarelo ficou",
+      "2Amarelo0 × 1Preto",
+      "3Preto1 × 2Vermelho",
+      expect.stringMatching(/^4Amarelo0 × 3.*Vermelho$/),
+      "5A definir—A definir",
+      "6A definir—A definir",
+    ])
+  })
+
+  test("says that it is loading, and offers a new try", async () => {
+    window.history.replaceState(null, "", "?tab=table")
+    const { response, answer } = later()
+    const api = stubApi({ [GET]: () => Response.json(match), [GET_SESSION]: () => response })
+    renderInGroup(<Page />, "player")
+    expect(await screen.findByRole("status", { name: "Carregando a tabela" })).toBeDefined()
+    answer(refusal(403, "forbidden", "Você não pode fazer isso."))
+    const retry = await screen.findByRole("button", { name: "Tentar de novo" })
+    api.handlers[GET_SESSION] = () => Response.json(session)
+    fireEvent.click(retry)
+
+    expect(await screen.findByRole("table", { name: "Classificação" })).toBeDefined()
   })
 })
 

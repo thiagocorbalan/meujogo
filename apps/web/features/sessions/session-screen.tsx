@@ -15,11 +15,12 @@ import { CanceledNotice } from "./canceled-notice"
 import { DrawnGame } from "./drawn-game"
 import { DrawnActions } from "./drawn-actions"
 import { GameHero } from "./game-hero"
+import { NightPanel } from "./night-panel"
 import { SessionDetails } from "./session-details"
 import { SessionLoading } from "./session-loading"
 import { newSessionPath } from "./session-paths"
 import { SessionNotFound } from "./session-not-found"
-import { sessionQuery } from "./session-queries"
+import { sessionQuery, type TimedSession } from "./session-queries"
 import { isOperatorRole } from "./session-roles"
 import { isUpcoming } from "./session-status"
 import { WhenAndWhere } from "./when-and-where"
@@ -31,6 +32,12 @@ export function SessionScreen() {
   return group && signedIn ? (
     <Game key={sessionId} group={group} id={sessionId} email={signedIn.account.email} />
   ) : null
+}
+
+function SessionTop({ slug, session }: { slug: string; session: TimedSession }) {
+  if (isUpcoming(session.status)) return <WhenAndWhere session={session} />
+  if (session.status === "in_progress") return <NightPanel slug={slug} session={session} />
+  return <GameHero session={session} />
 }
 
 type GameProps = { group: GroupSummary; id: string; email: string }
@@ -45,7 +52,7 @@ function Game({ group, id, email }: GameProps) {
   return (
     <div className="flex flex-col gap-6">
       {session.status === "canceled" ? <CanceledNotice ref={canceledRef} /> : null}
-      {isUpcoming(session.status) ? <WhenAndWhere session={session} /> : <GameHero slug={slug} session={session} />}
+      <SessionTop slug={slug} session={session} />
       {session.status === "preparing" ? <AttendancePanel group={group} session={session} email={email} /> : null}
       {session.status === "drawn" ? <DrawnGame group={group} session={session} email={email} /> : null}
       <DrawnActions group={group} session={session} email={email} />

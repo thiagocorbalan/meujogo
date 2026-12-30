@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from "react"
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query"
 import { deviceNow } from "../../sessions/server-clock"
-import { refreshAfterRefusal, sessionQuery } from "../../sessions/session-queries"
+import { refreshAfterRefusal, sessionQuery, type TimedSession } from "../../sessions/session-queries"
 import { buildMatchView, isInMatch, type ServerState } from "../application/build-match-view"
 import { createMatchCommands, type CommandsSnapshot, type MatchCommands } from "../application/create-match-commands"
 import { GatewayUnavailable, type ReceivedMatch } from "../application/match-gateway"
@@ -16,6 +16,9 @@ export type OpenMatchView = {
   submit: MatchCommands["submit"]
 }
 
+/** The session of the match, read on its own. */
+export type OpenNight = Pick<UseQueryResult<TimedSession | null>, "data" | "error" | "refetch">
+
 /**
  * The match of the screen, `null` when there is none, and the only entry for its commands. Both are read by the same
  * component: a command leaves the list as its answer is stored, and apart one of them would be drawn before the other.
@@ -25,15 +28,15 @@ export function useOpenMatch(place: MatchPlace, email: string) {
   const [commands] = useState(() => commandsOf(queryClient, place, email))
   const snapshot = useSyncExternalStore(commands.subscribe, commands.getSnapshot, commands.getSnapshot)
   const { data: match, error, refetch } = useQuery(matchQuery(place))
-  const { data: session } = useQuery(sessionQuery(place.slug, place.sessionId))
-  const assistsEnabled = session?.config.assistsEnabled ?? false
+  const night = useQuery(sessionQuery(place.slug, place.sessionId))
+  const assistsEnabled = night.data?.config.assistsEnabled ?? false
 
   function viewOf(server: ServerState): OpenMatchView {
     const view = buildMatchView(server, snapshot.pending)
     return { match: view, assistsEnabled, failure: failureOf(snapshot, server), submit: commands.submit }
   }
 
-  return { view: match && viewOf({ match, assistsEnabled }), session, error, reload: () => void refetch() }
+  return { view: match && viewOf({ match, assistsEnabled }), night, error, reload: () => void refetch() }
 }
 
 function commandsOf(queryClient: QueryClient, place: MatchPlace, email: string): MatchCommands {

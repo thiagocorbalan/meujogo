@@ -11,7 +11,8 @@ import { noticeOf, playerNameIn } from "./match-texts"
 export const ASSIST_STEP_MS = 5000
 
 type Notice = string | number
-type AssistStep = { goalEventId: string; scorerId: string; teamId: string; notice: Notice }
+type Goal = { goalEventId: string; scorerId: string; notice?: Notice }
+type AssistStep = Goal & { teamId: string }
 type EventIntent = Extract<MatchIntent, { playerId: string }>
 
 export type Scoring = ReturnType<typeof useScoring>
@@ -49,21 +50,24 @@ export function useScoring({ match, assistsEnabled, submit }: ScoringOptions) {
     return true
   }
 
+  function completeAssist({ goalEventId, scorerId, notice }: Goal, assistPlayerId: string): void {
+    const submission = submit({ type: "assist", goalEventId, assistPlayerId })
+    if (submission.status !== "sent") return
+    const text = `Gol de ${playerNameIn(match, scorerId)}, assistência de ${playerNameIn(match, assistPlayerId)}`
+    showNotice(text, submission.settled, notice)
+  }
+
   function chooseAssist(assistPlayerId: string): void {
-    if (!step) return
-    const submission = submit({ type: "assist", goalEventId: step.goalEventId, assistPlayerId })
-    if (submission.status === "sent") {
-      const [scorer, assistant] = [step.scorerId, assistPlayerId].map((id) => playerNameIn(match, id))
-      showNotice(`Gol de ${scorer ?? ""}, assistência de ${assistant ?? ""}`, submission.settled, step.notice)
-    }
+    if (step) completeAssist(step, assistPlayerId)
     setStep(null)
   }
 
   // A goal that did not work leaves the match, and takes its question with it.
-  const isAsking = match.events.some(({ id }) => id === goalEventId)
+  const isAsking = match.events.some(({ id, relatedPlayerId }) => id === goalEventId && relatedPlayerId === null)
   return {
     record: (intent: EventIntent) => record(intent) !== null,
     scoreGoal,
+    completeAssist,
     chooseAssist,
     skipAssist: () => setStep(null),
     assistStep: isAsking ? step : null,

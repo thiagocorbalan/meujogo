@@ -26,6 +26,22 @@ export function isPenaltyGoal(event: MatchEvent): boolean {
   return event.type === "goal" && event.isPenalty
 }
 
+/** Of the timeline. */
+export function eventText(match: Pick<Match, "teams">, event: MatchEvent): string {
+  const name = playerNameIn(match, event.playerId)
+  const related = event.relatedPlayerId === null ? null : playerNameIn(match, event.relatedPlayerId)
+  switch (event.type) {
+    case "goal":
+      if (event.isPenalty) return `Gol de pênalti de ${name}`
+      return `Gol de ${name}${related ? ` · assist. ${related}` : ""}`
+    case "own_goal":
+      return `Gol contra de ${name}`
+    case "missed_penalty":
+      if (event.result === "off_target") return `Pênalti de ${name} pra fora`
+      return `Pênalti de ${name} defendido${related ? ` por ${related}` : ""}`
+  }
+}
+
 type EventIntent = Extract<MatchIntent, { playerId: string }>
 
 /** What is said right after it is recorded. */

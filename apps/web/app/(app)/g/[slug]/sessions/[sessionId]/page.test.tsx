@@ -300,7 +300,8 @@ describe("the other states", () => {
 })
 
 describe("a game in progress", () => {
-  const [yellow, red] = sessionTeamsOf([], []).map(({ id }) => id) as [string, string]
+  const teams = sessionTeamsOf([], [])
+  const [yellow, red] = teams.map(({ id }) => id) as [string, string]
   const matchIn = (number: number, status: SessionMatch["status"]): SessionMatch => ({
     id: `77777777-7777-4777-8777-${String(number).padStart(12, "0")}`,
     number,
@@ -312,6 +313,7 @@ describe("a game in progress", () => {
   })
   const between = {
     status: "in_progress" as const,
+    teams,
     matches: [matchIn(1, "finished")],
     changeover: { lastFinishedAt: "2026-11-10T23:10:00.000Z", serverNow: "2026-11-10T23:10:18.000Z" },
   }
@@ -329,7 +331,7 @@ describe("a game in progress", () => {
     ["admin", "in_progress"],
     ["player", "awaiting_tiebreak"],
   ] as const)("leads the %s to the match that is %s", async (role, status) => {
-    await open({ status: "in_progress", matches: [matchIn(1, "finished"), matchIn(2, status)] }, role)
+    await open({ status: "in_progress", teams, matches: [matchIn(1, "finished"), matchIn(2, status)] }, role)
 
     expect(hero()).toContain("Partida 2 em andamento")
     fireEvent.click(screen.getByRole("button", { name: "Ver ao vivo" }))
@@ -348,6 +350,25 @@ describe("a game in progress", () => {
     await waitFor(() => expect(hero()).toContain("Troca 0:02"))
     vi.advanceTimersByTime(2_000)
     await waitFor(() => expect(hero()).not.toContain("Troca"))
+  })
+
+  test("UC-22: shows how far the night is, its matches and its table, to any member", async () => {
+    const won = { ...matchIn(1, "finished"), score: { a: 0, b: 2 } }
+    const drawn = { ...matchIn(2, "finished"), score: { a: 1, b: 1 }, advancingTeamId: red }
+    await open({ status: "in_progress", teams, matches: [won, drawn, matchIn(3, "in_progress")] }, "player")
+
+    expect(hero()).toContain("2 de 6partidas jogadas")
+    expect(hero()).toContain("Ao vivo")
+    const progress = screen.getByRole("progressbar", { name: "Partidas jogadas" })
+    expect([progress.getAttribute("aria-valuenow"), progress.getAttribute("aria-valuemax")]).toEqual(["2", "6"])
+    const matches = within(screen.getByRole("heading", { name: "Partidas" }).closest("section")!).getAllByRole("listitem")
+    expect(matches).toHaveLength(6)
+    expect(matches[1]?.textContent).toBe("2Amarelo1 × 1VermelhoEmpate · Vermelho ficou")
+    const [, first] = within(screen.getByRole("table", { name: "Classificação" })).getAllByRole("row")
+    expect(first?.textContent).toBe("11º lugarVermelho4211" + "0+2")
+    expect(screen.getByRole("link", { name: "Presença e fila" }).getAttribute("href")).toBe(
+      `/g/${SLUG}/sessions/${session.id}/attendance`
+    )
   })
 
   test("a game that could not be read on waking up is read when the connection is back", async () => {

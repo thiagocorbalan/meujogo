@@ -7,7 +7,7 @@ import {
   type ResumeRequest,
   type SetAssistRequest,
 } from "@meujogo/shared"
-import { ApiError, apiGet, apiWrite, mayHaveBeenWritten } from "../../../lib/api-client"
+import { ApiError, apiGet, apiWrite } from "../../../lib/api-client"
 import {
   AnswerLost,
   GatewayUnavailable,
@@ -47,7 +47,7 @@ export function createHttpMatchGateway({ path, receive, confirmSender }: HttpMat
       return { status: "accepted", match: receive(match) }
     } catch (error) {
       const failure = toGatewayError(error)
-      if (failure instanceof GatewayUnavailable && mayHaveBeenWritten(error)) throw new AnswerLost(error)
+      if (failure instanceof GatewayUnavailable && !isBusy(error)) throw new AnswerLost(error)
       if (!(failure instanceof ApiError) || failure.code === null) throw failure
       return { status: "rejected", code: failure.code, message: failure.message, cause: failure }
     }
@@ -84,6 +84,11 @@ function writeOf(command: GatewayCommand): Write {
 /** Within what the API takes, also for a match that somebody forgot to end. */
 function sendable(seconds: number): number {
   return Math.min(Math.max(0, seconds), MAX_PLAYED_SECONDS)
+}
+
+/** The only failure of the API that comes before anything is written: the others can come after it. */
+function isBusy(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 503 && error.code !== null && error.code.endsWith("_busy")
 }
 
 /** Leaves alone what the API itself said about the request. */

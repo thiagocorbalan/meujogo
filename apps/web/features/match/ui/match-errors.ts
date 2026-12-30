@@ -1,6 +1,6 @@
 import type { MatchRefusal } from "@meujogo/engines"
 import { CLOCK_FIELD_TEXTS } from "@meujogo/shared"
-import { ApiError } from "../../../lib/api-client"
+import { ApiError, isSessionOver } from "../../../lib/api-client"
 import { AccountChangedError, AccountNotConfirmedError } from "../../access/access-query"
 import { CommandRefused, GatewayUnavailable, SignInRequired } from "../application/match-gateway"
 
@@ -19,7 +19,7 @@ const REFUSAL_TEXTS: Record<MatchRefusal | "not_found", string> = {
 
 /** In the words of the match, why the write was not sent. */
 export function toSenderError(error: unknown): unknown {
-  if (error instanceof AccountChangedError) return new SignInRequired(error)
+  if (isSessionOver(error) || error instanceof AccountChangedError) return new SignInRequired(error)
   if (error instanceof AccountNotConfirmedError) return new GatewayUnavailable(error)
   return error
 }

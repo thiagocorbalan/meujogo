@@ -121,6 +121,8 @@ describe("whether what was sent may have been written", () => {
     ["at a gateway in the way", () => refuse(502, null), true],
     ["when the answer is not a match", () => refuse(200, {}), true],
     ["when the API itself says that it could not", () => refuse(503, { code: "session_busy", message: "Tenta de novo." }), false],
+    ["when the API breaks", () => refuse(500, { code: "internal_error", message: "Deu ruim." }), true],
+    ["when the API is out for another reason", () => refuse(503, { code: "unavailable", message: "Já volta." }), true],
     ["when it was not even sent", () => confirmSender.mockRejectedValue(new GatewayUnavailable()), false],
   ])("%s", async (_, prepare, expected) => {
     prepare()

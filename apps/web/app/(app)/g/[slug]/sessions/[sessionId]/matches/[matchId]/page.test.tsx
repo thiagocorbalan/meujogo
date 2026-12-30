@@ -252,7 +252,7 @@ describe("RN-072: pausing and resuming", () => {
   test.each([
     ["pause", PAUSE, matchOf(), "Pausar o cronômetro", paused(), "Retomar o cronômetro"],
     ["resume", RESUME, paused(), "Retomar o cronômetro", matchOf(), "Pausar o cronômetro"],
-  ] as const)("a %s whose answer got lost shows no failure once the match is read", async (_, route, before, tap, after, next) => {
+  ] as const)("a %s whose answer got lost shows no failure once the match shows that it worked", async (_, route, before, tap, after, next) => {
     const api = await open(before)
     api.handlers[route] = () => {
       api.handlers[GET] = readLater(after)
@@ -266,16 +266,45 @@ describe("RN-072: pausing and resuming", () => {
     expect(api.writes()).toHaveLength(1)
   })
 
-  test("without a connection says so, until the connection is back", async () => {
+  const badGateway = () => new Response(null, { status: 502 })
+  test.each([
+    ["pause", "without a connection", PAUSE, matchOf(), lost, "Pausar o cronômetro", paused(), "Retomar o cronômetro"],
+    ["resume", "without a connection", RESUME, paused(), lost, "Retomar o cronômetro", matchOf(), "Pausar o cronômetro"],
+    ["pause", "at a bad gateway", PAUSE, matchOf(), badGateway, "Pausar o cronômetro", paused(), "Retomar o cronômetro"],
+  ] as const)("a %s lost %s says so until the next tap, which works", async (_, __, route, before, fail, tap, after, next) => {
+    const api = await open(before)
+    api.handlers[route] = () => {
+      api.handlers[GET] = readLater(before)
+      return fail()
+    }
+    const readsBefore = api.reads().length
+    fireEvent.click(button(tap))
+    // The one before the write and the one after its failure.
+    await waitFor(() => expect(api.reads()).toHaveLength(readsBefore + 2))
+    await waitFor(() => expect(api.queryClient.isFetching()).toBe(0))
+    await settled(api)
+    expect(screen.getByRole("alert").textContent).toMatch(/Sem conexão/)
+
+    api.handlers[route] = () => {
+      api.handlers[GET] = readLater(after)
+      return Response.json(after)
+    }
+    fireEvent.click(button(tap))
+    expect(await screen.findByRole("button", { name: next })).toBeDefined()
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("the connection that comes back without the pause does not take the failure away", async () => {
     const api = await open()
     act(() => window.dispatchEvent(new Event("offline")))
     api.handlers[GET] = lost
     fireEvent.click(button("Pausar o cronômetro"))
     expect((await screen.findByRole("alert", {}, { timeout: 3000 })).textContent).toMatch(/Sem conexão/)
 
-    api.handlers[GET] = readLater(matchOf())
+    api.handlers[GET] = readLater(matchOf({ serverNow: at("04:00") }))
     act(() => window.dispatchEvent(new Event("online")))
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
+    await showsTime("06:00")
+    expect(screen.getByRole("alert").textContent).toMatch(/Sem conexão/)
   })
 
   test("a refusal of the API stays after the match is read again", async () => {

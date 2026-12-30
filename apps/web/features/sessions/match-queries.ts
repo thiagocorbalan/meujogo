@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useRef } from "react"
 import {
   matchSchema,
   MAX_PLAYED_SECONDS,
@@ -54,14 +54,13 @@ export function useFinishMatch({ slug, sessionId, matchId }: MatchPlace, email: 
 type ClockTap = { pauses: boolean; tappedAtMs: number }
 
 /** Pauses and resumes the match at the moment of the tap, however long the request takes. */
-export function useMatchClock(shown: Received<Match>, place: MatchPlace, email: string) {
+export function useMatchClock(shown: Match, place: MatchPlace, email: string) {
   const { slug, sessionId } = place
   const queryClient = useQueryClient()
   /** Of the last pause that was sent. The API tells a repeated one by it. */
   const lastPauseId = useRef<string | null>(null)
-  const [failedAtMs, setFailedAtMs] = useState(0)
 
-  async function send(post: PostMatch, { pauses, tappedAtMs }: ClockTap) {
+  const change = useMatchWrite(slug, sessionId, email, async (post, { pauses, tappedAtMs }: ClockTap) => {
     // The clock of the browser can stop while the phone sleeps, and the match on the screen is then in the past.
     const match = await queryClient.fetchQuery({ ...matchQuery(place), staleTime: 0 })
     if (!match) throw new ApiError(404)
@@ -82,26 +81,17 @@ export function useMatchClock(shown: Received<Match>, place: MatchPlace, email: 
     if (lastPauseId.current === null || wasTaken) lastPauseId.current = crypto.randomUUID()
     const request: PauseRequest = { playedS, clientEventId: lastPauseId.current }
     return post(`${matchPathOf(place)}/pause`, request)
-  }
-
-  const change = useMatchWrite(slug, sessionId, email, async (post, tap: ClockTap) => {
-    try {
-      return await send(post, tap)
-    } catch (error) {
-      // Before the failure makes the match be read again.
-      setFailedAtMs(performance.now())
-      throw error
-    }
   })
 
-  // What may have worked is told by the match read after it. A refusal says something that the match does not.
-  const isAnswered = change.error !== null && mayHaveBeenWritten(change.error) && shown.receivedAtMs > failedAtMs
+  const isPaused = openPauseOf(shown) !== undefined
+  // The answer can get lost after the API did what was asked, and trying again would then undo it.
+  const hasWorked = change.error !== null && mayHaveBeenWritten(change.error) && change.variables.pauses === isPaused
   return {
-    error: isAnswered ? null : change.error,
+    error: hasWorked ? null : change.error,
     toggle: () => {
       // A second tap can come before the screen is drawn again.
       if (isSavingSession(queryClient, slug)) return
-      change.mutate({ pauses: openPauseOf(shown) === undefined, tappedAtMs: performance.now() })
+      change.mutate({ pauses: !isPaused, tappedAtMs: performance.now() })
     },
   }
 }

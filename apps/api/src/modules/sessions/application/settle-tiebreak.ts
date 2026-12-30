@@ -1,0 +1,87 @@
+import { NotFoundError } from "../../../kernel/domain-error.js"
+import type { LiveUpdates } from "../../../kernel/live-updates.js"
+import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
+import { InvalidMatchRequestError } from "../domain/match-errors.js"
+import type { Match } from "../domain/match.js"
+import { NotAwaitingTiebreakError } from "../domain/rotation-errors.js"
+import { toClock, toPause } from "./match-clock.js"
+import type { MatchCloser } from "./match-closer.js"
+import type { RosterReader } from "./ports/attendance-roster.js"
+import type { MatchReader, MatchRef, MatchWriter } from "./ports/match-store.js"
+import type { SessionLock } from "./ports/session-lock.js"
+
+export type TiebreakChoice =
+  | { readonly action: "advance"; readonly teamId: string }
+  | { readonly action: "cancel" }
+
+/** After a draw in the first match, chooses who stays or goes back to the match. */
+export class SettleTiebreak {
+  constructor(
+    private readonly transactions: TransactionRunner,
+    private readonly sessions: SessionLock,
+    private readonly rosters: RosterReader,
+    private readonly matches: MatchReader,
+    private readonly writer: MatchWriter,
+    private readonly closer: MatchCloser,
+    private readonly now: () => Date,
+    private readonly newId: () => string,
+    private readonly updates: LiveUpdates
+  ) {}
+
+  async execute(ref: MatchRef, choice: TiebreakChoice): Promise<void> {
+    const hasChanged = await this.transactions.run(async () => {
+      const session = await this.sessions.lock(ref)
+      const match = session && (await this.matches.findMatch(ref))
+      if (!match) throw new NotFoundError()
+      return choice.action === "advance"
+        ? this.advance(ref, match, choice.teamId)
+        : this.cancel(ref, match)
+    })
+    if (hasChanged) {
+      this.updates.publish({ ...ref, changes: ["session", "match"] })
+    }
+  }
+
+  private async advance(
+    ref: MatchRef,
+    match: Match,
+    teamId: string
+  ): Promise<boolean> {
+    if (![match.teamAId, match.teamBId].includes(teamId)) {
+      throw new InvalidMatchRequestError("teamId")
+    }
+    if (match.status === "finished" && match.advancingTeamId === teamId) {
+      return false
+    }
+    const endedAt = endOfDraw(match)
+    await this.writer.settleMatch(ref, teamId)
+    const roster = await this.rosters.read(ref)
+    await this.closer.close(ref, { clock: toClock(match), endedAt, roster })
+    return true
+  }
+
+  private async cancel(ref: MatchRef, match: Match): Promise<boolean> {
+    if (match.status === "in_progress") return false
+    const endedAt = endOfDraw(match)
+    await this.writer.reopenMatch(ref)
+    if (match.pauses.some(({ resumedAt }) => resumedAt === null)) return true
+
+    // What went by since the end was not played.
+    const resumedAt = Math.max(endedAt, this.now().getTime())
+    await this.writer.savePause(
+      ref,
+      toPause(
+        { clientEventId: this.newId(), pausedAt: endedAt, resumedAt },
+        resumedAt
+      )
+    )
+    return true
+  }
+}
+
+function endOfDraw({ status, endedAt }: Match): number {
+  if (status !== "awaiting_tiebreak" || !endedAt) {
+    throw new NotAwaitingTiebreakError()
+  }
+  return endedAt.getTime()
+}

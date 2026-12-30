@@ -1,7 +1,14 @@
 import { playedSeconds, scoreOf } from "@meujogo/engines"
+import { fromFirstVisible } from "@meujogo/shared"
 import { NotFoundError } from "../../../kernel/domain-error.js"
+import { playerNameFromAccount } from "../../../kernel/player-name.js"
 import { undoableEventIdOf } from "../domain/match-correction.js"
-import { lastFinishedAtOf, type Match, type Score } from "../domain/match.js"
+import {
+  lastFinishedAtOf,
+  type Match,
+  type MatchEnder,
+  type Score,
+} from "../domain/match.js"
 import { toClock } from "./match-clock.js"
 import type {
   Roster,
@@ -26,7 +33,8 @@ export interface TeamOnField extends RosterTeam {
   readonly players: readonly (RosterPlayer & Pick<Participant, "role">)[]
 }
 
-export interface MatchView extends Match {
+export interface MatchView extends Omit<Match, "endedBy"> {
+  readonly endedBy: { readonly userId: string; readonly name: string } | null
   readonly teams: { readonly a: TeamOnField; readonly b: TeamOnField }
   /** In the order they were recorded, without the voided ones. */
   readonly events: readonly StoredEvent[]
@@ -65,6 +73,7 @@ export class GetMatch {
     const present = onField(participations, match)
     return {
       ...match,
+      endedBy: nameEnder(match.endedBy, roster),
       teams: {
         a: describeTeam(match.teamAId, present, roster),
         b: describeTeam(match.teamBId, present, roster),
@@ -80,6 +89,20 @@ export class GetMatch {
       serverNow,
     }
   }
+}
+
+/** The player of the account in the group or, without one, the account. */
+function nameEnder(
+  ender: MatchEnder | null,
+  { players }: Roster
+): MatchView["endedBy"] {
+  if (!ender) return null
+  const { userId, accountName } = ender
+  const player = players.find((candidate) => candidate.userId === userId)
+  const name = player
+    ? (player.nickname ?? player.name)
+    : playerNameFromAccount(fromFirstVisible(accountName))
+  return name === null ? null : { userId, name }
 }
 
 /** Who is on the field now or, in a match that is over, was there at the end. */

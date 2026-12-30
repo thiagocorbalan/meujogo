@@ -43,7 +43,11 @@ async function endingAt(moment: number) {
         recordedBy: "mila",
         recordedAt: END,
       })
-      await store.endMatch(ref, { status: "finished", endedAt: END })
+      await store.endMatch(ref, {
+        status: "finished",
+        endedAt: END,
+        endedBy: "mila",
+      })
       await store.closeParticipations(ref, 600)
     })
 

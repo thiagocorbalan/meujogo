@@ -22,6 +22,8 @@ export interface RosterTeam {
   readonly colorHex: string
   /** From 1. */
   readonly position: number
+  /** How many had finished when the queue formed the team. `null` in a drawn one. */
+  readonly matchesBeforeCreation: number | null
 }
 
 export interface Roster {

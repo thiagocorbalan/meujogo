@@ -459,7 +459,7 @@ describe("the goalkeepers of a match", () => {
   })
 
   it("still hold in the second match, with other teams", async () => {
-    drawn({}, 2)
+    drawn({ leftoverPolicy: "substitution_only" }, 2)
     prepared([inGoal("a", keeper(0)), inGoal("b", keeper(1))])
     await finish((await started()).id)
     const second = await started({ teamAId: teamB, teamBId: teamA })
@@ -754,7 +754,7 @@ describe("POST /finish (UC-18, RN-069)", () => {
 
 describe("the session between two matches (RN-071)", () => {
   it("tells since when, only while the next match is awaited", async () => {
-    drawn({ changeoverEnabled: true }, 2)
+    drawn({ changeoverEnabled: true, leftoverPolicy: "substitution_only" }, 2)
     expect((await readSession()).changeover).toBeNull()
     const { id } = await started()
     expect((await readSession()).changeover).toBeNull()

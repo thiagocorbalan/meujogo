@@ -30,6 +30,7 @@ export class CorrectedResult {
     }
     const status = statusAfterEnd(match.number, roster.teams.length, after)
     if (status === "finished") {
+      await this.writer.settleMatch(ref, null)
       const endedAt = match.endedAt.getTime()
       await this.closer.close(ref, { clock: toClock(match), endedAt, roster })
     }
@@ -48,7 +49,7 @@ export class CorrectedResult {
       ...scores,
     })
     if (advancingTeamId) {
-      await this.writer.saveAdvancingTeam(ref, advancingTeamId)
+      await this.writer.settleMatch(ref, advancingTeamId)
     }
   }
 }

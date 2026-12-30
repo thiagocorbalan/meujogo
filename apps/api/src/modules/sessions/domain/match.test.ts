@@ -32,6 +32,7 @@ function matchOf(change: Partial<MatchSummary> = {}): MatchSummary {
     status: "finished",
     ...teams,
     advancingTeamId: null,
+    queueTeamId: null,
     startedAt: at(0),
     endedAt: at(10),
     ...change,

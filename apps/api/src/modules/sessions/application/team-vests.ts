@@ -2,12 +2,13 @@ import { comparableVestName } from "@meujogo/shared"
 import { InvalidSetupError } from "../domain/session-errors.js"
 import {
   requireDifferentColors,
+  requireFreeColor,
   type ColoredTeam,
   type TeamColor,
 } from "../domain/team-colors.js"
 import type { RosterTeam } from "./ports/attendance-roster.js"
 import type { TeamVest } from "./ports/setup-store.js"
-import { labelOf } from "./team-labels.js"
+import { labelOf, type TeamLabel } from "./team-labels.js"
 
 export interface VestChange extends TeamColor {
   readonly teamId: string
@@ -37,6 +38,25 @@ export function changeTeamVests(
   return changed
 }
 
+/** Throws when it looks like a team that is already there. */
+export function labelNewTeam(
+  teams: readonly RosterTeam[],
+  color: TeamColor
+): TeamLabel {
+  requireFreeColor(color, teams.map(coloredTeam), comparableVestName)
+  return labelOf(color)
+}
+
+/** The team is the one that the queue formed with that color. */
+export function isFormedAs(
+  { matchesBeforeCreation, colorName, colorHex }: RosterTeam,
+  { name, hex }: TeamColor
+): boolean {
+  return (
+    matchesBeforeCreation !== null && colorName === name && colorHex === hex
+  )
+}
+
 export function hasNewVest(
   teams: readonly RosterTeam[],
   vests: readonly TeamVest[]
@@ -51,7 +71,7 @@ export function hasNewVest(
   })
 }
 
-function coloredTeam({
+export function coloredTeam({
   name,
   colorName,
   colorHex,

@@ -59,7 +59,14 @@ export class OnlyAdminBeforeTimeError extends DomainError {
 }
 
 export type MatchRequestField =
-  "teamAId" | "teamBId" | "clientEventId" | "playedS" | "pausedForS" | "minuteS"
+  | "teamAId"
+  | "teamBId"
+  | "teamId"
+  | "leavingPlayerIds"
+  | "clientEventId"
+  | "playedS"
+  | "pausedForS"
+  | "minuteS"
 
 /** Something that a device in step with the server would not send. */
 export class InvalidMatchRequestError extends DomainError {

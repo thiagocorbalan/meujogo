@@ -42,6 +42,8 @@ export interface NewMatch extends MatchTeams {
 export interface MatchEnd {
   readonly status: "awaiting_tiebreak" | "finished"
   readonly endedAt: Date
+  /** The account of who asked. */
+  readonly endedBy: string
 }
 
 export const MATCH_WRITER = Symbol("MatchWriter")
@@ -55,8 +57,10 @@ export interface MatchWriter {
   /** Takes the place of the one with the same `clientEventId`. */
   savePause(ref: MatchRef, pause: MatchPause): Promise<void>
   endMatch(ref: MatchRef, end: MatchEnd): Promise<void>
-  /** Who stays after a draw. */
-  saveAdvancingTeam(ref: MatchRef, teamId: string): Promise<void>
+  /** Of one that ended: when and by whom stays as it was. `null` when nobody had to be chosen. */
+  settleMatch(ref: MatchRef, advancingTeamId: string | null): Promise<void>
+  /** As if nobody had ended it. */
+  reopenMatch(ref: MatchRef): Promise<void>
   /** Of who is still on the field. */
   closeParticipations(ref: MatchRef, leftAtS: number): Promise<void>
 }

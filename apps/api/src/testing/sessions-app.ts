@@ -38,6 +38,10 @@ import {
 import { OPEN_GAMES_READER } from "../modules/sessions/application/ports/open-games-reader.js"
 import { PLAYER_ATTRIBUTES_READER } from "../modules/sessions/application/ports/player-attributes-reader.js"
 import { PLAYER_REGISTRY } from "../modules/sessions/application/ports/player-registry.js"
+import {
+  ROTATION_READER,
+  ROTATION_WRITER,
+} from "../modules/sessions/application/ports/rotation-store.js"
 import { SESSION_FINDER } from "../modules/sessions/application/ports/session-finder.js"
 import {
   OPEN_SESSIONS_LOCK,
@@ -159,6 +163,8 @@ export async function openSessionsApp(
     MATCH_EVENT_READER,
     MATCH_EVENT_WRITER,
     GOAL_HISTORY,
+    ROTATION_READER,
+    ROTATION_WRITER,
   ]) {
     builder.overrideProvider(port).useValue(store)
   }

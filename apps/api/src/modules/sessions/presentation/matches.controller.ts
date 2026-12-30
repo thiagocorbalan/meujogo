@@ -117,7 +117,7 @@ export class MatchesController {
     @Param("matchId", UuidParamPipe) matchId: string
   ): Promise<MatchResponse> {
     const ref = { groupId, sessionId, matchId }
-    await this.finishMatch.execute({ ...ref, role })
+    await this.finishMatch.execute({ ...ref, role, userId: user.id })
     return this.presenter.show(ref, user)
   }
 

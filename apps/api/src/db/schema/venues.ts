@@ -9,6 +9,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core"
@@ -33,6 +34,8 @@ export const venue = pgTable(
     ...timestamps,
   },
   (table) => [
+    // Target of the foreign key that ties a session to a venue of its own group.
+    unique("venue_group_id_id_unique").on(table.groupId, table.id),
     uniqueIndex("venue_single_default_idx")
       .on(table.groupId)
       .where(sql`${table.isDefault}`),

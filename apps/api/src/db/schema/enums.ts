@@ -1,5 +1,6 @@
 import {
   drawModeSchema,
+  gameSessionStatusSchema,
   goalkeeperModeSchema,
   groupPlanSchema,
   groupRoleSchema,
@@ -20,6 +21,10 @@ export const groupRole = pgEnum("group_role", groupRoleSchema.enum)
 export const memberStatus = pgEnum("member_status", memberStatusSchema.enum)
 export const groupPlan = pgEnum("group_plan", groupPlanSchema.enum)
 export const seasonStatus = pgEnum("season_status", seasonStatusSchema.enum)
+export const gameSessionStatus = pgEnum(
+  "game_session_status",
+  gameSessionStatusSchema.enum
+)
 export const goalkeeperMode = pgEnum(
   "goalkeeper_mode",
   goalkeeperModeSchema.enum

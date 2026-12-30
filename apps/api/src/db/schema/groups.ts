@@ -182,6 +182,8 @@ export const season = pgTable(
     ...timestamps,
   },
   (table) => [
+    // Target of the foreign key that ties a session to a season of its own group.
+    unique("season_group_id_id_unique").on(table.groupId, table.id),
     uniqueIndex("season_single_open_idx")
       .on(table.groupId)
       .where(sql`${table.status} = 'open'`),

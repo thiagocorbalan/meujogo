@@ -72,3 +72,16 @@ describe("isUniqueViolation", () => {
     expect(isUniqueViolation(failedWith(code))).toBe(expected)
   })
 })
+
+describe("isUniqueViolation of one key", () => {
+  it.each([
+    ["23505", "wanted_idx", true],
+    ["23505", "other_idx", false],
+    ["23505", undefined, false],
+    ["23503", "wanted_idx", false],
+  ])("answers %s on %s with %s", (code, constraint, expected) => {
+    expect(isUniqueViolation(failedWith(code, constraint), "wanted_idx")).toBe(
+      expected
+    )
+  })
+})

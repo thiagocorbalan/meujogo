@@ -5,14 +5,12 @@ const LOCK_NOT_AVAILABLE = "55P03"
 
 /** Of any key, or only of the one with the name. */
 export function isForeignKeyViolation(error: unknown, key?: string): boolean {
-  return (
-    hasPostgresCode(error, FOREIGN_KEY_VIOLATION) &&
-    (key === undefined || constraintOf(error) === key)
-  )
+  return violates(error, FOREIGN_KEY_VIOLATION, key)
 }
 
-export function isUniqueViolation(error: unknown): boolean {
-  return hasPostgresCode(error, UNIQUE_VIOLATION)
+/** Of any key, or only of the one with the name. */
+export function isUniqueViolation(error: unknown, key?: string): boolean {
+  return violates(error, UNIQUE_VIOLATION, key)
 }
 
 export function isLockTimeout(error: unknown): boolean {
@@ -21,6 +19,13 @@ export function isLockTimeout(error: unknown): boolean {
 
 export function isDeadlock(error: unknown): boolean {
   return hasPostgresCode(error, DEADLOCK_DETECTED)
+}
+
+function violates(error: unknown, code: string, key?: string): boolean {
+  return (
+    hasPostgresCode(error, code) &&
+    (key === undefined || constraintOf(error) === key)
+  )
 }
 
 function hasPostgresCode(error: unknown, code: string): boolean {

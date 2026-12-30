@@ -232,6 +232,18 @@ describe("the deletion", () => {
     expect(leaveApp).not.toHaveBeenCalled()
   })
 
+  test("CA13: who is in a game in progress is told to wait for its end", async () => {
+    const text = "Você está num jogo em andamento. Dá para excluir a conta quando ele acabar."
+    const { api } = openAccount(accountOf(), { [DELETE]: () => refusal(409, "session_in_progress", text) })
+    await ask()
+    answer("Excluir conta")
+
+    expect((await question().findByRole("alert")).textContent).toBe(text)
+    api.handlers[DELETE] = deleted
+    answer("Excluir conta")
+    await waitFor(() => expect(leaveApp).toHaveBeenCalled())
+  })
+
   test("CA14: a refusal of the API takes the option away and moves the keyboard to the title", async () => {
     openAccount(accountOf(), {
       [DELETE]: () => refusal(409, "superadmin_is_protected", "Esta conta não pode ser excluída por aqui."),

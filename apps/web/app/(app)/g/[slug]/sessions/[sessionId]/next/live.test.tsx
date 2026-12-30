@@ -167,6 +167,33 @@ test("a match that somebody else started is the one that opens, and what was not
   expect(api.writes()).toEqual([])
 })
 
+describe("a session that ended on another device", () => {
+  const LOST = "O que você escolheu não foi salvo."
+  const over = nextMatchOf({ step: null, suggestion: null, waitingTeams: [] })
+
+  test.each([
+    ["closed", `A sessão foi encerrada. ${LOST}`],
+    ["canceled", `A sessão foi cancelada. ${LOST}`],
+  ] as const)("(%s) leads to its screen, and what was chosen is told not to be saved", async (status, text) => {
+    const api = await open(leaving(), twoTeams)
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ana" }))
+    serve(api, over, { ...twoTeams, status })
+    await hear()
+
+    expect(navigation.replace).toHaveBeenCalledWith(`/g/${SLUG}/sessions/${session.id}`)
+    expect(screen.getByText(text)).toBeDefined()
+  })
+
+  test("says nothing to who had chosen nothing", async () => {
+    const api = await open()
+    serve(api, over, { status: "canceled" })
+    await hear()
+
+    expect(navigation.replace).toHaveBeenCalledWith(`/g/${SLUG}/sessions/${session.id}`)
+    expect(screen.queryByText(/não foi salvo/)).toBeNull()
+  })
+})
+
 describe("who was marked to leave", () => {
   const openMarked = async () => {
     const api = await open(leaving(), twoTeams)

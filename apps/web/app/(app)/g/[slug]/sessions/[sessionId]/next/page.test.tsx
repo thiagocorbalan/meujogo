@@ -204,6 +204,19 @@ describe("starting the match", () => {
     expect(screen.getByRole("heading", { name: "Rodízio da fila" })).toBeDefined()
   })
 
+  test("refused because somebody else started first, leads to the match of that person", async () => {
+    const api = await open()
+    const theirs = playedMatchOf({ id: started.id, number: 2, status: "in_progress" })
+    api.handlers[ROUTES.start] = () => {
+      api.handlers[ROUTES.session] = () => Response.json({ ...session, matches: [playedMatchOf(), theirs] })
+      return refusal(409, "match_in_progress", "Já tem uma partida rolando.")
+    }
+    await tap(START)
+
+    expect(navigation.replace).toHaveBeenCalledWith(MATCH)
+    expect(api.writes()).toHaveLength(1)
+  })
+
   describe("with an empty goal", () => {
     const missing = nextMatchOf({ missingGoalkeeperSlots: teams.map(({ id }) => ({ teamId: id })) })
     const question = (team: string) => screen.queryByRole("dialog", { name: `${team} está sem goleiro` })

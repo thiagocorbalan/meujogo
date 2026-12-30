@@ -81,10 +81,21 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
   useSessionLive(slug, session.id, { staysWhenSessionIsOver: true })
 
   if (startedId) {
-    const lostTo = starting.data ? undefined : openMatch?.number
-    return <Lead path={matchPath(slug, session.id, startedId)} gamePath={gamePath} lostTo={lostTo} isUnsavedRef={isUnsavedRef} />
+    const lostText = starting.data || !openMatch ? undefined : `A partida ${String(openMatch.number)} já começou.`
+    return (
+      <Lead
+        path={matchPath(slug, session.id, startedId)}
+        gamePath={gamePath}
+        lostText={lostText}
+        isUnsavedRef={isUnsavedRef}
+      />
+    )
   }
-  if (session.status !== "in_progress") return <Lead path={gamePath} gamePath={gamePath} />
+  if (session.status !== "in_progress") {
+    const ending = session.status === "canceled" ? "cancelada" : "encerrada"
+    const lostText = `A sessão foi ${ending}. O que você escolheu não foi salvo.`
+    return <Lead path={gamePath} gamePath={gamePath} lostText={lostText} isUnsavedRef={isUnsavedRef} />
+  }
 
   // The two are read apart, and one can be from before the last match ended.
   const isCurrent = next?.step != null && next.lastMatchId === session.matches.at(-1)?.id
@@ -117,18 +128,18 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
 type LeadProps = {
   path: string
   gamePath: string
-  /** The match that somebody else started, over what was being chosen here. */
-  lostTo?: number
-  isUnsavedRef?: RefObject<boolean>
+  /** Why what was being chosen here is lost, for who had chosen something. */
+  lostText?: string
+  isUnsavedRef: RefObject<boolean>
 }
 
-function Lead({ path, gamePath, lostTo, isUnsavedRef }: LeadProps) {
+function Lead({ path, gamePath, lostText, isUnsavedRef }: LeadProps) {
   const router = useRouter()
   useEffect(() => {
-    if (lostTo !== undefined && isUnsavedRef?.current) toast.info(`A partida ${String(lostTo)} já começou.`)
-    if (isUnsavedRef) isUnsavedRef.current = false
+    if (lostText && isUnsavedRef.current) toast.info(lostText)
+    isUnsavedRef.current = false
     router.replace(path)
-  }, [router, path, lostTo, isUnsavedRef])
+  }, [router, path, lostText, isUnsavedRef])
 
   return (
     <DetailScreen title={TITLE} parentPath={gamePath}>

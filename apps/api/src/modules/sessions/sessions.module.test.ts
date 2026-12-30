@@ -393,6 +393,8 @@ describe("POST sessions (UC-06)", () => {
       teams: [],
       queue: [],
       setup: null,
+      matches: [],
+      changeover: null,
     })
   })
 

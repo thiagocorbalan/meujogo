@@ -43,6 +43,17 @@ const session = {
   teams: [],
   queue: [],
   setup: null,
+  matches: [],
+  changeover: null,
+}
+
+const match = {
+  id: "3f0c2b1e-8a4d-4c6f-9b7e-0000000000b1",
+  number: 1,
+  status: "finished",
+  teamAId: "3f0c2b1e-8a4d-4c6f-9b7e-00000000000a",
+  teamBId: "3f0c2b1e-8a4d-4c6f-9b7e-00000000000b",
+  advancingTeamId: null,
 }
 
 const player = {
@@ -128,6 +139,20 @@ describe("sessionSchema", () => {
     ).toEqual({ ...session, teams: [team], queue: [player] })
   })
 
+  it("accepts the matches, and the changeover by the clock of the server (RN-071)", () => {
+    const between = {
+      ...session,
+      status: "in_progress",
+      matches: [match],
+      changeover: {
+        lastFinishedAt: "2026-12-29T23:10:00.000Z",
+        serverNow: "2026-12-29T23:11:42.000Z",
+      },
+    }
+
+    expect(sessionSchema.parse(between)).toEqual(between)
+  })
+
   it("accepts a venue without a name, an address and a link", () => {
     const venue = { id: VENUE_ID, name: null, address: null, mapsUrl: null }
 
@@ -152,6 +177,10 @@ describe("sessionSchema", () => {
     { teams: [{ ...team, position: 0 }] },
     { queue: undefined },
     { setup: undefined },
+    { matches: undefined },
+    { matches: [{ ...match, number: 0 }] },
+    { changeover: undefined },
+    { changeover: { lastFinishedAt: "2026-12-29T23:10:00.000Z" } },
     { config: { ...config, drawMode: "other" } },
   ])("refuses %j", (change) => {
     expect(sessionSchema.safeParse({ ...session, ...change }).success).toBe(

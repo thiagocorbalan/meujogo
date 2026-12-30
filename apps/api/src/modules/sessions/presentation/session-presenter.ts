@@ -35,6 +35,8 @@ export class SessionPresenter {
       })),
       queue: queue.map(toResponse),
       setup: setup && toSetupResponse(setup, toResponse),
+      matches: [],
+      changeover: null,
     })
   }
 }

@@ -4,6 +4,7 @@ import type { DrawMode, DrawPreviewRequest, DrawPreviewResponse, PlayerIdentity,
 import { useQueryClient } from "@tanstack/react-query"
 import { AccountChangedError } from "../../lib/account-errors"
 import { codeOf } from "../../lib/api-client"
+import { useSessionLive } from "../live/use-session-live"
 import { displayName } from "../players/player-names"
 import {
   boardOfPreview,
@@ -15,7 +16,7 @@ import {
   type Place,
 } from "./draw-board"
 import { usePreviewDraw } from "./draw-queries"
-import { isSavingSession, useSaveDraw } from "./session-queries"
+import { isSavingSession, sessionQuery, useSaveDraw } from "./session-queries"
 import { isUpcoming } from "./session-status"
 
 export const REPEATED_TEXT = "Não há outra divisão possível. Os times são os mesmos."
@@ -39,10 +40,13 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   const queryClient = useQueryClient()
   const preview = usePreviewDraw(slug, session.id, email)
   const saving = useSaveDraw(slug, session.id, email)
+  /** Asks whether the teams on the screen still stand, apart from what the person asks for. */
+  const checking = usePreviewDraw(slug, session.id, email)
   const [opening, setOpening] = useState(() => (session.teams.length > 0 ? savedBoard(session) : null))
   const [board, setBoard] = useState(opening)
   const [mode, setMode] = useState(session.config.drawMode)
   const [drawCount, setDrawCount] = useState(0)
+  const [replacedCount, setReplacedCount] = useState(0)
   const [news, setNews] = useState("")
   const [isSaved, setIsSaved] = useState(false)
   /** Why the teams on the screen, which the API had taken, cannot be saved any more. */
@@ -55,10 +59,23 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   // Of a change of account, a notice tells it.
   const hasFailureText = failure !== null && !(failure instanceof AccountChangedError)
   const canSave = board?.saveRefusal === null && !outdated && !preview.isPending
+  const isBusy = preview.isPending || saving.isPending || isSaved
+  const isUnsaved = board !== null && !isSaved && !(opening && hasSamePlaces(opening, board))
+  const hasFailedToOpen = board !== null && !board.attendanceVersion && !outdated && preview.isError
+  const askForCheck = useOnceFree(check, isBusy)
+  useSessionLive(slug, session.id, { onRead: askForCheck })
   const isLocked = () => isAsking.current || isSaved || isSavingSession(queryClient, slug)
+
+  /** What the person asks for goes first, and is checked once it ends. */
+  function postponeCheck() {
+    if (!checking.isPending) return
+    checking.reset()
+    askForCheck()
+  }
 
   function ask(request: DrawPreviewRequest, { onSuccess, onError }: Outcome) {
     isAsking.current = true
+    postponeCheck()
     saving.reset()
     preview.mutate(request, {
       onSuccess,
@@ -123,6 +140,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
 
   function save() {
     if (!board?.attendanceVersion || !canSave || isLocked()) return
+    postponeCheck()
     preview.reset()
     saving.mutate(
       { ...idsOf(board), attendanceVersion: board.attendanceVersion },
@@ -140,13 +158,13 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
     if (OUTDATED_CODES.has(codeOf(error))) setOutdated(error)
   }
 
-  function open(onDone?: () => void) {
-    if (!isUpcoming(session.status)) return
-    if (session.teams.length === 0) {
+  function open(game: Session, onDone?: () => void) {
+    if (!isUpcoming(game.status)) return
+    if (game.teams.length === 0) {
       draw(mode)
       return
     }
-    const saved = savedBoard(session)
+    const saved = savedBoard(game)
     setOutdated(null)
     setOpening(saved)
     setBoard(saved)
@@ -155,27 +173,71 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
 
   function retry() {
     setNews("Carregando os times.")
-    open(() => setNews("Times carregados."))
+    open(session, () => setNews("Times carregados."))
   }
 
   const openOnce = useEffectEvent(() => {
     if (hasOpened.current) return
     hasOpened.current = true
-    open()
+    open(session)
   })
   useEffect(() => openOnce(), [])
 
-  const isUnsaved = board !== null && !isSaved && !(opening && hasSamePlaces(opening, board))
+  /** The game was read again: takes what somebody else saved, or asks whether what is on the screen still stands. */
+  function check() {
+    // The game of the last render can be from before the read.
+    const latest = queryClient.getQueryData(sessionQuery(slug, session.id).queryKey)
+    if (!latest || !board || hasFailedToOpen || !isUpcoming(latest.status)) return
+    const saved = latest.teams.length > 0 ? savedBoard(latest) : null
+    const isAsSaved = saved !== null && hasSamePlaces(saved, board)
+    if (isAsSaved) confirmTeams(board, { saved })
+    else if (saved && !isUnsaved) replaceWithSaved(latest)
+    else if (board.attendanceVersion && !outdated) confirmTeams(board, { attendanceVersion: board.attendanceVersion })
+  }
+
+  function replaceWithSaved(latest: Session) {
+    setReplacedCount((count) => count + 1)
+    open(latest, () => setNews("Times carregados."))
+  }
+
+  /** Nothing on the screen waits for the answer. Without a version, the API compares with what is `saved`. */
+  function confirmTeams(kept: DrawBoard, { saved, attendanceVersion }: { saved?: DrawBoard; attendanceVersion?: string }) {
+    checking.mutate(
+      { mode, ...idsOf(kept), keepTeams: true, attendanceVersion },
+      {
+        onSuccess: (confirmed) => {
+          setBoard({ ...boardOfPreview(confirmed, kept.hadQueue), repeated: kept.repeated })
+          if (saved) setOpening(saved)
+          if (outdated) forgetFailures()
+        },
+        onError: (error) => {
+          if (!OUTDATED_CODES.has(codeOf(error))) return
+          // What failed before would be told in the place of this.
+          forgetFailures()
+          setOutdated(error)
+        },
+      }
+    )
+  }
+
+  function forgetFailures() {
+    preview.reset()
+    saving.reset()
+    setOutdated(null)
+  }
+
   return {
     board,
     mode,
     /** Changes with each draw, and not when somebody is moved. */
     drawCount,
+    /** Changes when the teams give place to the ones that somebody else saved. */
+    replacedCount,
     /** What just happened, to be read out. */
     news,
     isUnsaved,
     /** The saved teams, which the API could not be asked about: only a new try or another draw goes on from here. */
-    hasFailedToOpen: board !== null && !board.attendanceVersion && !outdated && preview.isError,
+    hasFailedToOpen,
     isAsking: preview.isPending,
     isDrawing: preview.isPending && !preview.variables.keepTeams,
     isSaving: saving.isPending || isSaved,
@@ -188,4 +250,19 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
     move,
     save,
   }
+}
+
+/** Runs `run` once for however many times it is asked for while the screen is busy, as it is after the last render. */
+function useOnceFree(run: () => void, isBusy: boolean): () => void {
+  const [asked, setAsked] = useState(0)
+  const done = useRef(0)
+  const runIfAsked = useEffectEvent(() => {
+    if (done.current === asked) return
+    done.current = asked
+    run()
+  })
+  useEffect(() => {
+    if (!isBusy) runIfAsked()
+  }, [asked, isBusy])
+  return () => setAsked((count) => count + 1)
 }

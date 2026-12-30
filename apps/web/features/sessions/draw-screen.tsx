@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, type ReactNode } from "react"
+import { useEffect, useId, type ReactNode } from "react"
 import { useParams, useRouter } from "next/navigation"
 import type { Session } from "@meujogo/shared"
 import { Icon } from "@meujogo/ui/components/icon"
@@ -60,6 +60,7 @@ function Drawing({ slug, session, email }: { slug: string; session: Session; ema
   const reasonId = useId()
   const guard = useLeaveGuard(drawing.isUnsaved && !isOver)
   useTitleFocusWhenOver(isOver)
+  useTitleFocusWhenReplaced(drawing.replacedCount)
 
   function leaveSaved() {
     guard.release()
@@ -89,7 +90,7 @@ function Drawing({ slug, session, email }: { slug: string; session: Session; ema
         />
         {board.repeated ? <RepeatedNotice /> : null}
         <DrawTeams
-          key={drawing.drawCount}
+          key={`${String(drawing.drawCount)} ${String(drawing.replacedCount)}`}
           board={board}
           session={session}
           isBusy={isBusy}
@@ -192,6 +193,13 @@ function TeamsLoading() {
       ))}
     </div>
   )
+}
+
+/** The row or the sheet that had the focus leaves with the old teams. */
+function useTitleFocusWhenReplaced(replacedCount: number): void {
+  useEffect(() => {
+    if (replacedCount > 0 && document.activeElement === document.body) focusTitle()
+  }, [replacedCount])
 }
 
 function overText({ status }: Session): string {

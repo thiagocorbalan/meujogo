@@ -11,7 +11,7 @@ import type {
   AccountAttendance,
   OpenSession,
 } from "../application/ports/account-attendance.js"
-import { NOT_STARTED_STATUSES } from "../domain/session-status.js"
+import { isOpen } from "./session-rows.js"
 
 /** Crosses the groups of the account, and touches only the players that are its own. */
 export class DrizzleAccountAttendance implements AccountAttendance {
@@ -29,12 +29,7 @@ export class DrizzleAccountAttendance implements AccountAttendance {
         status: gameSession.status,
       })
       .from(gameSession)
-      .where(
-        and(
-          inArray(gameSession.groupId, groupIds),
-          inArray(gameSession.status, [...NOT_STARTED_STATUSES, "in_progress"])
-        )
-      )
+      .where(and(inArray(gameSession.groupId, groupIds), isOpen()))
       .orderBy(asc(gameSession.id))
       .for("no key update")
   }

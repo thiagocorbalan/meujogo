@@ -20,7 +20,6 @@ import { DescribeSession } from "./application/describe-session.js"
 import { DrawPoolLoader } from "./application/draw-pool-loader.js"
 import { DrawStateLoader } from "./application/draw-state-loader.js"
 import { FinishMatch } from "./application/finish-match.js"
-import { FollowPlayerStatus } from "./application/follow-player-status.js"
 import { GetAttendance } from "./application/get-attendance.js"
 import { GetCurrentSession } from "./application/get-current-session.js"
 import { GetMatch } from "./application/get-match.js"
@@ -99,6 +98,7 @@ import {
   type VestSetReader,
 } from "./application/ports/vest-set-reader.js"
 import { MatchGoalkeepers } from "./application/match-goalkeepers.js"
+import { PlayerInGames } from "./application/player-in-games.js"
 import { PreviewDraw } from "./application/preview-draw.js"
 import { PreviewLineup } from "./application/preview-lineup.js"
 import { PromoteFromQueue } from "./application/promote-from-queue.js"
@@ -612,7 +612,7 @@ const offeredToOtherModules: Provider[] = [
       recorder: AttendanceRecorder,
       updates: LiveUpdates
     ) =>
-      new FollowPlayerStatus(
+      new PlayerInGames(
         transactions,
         sessions,
         registry,

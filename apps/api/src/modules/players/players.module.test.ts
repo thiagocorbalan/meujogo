@@ -183,6 +183,7 @@ beforeEach(async () => {
       useValue: {
         statusChanged: async (change: PlayerStatusChange) =>
           void changes.push(change),
+        requireRoomInGoal: async () => undefined,
       },
     },
     {

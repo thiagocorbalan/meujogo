@@ -11,7 +11,7 @@ import type { PlayerRepository } from "./ports/player-repository.js"
 export class ChangePlayerStatus {
   constructor(
     private readonly players: Pick<PlayerRepository, "update">,
-    private readonly games: PlayerGames,
+    private readonly games: Pick<PlayerGames, "statusChanged">,
     private readonly transactions: TransactionRunner
   ) {}
 

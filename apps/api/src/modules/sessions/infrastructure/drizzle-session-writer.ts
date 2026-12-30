@@ -11,6 +11,7 @@ import type { Session } from "../domain/session.js"
 import {
   isNotStarted,
   isOfGroup,
+  isOpen,
   isSession,
   selectSessions,
 } from "./session-rows.js"
@@ -29,6 +30,10 @@ export class DrizzleSessionWriter
 
   lockNotStarted(groupId: string): Promise<Session[]> {
     return this.lockInOrder(and(isOfGroup(groupId), isNotStarted()))
+  }
+
+  lockOpen(groupId: string): Promise<Session[]> {
+    return this.lockInOrder(and(isOfGroup(groupId), isOpen()))
   }
 
   lockWithNotStarted({ groupId, sessionId }: SessionRef): Promise<Session[]> {

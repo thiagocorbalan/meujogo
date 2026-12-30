@@ -41,6 +41,21 @@ export class GoalkeeperLimitReachedError extends DomainError {
   }
 }
 
+/** Of an edit in the group, which does not say the game. */
+export class GoalkeeperLimitInGameError extends DomainError {
+  readonly code = "goalkeeper_limit_in_game"
+  override readonly field = "position"
+  override readonly details: {
+    readonly limit: number
+    readonly startsAt: string
+  }
+
+  constructor(limit: number, startsAt: Date) {
+    super()
+    this.details = { limit, startsAt: startsAt.toISOString() }
+  }
+}
+
 export class AnswerDeadlinePassedError extends DomainError {
   readonly code = "answer_deadline_passed"
 }

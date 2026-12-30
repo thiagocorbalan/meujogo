@@ -9,6 +9,7 @@ import type { InMemoryAttendance } from "../../testing/in-memory-attendance.js"
 import {
   ANOTHER_SESSION,
   NOON,
+  STARTS_AT,
   SessionsNight,
   TONIGHT,
   UNKNOWN_ID,
@@ -926,6 +927,158 @@ describe("PlayerGames: what changes in the registration (RN-034)", () => {
 
     expect(answerOf(guga)).toBe("confirmed")
   })
+})
+
+describe("PlayerGames: who becomes a goalkeeper (RN-036)", () => {
+  const goalkeeper = { position: "goalkeeper" } as const
+  const REFUSED = { code: "goalkeeper_limit_in_game" }
+
+  const positionOf = (playerId: string) =>
+    store.tables.players.find(({ id }) => id === playerId)?.position
+
+  /** What the edit of the player does, in its transaction. */
+  const becomeGoalkeeper = (playerId: string, groupId = "racha") =>
+    store.run(async () => {
+      await night.app
+        .get<PlayerGames>(PLAYER_GAMES, { strict: false })
+        .requireRoomInGoal({ groupId, playerId })
+      store.tables.players = store.tables.players.map((player) =>
+        player.id === playerId && player.groupId === groupId
+          ? { ...player, ...goalkeeper }
+          : player
+      )
+    })
+
+  function confirmed(
+    name: string,
+    extra: Partial<StoredPlayer> = {},
+    sessionId = TONIGHT
+  ) {
+    const id = register(name, extra)
+    answered(id, "confirmed", { sessionId })
+    return id
+  }
+
+  const fillGoal = (sessionId = TONIGHT) =>
+    ["Um", "Dois"].map((name) => confirmed(name, goalkeeper, sessionId))
+
+  it.each(["preparing", "drawn", "in_progress"] as const)(
+    "is refused in a %s game with the goal full",
+    async (status) => {
+      turnInto(status)
+      fillGoal()
+      const guga = confirmed("Guga")
+
+      await expect(becomeGoalkeeper(guga)).rejects.toMatchObject({
+        ...REFUSED,
+        details: { limit: 2, startsAt: STARTS_AT.toISOString() },
+      })
+      expect(positionOf(guga)).toBe("outfield")
+      expect(store.published).toEqual([])
+    }
+  )
+
+  it.each(["closed", "canceled", "voided"] as const)(
+    "does not mind a %s game",
+    async (status) => {
+      turnInto(status)
+      fillGoal()
+      const guga = confirmed("Guga")
+
+      await becomeGoalkeeper(guga)
+
+      expect(positionOf(guga)).toBe("goalkeeper")
+    }
+  )
+
+  it("looks at every open game, and not only at the first", async () => {
+    schedule(ANOTHER_SESSION, { status: "in_progress" })
+    const guga = confirmed("Guga")
+    answered(guga, "confirmed", { sessionId: ANOTHER_SESSION })
+    fillGoal(ANOTHER_SESSION)
+
+    await expect(becomeGoalkeeper(guga)).rejects.toMatchObject(REFUSED)
+  })
+
+  it("follows the settings copied to the game", async () => {
+    turnInto("preparing", { goalkeeperMode: "per_team", maxTeams: 3 })
+    fillGoal()
+
+    await becomeGoalkeeper(confirmed("Guga"))
+    await expect(becomeGoalkeeper(confirmed("Pedro"))).rejects.toMatchObject({
+      ...REFUSED,
+      details: { limit: 3 },
+    })
+
+    turnInto("preparing", { goalkeeperMode: "none" })
+    await becomeGoalkeeper(confirmed("Rui"))
+  })
+
+  it("lets who is not confirmed change", async () => {
+    fillGoal()
+    const silent = register("Guga")
+    const gone = register("Pedro")
+    answered(gone, "declined")
+
+    await becomeGoalkeeper(silent)
+    await becomeGoalkeeper(gone)
+
+    expect([silent, gone].map(positionOf)).toEqual(["goalkeeper", "goalkeeper"])
+  })
+
+  it("lets who already is a goalkeeper stay in a game over the limit", async () => {
+    const [one = ""] = fillGoal()
+    confirmed("Três", goalkeeper)
+
+    await expect(becomeGoalkeeper(one)).resolves.toBeUndefined()
+  })
+
+  it("leaves a player of another group to who writes it", async () => {
+    fillGoal()
+    const guga = confirmed("Guga")
+
+    await expect(becomeGoalkeeper(guga, "other")).resolves.toBeUndefined()
+    expect(positionOf(guga)).toBe("outfield")
+  })
+
+  it("lets only one of two edits at the same time take the last place", async () => {
+    confirmed("Um", goalkeeper)
+    const both = [confirmed("Guga"), confirmed("Pedro")]
+
+    const results = await Promise.allSettled(
+      both.map((id) => becomeGoalkeeper(id))
+    )
+
+    expect(results.map(({ status }) => status).toSorted()).toEqual([
+      "fulfilled",
+      "rejected",
+    ])
+    expect(both.map(positionOf).toSorted()).toEqual(["goalkeeper", "outfield"])
+  })
+
+  it.each(["edit first", "confirmation first"])(
+    "lets only one of an edit and a confirmation take the last place, %s",
+    async (order) => {
+      confirmed("Um", goalkeeper)
+      const guga = confirmed("Guga")
+      const late = register("Atrasado", goalkeeper)
+      const edit = () =>
+        becomeGoalkeeper(guga).then(
+          () => true,
+          () => false
+        )
+      const confirmation = async () =>
+        (await set(late, "confirmed")).status === 200
+      const both =
+        order === "edit first" ? [edit, confirmation] : [confirmation, edit]
+
+      const accepted = await Promise.all(both.map((take) => take()))
+
+      expect(accepted.filter(Boolean)).toHaveLength(1)
+      const { counter } = await list()
+      expect(counter.goalkeepersConfirmed).toBe(2)
+    }
+  )
 })
 
 describe("AccountGames: a deleted account (RN-239)", () => {

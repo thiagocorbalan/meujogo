@@ -4,6 +4,7 @@ import {
   answerDeadlineOf,
   carryOver,
   leavesTeam,
+  requireRoomToBecomeGoalkeeper,
   resolveAttendance,
   shownStatusOf,
   isOffered,
@@ -568,5 +569,48 @@ describe("leavesTeam", () => {
   ] as const)("a player of a team who becomes %s: %s", (next, leaves) => {
     expect(leavesTeam({ teamId: "blue" }, next)).toBe(leaves)
     expect(leavesTeam({ teamId: null }, next)).toBe(false)
+  })
+})
+
+describe("requireRoomToBecomeGoalkeeper (RN-036)", () => {
+  const check =
+    (
+      player: Partial<AttendancePlayer>,
+      otherGoalkeepers: number,
+      session: Partial<AttendanceSession> = {}
+    ) =>
+    () =>
+      requireRoomToBecomeGoalkeeper({
+        player: { ...PLAYER, answer: "confirmed", ...player },
+        session: { ...PREPARING, ...session },
+        otherGoalkeepers,
+      })
+
+  it("refuses only what passes the limit of the game, and tells which one", () => {
+    expect(check({}, 1)).not.toThrow()
+    expect(check({}, 2)).toThrow(
+      expect.objectContaining({
+        code: "goalkeeper_limit_in_game",
+        details: { limit: 2, startsAt: STARTS_AT.toISOString() },
+      })
+    )
+    expect(check({}, 2, { goalkeeperLimit: 3 })).not.toThrow()
+  })
+
+  it("has no limit without a goalkeeper strategy", () => {
+    const none = { goalkeeperMode: "none", goalkeeperLimit: null } as const
+
+    expect(check({}, 9, none)).not.toThrow()
+  })
+
+  it.each(["queued", "injured", "declined", null] as const)(
+    "lets who is %s change",
+    (answer) => {
+      expect(check({ answer }, 2)).not.toThrow()
+    }
+  )
+
+  it("lets who already is a goalkeeper stay, even over the limit", () => {
+    expect(check({ position: "goalkeeper" }, 3)).not.toThrow()
   })
 })

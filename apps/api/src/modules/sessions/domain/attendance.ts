@@ -1,6 +1,7 @@
 import { DomainError } from "../../../kernel/domain-error.js"
 import {
   AnswerDeadlinePassedError,
+  GoalkeeperLimitInGameError,
   GoalkeeperLimitReachedError,
   InvalidTransitionError,
 } from "./session-errors.js"
@@ -91,6 +92,19 @@ export function isOffered(situation: AttendanceSituation): boolean {
   } catch (error) {
     if (error instanceof DomainError) return false
     throw error
+  }
+}
+
+/** For a change of position, which does not touch the answer. */
+export function requireRoomToBecomeGoalkeeper(placement: Placement): void {
+  const { player, session } = placement
+  const { goalkeeperLimit, startsAt } = session
+  const isNewInGoal =
+    player.answer === "confirmed" && player.position !== "goalkeeper"
+  if (!isNewInGoal || goalkeeperLimit === null) return
+  const asGoalkeeper = { ...player, position: "goalkeeper" } as const
+  if (isGoalFull({ ...placement, player: asGoalkeeper })) {
+    throw new GoalkeeperLimitInGameError(goalkeeperLimit, startsAt)
   }
 }
 

@@ -1,8 +1,10 @@
 import { HttpStatus } from "@nestjs/common"
 import type { DomainErrorResponses } from "../../../http/domain-error-response.js"
+import { shortDayOf } from "../domain/game-day.js"
 import {
   AnswerDeadlinePassedError,
   AttendanceChangedError,
+  GoalkeeperLimitInGameError,
   GoalkeeperLimitReachedError,
   GoalkeepersLockedError,
   InvalidTransitionError,
@@ -51,6 +53,11 @@ export const SESSION_ERROR_RESPONSES: DomainErrorResponses = {
     message: (details) =>
       `Máximo de ${String((details as GoalkeeperLimitReachedError["details"]).limit)} goleiros.`,
   },
+  [new GoalkeeperLimitInGameError(0, new Date(0)).code]: {
+    status: HttpStatus.CONFLICT,
+    message: (details) =>
+      describeFullGoal(details as GoalkeeperLimitInGameError["details"]),
+  },
   [new AnswerDeadlinePassedError().code]: {
     status: HttpStatus.CONFLICT,
     message: "Falta pouco para o jogo. Fale com quem organiza.",
@@ -87,6 +94,14 @@ export const SESSION_ERROR_RESPONSES: DomainErrorResponses = {
     status: HttpStatus.CONFLICT,
     message: "A 1ª partida já começou. Coletes e goleiros estão definidos.",
   },
+}
+
+function describeFullGoal({
+  limit,
+  startsAt,
+}: GoalkeeperLimitInGameError["details"]): string {
+  const day = shortDayOf(new Date(startsAt))
+  return `O jogo de ${day} já tem ${String(limit)} goleiros confirmados, que é o máximo.`
 }
 
 function describeMissing(missingPlayers: number): string {

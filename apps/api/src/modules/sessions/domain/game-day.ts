@@ -15,6 +15,12 @@ const clockFormat = new Intl.DateTimeFormat("sv-SE", {
   timeStyle: "medium",
 })
 
+const shortDayFormat = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: TIME_ZONE,
+  day: "2-digit",
+  month: "2-digit",
+})
+
 export interface Period {
   readonly from: Date
   readonly to: Date
@@ -22,6 +28,10 @@ export interface Period {
 
 export function isSameDay(one: Date, other: Date): boolean {
   return dayFormat.format(one) === dayFormat.format(other)
+}
+
+export function shortDayOf(instant: Date): string {
+  return shortDayFormat.format(instant)
 }
 
 /** Reaches every instant of the same day, and some of the days beside it. */

@@ -1,3 +1,6 @@
+import type { MatchRole } from "../elo/types.ts"
+import type { FieldTeams } from "../field-teams.ts"
+
 /** Instants in milliseconds since the epoch, all by the clock of the server. */
 export interface ClockPause {
   readonly clientEventId: string
@@ -35,3 +38,77 @@ export type ClockChange =
       readonly clock: MatchClock
     }
   | { readonly accepted: false; readonly refusal: ClockRefusal }
+
+/** One stay on the field: who left and came back has two in the match. */
+export interface MatchStay {
+  readonly playerId: string
+  /** Of a goalkeeper, the team that is on their side in this match. */
+  readonly teamId: string
+  readonly role: MatchRole
+  /** In seconds of played time, as when the player left. */
+  readonly enteredAtS: number
+  /** Null while on the field. */
+  readonly leftAtS: number | null
+}
+
+interface RecordedEvent {
+  readonly clientEventId: string
+  /** In seconds of played time. Null when nobody knows it. */
+  readonly minuteS: number | null
+  /** Of who did it, also in an own goal. */
+  readonly teamId: string
+  readonly playerId: string
+  readonly isVoided: boolean
+}
+
+export interface GoalEvent extends RecordedEvent {
+  readonly type: "goal"
+  readonly isPenalty: boolean
+  /** Who assisted. */
+  readonly relatedPlayerId: string | null
+}
+
+export interface OwnGoalEvent extends RecordedEvent {
+  readonly type: "own_goal"
+  readonly relatedPlayerId: null
+}
+
+export interface MissedPenaltyEvent extends RecordedEvent {
+  readonly type: "missed_penalty"
+  readonly result: "saved" | "off_target"
+  /** The goalkeeper who saved it, when there was one. */
+  readonly relatedPlayerId: string | null
+}
+
+export type MatchEvent = GoalEvent | OwnGoalEvent | MissedPenaltyEvent
+
+export interface MatchState {
+  readonly teams: FieldTeams
+  readonly stays: readonly MatchStay[]
+  /** In the order they were recorded, with the voided ones. */
+  readonly events: readonly MatchEvent[]
+  readonly clock: MatchClock
+  readonly assistsEnabled: boolean
+}
+
+export type MatchRefusal =
+  | Exclude<ClockRefusal, "match_ended">
+  | "match_not_running"
+  | "player_not_on_field"
+  | "assist_not_allowed"
+  | "assist_already_set"
+  | "unknown_event"
+
+export type MatchChange =
+  | {
+      readonly accepted: true
+      /** The very state that was received when there is nothing to change. */
+      readonly state: MatchState
+    }
+  | { readonly accepted: false; readonly refusal: MatchRefusal }
+
+/** `a` is team A. */
+export interface Score {
+  readonly a: number
+  readonly b: number
+}

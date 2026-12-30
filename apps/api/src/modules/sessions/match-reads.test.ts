@@ -56,29 +56,51 @@ async function endingAt(moment: number) {
       }
     },
   })
-  return { ref, store: watched, found: await store.find(session) }
+  return {
+    ref,
+    store: watched,
+    found: await store.find(session),
+    countReads: () => reads,
+    readStatus: async () => (await store.findMatch(ref))?.status,
+  }
 }
 
 describe("reading while the match ends", () => {
-  it.each([0, 1, 2, 3, 4, 5, 6, 7])(
+  it.each([
+    [0, "finished", 1],
+    [1, "finished", 1],
+    [2, "finished", 1],
+    [3, "finished", 1],
+    [4, "in_progress", 1],
+    [5, "in_progress", 0],
+  ])(
     "never shows an ended match without its last goal (%i)",
-    async (moment) => {
-      const { ref, store } = await endingAt(moment)
+    async (moment, status, goals) => {
+      const { ref, store, countReads, readStatus } = await endingAt(moment)
+
       const match = await new GetMatch(store, store, store, store, now).execute(
         ref
       )
-      if (match.status === "finished")
-        expect(match.score).toEqual({ a: 1, b: 0 })
+
+      expect(countReads()).toBe(6)
+      await expect(readStatus()).resolves.toBe("finished")
+      expect(match.status).toBe(status)
+      expect(match.score).toEqual({ a: goals, b: 0 })
+      expect(match.events).toHaveLength(goals)
       expect(match.teams.a.players).toHaveLength(1)
-      expect(match.score.a).toBe(match.events.length)
     }
   )
 
-  it.each([0, 1, 2, 3, 4])(
+  it.each([
+    [0, "finished", 1],
+    [1, "finished", 1],
+    [2, "in_progress", 1],
+  ])(
     "never lists an ended match without its last goal (%i)",
-    async (moment) => {
-      const { store, found } = await endingAt(moment)
+    async (moment, status, goals) => {
+      const { store, found, countReads, readStatus } = await endingAt(moment)
       if (!found) throw new Error("No session")
+
       const { matches } = await new DescribeSession(
         store,
         store,
@@ -87,11 +109,10 @@ describe("reading while the match ends", () => {
         store,
         now
       ).execute("racha", found)
-      const [match] = matches
-      expect(match).toBeDefined()
-      if (match?.status === "finished") {
-        expect(match.score).toEqual({ a: 1, b: 0 })
-      }
+
+      expect(countReads()).toBe(3)
+      await expect(readStatus()).resolves.toBe("finished")
+      expect(matches).toMatchObject([{ status, score: { a: goals, b: 0 } }])
     }
   )
 })

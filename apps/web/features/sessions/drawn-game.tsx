@@ -1,6 +1,7 @@
 import { useRef } from "react"
 import type { AttendanceCounter, GroupSummary, Session } from "@meujogo/shared"
 import { Hero, HeroNumber, HeroPill } from "@meujogo/ui/components/mj/hero"
+import { LoadError } from "../group-shell/load-error"
 import { useAttendance, useSaveAttendance } from "./attendance-queries"
 import { HeroNum } from "./hero-num"
 import { OpenSpots } from "./open-spots"
@@ -12,8 +13,9 @@ type DrawnGameProps = { group: GroupSummary; session: Session; email: string }
 
 /** The teams of a game that did not start yet. */
 export function DrawnGame({ group: { slug, role }, session, email }: DrawnGameProps) {
-  const { attendance, savingIds } = useAttendance(slug, session)
+  const { attendance, savingIds, error, reload } = useAttendance(slug, session)
   const save = useSaveAttendance(slug, session.id, email)
+  const isOperator = isOperatorRole(role)
   const teamsRef = useRef<HTMLElement>(null)
 
   return (
@@ -23,11 +25,13 @@ export function DrawnGame({ group: { slug, role }, session, email }: DrawnGamePr
           spots={attendance.openSpots}
           players={attendance.players}
           savingIds={savingIds}
-          onPromote={isOperatorRole(role) ? (player, teamId) => save({ player, change: { teamId } }) : undefined}
+          onPromote={isOperator ? (player, teamId) => save({ player, change: { teamId } }) : undefined}
           onFocusLost={() => teamsRef.current?.focus({ preventScroll: true })}
         />
+      ) : error ? (
+        <LoadError onRetry={reload} />
       ) : null}
-      <DrawnHero session={session} counter={attendance?.counter} />
+      <DrawnHero session={session} counter={attendance?.counter} place={isOperator ? null : placeText(session)} />
       <section
         ref={teamsRef}
         tabIndex={-1}
@@ -41,16 +45,7 @@ export function DrawnGame({ group: { slug, role }, session, email }: DrawnGamePr
             ))}
           </TeamSection>
         ))}
-        <QueueSection
-          queue={session.queue}
-          renderPlayer={(player, position) => (
-            <PlayerRow
-              key={player.id}
-              player={player}
-              end={<span className="font-num text-base font-semibold text-foreground">{position}º</span>}
-            />
-          )}
-        />
+        <QueueSection queue={session.queue} renderPlayer={(player) => <PlayerRow key={player.id} player={player} />} />
       </section>
     </>
   )
@@ -60,12 +55,12 @@ type DrawnHeroProps = {
   session: Session
   /** Missing until the attendance is read. */
   counter: AttendanceCounter | undefined
+  /** Where the reader plays. */
+  place: string | null
 }
 
-function DrawnHero({ session, counter }: DrawnHeroProps) {
-  const { teams, queue } = session
+function DrawnHero({ session: { teams, queue }, counter, place }: DrawnHeroProps) {
   const playerCount = teams.reduce((count, { players }) => count + players.length, 0)
-  const myPlace = placeText(session)
 
   return (
     <Hero>
@@ -79,6 +74,7 @@ function DrawnHero({ session, counter }: DrawnHeroProps) {
               <HeroNum>{queue.length}</HeroNum> na fila
             </>
           ) : null}
+          {place ? <span className="block wrap-anywhere">{place}</span> : null}
         </p>
       </div>
       {counter && counter.goalkeeperLimit !== null ? (
@@ -89,12 +85,11 @@ function DrawnHero({ session, counter }: DrawnHeroProps) {
           </HeroNum>
         </HeroPill>
       ) : null}
-      {myPlace ? <p className="text-base font-bold wrap-anywhere">{myPlace}</p> : null}
     </Hero>
   )
 }
 
-/** Where the reader plays, if they are in the game. */
+/** `null` when the reader is not in the game. */
 function placeText({ teams, queue }: Session): string | null {
   const myTeam = teams.find(({ players }) => players.some(({ isMe }) => isMe))
   if (myTeam) return `Você está no ${myTeam.name}`

@@ -328,8 +328,8 @@ describe("with the teams drawn", () => {
     expect(rowsIn("Time Amarelo")).toEqual([expect.stringContaining("Ana"), expect.stringContaining("Bia")])
     expect(rowsIn("Time Vermelho")).toEqual([expect.stringContaining("Caio")])
     expect(rowsIn("Fila · 2")).toEqual([
-      expect.stringMatching(/Enzo.*1º$/),
-      expect.stringMatching(/Igor.*Convidado.*2º$/),
+      expect.stringMatching(/Enzo.*ELO 1200$/),
+      expect.stringMatching(/Igor.*Convidado · ELO 1200$/),
     ])
     expect(await screen.findByText("Goleiros")).toBeDefined()
     expect(hero()).toBe("2times sorteados3 de linha · 2 na filaGoleiros 1/3")
@@ -348,7 +348,13 @@ describe("with the teams drawn", () => {
   ])("tells the player %s", async (_, fields, text) => {
     await open({ ...drawn, ...fields }, "player")
 
-    expect(screen.getByText(text)).toBeDefined()
+    expect(hero()).toContain(text)
+  })
+
+  test.each(["owner", "admin", "moderator"] as const)("does not tell the %s where they play", async (role) => {
+    await open({ ...drawn, teams: sessionTeamsOf([ana, bia], [{ ...caio, isMe: true }]) }, role)
+
+    expect(screen.queryByText(/^Você est/)).toBeNull()
   })
 
   test("tells nothing to who is not in the game", async () => {
@@ -391,11 +397,15 @@ describe("with the teams drawn", () => {
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "Times" }))
   })
 
-  test("the teams do not wait for the attendance, nor go away when it fails", async () => {
+  test("an attendance that cannot be read says so and offers a new try, with the teams still there", async () => {
     const { api } = render(() => Response.json({ ...session, ...drawn }))
-    api.handlers[ATTENDANCE] = () => Promise.reject(new TypeError("Failed to fetch"))
+    api.handlers[ATTENDANCE] = () => refusal(403, "forbidden", "Você não pode fazer isso.")
+    const failure = within(await screen.findByRole("alert"))
+    expect(screen.getByRole("heading", { name: "Time Amarelo" })).toBeDefined()
 
-    expect(await screen.findByRole("heading", { name: "Time Amarelo" })).toBeDefined()
+    api.handlers[ATTENDANCE] = () => Response.json(attendanceOf())
+    fireEvent.click(failure.getByRole("button", { name: "Tentar de novo" }))
+    expect(await screen.findByText("Goleiros")).toBeDefined()
     expect(screen.queryByRole("alert")).toBeNull()
   })
 

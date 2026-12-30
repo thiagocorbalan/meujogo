@@ -30,8 +30,7 @@ export function TeamSection({ team, summary, children }: TeamSectionProps) {
 
 type QueueSectionProps = {
   queue: readonly PlayerIdentity[]
-  /** The position is from 1. */
-  renderPlayer: (player: PlayerIdentity, position: number) => ReactNode
+  renderPlayer: (player: PlayerIdentity) => ReactNode
 }
 
 /** Without anybody in the queue, there is no section. */
@@ -39,7 +38,7 @@ export function QueueSection({ queue, renderPlayer }: QueueSectionProps) {
   if (queue.length === 0) return null
   return (
     <ListGroup title={`Fila · ${String(queue.length)}`}>
-      {queue.map((player, index) => renderPlayer(player, index + 1))}
+      {queue.map((player) => renderPlayer(player))}
     </ListGroup>
   )
 }

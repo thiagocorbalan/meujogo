@@ -140,21 +140,18 @@ function replaceTeam(
   }
 }
 
-/** The loser plays again only when fewer than 2 teams were waiting. */
+/** With 3 teams only one is waiting, so the loser plays again. */
 function matchWithoutWinner(
   lastMatch: FinishedMatch,
   winnerId: string,
   order: readonly string[]
 ): SuggestedMatch {
-  const [teamAId, teamBId] = order.filter((id) => id !== winnerId)
-  const loserStays = [teamAId, teamBId].includes(
-    opponentOf(lastMatch, winnerId)
-  )
-  return {
-    teamAId,
-    teamBId,
-    reason: loserStays ? "two_in_a_row" : "both_leave",
+  const waiting = order.filter((id) => !playedIn(lastMatch, id))
+  if (waiting.length >= 2) {
+    return { teamAId: waiting[0], teamBId: waiting[1], reason: "both_leave" }
   }
+  const [teamAId, teamBId] = order.filter((id) => id !== winnerId)
+  return { teamAId, teamBId, reason: "two_in_a_row" }
 }
 
 function assertInput({ mode, teams, matches }: SuggestNextMatchInput): void {

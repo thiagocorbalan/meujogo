@@ -100,6 +100,19 @@ describe("leftoverRotation", () => {
     }
   )
 
+  it("rejects a null team for the queue and says which field it came from", () => {
+    const rotateWithNull = () =>
+      rotation({
+        lastMatch: match("RB", "draw"),
+        queueTeamId: null as unknown as string,
+      })
+
+    expect(rotateWithNull).toThrow(RangeError)
+    expect(rotateWithNull).toThrow(
+      "queueTeamId is not a team of the match: null"
+    )
+  })
+
   it.each<[string, Partial<LeftoverRotationInput>]>([
     ["an unknown policy", { policy: "snake" as LeftoverPolicy }],
     ["1 team", { teamCount: 1 }],

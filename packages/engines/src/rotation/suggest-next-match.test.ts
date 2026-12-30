@@ -205,14 +205,22 @@ describe("suggestNextMatch with a new team", () => {
     ).toBe("RxG, waiting B, longest_on_field")
   })
 
-  it("RN-047: a team formed after the match leaves the suggestion as it was", () => {
+  it("RN-047 RN-092: a fourth team formed after the winner completed 2 makes both leave", () => {
     const matches = [firstMatch, secondMatch]
 
     expect(suggest("winner_stays", teams("RBG"), matches)).toBe(
       "BxG, waiting R, two_in_a_row"
     )
     expect(suggest("winner_stays", teams("RBG", { Y: 2 }), matches)).toBe(
-      "BxG, waiting RY, two_in_a_row"
+      "BxY, waiting GR, both_leave"
+    )
+  })
+
+  it("RN-047 RN-092: two teams formed after the winner completed 2 play each other", () => {
+    const matches = [firstMatch, match("RB", "R wins")]
+
+    expect(suggest("winner_stays", teams("RB", { G: 2, Y: 2 }), matches)).toBe(
+      "GxY, waiting BR, both_leave"
     )
   })
 
@@ -287,6 +295,17 @@ describe("suggestNextMatch input", () => {
 
     expect(suggestAfterDraw).toThrow(RangeError)
     expect(suggestAfterDraw).toThrow("stayingTeamId")
+  })
+
+  it("rejects a null choice and says which field it came from", () => {
+    const stayingTeamId = null as unknown as string
+    const matches = [{ ...match("RB", "draw"), stayingTeamId }]
+    const suggestWithNull = () => suggestNextMatch({ ...valid, matches })
+
+    expect(suggestWithNull).toThrow(RangeError)
+    expect(suggestWithNull).toThrow(
+      "stayingTeamId is not a team of the match: null"
+    )
   })
 
   it("leaves the input alone and repeats the answer", () => {

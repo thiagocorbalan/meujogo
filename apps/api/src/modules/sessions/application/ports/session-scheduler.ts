@@ -26,6 +26,9 @@ export interface SessionScheduler {
   listBetween(groupId: string, period: Period): Promise<ScheduledSession[]>
   /** `null` means that the group has no such venue. */
   findVenue(groupId: string, venueId: string): Promise<SchedulableVenue | null>
-  /** Saves it in the open season of the group, and answers its id. */
+  /**
+   * Saves it in the open season of the group, and answers its id.
+   * Throws `SessionAlreadyExistsError` when another one starts at the same time.
+   */
   create(groupId: string, session: NewSession): Promise<string>
 }

@@ -1,22 +1,10 @@
 import { sql } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
-import {
-  isDeadlock,
-  isLockTimeout,
-  isUniqueViolation,
-} from "../../../db/postgres-error.js"
-import {
-  SESSION_IN_PROGRESS_KEY,
-  SESSION_START_KEY,
-} from "../../../db/schema/index.js"
+import { isDeadlock, isLockTimeout } from "../../../db/postgres-error.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
-import {
-  SessionAlreadyExistsError,
-  SessionBusyError,
-  SessionInProgressError,
-} from "../domain/session-errors.js"
+import { SessionBusyError } from "../domain/session-errors.js"
 
-/** Limits the wait for a lock, and answers what the database refuses with the errors of the domain. */
+/** Limits the wait for a lock, and answers a longer one with `SessionBusyError`. */
 export class SessionTransactionRunner implements TransactionRunner {
   constructor(
     private readonly transactions: TransactionRunner,
@@ -31,18 +19,10 @@ export class SessionTransactionRunner implements TransactionRunner {
         return work()
       })
     } catch (error) {
-      throwDomainError(error)
+      if (isLockTimeout(error) || isDeadlock(error)) {
+        throw new SessionBusyError()
+      }
       throw error
     }
-  }
-}
-
-function throwDomainError(error: unknown): void {
-  if (isLockTimeout(error) || isDeadlock(error)) throw new SessionBusyError()
-  if (isUniqueViolation(error, SESSION_START_KEY)) {
-    throw new SessionAlreadyExistsError()
-  }
-  if (isUniqueViolation(error, SESSION_IN_PROGRESS_KEY)) {
-    throw new SessionInProgressError()
   }
 }

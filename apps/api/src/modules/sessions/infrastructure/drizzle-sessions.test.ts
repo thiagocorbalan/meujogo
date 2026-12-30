@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest"
+import {
+  SESSION_IN_PROGRESS_KEY,
+  SESSION_START_KEY,
+} from "../../../db/schema/index.js"
 import { databaseAnswering } from "../../../testing/fake-database.js"
+import { SessionAlreadyExistsError } from "../domain/session-errors.js"
 import type { Session, SessionConfig } from "../domain/session.js"
 import { DrizzleSessionReader } from "./drizzle-session-reader.js"
 import { DrizzleSessionScheduler } from "./drizzle-session-scheduler.js"
@@ -240,6 +245,27 @@ describe("DrizzleSessionScheduler", () => {
       ...Object.values(CONFIG),
     ])
   })
+
+  it.each([
+    ["23505", SESSION_START_KEY, true],
+    ["23505", SESSION_IN_PROGRESS_KEY, false],
+    ["23503", SESSION_START_KEY, false],
+  ])(
+    "takes the failure %s of %s for another one at the same time: %s (RN-030)",
+    async (code, constraint, isSameTime) => {
+      const { scheduler } = scheduling((text) => {
+        if (!text.startsWith("insert")) return [["season_1"]]
+        throw Object.assign(new Error("refused"), { code, constraint })
+      })
+
+      const error: unknown = await scheduler
+        .create("group_1", newSession)
+        .catch((caught: unknown) => caught)
+
+      expect(error).toBeInstanceOf(Error)
+      expect(error instanceof SessionAlreadyExistsError).toBe(isSameTime)
+    }
+  )
 
   it("fails on a group without an open season", async () => {
     await expect(

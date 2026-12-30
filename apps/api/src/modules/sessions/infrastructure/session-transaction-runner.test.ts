@@ -1,16 +1,8 @@
 import { DrizzleQueryError } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { DatabaseTransactions } from "../../../db/database-transactions.js"
-import {
-  SESSION_IN_PROGRESS_KEY,
-  SESSION_START_KEY,
-} from "../../../db/schema/index.js"
 import { databaseAnswering } from "../../../testing/fake-database.js"
-import {
-  SessionAlreadyExistsError,
-  SessionBusyError,
-  SessionInProgressError,
-} from "../domain/session-errors.js"
+import { SessionBusyError } from "../domain/session-errors.js"
 import { SessionTransactionRunner } from "./session-transaction-runner.js"
 
 function setUp() {
@@ -31,8 +23,8 @@ async function failureOf(reason: unknown) {
   return { error, last: texts().at(-1) }
 }
 
-function refusedBy(code: string, constraint?: string) {
-  const driverError = Object.assign(new Error("refused"), { code, constraint })
+function refusedBy(code: string) {
+  const driverError = Object.assign(new Error("refused"), { code })
   return new DrizzleQueryError("insert into x", [], driverError)
 }
 
@@ -49,26 +41,20 @@ describe("SessionTransactionRunner", () => {
     expect(texts().at(-1)).toBe("commit")
   })
 
-  it.each([
-    ["55P03", undefined, SessionBusyError],
-    ["40P01", undefined, SessionBusyError],
-    ["23505", SESSION_START_KEY, SessionAlreadyExistsError],
-    ["23505", SESSION_IN_PROGRESS_KEY, SessionInProgressError],
-  ])("takes the failure %s of %s for %o", async (code, key, expected) => {
-    const { error, last } = await failureOf(refusedBy(code, key))
+  it.each(["55P03", "40P01"])("takes %s for a busy session", async (code) => {
+    const { error, last } = await failureOf(refusedBy(code))
 
-    expect(error).toBeInstanceOf(expected)
+    expect(error).toBeInstanceOf(SessionBusyError)
     expect(last).toBe("rollback")
   })
 
-  it.each([
-    refusedBy("23505", "another_idx"),
-    refusedBy("23503"),
-    new Error("refused"),
-  ])("lets %o through", async (reason) => {
-    const { error, last } = await failureOf(reason)
+  it.each([refusedBy("23505"), refusedBy("23503"), new Error("refused")])(
+    "lets %o through",
+    async (reason) => {
+      const { error, last } = await failureOf(reason)
 
-    expect(error).toBe(reason)
-    expect(last).toBe("rollback")
-  })
+      expect(error).toBe(reason)
+      expect(last).toBe("rollback")
+    }
+  )
 })

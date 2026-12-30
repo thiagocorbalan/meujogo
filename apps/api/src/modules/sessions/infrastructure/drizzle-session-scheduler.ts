@@ -1,6 +1,12 @@
 import { and, between, eq } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
-import { gameSession, season, venue } from "../../../db/schema/index.js"
+import { isUniqueViolation } from "../../../db/postgres-error.js"
+import {
+  SESSION_START_KEY,
+  gameSession,
+  season,
+  venue,
+} from "../../../db/schema/index.js"
 import type {
   NewSession,
   SchedulableVenue,
@@ -8,6 +14,7 @@ import type {
 } from "../application/ports/session-scheduler.js"
 import type { Period } from "../domain/game-day.js"
 import type { ScheduledSession } from "../domain/scheduling.js"
+import { SessionAlreadyExistsError } from "../domain/session-errors.js"
 import type { SessionConfig } from "../domain/session.js"
 import {
   VENUE_COLUMNS,
@@ -67,12 +74,23 @@ export class DrizzleSessionScheduler implements SessionScheduler {
     { config, ...session }: NewSession
   ): Promise<string> {
     const seasonId = await this.findOpenSeason(groupId)
-    const [created] = await this.db
-      .insert(gameSession)
-      .values({ ...session, ...config, groupId, seasonId })
-      .returning({ id: gameSession.id })
-    if (!created) throw new Error("Session was not created")
-    return created.id
+    return this.insert({ ...session, ...config, groupId, seasonId })
+  }
+
+  private async insert(row: typeof gameSession.$inferInsert): Promise<string> {
+    try {
+      const [created] = await this.db
+        .insert(gameSession)
+        .values(row)
+        .returning({ id: gameSession.id })
+      if (!created) throw new Error("Session was not created")
+      return created.id
+    } catch (error) {
+      if (isUniqueViolation(error, SESSION_START_KEY)) {
+        throw new SessionAlreadyExistsError()
+      }
+      throw error
+    }
   }
 
   private async findOpenSeason(groupId: string): Promise<string> {

@@ -1,4 +1,4 @@
-import { useRef } from "react"
+import { useRef, useState } from "react"
 import {
   matchSchema,
   MAX_PLAYED_SECONDS,
@@ -8,7 +8,7 @@ import {
   type StartMatchRequest,
 } from "@meujogo/shared"
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
-import { ApiError, apiGet, apiWrite } from "../../lib/api-client"
+import { ApiError, apiGet, apiWrite, mayHaveBeenWritten } from "../../lib/api-client"
 import { apiQueryDefaults } from "../../lib/query-client"
 import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { groupQuery, isNotFound } from "../group-shell/group-queries"
@@ -54,13 +54,14 @@ export function useFinishMatch({ slug, sessionId, matchId }: MatchPlace, email: 
 type ClockTap = { pauses: boolean; tappedAtMs: number }
 
 /** Pauses and resumes the match at the moment of the tap, however long the request takes. */
-export function useMatchClock(place: MatchPlace, email: string) {
+export function useMatchClock(shown: Received<Match>, place: MatchPlace, email: string) {
   const { slug, sessionId } = place
   const queryClient = useQueryClient()
   /** Of the last pause that was sent. The API tells a repeated one by it. */
   const lastPauseId = useRef<string | null>(null)
+  const [failedAtMs, setFailedAtMs] = useState(0)
 
-  const change = useMatchWrite(slug, sessionId, email, async (post, { pauses, tappedAtMs }: ClockTap) => {
+  async function send(post: PostMatch, { pauses, tappedAtMs }: ClockTap) {
     // The clock of the browser can stop while the phone sleeps, and the match on the screen is then in the past.
     const match = await queryClient.fetchQuery({ ...matchQuery(place), staleTime: 0 })
     if (!match) throw new ApiError(404)
@@ -81,14 +82,26 @@ export function useMatchClock(place: MatchPlace, email: string) {
     if (lastPauseId.current === null || wasTaken) lastPauseId.current = crypto.randomUUID()
     const request: PauseRequest = { playedS, clientEventId: lastPauseId.current }
     return post(`${matchPathOf(place)}/pause`, request)
+  }
+
+  const change = useMatchWrite(slug, sessionId, email, async (post, tap: ClockTap) => {
+    try {
+      return await send(post, tap)
+    } catch (error) {
+      // Before the failure makes the match be read again.
+      setFailedAtMs(performance.now())
+      throw error
+    }
   })
 
+  // What may have worked is told by the match read after it. A refusal says something that the match does not.
+  const isAnswered = change.error !== null && mayHaveBeenWritten(change.error) && shown.receivedAtMs > failedAtMs
   return {
-    error: change.error,
-    toggle: (match: Match) => {
+    error: isAnswered ? null : change.error,
+    toggle: () => {
       // A second tap can come before the screen is drawn again.
       if (isSavingSession(queryClient, slug)) return
-      change.mutate({ pauses: openPauseOf(match) === undefined, tappedAtMs: performance.now() })
+      change.mutate({ pauses: openPauseOf(shown) === undefined, tappedAtMs: performance.now() })
     },
   }
 }

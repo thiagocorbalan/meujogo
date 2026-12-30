@@ -242,6 +242,54 @@ describe("RN-072: pausing and resuming", () => {
     expect(idOf(2)).not.toBe(idOf(1))
   })
 
+  const lost = () => Promise.reject(new TypeError("Failed to fetch"))
+  /** The next reads, which take a second to get here. */
+  const readLater = (fields: Match) => () => {
+    pass(1)
+    return Response.json(fields)
+  }
+
+  test.each([
+    ["pause", PAUSE, matchOf(), "Pausar o cronômetro", paused(), "Retomar o cronômetro"],
+    ["resume", RESUME, paused(), "Retomar o cronômetro", matchOf(), "Pausar o cronômetro"],
+  ] as const)("a %s whose answer got lost shows no failure once the match is read", async (_, route, before, tap, after, next) => {
+    const api = await open(before)
+    api.handlers[route] = () => {
+      api.handlers[GET] = readLater(after)
+      return lost()
+    }
+    fireEvent.click(button(tap))
+
+    expect(await screen.findByRole("button", { name: next })).toBeDefined()
+    await settled(api)
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
+    expect(api.writes()).toHaveLength(1)
+  })
+
+  test("without a connection says so, until the connection is back", async () => {
+    const api = await open()
+    act(() => window.dispatchEvent(new Event("offline")))
+    api.handlers[GET] = lost
+    fireEvent.click(button("Pausar o cronômetro"))
+    expect((await screen.findByRole("alert", {}, { timeout: 3000 })).textContent).toMatch(/Sem conexão/)
+
+    api.handlers[GET] = readLater(matchOf())
+    act(() => window.dispatchEvent(new Event("online")))
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
+  })
+
+  test("a refusal of the API stays after the match is read again", async () => {
+    const api = await open()
+    api.handlers[PAUSE] = () => {
+      api.handlers[GET] = readLater(matchOf({ serverNow: at("04:00") }))
+      return refusal(400, "validation_failed", "Tempo de jogo inválido.")
+    }
+    fireEvent.click(button("Pausar o cronômetro"))
+    await showsTime("06:00")
+
+    expect(screen.getByRole("alert").textContent).toBe("Tempo de jogo inválido.")
+  })
+
   test("does not send what another device already did", async () => {
     const api = await open()
     api.handlers[GET] = () => Response.json(paused())

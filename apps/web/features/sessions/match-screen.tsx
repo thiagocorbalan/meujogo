@@ -82,10 +82,10 @@ function OpenMatch(props: OpenMatchProps) {
 type MatchProps = OpenMatchProps & { match: Received<Match> }
 
 function OperatedClock({ match, email, ...place }: MatchProps) {
-  const { error, toggle } = useMatchClock(place, email)
+  const { error, toggle } = useMatchClock(match, place, email)
   return (
     <div className="flex flex-col gap-3">
-      <ClockHero match={match} onToggle={() => toggle(match)} />
+      <ClockHero match={match} onToggle={toggle} />
       {error ? <SaveFailure error={error} /> : null}
     </div>
   )

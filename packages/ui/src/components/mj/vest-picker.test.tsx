@@ -28,6 +28,7 @@ function open(props: Partial<VestPickerProps> = {}) {
       addLabel="Adicionar cor à quadra"
       palette={[yellow, black, blue, green]}
       validate={() => ({})}
+      comparableName={(name) => name.replace(/\s+/g, " ").toLowerCase()}
       onAdd={onAdd}
       {...props}
     />
@@ -132,8 +133,14 @@ describe("a new color", () => {
   it.each([
     ["the shade", { name: "Carvão", hex: "#1C1426" }, "Cor personalizada"],
     ["the name", { name: "PRETO", hex: "#111111" }, "Nome da cor"],
+    ["what the caller takes as the same name", { name: "Preto  fosco", hex: "#111111" }, "Nome da cor"],
   ])("does not repeat %s of another team", async (_what, color, field) => {
-    const { onAdd } = open()
+    const { onAdd } = open({
+      otherTeams: [
+        { name: "Time Preto", vest: black },
+        { name: "Time Preto", vest: { name: "Preto fosco", hex: "#222222" } },
+      ],
+    })
     const sheet = await openSheet()
     fill(sheet, color)
 

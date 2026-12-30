@@ -16,7 +16,7 @@ const sections: PlayerPickerProps["sections"] = [
   {
     title: "Time Preto",
     vestHex: "#1C1426",
-    players: [{ id: "ma", name: "Marcão", initials: "M", unavailableReason: "Já está no gol do lado A" }],
+    players: [{ id: "ma", name: "Marcão", initials: "M" }],
   },
 ]
 
@@ -39,16 +39,6 @@ it("lists the people of each section, and one tap chooses", () => {
   fireEvent.click(blue.getByRole("button", { name: /Dudu/ }))
 
   expect(onChoose).toHaveBeenCalledExactlyOnceWith("du")
-})
-
-it("does not choose who is unavailable, and writes why", () => {
-  const onChoose = open()
-
-  const row = screen.getByRole("button", { name: /Marcão.*Já está no gol do lado A/ })
-  fireEvent.click(row)
-
-  expect(row.getAttribute("aria-disabled")).toBe("true")
-  expect(onChoose).not.toHaveBeenCalled()
 })
 
 it("blocks every row while the choice is being sent, and keeps the focus", () => {

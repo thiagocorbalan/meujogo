@@ -1,6 +1,5 @@
 import { useState } from "react"
-import { VEST_PALETTE, type Vest as VenueVest } from "@meujogo/shared"
-import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
+import { comparableVestName, VEST_PALETTE, type Vest as VenueVest } from "@meujogo/shared"
 import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
 import { Vest } from "@meujogo/ui/components/mj/vest"
 import { VestPicker } from "@meujogo/ui/components/mj/vest-picker"
@@ -39,13 +38,11 @@ export function SetupVests({ teams, vestSet, isAdmin, errors, isBusy, onChange }
             title={name}
             end={<span className="text-sm font-semibold text-ink">Trocar</span>}
             disabled={isBusy}
+            error={errors[id]}
             onClick={() => setPicking({ teamId: id, isOpen: true })}
           />
         ))}
       </ListGroup>
-      {Object.entries(errors).map(([teamId, text]) => (
-        <ErrorMessage key={teamId}>{text}</ErrorMessage>
-      ))}
       <Sheet
         open={picking.isOpen && team !== undefined}
         onOpenChange={(isOpen) => setPicking({ ...picking, isOpen })}
@@ -66,6 +63,7 @@ export function SetupVests({ teams, vestSet, isAdmin, errors, isBusy, onChange }
                 addHint={isAdmin ? undefined : "Vale só neste jogo."}
                 palette={VEST_PALETTE}
                 validate={(color) => checkVests([{ ...color, isDefault: false }]).items?.[0] ?? {}}
+                comparableName={comparableVestName}
                 onAdd={(color) => choose({ ...color, addToVenue: isAdmin })}
               />
             ) : null}

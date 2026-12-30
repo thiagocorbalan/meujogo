@@ -25,6 +25,8 @@ type VestPickerProps = {
   palette: readonly NamedColor[]
   /** Confere o nome e o código da cor nova; a cor de outro time já é recusada aqui. */
   validate: (color: NamedColor) => { name?: string; hex?: string }
+  /** Dois nomes de cor são o mesmo quando isto devolve o mesmo texto. */
+  comparableName: (name: string) => string
   onAdd: (color: NamedColor) => void
 }
 
@@ -34,11 +36,25 @@ const SECTIONS = [
 ] as const
 
 /** A cor de um time, entre as da quadra ou uma nova. */
-function VestPicker({ label, vests, value, otherTeams, onChoose, addLabel, addHint, palette, validate, onAdd }: VestPickerProps) {
+function VestPicker({
+  label,
+  vests,
+  value,
+  otherTeams,
+  onChoose,
+  addLabel,
+  addHint,
+  palette,
+  validate,
+  comparableName,
+  onAdd,
+}: VestPickerProps) {
   const id = React.useId()
   const [isAdding, setIsAdding] = React.useState(false)
   const isFromVenue = vests.some(({ hex }) => hex === value.hex)
   const seen = new Set([...vests, value, ...otherTeams.map(({ vest }) => vest)].map(({ hex }) => hex))
+
+  const isSameName = (one: string, other: string) => comparableName(one) === comparableName(other)
 
   function findErrors(color: NamedColor) {
     const { name, hex } = validate(color)
@@ -106,10 +122,6 @@ function VestPicker({ label, vests, value, otherTeams, onChoose, addLabel, addHi
       />
     </div>
   )
-}
-
-function isSameName(one: string, other: string): boolean {
-  return one.trim().toLowerCase() === other.trim().toLowerCase()
 }
 
 function takenMessage(teamName: string): string {

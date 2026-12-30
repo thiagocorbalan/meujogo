@@ -13,8 +13,6 @@ type PickerPlayer = {
   fullName?: string
   initials: string
   photo?: string
-  /** Por que não dá para escolher; aparece escrito na linha. */
-  unavailableReason?: string
 }
 
 type PickerSection = {
@@ -89,14 +87,13 @@ function PlayersSection({ title, vestHex, players, disabled, onChoose }: Players
         }
       />
       <ListGroup aria-labelledby={titleId}>
-        {players.map(({ id, name, initials, photo, unavailableReason }) => (
+        {players.map(({ id, name, initials, photo }) => (
           <ListRow
             key={id}
             height="tall"
             start={<PlayerAvatar initials={initials} photo={photo} />}
             title={name}
-            meta={unavailableReason}
-            disabled={disabled || unavailableReason !== undefined}
+            disabled={disabled}
             onClick={() => onChoose(id)}
           />
         ))}

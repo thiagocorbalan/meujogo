@@ -1,7 +1,7 @@
 import type * as React from "react"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { ListRow, StatusChip } from "./list.tsx"
+import { ListGroup, ListRow, StatusChip } from "./list.tsx"
 
 afterEach(cleanup)
 
@@ -67,4 +67,20 @@ describe("ListRow", () => {
     expect(document.activeElement).toBe(row)
     expect(onClick).not.toHaveBeenCalled()
   })
+})
+
+it("ties an error to the row that has it", () => {
+  render(
+    <ListGroup>
+      <ListRow title="Time Azul" error="Essa cor não vale." onClick={() => {}} />
+      <ListRow title="Time Preto" onClick={() => {}} />
+    </ListGroup>
+  )
+
+  const [invalid, valid] = screen.getAllByRole("button")
+  expect(document.getElementById(invalid.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Essa cor não vale.")
+  expect(invalid.closest("[data-invalid]")).not.toBeNull()
+  expect(invalid.textContent).toBe("Time Azul")
+  expect(valid.hasAttribute("aria-describedby")).toBe(false)
+  expect(valid.closest("[data-invalid]")).toBeNull()
 })

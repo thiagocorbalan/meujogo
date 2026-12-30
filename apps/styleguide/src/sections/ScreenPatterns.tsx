@@ -559,6 +559,7 @@ function TeamVest({ initialValue, ...props }: { initialValue: { name: string; he
       {...props}
       palette={VEST_PALETTE}
       validate={(vest) => checkNewVest([{ ...vest, isDefault: false }]).items?.[0] ?? {}}
+      comparableName={(name) => name.trim().toLowerCase()}
       onAdd={setColor}
     />
   )
@@ -571,7 +572,7 @@ const WAITING_PLAYERS: PickerSection[] = [
     players: [
       { id: "jo", name: "João", initials: "J" },
       { id: "du", name: "Dudu", fullName: "Eduardo Conceição", initials: "D" },
-      { id: "sa", name: "Sandro", initials: "S", unavailableReason: "Já está no gol do lado B" },
+      { id: "sa", name: "Sandro", initials: "S" },
     ],
   },
   {
@@ -1104,6 +1105,15 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
+      <Block title="Linha com erro" note="O texto fica embaixo da linha e o leitor de tela o lê junto com ela.">
+        <Demo>
+          <ListGroup>
+            <ListRow start={<Vest hex="#F2C200" size="lg" />} title="Time Amarelo" error="Escolha uma cor válida." onClick={() => {}} />
+            <ListRow start={<Vest hex="#1C1426" size="lg" />} title="Time Preto" onClick={() => {}} />
+          </ListGroup>
+        </Demo>
+      </Block>
+
       <Block title="Pedidos de entrada" note="Quem pede, como quem, e as duas respostas na linha: Aprovar secundário e Recusar em rosa-tinta. No celular os botões descem para baixo do nome. Enquanto uma resposta está a caminho, as outras esperam.">
         <Demo>
           <ListGroup title="Pendentes">
@@ -1300,7 +1310,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Escolha de jogador" note="Uma pessoa com um toque, em seções. A busca ignora acento e maiúscula e também acha pelo nome completo. Quem não pode ser escolhido traz o motivo na linha e continua com o foco do teclado. Durante o envio, todas as linhas esperam.">
+      <Block title="Escolha de jogador" note="Uma pessoa com um toque, em seções. A busca ignora acento e maiúscula e também acha pelo nome completo. Durante o envio, todas as linhas esperam e o foco do teclado continua onde estava.">
         <Demo>
           <div className="rounded-xl bg-surface p-4">
             <GuestGoalkeeper />

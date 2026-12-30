@@ -1,11 +1,11 @@
 import type { MatchRefusal } from "@meujogo/engines"
-import { CLOCK_FIELD_TEXTS } from "@meujogo/shared"
+import { CLOCK_FIELD_TEXTS, EVENT_FIELD_TEXTS } from "@meujogo/shared"
 import { ApiError, isSessionOver } from "../../../lib/api-client"
 import { AccountChangedError, AccountNotConfirmedError } from "../../../lib/account-errors"
 import { CommandRefused, GatewayUnavailable, SignInRequired } from "../application/match-gateway"
 
 /** What the API says for each of them, for when the device refuses first. */
-const REFUSAL_TEXTS: Record<MatchRefusal | "not_found", string> = {
+export const REFUSAL_TEXTS: Record<MatchRefusal | "not_found", string> = {
   match_not_running: "Essa partida já acabou.",
   impossible_played_second: CLOCK_FIELD_TEXTS.playedS,
   impossible_pause_length: CLOCK_FIELD_TEXTS.pausedForS,
@@ -15,8 +15,8 @@ const REFUSAL_TEXTS: Record<MatchRefusal | "not_found", string> = {
   assist_already_set: "Esse gol já tem assistência. Só o admin muda.",
   unknown_event: "Não encontramos.",
   not_last_event: "Esse não é mais o seu último lance.",
-  event_id_taken: "Esse lance já foi registrado.",
-  impossible_minute: "O minuto passa do tempo jogado.",
+  event_id_taken: EVENT_FIELD_TEXTS.clientEventId,
+  impossible_minute: EVENT_FIELD_TEXTS.minuteS,
   not_found: "Não encontramos.",
 }
 

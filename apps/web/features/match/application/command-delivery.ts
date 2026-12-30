@@ -73,7 +73,7 @@ export function createCommandDelivery({ gateway, store, ids, storeMatch, onFailu
     const failure = { ...given, error, mayBeWritten: error instanceof AnswerLost }
     if (given.command.type !== "finish") store.addFailure(failure)
     onFailure(failure)
-    // An assist goes without saying with its goal, but the match that did not end does not.
+    // An assist, or an undo, goes without saying with its goal, but the match that did not end does not.
     for (const dependent of dependents) {
       if (dependent.command.type === "finish") onFailure({ ...dependent, error, mayBeWritten: false })
     }
@@ -85,5 +85,6 @@ export function createCommandDelivery({ gateway, store, ids, storeMatch, onFailu
 /** Whoever ends the match agreed with everything that was on the screen. */
 function dependsOn({ command }: GivenCommand, failed: GivenCommand): boolean {
   if (command.type === "finish") return true
+  if (command.type === "undo") return command.targetId === idIn(failed.command)
   return command.type === "assist" && command.goalEventId === idIn(failed.command)
 }

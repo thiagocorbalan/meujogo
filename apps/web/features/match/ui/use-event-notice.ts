@@ -1,0 +1,45 @@
+import { useEffect, useRef } from "react"
+import { toast, toastNotice, toastUndo } from "@meujogo/ui/components/ui/sonner"
+import { iconPath } from "@meujogo/ui/icons"
+import { DOUBLE_TAP_MS, type MatchCommands } from "../application/create-match-commands"
+import type { ReceivedMatch } from "../application/match-gateway"
+
+export type Notice = string | number
+
+type Settled = Promise<{ isDone: boolean }>
+type Told = { eventId: string; text: string; undoneText: string }
+
+/** Tells what was recorded, with a way back for as long as the event can still be undone. */
+export function useEventNotice({ undoableEventId }: Pick<ReceivedMatch, "undoableEventId">, submit: MatchCommands["submit"]) {
+  const offered = useRef<{ eventId: string; notice: Notice } | null>(null)
+
+  useEffect(() => {
+    if (!offered.current || offered.current.eventId === undoableEventId) return
+    toast.dismiss(offered.current.notice)
+    offered.current = null
+  }, [undoableEventId])
+
+  function offerUndo({ eventId, text, undoneText }: Told, settled: Settled, id?: Notice): Notice {
+    if (offered.current && offered.current.eventId !== eventId) toast.dismiss(offered.current.notice)
+    const options = { icon: iconPath("goal"), id, settleMs: DOUBLE_TAP_MS }
+    const notice = toastUndo(text, () => undo(eventId, undoneText), options)
+    offered.current = { eventId, notice }
+    return dismissOnFailure(notice, settled)
+  }
+
+  function undo(eventId: string, undoneText: string): void {
+    const submission = submit({ type: "undo", targetId: eventId })
+    if (submission.status === "sent") tell(undoneText, submission.settled)
+  }
+
+  return { offerUndo, undo, tell }
+}
+
+function tell(text: string, settled: Settled, id?: Notice): Notice {
+  return dismissOnFailure(toastNotice(text, { icon: iconPath("goal"), id }), settled)
+}
+
+function dismissOnFailure(notice: Notice, settled: Settled): Notice {
+  void settled.then(({ isDone }) => (isDone ? undefined : toast.dismiss(notice)))
+  return notice
+}

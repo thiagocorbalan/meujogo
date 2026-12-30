@@ -7,6 +7,7 @@ import {
   MatchNotRunningError,
   OnlyAdminBeforeTimeError,
   SameTeamError,
+  TooManyPausesError,
 } from "../domain/match-errors.js"
 
 export const MATCH_ERROR_RESPONSES: DomainErrorResponses = {
@@ -30,6 +31,10 @@ export const MATCH_ERROR_RESPONSES: DomainErrorResponses = {
   [new MatchNotRunningError().code]: {
     status: HttpStatus.CONFLICT,
     message: "Essa partida já acabou.",
+  },
+  [new TooManyPausesError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Essa partida já teve pausas demais.",
   },
   [new OnlyAdminBeforeTimeError().code]: {
     status: HttpStatus.FORBIDDEN,

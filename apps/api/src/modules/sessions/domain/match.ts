@@ -5,12 +5,14 @@ import {
   MatchLimitReachedError,
   OnlyAdminBeforeTimeError,
   SameTeamError,
+  TooManyPausesError,
 } from "./match-errors.js"
 import { InvalidTransitionError } from "./session-errors.js"
 import { takesIntoTeams } from "./session-status.js"
 import type { Session } from "./session.js"
 
 const TEAMS_FOR_TIEBREAK = 3
+export const MAX_PAUSES = 100
 
 export type MatchStatus = "in_progress" | "awaiting_tiebreak" | "finished"
 
@@ -35,6 +37,8 @@ export interface MatchPause {
   readonly clientEventId: string
   readonly pausedAt: Date
   readonly resumedAt: Date | null
+  /** When the request to resume reached the server. */
+  readonly resumeReceivedAt: Date | null
 }
 
 export interface Match extends MatchSummary {
@@ -63,6 +67,10 @@ export function requirePlayersInTeams(
 ): void {
   const empty = teams.find(({ size }) => size === 0)
   if (empty) throw new EmptyTeamError(empty.name)
+}
+
+export function requirePausesWithinLimit(count: number): void {
+  if (count > MAX_PAUSES) throw new TooManyPausesError()
 }
 
 export function requireTimeToFinish(role: GroupRole, remainingS: number): void {

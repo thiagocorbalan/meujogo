@@ -108,7 +108,8 @@ describe("DrizzleMatches: writing", () => {
     await matches.savePause(ref, {
       clientEventId: "event_1",
       pausedAt: AT,
-      resumedAt: LATER,
+      resumedAt: AT,
+      resumeReceivedAt: LATER,
     })
 
     expect(queries[0]?.text).toContain(
@@ -119,6 +120,22 @@ describe("DrizzleMatches: writing", () => {
       "match_1",
       "event_1",
     ])
+    expect(queries[0]?.text).toMatch(
+      /do update set .*"resume_received_at" = \$\d+.* where "match_pause"\."group_id" = \$\d+$/
+    )
+    expect(queries[0]?.params.at(-1)).toBe("group_1")
+  })
+
+  it("starts only the session of the group (RN-002)", async () => {
+    const { matches, queries } = using()
+
+    await matches.startSession(session)
+
+    expect(queries[0]?.text).toMatch(
+      /^update "game_session" set "status" = \$1.* where \("game_session"\."group_id" = \$\d+ and "game_session"\."id" = \$\d+\)$/
+    )
+    expect(queries[0]?.params[0]).toBe("in_progress")
+    expect(queries[0]?.params.slice(-2)).toEqual(["group_1", "session_1"])
   })
 
   it("ends the match, and closes only who is on the field", async () => {

@@ -36,6 +36,7 @@ import {
   CURRENT_SESSION_READER,
   type CurrentSessionReader,
 } from "./application/ports/current-session-reader.js"
+import { MATCH_READER } from "./application/ports/match-store.js"
 import {
   SESSION_CANCELER,
   type SessionCanceler,
@@ -57,7 +58,6 @@ import type { SessionRef } from "./application/session-ref.js"
 import type { Period } from "./domain/game-day.js"
 import { SessionBusyError } from "./domain/session-errors.js"
 import type { Session, SessionConfig } from "./domain/session.js"
-import { DrizzleMatches } from "./infrastructure/drizzle-matches.js"
 import { SessionTransactionRunner } from "./infrastructure/session-transaction-runner.js"
 import { SESSION_ERROR_RESPONSES } from "./presentation/session-error-responses.js"
 import { SessionsModule } from "./sessions.module.js"
@@ -255,7 +255,7 @@ beforeEach(async () => {
     builder.overrideProvider(port).useValue(sessions)
   }
   builder
-    .overrideProvider(DrizzleMatches)
+    .overrideProvider(MATCH_READER)
     .useValue({ listMatches: async () => [] })
   const moduleRef = await builder.compile()
   app = moduleRef.createNestApplication({ logger: false })

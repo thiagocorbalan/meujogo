@@ -42,6 +42,8 @@ export interface MatchEnd {
   readonly endedAt: Date
 }
 
+export const MATCH_WRITER = Symbol("MatchWriter")
+
 /** Every write needs the lock of the session. */
 export interface MatchWriter {
   /** Throws `SessionInProgressError` when the group has another one in progress. */

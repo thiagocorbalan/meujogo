@@ -1,5 +1,5 @@
 {
-  "id": "06a48f1b-d9d7-4264-b22f-9da13fb2ad9f",
+  "id": "df90294f-b94d-44b9-b15e-99159c7e294a",
   "prevId": "d506639e-a858-4576-b1f7-b1d938535286",
   "version": "7",
   "dialect": "postgresql",
@@ -2851,6 +2851,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "resume_received_at": {
+          "name": "resume_received_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2930,6 +2936,14 @@
         "match_pause_resumes_after_pause": {
           "name": "match_pause_resumes_after_pause",
           "value": "\"match_pause\".\"resumed_at\" >= \"match_pause\".\"paused_at\""
+        },
+        "match_pause_resume_has_arrival": {
+          "name": "match_pause_resume_has_arrival",
+          "value": "(\"match_pause\".\"resumed_at\" is null) = (\"match_pause\".\"resume_received_at\" is null)"
+        },
+        "match_pause_arrives_after_resume": {
+          "name": "match_pause_arrives_after_resume",
+          "value": "\"match_pause\".\"resume_received_at\" >= \"match_pause\".\"resumed_at\""
         }
       },
       "isRLSEnabled": false

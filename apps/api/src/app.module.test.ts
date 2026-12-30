@@ -102,6 +102,7 @@ import {
   MatchNotRunningError,
   OnlyAdminBeforeTimeError,
   SameTeamError,
+  TooManyPausesError,
 } from "./modules/sessions/domain/match-errors.js"
 import {
   DefaultVenueRequiredError,
@@ -356,6 +357,7 @@ describe("AppModule error filters", () => {
     [new MatchLimitReachedError(), 409, "match_limit_reached"],
     [new SameTeamError(), 409, "same_team"],
     [new EmptyTeamError("Time Azul"), 409, "empty_team"],
+    [new TooManyPausesError(), 409, "too_many_pauses"],
     [new MatchNotRunningError(), 409, "match_not_running"],
     [new OnlyAdminBeforeTimeError(), 403, "only_admin_before_time"],
     [new Error("boom"), 500, "internal_error"],

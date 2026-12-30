@@ -26,17 +26,22 @@ export class MatchNotRunningError extends DomainError {
   readonly code = "match_not_running"
 }
 
+export class TooManyPausesError extends DomainError {
+  readonly code = "too_many_pauses"
+}
+
 export class OnlyAdminBeforeTimeError extends DomainError {
   readonly code = "only_admin_before_time"
 }
 
-/** Something that a device in step with the server would not send. */
-export class InvalidClockRequestError extends DomainError {
-  readonly code = "invalid_clock_request"
+export type MatchRequestField =
+  "teamAId" | "teamBId" | "clientEventId" | "playedS" | "pausedForS"
 
-  constructor(
-    override readonly field: "playedS" | "pausedForS" | "clientEventId"
-  ) {
+/** Something that a device in step with the server would not send. */
+export class InvalidMatchRequestError extends DomainError {
+  readonly code = "invalid_match_request"
+
+  constructor(override readonly field: MatchRequestField) {
     super()
   }
 }

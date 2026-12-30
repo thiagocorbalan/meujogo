@@ -21,6 +21,10 @@ import { ACCOUNT_ATTENDANCE } from "../modules/sessions/application/ports/accoun
 import { ROSTER_READER } from "../modules/sessions/application/ports/attendance-roster.js"
 import { ATTENDANCE_WRITER } from "../modules/sessions/application/ports/attendance-writer.js"
 import { DRAW_WRITER } from "../modules/sessions/application/ports/draw-writer.js"
+import {
+  MATCH_READER,
+  MATCH_WRITER,
+} from "../modules/sessions/application/ports/match-store.js"
 import { PLAYER_ATTRIBUTES_READER } from "../modules/sessions/application/ports/player-attributes-reader.js"
 import { PLAYER_REGISTRY } from "../modules/sessions/application/ports/player-registry.js"
 import { SESSION_FINDER } from "../modules/sessions/application/ports/session-finder.js"
@@ -28,9 +32,11 @@ import {
   OPEN_SESSIONS_LOCK,
   SESSION_LOCK,
 } from "../modules/sessions/application/ports/session-lock.js"
+import {
+  SETUP_READER,
+  SETUP_WRITER,
+} from "../modules/sessions/application/ports/setup-store.js"
 import { VEST_SET_READER } from "../modules/sessions/application/ports/vest-set-reader.js"
-import { DrizzleMatches } from "../modules/sessions/infrastructure/drizzle-matches.js"
-import { DrizzleSetup } from "../modules/sessions/infrastructure/drizzle-setup.js"
 import { SessionTransactionRunner } from "../modules/sessions/infrastructure/session-transaction-runner.js"
 import { SESSION_ERROR_RESPONSES } from "../modules/sessions/presentation/session-error-responses.js"
 import { SessionsModule } from "../modules/sessions/sessions.module.js"
@@ -123,8 +129,10 @@ export async function openSessionsApp(
     DRAW_WRITER,
     PLAYER_ATTRIBUTES_READER,
     VEST_SET_READER,
-    DrizzleSetup,
-    DrizzleMatches,
+    SETUP_READER,
+    SETUP_WRITER,
+    MATCH_READER,
+    MATCH_WRITER,
   ]) {
     builder.overrideProvider(port).useValue(store)
   }

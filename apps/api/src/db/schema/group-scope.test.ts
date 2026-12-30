@@ -705,8 +705,10 @@ describe("match constraints", () => {
     expect(uniquesOf("match_pause")).toEqual([["matchId", "clientEventId"]])
     expect(checksOf("match_pause")).toEqual([
       `"match_pause"."resumed_at" >= "match_pause"."paused_at"`,
+      `("match_pause"."resumed_at" is null) = ("match_pause"."resume_received_at" is null)`,
+      `"match_pause"."resume_received_at" >= "match_pause"."resumed_at"`,
     ])
-    expect(optionalOf("match_pause")).toEqual(["resumedAt"])
+    expect(optionalOf("match_pause")).toEqual(["resumeReceivedAt", "resumedAt"])
     expect(keysOf("match_pause")).toEqual([
       {
         columns: ["groupId", "matchId"],

@@ -30,10 +30,13 @@ CREATE TABLE "match_pause" (
 	"client_event_id" uuid NOT NULL,
 	"paused_at" timestamp with time zone NOT NULL,
 	"resumed_at" timestamp with time zone,
+	"resume_received_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "match_pause_match_id_client_event_id_unique" UNIQUE("match_id","client_event_id"),
-	CONSTRAINT "match_pause_resumes_after_pause" CHECK ("match_pause"."resumed_at" >= "match_pause"."paused_at")
+	CONSTRAINT "match_pause_resumes_after_pause" CHECK ("match_pause"."resumed_at" >= "match_pause"."paused_at"),
+	CONSTRAINT "match_pause_resume_has_arrival" CHECK (("match_pause"."resumed_at" is null) = ("match_pause"."resume_received_at" is null)),
+	CONSTRAINT "match_pause_arrives_after_resume" CHECK ("match_pause"."resume_received_at" >= "match_pause"."resumed_at")
 );
 --> statement-breakpoint
 CREATE TABLE "match_player" (

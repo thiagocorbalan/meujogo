@@ -94,6 +94,8 @@ export const matchPause = pgTable(
     clientEventId: uuid().notNull(),
     pausedAt: timestamp({ withTimezone: true }).notNull(),
     resumedAt: timestamp({ withTimezone: true }),
+    /** By the clock of the server. `resumedAt` is what the device counted. */
+    resumeReceivedAt: timestamp({ withTimezone: true }),
     ...timestamps,
   },
   (table) => [
@@ -112,6 +114,14 @@ export const matchPause = pgTable(
     check(
       "match_pause_resumes_after_pause",
       sql`${table.resumedAt} >= ${table.pausedAt}`
+    ),
+    check(
+      "match_pause_resume_has_arrival",
+      sql`(${table.resumedAt} is null) = (${table.resumeReceivedAt} is null)`
+    ),
+    check(
+      "match_pause_arrives_after_resume",
+      sql`${table.resumeReceivedAt} >= ${table.resumedAt}`
     ),
   ]
 )

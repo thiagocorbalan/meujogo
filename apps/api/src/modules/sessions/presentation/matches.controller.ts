@@ -31,9 +31,8 @@ import { PauseMatch } from "../application/pause-match.js"
 import type { MatchRef } from "../application/ports/match-store.js"
 import { ResumeMatch } from "../application/resume-match.js"
 import { StartMatch } from "../application/start-match.js"
-import { throwAsInvalidClock } from "./clock-refusals.js"
+import { throwAsInvalidMatchField } from "./match-refusals.js"
 import { toMatchResponse } from "./match-response.js"
-import { throwAsInvalidField } from "./setup-refusals.js"
 
 @Controller("groups/:slug/sessions/:sessionId/matches")
 export class MatchesController {
@@ -57,7 +56,7 @@ export class MatchesController {
   ): Promise<MatchResponse> {
     const ref = await this.startMatch
       .execute({ groupId, sessionId, teamAId, teamBId })
-      .catch(throwAsInvalidField)
+      .catch(throwAsInvalidMatchField)
     return this.show(ref, user)
   }
 
@@ -83,7 +82,7 @@ export class MatchesController {
     @Body(new ZodValidationPipe(pauseRequestSchema)) request: PauseRequest
   ): Promise<MatchResponse> {
     const ref = { groupId, sessionId, matchId }
-    await this.pauseMatch.execute(ref, request).catch(throwAsInvalidClock)
+    await this.pauseMatch.execute(ref, request).catch(throwAsInvalidMatchField)
     return this.show(ref, user)
   }
 
@@ -98,7 +97,7 @@ export class MatchesController {
     @Body(new ZodValidationPipe(resumeRequestSchema)) request: ResumeRequest
   ): Promise<MatchResponse> {
     const ref = { groupId, sessionId, matchId }
-    await this.resumeMatch.execute(ref, request).catch(throwAsInvalidClock)
+    await this.resumeMatch.execute(ref, request).catch(throwAsInvalidMatchField)
     return this.show(ref, user)
   }
 

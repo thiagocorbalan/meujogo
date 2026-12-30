@@ -1,4 +1,5 @@
 import {
+  confirmedPlayedSeconds,
   playedSeconds,
   remainingSeconds,
   type MatchClock,
@@ -12,12 +13,10 @@ import {
   type Score,
 } from "../domain/match.js"
 import { endOf, toClock, toPause } from "./match-clock.js"
-import type { Roster, RosterReader } from "./ports/attendance-roster.js"
+import type { MatchGoalkeepers } from "./match-goalkeepers.js"
+import type { RosterReader } from "./ports/attendance-roster.js"
 import type { MatchReader, MatchRef, MatchWriter } from "./ports/match-store.js"
 import type { SessionLock } from "./ports/session-lock.js"
-import type { SetupReader, SetupWriter } from "./ports/setup-store.js"
-import type { SessionRef } from "./session-ref.js"
-import { withoutImprovised } from "./setup-goalkeepers.js"
 
 const NO_GOALS: Score = { teamA: 0, teamB: 0 }
 
@@ -26,8 +25,9 @@ export class FinishMatch {
     private readonly transactions: TransactionRunner,
     private readonly sessions: SessionLock,
     private readonly rosters: RosterReader,
-    private readonly setups: SetupReader & SetupWriter,
-    private readonly matches: MatchReader & MatchWriter,
+    private readonly goalkeepers: MatchGoalkeepers,
+    private readonly matches: MatchReader,
+    private readonly writer: MatchWriter,
     private readonly now: () => Date
   ) {}
 
@@ -46,15 +46,19 @@ export class FinishMatch {
       const endedAt = endOf(clock, this.now().getTime())
       const playedS = playedSeconds(clock, endedAt)
       const { matchDurationMin: durationMin } = session.config
-      requireTimeToFinish(role, remainingSeconds({ durationMin, playedS }))
+      const confirmedS = confirmedPlayedSeconds(clock, endedAt)
+      requireTimeToFinish(
+        role,
+        remainingSeconds({ durationMin, playedS: confirmedS })
+      )
 
       const roster = await this.rosters.read(ref)
       const status = statusAfterEnd(match.number, roster.teams.length, NO_GOALS)
-      await this.matches.endMatch(ref, { status, endedAt: new Date(endedAt) })
+      await this.writer.endMatch(ref, { status, endedAt: new Date(endedAt) })
       if (status === "awaiting_tiebreak") return
       await this.closePause(ref, clock, endedAt)
-      await this.matches.closeParticipations(ref, playedS)
-      await this.releaseImprovised(ref, roster)
+      await this.writer.closeParticipations(ref, playedS)
+      await this.goalkeepers.releaseImprovised(ref, roster)
     })
   }
 
@@ -64,19 +68,8 @@ export class FinishMatch {
     resumedAt: number
   ): Promise<void> {
     const open = pauses.find((pause) => pause.resumedAt === null)
-    if (open) await this.matches.savePause(ref, toPause({ ...open, resumedAt }))
-  }
-
-  /** They were in the goal for a single match. */
-  private async releaseImprovised(
-    { groupId, sessionId }: SessionRef,
-    roster: Roster
-  ): Promise<void> {
-    const ref = { groupId, sessionId }
-    const saved = await this.setups.readSetup(ref)
-    if (!saved) return
-    const goalkeepers = withoutImprovised(saved.goalkeepers, roster)
-    if (goalkeepers.length === saved.goalkeepers.length) return
-    await this.setups.saveSetup(ref, { ...saved, goalkeepers })
+    if (!open) return
+    const closed = toPause({ ...open, resumedAt }, resumedAt)
+    await this.writer.savePause(ref, closed)
   }
 }

@@ -504,7 +504,7 @@ describe("the goalkeepers of a match", () => {
   })
 })
 
-describe("pause and resume (RN-070)", () => {
+describe("pause and resume (RN-072)", () => {
   let id: string
 
   beforeEach(async () => {
@@ -562,6 +562,22 @@ describe("pause and resume (RN-070)", () => {
     expect(body.pauses[0].clientEventId).toBe(FIRST_PAUSE)
   })
 
+  it("refuses the pause that goes over the limit, and still resumes the last one", async () => {
+    const events = Array.from({ length: 100 }, () => night.newId())
+    for (const event of events) {
+      await pause(id, 0, event)
+      if (event !== events.at(-1)) await resume(id, 0, 0, event)
+    }
+    const last = await resume(id, 0, 0, events.at(-1))
+    expect(last.body.pauses).toHaveLength(100)
+
+    await expectRefused(() => pause(id, 0), 409, {
+      code: "too_many_pauses",
+      message: "Essa partida já teve pausas demais.",
+    })
+    expect((await pause(id, 0, events[0])).status).toBe(200)
+  })
+
   it("a new request after the end is refused", async () => {
     goTo(60)
     await finish(id)
@@ -606,7 +622,7 @@ describe("pause and resume (RN-070)", () => {
   })
 })
 
-describe("POST /finish (UC-12, RN-069)", () => {
+describe("POST /finish (UC-18, RN-069)", () => {
   it("the moderator waits for the time, which the pauses hold back", async () => {
     drawn({}, 2)
     const { id } = await started()
@@ -627,6 +643,76 @@ describe("POST /finish (UC-12, RN-069)", () => {
       status: "finished",
       endedAt: at(660).toISOString(),
       lastFinishedAt: at(660).toISOString(),
+    })
+  })
+
+  describe("by the moderator, after a pause that only the device says was short", () => {
+    const EARLY = {
+      code: "only_admin_before_time",
+      message: "Só o admin pode encerrar antes.",
+    }
+    let id: string
+
+    beforeEach(async () => {
+      drawn({}, 2)
+      ;({ id } = await started())
+    })
+
+    it("does not count what went by until the resume arrived", async () => {
+      goTo(60)
+      await pause(id, 60)
+      goTo(600)
+      expect((await resume(id, 60, 0)).status).toBe(200)
+
+      await expectRefused(() => finish(id, "mila"), 403, EARLY)
+      goTo(1134)
+      await expectRefused(() => finish(id, "mila"), 403, EARLY)
+      goTo(1135)
+      expect((await finish(id, "mila")).status).toBe(200)
+    })
+
+    it("still lets the admin end it, with the time that is shown", async () => {
+      goTo(60)
+      await pause(id, 60)
+      goTo(600)
+      await resume(id, 60, 0)
+      expect((await finish(id, "ana")).body.status).toBe("finished")
+      expect(store.tables.participations[0]?.leftAtS).toBe(600)
+    })
+
+    it("adds up the short pauses", async () => {
+      for (const [index, second] of [100, 200, 300].entries()) {
+        const event = night.newId()
+        goTo(second)
+        await pause(id, second, event)
+        goTo(second + 3)
+        expect((await resume(id, second, 0, event)).status).toBe(200)
+        expect((await read(id)).pauses).toHaveLength(index + 1)
+      }
+      goTo(603)
+      await expectRefused(() => finish(id, "mila"), 403, EARLY)
+      goTo(604)
+      expect((await finish(id, "mila")).status).toBe(200)
+    })
+
+    it("accepts the delay of the network", async () => {
+      goTo(60)
+      await pause(id, 60)
+      goTo(91)
+      await resume(id, 60, 30)
+      goTo(630)
+      expect((await finish(id, "mila")).status).toBe(200)
+    })
+
+    it("repeating the resume keeps its first arrival", async () => {
+      goTo(60)
+      await pause(id, 60)
+      goTo(91)
+      await resume(id, 60, 30)
+      goTo(500)
+      await resume(id, 60, 30)
+      goTo(630)
+      expect((await finish(id, "mila")).status).toBe(200)
     })
   })
 
@@ -738,7 +824,7 @@ describe("the session between two matches (RN-071)", () => {
   })
 })
 
-describe("the queue while a match is open (RN-034)", () => {
+describe("the queue while a match is open (RN-035)", () => {
   /** Each team misses one player. */
   async function withSpots() {
     drawn()

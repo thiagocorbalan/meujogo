@@ -47,6 +47,7 @@ export class DrizzleMatches implements MatchReader, MatchWriter {
   }
 
   async findMatch(ref: MatchRef): Promise<Match | null> {
+    // Read after the end of the match, a pause that the end closed would seem to be in a running one.
     const pauses = await this.listPauses(ref)
     const [found] = await this.db
       .select(MATCH_COLUMNS)
@@ -106,14 +107,14 @@ export class DrizzleMatches implements MatchReader, MatchWriter {
 
   async savePause(
     { groupId, matchId }: MatchRef,
-    { clientEventId, pausedAt, resumedAt }: MatchPause
+    { clientEventId, ...instants }: MatchPause
   ): Promise<void> {
     await this.db
       .insert(matchPause)
-      .values({ groupId, matchId, clientEventId, pausedAt, resumedAt })
+      .values({ groupId, matchId, clientEventId, ...instants })
       .onConflictDoUpdate({
         target: [matchPause.matchId, matchPause.clientEventId],
-        set: { pausedAt, resumedAt },
+        set: instants,
         setWhere: eq(matchPause.groupId, groupId),
       })
   }
@@ -135,6 +136,7 @@ export class DrizzleMatches implements MatchReader, MatchWriter {
         clientEventId: matchPause.clientEventId,
         pausedAt: matchPause.pausedAt,
         resumedAt: matchPause.resumedAt,
+        resumeReceivedAt: matchPause.resumeReceivedAt,
       })
       .from(matchPause)
       .where(

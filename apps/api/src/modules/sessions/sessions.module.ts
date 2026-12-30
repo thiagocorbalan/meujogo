@@ -50,7 +50,9 @@ import {
 } from "./application/ports/goal-history.js"
 import {
   MATCH_READER,
+  MATCH_WRITER,
   type MatchReader,
+  type MatchWriter,
 } from "./application/ports/match-store.js"
 import {
   PLAYER_ATTRIBUTES_READER,
@@ -88,6 +90,7 @@ import {
   VEST_SET_READER,
   type VestSetReader,
 } from "./application/ports/vest-set-reader.js"
+import { MatchGoalkeepers } from "./application/match-goalkeepers.js"
 import { PauseMatch } from "./application/pause-match.js"
 import { PreviewDraw } from "./application/preview-draw.js"
 import { PreviewLineup } from "./application/preview-lineup.js"
@@ -194,6 +197,7 @@ const adapters: Provider[] = [
     useFactory: (db: Database) => new DrizzleMatches(db),
   },
   { provide: MATCH_READER, useExisting: DrizzleMatches },
+  { provide: MATCH_WRITER, useExisting: DrizzleMatches },
   { provide: GOAL_HISTORY, useValue: NO_GOALS },
 ]
 
@@ -391,21 +395,38 @@ const setupUseCases: Provider[] = [
 
 const matchUseCases: Provider[] = [
   {
+    provide: MatchGoalkeepers,
+    inject: [SETUP_READER, SETUP_WRITER],
+    useFactory: (reader: SetupReader, writer: SetupWriter) =>
+      new MatchGoalkeepers(reader, writer),
+  },
+  {
     provide: StartMatch,
     inject: [
       SessionTransactionRunner,
       SESSION_LOCK,
       ROSTER_READER,
-      DrizzleSetup,
-      DrizzleMatches,
+      MatchGoalkeepers,
+      MATCH_READER,
+      MATCH_WRITER,
     ],
     useFactory: (
       transactions: TransactionRunner,
       sessions: SessionLock,
       rosters: RosterReader,
-      setups: DrizzleSetup,
-      matches: DrizzleMatches
-    ) => new StartMatch(transactions, sessions, rosters, setups, matches, now),
+      goalkeepers: MatchGoalkeepers,
+      matches: MatchReader,
+      writer: MatchWriter
+    ) =>
+      new StartMatch(
+        transactions,
+        sessions,
+        rosters,
+        goalkeepers,
+        matches,
+        writer,
+        now
+      ),
   },
   {
     provide: GetMatch,
@@ -418,12 +439,18 @@ const matchUseCases: Provider[] = [
   },
   {
     provide: ChangeMatchClock,
-    inject: [SessionTransactionRunner, SESSION_LOCK, DrizzleMatches],
+    inject: [
+      SessionTransactionRunner,
+      SESSION_LOCK,
+      MATCH_READER,
+      MATCH_WRITER,
+    ],
     useFactory: (
       transactions: TransactionRunner,
       sessions: SessionLock,
-      matches: DrizzleMatches
-    ) => new ChangeMatchClock(transactions, sessions, matches, now),
+      matches: MatchReader,
+      writer: MatchWriter
+    ) => new ChangeMatchClock(transactions, sessions, matches, writer, now),
   },
   {
     provide: PauseMatch,
@@ -441,16 +468,27 @@ const matchUseCases: Provider[] = [
       SessionTransactionRunner,
       SESSION_LOCK,
       ROSTER_READER,
-      DrizzleSetup,
-      DrizzleMatches,
+      MatchGoalkeepers,
+      MATCH_READER,
+      MATCH_WRITER,
     ],
     useFactory: (
       transactions: TransactionRunner,
       sessions: SessionLock,
       rosters: RosterReader,
-      setups: DrizzleSetup,
-      matches: DrizzleMatches
-    ) => new FinishMatch(transactions, sessions, rosters, setups, matches, now),
+      goalkeepers: MatchGoalkeepers,
+      matches: MatchReader,
+      writer: MatchWriter
+    ) =>
+      new FinishMatch(
+        transactions,
+        sessions,
+        rosters,
+        goalkeepers,
+        matches,
+        writer,
+        now
+      ),
   },
 ]
 

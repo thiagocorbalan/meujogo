@@ -1,12 +1,13 @@
 import { z } from "zod"
 import { apiErrorSchema } from "./api-error.ts"
 import { playerIdentitySchema, teamIdentitySchema } from "./attendance.ts"
+import { GROUP_SETTINGS_RANGES } from "./group-settings.ts"
 import { drawModeSchema } from "./groups.ts"
 
-export const MAX_DRAW_TEAMS = 6
+export const MAX_DRAW_TEAMS = GROUP_SETTINGS_RANGES.maxTeams.max
+const MIN_DRAW_TEAMS = GROUP_SETTINGS_RANGES.maxTeams.min
 export const MAX_DRAW_TEAM_PLAYERS = 40
 export const MAX_DRAW_QUEUE = 200
-const MIN_DRAW_TEAMS = 2
 const MAX_ATTENDANCE_VERSION = 100
 
 const OPTION_REQUIRED = "Escolha uma das opções."

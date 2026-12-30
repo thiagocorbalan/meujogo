@@ -9,7 +9,7 @@ import { FakeEventSource } from "../live/test-support"
 import { SLUG, stubApi } from "../players/test-support"
 import type { BoardTeam, DrawBoard } from "./draw-board"
 import { sessionQuery, type TimedSession } from "./session-queries"
-import { identityOf, later, previewOf, sessionOf, SESSIONS_PATH, sessionTeamsOf } from "./test-support"
+import { attendanceOf, identityOf, later, previewOf, sessionOf, SESSIONS_PATH, sessionTeamsOf } from "./test-support"
 import { useDraw } from "./use-draw"
 
 vi.mock("../../lib/auth-client", () => ({ authClient: { getSession: vi.fn() } }))
@@ -25,6 +25,7 @@ const base = sessionOf()
 const PATH = `${SESSIONS_PATH}/${base.id}`
 const GET = `GET ${PATH}`
 const PREVIEW = `POST ${PATH}/draw/preview`
+const ATTENDANCE = `GET ${PATH}/attendance`
 const SAVE = `PUT ${PATH}/draw`
 const CHANGED = "A presença ou os times mudaram. Sorteia de novo."
 
@@ -36,6 +37,15 @@ const drawnWith = ({ teams, queue }: DrawPreviewResponse): Partial<Session> => (
   queue,
 })
 const changed = () => apiFailure(409, "attendance_changed", CHANGED)
+const missing = (missingPlayers: number) => () =>
+  Response.json(
+    { code: "not_enough_players", message: `Faltam ${String(missingPlayers)} jogadores.`, details: { missingPlayers } },
+    { status: 409 }
+  )
+const attendanceMissing = (missingForDraw: number) => () => {
+  const { counter, ...attendance } = attendanceOf()
+  return Response.json({ ...attendance, counter: { ...counter, missingForDraw } })
+}
 const busy = () => apiFailure(503, "session_busy", "Tenta de novo.")
 
 const onSaved = vi.fn()
@@ -211,6 +221,23 @@ describe("teams with nothing to save, when somebody else changes the game", () =
     expect(result.current.replacedCount).toBe(0)
   })
 
+  test("are told each time, also when it happens twice", async () => {
+    const { result, serve, answerPreview } = await open(drawnWith(first))
+    serve(drawnWith(other))
+    answerPreview(() => Response.json(other))
+    await hear()
+    expect(result.current.news).toBe("Times carregados.")
+
+    const { response, answer } = later()
+    serve(drawnWith(first))
+    answerPreview(() => response)
+    await hear()
+    expect(result.current.news).toBe("Carregando os times.")
+    answer(Response.json(first))
+    await pass(0)
+    expect(result.current.news).toBe("Times carregados.")
+  })
+
   test("the new ones also solve an old notice", async () => {
     const { result, serve, answerPreview, namesOnScreen } = await open(drawnWith(first), changed)
     expect(result.current.failure?.message).toBe(CHANGED)
@@ -315,6 +342,128 @@ describe("a request on its way when somebody else changes the game", () => {
     await pass(0)
 
     expect(result.current.failure?.message).toBe(CHANGED)
+  })
+})
+
+describe("a check that fails for now", () => {
+  const limited = () => apiFailure(429, "too_many_requests", "Muitas tentativas. Espera um pouco.")
+  const offline = () => Promise.reject(new TypeError("Failed to fetch"))
+
+  beforeEach(() => void vi.spyOn(Math, "random").mockReturnValue(1))
+  afterEach(() => void vi.restoreAllMocks())
+
+  test.each([
+    ["without a connection", offline],
+    ["over the limit", limited],
+    ["with the API busy", busy],
+  ])("%s, is made again by itself, and then tells what changed", async (_, fail) => {
+    const { result, answerPreview, writes } = await open()
+    answerPreview(fail)
+    await hear()
+    expect(writes()).toHaveLength(2)
+    expect(result.current.failure).toBeNull()
+
+    answerPreview(changed)
+    await pass(1_999)
+    expect(writes()).toHaveLength(2)
+    await pass(1)
+    await pass(0)
+    expect(result.current.failure?.message).toBe(CHANGED)
+  })
+
+  test("waits longer each time, and gives up until the next change", async () => {
+    const { answerPreview, writes } = await open()
+    answerPreview(limited)
+    await hear()
+    const checksAfter = async (ms: number) => {
+      await pass(ms)
+      await pass(0)
+      return writes().length - 2
+    }
+    expect(await checksAfter(2_000)).toBe(1)
+    expect(await checksAfter(3_999)).toBe(1)
+    expect(await checksAfter(1)).toBe(2)
+    // In steps, because each check waits for the screen to be drawn.
+    for (let time = 0; time < 20; time++) await checksAfter(10_000)
+    expect(await checksAfter(0)).toBe(5)
+
+    await hear()
+    expect(await checksAfter(2_000)).toBe(7)
+  })
+
+  test("is not made again when it is refused for good", async () => {
+    const { answerPreview, writes } = await open()
+    answerPreview(() => apiFailure(403, "forbidden", "Você não pode fazer isso."))
+    await hear()
+    await pass(600_000)
+
+    expect(writes()).toHaveLength(2)
+  })
+
+  test("waits for what the person asked for", async () => {
+    const { result, answerPreview, writes } = await open()
+    answerPreview(busy)
+    await hear()
+    const { response, answer } = later()
+    answerPreview(() => response)
+    act(() => result.current.draw("balanced"))
+    await pass(10_000)
+    expect(writes()).toHaveLength(3)
+
+    answerPreview(() => Response.json(other))
+    answer(Response.json(other))
+    await pass(0)
+    expect(writes()).toHaveLength(4)
+  })
+
+  test("stops with the screen", async () => {
+    const { answerPreview, writes, unmount } = await open()
+    answerPreview(busy)
+    await hear()
+    unmount()
+    await pass(600_000)
+
+    expect(writes()).toHaveLength(2)
+  })
+})
+
+describe("without teams on the screen", () => {
+  test("shows the ones that somebody else saved", async () => {
+    const { result, serve, answerPreview, namesOnScreen, lastPreview } = await open({}, busy)
+    serve(drawnWith(other))
+    answerPreview(() => Response.json(other))
+    await hear()
+
+    expect(namesOnScreen()).toEqual(namesOf(other))
+    expect(lastPreview().keepTeams).toBe(true)
+    expect(result.current.isUnsaved).toBe(false)
+  })
+
+  test("for lack of people, draws again only once how many are missing changes", async () => {
+    const { result, handlers, answerPreview, namesOnScreen, writes } = await open({}, missing(3))
+    handlers[ATTENDANCE] = attendanceMissing(3)
+    await hear()
+    await hear()
+    expect(writes()).toHaveLength(1)
+
+    handlers[ATTENDANCE] = attendanceMissing(2)
+    answerPreview(missing(2))
+    await hear()
+    expect(result.current.failure?.message).toBe("Faltam 2 jogadores.")
+    await hear()
+    expect(writes()).toHaveLength(2)
+
+    handlers[ATTENDANCE] = attendanceMissing(0)
+    answerPreview(() => Response.json(first))
+    await hear()
+    expect(namesOnScreen()).toEqual(namesOf(first))
+  })
+
+  test("after another failure, the new try is up to the person", async () => {
+    const { writes } = await open({}, busy)
+    await hear()
+
+    expect(writes()).toHaveLength(1)
   })
 })
 

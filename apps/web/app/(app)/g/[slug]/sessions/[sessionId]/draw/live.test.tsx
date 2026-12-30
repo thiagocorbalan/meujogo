@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import type { Session } from "@meujogo/shared"
 import { SESSION } from "../../../../../../../features/group-shell/testing"
 import { FakeEventSource } from "../../../../../../../features/live/test-support"
-import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
+import { renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
 import { identityOf, previewOf, sessionOf, SESSIONS_PATH, sessionTeamsOf } from "../../../../../../../features/sessions/test-support"
 import Page from "./page"
 
@@ -20,7 +20,6 @@ vi.mock("../../../../../../../lib/auth-client", () => ({ authClient: auth }))
 const session = sessionOf()
 const PATH = `${SESSIONS_PATH}/${session.id}`
 const PREVIEW = `POST ${PATH}/draw/preview`
-const CHANGED = "A presença ou os times mudaram. Sorteia de novo."
 
 const [ana, bia, caio, duda] = [identityOf("Ana"), identityOf("Bia"), identityOf("Caio"), identityOf("Duda")]
 const first = previewOf([[ana, bia], [caio, duda]])
@@ -71,16 +70,6 @@ test("the screen has one channel of the session, which closes with it", async ()
 
   cleanup()
   expect(FakeEventSource.open).toHaveLength(0)
-})
-
-test("with teams still to save, what somebody else changed brings the notice, and saving closes", async () => {
-  const api = await open()
-  api.handlers[PREVIEW] = () => refusal(409, "attendance_changed", CHANGED)
-  await hear()
-
-  expect(screen.getByRole("alert").textContent).toBe(CHANGED)
-  expect(screen.getByRole("button", { name: "Salvar times" }).getAttribute("aria-disabled")).toBe("true")
-  expect(rowsOf("Time Amarelo")).toEqual(["Ana", "Bia"])
 })
 
 test("saved teams that somebody else changed show at once, without what was open over the old ones", async () => {

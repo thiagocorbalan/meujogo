@@ -1,11 +1,12 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import type { DrawMode, DrawPreviewRequest, DrawPreviewResponse, PlayerIdentity, Session } from "@meujogo/shared"
-import { useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AccountChangedError } from "../../lib/account-errors"
-import { codeOf } from "../../lib/api-client"
+import { ApiError, codeOf } from "../../lib/api-client"
 import { useSessionLive } from "../live/use-session-live"
 import { displayName } from "../players/player-names"
+import { attendanceQuery } from "./attendance-queries"
 import {
   boardOfPreview,
   hasSamePlaces,
@@ -18,6 +19,7 @@ import {
 import { usePreviewDraw } from "./draw-queries"
 import { isSavingSession, sessionQuery, useSaveDraw } from "./session-queries"
 import { isUpcoming } from "./session-status"
+import { useRecheck } from "./use-recheck"
 
 export const REPEATED_TEXT = "Não há outra divisão possível. Os times são os mesmos."
 
@@ -62,7 +64,10 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   const isBusy = preview.isPending || saving.isPending || isSaved
   const isUnsaved = board !== null && !isSaved && !(opening && hasSamePlaces(opening, board))
   const hasFailedToOpen = board !== null && !board.attendanceVersion && !outdated && preview.isError
-  const askForCheck = useOnceFree(check, isBusy)
+  /** Too few people to draw, which the attendance can solve. */
+  const isShort = board === null && codeOf(preview.error) === "not_enough_players"
+  useQuery({ ...attendanceQuery(slug, session.id), enabled: isShort })
+  const { askForCheck, checkLater } = useRecheck(check, isBusy)
   useSessionLive(slug, session.id, { onRead: askForCheck })
   const isLocked = () => isAsking.current || isSaved || isSavingSession(queryClient, slug)
 
@@ -187,17 +192,30 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   function check() {
     // The game of the last render can be from before the read.
     const latest = queryClient.getQueryData(sessionQuery(slug, session.id).queryKey)
-    if (!latest || !board || hasFailedToOpen || !isUpcoming(latest.status)) return
+    if (!latest || hasFailedToOpen || !isUpcoming(latest.status)) return
     const saved = latest.teams.length > 0 ? savedBoard(latest) : null
-    const isAsSaved = saved !== null && hasSamePlaces(saved, board)
-    if (isAsSaved) confirmTeams(board, { saved })
+    if (saved && board && hasSamePlaces(saved, board)) confirmTeams(board, { saved })
     else if (saved && !isUnsaved) replaceWithSaved(latest)
-    else if (board.attendanceVersion && !outdated) confirmTeams(board, { attendanceVersion: board.attendanceVersion })
+    else if (board?.attendanceVersion && !outdated) confirmTeams(board, { attendanceVersion: board.attendanceVersion })
+    else if (isShort && hasMissingChanged()) drawInstead()
   }
 
   function replaceWithSaved(latest: Session) {
     setReplacedCount((count) => count + 1)
+    setNews("Carregando os times.")
     open(latest, () => setNews("Times carregados."))
+  }
+
+  function drawInstead() {
+    setReplacedCount((count) => count + 1)
+    draw(mode)
+  }
+
+  /** Otherwise a draw would be refused again, and the API takes only a few per minute. */
+  function hasMissingChanged(): boolean {
+    const attendance = queryClient.getQueryData(attendanceQuery(slug, session.id).queryKey)
+    const told = preview.error instanceof ApiError ? preview.error.details.missingPlayers : undefined
+    return attendance !== undefined && attendance.counter.missingForDraw !== told
   }
 
   /** Nothing on the screen waits for the answer. Without a version, the API compares with what is `saved`. */
@@ -211,6 +229,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
           if (outdated) forgetFailures()
         },
         onError: (error) => {
+          if (canPass(error)) checkLater()
           if (!OUTDATED_CODES.has(codeOf(error))) return
           // What failed before would be told in the place of this.
           forgetFailures()
@@ -231,7 +250,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
     mode,
     /** Changes with each draw, and not when somebody is moved. */
     drawCount,
-    /** Changes when the teams give place to the ones that somebody else saved. */
+    /** Changes when what was on the screen gives place to other teams because of somebody else. */
     replacedCount,
     /** What just happened, to be read out. */
     news,
@@ -252,17 +271,8 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   }
 }
 
-/** Runs `run` once for however many times it is asked for while the screen is busy, as it is after the last render. */
-function useOnceFree(run: () => void, isBusy: boolean): () => void {
-  const [asked, setAsked] = useState(0)
-  const done = useRef(0)
-  const runIfAsked = useEffectEvent(() => {
-    if (done.current === asked) return
-    done.current = asked
-    run()
-  })
-  useEffect(() => {
-    if (!isBusy) runIfAsked()
-  }, [asked, isBusy])
-  return () => setAsked((count) => count + 1)
+/** Whether the same request can work later. */
+function canPass(error: Error): boolean {
+  if (error instanceof ApiError) return error.status === 429 || error.status >= 500
+  return !(error instanceof AccountChangedError)
 }

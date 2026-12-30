@@ -35,7 +35,11 @@ type DrawOptions = {
 type Outcome = {
   onSuccess: (preview: DrawPreviewResponse) => void
   onError?: () => void
+  /** Because of what somebody else did, and not of a tap. */
+  isUnasked?: boolean
 }
+
+type SummaryOptions = Omit<Outcome, "onSuccess"> & { onDone?: () => void }
 
 /** The teams on the screen until they are saved. One request at a time, so no answer is older than the screen. */
 export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
@@ -78,11 +82,11 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
     askForCheck()
   }
 
-  function ask(request: DrawPreviewRequest, { onSuccess, onError }: Outcome) {
+  function ask(request: DrawPreviewRequest, { onSuccess, onError, isUnasked }: Outcome) {
     isAsking.current = true
     postponeCheck()
     saving.reset()
-    preview.mutate(request, {
+    preview.mutate({ ...request, isUnasked }, {
       onSuccess,
       onError: (error) => {
         setNews("")
@@ -95,7 +99,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
     })
   }
 
-  function draw(nextMode: DrawMode) {
+  function drawAs(nextMode: DrawMode, isUnasked: boolean) {
     if (isLocked()) return
     setMode(nextMode)
     setNews("Sorteando os times.")
@@ -110,12 +114,17 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
           setNews(drawn.repeated ? REPEATED_TEXT : "Times sorteados.")
         },
         onError: () => setMode(mode),
+        isUnasked,
       }
     )
   }
 
+  function draw(nextMode: DrawMode) {
+    drawAs(nextMode, false)
+  }
+
   /** Asks for the summary of the teams as they are. */
-  function summarize(kept: DrawBoard, { onDone, onError }: { onDone?: () => void; onError?: () => void } = {}) {
+  function summarize(kept: DrawBoard, { onDone, onError, isUnasked }: SummaryOptions = {}) {
     ask(
       { mode, ...idsOf(kept), keepTeams: true, attendanceVersion: kept.attendanceVersion ?? undefined },
       {
@@ -124,6 +133,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
           onDone?.()
         },
         onError,
+        isUnasked,
       }
     )
   }
@@ -163,22 +173,22 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
     if (OUTDATED_CODES.has(codeOf(error))) setOutdated(error)
   }
 
-  function open(game: Session, onDone?: () => void) {
+  function open(game: Session, { onDone, isUnasked = false }: SummaryOptions = {}) {
     if (!isUpcoming(game.status)) return
     if (game.teams.length === 0) {
-      draw(mode)
+      drawAs(mode, isUnasked)
       return
     }
     const saved = savedBoard(game)
     setOutdated(null)
     setOpening(saved)
     setBoard(saved)
-    summarize(saved, { onDone })
+    summarize(saved, { onDone, isUnasked })
   }
 
   function retry() {
     setNews("Carregando os times.")
-    open(session, () => setNews("Times carregados."))
+    open(session, { onDone: () => setNews("Times carregados.") })
   }
 
   const openOnce = useEffectEvent(() => {
@@ -203,12 +213,12 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   function replaceWithSaved(latest: Session) {
     setReplacedCount((count) => count + 1)
     setNews("Carregando os times.")
-    open(latest, () => setNews("Times carregados."))
+    open(latest, { onDone: () => setNews("Times carregados."), isUnasked: true })
   }
 
   function drawInstead() {
     setReplacedCount((count) => count + 1)
-    draw(mode)
+    drawAs(mode, true)
   }
 
   /** Otherwise a draw would be refused again, and the API takes only a few per minute. */
@@ -221,7 +231,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   /** Nothing on the screen waits for the answer. Without a version, the API compares with what is `saved`. */
   function confirmTeams(kept: DrawBoard, { saved, attendanceVersion }: { saved?: DrawBoard; attendanceVersion?: string }) {
     checking.mutate(
-      { mode, ...idsOf(kept), keepTeams: true, attendanceVersion },
+      { mode, ...idsOf(kept), keepTeams: true, attendanceVersion, isUnasked: true },
       {
         onSuccess: (confirmed) => {
           setBoard({ ...boardOfPreview(confirmed, kept.hadQueue), repeated: kept.repeated })

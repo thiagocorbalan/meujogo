@@ -38,6 +38,18 @@ export function assertParticipations(
   }
 }
 
+export function assertScorersPlayed(
+  scorerIds: readonly string[],
+  participations: readonly Participation[]
+): void {
+  const playerIds = new Set(participations.map(({ playerId }) => playerId))
+  for (const scorerId of scorerIds) {
+    if (!playerIds.has(scorerId)) {
+      throw new RangeError(`scorer without a match: ${scorerId}`)
+    }
+  }
+}
+
 function assertGoals({ goalsA, goalsB }: MatchScore): void {
   assertIntegerAtLeast("goalsA", goalsA, 0)
   assertIntegerAtLeast("goalsB", goalsB, 0)

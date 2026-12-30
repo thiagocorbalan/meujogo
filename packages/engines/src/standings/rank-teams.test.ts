@@ -156,6 +156,19 @@ describe("rankTeams", () => {
     expect(champions("DABC", circle)).toBe("ABC")
   })
 
+  it("CALC-04: goals scored among the tied teams do not decide", () => {
+    expect(
+      positions("DCBA", [
+        score("AB", "3-2"),
+        score("BC", "1-0"),
+        score("CA", "1-0"),
+        score("AD", "1-0"),
+        score("BD", "1-0"),
+        score("CD", "3-2"),
+      ])
+    ).toBe("1C 1B 1A 4D")
+  })
+
   it("RN-102: tied teams that never met stay tied", () => {
     const matches = [score("AC", "2-1"), score("BD", "2-1")]
 

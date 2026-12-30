@@ -1,7 +1,11 @@
 import { groupTied, withPositions } from "./shared-positions.ts"
 import { recordOf } from "./team-record.ts"
 import type { Participation, ScorerMatch } from "./types.ts"
-import { assertParticipations, assertScorerMatches } from "./validation.ts"
+import {
+  assertParticipations,
+  assertScorerMatches,
+  assertScorersPlayed,
+} from "./validation.ts"
 
 /** A penalty is a goal like any other. */
 export interface ScorerGoal {
@@ -37,8 +41,10 @@ export function rankScorers({
 }: RankScorersInput): ScorerStanding[] {
   assertScorerMatches(matches)
   assertParticipations(participations, matches)
+  const goalsOf = countGoals(goals)
+  assertScorersPlayed([...goalsOf.keys()], participations)
 
-  const records = [...countGoals(goals)]
+  const records = [...goalsOf]
     .map(([playerId, count]) => ({
       playerId,
       goals: count,
@@ -63,9 +69,6 @@ function matchesAndWinsOf(
   participations: readonly Participation[]
 ): Pick<ScorerRecord, "matches" | "wins"> {
   const own = participations.filter((one) => one.playerId === playerId)
-  if (own.length === 0) {
-    throw new RangeError(`scorer without a match: ${playerId}`)
-  }
   let played = 0
   let wins = 0
   for (const match of matches) {

@@ -9,7 +9,7 @@ import {
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { fieldErrorsOf } from "../../lib/api-client"
-import { isSavingSession, useRereadSession, useSaveSetup, type useStartMatch } from "./session-queries"
+import { isSavingSession, NOT_STARTED_TEXT, useRereadSession, useSaveSetup, type useStartMatch } from "./session-queries"
 import {
   changeVest,
   chooseGoalkeeper,
@@ -64,7 +64,7 @@ type SetupOptions = {
 export function useSetup({ slug, session, email, canAddToVenue, starting }: SetupOptions) {
   const queryClient = useQueryClient()
   const saving = useSaveSetup(slug, session.id, email)
-  const rereading = useRereadSession(slug, session.id)
+  const rereading = useRereadSession(slug, session.id, email, NOT_STARTED_TEXT)
   const [chosen, setChosen] = useState<SetupEdits>(NO_EDITS)
   const [errors, setErrors] = useState<SetupErrors>(NO_ERRORS)
   const [news, setNews] = useState("")

@@ -98,12 +98,18 @@ export function useReloadSession(slug: string, id: string): () => void {
   return () => void queryClient.invalidateQueries({ queryKey: sessionQuery(slug, id).queryKey })
 }
 
+export const NOT_STARTED_TEXT = "A partida não começou."
+
 /** The game as it is now, for a decision that cannot rest on the one on the screen. Nothing is saved meanwhile. */
-export function useRereadSession(slug: string, id: string) {
+export function useRereadSession(slug: string, id: string, email: string, unsaved: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: sessionsKey(slug),
-    mutationFn: () => queryClient.fetchQuery({ ...sessionQuery(slug, id), staleTime: 0 }),
+    mutationFn: async () => {
+      // To another account the API can say that there is no such game, and the screen would go without a reason.
+      await confirmAccount(queryClient, email, unsaved)
+      return queryClient.fetchQuery({ ...sessionQuery(slug, id), staleTime: 0 })
+    },
     networkMode: "always",
   })
 }
@@ -184,7 +190,7 @@ export function useStartMatch(slug: string, id: string, email: string) {
   return useMutation({
     mutationKey: sessionsKey(slug),
     mutationFn: async (teams: StartMatchRequest) => {
-      await confirmAccount(queryClient, email, "A partida não começou.")
+      await confirmAccount(queryClient, email, NOT_STARTED_TEXT)
       const match = received(await apiWrite("POST", `${sessionPathOf(slug, id)}/matches`, matchSchema, teams))
       // Not in `onSuccess`, which would have the account of the last render.
       if (isStillSignedIn(queryClient, email)) {

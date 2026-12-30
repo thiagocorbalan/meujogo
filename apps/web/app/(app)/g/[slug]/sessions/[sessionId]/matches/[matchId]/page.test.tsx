@@ -476,6 +476,26 @@ describe("the account that signs", () => {
     expect(screen.queryByRole("alert")).toBeNull()
   })
 
+  const goalAfterSleeping = () => {
+    vi.setSystemTime(Date.now() + 240_000)
+    tapAnd("Marcar gol de Ana")()
+  }
+  test.each([
+    ["the pause", matchOf(), tapAnd("Pausar o cronômetro"), "A pausa não foi registrada."],
+    ["the resume", paused(), tapAnd("Retomar o cronômetro"), "A volta do cronômetro não foi registrada."],
+    ["a goal after the phone slept", matchOf(), goalAfterSleeping, "O lance não foi registrado."],
+  ])("tells that %s was not sent when who signed in is not in the group", async (_, fields, change, unsaved) => {
+    const api = await open(fields)
+    await signInOnAnotherTab({ ...api, ...auth })
+    api.handlers["GET /groups"] = () => Response.json({ groups: [] })
+    api.handlers[GET] = () => refusal(404, "not_found", "Não encontramos.")
+    change()
+
+    await expectChangeNotice(unsaved)
+    expect(screen.queryByText(/Não encontramos\./)).toBeNull()
+    expect(api.writes()).toEqual([])
+  })
+
   test("the goal on its way is neither on the score of who signed in nor told to them when it fails", async () => {
     const api = await open()
     await signInOnAnotherTab({ ...api, ...auth })

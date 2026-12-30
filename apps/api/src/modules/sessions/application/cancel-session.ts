@@ -3,8 +3,8 @@ import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { requireCancelable } from "../domain/session-status.js"
 import type { Session } from "../domain/session.js"
 import type { SessionCanceler } from "./ports/session-canceler.js"
-import type { SessionRef } from "./ports/session-finder.js"
 import type { SessionLock } from "./ports/session-lock.js"
+import type { SessionRef } from "./session-ref.js"
 
 export class CancelSession {
   constructor(

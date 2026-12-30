@@ -1,4 +1,4 @@
-import type { SessionRef } from "./session-finder.js"
+import type { SessionRef } from "../session-ref.js"
 
 export const SESSION_CANCELER = Symbol("SessionCanceler")
 

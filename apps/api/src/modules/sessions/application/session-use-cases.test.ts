@@ -21,13 +21,14 @@ import { GetCurrentSession } from "./get-current-session.js"
 import { GetSession } from "./get-session.js"
 import type { CurrentSessionReader } from "./ports/current-session-reader.js"
 import type { SessionCanceler } from "./ports/session-canceler.js"
-import type { SessionFinder, SessionRef } from "./ports/session-finder.js"
+import type { SessionFinder } from "./ports/session-finder.js"
 import type { SessionLock } from "./ports/session-lock.js"
 import type {
   NewSession,
   SchedulableVenue,
   SessionScheduler,
 } from "./ports/session-scheduler.js"
+import type { SessionRef } from "./session-ref.js"
 
 const now = new Date("2026-12-29T15:00:00Z")
 

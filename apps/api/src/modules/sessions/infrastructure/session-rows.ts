@@ -1,7 +1,7 @@
 import { and, eq, type SQL } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
 import { gameSession, groupSettings, venue } from "../../../db/schema/index.js"
-import type { SessionRef } from "../application/ports/session-finder.js"
+import type { SessionRef } from "../application/session-ref.js"
 
 export const VENUE_COLUMNS = {
   id: venue.id,

@@ -1,6 +1,7 @@
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { Session } from "../domain/session.js"
-import type { SessionFinder, SessionRef } from "./ports/session-finder.js"
+import type { SessionFinder } from "./ports/session-finder.js"
+import type { SessionRef } from "./session-ref.js"
 
 export class GetSession {
   constructor(private readonly sessions: SessionFinder) {}

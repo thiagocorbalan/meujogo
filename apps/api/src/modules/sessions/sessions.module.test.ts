@@ -35,7 +35,6 @@ import {
 import {
   SESSION_FINDER,
   type SessionFinder,
-  type SessionRef,
 } from "./application/ports/session-finder.js"
 import {
   SESSION_LOCK,
@@ -46,6 +45,7 @@ import {
   type NewSession,
   type SessionScheduler,
 } from "./application/ports/session-scheduler.js"
+import type { SessionRef } from "./application/session-ref.js"
 import type { Period } from "./domain/game-day.js"
 import { SessionBusyError } from "./domain/session-errors.js"
 import type { Session, SessionConfig } from "./domain/session.js"

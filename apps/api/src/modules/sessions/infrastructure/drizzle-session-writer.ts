@@ -1,8 +1,8 @@
 import type { Database } from "../../../db/database.js"
 import { gameSession } from "../../../db/schema/index.js"
 import type { SessionCanceler } from "../application/ports/session-canceler.js"
-import type { SessionRef } from "../application/ports/session-finder.js"
 import type { SessionLock } from "../application/ports/session-lock.js"
+import type { SessionRef } from "../application/session-ref.js"
 import type { Session } from "../domain/session.js"
 import { isSession, selectSessions } from "./session-rows.js"
 

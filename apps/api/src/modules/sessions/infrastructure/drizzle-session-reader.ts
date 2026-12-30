@@ -2,10 +2,8 @@ import { and, desc, eq, inArray, type SQL } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
 import { gameSession } from "../../../db/schema/index.js"
 import type { CurrentSessionReader } from "../application/ports/current-session-reader.js"
-import type {
-  SessionFinder,
-  SessionRef,
-} from "../application/ports/session-finder.js"
+import type { SessionFinder } from "../application/ports/session-finder.js"
+import type { SessionRef } from "../application/session-ref.js"
 import {
   OPEN_STATUSES,
   VALID_STATUSES,

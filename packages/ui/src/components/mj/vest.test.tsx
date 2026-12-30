@@ -27,13 +27,6 @@ it.each([
 })
 
 it.each([
-  [true, ["both"]],
-  [false, []],
-])("obeys outline=%s over the color", (outline, outlines) => {
-  expect(drawn(<Vest hex="#FFFFFF" outline={outline} />).outlines).toEqual(outlines)
-})
-
-it.each([
   ["yellow", "#F2C200", []],
   ["white", "#FFFFFF", []],
   ["blue", "#2F6FD6", []],

@@ -341,7 +341,7 @@ function LiveMatch() {
             </TeamPanel>
           ))}
         </div>
-        <OperatorActions onUndo={undo} undoDisabled={!history.length} onFinish={() => {}} />
+        <OperatorActions onUndo={undo} undoDisabled={!history.length} />
         {lastScorer ? <Snackbar action="Desfazer">Gol de {lastScorer} registrado</Snackbar> : null}
       </ImmersiveSheet>
     </Phone>
@@ -993,7 +993,6 @@ export function ScreenPatterns() {
           <div className="flex items-end gap-4">
             <Vest color="white" size="sm" />
             <Vest color="white" size="lg" />
-            <Vest color="yellow" size="lg" outline />
             <span className="relative flex gap-3 overflow-hidden rounded-xl bg-hero p-3">
               {VEST_COLORS.map((c) => (
                 <span key={c} className="flex size-12 items-center justify-center rounded-full bg-on-hero-12">
@@ -1375,11 +1374,11 @@ export function ScreenPatterns() {
                 ))}
               </TeamPanel>
             </div>
-            <OperatorActions onOwnGoal={() => {}} onPenalty={() => {}} onUndo={() => {}} onFinish={() => {}} />
+            <OperatorActions onOwnGoal={() => {}} onPenalty={() => {}} onUndo={() => {}} />
           </div>
           <div className="flex flex-col gap-4">
             <AssistStep />
-            <OperatorActions onOwnGoal={() => {}} onPenalty={() => {}} onFinish={() => {}} />
+            <OperatorActions onOwnGoal={() => {}} onPenalty={() => {}} />
           </div>
         </Demo>
       </Block>

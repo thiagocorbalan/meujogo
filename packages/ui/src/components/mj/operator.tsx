@@ -106,7 +106,6 @@ type OperatorActionsProps = Omit<React.ComponentProps<"div">, "children"> & {
   onUndo?: () => void
   /** Sem evento do próprio operador para desfazer. */
   undoDisabled?: boolean
-  onFinish?: () => void
 }
 
 function SecondaryAction({
@@ -138,27 +137,15 @@ function OperatorActions({
   onPenalty,
   onUndo,
   undoDisabled,
-  onFinish,
   className,
   ...props
 }: OperatorActionsProps) {
   return (
-    <div data-slot="operator-actions" className={cn("flex flex-col gap-4", className)} {...props}>
-      <div className="grid auto-cols-fr grid-flow-col gap-2">
-        <SecondaryAction icons={[iconPath("goal"), iconPath("substitution")]} label="Gol contra" onClick={onOwnGoal} />
-        <SecondaryAction icons={[iconPath("penalty")]} label="Pênalti" onClick={onPenalty} />
-        {onUndo ? (
-          <SecondaryAction icons={[iconPath("undo")]} label="Desfazer último" onClick={onUndo} disabled={undoDisabled} />
-        ) : null}
-      </div>
-      {onFinish ? (
-        <button
-          type="button"
-          onClick={onFinish}
-          className={cn("h-11 self-center rounded-full px-4 text-[15px] font-bold text-error-ink hover:bg-tint-6", focusRing)}
-        >
-          Encerrar partida
-        </button>
+    <div data-slot="operator-actions" className={cn("grid auto-cols-fr grid-flow-col gap-2", className)} {...props}>
+      <SecondaryAction icons={[iconPath("goal"), iconPath("substitution")]} label="Gol contra" onClick={onOwnGoal} />
+      <SecondaryAction icons={[iconPath("penalty")]} label="Pênalti" onClick={onPenalty} />
+      {onUndo ? (
+        <SecondaryAction icons={[iconPath("undo")]} label="Desfazer último" onClick={onUndo} disabled={undoDisabled} />
       ) : null}
     </div>
   )

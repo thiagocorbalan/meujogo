@@ -43,12 +43,12 @@ describe("PlayerRow", () => {
 })
 
 describe("OperatorActions", () => {
-  it("offers to undo and to end only when there is a way to", () => {
+  it("offers to undo only when there is a way to", () => {
     const { rerender } = render(<OperatorActions onOwnGoal={vi.fn()} onPenalty={vi.fn()} />)
     const names = () => screen.getAllByRole("button").map((button) => button.textContent)
     expect(names()).toEqual(["Gol contra", "Pênalti"])
 
-    rerender(<OperatorActions onOwnGoal={vi.fn()} onPenalty={vi.fn()} onUndo={vi.fn()} onFinish={vi.fn()} />)
-    expect(names()).toEqual(["Gol contra", "Pênalti", "Desfazer último", "Encerrar partida"])
+    rerender(<OperatorActions onOwnGoal={vi.fn()} onPenalty={vi.fn()} onUndo={vi.fn()} />)
+    expect(names()).toEqual(["Gol contra", "Pênalti", "Desfazer último"])
   })
 })

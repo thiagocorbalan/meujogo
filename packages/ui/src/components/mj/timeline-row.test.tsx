@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react"
+import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, expect, it } from "vitest"
 import { iconPath } from "@meujogo/ui/icons"
 import { TimelineRow } from "./timeline-row.tsx"
@@ -13,8 +13,8 @@ it("tells the minute, what happened, the mark and the team", () => {
   )
 
   const row = screen.getByRole("listitem")
-  expect(row.textContent).toBe("5'Gol de Rafapen")
-  expect(within(row).getByRole("img", { name: "Vermelho" })).toBeTruthy()
+  expect(row.textContent).toBe("5'Gol de RafapenVermelho")
+  expect(screen.queryByRole("img")).toBeNull()
 })
 
 it("without a minute says so, and shows what can still be done", () => {

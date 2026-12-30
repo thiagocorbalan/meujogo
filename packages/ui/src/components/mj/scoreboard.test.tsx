@@ -25,3 +25,15 @@ it("shows both teams in the free colors of the group, with the dark one still vi
   expect(screen.getByLabelText("Time Branco 1, Time Preto 0").textContent).toBe("1 × 0")
   expect(screen.getByText("Guga 2'")).toBeTruthy()
 })
+
+it("breaks a name without spaces instead of cutting it", () => {
+  const scorer = `${"a".repeat(60)} 2'`
+  render(
+    <Scoreboard
+      home={{ hex: "#FFFFFF", name: "Time Branco", goals: 1, scorers: [scorer] }}
+      away={{ hex: "#000000", name: "Time Preto", goals: 0 }}
+    />
+  )
+
+  expect(screen.getByText(scorer).closest(".wrap-anywhere")).toBeTruthy()
+})

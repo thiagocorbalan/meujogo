@@ -42,11 +42,9 @@ type VestFill = { color: VestColor; hex?: undefined } | { hex: string; color?: u
 type VestProps = Omit<React.ComponentProps<"svg">, "children" | "color"> & VestFill & {
   size?: keyof typeof SIZES
   /**
-   * Fio de contorno para o colete não sumir no fundo. Por padrão ele só aparece no tema em que a
-   * cor some, como o branco no claro e o preto no escuro.
+   * Sobre o roxo do herói. O fio de contorno aparece só nas cores que somem no fundo: no herói, ou no
+   * tema em que somem, como o branco no claro e o preto no escuro.
    */
-  outline?: boolean
-  /** Sobre o roxo do herói, onde o fio aparece só nas cores que somem nele. */
   onHero?: boolean
   /** Nome acessível. Sem ele o colete é decorativo: ele sempre vem ao lado do nome do time. */
   label?: string
@@ -68,8 +66,8 @@ const OUTLINES = {
   hero: "text-white/60",
 } as const
 
-function Vest({ color, hex, size = "md", outline, onHero = false, label, className, ...props }: VestProps) {
-  const outlineTheme = outline === undefined ? vanishingTheme(color, hex, onHero) : outline ? "both" : null
+function Vest({ color, hex, size = "md", onHero = false, label, className, ...props }: VestProps) {
+  const outlineTheme = vanishingTheme(color, hex, onHero)
   return (
     <svg
       viewBox="0 0 24 24"

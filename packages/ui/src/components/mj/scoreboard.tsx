@@ -24,7 +24,7 @@ function ScoreboardSide({ vest, name, scorers }: ScoreboardSideProps) {
       </span>
       <span className="text-sm leading-tight font-semibold text-balance wrap-break-word text-white">{name}</span>
       {scorers?.length ? (
-        <span className="mt-1 flex flex-col text-xs leading-tight font-medium text-white/75">
+        <span className="mt-1 flex w-full flex-col text-xs leading-tight font-medium wrap-anywhere text-white/75">
           {scorers.map((m, i) => (
             <span key={i}>{m}</span>
           ))}

@@ -960,3 +960,43 @@ describe("AccountGames: a deleted account (RN-239)", () => {
     ])
   })
 })
+
+describe("AccountGames: an account in a game in progress", () => {
+  const isPlaying = (userId = "pedro") => {
+    const games = night.app.get<AccountGames>(ACCOUNT_GAMES, { strict: false })
+    return store.run(() => games.isPlaying(userId))
+  }
+
+  it.each([
+    ["in_progress", "confirmed", true],
+    ["in_progress", "queued", true],
+    ["in_progress", "declined", false],
+    ["in_progress", "injured", false],
+    ["drawn", "confirmed", false],
+    ["closed", "confirmed", false],
+  ] as const)("%s, %s: %s", async (status, answer, expected) => {
+    const another = register("Pedro", { userId: "pedro", groupId: "other" })
+    schedule(ANOTHER_SESSION, { groupId: "other", status })
+    answered(another, answer, { sessionId: ANOTHER_SESSION })
+    answered(register("Rui", { userId: "rui" }), "confirmed")
+
+    expect(await isPlaying()).toBe(expected)
+    expect(await isPlaying("rui")).toBe(false)
+  })
+
+  it("sees the session that starts while its turn is awaited", async () => {
+    turnInto("drawn")
+    const pedro = register("Pedro", { userId: "pedro" })
+    answered(pedro, "confirmed")
+
+    const starting = store.run(async () => {
+      await store.lock({ groupId: "racha", sessionId: TONIGHT })
+      await Promise.resolve()
+      await store.startSession({ groupId: "racha", sessionId: TONIGHT })
+    })
+    const [, found] = await Promise.all([starting, isPlaying()])
+
+    expect(found).toBe(true)
+    expect(answerOf(pedro)).toBe("confirmed")
+  })
+})

@@ -214,11 +214,17 @@ describe("DrizzlePlayerRegistry (RN-002)", () => {
 describe("DrizzleAccountAttendance (RN-239)", () => {
   it("locks in the same order as everyone, and erases only what is of the account", async () => {
     const { db, queries } = databaseAnswering((text) =>
-      text.startsWith("select") ? [["session_1"], ["session_2"]] : []
+      text.startsWith("select")
+        ? [
+            ["session_1", "preparing"],
+            ["session_2", "drawn"],
+          ]
+        : []
     )
     const attendance = new DrizzleAccountAttendance(db)
 
-    const sessionIds = await attendance.lockSessions("ana")
+    const locked = await attendance.lockOpenSessions("ana")
+    const sessionIds = locked.map(({ id }) => id)
     await attendance.erase("ana", sessionIds, AT)
 
     expect(sessionIds).toEqual(["session_1", "session_2"])
@@ -227,7 +233,7 @@ describe("DrizzleAccountAttendance (RN-239)", () => {
     expect(lock?.text).toMatch(
       /order by "game_session"."id" asc for no key update$/
     )
-    expect(lock?.params).toEqual(["ana", "preparing", "drawn"])
+    expect(lock?.params).toEqual(["ana", "preparing", "drawn", "in_progress"])
     expect(leave?.text).toMatch(/^update "team_player" set "left_at" = /)
     expect(leave?.text).toContain(ofTheAccount)
     expect(goals?.text).toMatch(/^delete from "session_goalkeeper" where /)

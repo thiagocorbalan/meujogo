@@ -8,24 +8,57 @@ import {
   teamPlayer,
 } from "../../../db/schema/index.js"
 import type { AccountAttendance } from "../application/ports/account-attendance.js"
-import { isNotStarted } from "./session-rows.js"
+import { NOT_STARTED_STATUSES } from "../domain/session-status.js"
+import type { Session } from "../domain/session.js"
 
 /** Crosses the groups of the account, and touches only the players that are its own. */
 export class DrizzleAccountAttendance implements AccountAttendance {
   constructor(private readonly db: Database) {}
 
-  async lockSessions(userId: string): Promise<string[]> {
+  async lockOpenSessions(
+    userId: string
+  ): Promise<Pick<Session, "id" | "status">[]> {
     const groupIds = this.db
       .select({ id: player.groupId })
       .from(player)
       .where(eq(player.userId, userId))
-    const locked = await this.db
-      .select({ id: gameSession.id })
+    return this.db
+      .select({ id: gameSession.id, status: gameSession.status })
       .from(gameSession)
-      .where(and(inArray(gameSession.groupId, groupIds), isNotStarted()))
+      .where(
+        and(
+          inArray(gameSession.groupId, groupIds),
+          inArray(gameSession.status, [...NOT_STARTED_STATUSES, "in_progress"])
+        )
+      )
       .orderBy(asc(gameSession.id))
       .for("no key update")
-    return locked.map(({ id }) => id)
+  }
+
+  async hasPlace(
+    userId: string,
+    sessionIds: readonly string[]
+  ): Promise<boolean> {
+    if (sessionIds.length === 0) return false
+    const [found] = await this.db
+      .select({ id: attendance.id })
+      .from(attendance)
+      .innerJoin(
+        player,
+        and(
+          eq(player.groupId, attendance.groupId),
+          eq(player.id, attendance.playerId)
+        )
+      )
+      .where(
+        and(
+          eq(player.userId, userId),
+          inArray(attendance.sessionId, [...sessionIds]),
+          inArray(attendance.status, ["confirmed", "queued"])
+        )
+      )
+      .limit(1)
+    return found !== undefined
   }
 
   async erase(

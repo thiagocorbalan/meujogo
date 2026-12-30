@@ -4,6 +4,7 @@ import type { OwnedGroup } from "../domain/account-deletion.js"
 import {
   AccountBusyError,
   AccountDeletionChangedError,
+  AccountInGameError,
   OwnerMustTransferGroupError,
   SuperadminIsProtectedError,
 } from "../domain/account-errors.js"
@@ -92,16 +93,19 @@ describe("DeleteAccount (UC-40)", () => {
   let deleteAccount: DeleteAccount
   let gamesFailure: Error | null
   let commitFailure: Error | null
+  let isPlaying: boolean
 
   beforeEach(() => {
     steps = []
     gamesFailure = null
     commitFailure = null
+    isPlaying = false
     accounts = new RecordingAccounts(steps)
     deleteAccount = new DeleteAccount(
       accounts,
       { delete: async (key) => void steps.push(`file ${key}`) },
       {
+        isPlaying: async () => isPlaying,
         cancelAttendance: async (userId) => {
           steps.push(`cancel attendance of ${userId}`)
           if (gamesFailure) throw gamesFailure
@@ -227,6 +231,16 @@ describe("DeleteAccount (UC-40)", () => {
       expect(accounts.wasOpened).toBe(false)
     }
   )
+
+  it("refuses who is in a game in progress, and changes nothing", async () => {
+    isPlaying = true
+    accounts.ownedGroups = [RACHA]
+
+    await expect(deleteAccount.execute("ana")).rejects.toThrow(
+      AccountInGameError
+    )
+    expect(steps).toEqual([])
+  })
 
   it("refuses a protected account and changes nothing", async () => {
     accounts.isProtected = true

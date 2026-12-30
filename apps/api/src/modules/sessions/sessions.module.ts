@@ -8,9 +8,9 @@ import {
   type TransactionRunner,
 } from "../../kernel/transaction-runner.js"
 import { VENUE_VESTS, type VenueVests } from "../../kernel/venue-vests.js"
+import { AccountInGames } from "./application/account-in-games.js"
 import { AnswerMyAttendance } from "./application/answer-my-attendance.js"
 import { AttendanceRecorder } from "./application/attendance-recorder.js"
-import { CancelAccountAttendance } from "./application/cancel-account-attendance.js"
 import { CancelSession } from "./application/cancel-session.js"
 import { ChangeAttendance } from "./application/change-attendance.js"
 import { ChangeMatchClock } from "./application/change-match-clock.js"
@@ -48,7 +48,10 @@ import {
   GOAL_HISTORY,
   type GoalHistory,
 } from "./application/ports/goal-history.js"
-import { MATCH_READER, type MatchReader } from "./application/ports/match-store.js"
+import {
+  MATCH_READER,
+  type MatchReader,
+} from "./application/ports/match-store.js"
 import {
   PLAYER_ATTRIBUTES_READER,
   type PlayerAttributesReader,
@@ -472,7 +475,7 @@ const offeredToOtherModules: Provider[] = [
     provide: ACCOUNT_GAMES,
     inject: [ACCOUNT_ATTENDANCE],
     useFactory: (attendance: AccountAttendance) =>
-      new CancelAccountAttendance(attendance, now),
+      new AccountInGames(attendance, now),
   },
 ]
 

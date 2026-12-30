@@ -314,15 +314,26 @@ export class InMemoryAttendance
     )
   }
 
-  async lockSessions(userId: string) {
+  async lockOpenSessions(userId: string) {
     await this.takeTurn()
     const groupIds = this.playersOf(userId).map(({ groupId }) => groupId)
     return this.tables.sessions
       .filter(
         ({ groupId, status }) =>
-          groupIds.includes(groupId) && hasNotStarted(status)
+          groupIds.includes(groupId) &&
+          (hasNotStarted(status) || status === "in_progress")
       )
-      .map(({ id }) => id)
+      .map(({ id, status }) => ({ id, status }))
+  }
+
+  async hasPlace(userId: string, sessionIds: readonly string[]) {
+    const playerIds = this.playersOf(userId).map(({ id }) => id)
+    return this.tables.answers.some(
+      ({ sessionId, playerId, status }) =>
+        sessionIds.includes(sessionId) &&
+        playerIds.includes(playerId) &&
+        ["confirmed", "queued"].includes(status)
+    )
   }
 
   async erase(userId: string, sessionIds: readonly string[], leftAt: Date) {
@@ -409,17 +420,6 @@ export class InMemoryAttendance
         : row
     )
     this.replaceStatus({ sessionId, groupId }, "preparing")
-  }
-
-  private removeAnswer(ref: PlayerInSession) {
-    this.requireTurn()
-    this.tables.answers = this.tables.answers.filter((row) => !isSame(row, ref))
-  }
-
-  private eraseSetup(sessionId: string) {
-    this.tables.setups = this.tables.setups.filter(
-      (setup) => setup.sessionId !== sessionId
-    )
   }
 
   async listMatches({ groupId, sessionId }: SessionRef) {
@@ -515,6 +515,17 @@ export class InMemoryAttendance
     this.requireTurn()
     this.tables.matches = this.tables.matches.map((match) =>
       match.id === matchId ? { ...match, ...change } : match
+    )
+  }
+
+  private removeAnswer(ref: PlayerInSession) {
+    this.requireTurn()
+    this.tables.answers = this.tables.answers.filter((row) => !isSame(row, ref))
+  }
+
+  private eraseSetup(sessionId: string) {
+    this.tables.setups = this.tables.setups.filter(
+      (setup) => setup.sessionId !== sessionId
     )
   }
 

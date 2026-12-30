@@ -43,6 +43,7 @@ import { VenueArchivedError } from "./kernel/venue-archived.error.js"
 import {
   AccountBusyError,
   AccountDeletionChangedError,
+  AccountInGameError,
   OwnerMustTransferGroupError,
   SuperadminIsProtectedError,
 } from "./modules/account/domain/account-errors.js"
@@ -276,6 +277,39 @@ describe("AppModule account", () => {
 
 describe("AppModule error filters", () => {
   it.each([
+    [new OwnerMustTransferGroupError([]), 409, "owner_must_transfer_group"],
+    [new SuperadminIsProtectedError(), 409, "superadmin_is_protected"],
+    [new AccountBusyError(), 503, "account_busy"],
+    [new AccountDeletionChangedError(), 409, "account_deletion_changed"],
+    [new UnauthenticatedError(), 401, "unauthenticated"],
+    [new Error("boom"), 500, "internal_error"],
+  ])("answer %o in the account with %i and %s", async (error, status, code) => {
+    failure = error
+
+    const response = await fetch(url, { method: "DELETE" })
+
+    expect(response.status).toBe(status)
+    expect(await response.json()).toMatchObject({ code })
+  })
+
+  it("answer the same code with the text of the place", async () => {
+    const messageOf = async (method: string) => {
+      const response = await fetch(url, { method })
+      expect(response.status).toBe(409)
+      const body = await response.json()
+      expect(body).toMatchObject({ code: "session_in_progress" })
+      return (body as { message: string }).message
+    }
+
+    failure = new SessionInProgressError()
+    expect(await messageOf("GET")).toBe("Tem um jogo rolando agora.")
+    failure = new AccountInGameError()
+    expect(await messageOf("DELETE")).toBe(
+      "Você está num jogo em andamento. Dá para excluir a conta quando ele acabar."
+    )
+  })
+
+  it.each([
     [new UnauthenticatedError(), 401, "unauthenticated"],
     [new SignInCodeRateLimitedError(), 429, "sign_in_code_rate_limited"],
     [new InvalidEmailAddressError(), 400, "invalid_email"],
@@ -300,10 +334,6 @@ describe("AppModule error filters", () => {
     [new RulesBusyError(), 503, "rules_busy"],
     [new PlayerRequestedError(), 409, "player_requested"],
     [new PlayerRemovedError(), 409, "player_removed"],
-    [new OwnerMustTransferGroupError([]), 409, "owner_must_transfer_group"],
-    [new SuperadminIsProtectedError(), 409, "superadmin_is_protected"],
-    [new AccountBusyError(), 503, "account_busy"],
-    [new AccountDeletionChangedError(), 409, "account_deletion_changed"],
     [new InviteExpiredError(), 410, "invite_expired"],
     [new GroupUnavailableError(), 410, "group_unavailable"],
     [new PlayerAlreadyClaimedError(), 409, "player_already_claimed"],

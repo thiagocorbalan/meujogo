@@ -25,7 +25,6 @@ import {
 } from "./application/ports/account-repository.js"
 import type { OwnedGroup } from "./domain/account-deletion.js"
 import { AccountBusyError } from "./domain/account-errors.js"
-import { ACCOUNT_ERROR_RESPONSES } from "./presentation/account-error-responses.js"
 
 const FORGOTTEN = [
   "session=; Max-Age=0; Path=/; HttpOnly",
@@ -150,6 +149,7 @@ beforeEach(async () => {
     {
       provide: ACCOUNT_GAMES,
       useValue: {
+        isPlaying: async () => false,
         cancelAttendance: async (userId: string) => {
           if (gamesFailure) throw gamesFailure
           canceled.push(userId)
@@ -179,7 +179,7 @@ beforeEach(async () => {
       { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
       {
         provide: APP_FILTER,
-        useFactory: () => new DomainErrorFilter(ACCOUNT_ERROR_RESPONSES),
+        useFactory: () => new DomainErrorFilter(),
       },
     ],
   })

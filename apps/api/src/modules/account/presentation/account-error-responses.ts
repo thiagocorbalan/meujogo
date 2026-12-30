@@ -4,6 +4,7 @@ import type { GroupRef } from "../domain/account-deletion.js"
 import {
   AccountBusyError,
   AccountDeletionChangedError,
+  AccountInGameError,
   OwnerMustTransferGroupError,
   SuperadminIsProtectedError,
 } from "../domain/account-errors.js"
@@ -28,6 +29,11 @@ export const ACCOUNT_ERROR_RESPONSES: DomainErrorResponses = {
   [new AccountDeletionChangedError().code]: {
     status: HttpStatus.CONFLICT,
     message: "Sua conta mudou desde que você abriu esta tela. Confere de novo.",
+  },
+  [new AccountInGameError().code]: {
+    status: HttpStatus.CONFLICT,
+    message:
+      "Você está num jogo em andamento. Dá para excluir a conta quando ele acabar.",
   },
   [new AccountBusyError().code]: {
     status: HttpStatus.SERVICE_UNAVAILABLE,

@@ -21,6 +21,10 @@ export class AccountDeletionChangedError extends DomainError {
   readonly code = "account_deletion_changed"
 }
 
+export class AccountInGameError extends DomainError {
+  readonly code = "session_in_progress"
+}
+
 export class AccountBusyError extends DomainError {
   readonly code = "account_busy"
 }

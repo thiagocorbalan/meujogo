@@ -65,7 +65,7 @@ function GameSetup({ session, ...props }: GameSetupProps) {
   const gamePath = sessionPath(props.slug, session.id)
   const isOver = session.status !== "drawn"
   useTitleFocusWhenOver(isOver)
-  useSessionLive(props.slug, session.id)
+  useSessionLive(props.slug, session.id, { staysWhenSessionIsOver: true })
 
   if (startedId) return <LeadToMatch path={matchPath(props.slug, session.id, startedId)} gamePath={gamePath} />
   if (isDrawn(session)) return <OpenSetup {...props} session={session} starting={starting} />

@@ -72,7 +72,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   const isShort = board === null && codeOf(preview.error) === "not_enough_players"
   const attendance = useQuery({ ...attendanceQuery(slug, session.id), enabled: isShort })
   const { askForCheck, checkLater } = useRecheck(check, isBusy || attendance.isFetching)
-  useSessionLive(slug, session.id, { onRead: askForCheck })
+  useSessionLive(slug, session.id, { onRead: askForCheck, staysWhenSessionIsOver: true })
   const isLocked = () => isAsking.current || isSaved || isSavingSession(queryClient, slug)
 
   /** What the person asks for goes first, and is checked once it ends. */

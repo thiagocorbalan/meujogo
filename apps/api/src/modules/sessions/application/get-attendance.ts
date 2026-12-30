@@ -41,11 +41,12 @@ export class GetAttendance {
     readonly userId: string
     readonly role: GroupRole
   }): Promise<AttendanceView> {
+    // Before the first read: whoever has two answers keeps the later one, which must not know less.
+    const now = this.now()
     const session = await this.sessions.find(ref)
     if (!session) throw new NotFoundError()
     const roster = await this.rosters.read(ref)
     const matches = await this.matches.listMatches(ref)
-    const now = this.now()
     return {
       players: listPlayers(roster),
       counter: countAttendance(roster, session),

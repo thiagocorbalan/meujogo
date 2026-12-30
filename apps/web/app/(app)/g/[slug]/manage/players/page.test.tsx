@@ -6,6 +6,7 @@ import { iconPath } from "@meujogo/ui/icons"
 import { groupsAs, SESSION } from "../../../../../../features/group-shell/testing"
 import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
 import { comeBackToTab, expectChangeNotice, OTHER_SESSION, settle, signInOnAnotherTab } from "../../../../../../features/access/test-support"
+import { playerAttributesQuery } from "../../../../../../features/players/player-queries"
 import { ACCESS_QUERY_KEY } from "../../../../../../lib/query-client"
 import Page from "./page"
 
@@ -866,6 +867,44 @@ describe("between saving the player and the photo", () => {
     expect(await screen.findByText("Cadastro de Dudu atualizado.")).toBeDefined()
     expect(api.writes().map(({ route }) => route)).toEqual([CREATE, PHOTO])
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  })
+
+  /** The photo is not sent, and the screen stays because who signed in cannot be read. */
+  async function createWithoutConnection(list: () => Response | Promise<Response>) {
+    const { api, queryClient } = openList("admin", everyone, {
+      [LIST]: list,
+      [CREATE]: () => {
+        auth.getSession.mockResolvedValue(OTHER_SESSION)
+        return Response.json(dudu, { status: 201 })
+      },
+      "GET /groups": () => Promise.reject(new TypeError("Failed to fetch")),
+    })
+    queryClient.setQueryDefaults(ACCESS_QUERY_KEY, { retryDelay: 0 })
+    queryClient.setQueryData(playerAttributesQuery(SLUG).queryKey, { players: everyone })
+    fireEvent.click(await screen.findByRole("button", { name: "Novo jogador" }))
+    const sheet = within(await screen.findByRole("dialog", { name: "Novo jogador" }))
+    type("Nome", "Dudu")
+    choosePhoto(sheet)
+    click("Adicionar")
+    await expectChangeNotice("A foto não foi salva.")
+    return { api, queryClient }
+  }
+
+  test("the first read of the list goes on when the player is created before it ends", async () => {
+    let answer: (response: Response) => void = () => {}
+    const reading = new Promise<Response>((resolve) => (answer = resolve))
+    await createWithoutConnection(() => reading)
+
+    answer(Response.json({ players: [...everyone, dudu] }))
+
+    expect(await screen.findByRole("button", { name: /^Dudu/, hidden: true })).toBeDefined()
+  })
+
+  test("the list to rate is only read again when its screen opens", async () => {
+    const { api, queryClient } = await createWithoutConnection(() => Response.json({ players: everyone }))
+
+    expect(queryClient.getQueryState(playerAttributesQuery(SLUG).queryKey)?.isInvalidated).toBe(true)
+    expect(api.reads().map(({ route }) => route)).not.toContain(`GET ${PLAYERS_PATH}/attributes`)
   })
 
   test("a player created late does not get in the list of who signed in meanwhile", async () => {

@@ -182,10 +182,16 @@ export async function storePlayer(
   sender: string
 ): Promise<void> {
   if (!isStillSignedIn(queryClient, sender)) return
-  await storePlayers(queryClient, slug, [saved])
-  queryClient.setQueryData(playersQuery(slug, true).queryKey, (list) =>
-    !list || list.players.some(({ id }) => id === saved.id) ? list : { players: [...list.players, saved] }
-  )
+  const { queryKey } = playersQuery(slug, true)
+  // Without a list, canceling its first read would leave the screen loading for good.
+  if (queryClient.getQueryData(queryKey)) {
+    await storePlayers(queryClient, slug, [saved])
+    queryClient.setQueryData(queryKey, (list) =>
+      !list || list.players.some(({ id }) => id === saved.id) ? list : { players: [...list.players, saved] }
+    )
+  }
+  // The lists of the other screens are read again when they open, and not now.
+  void queryClient.invalidateQueries({ queryKey: playersKey(slug), type: "inactive", refetchType: "none" })
 }
 
 /** Puts what the person changed in their own player in the lists of the group, whoever reads them. */

@@ -51,8 +51,8 @@ export function matchOf(fields: Partial<Match> = {}): Match {
     status: "in_progress",
     teams: {
       a: teamOf(a, [
-        { ...identityOf("Ana"), role: "outfield" },
         { ...identityOf("Marcão", { position: "goalkeeper" }), role: "goalkeeper" },
+        { ...identityOf("Ana"), role: "outfield" },
       ]),
       b: teamOf(b, [{ ...identityOf("Caio"), role: "outfield" }]),
     },

@@ -124,18 +124,16 @@ function FinishedMatch({ gamePath }: { gamePath: string }) {
 }
 
 function Lineup({ team }: { team: Match["teams"]["a"] }) {
-  const isGoalkeeper = ({ role }: (typeof team.players)[number]) => role === "goalkeeper"
-  const goalkeeperFirst = team.players.toSorted((one, other) => Number(isGoalkeeper(other)) - Number(isGoalkeeper(one)))
   return (
     <TeamSection team={team}>
-      {goalkeeperFirst.map((player) => (
+      {team.players.map((player) => (
         <ListRow
           key={player.id}
           height="tall"
           self={player.isMe}
           start={<PlayerAvatar initials={initialsOf(displayName(player))} photo={player.avatarUrl ?? undefined} />}
           title={displayName(player)}
-          meta={isGoalkeeper(player) ? "goleiro" : undefined}
+          meta={player.role === "goalkeeper" ? "goleiro" : undefined}
         />
       ))}
     </TeamSection>

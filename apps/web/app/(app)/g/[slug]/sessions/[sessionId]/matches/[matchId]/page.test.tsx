@@ -81,7 +81,7 @@ async function askToFinish() {
 }
 
 describe("what the match shows", () => {
-  test("its number, and each team with who is on the field, the goalkeeper first", async () => {
+  test("its number, and each team with who is on the field, in the order of the API", async () => {
     await open()
 
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Partida 4")

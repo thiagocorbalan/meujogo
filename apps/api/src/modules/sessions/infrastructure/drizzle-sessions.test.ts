@@ -259,7 +259,7 @@ describe("DrizzleSessionWriter", () => {
 
     await expect(writer.lock(ref)).resolves.toEqual(session)
     expect(queries[0]?.text).toMatch(
-      new RegExp(`${escaped(IN_GROUP)} for update of "game_session"$`)
+      new RegExp(`${escaped(IN_GROUP)} for no key update of "game_session"$`)
     )
     expect(queries[0]?.params).toEqual(["group_1", "session_1"])
   })

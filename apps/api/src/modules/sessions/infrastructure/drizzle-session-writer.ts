@@ -12,7 +12,7 @@ export class DrizzleSessionWriter implements SessionLock, SessionCanceler {
   async lock(ref: SessionRef): Promise<Session | null> {
     const [locked] = await selectSessions(this.db)
       .where(isSession(ref))
-      .for("update", { of: gameSession })
+      .for("no key update", { of: gameSession })
     return locked ?? null
   }
 

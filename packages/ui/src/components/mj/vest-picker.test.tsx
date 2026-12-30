@@ -114,9 +114,10 @@ describe("a new color", () => {
   })
 
   it("carries the text of who uses it", () => {
-    open({ addLabel: "Usar outra cor" })
+    open({ addLabel: "Usar outra cor", addHint: "Vale só neste jogo." })
 
-    expect(button("Usar outra cor")).toBeDefined()
+    const add = button("Usar outra cor")
+    expect(document.getElementById(add.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Vale só neste jogo.")
     expect(screen.queryByText("Adicionar cor à quadra")).toBeNull()
   })
 

@@ -547,7 +547,7 @@ const OTHER_TEAMS = [
   { name: "Time Vermelho", vest: VEST_PALETTE[1] },
 ]
 
-function TeamVest({ initialValue, addLabel }: { initialValue: { name: string; hex: string }; addLabel: string }) {
+function TeamVest({ initialValue, ...props }: { initialValue: { name: string; hex: string }; addLabel: string; addHint?: string }) {
   const [color, setColor] = React.useState(initialValue)
   return (
     <VestPicker
@@ -556,7 +556,7 @@ function TeamVest({ initialValue, addLabel }: { initialValue: { name: string; he
       value={color}
       otherTeams={OTHER_TEAMS}
       onChoose={setColor}
-      addLabel={addLabel}
+      {...props}
       palette={VEST_PALETTE}
       validate={(vest) => checkNewVest([{ ...vest, isDefault: false }]).items?.[0] ?? {}}
       onAdd={setColor}
@@ -1089,6 +1089,21 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
+      <Block title="Linha que cresce" note={<>Com <Code>height="auto"</Code>, a explicação longa quebra em vez de cortar.</>}>
+        <Demo>
+          <ListGroup>
+            <ListRow height="auto" title="Jogar assim" meta="Ninguém fica registrado no gol." chevron onClick={() => {}} />
+            <ListRow
+              height="auto"
+              title="Troca"
+              meta="Um jogador de linha vai para o gol e alguém da espera entra no lugar dele."
+              chevron
+              onClick={() => {}}
+            />
+          </ListGroup>
+        </Demo>
+      </Block>
+
       <Block title="Pedidos de entrada" note="Quem pede, como quem, e as duas respostas na linha: Aprovar secundário e Recusar em rosa-tinta. No celular os botões descem para baixo do nome. Enquanto uma resposta está a caminho, as outras esperam.">
         <Demo>
           <ListGroup title="Pendentes">
@@ -1280,7 +1295,7 @@ export function ScreenPatterns() {
             <TeamVest initialValue={YELLOW} addLabel="Adicionar cor à quadra" />
           </div>
           <div className="rounded-xl bg-surface p-4">
-            <TeamVest initialValue={FREE_VESTS[1]} addLabel="Adicionar cor à quadra" />
+            <TeamVest initialValue={FREE_VESTS[1]} addLabel="Usar outra cor" addHint="Vale só neste jogo." />
           </div>
         </Demo>
       </Block>

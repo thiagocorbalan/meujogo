@@ -19,6 +19,8 @@ type VestPickerProps = {
   onChoose: (color: NamedColor) => void
   /** O caminho para uma cor nova: diz se ela vai para a quadra ou só para o jogo. */
   addLabel: string
+  /** Apoio do caminho para a cor nova. */
+  addHint?: string
   /** Sugestões para a cor nova; as que já estão na quadra ou num time não aparecem. */
   palette: readonly NamedColor[]
   /** Confere o nome e o código da cor nova; a cor de outro time já é recusada aqui. */
@@ -32,7 +34,7 @@ const SECTIONS = [
 ] as const
 
 /** A cor de um time, entre as da quadra ou uma nova. */
-function VestPicker({ label, vests, value, otherTeams, onChoose, addLabel, palette, validate, onAdd }: VestPickerProps) {
+function VestPicker({ label, vests, value, otherTeams, onChoose, addLabel, addHint, palette, validate, onAdd }: VestPickerProps) {
   const id = React.useId()
   const [isAdding, setIsAdding] = React.useState(false)
   const isFromVenue = vests.some(({ hex }) => hex === value.hex)
@@ -74,13 +76,24 @@ function VestPicker({ label, vests, value, otherTeams, onChoose, addLabel, palet
       })}
       <div className="flex flex-col gap-2">
         {isFromVenue ? null : <div className="grid grid-cols-2 gap-2">{optionOf(value)}</div>}
-        <Button variant="ghost" onClick={() => setIsAdding(true)} className="w-full">
+        <Button
+          variant="ghost"
+          aria-describedby={addHint ? `${id}-hint` : undefined}
+          onClick={() => setIsAdding(true)}
+          className="w-full"
+        >
           <Icon path={iconPath("add")} />
           {addLabel}
         </Button>
+        {addHint ? (
+          <p id={`${id}-hint`} className="text-center text-sm text-muted-foreground">
+            {addHint}
+          </p>
+        ) : null}
       </div>
       <NewVestSheet
         title={addLabel}
+        description={addHint}
         submitLabel={addLabel}
         open={isAdding}
         onOpenChange={setIsAdding}

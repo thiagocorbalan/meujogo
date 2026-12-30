@@ -43,6 +43,18 @@ describe("ListRow", () => {
     expect(screen.getByRole("img", { name: "Sua escolha" })).toBeDefined()
   })
 
+  it("cuts a long text, unless the row can grow", () => {
+    render(
+      <>
+        <ListRow title="Curta" meta="Uma explicação" />
+        <ListRow title="Alta" meta="Outra explicação" height="auto" />
+      </>
+    )
+
+    expect(screen.getByText("Uma explicação").classList.contains("truncate")).toBe(true)
+    expect(screen.getByText("Outra explicação").classList.contains("truncate")).toBe(false)
+  })
+
   it("does nothing while disabled, but keeps the focus so that the reason can be read", () => {
     const onClick = vi.fn()
     render(<ListRow title="Dudu" meta="Lesionado" disabled onClick={onClick} />)

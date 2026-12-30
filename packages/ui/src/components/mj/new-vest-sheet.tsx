@@ -4,21 +4,23 @@ import { ColorPicker, toHex, type NamedColor } from "@meujogo/ui/components/mj/c
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { TextField } from "@meujogo/ui/components/mj/text-field"
 import { Button } from "@meujogo/ui/components/ui/button"
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@meujogo/ui/components/ui/sheet"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@meujogo/ui/components/ui/sheet"
 
 type NewVestSheetProps = NewVestFormProps & {
   title: string
+  description?: string
   open: boolean
   onOpenChange: (isOpen: boolean) => void
 }
 
 /** Uma cor de colete nova, com nome, da paleta ou qualquer outra. */
-function NewVestSheet({ title, open, onOpenChange, ...form }: NewVestSheetProps) {
+function NewVestSheet({ title, description, open, onOpenChange, ...form }: NewVestSheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" className="mx-auto max-h-[92dvh] w-full max-w-lg gap-0 overflow-hidden">
         <SheetHeader className="pr-14">
           <SheetTitle>{title}</SheetTitle>
+          {description ? <SheetDescription>{description}</SheetDescription> : null}
         </SheetHeader>
         <NewVestForm {...form} />
       </SheetContent>

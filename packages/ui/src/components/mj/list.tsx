@@ -56,6 +56,7 @@ const HEIGHTS = {
   compact: "h-12",
   default: "h-row",
   tall: "h-16",
+  auto: "min-h-row",
 } as const
 
 type ListRowProps = {
@@ -70,7 +71,7 @@ type ListRowProps = {
   self?: boolean
   /** A linha escolhida, em roxo 6% com o check. */
   selected?: boolean
-  /** 48, 56 ou 64 px; 64 com avatar e meta. */
+  /** 48, 56 ou 64 px; 64 com avatar e meta. Com `auto`, os textos longos quebram e a linha cresce. */
   height?: keyof typeof HEIGHTS
   href?: string
   /** Link do roteador do app, para navegar sem recarregar a página. */
@@ -84,18 +85,21 @@ type ListRowProps = {
 }
 
 function ListRow({ start, title, meta, end, chevron, self, selected, height = "default", href, linkComponent: Link = "a", onClick, disabled, buttonRef, className }: ListRowProps) {
+  const isAuto = height === "auto"
+  const textClass = isAuto ? "wrap-anywhere" : "truncate"
   const body = (
     <>
       {start ? <span className="flex shrink-0 items-center group-has-aria-disabled/row:opacity-45">{start}</span> : null}
       <span
         className={cn(
           "flex h-full min-w-0 flex-1 items-center justify-between gap-3 border-b border-line pr-4 group-last/row:border-b-0",
+          isAuto && "min-h-[inherit] py-3",
           start && "ml-3"
         )}
       >
         <span className="flex min-w-0 flex-col gap-0.5 text-left">
-          <span className="truncate text-[15px] leading-snug font-bold text-foreground group-has-aria-disabled/row:text-muted-foreground">{title}</span>
-          {meta ? <span className="truncate text-[13px] leading-tight font-medium text-muted-foreground">{meta}</span> : null}
+          <span className={cn("text-[15px] leading-snug font-bold text-foreground group-has-aria-disabled/row:text-muted-foreground", textClass)}>{title}</span>
+          {meta ? <span className={cn("text-[13px] leading-tight font-medium text-muted-foreground", textClass)}>{meta}</span> : null}
         </span>
         {end || chevron || selected ? (
           <span className="flex shrink-0 items-center gap-2">

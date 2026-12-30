@@ -273,6 +273,7 @@ describe("moving a player by hand", () => {
       teams: [idsOf([gil, bia]), idsOf([hugo, caio, duda, ana])],
       queue: [enzo.id],
       keepTeams: true,
+      attendanceVersion: "v1",
     })
     const summaryOf = (index: number) => ({ averageElo: index === 0 ? 1200 : 1233.3, goalsPerMatch: 0 })
     answer(Response.json(previewOf([[gil, bia], [hugo, caio, duda, ana]], { queue: [enzo], summaryOf })))
@@ -330,6 +331,30 @@ describe("moving a player by hand", () => {
     await waitFor(() => expect(namesIn("Time Amarelo")).toEqual(["Gil", "Ana", "Bia"]))
     expect(screen.getByRole("alert").textContent).toBe(BUSY)
     expect(document.activeElement).toBe(rowOf("Ana"))
+  })
+
+  test("sends the version of the last answer, and an old one keeps the teams and closes saving", async () => {
+    const api = await open()
+    api.handlers[PREVIEW] = () =>
+      Response.json(previewOf([[gil, bia], [hugo, caio, duda]], { queue: [enzo, ana], attendanceVersion: "v2" }))
+    await move("Ana", "Fila")
+    await waitFor(() => expect(news()).toContain("Ana foi"))
+    api.handlers[PREVIEW] = () => Response.json({ ...first, attendanceVersion: "v3" })
+    await move("Ana", "Time Amarelo")
+    await waitFor(() => expect(isDisabled(save())).toBe(false))
+    api.handlers[PREVIEW] = () => refusal(409, "attendance_changed", CHANGED)
+    await move("Caio", "Fila")
+
+    expect((await screen.findByRole("alert")).textContent).toBe(CHANGED)
+    expect(api.writes().slice(1).map(({ body }) => (body as { attendanceVersion?: string }).attendanceVersion)).toEqual([
+      "v1",
+      "v2",
+      "v3",
+    ])
+    expect(namesIn("Time Vermelho")).toEqual(["Hugo", "Caio", "Duda"])
+    expect(namesIn("Fila · 1")).toEqual(["Enzo"])
+    expect(isDisabled(save())).toBe(true)
+    expect(isDisabled(redraw())).toBe(false)
   })
 
   test("while the answer is on its way, no other move is taken", async () => {

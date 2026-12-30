@@ -90,7 +90,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   /** Asks for the summary of the teams as they are. */
   function summarize(kept: DrawBoard, { onDone, onError }: { onDone?: () => void; onError?: () => void } = {}) {
     ask(
-      { mode, ...idsOf(kept), keepTeams: true },
+      { mode, ...idsOf(kept), keepTeams: true, attendanceVersion: kept.attendanceVersion ?? undefined },
       {
         onSuccess: (summarized) => {
           setBoard(boardOfPreview(summarized, kept.queueSizeBefore))

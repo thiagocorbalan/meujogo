@@ -631,7 +631,7 @@ describe("answerInGoal (RN-036)", () => {
     }
   )
 
-  it("takes who got injured in another game too, who would recover in the queue", () => {
+  it("takes an injured player from the queue too", () => {
     const injured = { answer: "queued", registration: "injured" } as const
 
     expect(check(injured, ONE, IN_PROGRESS)()).toBe("confirmed")

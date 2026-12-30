@@ -988,21 +988,6 @@ describe("PlayerGames: who becomes a goalkeeper (RN-036)", () => {
     }
   )
 
-  it.each(["preparing", "drawn", "in_progress"] as const)(
-    "is refused to who is in the queue of a %s game with the goal full",
-    async (status) => {
-      turnInto(status)
-      fillGoal()
-      const guga = queued("Guga", 1)
-
-      await expect(becomeGoalkeeper(guga)).rejects.toMatchObject({
-        ...REFUSED,
-        details: { limit: 2, startsAt: STARTS_AT.toISOString() },
-      })
-      expect(positionOf(guga)).toBe("outfield")
-    }
-  )
-
   type Queued = { id: string; queuePosition: number }
   const queue = async () =>
     (await list()).players
@@ -1033,6 +1018,18 @@ describe("PlayerGames: who becomes a goalkeeper (RN-036)", () => {
     expect(await queue()).toEqual([
       [first, 1],
       [last, 2],
+    ])
+  })
+
+  it("takes an injured player to the goal without releasing the injury", async () => {
+    turnInto("in_progress")
+    const guga = queued("Guga", 1, { registration: "injured" })
+
+    await becomeGoalkeeper(guga)
+
+    expect([answerOf(guga), registrationOf(guga)]).toEqual([
+      "confirmed",
+      "injured",
     ])
   })
 

@@ -11,7 +11,7 @@ import {
 } from "../domain/session-errors.js"
 import {
   OPEN_STATUSES,
-  isValid,
+  countsAsGame,
   type SessionStatus,
 } from "../domain/session-status.js"
 import type { Session, SessionConfig } from "../domain/session.js"
@@ -146,7 +146,7 @@ class FakeSessions
 
   async findLatestStart(groupId: string) {
     const starts = this.of(groupId)
-      .filter(({ status }) => isValid(status))
+      .filter(({ status }) => countsAsGame(status))
       .map(({ startsAt }) => startsAt.getTime())
     return starts.length > 0 ? new Date(Math.max(...starts)) : null
   }

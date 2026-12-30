@@ -6,7 +6,7 @@ import type { SessionFinder } from "../application/ports/session-finder.js"
 import type { SessionRef } from "../application/session-ref.js"
 import {
   OPEN_STATUSES,
-  VALID_STATUSES,
+  GAME_STATUSES,
   type SessionStatus,
 } from "../domain/session-status.js"
 import type { Session, SessionConfig } from "../domain/session.js"
@@ -32,7 +32,7 @@ export class DrizzleSessionReader
     const [latest] = await this.db
       .select({ startsAt: gameSession.startsAt })
       .from(gameSession)
-      .where(isIn(groupId, VALID_STATUSES))
+      .where(isIn(groupId, GAME_STATUSES))
       .orderBy(desc(gameSession.startsAt))
       .limit(1)
     return latest?.startsAt ?? null

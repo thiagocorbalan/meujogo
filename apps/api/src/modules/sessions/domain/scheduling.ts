@@ -4,7 +4,7 @@ import {
   SessionInProgressError,
   SessionSameDayError,
 } from "./session-errors.js"
-import { isValid } from "./session-status.js"
+import { countsAsGame } from "./session-status.js"
 import type { Session } from "./session.js"
 
 export type ScheduledSession = Pick<Session, "startsAt" | "status">
@@ -47,7 +47,7 @@ function findFirstOfTheDay(
 ): ScheduledSession | undefined {
   return sessions
     .filter(
-      ({ status, startsAt }) => isValid(status) && isSameDay(startsAt, day)
+      ({ status, startsAt }) => countsAsGame(status) && isSameDay(startsAt, day)
     )
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())[0]
 }

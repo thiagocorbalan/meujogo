@@ -31,13 +31,13 @@ export const OPEN_STATUSES = [
 ] as const satisfies readonly SessionStatus[]
 
 /** The sessions that count as a game of the group. */
-export const VALID_STATUSES = [
+export const GAME_STATUSES = [
   ...OPEN_STATUSES,
   "closed",
 ] as const satisfies readonly SessionStatus[]
 
-export function isValid(status: SessionStatus): boolean {
-  return VALID_STATUSES.some((valid) => valid === status)
+export function countsAsGame(status: SessionStatus): boolean {
+  return GAME_STATUSES.some((counted) => counted === status)
 }
 
 export function requireTransition(from: SessionStatus, to: SessionStatus) {

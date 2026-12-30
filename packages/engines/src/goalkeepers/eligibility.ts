@@ -1,10 +1,5 @@
 import { teamDefendedBy } from "./slots.ts"
-import type {
-  FieldTeams,
-  GoalkeeperRequest,
-  GoalkeeperSlot,
-  SessionPlayer,
-} from "./types.ts"
+import type { FieldTeams, GoalkeeperSlot, SessionPlayer } from "./types.ts"
 
 export function canBeGuest(
   player: SessionPlayer,
@@ -42,10 +37,4 @@ export function canKeepGoal(
 
 export function canTakeTheLine({ situation }: SessionPlayer): boolean {
   return situation === "waiting_team" || situation === "queue"
-}
-
-export function peopleIn(requests: readonly GoalkeeperRequest[]): string[] {
-  return requests.flatMap(({ playerId, replacementId }) =>
-    replacementId === undefined ? [playerId] : [playerId, replacementId]
-  )
 }

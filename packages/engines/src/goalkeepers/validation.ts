@@ -1,4 +1,6 @@
-import type { FieldTeams } from "./types.ts"
+import { hasRepeatedPerson } from "./people.ts"
+import { findAssignment } from "./slots.ts"
+import type { FieldTeams, GoalkeeperAssignment } from "./types.ts"
 
 export function assertDifferentTeams({ teamAId, teamBId }: FieldTeams): void {
   if (teamAId === teamBId) {
@@ -15,5 +17,18 @@ export function assertTeamsOfTheSession(
     if (!teamIds.includes(teamId)) {
       throw new RangeError(`team of the match is not in teamIds: ${teamId}`)
     }
+  }
+}
+
+export function assertOnePersonPerSlot(
+  assignments: readonly GoalkeeperAssignment[]
+): void {
+  if (
+    assignments.some((one) => findAssignment(assignments, one.slot) !== one)
+  ) {
+    throw new RangeError("two assignments share a slot")
+  }
+  if (hasRepeatedPerson(assignments)) {
+    throw new RangeError("a player has two places in assignments")
   }
 }

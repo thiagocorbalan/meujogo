@@ -1,4 +1,6 @@
-import { canKeepGoal, canTakeTheLine, peopleIn } from "./eligibility.ts"
+import { canKeepGoal, canTakeTheLine } from "./eligibility.ts"
+import { hasRepeatedPerson } from "./people.ts"
+import { refused } from "./refused.ts"
 import type {
   FieldTeams,
   GoalkeeperAssignment,
@@ -6,7 +8,6 @@ import type {
   GoalkeeperRequest,
   SessionPlayer,
 } from "./types.ts"
-import { refused } from "./refused.ts"
 
 export interface GoalkeeperPlaced {
   readonly accepted: true
@@ -26,8 +27,9 @@ export function placeGoalkeeper({
   match,
   players,
 }: PlaceGoalkeeperInput): GoalkeeperPlaced | GoalkeeperRefused {
-  const people = peopleIn([request, ...otherAssignments])
-  if (new Set(people).size < people.length) return refused("player_repeated")
+  if (hasRepeatedPerson([request, ...otherAssignments])) {
+    return refused("player_repeated")
+  }
 
   const player = players.find(({ id }) => id === request.playerId)
   if (!player || !canKeepGoal(player, request.slot, match)) {

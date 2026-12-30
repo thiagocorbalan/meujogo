@@ -28,6 +28,11 @@ export type {
   AssignGoalkeepersInput,
   GoalkeepersAssigned,
 } from "./goalkeepers/assign-goalkeepers.ts"
+export { changeGoalkeeper } from "./goalkeepers/change-goalkeeper.ts"
+export type {
+  ChangeGoalkeeperInput,
+  GoalkeeperChanged,
+} from "./goalkeepers/change-goalkeeper.ts"
 export { goalkeeperFallbacks } from "./goalkeepers/goalkeeper-fallbacks.ts"
 export type {
   GoalkeeperFallbacks,

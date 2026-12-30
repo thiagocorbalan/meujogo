@@ -8,6 +8,7 @@ import {
 import { VEST_PALETTE, comparableVestName } from "@meujogo/shared"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import { hasMinimumRole, type GroupRole } from "../../../kernel/group-role.js"
+import type { ReadSnapshot } from "../../../kernel/read-snapshot.js"
 import { lastFinishedAtOf } from "../domain/match.js"
 import { hasMatchToCome } from "../domain/new-team.js"
 import type { NextMatchStep } from "../domain/next-match.js"
@@ -66,6 +67,7 @@ export interface NextMatchView {
 
 export class GetNextMatch {
   constructor(
+    private readonly snapshot: ReadSnapshot,
     private readonly sessions: SessionFinder,
     private readonly between: BetweenMatchesReader,
     private readonly setups: SetupReader,
@@ -79,6 +81,14 @@ export class GetNextMatch {
   }: SessionRef & { readonly role: GroupRole }): Promise<NextMatchView> {
     // Before the first read: whoever has two answers keeps the later one, which must not know less.
     const serverNow = this.now()
+    const read = await this.snapshot.inSnapshot(() => this.read(ref, role))
+    return { ...read, serverNow }
+  }
+
+  private async read(
+    ref: SessionRef,
+    role: GroupRole
+  ): Promise<Omit<NextMatchView, "serverNow">> {
     const session = await this.sessions.find(ref)
     if (!session) throw new NotFoundError()
     const between = await this.between.read(ref, session)
@@ -104,7 +114,6 @@ export class GetNextMatch {
         ? await this.listMissingGoalkeepers(ref, session, roster, next)
         : [],
       changeoverEndsAt: next && changeoverEndOf(session, between),
-      serverNow,
     }
   }
 

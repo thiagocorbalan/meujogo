@@ -41,7 +41,10 @@ export interface BetweenMatches {
   readonly moves: readonly LeftoverMove[]
 }
 
-/** Works out what is awaited from what was played, with the scores as they are now. */
+/**
+ * Works out what is awaited from what was played, with the scores as they are now.
+ * Needs the lock of the session or a snapshot, so that nothing changes between two reads.
+ */
 export class BetweenMatchesReader {
   constructor(
     private readonly rosters: RosterReader,
@@ -53,13 +56,8 @@ export class BetweenMatchesReader {
   async read(ref: SessionRef, session: Session): Promise<BetweenMatches> {
     const matches = await this.matches.listMatches(ref)
     const ended = matches.filter(({ status }) => status === "finished")
-    const roster = withoutTeamsAfter(ended.length, await this.rosters.read(ref))
-    // After the matches: read before the end of one, its last goal would be missing.
+    const roster = await this.rosters.read(ref)
     const events = await this.events.listScoringEvents(ref)
-    // After the events: read before a correction to a draw, who stays would be missing.
-    const choices = await this.matches.listMatches(ref)
-    const choicesOf = (matchId: string) =>
-      choices.find(({ id }) => id === matchId)
     const last = matches.at(-1)
     const moves = last
       ? await this.rotations.listMoves({ ...ref, matchId: last.id })
@@ -69,17 +67,16 @@ export class BetweenMatchesReader {
       teamAId: match.teamAId,
       teamBId: match.teamBId,
       winnerId: winnerOf(match, scoreOf(events.get(match.id) ?? [], match)),
-      stayingTeamId: choicesOf(match.id)?.advancingTeamId ?? undefined,
+      stayingTeamId: match.advancingTeamId ?? undefined,
     }))
     const lastMatch = finished.at(-1)
-    const queueTeamId = last && choicesOf(last.id)?.queueTeamId
     const isAwaited = awaitsNextMatch({ ...session, matches })
     const isOpen = lastMatch !== undefined && moves.length === 0 && isAwaited
     const input = isOpen && rotationInputOf(session, roster, lastMatch)
     const rotation = input
       ? leftoverRotation({
           ...input,
-          queueTeamId: queueTeamId ?? undefined,
+          queueTeamId: last?.queueTeamId ?? undefined,
         })
       : NOTHING_TO_DO
     return {
@@ -118,16 +115,5 @@ function rotationInputOf(
     queue: enteringQueueOf(roster, session).map(({ id }) => id),
     playersPerTeam: fieldPlayersPerTeam,
     lastMatch,
-  }
-}
-
-/** The roster is read after the matches, and may already have a team that they do not know. */
-function withoutTeamsAfter(finishedMatches: number, roster: Roster): Roster {
-  return {
-    ...roster,
-    teams: roster.teams.filter(
-      ({ matchesBeforeCreation }) =>
-        (matchesBeforeCreation ?? 0) <= finishedMatches
-    ),
   }
 }

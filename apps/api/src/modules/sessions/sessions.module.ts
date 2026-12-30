@@ -5,6 +5,7 @@ import { ACCOUNT_GAMES } from "../../kernel/account-games.js"
 import { LIVE_UPDATES, type LiveUpdates } from "../../kernel/live-updates.js"
 import { OPEN_GAMES, type OpenGames } from "../../kernel/open-games.js"
 import { PLAYER_GAMES } from "../../kernel/player-games.js"
+import { READ_SNAPSHOT, type ReadSnapshot } from "../../kernel/read-snapshot.js"
 import {
   AFTER_COMMIT,
   TRANSACTION_RUNNER,
@@ -730,17 +731,19 @@ const rotationUseCases: Provider[] = [
   {
     provide: GetNextMatch,
     inject: [
+      READ_SNAPSHOT,
       SESSION_FINDER,
       BetweenMatchesReader,
       SETUP_READER,
       VEST_SET_READER,
     ],
     useFactory: (
+      snapshot: ReadSnapshot,
       sessions: SessionFinder,
       between: BetweenMatchesReader,
       setups: SetupReader,
       vests: VestSetReader
-    ) => new GetNextMatch(sessions, between, setups, vests, now),
+    ) => new GetNextMatch(snapshot, sessions, between, setups, vests, now),
   },
   {
     provide: SettleTiebreak,

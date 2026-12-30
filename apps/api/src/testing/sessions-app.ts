@@ -16,6 +16,7 @@ import { AUTHORIZE_GROUP_MEMBER } from "../kernel/group-access.js"
 import { hasMinimumRole, type GroupRole } from "../kernel/group-role.js"
 import { IMAGE_STORE } from "../kernel/image-store.js"
 import { LIVE_UPDATES } from "../kernel/live-updates.js"
+import { READ_SNAPSHOT } from "../kernel/read-snapshot.js"
 import {
   AFTER_COMMIT,
   TRANSACTION_RUNNER,
@@ -75,6 +76,10 @@ export async function openSessionsApp(
   const shared = [
     { provide: DATABASE, useValue: null },
     { provide: TRANSACTION_RUNNER, useValue: store },
+    {
+      provide: READ_SNAPSHOT,
+      useValue: { inSnapshot: (work: () => unknown) => work() },
+    },
     { provide: AFTER_COMMIT, useValue: store },
     { provide: VENUE_VESTS, useValue: store.venueVests },
     {

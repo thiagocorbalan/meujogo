@@ -1,11 +1,14 @@
 import { AsyncLocalStorage } from "node:async_hooks"
+import type { ReadSnapshot } from "../kernel/read-snapshot.js"
 import type {
   AfterCommit,
   TransactionRunner,
 } from "../kernel/transaction-runner.js"
 import type { Database } from "./database.js"
 
-type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0]
+type TransactionArguments = Parameters<Database["transaction"]>
+type Transaction = Parameters<TransactionArguments[0]>[0]
+type TransactionConfig = TransactionArguments[1]
 
 interface TransactionScope {
   readonly transaction: Transaction
@@ -14,7 +17,9 @@ interface TransactionScope {
 }
 
 /** Owns the database handed to the repositories, which follows the transaction in course. */
-export class DatabaseTransactions implements TransactionRunner, AfterCommit {
+export class DatabaseTransactions
+  implements TransactionRunner, ReadSnapshot, AfterCommit
+{
   readonly database: Database
   private readonly scopes = new AsyncLocalStorage<TransactionScope>()
 
@@ -24,7 +29,25 @@ export class DatabaseTransactions implements TransactionRunner, AfterCommit {
     })
   }
 
-  async run<Result>(work: () => Promise<Result>): Promise<Result> {
+  run<Result>(work: () => Promise<Result>): Promise<Result> {
+    return this.runWith(undefined, work)
+  }
+
+  async inSnapshot<Result>(work: () => Promise<Result>): Promise<Result> {
+    // It would be a savepoint, which keeps the isolation of the transaction.
+    if (this.currentScope()) {
+      throw new Error("A snapshot cannot start inside a transaction")
+    }
+    return this.runWith(
+      { isolationLevel: "repeatable read", accessMode: "read only" },
+      work
+    )
+  }
+
+  private async runWith<Result>(
+    config: TransactionConfig,
+    work: () => Promise<Result>
+  ): Promise<Result> {
     const effects: (() => void)[] = []
     const result = await this.database.transaction(async (transaction) => {
       const scope: TransactionScope = { transaction, effects, isOver: false }
@@ -33,7 +56,7 @@ export class DatabaseTransactions implements TransactionRunner, AfterCommit {
       } finally {
         scope.isOver = true
       }
-    })
+    }, config)
     for (const effect of effects) this.afterCommit(effect)
     return result
   }

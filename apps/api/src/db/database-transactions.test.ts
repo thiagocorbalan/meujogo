@@ -119,6 +119,51 @@ describe("DatabaseTransactions", () => {
     expect(pool.log).toEqual(["1: begin", "1: commit"])
   })
 
+  describe("inSnapshot", () => {
+    it("reads in a transaction of its own, that sees one moment and writes nothing", async () => {
+      const { pool, transactions, db } = setUp()
+
+      const result = await transactions.inSnapshot(async () => {
+        await say(db, "first")
+        await say(db, "second")
+        return "done"
+      })
+      await say(db, "after")
+
+      expect(result).toBe("done")
+      expect(pool.log).toEqual([
+        "1: begin isolation level repeatable read read only",
+        "1: first",
+        "1: second",
+        "1: commit",
+        "0: after",
+      ])
+      expect(pool.released).toEqual([1])
+    })
+
+    it("gives the connection back when the work fails", async () => {
+      const { pool, transactions } = setUp()
+      const failure = new Error("refused")
+
+      await expect(
+        transactions.inSnapshot(() => Promise.reject(failure))
+      ).rejects.toBe(failure)
+
+      expect(pool.log.at(-1)).toBe("1: rollback")
+      expect(pool.released).toEqual([1])
+    })
+
+    it("does not start inside a transaction, which would not be one", async () => {
+      const { pool, transactions, db } = setUp()
+
+      await expect(
+        transactions.run(() => transactions.inSnapshot(() => say(db, "read")))
+      ).rejects.toThrow("inside a transaction")
+
+      expect(pool.log).toEqual(["1: begin", "1: rollback"])
+    })
+  })
+
   describe("afterCommit", () => {
     function record() {
       const { pool, transactions, db } = setUp()

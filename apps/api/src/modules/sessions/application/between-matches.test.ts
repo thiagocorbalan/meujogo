@@ -30,12 +30,8 @@ const SESSION: Session = {
   },
 }
 
-const teamOf = (
-  id: string,
-  position: number,
-  matchesBeforeCreation: number | null = null
-): RosterTeam => ({
-  ...{ id, position, matchesBeforeCreation },
+const teamOf = (id: string, position: number): RosterTeam => ({
+  ...{ id, position, matchesBeforeCreation: null },
   ...{ name: id, colorName: id, colorHex: "#1C1426" },
 })
 
@@ -59,20 +55,15 @@ const MATCH: MatchSummary = {
 
 /** Yellow won the only match, and one player is in the queue. */
 function reading({
-  teams = [teamOf("yellow", 1), teamOf("red", 2)],
   match = {},
   events = [{ type: "goal", teamId: "yellow" }],
   moves = [],
-  corrected = {},
 }: {
-  teams?: RosterTeam[]
   match?: Partial<MatchSummary>
   events?: ScoringEvent[]
   moves?: LeftoverMove[]
-  /** What a correction changed in the match once the events were read. */
-  corrected?: Partial<MatchSummary>
 } = {}) {
-  let hasReadEvents = false
+  const teams = [teamOf("yellow", 1), teamOf("red", 2)]
   const players = [
     playerOf("ana", { teamId: "yellow" }),
     playerOf("bia", { teamId: "red" }),
@@ -81,32 +72,19 @@ function reading({
   return new BetweenMatchesReader(
     { read: async () => ({ players, teams }) },
     {
-      listMatches: async () => [
-        { ...MATCH, ...match, ...(hasReadEvents && corrected) },
-      ],
+      listMatches: async () => [{ ...MATCH, ...match }],
       findMatch: async () => null,
       listParticipations: async () => [],
     },
     {
       listEvents: async () => [],
-      listScoringEvents: async () => {
-        hasReadEvents = true
-        return new Map([["match_1", events]])
-      },
+      listScoringEvents: async () => new Map([["match_1", events]]),
     },
     { listMoves: async () => moves }
   ).read(ref, SESSION)
 }
 
 describe("BetweenMatchesReader", () => {
-  it("leaves out a team formed after the matches that it read", async () => {
-    const teams = [teamOf("yellow", 1), teamOf("red", 2)]
-    const { roster } = await reading({
-      teams: [...teams, teamOf("late", 3, 2)],
-    })
-    expect(roster.teams).toEqual(teams)
-  })
-
   it("the queue enters the team that the score says", async () => {
     expect(await reading()).toMatchObject({
       step: "leaving",
@@ -126,16 +104,6 @@ describe("BetweenMatchesReader", () => {
       rotation: { teamId: "yellow" },
       canChooseQueueTeam: true,
     })
-  })
-
-  it("knows who stays after a correction to a draw that came during the reading", async () => {
-    const { finished } = await reading({
-      events: [],
-      corrected: { advancingTeamId: "yellow" },
-    })
-    expect(finished).toMatchObject([
-      { winnerId: null, stayingTeamId: "yellow" },
-    ])
   })
 
   it("a rotation that was applied is not to do again, whatever the score", async () => {

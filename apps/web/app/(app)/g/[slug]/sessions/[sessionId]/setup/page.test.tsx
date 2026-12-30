@@ -816,6 +816,23 @@ describe("UC-11: starting the 1st match", () => {
     await leadsToTheMatch()
   })
 
+  test("a second tap while the game is read again changes nothing", async () => {
+    const api = await open(gameOf(bothIn))
+    const { response, answer } = later()
+    const readsBefore = api.reads().length
+    api.handlers[GET] = () => response
+    fireEvent.click(start())
+    await waitFor(() => expect(start().getAttribute("aria-busy")).toBe("true"))
+    fireEvent.click(start())
+    fireEvent.click(save())
+    expect(api.reads()).toHaveLength(readsBefore + 1)
+    takesStart(api)
+    answer(Response.json(gameOf(bothIn)))
+
+    await leadsToTheMatch()
+    expect(api.writes()).toEqual([{ route: START, body: firstMatch }])
+  })
+
   test("a goalkeeper who gave up meanwhile is asked about before starting", async () => {
     const api = await open(gameOf(bothIn))
     api.handlers[GET] = () => Response.json(gameOf({ firstMatch, missingGoalkeepers: [emptySide("a")] }))

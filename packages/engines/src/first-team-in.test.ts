@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { compareIds, firstTeamIn } from "./first-team-in.ts"
+import { firstTeamIn } from "./first-team-in.ts"
 
 describe("firstTeamIn", () => {
   it("is the team of the earliest entry, in any order of the data", () => {
@@ -40,11 +40,5 @@ describe("firstTeamIn", () => {
     firstTeamIn(entries)
 
     expect(entries.map(({ teamId }) => teamId)).toEqual(["A", "B"])
-  })
-})
-
-describe("compareIds", () => {
-  it("puts the smallest id first", () => {
-    expect(["b", "a", "c", "a"].sort(compareIds)).toEqual(["a", "a", "b", "c"])
   })
 })

@@ -1,9 +1,10 @@
-import { compareIds } from "../first-team-in.ts"
+import { compareIds } from "../compare-ids.ts"
 import { matchDeltas } from "./match-deltas.ts"
 import { sumInAnyOrder } from "./sum-in-any-order.ts"
 import type { EloChange, SessionEloInput } from "./types.ts"
 import {
   assertEloMatches,
+  assertGoalkeeperMode,
   assertKFactor,
   assertPlayerElos,
 } from "./validation.ts"
@@ -16,6 +17,7 @@ export function sessionElo({
   matches,
 }: SessionEloInput): EloChange[] {
   assertKFactor(kFactor)
+  assertGoalkeeperMode(goalkeeperMode)
   assertPlayerElos(players)
   assertEloMatches(matches, players)
 

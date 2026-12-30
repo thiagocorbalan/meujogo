@@ -1,4 +1,5 @@
-import { compareIds, firstTeamIn } from "../first-team-in.ts"
+import { compareIds } from "../compare-ids.ts"
+import { firstTeamIn } from "../first-team-in.ts"
 import { groupTied, withPositions } from "./shared-positions.ts"
 import { recordOf } from "./team-record.ts"
 import type { Participation, ScorerMatch } from "./types.ts"

@@ -1,3 +1,4 @@
+import type { GoalkeeperMode } from "../goalkeepers/types.ts"
 import { assertMatchScore } from "../standings/validation.ts"
 import { assertIntegerAtLeast, assertUniqueIds } from "../validation.ts"
 import type { EloMatch, PlayerElo, TierCuts } from "./types.ts"
@@ -7,6 +8,12 @@ export function assertKFactor(kFactor: number): void {
     throw new RangeError(
       `kFactor must be a finite number above 0, got ${String(kFactor)}`
     )
+  }
+}
+
+export function assertGoalkeeperMode(mode: GoalkeeperMode): void {
+  if (mode !== "fixed" && mode !== "per_team" && mode !== "none") {
+    throw new RangeError(`unknown goalkeeper mode: ${String(mode)}`)
   }
 }
 

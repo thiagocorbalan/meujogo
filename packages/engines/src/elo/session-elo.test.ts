@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { seededRandom } from "../draw/seeded-random.ts"
+import type { GoalkeeperMode } from "../goalkeepers/types.ts"
 import { sessionElo } from "./session-elo.ts"
 import { entered, inGoal, match } from "./testing/matches.ts"
 import type {
@@ -128,6 +129,18 @@ describe("sessionElo", () => {
     expect(session.delta("x")).toBeCloseTo(-17.4545, 4)
     expect(session.after("x")).toBe(1183)
     expect(session.after("y")).toBe(1617)
+  })
+
+  it("CALC-07: an exact half rounds up, for who won and for who lost", () => {
+    const session = sessionOf(
+      elos({ x: 1200, y: 1200 }),
+      [match("1-0", entered("A", "x"), entered("B", "y"))],
+      { kFactor: 25 }
+    )
+
+    // 1200 + 12.5 and 1200 − 12.5
+    expect(session.after("x")).toBe(1213)
+    expect(session.after("y")).toBe(1188)
   })
 
   it("RN-112: who was substituted takes the whole match, like who came in", () => {
@@ -273,6 +286,29 @@ describe("sessionElo", () => {
     )
   })
 
+  it("RN-080 RN-116: in `fixed`, who left the goal of a team for the line of the other takes the result of the first one", () => {
+    const session = sessionOf(
+      elos({ x: 1200, y: 1200, g: 2000 }),
+      [
+        match(
+          "1-0",
+          entered("A", "x"),
+          inGoal("A", "g"),
+          entered("B", "g", 300),
+          entered("B", "y")
+        ),
+      ],
+      { goalkeeperMode: "fixed" }
+    )
+
+    // g won with A, 2000 against 1200: 32 × 1/101
+    expect(session.delta("g")).toBeCloseTo(0.3168, 4)
+    // x faced only y
+    expect(session.delta("x")).toBe(16)
+    // y lost to the average of x and g, 1600: −32 × 1/11
+    expect(session.delta("y")).toBeCloseTo(-2.9091, 4)
+  })
+
   it("RN-110: a match without an opponent that counts changes nobody's ELO", () => {
     const session = sessionOf(
       elos({ x: 1200, g: 2000 }),
@@ -359,6 +395,10 @@ describe("sessionElo", () => {
     ["a negative K", { kFactor: -32 }],
     ["an infinite K", { kFactor: Infinity }],
     ["K that is not a number", { kFactor: NaN }],
+    [
+      "an unknown goalkeeper mode",
+      { goalkeeperMode: "rotating" as GoalkeeperMode },
+    ],
     ["an ELO that is not a number", { players: elos({ x: NaN, y: 1200 }) }],
     ["an infinite ELO", { players: elos({ x: Infinity, y: 1200 }) }],
     ["ELOs that overflow", { players: elos({ x: 1e308, y: 1e308 }) }],

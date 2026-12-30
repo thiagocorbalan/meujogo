@@ -1,5 +1,5 @@
 import type { GoalkeeperMode } from "../goalkeepers/types.ts"
-import type { MatchScore } from "../standings/types.ts"
+import type { MatchScore, Participation } from "../standings/types.ts"
 
 export interface PlayerElo {
   readonly id: string
@@ -9,12 +9,8 @@ export interface PlayerElo {
 
 export type MatchRole = "outfield" | "goalkeeper"
 
-/** One stay on the field: who left and came back has two in the match. */
-export interface EloParticipation {
-  readonly playerId: string
-  readonly teamId: string
+export interface EloParticipation extends Omit<Participation, "matchId"> {
   readonly role: MatchRole
-  readonly enteredAtS: number
 }
 
 export interface EloMatch extends MatchScore {

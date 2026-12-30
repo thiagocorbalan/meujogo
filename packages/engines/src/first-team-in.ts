@@ -1,3 +1,5 @@
+import { compareIds } from "./compare-ids.ts"
+
 export interface TeamEntry {
   readonly teamId: string
   readonly enteredAtS: number
@@ -6,11 +8,6 @@ export interface TeamEntry {
 /** The team that gives the result to who played for both in the same match. */
 export function firstTeamIn(entries: readonly TeamEntry[]): string | undefined {
   return [...entries].sort(byEntry).at(0)?.teamId
-}
-
-export function compareIds(one: string, other: string): number {
-  if (one === other) return 0
-  return one < other ? -1 : 1
 }
 
 function byEntry(one: TeamEntry, other: TeamEntry): number {

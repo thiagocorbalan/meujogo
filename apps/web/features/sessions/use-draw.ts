@@ -19,6 +19,8 @@ import { isUpcoming } from "./session-status"
 
 export const REPEATED_TEXT = "Não há outra divisão possível. Os times são os mesmos."
 
+const OUTDATED_CODES: ReadonlySet<string | null> = new Set(["attendance_changed", "teams_locked"])
+
 type DrawOptions = {
   slug: string
   session: Session
@@ -42,13 +44,13 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   const [drawCount, setDrawCount] = useState(0)
   const [news, setNews] = useState("")
   const [isSaved, setIsSaved] = useState(false)
-  /** The refusal of teams that are older than the attendance: only another draw solves it. */
+  /** Why the teams on the screen, which the API had taken, cannot be saved any more. */
   const [outdated, setOutdated] = useState<Error | null>(null)
   const hasOpened = useRef(false)
   // A second tap can come before the screen is drawn again.
   const isAsking = useRef(false)
 
-  const canSave = board !== null && board.canSave && !outdated && !preview.isPending && !preview.error
+  const canSave = board !== null && board.canSave && !outdated && !preview.isPending
   const isLocked = () => isAsking.current || isSaved || isSavingSession(queryClient, slug)
 
   function ask(request: DrawPreviewRequest, { onSuccess, onError }: Outcome) {
@@ -131,7 +133,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   }
 
   function noteOutdated(error: Error) {
-    if (codeOf(error) === "attendance_changed") setOutdated(error)
+    if (OUTDATED_CODES.has(codeOf(error))) setOutdated(error)
   }
 
   function open() {

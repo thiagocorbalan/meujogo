@@ -378,16 +378,47 @@ describe("moving a player by hand", () => {
     await waitFor(() => expect(isDisabled(save())).toBe(false))
   })
 
-  test("saving stays closed after a move that failed, until the API answers again", async () => {
+  const failures = [
+    ["busy", () => refusal(503, "session_busy", BUSY)],
+    ["limited", () => refusal(429, "too_many_requests", "Espera um pouco.")],
+    ["unreachable", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ] as const
+
+  test.each(failures)("with the API %s, the teams that come back can still be saved", async (_, fail) => {
     const api = await open()
+    api.handlers[PREVIEW] = fail
+    await move("Ana", "Fila")
+    await screen.findByRole("alert")
+    expect(namesIn("Time Amarelo")).toEqual(["Gil", "Ana", "Bia"])
+    expect(isDisabled(save())).toBe(false)
+
+    fireEvent.click(redraw())
+    await waitFor(() => expect(api.writes()).toHaveLength(3))
+    await waitFor(() => expect(isDisabled(save())).toBe(false))
+    api.handlers[SAVE] = () => Response.json({ ...session, ...drawn })
+    fireEvent.click(save())
+    await waitFor(() => expect(api.writes().at(-1)?.body).toMatchObject({ teams: sentTeams(first), queue: [enzo.id] }))
+  })
+
+  test("teams that could not be saved do not open saving when they come back", async () => {
+    const api = await open({ preview: () => Response.json({ ...first, canSave: false }) })
     api.handlers[PREVIEW] = () => refusal(503, "session_busy", BUSY)
     await move("Ana", "Fila")
     await screen.findByRole("alert")
-    expect(isDisabled(save())).toBe(true)
 
-    api.handlers[PREVIEW] = () => Response.json(second)
-    fireEvent.click(redraw())
-    await waitFor(() => expect(isDisabled(save())).toBe(false))
+    expect(isDisabled(save())).toBe(true)
+  })
+
+  test.each([
+    ["attendance_changed", CHANGED],
+    ["teams_locked", LOCKED],
+  ])("saving stays closed after %s", async (code, message) => {
+    const api = await open()
+    api.handlers[PREVIEW] = () => refusal(409, code, message)
+    await move("Ana", "Fila")
+
+    expect((await screen.findByRole("alert")).textContent).toBe(message)
+    expect(isDisabled(save())).toBe(true)
   })
 
   test("a failure takes the player back, with the focus and the reason", async () => {

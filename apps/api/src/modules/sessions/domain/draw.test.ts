@@ -12,6 +12,7 @@ import {
 import {
   AttendanceChangedError,
   InvalidLineupError,
+  NotEnoughPlayersError,
   TooManyPlayersError,
 } from "./session-errors.js"
 
@@ -259,6 +260,20 @@ describe("requireLineup (RN-041, RN-042)", () => {
 
     expect(check(teams, ["e"], { possible })).toThrow(InvalidLineupError)
     expect(check(teams, ["e"], { possible, savedSizes: [2, 1] })).not.toThrow()
+  })
+
+  it("accepts the sizes saved now, in any order, even without enough people (RN-046)", () => {
+    const few = {
+      current: ["a", "b", "c"],
+      possible: { teamCount: 1, missingPlayers: 1 },
+      savedSizes: [1, 2],
+    }
+
+    expect(check([["a", "b"], ["c"]], [], few)).not.toThrow()
+    expect(check([["a"], ["b", "c"]], [], few)).not.toThrow()
+    expect(check([["a", "b", "c"], []], [], few)).toThrow(NotEnoughPlayersError)
+    expect(check([["a"], ["b"]], ["c"], few)).toThrow(NotEnoughPlayersError)
+    expect(check([["a", "x"], ["c"]], [], few)).toThrow(InvalidLineupError)
   })
 
   it("refuses a goalkeeper in a team, and accepts one in the queue", () => {

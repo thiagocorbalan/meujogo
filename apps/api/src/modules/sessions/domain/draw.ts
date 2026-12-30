@@ -153,12 +153,23 @@ export function requireCurrentPeople(
 }
 
 export function requireLineup(lineup: Lineup, rule: LineupRule): void {
+  if (!hasRightPeople(lineup, rule)) throw new InvalidLineupError()
+  if (hasSavedSizes(lineup, rule)) return
   const hasRightSizes =
     acceptedTeamCounts(rule).includes(lineup.teams.length) &&
     hasTeamSizes(lineup, rule)
-  if (!hasRightPeople(lineup, rule) || !hasRightSizes) {
-    throw new InvalidLineupError()
-  }
+  if (!hasRightSizes) throw new InvalidLineupError()
+}
+
+/** Who gives up leaves a spot, and the others can still change places. */
+function hasSavedSizes({ teams }: Lineup, { savedSizes }: LineupRule): boolean {
+  const bySize = (one: number, other: number) => one - other
+  const sizes = teams.map(({ length }) => length).toSorted(bySize)
+  const saved = savedSizes.toSorted(bySize)
+  return (
+    sizes.length === saved.length &&
+    sizes.every((size, index) => size === saved[index])
+  )
 }
 
 function hasRightPeople(

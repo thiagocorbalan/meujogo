@@ -92,6 +92,20 @@ describe("DrizzleDrawWriter (RN-002)", () => {
     ).toBe(false)
   })
 
+  it("saves teams that everyone left", async () => {
+    const { writer, queries } = writing()
+    const teams = [
+      { ...BLUE, playerIds: [] },
+      { ...RED, playerIds: [] },
+    ]
+
+    await writer.saveDraw(ref, { teams, queue: [] }, author)
+
+    expect(
+      queries.some(({ text }) => text.startsWith(`insert into "team_player"`))
+    ).toBe(false)
+  })
+
   it("discards the draw, and the session goes back to preparation", async () => {
     const { writer, queries } = writing()
 

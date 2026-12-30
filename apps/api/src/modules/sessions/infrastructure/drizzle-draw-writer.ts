@@ -25,18 +25,17 @@ export class DrizzleDrawWriter implements DrawWriter {
   ): Promise<void> {
     await this.erase(ref, changedBy)
     const teamIds = await this.insertTeams(ref, teams)
-    await this.db.insert(teamPlayer).values(
-      teams.flatMap(({ playerIds }, index) => {
-        const teamId = teamIds.get(index + 1)
-        if (!teamId) throw new Error("Team was not created")
-        return playerIds.map((playerId) => ({
-          ...ref,
-          teamId,
-          playerId,
-          joinedAt: at,
-        }))
-      })
-    )
+    const members = teams.flatMap(({ playerIds }, index) => {
+      const teamId = teamIds.get(index + 1)
+      if (!teamId) throw new Error("Team was not created")
+      return playerIds.map((playerId) => ({
+        ...ref,
+        teamId,
+        playerId,
+        joinedAt: at,
+      }))
+    })
+    if (members.length > 0) await this.db.insert(teamPlayer).values(members)
     await this.enqueue(ref, queue, changedBy)
     await this.saveStatus(ref, "drawn")
   }

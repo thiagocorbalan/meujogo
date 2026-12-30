@@ -512,29 +512,91 @@ describe("moving by hand (RN-046, RN-220)", () => {
     })
   })
 
-  it("opens the saved teams with a spot left by who gave up, and does not save them so", async () => {
-    confirm(6)
+  /** The saved teams as anyone opens them, one player short. */
+  async function openAfterGivingUp(): Promise<OnScreen> {
     const { teams } = await saveNewDraw()
-    const [gaveUp] = teams.flat()
-    const late = register()
-    await mark(String(gaveUp), "declined")
-    await mark(late, "confirmed")
-    const current = await readSession()
-    const screen = {
-      teams: current.teams.map(({ players }) => idsOf(players)),
-      queue: idsOf(current.queue),
+    await mark(String(teams[0]?.[0]), "declined")
+    const { teams: left, queue } = await readSession()
+    return drawOnScreen({
+      keepTeams: true,
+      teams: left.map(({ players }) => idsOf(players)),
+      queue: idsOf(queue),
+    })
+  }
+
+  const swapFirsts = ([one = [], other = []]: OnScreen["teams"]) => [
+    [String(other[0]), ...one.slice(1)],
+    [String(one[0]), ...other.slice(1)],
+  ]
+
+  it.each(["rotate_loser", "distribute"] as const)(
+    "swaps two players with a spot left and too few people to draw (%s)",
+    async (leftoverPolicy) => {
+      turnInto("preparing", { leftoverPolicy })
+      confirm(6)
+      const screen = await openAfterGivingUp()
+      expect(screen.teams.map(({ length }) => length)).toEqual([2, 3])
+      const teams = swapFirsts(screen.teams)
+
+      expect((await save({ ...screen, teams })).status).toBe(200)
+      expect(lineupOf(await readSession())).toEqual({
+        teams: divisionOf(teams),
+        queue: [],
+      })
     }
+  )
 
+  it("moves the spot to the other team", async () => {
+    confirm(6)
+    const screen = await openAfterGivingUp()
+    const [short = [], full = []] = screen.teams
+    const teams = [[...short, String(full[0])], full.slice(1)]
+
+    expect((await save({ ...screen, teams })).status).toBe(200)
+  })
+
+  it("keeps the spot or fills it with who is in the queue", async () => {
+    confirm(7)
+    const screen = await openAfterGivingUp()
+    const [short = [], full = []] = screen.teams
+
+    expect((await save(screen)).status).toBe(200)
     const reopened = await drawOnScreen({ keepTeams: true, ...screen })
+    const filled = { teams: [[...short, ...screen.queue], full], queue: [] }
+    expect((await save({ ...reopened, ...filled })).status).toBe(200)
+  })
 
-    expect(reopened).toMatchObject(screen)
-    expect(await save(reopened)).toMatchObject(INVALID)
-    const completed = screen.teams.map((team) =>
-      team.length < 3 ? [...team, late] : team
-    )
+  it("opens no spot that was not there", async () => {
+    confirm(7)
+    const { teams } = await saveNewDraw()
+    const { queue, ...screen } = await drawOnScreen({
+      keepTeams: true,
+      teams,
+      queue: idsOf((await readSession()).queue),
+    })
+    const [one = [], other = []] = teams
+
     expect(
-      (await save({ ...reopened, teams: completed, queue: [] })).status
-    ).toBe(200)
+      await save({
+        ...screen,
+        teams: [one.slice(1), other],
+        queue: [...queue, String(one[0])],
+      })
+    ).toMatchObject(INVALID)
+  })
+
+  it("opens no other spot in teams one player short", async () => {
+    confirm(7)
+    const screen = await openAfterGivingUp()
+    const [short = [], full = []] = screen.teams
+
+    expect(
+      await save({
+        ...screen,
+        teams: [short, full.slice(1)],
+        queue: [...screen.queue, String(full[0])],
+      })
+    ).toMatchObject(INVALID)
   })
 
   it.each([

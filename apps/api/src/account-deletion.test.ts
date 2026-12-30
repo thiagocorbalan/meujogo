@@ -1,0 +1,118 @@
+import { Global, Module, type INestApplication } from "@nestjs/common"
+import { APP_FILTER } from "@nestjs/core"
+import { Test } from "@nestjs/testing"
+import type { AddressInfo } from "node:net"
+import { afterEach, describe, expect, it } from "vitest"
+import { DATABASE } from "./db/database.js"
+import { DatabaseTransactions } from "./db/database-transactions.js"
+import { DomainErrorFilter } from "./http/domain-error.filter.js"
+import { AUTHENTICATE_REQUEST } from "./kernel/authenticate-request.js"
+import { FORGET_SESSION } from "./kernel/forget-session.js"
+import { AUTHORIZE_GROUP_MEMBER } from "./kernel/group-access.js"
+import { IMAGE_STORE } from "./kernel/image-store.js"
+import { TRANSACTION_RUNNER } from "./kernel/transaction-runner.js"
+import { AccountModule } from "./modules/account/account.module.js"
+import { ACCOUNT_ERROR_RESPONSES } from "./modules/account/presentation/account-error-responses.js"
+import { SESSION_ERROR_RESPONSES } from "./modules/sessions/presentation/session-error-responses.js"
+import { SessionsModule } from "./modules/sessions/sessions.module.js"
+import { databaseAnswering } from "./testing/fake-database.js"
+import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
+
+let app: INestApplication
+
+afterEach(() => app.close())
+
+/** The real modules and repositories, over a database that only answers. */
+async function start(answer: (text: string) => unknown[][]) {
+  const { db, queries } = databaseAnswering(answer)
+  const transactions = new DatabaseTransactions(db)
+  const shared = [
+    { provide: DATABASE, useValue: transactions.database },
+    { provide: TRANSACTION_RUNNER, useValue: transactions },
+    { provide: IMAGE_STORE, useValue: {} },
+    { provide: AUTHORIZE_GROUP_MEMBER, useValue: {} },
+    { provide: FORGET_SESSION, useValue: { execute: async () => [] } },
+    {
+      provide: AUTHENTICATE_REQUEST,
+      useValue: { execute: async () => ({ id: "ana" }) },
+    },
+  ]
+
+  @Global()
+  @Module({ providers: shared, exports: shared.map(({ provide }) => provide) })
+  class SharedModule {}
+
+  const moduleRef = await Test.createTestingModule({
+    imports: [SharedModule, AccountModule, SessionsModule],
+    providers: [
+      { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
+      {
+        provide: APP_FILTER,
+        useFactory: () =>
+          new DomainErrorFilter({
+            ...ACCOUNT_ERROR_RESPONSES,
+            ...SESSION_ERROR_RESPONSES,
+          }),
+      },
+    ],
+  }).compile()
+  app = moduleRef.createNestApplication({ logger: false })
+  await app.listen(0, "127.0.0.1")
+  const { port } = app.getHttpServer().address() as AddressInfo
+  return { url: `http://127.0.0.1:${port}/me`, queries }
+}
+
+const isSessionLock = (text: string) =>
+  text.includes(`from "game_session"`) && text.endsWith("for no key update")
+
+function accountOfAna(text: string): unknown[][] {
+  return text.includes(`from "user"`)
+    ? [["ana", "ana@example.com", "user"]]
+    : []
+}
+
+describe("DELETE /me with the sessions of the account", () => {
+  it.each([
+    ["is held for too long", "55P03"],
+    ["ends in a deadlock", "40P01"],
+  ])(
+    "answers account_busy and keeps the account when a session %s",
+    async (_why, code) => {
+      const { url, queries } = await start((text) => {
+        if (!isSessionLock(text)) return accountOfAna(text)
+        throw Object.assign(new Error("refused"), { code })
+      })
+
+      const response = await fetch(url, { method: "DELETE" })
+
+      expect(response.status).toBe(503)
+      expect(await response.json()).toMatchObject({ code: "account_busy" })
+      const texts = queries.map(({ text }) => text)
+      expect(texts.some((text) => text.startsWith("delete"))).toBe(false)
+      expect(texts.at(-1)).toBe("rollback")
+    }
+  )
+
+  it("waits for the sessions with a limit, in the transaction of the deletion", async () => {
+    const { url, queries } = await start((text) =>
+      isSessionLock(text) ? [["session_1"]] : accountOfAna(text)
+    )
+
+    expect((await fetch(url, { method: "DELETE" })).status).toBe(204)
+
+    const texts = queries.map(({ text }) => text)
+    const positionOf = (start: string) =>
+      texts.findIndex((text) => text.startsWith(start))
+    const order = [
+      positionOf("begin"),
+      positionOf("set local lock_timeout"),
+      texts.findIndex(isSessionLock),
+      positionOf(`delete from "attendance"`),
+      positionOf(`update "player"`),
+      positionOf(`delete from "user"`),
+      positionOf("commit"),
+    ]
+    expect(order).not.toContain(-1)
+    expect(order).toEqual(order.toSorted((a, b) => a - b))
+  })
+})

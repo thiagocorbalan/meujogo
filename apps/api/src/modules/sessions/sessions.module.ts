@@ -221,11 +221,9 @@ const offeredToOtherModules: Provider[] = [
   },
   {
     provide: ACCOUNT_GAMES,
-    inject: [SessionTransactionRunner, ACCOUNT_ATTENDANCE],
-    useFactory: (
-      transactions: TransactionRunner,
-      attendance: AccountAttendance
-    ) => new CancelAccountAttendance(transactions, attendance, now),
+    inject: [ACCOUNT_ATTENDANCE],
+    useFactory: (attendance: AccountAttendance) =>
+      new CancelAccountAttendance(attendance, now),
   },
 ]
 

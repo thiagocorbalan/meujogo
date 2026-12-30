@@ -1119,9 +1119,8 @@ describe("AccountGames: a deleted account (RN-239)", () => {
       changedBy: "pedro",
     })
 
-    await app
-      .get<AccountGames>(ACCOUNT_GAMES, { strict: false })
-      .cancelAttendance("pedro")
+    const games = app.get<AccountGames>(ACCOUNT_GAMES, { strict: false })
+    await store.run(() => games.cancelAttendance("pedro"))
 
     expect([answerOf(pedro), teamOf(pedro)]).toEqual([null, null])
     expect(answerOf(other, NEXT_WEEK)).toBeNull()

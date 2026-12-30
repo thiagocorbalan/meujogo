@@ -1,6 +1,6 @@
 import { assertTeamsOfTheSession } from "../field-teams.ts"
-import { isPlaying, opponentOf, yieldingTeamOf } from "./finished-match.ts"
-import { hasCompletedTwoInARow, longestOnField } from "./time-on-field.ts"
+import { playedIn, opponentOf, yieldingTeamOf } from "./finished-match.ts"
+import { hasCompletedTwoInARow, leaverByTimeOnField } from "./time-on-field.ts"
 import type {
   FinishedMatch,
   NextMatchReason,
@@ -31,11 +31,6 @@ interface SuggestedMatch {
 export interface NextMatch extends SuggestedMatch {
   /** From the next to play to the last. */
   readonly waitingTeamIds: string[]
-}
-
-interface Departure {
-  readonly leavingTeamId: string
-  readonly reason: NextMatchReason
 }
 
 export function suggestNextMatch(input: SuggestNextMatchInput): NextMatch {
@@ -70,18 +65,74 @@ function matchAfterRotation(
   matches: readonly FinishedMatch[],
   order: readonly string[]
 ): SuggestedMatch {
+  if (matches.length === 1) return matchAfterTheFirst(matches, order)
+  switch (mode) {
+    case "two_in_a_row":
+      return matchByTimeOnField(matches, order)
+    case "winner_stays":
+      return matchByWinner(matches, order)
+  }
+}
+
+function matchAfterTheFirst(
+  matches: readonly FinishedMatch[],
+  order: readonly string[]
+): SuggestedMatch {
+  const [firstMatch] = matches
+  const yieldingTeamId = yieldingTeamOf(firstMatch)
+  if (yieldingTeamId === undefined) return matchByTimeOnField(matches, order)
+  return replaceTeam(
+    firstMatch,
+    yieldingTeamId,
+    order,
+    firstMatch.winnerId === null ? "chosen_stays" : "loser_leaves"
+  )
+}
+
+function matchByWinner(
+  matches: readonly FinishedMatch[],
+  order: readonly string[]
+): SuggestedMatch {
   const lastMatch = matches[matches.length - 1]
   const { winnerId } = lastMatch
-  if (
-    mode === "winner_stays" &&
-    winnerId !== null &&
-    hasCompletedTwoInARow(matches, winnerId)
-  ) {
+  if (winnerId === null) return matchByTimeOnField(matches, order)
+  if (hasCompletedTwoInARow(matches, winnerId)) {
     return matchWithoutWinner(lastMatch, winnerId, order)
   }
+  return replaceTeam(
+    lastMatch,
+    opponentOf(lastMatch, winnerId),
+    order,
+    "winner_stays"
+  )
+}
 
-  const { leavingTeamId, reason } = departureAfter(mode, matches)
-  const [enteringTeamId] = order.filter((id) => !isPlaying(lastMatch, id))
+function matchByTimeOnField(
+  matches: readonly FinishedMatch[],
+  order: readonly string[]
+): SuggestedMatch {
+  const lastMatch = matches[matches.length - 1]
+  const completed = [lastMatch.teamAId, lastMatch.teamBId].filter((id) =>
+    hasCompletedTwoInARow(matches, id)
+  )
+  return completed.length === 1
+    ? replaceTeam(lastMatch, completed[0], order, "two_in_a_row")
+    : replaceTeam(
+        lastMatch,
+        leaverByTimeOnField(matches),
+        order,
+        "longest_on_field"
+      )
+}
+
+/** The longest wait enters, and who stays becomes Team A. */
+function replaceTeam(
+  lastMatch: FinishedMatch,
+  leavingTeamId: string,
+  order: readonly string[],
+  reason: NextMatchReason
+): SuggestedMatch {
+  const [enteringTeamId] = order.filter((id) => !playedIn(lastMatch, id))
   return {
     teamAId: opponentOf(lastMatch, leavingTeamId),
     teamBId: enteringTeamId,
@@ -104,34 +155,6 @@ function matchWithoutWinner(
     teamBId,
     reason: loserStays ? "two_in_a_row" : "both_leave",
   }
-}
-
-function departureAfter(
-  mode: RotationMode,
-  matches: readonly FinishedMatch[]
-): Departure {
-  const lastMatch = matches[matches.length - 1]
-  const { teamAId, teamBId, winnerId } = lastMatch
-  const yieldingTeamId = yieldingTeamOf(lastMatch)
-  if (matches.length === 1 && yieldingTeamId !== undefined) {
-    return {
-      leavingTeamId: yieldingTeamId,
-      reason: winnerId === null ? "chosen_stays" : "loser_leaves",
-    }
-  }
-  if (mode === "winner_stays" && winnerId !== null) {
-    return {
-      leavingTeamId: opponentOf(lastMatch, winnerId),
-      reason: "winner_stays",
-    }
-  }
-  const completed = [teamAId, teamBId].filter((id) =>
-    hasCompletedTwoInARow(matches, id)
-  )
-  if (completed.length === 1) {
-    return { leavingTeamId: completed[0], reason: "two_in_a_row" }
-  }
-  return { leavingTeamId: longestOnField(matches), reason: "longest_on_field" }
 }
 
 function assertInput({ mode, teams, matches }: SuggestNextMatchInput): void {

@@ -1,6 +1,6 @@
 import type { FinishedMatch } from "./types.ts"
 
-export function isPlaying(
+export function playedIn(
   { teamAId, teamBId }: FinishedMatch,
   teamId: string
 ): boolean {

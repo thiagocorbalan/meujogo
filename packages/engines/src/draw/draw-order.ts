@@ -25,8 +25,8 @@ export function drawOrder<P extends DrawPlayer>(
   const order = random.shuffle(players)
   const previous = mode === "balanced" ? previousIn(order) : undefined
   if (previous === undefined) return { order, repeated: false }
-  if (drawnCount > teamCount)
-    return { order, avoided: previous, repeated: false }
+  const hasTeamsOfOne = drawnCount === teamCount
+  if (!hasTeamsOfOne) return { order, avoided: previous, repeated: false }
   if (players.length === drawnCount) return { order, repeated: true }
 
   // Teams of 1 change only with who plays, so the queue has to change.

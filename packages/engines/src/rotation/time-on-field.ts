@@ -1,4 +1,4 @@
-import { isPlaying, yieldingTeamOf } from "./finished-match.ts"
+import { playedIn, yieldingTeamOf } from "./finished-match.ts"
 import type { FinishedMatch } from "./types.ts"
 
 const MATCHES_TO_LEAVE = 2
@@ -7,7 +7,7 @@ function matchesInARow(
   matches: readonly FinishedMatch[],
   teamId: string
 ): number {
-  const lastOff = matches.findLastIndex((match) => !isPlaying(match, teamId))
+  const lastOff = matches.findLastIndex((match) => !playedIn(match, teamId))
   return matches.length - 1 - lastOff
 }
 
@@ -18,8 +18,11 @@ export function hasCompletedTwoInARow(
   return matchesInARow(matches, teamId) >= MATCHES_TO_LEAVE
 }
 
-/** Of the two teams of the last match. */
-export function longestOnField(matches: readonly FinishedMatch[]): string {
+/**
+ * Who has been longer on the field in the last match. A tie goes to who lost or
+ * was not chosen to stay and, without either, to Team B.
+ */
+export function leaverByTimeOnField(matches: readonly FinishedMatch[]): string {
   const lastMatch = matches[matches.length - 1]
   const { teamAId, teamBId } = lastMatch
   const difference =

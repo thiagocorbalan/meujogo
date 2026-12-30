@@ -1,6 +1,6 @@
 import { assertDifferentTeams } from "../field-teams.ts"
 import { assertUniqueIds } from "../validation.ts"
-import { isPlaying } from "./finished-match.ts"
+import { playedIn } from "./finished-match.ts"
 import type { FinishedMatch, RotationMode, RotationTeam } from "./types.ts"
 
 export function assertRotationMode(mode: RotationMode): void {
@@ -42,7 +42,7 @@ export function assertPlayedIn(
   name: string,
   teamId: string
 ): void {
-  if (!isPlaying(match, teamId)) {
+  if (!playedIn(match, teamId)) {
     throw new RangeError(`${name} is not a team of the match: ${teamId}`)
   }
 }

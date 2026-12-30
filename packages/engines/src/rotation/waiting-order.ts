@@ -1,5 +1,5 @@
-import { isPlaying, yieldingTeamOf } from "./finished-match.ts"
-import { longestOnField } from "./time-on-field.ts"
+import { playedIn, yieldingTeamOf } from "./finished-match.ts"
+import { leaverByTimeOnField } from "./time-on-field.ts"
 import type { FinishedMatch, RotationTeam } from "./types.ts"
 
 interface Wait {
@@ -33,7 +33,7 @@ function waitOf(
   { id, matchesBeforeCreation }: RotationTeam,
   matches: readonly FinishedMatch[]
 ): Wait {
-  const lastPlayed = matches.findLastIndex((match) => isPlaying(match, id))
+  const lastPlayed = matches.findLastIndex((match) => playedIn(match, id))
   if (lastPlayed === -1) {
     return { teamId: id, since: matchesBeforeCreation, place: NEVER_PLAYED }
   }
@@ -47,5 +47,7 @@ function waitOf(
 }
 
 function firstToLeave(matches: readonly FinishedMatch[]): string {
-  return yieldingTeamOf(matches[matches.length - 1]) ?? longestOnField(matches)
+  return (
+    yieldingTeamOf(matches[matches.length - 1]) ?? leaverByTimeOnField(matches)
+  )
 }

@@ -16,8 +16,6 @@ type MoveSheetProps = {
   name: string
   destinations: readonly Destination[]
   isOpen: boolean
-  /** Another request is on its way. */
-  isBusy: boolean
   onChoose: (place: Place) => void
   onClose: () => void
   /** The row of the player, wherever it is by then. */
@@ -25,7 +23,7 @@ type MoveSheetProps = {
 }
 
 /** Where who runs the game moves a player by hand. */
-export function MoveSheet({ name, destinations, isOpen, isBusy, onChoose, onClose, returnFocus }: MoveSheetProps) {
+export function MoveSheet({ name, destinations, isOpen, onChoose, onClose, returnFocus }: MoveSheetProps) {
   return (
     <Sheet open={isOpen} onOpenChange={(open) => (open ? undefined : onClose())}>
       <SheetContent side="bottom" finalFocus={returnFocus} className="mx-auto max-h-[92dvh] w-full max-w-lg gap-0">
@@ -38,7 +36,6 @@ export function MoveSheet({ name, destinations, isOpen, isBusy, onChoose, onClos
               key={place}
               variant="secondary"
               className="justify-start"
-              disabled={isBusy}
               onClick={() => onChoose(place)}
             >
               {colorHex ? <Vest hex={colorHex} size="lg" /> : <Icon path={iconPath("queue")} />}

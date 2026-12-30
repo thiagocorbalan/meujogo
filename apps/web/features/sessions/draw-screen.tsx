@@ -80,7 +80,8 @@ function Drawing({ slug, session, email }: { slug: string; session: Session; ema
   const gamePath = sessionPath(slug, session.id)
   const isOver = !isUpcoming(session.status)
   const drawing = useDraw({ slug, session, email, onSaved: leaveSaved })
-  const { board, failure } = drawing
+  const { board, failure, hasFailedToOpen } = drawing
+  const isBusy = drawing.isAsking || drawing.isSaving
   const guard = useLeaveGuard(drawing.isUnsaved && !isOver)
   useTitleFocusWhenOver(isOver)
 
@@ -94,16 +95,22 @@ function Drawing({ slug, session, email }: { slug: string; session: Session; ema
   let content: ReactNode
   if (isOver) {
     content = <Closed title={overText(session)} gamePath={gamePath} />
-  } else if (board) {
+  } else if (board && !hasFailedToOpen) {
     content = (
       <div className="flex flex-col gap-6">
-        <FilterPills label="Modo do sorteio" options={MODES} value={drawing.mode} onChange={drawing.draw} />
+        <FilterPills
+          label="Modo do sorteio"
+          options={MODES}
+          value={drawing.mode}
+          onChange={drawing.draw}
+          disabled={isBusy}
+        />
         {board.repeated ? <RepeatedNotice /> : null}
         <DrawTeams
           key={drawing.drawCount}
           board={board}
           session={session}
-          isBusy={drawing.isAsking || drawing.isSaving}
+          isBusy={isBusy}
           onMove={drawing.move}
         />
       </div>
@@ -145,10 +152,10 @@ function useTitleFocusWhenOver(isOver: boolean): void {
 }
 
 function DrawActions({ drawing }: { drawing: ReturnType<typeof useDraw> }) {
-  const { mode, failure, isAsking, isDrawing, isSaving, canSave, draw, save } = drawing
+  const { mode, failure, hasFailedToOpen, isAsking, isDrawing, isSaving, canSave, draw, save } = drawing
   return (
     <ActionBar>
-      {failure ? <SaveFailure error={failure} /> : null}
+      {failure && !hasFailedToOpen ? <SaveFailure error={failure} /> : null}
       {/* An answer can lock the button that has the keyboard focus, which it then keeps. */}
       <div className="flex flex-wrap gap-2 *:flex-1 *:aria-disabled:opacity-45">
         <SaveButton
@@ -202,7 +209,7 @@ function Closed({ title, gamePath }: { title: string; gamePath: string }) {
 
 function TeamsLoading() {
   return (
-    <div role="status" aria-label="Sorteando os times" className="flex flex-col gap-6">
+    <div aria-hidden="true" className="flex flex-col gap-6">
       <Skeleton className="h-10 w-56 rounded-full" />
       {Array.from({ length: 2 }, (_, index) => (
         <div key={index} className="flex flex-col gap-2">

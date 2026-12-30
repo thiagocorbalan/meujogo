@@ -360,21 +360,33 @@ describe("moving a player by hand", () => {
     expect(api.writes()).toHaveLength(1)
   })
 
-  test("RN-042: saving waits for the right sizes", async () => {
+  test("RN-042: saving is open only for teams that the API says can be saved", async () => {
     const api = await open()
     expect(isDisabled(save())).toBe(false)
-    api.handlers[PREVIEW] = () => Response.json(previewOf([[gil, bia], [hugo, caio, duda, ana]], { queue: [enzo] }))
+    const { response, answer } = later()
+    api.handlers[PREVIEW] = () => response
     await move("Ana", "Time Vermelho")
+    expect(isDisabled(save())).toBe(true)
+
+    const uneven = previewOf([[gil, bia], [hugo, caio, duda, ana]], { queue: [enzo], canSave: false })
+    answer(Response.json(uneven))
     await waitFor(() => expect(news()).toContain("Ana foi"))
     expect(isDisabled(save())).toBe(true)
 
-    api.handlers[PREVIEW] = () => Response.json(previewOf([[gil, bia, enzo], [hugo, caio, duda, ana]]))
-    await move("Enzo", "Time Amarelo")
-    await waitFor(() => expect(news()).toContain("Enzo foi"))
+    api.handlers[PREVIEW] = () => Response.json(first)
+    await move("Ana", "Time Amarelo")
+    await waitFor(() => expect(isDisabled(save())).toBe(false))
+  })
+
+  test("saving stays closed after a move that failed, until the API answers again", async () => {
+    const api = await open()
+    api.handlers[PREVIEW] = () => refusal(503, "session_busy", BUSY)
+    await move("Ana", "Fila")
+    await screen.findByRole("alert")
     expect(isDisabled(save())).toBe(true)
 
-    api.handlers[PREVIEW] = () => Response.json(previewOf([[gil, bia, enzo], [hugo, caio, ana]], { queue: [duda] }))
-    await move("Duda", "Fila")
+    api.handlers[PREVIEW] = () => Response.json(second)
+    fireEvent.click(redraw())
     await waitFor(() => expect(isDisabled(save())).toBe(false))
   })
 
@@ -415,14 +427,21 @@ describe("moving a player by hand", () => {
     expect(isDisabled(redraw())).toBe(false)
   })
 
-  test("while the answer is on its way, no other move is taken", async () => {
+  test("while an answer is on its way, a row opens nothing and the modes are off", async () => {
     const api = await open()
-    api.handlers[PREVIEW] = () => later().response
-    await move("Ana", "Fila")
-    const sheet = await openSheet("Caio")
+    const { response, answer } = later()
+    api.handlers[PREVIEW] = () => response
+    fireEvent.click(redraw())
+    await waitFor(() => expect(isDisabled(button("Aleatório"))).toBe(true))
+    expect(isDisabled(button("Equilibrado"))).toBe(true)
+    fireEvent.click(rowOf("Caio"))
+    fireEvent.click(button("Aleatório"))
+    expect(screen.queryByRole("dialog")).toBeNull()
 
-    expect(isDisabled(sheet.getByRole("button", { name: "Fila" }))).toBe(true)
+    answer(Response.json(second))
+    await waitFor(() => expect(isDisabled(button("Aleatório"))).toBe(false))
     expect(api.writes()).toHaveLength(2)
+    await openSheet("Caio")
   })
 })
 
@@ -580,7 +599,7 @@ describe("with the teams already saved", () => {
 
     expect(namesIn("Time Vermelho")).toEqual(["Hugo", "Caio"])
     expect(isDisabled(save())).toBe(false)
-    api.handlers[PREVIEW] = () => Response.json(previewOf([[gil, ana, bia], [hugo]], { queue: [enzo, caio] }))
+    api.handlers[PREVIEW] = () => Response.json(previewOf([[gil, ana, bia], [hugo]], { queue: [enzo, caio], canSave: false }))
     await move("Caio", "Fila")
     await waitFor(() => expect(news()).toContain("Caio foi"))
     expect(isDisabled(save())).toBe(true)
@@ -591,10 +610,57 @@ describe("with the teams already saved", () => {
     expect(screen.getByRole("alert").textContent).toBe(CHANGED)
     expect(namesIn("Time Amarelo")).toEqual(["Gil", "Ana", "Bia"])
 
+    expect(rowOf("Ana")).toBeNull()
+
     api.handlers[PREVIEW] = () => Response.json(second)
     fireEvent.click(redraw())
     await waitFor(() => expect(isDisabled(save())).toBe(false))
     expect(screen.queryByText(CHANGED)).toBeNull()
+    expect(rowOf("Ana")).not.toBeNull()
+  })
+
+  test.each([
+    ["busy", () => refusal(503, "session_busy", BUSY), BUSY],
+    ["limited", () => refusal(429, "too_many_requests", "Espera um pouco."), "Espera um pouco."],
+    ["unreachable", () => Promise.reject(new TypeError("Failed to fetch")), /conex/i],
+  ] as const)("when the API is %s, offers a new try before anybody can be moved", async (_, preview, reason) => {
+    const api = render({ game: drawn, preview })
+    expect(await screen.findByText(reason)).toBeDefined()
+    expect(screen.getAllByRole("alert")).toHaveLength(1)
+    expect(screen.queryByText("Ana")).toBeNull()
+    expect(isDisabled(save())).toBe(true)
+    expect(isDisabled(redraw())).toBe(false)
+    expect(closeTab()).toBe(false)
+
+    api.handlers[PREVIEW] = () => Response.json(first)
+    fireEvent.click(button("Tentar de novo"))
+    await waitFor(() => expect(isDisabled(save())).toBe(false))
+    expect(api.writes().map(({ body }) => body)).toEqual([api.writes()[0]?.body, api.writes()[0]?.body])
+    await openSheet("Ana")
+  })
+
+  test("the new try takes the teams that somebody else saved meanwhile", async () => {
+    const api = render({ game: drawn, preview: () => refusal(503, "session_busy", BUSY) })
+    api.handlers[`GET ${PATH}`] = () =>
+      Response.json({ ...session, ...drawn, teams: sessionTeamsOf([gil, ana, caio], [hugo, bia, enzo]), queue: [duda] })
+    await screen.findByText(BUSY)
+    await waitFor(() => expect(api.reads().length).toBeGreaterThan(1))
+    api.handlers[PREVIEW] = () => Response.json(second)
+    fireEvent.click(button("Tentar de novo"))
+
+    await waitFor(() => expect(isDisabled(save())).toBe(false))
+    expect(api.writes()[1]?.body).toMatchObject({ teams: sentTeams(second), queue: [duda.id], keepTeams: true })
+    expect(closeTab()).toBe(false)
+  })
+
+  test("after a failed opening, drawing again is a way out too", async () => {
+    const api = render({ game: drawn, preview: () => refusal(503, "session_busy", BUSY) })
+    await screen.findByText(BUSY)
+    api.handlers[PREVIEW] = () => Response.json(second)
+    fireEvent.click(redraw())
+
+    await waitFor(() => expect(namesIn("Time Amarelo")).toEqual(["Gil", "Ana", "Caio"]))
+    expect(isDisabled(save())).toBe(false)
   })
 })
 
@@ -630,7 +696,8 @@ describe("the other states", () => {
   test("says that it is drawing", async () => {
     render({ preview: () => later().response })
 
-    expect(await screen.findByRole("status", { name: "Sorteando os times" })).toBeDefined()
+    await waitFor(() => expect(news()).toBe("Sorteando os times."))
+    expect(screen.getAllByRole("status")).toHaveLength(1)
     expect(closeTab()).toBe(false)
   })
 

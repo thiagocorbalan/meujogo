@@ -6,7 +6,6 @@ import { codeOf } from "../../lib/api-client"
 import { displayName } from "../players/player-names"
 import {
   boardOfPreview,
-  canBeSaved,
   hasSamePlaces,
   idsOf,
   movePlayer,
@@ -37,7 +36,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   const queryClient = useQueryClient()
   const preview = usePreviewDraw(slug, session.id, email)
   const saving = useSaveDraw(slug, session.id, email)
-  const [opening] = useState(() => (session.teams.length > 0 ? savedBoard(session) : null))
+  const [opening, setOpening] = useState(() => (session.teams.length > 0 ? savedBoard(session) : null))
   const [board, setBoard] = useState(opening)
   const [mode, setMode] = useState(session.config.drawMode)
   const [drawCount, setDrawCount] = useState(0)
@@ -49,7 +48,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   // A second tap can come before the screen is drawn again.
   const isAsking = useRef(false)
 
-  const canSave = board !== null && !outdated && canBeSaved(board, session)
+  const canSave = board !== null && board.canSave && !outdated && !preview.isPending && !preview.error
   const isLocked = () => isAsking.current || isSaved || isSavingSession(queryClient, slug)
 
   function ask(request: DrawPreviewRequest, { onSuccess, onError }: Outcome) {
@@ -93,7 +92,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
       { mode, ...idsOf(kept), keepTeams: true, attendanceVersion: kept.attendanceVersion ?? undefined },
       {
         onSuccess: (summarized) => {
-          setBoard(boardOfPreview(summarized, kept.queueSizeBefore))
+          setBoard(boardOfPreview(summarized, kept.hadQueue))
           onDone?.()
         },
         onError,
@@ -103,7 +102,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
 
   /** `onUndone` is called with the player already back on the screen. */
   function move(player: PlayerIdentity, to: Place, onUndone: () => void) {
-    if (!board || isLocked()) return
+    if (!board?.attendanceVersion || isLocked()) return
     const moved = movePlayer(board, player.id, to)
     const place = to === "queue" ? "a fila" : `o ${board.teams[to]?.name ?? "time"}`
     setBoard(moved)
@@ -137,8 +136,15 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
 
   function open() {
     if (!isUpcoming(session.status)) return
-    if (opening) summarize(opening)
-    else draw(mode)
+    if (session.teams.length === 0) {
+      draw(mode)
+      return
+    }
+    const saved = savedBoard(session)
+    setOutdated(null)
+    setOpening(saved)
+    setBoard(saved)
+    summarize(saved)
   }
 
   const openOnce = useEffectEvent(() => {
@@ -157,6 +163,8 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
     /** What just happened, to be read out. */
     news,
     isUnsaved,
+    /** The saved teams, which the API could not be asked about: only a new try or another draw goes on from here. */
+    hasFailedToOpen: board !== null && !board.attendanceVersion && !outdated && preview.isError,
     isAsking: preview.isPending,
     isDrawing: preview.isPending && !preview.variables.keepTeams,
     isSaving: saving.isPending || isSaved,

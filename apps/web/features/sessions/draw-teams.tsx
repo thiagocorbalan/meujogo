@@ -29,6 +29,8 @@ export function DrawTeams({ board, session, isBusy, onMove }: DrawTeamsProps) {
   const rows = useRef(new Map<string, HTMLButtonElement>())
 
   function open(player: PlayerIdentity) {
+    // The answer on its way can change where everybody is.
+    if (isBusy) return
     setMoving({ player, destinations: destinationsOf(board, player, session), isOpen: true })
   }
 
@@ -56,7 +58,7 @@ export function DrawTeams({ board, session, isBusy, onMove }: DrawTeamsProps) {
     <PlayerRow
       key={player.id}
       player={player}
-      onOpen={() => open(player)}
+      onOpen={board.attendanceVersion ? () => open(player) : undefined}
       buttonRef={(row) => (row ? trackRow(player.id, row) : undefined)}
     />
   )
@@ -86,7 +88,6 @@ export function DrawTeams({ board, session, isBusy, onMove }: DrawTeamsProps) {
           name={displayName(moving.player)}
           destinations={moving.destinations}
           isOpen={moving.isOpen}
-          isBusy={isBusy}
           onChoose={(place) => choose(moving.player, place)}
           onClose={close}
           returnFocus={() => rows.current.get(moving.player.id) ?? null}
@@ -98,7 +99,7 @@ export function DrawTeams({ board, session, isBusy, onMove }: DrawTeamsProps) {
 
 function destinationsOf(board: DrawBoard, player: PlayerIdentity, session: Session): Destination[] {
   const current = placeOf(board, player.id)
-  const hasQueue = !isDistributing(session) || board.queueSizeBefore > 0
+  const hasQueue = !isDistributing(session) || board.hadQueue
   const destinations: Destination[] = board.teams.map(({ name, colorHex }, place) => ({ place, label: name, colorHex }))
   if (hasQueue) destinations.push({ place: "queue", label: "Fila" })
   return destinations.filter(({ place }) => place !== current)

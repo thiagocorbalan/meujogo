@@ -3,11 +3,9 @@
 import { useRef } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import type { GroupSummary, Session } from "@meujogo/shared"
-import { Hero, HeroNumber } from "@meujogo/ui/components/mj/hero"
+import type { GroupSummary } from "@meujogo/shared"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { useQuery } from "@tanstack/react-query"
-import { courtName } from "../courts/court-names"
 import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
 import { useCurrentGroup } from "../group-shell/use-current-group"
@@ -16,7 +14,7 @@ import { CancelSession } from "./cancel-session"
 import { CanceledNotice } from "./canceled-notice"
 import { DrawnGame } from "./drawn-game"
 import { DrawnActions } from "./drawn-actions"
-import { dayLabel, hourLabel } from "./game-clock"
+import { GameHero } from "./game-hero"
 import { SessionDetails } from "./session-details"
 import { SessionLoading } from "./session-loading"
 import { newSessionPath } from "./session-paths"
@@ -24,7 +22,7 @@ import { SessionNotFound } from "./session-not-found"
 import { sessionQuery } from "./session-queries"
 import { isOperatorRole } from "./session-roles"
 import { isUpcoming } from "./session-status"
-import { WayThere, WhenAndWhere } from "./when-and-where"
+import { WhenAndWhere } from "./when-and-where"
 
 export function SessionScreen() {
   const { sessionId } = useParams<{ sessionId: string }>()
@@ -47,7 +45,7 @@ function Game({ group, id, email }: GameProps) {
   return (
     <div className="flex flex-col gap-6">
       {session.status === "canceled" ? <CanceledNotice ref={canceledRef} /> : null}
-      {isUpcoming(session.status) ? <WhenAndWhere session={session} /> : <GameHero session={session} />}
+      {isUpcoming(session.status) ? <WhenAndWhere session={session} /> : <GameHero slug={slug} session={session} />}
       {session.status === "preparing" ? <AttendancePanel group={group} session={session} email={email} /> : null}
       {session.status === "drawn" ? <DrawnGame group={group} session={session} email={email} /> : null}
       <DrawnActions group={group} session={session} email={email} />
@@ -59,18 +57,5 @@ function Game({ group, id, email }: GameProps) {
       ) : null}
       {isAdminRole(role) ? <CancelSession slug={slug} session={session} email={email} noticeRef={canceledRef} /> : null}
     </div>
-  )
-}
-
-function GameHero({ session: { startsAt, venue } }: { session: Session }) {
-  return (
-    <Hero>
-      <HeroNumber value={hourLabel(startsAt)} label={dayLabel(startsAt)} />
-      <div className="flex flex-col items-start wrap-anywhere">
-        <p className="text-base font-bold">{courtName(venue)}</p>
-        {venue.address ? <p className="text-sm text-white/80">{venue.address}</p> : null}
-        <WayThere venue={venue} className="mt-1 -mb-2" />
-      </div>
-    </Hero>
   )
 }

@@ -5,8 +5,10 @@ import {
   type SetupRefusal,
 } from "../domain/session-errors.js"
 
+export const TEAM_GONE = "Esse time não é mais deste jogo."
+
 const TEXTS: Readonly<Record<SetupRefusal, string>> = {
-  team_gone: "Esse time não é mais deste jogo.",
+  team_gone: TEAM_GONE,
   mode_has_no_goalkeeper: "Este jogo não tem goleiro fixo.",
   unknown_slot: "Este gol não é deste jogo.",
   slot_taken: "Este gol já tem goleiro.",

@@ -36,6 +36,7 @@ import {
   CURRENT_SESSION_READER,
   type CurrentSessionReader,
 } from "./application/ports/current-session-reader.js"
+import { MATCH_READER } from "./application/ports/match-store.js"
 import {
   SESSION_CANCELER,
   type SessionCanceler,
@@ -253,6 +254,9 @@ beforeEach(async () => {
   ]) {
     builder.overrideProvider(port).useValue(sessions)
   }
+  builder
+    .overrideProvider(MATCH_READER)
+    .useValue({ listMatches: async () => [] })
   const moduleRef = await builder.compile()
   app = moduleRef.createNestApplication({ logger: false })
   await app.listen(0, "127.0.0.1")
@@ -393,6 +397,8 @@ describe("POST sessions (UC-06)", () => {
       teams: [],
       queue: [],
       setup: null,
+      matches: [],
+      changeover: null,
     })
   })
 

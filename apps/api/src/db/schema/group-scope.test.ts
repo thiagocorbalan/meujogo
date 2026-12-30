@@ -58,6 +58,9 @@ describe("group scope (RN-002, RN-004)", () => {
         "game_session",
         "group_audit_log",
         "group_member",
+        "match",
+        "match_pause",
+        "match_player",
         "group_rules",
         "group_settings",
         "group_slug_history",
@@ -618,6 +621,135 @@ describe("attendance constraints", () => {
       },
     ])
     expect(optionalOf("team_player")).toEqual(["leftAt"])
+  })
+})
+
+describe("match constraints", () => {
+  const namesOf = (columns: { name: string }[] = []) =>
+    columns.map(({ name }) => name)
+  const uniquesOf = (name: string) =>
+    tableNamed(name).uniqueConstraints.map(({ columns }) => namesOf(columns))
+  const checksOf = (name: string) =>
+    tableNamed(name).checks.map(({ value }) => dialect.sqlToQuery(value).sql)
+  const optionalOf = (name: string) =>
+    namesOf(tableNamed(name).columns.filter(({ notNull }) => !notNull)).sort()
+  const keysOf = (name: string) =>
+    tableNamed(name)
+      .foreignKeys.filter(
+        (key) => key.reference().foreignTable !== schema.group
+      )
+      .map((key) => {
+        const { columns, foreignColumns, foreignTable } = key.reference()
+        return {
+          columns: namesOf(columns),
+          target: getTableConfig(foreignTable).name,
+          targetColumns: namesOf(foreignColumns),
+          onDelete: key.onDelete,
+        }
+      })
+  const teamKey = (column: string) => ({
+    columns: ["groupId", "sessionId", column],
+    target: "team",
+    targetColumns: ["groupId", "sessionId", "id"],
+    onDelete: "no action",
+  })
+
+  it("allow a single open match per session (UC-11 E1)", () => {
+    expect(uniqueIndexes("match")).toEqual([
+      {
+        columns: ["sessionId"],
+        where: `"match"."status" <> 'finished'`,
+      },
+    ])
+  })
+
+  it("number each match of a session once, and let the next tables point to it", () => {
+    expect(uniquesOf("match")).toEqual([
+      ["groupId", "id"],
+      ["groupId", "sessionId", "id"],
+      ["sessionId", "number"],
+    ])
+  })
+
+  it("tie the match and its two teams to the same session and group (RN-002)", () => {
+    expect(keysOf("match")).toEqual([
+      {
+        columns: ["groupId", "sessionId"],
+        target: "game_session",
+        targetColumns: ["groupId", "id"],
+        onDelete: "no action",
+      },
+      teamKey("teamAId"),
+      teamKey("teamBId"),
+    ])
+  })
+
+  it("play two different teams, end after the start and let one of the two stay", () => {
+    expect(checksOf("match")).toEqual([
+      `"match"."number" >= 1`,
+      `"match"."team_a_id" <> "match"."team_b_id"`,
+      `"match"."advancing_team_id" in ("match"."team_a_id", "match"."team_b_id")`,
+      `("match"."status" = 'in_progress') = ("match"."ended_at" is null)`,
+      `"match"."ended_at" >= "match"."started_at"`,
+    ])
+    expect(optionalOf("match")).toEqual(["advancingTeamId", "endedAt"])
+  })
+
+  it("allow a single open pause per match, each request once (RN-072, RN-181)", () => {
+    expect(uniqueIndexes("match_pause")).toEqual([
+      {
+        columns: ["matchId"],
+        where: `"match_pause"."resumed_at" is null`,
+      },
+    ])
+    expect(uniquesOf("match_pause")).toEqual([["matchId", "clientEventId"]])
+    expect(checksOf("match_pause")).toEqual([
+      `"match_pause"."resumed_at" >= "match_pause"."paused_at"`,
+      `("match_pause"."resumed_at" is null) = ("match_pause"."resume_received_at" is null)`,
+      `"match_pause"."resume_received_at" >= "match_pause"."resumed_at"`,
+    ])
+    expect(optionalOf("match_pause")).toEqual(["resumeReceivedAt", "resumedAt"])
+    expect(keysOf("match_pause")).toEqual([
+      {
+        columns: ["groupId", "matchId"],
+        target: "match",
+        targetColumns: ["groupId", "id"],
+        onDelete: "no action",
+      },
+    ])
+  })
+
+  it("allow a single open participation per player in a match (RN-063)", () => {
+    expect(uniqueIndexes("match_player")).toEqual([
+      {
+        columns: ["matchId", "playerId"],
+        where: `"match_player"."left_at_s" is null`,
+      },
+    ])
+    expect(uniquesOf("match_player")).toEqual([])
+    expect(checksOf("match_player")).toEqual([
+      `"match_player"."entered_at_s" >= 0`,
+      `"match_player"."left_at_s" >= "match_player"."entered_at_s"`,
+    ])
+    expect(optionalOf("match_player")).toEqual(["leftAtS"])
+  })
+
+  it("tie the participation to a match and a team of the same session", () => {
+    expect(keysOf("match_player")).toEqual([
+      {
+        columns: ["groupId", "sessionId", "matchId"],
+        target: "match",
+        targetColumns: ["groupId", "sessionId", "id"],
+        onDelete: "no action",
+      },
+      teamKey("teamId"),
+      {
+        columns: ["groupId", "playerId"],
+        target: "player",
+        targetColumns: ["groupId", "id"],
+        onDelete: "no action",
+      },
+    ])
   })
 })
 

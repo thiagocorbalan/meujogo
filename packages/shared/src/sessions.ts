@@ -2,6 +2,7 @@ import { z } from "zod"
 import { apiErrorSchema } from "./api-error.ts"
 import { playerIdentitySchema, teamIdentitySchema } from "./attendance.ts"
 import { editableGroupSettingsSchema } from "./group-settings.ts"
+import { sessionMatchSchema } from "./matches.ts"
 import { setupSchema } from "./setup.ts"
 import { venueSchema } from "./venues.ts"
 
@@ -65,6 +66,18 @@ export const sessionSchema = z.object({
   queue: z.array(playerIdentitySchema),
   /** The setup of the first match, only while the session is `drawn`. */
   setup: setupSchema.nullable(),
+  /** In order. */
+  matches: z.array(sessionMatchSchema),
+  /**
+   * Since when the next match is awaited, by the clock of the server. Only in
+   * progress, between two matches, and with the changeover on.
+   */
+  changeover: z
+    .object({
+      lastFinishedAt: z.iso.datetime(),
+      serverNow: z.iso.datetime(),
+    })
+    .nullable(),
 })
 
 export const createSessionRequestSchema = z.object({

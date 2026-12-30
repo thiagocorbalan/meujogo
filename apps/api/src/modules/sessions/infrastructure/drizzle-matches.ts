@@ -1,0 +1,182 @@
+import { and, asc, eq, isNull, type SQL } from "drizzle-orm"
+import type { Database } from "../../../db/database.js"
+import { isUniqueViolation } from "../../../db/postgres-error.js"
+import {
+  MATCH_NUMBER_KEY,
+  OPEN_MATCH_KEY,
+  SESSION_IN_PROGRESS_KEY,
+  gameSession,
+  match,
+  matchPause,
+  matchPlayer,
+} from "../../../db/schema/index.js"
+import type {
+  MatchEnd,
+  MatchReader,
+  MatchRef,
+  MatchWriter,
+  NewMatch,
+  Participation,
+} from "../application/ports/match-store.js"
+import type { SessionRef } from "../application/session-ref.js"
+import { MatchInProgressError } from "../domain/match-errors.js"
+import type { Match, MatchPause, MatchSummary } from "../domain/match.js"
+import { SessionInProgressError } from "../domain/session-errors.js"
+import { isSession } from "./session-rows.js"
+
+const MATCH_COLUMNS = {
+  id: match.id,
+  number: match.number,
+  status: match.status,
+  teamAId: match.teamAId,
+  teamBId: match.teamBId,
+  advancingTeamId: match.advancingTeamId,
+  startedAt: match.startedAt,
+  endedAt: match.endedAt,
+}
+
+export class DrizzleMatches implements MatchReader, MatchWriter {
+  constructor(private readonly db: Database) {}
+
+  listMatches({ groupId, sessionId }: SessionRef): Promise<MatchSummary[]> {
+    return this.db
+      .select(MATCH_COLUMNS)
+      .from(match)
+      .where(and(eq(match.groupId, groupId), eq(match.sessionId, sessionId)))
+      .orderBy(asc(match.number))
+  }
+
+  async findMatch(ref: MatchRef): Promise<Match | null> {
+    // Read after the end of the match, a pause that the end closed would seem to be in a running one.
+    const pauses = await this.listPauses(ref)
+    const [found] = await this.db
+      .select(MATCH_COLUMNS)
+      .from(match)
+      .where(isMatch(ref))
+    return found ? { ...found, pauses } : null
+  }
+
+  listParticipations(ref: MatchRef): Promise<Participation[]> {
+    return this.db
+      .select({
+        playerId: matchPlayer.playerId,
+        teamId: matchPlayer.teamId,
+        role: matchPlayer.role,
+        leftAtS: matchPlayer.leftAtS,
+      })
+      .from(matchPlayer)
+      .where(isInMatch(ref))
+      .orderBy(asc(matchPlayer.enteredAtS), asc(matchPlayer.id))
+  }
+
+  async startSession(ref: SessionRef): Promise<void> {
+    try {
+      await this.db
+        .update(gameSession)
+        .set({ status: "in_progress" })
+        .where(isSession(ref))
+    } catch (error) {
+      if (isUniqueViolation(error, SESSION_IN_PROGRESS_KEY)) {
+        throw new SessionInProgressError()
+      }
+      throw error
+    }
+  }
+
+  async startMatch(
+    { groupId, sessionId }: SessionRef,
+    { participants, ...started }: NewMatch
+  ): Promise<string> {
+    const matchId = await this.insertMatch({
+      groupId,
+      sessionId,
+      status: "in_progress",
+      ...started,
+    })
+    await this.db.insert(matchPlayer).values(
+      participants.map((participant) => ({
+        groupId,
+        sessionId,
+        matchId,
+        ...participant,
+        enteredAtS: 0,
+      }))
+    )
+    return matchId
+  }
+
+  async savePause(
+    { groupId, matchId }: MatchRef,
+    { clientEventId, ...instants }: MatchPause
+  ): Promise<void> {
+    await this.db
+      .insert(matchPause)
+      .values({ groupId, matchId, clientEventId, ...instants })
+      .onConflictDoUpdate({
+        target: [matchPause.matchId, matchPause.clientEventId],
+        set: instants,
+        setWhere: eq(matchPause.groupId, groupId),
+      })
+  }
+
+  async endMatch(ref: MatchRef, { status, endedAt }: MatchEnd): Promise<void> {
+    await this.db.update(match).set({ status, endedAt }).where(isMatch(ref))
+  }
+
+  async closeParticipations(ref: MatchRef, leftAtS: number): Promise<void> {
+    await this.db
+      .update(matchPlayer)
+      .set({ leftAtS })
+      .where(and(isInMatch(ref), isNull(matchPlayer.leftAtS)))
+  }
+
+  private listPauses({ groupId, matchId }: MatchRef): Promise<MatchPause[]> {
+    return this.db
+      .select({
+        clientEventId: matchPause.clientEventId,
+        pausedAt: matchPause.pausedAt,
+        resumedAt: matchPause.resumedAt,
+        resumeReceivedAt: matchPause.resumeReceivedAt,
+      })
+      .from(matchPause)
+      .where(
+        and(eq(matchPause.groupId, groupId), eq(matchPause.matchId, matchId))
+      )
+      .orderBy(asc(matchPause.pausedAt), asc(matchPause.resumedAt))
+  }
+
+  private async insertMatch(row: typeof match.$inferInsert): Promise<string> {
+    try {
+      const [created] = await this.db
+        .insert(match)
+        .values(row)
+        .returning({ id: match.id })
+      if (!created) throw new Error("Match was not created")
+      return created.id
+    } catch (error) {
+      if (
+        isUniqueViolation(error, OPEN_MATCH_KEY) ||
+        isUniqueViolation(error, MATCH_NUMBER_KEY)
+      ) {
+        throw new MatchInProgressError()
+      }
+      throw error
+    }
+  }
+}
+
+function isMatch({ groupId, sessionId, matchId }: MatchRef): SQL | undefined {
+  return and(
+    eq(match.groupId, groupId),
+    eq(match.sessionId, sessionId),
+    eq(match.id, matchId)
+  )
+}
+
+function isInMatch({ groupId, sessionId, matchId }: MatchRef): SQL | undefined {
+  return and(
+    eq(matchPlayer.groupId, groupId),
+    eq(matchPlayer.sessionId, sessionId),
+    eq(matchPlayer.matchId, matchId)
+  )
+}

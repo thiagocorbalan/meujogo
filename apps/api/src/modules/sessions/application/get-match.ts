@@ -1,0 +1,98 @@
+import { playedSeconds } from "@meujogo/engines"
+import { NotFoundError } from "../../../kernel/domain-error.js"
+import { lastFinishedAtOf, type Match } from "../domain/match.js"
+import { toClock } from "./match-clock.js"
+import type {
+  Roster,
+  RosterPlayer,
+  RosterReader,
+  RosterTeam,
+} from "./ports/attendance-roster.js"
+import type {
+  MatchReader,
+  MatchRef,
+  Participant,
+  Participation,
+} from "./ports/match-store.js"
+import type { SessionFinder } from "./ports/session-finder.js"
+
+export interface TeamOnField extends RosterTeam {
+  /** The goalkeeper first. */
+  readonly players: readonly (RosterPlayer & Pick<Participant, "role">)[]
+}
+
+export interface MatchView extends Match {
+  readonly teams: { readonly a: TeamOnField; readonly b: TeamOnField }
+  readonly durationMin: number
+  readonly lastFinishedAt: Date | null
+  readonly serverNow: Date
+}
+
+export class GetMatch {
+  constructor(
+    private readonly sessions: SessionFinder,
+    private readonly rosters: RosterReader,
+    private readonly matches: MatchReader,
+    private readonly now: () => Date
+  ) {}
+
+  async execute(ref: MatchRef): Promise<MatchView> {
+    const session = await this.sessions.find(ref)
+    if (!session) throw new NotFoundError()
+    const roster = await this.rosters.read(ref)
+    // Before the match: read after its end, nobody would be on the field of a running one.
+    const participations = await this.matches.listParticipations(ref)
+    const match = await this.matches.findMatch(ref)
+    if (!match) throw new NotFoundError()
+    const lastFinishedAt = lastFinishedAtOf(await this.matches.listMatches(ref))
+
+    const present = onField(participations, match)
+    return {
+      ...match,
+      teams: {
+        a: describeTeam(match.teamAId, present, roster),
+        b: describeTeam(match.teamBId, present, roster),
+      },
+      durationMin: session.config.matchDurationMin,
+      lastFinishedAt,
+      serverNow: this.now(),
+    }
+  }
+}
+
+/** Who is on the field now or, in a match that is over, was there at the end. */
+function onField(
+  participations: readonly Participation[],
+  match: Match
+): Participation[] {
+  const { endedAt } = match
+  const endS = endedAt && playedSeconds(toClock(match), endedAt.getTime())
+  return participations.filter(
+    ({ leftAtS }) => leftAtS === null || (endS !== null && leftAtS >= endS)
+  )
+}
+
+function describeTeam(
+  teamId: string,
+  participants: readonly Participant[],
+  { players, teams }: Roster
+): TeamOnField {
+  const team = teams.find(({ id }) => id === teamId)
+  if (!team) throw new Error("Match without its team")
+  const roles = new Map(
+    participants
+      .filter((participant) => participant.teamId === teamId)
+      .map(({ playerId, role }) => [playerId, role])
+  )
+  const present = players.flatMap((player) => {
+    const role = roles.get(player.id)
+    return role ? [{ ...player, role }] : []
+  })
+  return {
+    ...team,
+    players: [
+      ...present.filter(({ role }) => role === "goalkeeper"),
+      ...present.filter(({ role }) => role === "outfield"),
+    ],
+  }
+}

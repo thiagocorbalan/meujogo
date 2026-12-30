@@ -5,6 +5,7 @@ import { DescribeSession } from "../application/describe-session.js"
 import type { RosterPlayer } from "../application/ports/attendance-roster.js"
 import type { SessionRef } from "../application/session-ref.js"
 import type { Session } from "../domain/session.js"
+import { toSessionMatch } from "./match-response.js"
 import { toPlayerResponse } from "./player-response.js"
 import { toSetupResponse } from "./setup-response.js"
 
@@ -20,10 +21,8 @@ export class SessionPresenter {
     session: Session,
     { groupId, userId }: Pick<SessionRef, "groupId"> & { userId: string }
   ): Promise<SessionResponse> {
-    const { teams, queue, setup } = await this.describeSession.execute(
-      groupId,
-      session
-    )
+    const { teams, queue, setup, matches, changeover } =
+      await this.describeSession.execute(groupId, session)
     const toResponse = (player: RosterPlayer) =>
       toPlayerResponse(player, { userId, images: this.images })
     return sessionSchema.parse({
@@ -35,6 +34,11 @@ export class SessionPresenter {
       })),
       queue: queue.map(toResponse),
       setup: setup && toSetupResponse(setup, toResponse),
+      matches: matches.map(toSessionMatch),
+      changeover: changeover && {
+        lastFinishedAt: changeover.lastFinishedAt.toISOString(),
+        serverNow: changeover.serverNow.toISOString(),
+      },
     })
   }
 }

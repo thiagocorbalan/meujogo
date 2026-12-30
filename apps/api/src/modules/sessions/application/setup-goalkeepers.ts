@@ -39,7 +39,10 @@ export function requireSetup(
   roster: Roster,
   config: Rule
 ): void {
-  requireTeamsOfSession(firstMatch, roster)
+  const goneTeam = teamOutsideSession(firstMatch, roster)
+  if (goneTeam) {
+    throw new InvalidSetupError(`firstMatch.${goneTeam}`, "team_gone")
+  }
   const outcome = assignGoalkeepers({
     ...goalOf(roster, config, firstMatch),
     requests: goalkeepers,
@@ -75,13 +78,18 @@ export function slotsOf(
   )
 }
 
-export function areTeamsOfSession(
-  { teamAId, teamBId }: FieldTeams,
-  { teams }: Roster
-): boolean {
-  return [teamAId, teamBId].every((teamId) =>
-    teams.some(({ id }) => id === teamId)
+/** Which of the two teams the session does not have, the first one when it is both. */
+export function teamOutsideSession(
+  match: FieldTeams,
+  { teams }: Pick<Roster, "teams">
+): keyof FieldTeams | undefined {
+  return (["teamAId", "teamBId"] as const).find(
+    (field) => !teams.some(({ id }) => id === match[field])
   )
+}
+
+export function areTeamsOfSession(match: FieldTeams, roster: Roster): boolean {
+  return teamOutsideSession(match, roster) === undefined
 }
 
 function goalOf(roster: Roster, config: Rule, match: FieldTeams): Goal {
@@ -91,17 +99,6 @@ function goalOf(roster: Roster, config: Rule, match: FieldTeams): Goal {
     match,
     players: sessionPlayersOf(roster.players, config, match),
     firstMatchStarted: false,
-  }
-}
-
-function requireTeamsOfSession(
-  match: FieldTeams,
-  { teams }: Pick<Roster, "teams">
-): void {
-  for (const field of ["teamAId", "teamBId"] as const) {
-    if (!teams.some(({ id }) => id === match[field])) {
-      throw new InvalidSetupError(`firstMatch.${field}`, "team_gone")
-    }
   }
 }
 

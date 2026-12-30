@@ -1,0 +1,201 @@
+import { describe, expect, it } from "vitest"
+import type { z } from "zod"
+import {
+  MAX_PLAYED_SECONDS,
+  matchRoleSchema,
+  matchSchema,
+  matchStatusSchema,
+  pauseRequestSchema,
+  resumeRequestSchema,
+  sessionMatchSchema,
+  startMatchRequestSchema,
+} from "./matches.ts"
+
+const idOf = (number: number) =>
+  `3f0c2b1e-8a4d-4c6f-9b7e-${String(number).padStart(12, "0")}`
+
+const TEAM_A = idOf(1)
+const TEAM_B = idOf(2)
+const PAUSE = idOf(3)
+const SECOND_INVALID = "Tempo de jogo inválido."
+
+const player = {
+  id: idOf(10),
+  name: "Pedro Souza",
+  nickname: null,
+  avatarUrl: null,
+  position: "goalkeeper",
+  type: "regular",
+  elo: 1287,
+  isMe: false,
+  role: "goalkeeper",
+}
+
+const teamA = {
+  id: TEAM_A,
+  name: "Time Amarelo",
+  colorName: "Amarelo",
+  colorHex: "#F2C200",
+  players: [player],
+}
+
+const match = {
+  id: idOf(4),
+  number: 1,
+  status: "in_progress",
+  teams: { a: teamA, b: { ...teamA, id: TEAM_B, players: [] } },
+  startedAt: "2026-12-29T23:00:00.000Z",
+  endedAt: null,
+  pauses: [
+    {
+      clientEventId: PAUSE,
+      pausedAt: "2026-12-29T23:01:00.000Z",
+      resumedAt: null,
+    },
+  ],
+  durationMin: 10,
+  advancingTeamId: null,
+  serverNow: "2026-12-29T23:05:00.000Z",
+  lastFinishedAt: null,
+}
+
+function issuesOf(schema: z.ZodType, value: unknown) {
+  return schema
+    .safeParse(value)
+    .error?.issues.map(({ path, message }) => [path.join("."), message])
+}
+
+describe("the states of a match", () => {
+  it("are the ones of the spec", () => {
+    expect(matchStatusSchema.options).toEqual([
+      "in_progress",
+      "awaiting_tiebreak",
+      "finished",
+    ])
+    expect(matchRoleSchema.options).toEqual(["outfield", "goalkeeper"])
+  })
+})
+
+describe("matchSchema", () => {
+  it("accepts a paused match, with the id that resumes it", () => {
+    expect(matchSchema.parse(match)).toEqual(match)
+  })
+
+  it("accepts a match that is over", () => {
+    const over = {
+      ...match,
+      status: "finished",
+      endedAt: "2026-12-29T23:10:00.000Z",
+      advancingTeamId: TEAM_B,
+      lastFinishedAt: "2026-12-29T23:10:00.000Z",
+    }
+    expect(matchSchema.parse(over)).toEqual(over)
+  })
+
+  it("drops the attributes of the players and what is not of the contract (RN-216)", () => {
+    const leaking = { ...player, skill: "high", userId: "pedro" }
+    const teams = { ...match.teams, a: { ...teamA, players: [leaking] } }
+    expect(matchSchema.parse({ ...match, teams, groupId: "1" })).toEqual(match)
+  })
+
+  it.each([
+    { number: 0 },
+    { status: "canceled" },
+    { teams: { a: teamA } },
+    { startedAt: null },
+    { pauses: [{ pausedAt: match.startedAt, resumedAt: null }] },
+    { durationMin: 0 },
+    { serverNow: undefined },
+    { lastFinishedAt: undefined },
+  ])("refuses %j", (change) => {
+    expect(matchSchema.safeParse({ ...match, ...change }).success).toBe(false)
+  })
+})
+
+describe("sessionMatchSchema", () => {
+  const listed = {
+    id: match.id,
+    number: 1,
+    status: "finished",
+    teamAId: TEAM_A,
+    teamBId: TEAM_B,
+    advancingTeamId: TEAM_A,
+  }
+
+  it("accepts a match with and without who stays", () => {
+    expect(sessionMatchSchema.parse(listed)).toEqual(listed)
+    expect(
+      sessionMatchSchema.safeParse({ ...listed, advancingTeamId: null }).success
+    ).toBe(true)
+  })
+
+  it.each([{ number: 1.5 }, { teamAId: "a" }, { advancingTeamId: undefined }])(
+    "refuses %j",
+    (change) => {
+      expect(
+        sessionMatchSchema.safeParse({ ...listed, ...change }).success
+      ).toBe(false)
+    }
+  )
+})
+
+describe("startMatchRequestSchema (UC-11)", () => {
+  it("has a single spelling per id", () => {
+    expect(
+      startMatchRequestSchema.parse({
+        teamAId: TEAM_A.toUpperCase(),
+        teamBId: TEAM_B,
+      })
+    ).toEqual({ teamAId: TEAM_A, teamBId: TEAM_B })
+  })
+
+  it("leaves the same team twice to the answer of the server", () => {
+    const sameTeam = { teamAId: TEAM_A, teamBId: TEAM_A }
+    expect(startMatchRequestSchema.parse(sameTeam)).toEqual(sameTeam)
+  })
+
+  it("says which team is wrong", () => {
+    expect(issuesOf(startMatchRequestSchema, { teamAId: "yellow" })).toEqual([
+      ["teamAId", "Time inválido."],
+      ["teamBId", "Time inválido."],
+    ])
+  })
+})
+
+describe("pauseRequestSchema and resumeRequestSchema (RN-072)", () => {
+  const pause = { playedS: 60, clientEventId: PAUSE }
+  const resume = { ...pause, pausedForS: 40 }
+
+  it("accept the request, with a single spelling per id", () => {
+    const clientEventId = PAUSE.toUpperCase()
+    expect(pauseRequestSchema.parse({ ...pause, clientEventId })).toEqual(pause)
+    expect(resumeRequestSchema.parse({ ...resume, clientEventId })).toEqual(
+      resume
+    )
+  })
+
+  it("accept from zero to a day", () => {
+    for (const seconds of [0, MAX_PLAYED_SECONDS]) {
+      const request = { ...resume, playedS: seconds, pausedForS: seconds }
+      expect(resumeRequestSchema.parse(request)).toEqual(request)
+    }
+  })
+
+  it.each([-1, 1.5, MAX_PLAYED_SECONDS + 1, "60", null, undefined])(
+    "refuse %j as seconds",
+    (seconds) => {
+      expect(
+        issuesOf(pauseRequestSchema, { ...pause, playedS: seconds })
+      ).toEqual([["playedS", SECOND_INVALID]])
+      expect(
+        issuesOf(resumeRequestSchema, { ...resume, pausedForS: seconds })
+      ).toEqual([["pausedForS", "Tempo de pausa inválido."]])
+    }
+  )
+
+  it("refuse a request without the id of the pause", () => {
+    expect(issuesOf(pauseRequestSchema, { playedS: 60 })).toEqual([
+      ["clientEventId", "Pausa inválida."],
+    ])
+  })
+})

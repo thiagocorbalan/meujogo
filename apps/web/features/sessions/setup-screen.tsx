@@ -1,12 +1,11 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import { useParams } from "next/navigation"
+import { useParams, useRouter } from "next/navigation"
 import type { GroupRole, Session } from "@meujogo/shared"
 import { Icon } from "@meujogo/ui/components/icon"
 import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
-import { Button } from "@meujogo/ui/components/ui/button"
 import { iconPath } from "@meujogo/ui/icons"
 import { courtName } from "../courts/court-names"
 import { LeaveDialog } from "../forms/leave-dialog"
@@ -19,9 +18,12 @@ import { useLeaveGuard } from "../navigation/use-leave-guard"
 import { ClosedGame, useTitleFocusWhenOver } from "./closed-game"
 import { EmptyGoalSheet } from "./empty-goal-sheet"
 import { FreshGame } from "./fresh-game"
-import { sessionPath } from "./session-paths"
+import { useStartMatch } from "./match-queries"
+import { SessionLoading } from "./session-loading"
+import { matchPath, sessionPath } from "./session-paths"
 import { useReloadSession } from "./session-queries"
 import { isOperatorRole } from "./session-roles"
+import { openMatchOf } from "./session-status"
 import { isDrawn, type DrawnSession, type SetupErrors } from "./setup-draft"
 import { SetupFailure } from "./setup-failure"
 import { SetupGoalkeepers } from "./setup-goalkeepers"
@@ -58,11 +60,14 @@ type GameSetupProps<Game = Session> = { slug: string; role: GroupRole; session: 
 
 function GameSetup({ session, ...props }: GameSetupProps) {
   const reload = useReloadSession(props.slug, session.id)
+  const starting = useStartMatch(props.slug, session.id, props.email)
+  const startedId = starting.data?.id ?? openMatchOf(session)?.id
   const gamePath = sessionPath(props.slug, session.id)
   const isOver = session.status !== "drawn"
   useTitleFocusWhenOver(isOver)
 
-  if (isDrawn(session)) return <OpenSetup {...props} session={session} />
+  if (startedId) return <LeadToMatch path={matchPath(props.slug, session.id, startedId)} gamePath={gamePath} />
+  if (isDrawn(session)) return <OpenSetup {...props} session={session} starting={starting} />
   return (
     <DetailScreen title={TITLE} parentPath={gamePath}>
       {isOver ? <ClosedGame title={overText(session)} gamePath={gamePath} /> : <LoadError onRetry={reload} />}
@@ -70,8 +75,22 @@ function GameSetup({ session, ...props }: GameSetupProps) {
   )
 }
 
-function OpenSetup({ slug, role, session, email }: GameSetupProps<DrawnSession>) {
-  const setup = useSetup({ slug, session, email, canAddToVenue: isAdminRole(role) })
+/** Started here or on another device. */
+function LeadToMatch({ path, gamePath }: { path: string; gamePath: string }) {
+  const router = useRouter()
+  useEffect(() => router.replace(path), [router, path])
+
+  return (
+    <DetailScreen title={TITLE} parentPath={gamePath}>
+      <SessionLoading />
+    </DetailScreen>
+  )
+}
+
+type OpenSetupProps = GameSetupProps<DrawnSession> & { starting: ReturnType<typeof useStartMatch> }
+
+function OpenSetup({ slug, role, session, email, starting }: OpenSetupProps) {
+  const setup = useSetup({ slug, session, email, canAddToVenue: isAdminRole(role), starting })
   const { draft, errors, isSaving, emptyGoal } = setup
   const guard = useLeaveGuard(setup.isUnsaved)
   const contentRef = useErrorFocus(errors)
@@ -116,6 +135,7 @@ function OpenSetup({ slug, role, session, email }: GameSetupProps<DrawnSession>)
         isSaving={isSaving}
         onFill={setup.fillGoal}
         onLeaveEmpty={setup.leaveEmpty}
+        onDismiss={setup.dismissGoal}
       />
       <LeaveDialog open={guard.isAsking} onStay={guard.stay} onLeave={guard.leave} />
     </DetailScreen>
@@ -123,7 +143,7 @@ function OpenSetup({ slug, role, session, email }: GameSetupProps<DrawnSession>)
 }
 
 function SetupActions({ setup }: { setup: ReturnType<typeof useSetup> }) {
-  const { failure, errors, haveTeamsChanged, emptyGoal, isSaving, save } = setup
+  const { failure, errors, haveTeamsChanged, emptyGoal, isSaving, isStarting, save, start } = setup
   return (
     <ActionBar>
       {haveTeamsChanged ? (
@@ -135,11 +155,11 @@ function SetupActions({ setup }: { setup: ReturnType<typeof useSetup> }) {
       ) : null}
       <p className="pb-2 text-sm text-muted-foreground">A cor e os goleiros travam quando a partida começar.</p>
       <div className="flex flex-wrap gap-2 *:flex-1">
-        <Button variant="secondary" disabled>
-          <Icon path={iconPath("whistle")} />
+        <SaveButton isSaving={isStarting} disabled={isSaving} onClick={start}>
+          {isStarting ? null : <Icon path={iconPath("whistle")} />}
           Começar a partida
-        </Button>
-        <SaveButton isSaving={isSaving} onClick={save}>
+        </SaveButton>
+        <SaveButton variant="secondary" isSaving={isSaving && !isStarting} disabled={isSaving} onClick={save}>
           Salvar preparo
         </SaveButton>
       </div>

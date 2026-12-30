@@ -214,11 +214,17 @@ describe("DrizzlePlayerRegistry (RN-002)", () => {
 describe("DrizzleAccountAttendance (RN-239)", () => {
   it("locks in the same order as everyone, and erases only what is of the account", async () => {
     const { db, queries } = databaseAnswering((text) =>
-      text.startsWith("select") ? [["session_1"], ["session_2"]] : []
+      text.startsWith("select")
+        ? [
+            ["session_1", "preparing"],
+            ["session_2", "drawn"],
+          ]
+        : []
     )
     const attendance = new DrizzleAccountAttendance(db)
 
-    const sessionIds = await attendance.lockSessions("ana")
+    const locked = await attendance.lockOpenSessions("ana")
+    const sessionIds = locked.map(({ id }) => id)
     await attendance.erase("ana", sessionIds, AT)
 
     expect(sessionIds).toEqual(["session_1", "session_2"])
@@ -227,7 +233,7 @@ describe("DrizzleAccountAttendance (RN-239)", () => {
     expect(lock?.text).toMatch(
       /order by "game_session"."id" asc for no key update$/
     )
-    expect(lock?.params).toEqual(["ana", "preparing", "drawn"])
+    expect(lock?.params).toEqual(["ana", "preparing", "drawn", "in_progress"])
     expect(leave?.text).toMatch(/^update "team_player" set "left_at" = /)
     expect(leave?.text).toContain(ofTheAccount)
     expect(goals?.text).toMatch(/^delete from "session_goalkeeper" where /)
@@ -237,5 +243,35 @@ describe("DrizzleAccountAttendance (RN-239)", () => {
     expect(erase?.text).toMatch(/^delete from "attendance" where /)
     expect(erase?.text).toContain(ofTheAccount)
     expect(erase?.params).toEqual(["session_1", "session_2", "ana"])
+  })
+
+  it("looks for a place only of the account, in the sessions that it got", async () => {
+    const { db, queries } = databaseAnswering(() => [["attendance_1"]])
+    const attendance = new DrizzleAccountAttendance(db)
+
+    await expect(
+      attendance.hasPlace("ana", ["session_1", "session_2"])
+    ).resolves.toBe(true)
+
+    const [query] = queries
+    expect(query?.text).toContain(
+      `on ("player"."group_id" = "attendance"."group_id" and "player"."id" = "attendance"."player_id")`
+    )
+    expect(query?.text).toContain(
+      `where ("player"."user_id" = $1 and "attendance"."session_id" in ($2, $3) and "attendance"."status" in ($4, $5))`
+    )
+    expect(query?.params).toEqual([
+      ...["ana", "session_1", "session_2", "confirmed", "queued"],
+      1,
+    ])
+  })
+
+  it("has no place without a row, nor asks when there is no session", async () => {
+    const { db, queries } = databaseAnswering(() => [])
+    const attendance = new DrizzleAccountAttendance(db)
+
+    await expect(attendance.hasPlace("ana", ["session_1"])).resolves.toBe(false)
+    await expect(attendance.hasPlace("ana", [])).resolves.toBe(false)
+    expect(queries).toHaveLength(1)
   })
 })

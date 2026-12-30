@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type RefObject } from "react"
+import { useId, useState, type ComponentProps, type RefObject } from "react"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -21,7 +21,7 @@ type SessionQuestionProps = {
   /** What the button that asks says. */
   label: string
   title: string
-  description: string
+  description?: string
   confirmLabel: string
   dismissLabel: string
   variant: ComponentProps<typeof Button>["variant"]
@@ -29,6 +29,8 @@ type SessionQuestionProps = {
   change: SessionChange
   /** Whether the session can still change this way: once it cannot, the question goes away. */
   isAvailable: boolean
+  /** Why it cannot be asked yet, written under the button. */
+  blockedReason?: string
   /** The refusal that says that the game moved on, on another device. */
   goneCode: string
   /** What takes the focus once the session changed; without it, the title. */
@@ -47,10 +49,12 @@ export function SessionQuestion({
   confirmVariant,
   change,
   isAvailable,
+  blockedReason,
   goneCode,
   outcomeRef,
 }: SessionQuestionProps) {
   const queryClient = useQueryClient()
+  const reasonId = useId()
   const [isAsking, setIsAsking] = useState(false)
 
   function ask() {
@@ -80,9 +84,23 @@ export function SessionQuestion({
   return (
     <>
       {isAvailable ? (
-        <Button variant={variant} onClick={ask}>
-          {label}
-        </Button>
+        <div className="flex flex-col items-center gap-1 *:data-[slot=button]:w-full">
+          <Button
+            variant={variant}
+            disabled={blockedReason !== undefined}
+            focusableWhenDisabled
+            aria-describedby={blockedReason ? reasonId : undefined}
+            onClick={ask}
+            className="aria-disabled:opacity-45"
+          >
+            {label}
+          </Button>
+          {blockedReason ? (
+            <p id={reasonId} className="text-sm text-muted-foreground">
+              {blockedReason}
+            </p>
+          ) : null}
+        </div>
       ) : null}
       <AlertDialog
         open={isAsking && isAvailable}
@@ -93,7 +111,7 @@ export function SessionQuestion({
         <AlertDialogContent finalFocus={() => isAvailable}>
           <AlertDialogHeader>
             <AlertDialogTitle>{title}</AlertDialogTitle>
-            <AlertDialogDescription>{description}</AlertDialogDescription>
+            {description ? <AlertDialogDescription>{description}</AlertDialogDescription> : null}
           </AlertDialogHeader>
           {change.error ? <SaveFailure error={change.error} /> : null}
           <AlertDialogFooter>

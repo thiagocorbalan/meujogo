@@ -9,6 +9,7 @@ import {
 } from "../domain/account-deletion.js"
 import {
   AccountDeletionChangedError,
+  AccountInGameError,
   OwnerMustTransferGroupError,
   SuperadminIsProtectedError,
 } from "../domain/account-errors.js"
@@ -33,6 +34,7 @@ export class DeleteAccount {
     const photoKeys = await this.transactions.run(() =>
       this.accounts.delete(userId, async (account) => {
         const closingGroupIds = decideClosingGroups(account, confirmed)
+        if (await this.games.isPlaying(userId)) throw new AccountInGameError()
         if (closingGroupIds.length > 0) {
           await account.closeGroups(closingGroupIds)
         }

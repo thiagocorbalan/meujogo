@@ -170,6 +170,27 @@ export {
   type MyJoinRequests,
 } from "./invites.ts"
 export {
+  CLOCK_FIELD_TEXTS,
+  MAX_PLAYED_SECONDS,
+  matchPauseSchema,
+  matchRoleSchema,
+  matchSchema,
+  matchStatusSchema,
+  pauseRequestSchema,
+  resumeRequestSchema,
+  sessionMatchSchema,
+  startMatchRequestSchema,
+  type Match,
+  type MatchPause,
+  type MatchRole,
+  type MatchStatus,
+  type MatchTeam,
+  type PauseRequest,
+  type ResumeRequest,
+  type SessionMatch,
+  type StartMatchRequest,
+} from "./matches.ts"
+export {
   meSchema,
   updateMeRequestSchema,
   type Me,

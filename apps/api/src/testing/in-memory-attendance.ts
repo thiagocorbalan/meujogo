@@ -19,6 +19,14 @@ import type {
   NewDraw,
 } from "../modules/sessions/application/ports/draw-writer.js"
 import type {
+  MatchEnd,
+  MatchReader,
+  MatchRef,
+  MatchWriter,
+  NewMatch,
+  Participation,
+} from "../modules/sessions/application/ports/match-store.js"
+import type {
   PlayerAttributes,
   PlayerAttributesReader,
 } from "../modules/sessions/application/ports/player-attributes-reader.js"
@@ -40,6 +48,13 @@ import type {
 } from "../modules/sessions/application/ports/setup-store.js"
 import type { VestSetReader } from "../modules/sessions/application/ports/vest-set-reader.js"
 import type { SessionRef } from "../modules/sessions/application/session-ref.js"
+import { MatchInProgressError } from "../modules/sessions/domain/match-errors.js"
+import {
+  openMatchOf,
+  type Match,
+  type MatchPause,
+} from "../modules/sessions/domain/match.js"
+import { SessionInProgressError } from "../modules/sessions/domain/session-errors.js"
 import { hasNotStarted } from "../modules/sessions/domain/session-status.js"
 import type { Session } from "../modules/sessions/domain/session.js"
 import type { VestColor } from "../modules/sessions/domain/team-colors.js"
@@ -55,6 +70,9 @@ type StoredAnswer = PlayerInSession & SavedAnswer
 type StoredMember = PlayerInSession & { teamId: string; leftAt: Date | null }
 type StoredInjury = Injury & { releasedAt: Date | null }
 
+type StoredMatch = Match & SessionRef
+type StoredParticipation = Participation & MatchRef
+
 interface Tables {
   sessions: StoredSession[]
   players: StoredPlayer[]
@@ -63,6 +81,8 @@ interface Tables {
   members: StoredMember[]
   injuries: StoredInjury[]
   setups: (SessionRef & Setup)[]
+  matches: StoredMatch[]
+  participations: StoredParticipation[]
   /** Of the only venue. */
   vestSet: Vest[]
 }
@@ -88,7 +108,9 @@ export class InMemoryAttendance
     PlayerAttributesReader,
     VestSetReader,
     SetupReader,
-    SetupWriter
+    SetupWriter,
+    MatchReader,
+    MatchWriter
 {
   tables: Tables = {
     sessions: [],
@@ -98,6 +120,8 @@ export class InMemoryAttendance
     members: [],
     injuries: [],
     setups: [],
+    matches: [],
+    participations: [],
     vestSet: [
       { name: "Amarelo", hex: "#F2C200", isDefault: true },
       { name: "Vermelho", hex: "#D93636", isDefault: true },
@@ -105,7 +129,13 @@ export class InMemoryAttendance
     ],
   }
   /** The write that the database refuses. */
-  failOn: "saveStatus" | "openInjury" | "saveDraw" | "saveSetup" | null = null
+  failOn:
+    | "saveStatus"
+    | "openInjury"
+    | "saveDraw"
+    | "saveSetup"
+    | "startMatch"
+    | null = null
   /** Offered by the module of the venues. */
   readonly venueVests: VenueVests = this.keepVests()
   private readonly transactions = new AsyncLocalStorage<Transaction>()
@@ -284,15 +314,26 @@ export class InMemoryAttendance
     )
   }
 
-  async lockSessions(userId: string) {
+  async lockOpenSessions(userId: string) {
     await this.takeTurn()
     const groupIds = this.playersOf(userId).map(({ groupId }) => groupId)
     return this.tables.sessions
       .filter(
         ({ groupId, status }) =>
-          groupIds.includes(groupId) && hasNotStarted(status)
+          groupIds.includes(groupId) &&
+          (hasNotStarted(status) || status === "in_progress")
       )
-      .map(({ id }) => id)
+      .map(({ id, status }) => ({ id, status }))
+  }
+
+  async hasPlace(userId: string, sessionIds: readonly string[]) {
+    const playerIds = this.playersOf(userId).map(({ id }) => id)
+    return this.tables.answers.some(
+      ({ sessionId, playerId, status }) =>
+        sessionIds.includes(sessionId) &&
+        playerIds.includes(playerId) &&
+        ["confirmed", "queued"].includes(status)
+    )
   }
 
   async erase(userId: string, sessionIds: readonly string[], leftAt: Date) {
@@ -379,6 +420,102 @@ export class InMemoryAttendance
         : row
     )
     this.replaceStatus({ sessionId, groupId }, "preparing")
+  }
+
+  async listMatches({ groupId, sessionId }: SessionRef) {
+    return this.tables.matches.filter(
+      (match) => match.groupId === groupId && match.sessionId === sessionId
+    )
+  }
+
+  async findMatch({ matchId, ...ref }: MatchRef) {
+    const matches = await this.listMatches(ref)
+    return matches.find(({ id }) => id === matchId) ?? null
+  }
+
+  async listParticipations(ref: MatchRef) {
+    return this.tables.participations.filter(
+      ({ groupId, sessionId, matchId }) =>
+        groupId === ref.groupId &&
+        sessionId === ref.sessionId &&
+        matchId === ref.matchId
+    )
+  }
+
+  async startSession({ groupId, sessionId }: SessionRef) {
+    this.requireTurn()
+    const isAnotherOneRunning = this.tables.sessions.some(
+      (session) =>
+        session.groupId === groupId &&
+        session.id !== sessionId &&
+        session.status === "in_progress"
+    )
+    if (isAnotherOneRunning) throw new SessionInProgressError()
+    this.replaceStatus({ groupId, sessionId }, "in_progress")
+  }
+
+  async startMatch(
+    { groupId, sessionId }: SessionRef,
+    { participants, ...match }: NewMatch
+  ) {
+    this.requireTurn()
+    const ref = { groupId, sessionId }
+    if (openMatchOf(await this.listMatches(ref))) {
+      throw new MatchInProgressError()
+    }
+    const id = randomUUID()
+    this.tables.matches.push({
+      ...ref,
+      ...match,
+      id,
+      status: "in_progress",
+      advancingTeamId: null,
+      endedAt: null,
+      pauses: [],
+    })
+    this.tables.participations.push(
+      ...participants.map((participant) => ({
+        ...ref,
+        ...participant,
+        matchId: id,
+        leftAtS: null,
+      }))
+    )
+    if (this.failOn === "startMatch") throw new Error("refused")
+    return id
+  }
+
+  async savePause(ref: MatchRef, pause: MatchPause) {
+    const match = await this.findMatch(ref)
+    if (!match) return
+    this.changeMatch(ref, {
+      pauses: [
+        ...match.pauses.filter(
+          ({ clientEventId }) => clientEventId !== pause.clientEventId
+        ),
+        pause,
+      ],
+    })
+  }
+
+  async endMatch(ref: MatchRef, end: MatchEnd) {
+    this.changeMatch(ref, end)
+  }
+
+  async closeParticipations({ matchId }: MatchRef, leftAtS: number) {
+    this.requireTurn()
+    this.tables.participations = this.tables.participations.map((row) =>
+      row.matchId === matchId && row.leftAtS === null
+        ? { ...row, leftAtS }
+        : row
+    )
+  }
+
+  private changeMatch({ matchId }: MatchRef, change: Partial<Match>) {
+    this.requireTurn()
+    this.tables.matches = this.tables.matches.map((match) =>
+      match.id === matchId ? { ...match, ...change } : match
+    )
   }
 
   private removeAnswer(ref: PlayerInSession) {

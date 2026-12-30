@@ -8,18 +8,21 @@ import {
   type TransactionRunner,
 } from "../../kernel/transaction-runner.js"
 import { VENUE_VESTS, type VenueVests } from "../../kernel/venue-vests.js"
+import { AccountInGames } from "./application/account-in-games.js"
 import { AnswerMyAttendance } from "./application/answer-my-attendance.js"
 import { AttendanceRecorder } from "./application/attendance-recorder.js"
-import { CancelAccountAttendance } from "./application/cancel-account-attendance.js"
 import { CancelSession } from "./application/cancel-session.js"
 import { ChangeAttendance } from "./application/change-attendance.js"
+import { ChangeMatchClock } from "./application/change-match-clock.js"
 import { CreateSession } from "./application/create-session.js"
 import { DescribeSession } from "./application/describe-session.js"
 import { DrawPoolLoader } from "./application/draw-pool-loader.js"
 import { DrawStateLoader } from "./application/draw-state-loader.js"
+import { FinishMatch } from "./application/finish-match.js"
 import { FollowPlayerStatus } from "./application/follow-player-status.js"
 import { GetAttendance } from "./application/get-attendance.js"
 import { GetCurrentSession } from "./application/get-current-session.js"
+import { GetMatch } from "./application/get-match.js"
 import { GetSession } from "./application/get-session.js"
 import {
   ACCOUNT_ATTENDANCE,
@@ -45,6 +48,12 @@ import {
   GOAL_HISTORY,
   type GoalHistory,
 } from "./application/ports/goal-history.js"
+import {
+  MATCH_READER,
+  MATCH_WRITER,
+  type MatchReader,
+  type MatchWriter,
+} from "./application/ports/match-store.js"
 import {
   PLAYER_ATTRIBUTES_READER,
   type PlayerAttributesReader,
@@ -81,17 +90,22 @@ import {
   VEST_SET_READER,
   type VestSetReader,
 } from "./application/ports/vest-set-reader.js"
+import { MatchGoalkeepers } from "./application/match-goalkeepers.js"
+import { PauseMatch } from "./application/pause-match.js"
 import { PreviewDraw } from "./application/preview-draw.js"
 import { PreviewLineup } from "./application/preview-lineup.js"
 import { PromoteFromQueue } from "./application/promote-from-queue.js"
 import { ReopenAttendance } from "./application/reopen-attendance.js"
+import { ResumeMatch } from "./application/resume-match.js"
 import { SaveDraw } from "./application/save-draw.js"
 import { SaveSetup } from "./application/save-setup.js"
 import { SetPlayerAttendance } from "./application/set-player-attendance.js"
+import { StartMatch } from "./application/start-match.js"
 import { DrizzleAccountAttendance } from "./infrastructure/drizzle-account-attendance.js"
 import { DrizzleAttendance } from "./infrastructure/drizzle-attendance.js"
 import { DrizzleDrawSources } from "./infrastructure/drizzle-draw-sources.js"
 import { DrizzleDrawWriter } from "./infrastructure/drizzle-draw-writer.js"
+import { DrizzleMatches } from "./infrastructure/drizzle-matches.js"
 import { DrizzlePlayerRegistry } from "./infrastructure/drizzle-player-registry.js"
 import { DrizzleSessionReader } from "./infrastructure/drizzle-session-reader.js"
 import { DrizzleSessionScheduler } from "./infrastructure/drizzle-session-scheduler.js"
@@ -100,6 +114,7 @@ import { DrizzleSetup } from "./infrastructure/drizzle-setup.js"
 import { SessionTransactionRunner } from "./infrastructure/session-transaction-runner.js"
 import { AttendanceController } from "./presentation/attendance.controller.js"
 import { DrawController } from "./presentation/draw.controller.js"
+import { MatchesController } from "./presentation/matches.controller.js"
 import { SessionPresenter } from "./presentation/session-presenter.js"
 import { SessionsController } from "./presentation/sessions.controller.js"
 import { SetupController } from "./presentation/setup.controller.js"
@@ -176,6 +191,13 @@ const adapters: Provider[] = [
   },
   { provide: SETUP_READER, useExisting: DrizzleSetup },
   { provide: SETUP_WRITER, useExisting: DrizzleSetup },
+  {
+    provide: DrizzleMatches,
+    inject: [DATABASE],
+    useFactory: (db: Database) => new DrizzleMatches(db),
+  },
+  { provide: MATCH_READER, useExisting: DrizzleMatches },
+  { provide: MATCH_WRITER, useExisting: DrizzleMatches },
   { provide: GOAL_HISTORY, useValue: NO_GOALS },
 ]
 
@@ -201,12 +223,13 @@ const useCases: Provider[] = [
   },
   {
     provide: DescribeSession,
-    inject: [ROSTER_READER, SETUP_READER, VEST_SET_READER],
+    inject: [ROSTER_READER, SETUP_READER, VEST_SET_READER, MATCH_READER],
     useFactory: (
       rosters: RosterReader,
       setups: SetupReader,
-      vests: VestSetReader
-    ) => new DescribeSession(rosters, setups, vests),
+      vests: VestSetReader,
+      matches: MatchReader
+    ) => new DescribeSession(rosters, setups, vests, matches, now),
   },
   {
     provide: CancelSession,
@@ -243,9 +266,12 @@ const attendanceUseCases: Provider[] = [
   },
   {
     provide: GetAttendance,
-    inject: [SESSION_FINDER, ROSTER_READER],
-    useFactory: (sessions: SessionFinder, rosters: RosterReader) =>
-      new GetAttendance(sessions, rosters, now),
+    inject: [SESSION_FINDER, ROSTER_READER, MATCH_READER],
+    useFactory: (
+      sessions: SessionFinder,
+      rosters: RosterReader,
+      matches: MatchReader
+    ) => new GetAttendance(sessions, rosters, matches, now),
   },
   {
     provide: AnswerMyAttendance,
@@ -266,13 +292,23 @@ const attendanceUseCases: Provider[] = [
       SESSION_LOCK,
       ROSTER_READER,
       ATTENDANCE_WRITER,
+      MATCH_READER,
     ],
     useFactory: (
       transactions: TransactionRunner,
       sessions: SessionLock,
       rosters: RosterReader,
-      writer: AttendanceWriter
-    ) => new PromoteFromQueue(transactions, sessions, rosters, writer, now),
+      writer: AttendanceWriter,
+      matches: MatchReader
+    ) =>
+      new PromoteFromQueue(
+        transactions,
+        sessions,
+        rosters,
+        writer,
+        matches,
+        now
+      ),
   },
 ]
 
@@ -357,6 +393,105 @@ const setupUseCases: Provider[] = [
   },
 ]
 
+const matchUseCases: Provider[] = [
+  {
+    provide: MatchGoalkeepers,
+    inject: [SETUP_READER, SETUP_WRITER],
+    useFactory: (reader: SetupReader, writer: SetupWriter) =>
+      new MatchGoalkeepers(reader, writer),
+  },
+  {
+    provide: StartMatch,
+    inject: [
+      SessionTransactionRunner,
+      SESSION_LOCK,
+      ROSTER_READER,
+      MatchGoalkeepers,
+      MATCH_READER,
+      MATCH_WRITER,
+    ],
+    useFactory: (
+      transactions: TransactionRunner,
+      sessions: SessionLock,
+      rosters: RosterReader,
+      goalkeepers: MatchGoalkeepers,
+      matches: MatchReader,
+      writer: MatchWriter
+    ) =>
+      new StartMatch(
+        transactions,
+        sessions,
+        rosters,
+        goalkeepers,
+        matches,
+        writer,
+        now
+      ),
+  },
+  {
+    provide: GetMatch,
+    inject: [SESSION_FINDER, ROSTER_READER, MATCH_READER],
+    useFactory: (
+      sessions: SessionFinder,
+      rosters: RosterReader,
+      matches: MatchReader
+    ) => new GetMatch(sessions, rosters, matches, now),
+  },
+  {
+    provide: ChangeMatchClock,
+    inject: [
+      SessionTransactionRunner,
+      SESSION_LOCK,
+      MATCH_READER,
+      MATCH_WRITER,
+    ],
+    useFactory: (
+      transactions: TransactionRunner,
+      sessions: SessionLock,
+      matches: MatchReader,
+      writer: MatchWriter
+    ) => new ChangeMatchClock(transactions, sessions, matches, writer, now),
+  },
+  {
+    provide: PauseMatch,
+    inject: [ChangeMatchClock],
+    useFactory: (clock: ChangeMatchClock) => new PauseMatch(clock),
+  },
+  {
+    provide: ResumeMatch,
+    inject: [ChangeMatchClock],
+    useFactory: (clock: ChangeMatchClock) => new ResumeMatch(clock),
+  },
+  {
+    provide: FinishMatch,
+    inject: [
+      SessionTransactionRunner,
+      SESSION_LOCK,
+      ROSTER_READER,
+      MatchGoalkeepers,
+      MATCH_READER,
+      MATCH_WRITER,
+    ],
+    useFactory: (
+      transactions: TransactionRunner,
+      sessions: SessionLock,
+      rosters: RosterReader,
+      goalkeepers: MatchGoalkeepers,
+      matches: MatchReader,
+      writer: MatchWriter
+    ) =>
+      new FinishMatch(
+        transactions,
+        sessions,
+        rosters,
+        goalkeepers,
+        matches,
+        writer,
+        now
+      ),
+  },
+]
+
 const offeredToOtherModules: Provider[] = [
   {
     provide: PLAYER_GAMES,
@@ -378,7 +513,7 @@ const offeredToOtherModules: Provider[] = [
     provide: ACCOUNT_GAMES,
     inject: [ACCOUNT_ATTENDANCE],
     useFactory: (attendance: AccountAttendance) =>
-      new CancelAccountAttendance(attendance, now),
+      new AccountInGames(attendance, now),
   },
 ]
 
@@ -389,6 +524,7 @@ const offeredToOtherModules: Provider[] = [
     AttendanceController,
     DrawController,
     SetupController,
+    MatchesController,
   ],
   providers: [
     SessionPresenter,
@@ -397,6 +533,7 @@ const offeredToOtherModules: Provider[] = [
     ...attendanceUseCases,
     ...drawUseCases,
     ...setupUseCases,
+    ...matchUseCases,
     ...offeredToOtherModules,
   ],
   exports: [PLAYER_GAMES, ACCOUNT_GAMES],

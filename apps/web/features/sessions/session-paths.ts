@@ -3,3 +3,4 @@ export const sessionPath = (slug: string, id: string) => `/g/${slug}/sessions/${
 export const attendancePath = (slug: string, id: string) => `${sessionPath(slug, id)}/attendance`
 export const setupPath = (slug: string, id: string) => `${sessionPath(slug, id)}/setup`
 export const drawPath = (slug: string, id: string) => `${sessionPath(slug, id)}/draw`
+export const matchPath = (slug: string, id: string, matchId: string) => `${sessionPath(slug, id)}/matches/${matchId}`

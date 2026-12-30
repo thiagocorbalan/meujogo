@@ -10,6 +10,7 @@ import {
   changeAccess,
   identityOf,
   later,
+  matchOf,
   sessionOf,
   sessionTeamsOf,
   SESSIONS_PATH,
@@ -668,11 +669,235 @@ describe("CA7: the teams of the 1st match", () => {
     })
   })
 
-  test("starting is not possible yet, and the note is always there", async () => {
+  test("the note about what starting locks is always there", async () => {
     await open()
 
-    expect(isDisabled(button("Começar a partida"))).toBe(true)
     expect(screen.getByText("A cor e os goleiros travam quando a partida começar.")).toBeDefined()
+  })
+})
+
+describe("UC-11: starting the 1st match", () => {
+  const START = `POST ${PATH}/matches`
+  const match = matchOf()
+  const MATCH_PATH = `${GAME_PATH}/matches/${match.id}`
+  const openMatch = { id: match.id, number: 1, status: "in_progress" as const, ...firstMatch, advancingTeamId: null }
+  const started = gameOf({}, "fixed", { status: "in_progress", setup: null, matches: [openMatch] })
+  const start = () => button("Começar a partida")
+  const routes = (api: { writes: () => { route: string }[] }) => api.writes().map(({ route }) => route)
+  const sheetOf = async (name: string) => within(await screen.findByRole("dialog", { name }))
+  const YELLOW_EMPTY = "Time Amarelo está sem goleiro"
+
+  function takesStart(api: { handlers: Record<string, unknown> }) {
+    api.handlers[START] = () => {
+      api.handlers[GET] = () => Response.json(started)
+      return Response.json(match, { status: 201 })
+    }
+  }
+  const leadsToTheMatch = () => waitFor(() => expect(navigation.replace.mock.calls).toEqual([[MATCH_PATH]]))
+
+  test("a saved setup starts at once, only one time, and leads to the match", async () => {
+    const api = await open(gameOf(bothIn))
+    takesStart(api)
+    fireEvent.click(start())
+    fireEvent.click(start())
+
+    await leadsToTheMatch()
+    expect(api.writes()).toEqual([{ route: START, body: firstMatch }])
+  })
+
+  test("what was not saved yet is saved before", async () => {
+    const api = await open(gameOf(available, "none"))
+    chooseMatch()
+    api.handlers[SAVE] = () => Response.json(gameOf({ firstMatch }, "none"))
+    takesStart(api)
+    fireEvent.click(start())
+
+    await leadsToTheMatch()
+    expect(routes(api)).toEqual([SAVE, START])
+  })
+
+  test("without the two teams, says what is missing and sends nothing", async () => {
+    const api = await open(gameOf({}, "none"))
+    fireEvent.click(start())
+
+    expect((await screen.findAllByRole("alert")).length).toBeGreaterThan(0)
+    expect(api.writes()).toEqual([])
+  })
+
+  test("a setup that is refused does not start", async () => {
+    const api = await open(gameOf(available, "none"))
+    chooseMatch()
+    api.handlers[SAVE] = () => refusedFields({ "firstMatch.teamAId": ["Time inválido."] })
+    fireEvent.click(start())
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Time inválido.")
+    expect(routes(api)).toEqual([SAVE])
+  })
+
+  test("saved but not started: says why, and the next try only starts", async () => {
+    const api = await open(gameOf(available, "none"))
+    chooseMatch()
+    const saved = gameOf({ firstMatch }, "none")
+    api.handlers[SAVE] = () => {
+      api.handlers[GET] = () => Response.json(saved)
+      return Response.json(saved)
+    }
+    api.handlers[START] = () => refusal(409, "empty_team", "O Time Preto está sem jogadores.")
+    fireEvent.click(start())
+
+    expect((await screen.findByRole("alert")).textContent).toBe("O Time Preto está sem jogadores.")
+    expect(closeTab()).toBe(false)
+    expect(pillsOf("Time A")).toContain("Time Amarelo *")
+    takesStart(api)
+    fireEvent.click(start())
+    await leadsToTheMatch()
+    expect(routes(api)).toEqual([SAVE, START, START])
+  })
+
+  test("asks about each empty goal before, and playing anyway starts", async () => {
+    const api = await open(gameOf({ firstMatch, missingGoalkeepers: [emptySide("a"), emptySide("b")] }))
+    takesStart(api)
+    fireEvent.click(start())
+    fireEvent.click((await sheetOf(YELLOW_EMPTY)).getByRole("button", { name: /^Jogar assim/ }))
+    const second = await sheetOf("Time Vermelho está sem goleiro")
+    expect(api.writes()).toEqual([])
+    fireEvent.click(second.getByRole("button", { name: /^Jogar assim/ }))
+
+    await leadsToTheMatch()
+    expect(routes(api)).toEqual([START])
+  })
+
+  test("with somebody in the last empty goal, saves and starts", async () => {
+    const api = await open(gameOf({ firstMatch, missingGoalkeepers: [emptySide("a")] }))
+    api.handlers[SAVE] = () => Response.json(gameOf(bothIn))
+    takesStart(api)
+    fireEvent.click(start())
+    fireEvent.click((await sheetOf(YELLOW_EMPTY)).getByRole("button", { name: /^Goleiro convidado/ }))
+    fireEvent.click((await sheetOf("Quem vai para o gol?")).getByRole("button", { name: /Enzo/ }))
+
+    await leadsToTheMatch()
+    expect(routes(api)).toEqual([SAVE, START])
+  })
+
+  test("closing the question starts nothing", async () => {
+    const api = await open(gameOf({ firstMatch, missingGoalkeepers: [emptySide("a"), emptySide("b")] }))
+    fireEvent.click(start())
+    fireEvent.click((await sheetOf(YELLOW_EMPTY)).getByRole("button", { name: "Fechar" }))
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(api.writes()).toEqual([])
+  })
+
+  test("playing anyway after only saving does not start", async () => {
+    const empty = gameOf({ firstMatch, missingGoalkeepers: [emptySide("a")] })
+    const api = await open(empty)
+    fireEvent.click(start())
+    fireEvent.click((await sheetOf(YELLOW_EMPTY)).getByRole("button", { name: "Fechar" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    api.handlers[SAVE] = () => Response.json(empty)
+    fireEvent.click(save())
+    fireEvent.click((await sheetOf(YELLOW_EMPTY)).getByRole("button", { name: /^Jogar assim/ }))
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(routes(api)).toEqual([SAVE])
+  })
+
+  test.each([
+    ["is refused", () => refusal(409, "match_in_progress", "Já tem uma partida rolando.")],
+    ["got lost", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("when the answer %s but there is a match, leads to it", async (_, answer) => {
+    const api = await open(gameOf(bothIn))
+    api.handlers[START] = () => {
+      api.handlers[GET] = () => Response.json(started)
+      return answer()
+    }
+    fireEvent.click(start())
+
+    await leadsToTheMatch()
+  })
+
+  test("a second tap while the game is read again changes nothing", async () => {
+    const api = await open(gameOf(bothIn))
+    const { response, answer } = later()
+    const readsBefore = api.reads().length
+    api.handlers[GET] = () => response
+    fireEvent.click(start())
+    await waitFor(() => expect(start().getAttribute("aria-busy")).toBe("true"))
+    fireEvent.click(start())
+    fireEvent.click(save())
+    expect(api.reads()).toHaveLength(readsBefore + 1)
+    takesStart(api)
+    answer(Response.json(gameOf(bothIn)))
+
+    await leadsToTheMatch()
+    expect(api.writes()).toEqual([{ route: START, body: firstMatch }])
+  })
+
+  test("a goalkeeper who gave up meanwhile is asked about before starting", async () => {
+    const api = await open(gameOf(bothIn))
+    api.handlers[GET] = () => Response.json(gameOf({ firstMatch, missingGoalkeepers: [emptySide("a")] }))
+    takesStart(api)
+    fireEvent.click(start())
+    const sheet = await sheetOf(YELLOW_EMPTY)
+    expect(api.writes()).toEqual([])
+    fireEvent.click(sheet.getByRole("button", { name: /^Jogar assim/ }))
+
+    await leadsToTheMatch()
+  })
+
+  test("one who gave up while the question was open is asked about too", async () => {
+    const api = await open(gameOf({ firstMatch, missingGoalkeepers: [emptySide("a")] }))
+    fireEvent.click(start())
+    const sheet = await sheetOf(YELLOW_EMPTY)
+    api.handlers[GET] = () => Response.json(gameOf({ firstMatch, missingGoalkeepers: [emptySide("a"), emptySide("b")] }))
+    fireEvent.click(sheet.getByRole("button", { name: /^Jogar assim/ }))
+
+    expect(await sheetOf("Time Vermelho está sem goleiro")).toBeDefined()
+    expect(api.writes()).toEqual([])
+  })
+
+  test("a game that cannot be read again does not start, and says why", async () => {
+    const api = await open(gameOf(bothIn))
+    api.handlers[GET] = () => Promise.reject(new TypeError("Failed to fetch"))
+    start().focus()
+    fireEvent.click(start())
+
+    expect((await screen.findByRole("alert", {}, { timeout: 3000 })).textContent).toMatch(/Sem conexão/)
+    expect(api.writes()).toEqual([])
+    expect(isDisabled(start())).toBe(false)
+  })
+
+  const drawnAgain = teams.map((team, index) => ({
+    ...team,
+    id: `55555555-5555-4555-8555-${String(index + 1).padStart(12, "0")}`,
+  }))
+  test.each([
+    ["drew again", gameOf({}, "none", { teams: drawnAgain })],
+    ["chose other teams for the match", gameOf({ firstMatch: { teamAId: yellow, teamBId: black } }, "none")],
+  ])("when another device %s, says it and starts nothing", async (_, changed) => {
+    const api = await open(gameOf({ firstMatch }, "none"))
+    api.handlers[GET] = () => Response.json(changed)
+    fireEvent.click(start())
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Os times mudaram. Confira o preparo e salve de novo.")
+    expect(api.writes()).toEqual([])
+    fireEvent.click(pills("Time A")[1]!)
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("when another device started meanwhile, leads to that match without sending anything", async () => {
+    const api = await open(gameOf(bothIn))
+    api.handlers[GET] = () => Response.json(started)
+    fireEvent.click(start())
+
+    await leadsToTheMatch()
+    expect(api.writes()).toEqual([])
+  })
+
+  test("opened after another device started, leads to the match", async () => {
+    render(started)
+
+    await leadsToTheMatch()
   })
 })
 

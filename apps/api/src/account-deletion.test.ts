@@ -15,7 +15,6 @@ import { IMAGE_STORE } from "./kernel/image-store.js"
 import { TRANSACTION_RUNNER } from "./kernel/transaction-runner.js"
 import { VENUE_VESTS } from "./kernel/venue-vests.js"
 import { AccountModule } from "./modules/account/account.module.js"
-import { ACCOUNT_ERROR_RESPONSES } from "./modules/account/presentation/account-error-responses.js"
 import { SESSION_ERROR_RESPONSES } from "./modules/sessions/presentation/session-error-responses.js"
 import { SessionsModule } from "./modules/sessions/sessions.module.js"
 import { databaseAnswering } from "./testing/fake-database.js"
@@ -57,11 +56,7 @@ async function start(answer: (text: string) => unknown[][]) {
       { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
       {
         provide: APP_FILTER,
-        useFactory: () =>
-          new DomainErrorFilter({
-            ...ACCOUNT_ERROR_RESPONSES,
-            ...SESSION_ERROR_RESPONSES,
-          }),
+        useFactory: () => new DomainErrorFilter(SESSION_ERROR_RESPONSES),
       },
     ],
   }).compile()
@@ -102,9 +97,29 @@ describe("DELETE /me with the sessions of the account", () => {
     }
   )
 
+  it("keeps the account of who is in a game in progress", async () => {
+    const { url, queries } = await start((text) => {
+      if (isSessionLock(text)) return [["session_1", "in_progress"]]
+      if (text.includes(`from "attendance"`)) return [["attendance_1"]]
+      return accountOfAna(text)
+    })
+
+    const response = await fetch(url, { method: "DELETE" })
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({
+      code: "session_in_progress",
+      message:
+        "Você está num jogo em andamento. Dá para excluir a conta quando ele acabar.",
+    })
+    const texts = queries.map(({ text }) => text)
+    expect(texts.some((text) => /^(delete|update)/.test(text))).toBe(false)
+    expect(texts.at(-1)).toBe("rollback")
+  })
+
   it("waits for the sessions with a limit, in the transaction of the deletion", async () => {
     const { url, queries } = await start((text) =>
-      isSessionLock(text) ? [["session_1"]] : accountOfAna(text)
+      isSessionLock(text) ? [["session_1", "drawn"]] : accountOfAna(text)
     )
 
     expect((await fetch(url, { method: "DELETE" })).status).toBe(204)

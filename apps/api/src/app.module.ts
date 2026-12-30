@@ -8,7 +8,6 @@ import { HealthModule } from "./health/health.module.js"
 import { ADMIN_THROTTLERS } from "./http/admin-throttler.guard.js"
 import { DomainErrorFilter } from "./http/domain-error.filter.js"
 import { AccountModule } from "./modules/account/account.module.js"
-import { ACCOUNT_ERROR_RESPONSES } from "./modules/account/presentation/account-error-responses.js"
 import { AdminModule } from "./modules/admin/admin.module.js"
 import { AuthModule } from "./modules/auth/auth.module.js"
 import { AUTH_ERROR_RESPONSES } from "./modules/auth/presentation/auth-error-responses.js"
@@ -65,7 +64,6 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
       provide: APP_FILTER,
       useFactory: () =>
         new DomainErrorFilter({
-          ...ACCOUNT_ERROR_RESPONSES,
           ...AUTH_ERROR_RESPONSES,
           ...FLAG_ERROR_RESPONSES,
           ...GROUP_ERROR_RESPONSES,

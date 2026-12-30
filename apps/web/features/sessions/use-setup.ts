@@ -4,11 +4,13 @@ import {
   type FieldSide,
   type SaveSetupRequest,
   type Session,
+  type StartMatchRequest,
 } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { fieldErrorsOf } from "../../lib/api-client"
-import { isSavingSession, useSaveSetup } from "./session-queries"
+import type { useStartMatch } from "./match-queries"
+import { isSavingSession, useRereadSession, useSaveSetup } from "./session-queries"
 import {
   changeVest,
   chooseGoalkeeper,
@@ -35,44 +37,75 @@ import {
 } from "./setup-draft"
 
 const NO_ERRORS: SetupErrors = { vests: {}, goals: {}, sides: {} }
-const NO_GOALS: ReadonlySet<string> = new Set()
 
-/** The question about the empty goals, one at a time. */
-type Asking = {
-  /** The ones that the person already chose to leave like that. */
+/** What the last button was for, and how far the question about the empty goals went, which asks about one at a time. */
+type Attempt = {
+  intent: "save" | "start"
+  /** The goals that the person already chose to leave like that. */
   leftEmpty: ReadonlySet<string>
-  /** What was saved gets here before the game that has it. */
-  wasShown: boolean
+  /** It waits because what was saved gets here before the game that has it. */
+  question: "none" | "waiting" | "shown"
 }
 
-type SetupOptions = { slug: string; session: DrawnSession; email: string; canAddToVenue: boolean }
+const TO_SAVE: Attempt = { intent: "save", leftEmpty: new Set(), question: "none" }
+const TO_START: Attempt = { ...TO_SAVE, intent: "start" }
 
-/** What the person changed until it is saved, and then the goals of the 1st match that are still empty. */
-export function useSetup({ slug, session, email, canAddToVenue }: SetupOptions) {
+type SetupOptions = {
+  slug: string
+  session: DrawnSession
+  email: string
+  canAddToVenue: boolean
+  starting: ReturnType<typeof useStartMatch>
+}
+
+/**
+ * What the person changed until it is saved, and then the goals of the 1st match that are still empty. The match
+ * starts once both are settled, when that is what the person asked for.
+ */
+export function useSetup({ slug, session, email, canAddToVenue, starting }: SetupOptions) {
   const queryClient = useQueryClient()
   const saving = useSaveSetup(slug, session.id, email)
+  const rereading = useRereadSession(slug, session.id)
   const [chosen, setChosen] = useState<SetupEdits>(NO_EDITS)
   const [errors, setErrors] = useState<SetupErrors>(NO_ERRORS)
   const [news, setNews] = useState("")
-  const [asking, setAsking] = useState<Asking | null>(null)
+  const [attempt, setAttempt] = useState(TO_SAVE)
+  /** Found out on the way to starting, so what was on the screen is not what would be played. */
+  const [hasMatchChanged, setHasMatchChanged] = useState(false)
 
   const standing = standingEdits(session, chosen)
   const edits = canAddToVenue ? standing : withoutVenueColors(standing)
   const draft = draftOf(session, edits)
-  const emptyGoal = asking ? firstEmpty(session, asking.leftEmpty) : null
-  if (asking && emptyGoal && !asking.wasShown) setAsking({ ...asking, wasShown: true })
+  const isAsking = attempt.question !== "none"
+  const emptyGoal = isAsking ? firstEmpty(session, attempt.leftEmpty) : null
+  if (attempt.question === "waiting" && emptyGoal) setAttempt({ ...attempt, question: "shown" })
   // Otherwise the question would come back by itself, over what the person is doing by then.
-  if (asking?.wasShown && !emptyGoal) setAsking(null)
+  if (attempt.question === "shown" && !emptyGoal) closeQuestion()
   /** The teams were drawn again on another device, and what was chosen or sent named the old ones. */
-  const haveTeamsChanged = standing !== chosen || (saving.isError && namesOldTeam(session, saving.variables))
+  const haveTeamsChanged =
+    hasMatchChanged || standing !== chosen || (saving.isError && namesOldTeam(session, saving.variables))
+
+  const isUnsaved = hasChanges(session, edits)
+  const isSaving = saving.isPending || rereading.isPending || starting.isPending
+
+  function closeQuestion() {
+    setAttempt({ ...attempt, question: "none" })
+  }
+
+  function resetOutcome() {
+    saving.reset()
+    rereading.reset()
+    starting.reset()
+    setHasMatchChanged(false)
+  }
 
   function edit(next: SetupEdits, happened = "") {
     // A second tap can come before the screen is drawn again.
     if (isSavingSession(queryClient, slug)) return
-    saving.reset()
+    resetOutcome()
     setErrors(NO_ERRORS)
     setNews(happened)
-    setAsking(null)
+    setAttempt(TO_SAVE)
     setChosen(next)
   }
 
@@ -83,70 +116,125 @@ export function useSetup({ slug, session, email, canAddToVenue }: SetupOptions) 
     edit(next, `${leftOther} ${goalNews(draft, draftOf(session, next))}`.trim())
   }
 
-  function send(request: SaveSetupRequest, leftEmpty: ReadonlySet<string>, onRefused?: (error: Error) => void) {
+  function send(request: SaveSetupRequest, current: Attempt, onRefused?: (error: Error) => void) {
     saving.mutate(request, {
       onSuccess: (saved) => {
         setChosen(NO_EDITS)
         setNews("")
-        setAsking(isDrawn(saved) && firstEmpty(saved, leftEmpty) ? { leftEmpty, wasShown: false } : null)
         toast.success("Preparo salvo.")
+        if (isDrawn(saved)) settle(saved, current)
       },
       onError: onRefused,
     })
   }
 
-  function save() {
-    if (isSavingSession(queryClient, slug)) return
-    saving.reset()
+  /** Asks about the next empty goal or, without any, does what the button was for. `game` is as the API has it now. */
+  function settle(game: DrawnSession, current: Attempt) {
+    const hasQuestion = askNext(game, current)
+    if (!hasQuestion && current.intent === "start" && game.setup.firstMatch) startMatch(game.setup.firstMatch)
+  }
+
+  function askNext(game: DrawnSession, current: Attempt): boolean {
+    const isMissing = firstEmpty(game, current.leftEmpty) !== null
+    setAttempt({ ...current, question: isMissing ? "waiting" : "none" })
+    return isMissing
+  }
+
+  /** Somebody can have left a goal, or started the match, since the game on the screen was read. */
+  function settleAsItIsNow(current: Attempt) {
+    setAttempt({ ...current, question: "none" })
+    rereading.mutate(undefined, {
+      onSuccess: (latest) => {
+        if (!latest || !isDrawn(latest)) return
+        if (isSameMatch(session, latest)) settle(latest, current)
+        else setHasMatchChanged(true)
+      },
+    })
+  }
+
+  function startMatch(teams: StartMatchRequest) {
+    if (!isSavingSession(queryClient, slug)) starting.mutate(teams)
+  }
+
+  function submit(next: Attempt) {
+    resetOutcome()
+    setAttempt(next)
     setChosen(edits)
     const request = requestOf(session, edits)
     const parsed = saveSetupRequestSchema.safeParse(request)
     setErrors(parsed.success ? NO_ERRORS : errorsByPlace(request, fieldsOf(parsed.error.issues), draft.match))
     if (parsed.success) {
-      send(parsed.data, NO_GOALS, (error) => setErrors(errorsByPlace(request, fieldErrorsOf(error), draft.match)))
+      send(parsed.data, next, (error) => setErrors(errorsByPlace(request, fieldErrorsOf(error), draft.match)))
     }
+  }
+
+  function save() {
+    if (!isSavingSession(queryClient, slug)) submit(TO_SAVE)
+  }
+
+  function start() {
+    if (isSavingSession(queryClient, slug)) return
+    if (isUnsaved || !session.setup.firstMatch) return submit(TO_START)
+    resetOutcome()
+    setErrors(NO_ERRORS)
+    settleAsItIsNow(TO_START)
   }
 
   /** Saves again, now with somebody in the empty goal. */
   function fillGoal(goalkeeper: GoalkeeperRequest) {
     // The sheet can still be tapped on its way out.
-    if (!asking || isSavingSession(queryClient, slug)) return
+    if (!isAsking || isSavingSession(queryClient, slug)) return
     const saved = requestOf(session, edits)
     const request = { ...saved, goalkeepers: [...saved.goalkeepers, goalkeeper] }
     const parsed = saveSetupRequestSchema.safeParse(request)
-    if (parsed.success) return send(parsed.data, asking.leftEmpty)
+    if (parsed.success) return send(parsed.data, attempt)
     // The game changed behind the question: what is wrong shows on the screen, under it.
-    setAsking(null)
+    closeQuestion()
     setErrors(errorsByPlace(request, fieldsOf(parsed.error.issues), draft.match))
   }
 
   function leaveEmpty({ key }: EmptyGoal) {
-    if (!asking) return
-    const leftEmpty = new Set([...asking.leftEmpty, key])
-    saving.reset()
-    setAsking(firstEmpty(session, leftEmpty) ? { leftEmpty, wasShown: false } : null)
+    if (!isAsking || isSavingSession(queryClient, slug)) return
+    resetOutcome()
+    const next = { ...attempt, leftEmpty: new Set([...attempt.leftEmpty, key]) }
+    if (!askNext(session, next) && next.intent === "start") settleAsItIsNow(next)
+  }
+
+  /** Whoever closes the question did not agree to start the match like that. */
+  function dismissGoal(goal: EmptyGoal) {
+    if (attempt.intent === "start") closeQuestion()
+    else leaveEmpty(goal)
   }
 
   return {
     draft,
     news,
     errors: haveTeamsChanged ? NO_ERRORS : errors,
-    failure: saving.error,
+    failure: saving.error ?? rereading.error ?? starting.error,
     haveTeamsChanged,
-    isUnsaved: hasChanges(session, edits),
-    isSaving: saving.isPending,
+    isUnsaved,
+    isSaving,
+    isStarting: isSaving && attempt.intent === "start",
     emptyGoal,
     pickVest: (teamId: string, vest: TeamVest) => edit(changeVest(edits, teamId, vest)),
     pickGoalkeeper: (key: string, choice: GoalChoice | null) => edit(chooseGoalkeeper(edits, key, choice)),
     pickTeam,
     save,
+    start,
     fillGoal,
     leaveEmpty,
+    dismissGoal,
   }
 }
 
 function firstEmpty(session: DrawnSession, skipped: ReadonlySet<string>): EmptyGoal | null {
   return missingInMatch(session).find(({ key }) => !skipped.has(key)) ?? null
+}
+
+function isSameMatch({ setup: one }: DrawnSession, { setup: other }: DrawnSession): boolean {
+  return (
+    one.firstMatch?.teamAId === other.firstMatch?.teamAId && one.firstMatch?.teamBId === other.firstMatch?.teamBId
+  )
 }
 
 function namesOldTeam({ teams }: Session, request: SetupRequestDraft): boolean {

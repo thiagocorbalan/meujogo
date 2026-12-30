@@ -7,6 +7,7 @@ import {
   Inject,
   Req,
   Res,
+  UseFilters,
   UseGuards,
 } from "@nestjs/common"
 import {
@@ -17,6 +18,7 @@ import {
 } from "@meujogo/shared"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { CurrentUser } from "../../../http/current-user.decorator.js"
+import { DomainErrorFilter } from "../../../http/domain-error.filter.js"
 import { OptionalBody } from "../../../http/optional-body.decorator.js"
 import { SessionGuard } from "../../../http/session.guard.js"
 import { toWebHeaders } from "../../../http/web-headers.js"
@@ -29,9 +31,12 @@ import {
 import { IMAGE_STORE, type ImageStore } from "../../../kernel/image-store.js"
 import { DeleteAccount } from "../application/delete-account.js"
 import { GetAccount } from "../application/get-account.js"
+import { ACCOUNT_ERROR_RESPONSES } from "./account-error-responses.js"
 
 @Controller("me")
 @UseGuards(SessionGuard)
+// `session_in_progress` has another text here than in the routes of a session.
+@UseFilters(new DomainErrorFilter(ACCOUNT_ERROR_RESPONSES))
 export class AccountController {
   constructor(
     private readonly getAccount: GetAccount,

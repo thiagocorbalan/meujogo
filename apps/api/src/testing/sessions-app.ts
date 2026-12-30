@@ -21,6 +21,10 @@ import { ACCOUNT_ATTENDANCE } from "../modules/sessions/application/ports/accoun
 import { ROSTER_READER } from "../modules/sessions/application/ports/attendance-roster.js"
 import { ATTENDANCE_WRITER } from "../modules/sessions/application/ports/attendance-writer.js"
 import { DRAW_WRITER } from "../modules/sessions/application/ports/draw-writer.js"
+import {
+  MATCH_READER,
+  MATCH_WRITER,
+} from "../modules/sessions/application/ports/match-store.js"
 import { PLAYER_ATTRIBUTES_READER } from "../modules/sessions/application/ports/player-attributes-reader.js"
 import { PLAYER_REGISTRY } from "../modules/sessions/application/ports/player-registry.js"
 import { SESSION_FINDER } from "../modules/sessions/application/ports/session-finder.js"
@@ -127,6 +131,8 @@ export async function openSessionsApp(
     VEST_SET_READER,
     SETUP_READER,
     SETUP_WRITER,
+    MATCH_READER,
+    MATCH_WRITER,
   ]) {
     builder.overrideProvider(port).useValue(store)
   }

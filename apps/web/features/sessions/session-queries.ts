@@ -2,17 +2,30 @@ import {
   currentSessionResponseSchema,
   sessionSchema,
   type CreateSessionRequest,
+  type GameSessionStatus,
   type SaveDrawRequest,
   type SaveSetupRequest,
   type Session,
 } from "@meujogo/shared"
-import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryClient, type UseMutationResult } from "@tanstack/react-query"
 import { ApiError, apiGet, apiWrite, codeOf } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import { AccountNotConfirmedError, confirmAccount, isStillSignedIn } from "../access/access-query"
 import { courtsKey } from "../courts/court-queries"
 import { groupQuery, isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
+import { received, type Received } from "./server-clock"
 import { isOpen } from "./session-status"
+
+/** A session as it is kept here, where the time since the last match goes on counting. */
+export type TimedSession = Session & { changeover: Received<NonNullable<Session["changeover"]>> | null }
+
+/** Reads a session at the moment that it gets here. */
+const timedSessionSchema = {
+  parse(value: unknown): TimedSession {
+    const session = sessionSchema.parse(value)
+    return { ...session, changeover: session.changeover && received(session.changeover) }
+  },
+}
 
 export const sessionsPath = (slug: string) => `/groups/${slug}/sessions`
 export const sessionPathOf = (slug: string, id: string) => `${sessionsPath(slug)}/${id}`
@@ -41,7 +54,7 @@ export function sessionQuery(slug: string, id: string) {
     queryKey: [...sessionsKey(slug), "detail", id],
     queryFn: async ({ client }) => {
       try {
-        const session = await apiGet(sessionPathOf(slug, id), sessionSchema)
+        const session = await apiGet(sessionPathOf(slug, id), timedSessionSchema)
         if (!isOpen(session.status)) forgetCurrentSession(client, slug)
         return session
       } catch (error) {
@@ -53,14 +66,37 @@ export function sessionQuery(slug: string, id: string) {
       }
     },
     ...apiQueryDefaults,
-    // Whoever gives up leaves a team, and that happens all the time until the game starts.
-    staleTime: ({ state }) => (state.data?.status === "drawn" ? 0 : apiQueryDefaults.staleTime),
+    // Off by default for `networkMode: "always"`.
+    refetchOnReconnect: true,
+    // Whoever gives up leaves a team until the game starts, and from then on matches start and end all the time.
+    staleTime: ({ state }) => (isMoving(state.data?.status) ? 0 : apiQueryDefaults.staleTime),
   })
+}
+
+function isMoving(status: GameSessionStatus | undefined): boolean {
+  return status === "drawn" || status === "in_progress"
 }
 
 export function useReloadSession(slug: string, id: string): () => void {
   const queryClient = useQueryClient()
   return () => void queryClient.invalidateQueries({ queryKey: sessionQuery(slug, id).queryKey })
+}
+
+/** The game as it is now, for a decision that cannot rest on the one on the screen. Nothing is saved meanwhile. */
+export function useRereadSession(slug: string, id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: sessionsKey(slug),
+    mutationFn: () => queryClient.fetchQuery({ ...sessionQuery(slug, id), staleTime: 0 }),
+    networkMode: "always",
+  })
+}
+
+/** For what changes the session without telling how it is now. */
+export function invalidateSession(queryClient: QueryClient, slug: string, id: string): void {
+  for (const queryKey of [sessionQuery(slug, id).queryKey, attendanceKey(slug, id), currentSessionQuery(slug).queryKey]) {
+    void queryClient.invalidateQueries({ queryKey })
+  }
 }
 
 /** For a game that is over: an old answer, even while it is read again, would make the tab Jogo lead back to it. */
@@ -72,9 +108,9 @@ export function useCreateSession(slug: string, email: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: sessionsKey(slug),
-    mutationFn: async (request: CreateSessionRequest): Promise<Session> => {
+    mutationFn: async (request: CreateSessionRequest): Promise<TimedSession> => {
       await confirmAccount(queryClient, email)
-      return apiWrite("POST", sessionsPath(slug), sessionSchema, request)
+      return apiWrite("POST", sessionsPath(slug), timedSessionSchema, request)
     },
     networkMode: "always",
     onSuccess: (session) => {
@@ -90,32 +126,32 @@ export function useCreateSession(slug: string, email: string) {
 }
 
 export function useCancelSession(slug: string, id: string, email: string) {
-  return useSessionWrite(slug, email, () => apiWrite("POST", `${sessionPathOf(slug, id)}/cancel`, sessionSchema))
+  return useSessionWrite(slug, email, () => apiWrite("POST", `${sessionPathOf(slug, id)}/cancel`, timedSessionSchema))
 }
 
 export function useSaveDraw(slug: string, id: string, email: string) {
   return useSessionWrite(slug, email, (request: SaveDrawRequest) =>
-    apiWrite("PUT", `${sessionPathOf(slug, id)}/draw`, sessionSchema, request)
+    apiWrite("PUT", `${sessionPathOf(slug, id)}/draw`, timedSessionSchema, request)
   )
 }
 
 /** The vests, the goalkeepers and the teams of the 1st match, all at once. */
 export function useSaveSetup(slug: string, id: string, email: string) {
   return useSessionWrite(slug, email, (request: SaveSetupRequest) =>
-    apiWrite("PUT", `${sessionPathOf(slug, id)}/setup`, sessionSchema, request)
+    apiWrite("PUT", `${sessionPathOf(slug, id)}/setup`, timedSessionSchema, request)
   )
 }
 
 /** Throws the teams away, and the session goes back to taking the attendance. */
 export function useReopenSession(slug: string, id: string, email: string) {
-  return useSessionWrite(slug, email, () => apiWrite("POST", `${sessionPathOf(slug, id)}/reopen`, sessionSchema))
+  return useSessionWrite(slug, email, () => apiWrite("POST", `${sessionPathOf(slug, id)}/reopen`, timedSessionSchema))
 }
 
-/** What changes the session without anything to fill in. */
-export type SessionChange = ReturnType<typeof useCancelSession>
+/** What changes the session, or its match, without anything to fill in. */
+export type SessionChange = Pick<UseMutationResult<unknown, Error, void>, "mutate" | "reset" | "isPending" | "error">
 
 /** A write that the API answers with the whole session. */
-function useSessionWrite<Input = void>(slug: string, email: string, write: (input: Input) => Promise<Session>) {
+function useSessionWrite<Input = void>(slug: string, email: string, write: (input: Input) => Promise<TimedSession>) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: sessionsKey(slug),
@@ -131,7 +167,7 @@ function useSessionWrite<Input = void>(slug: string, email: string, write: (inpu
   })
 }
 
-async function storeSession(queryClient: QueryClient, slug: string, session: Session, sender: string): Promise<void> {
+async function storeSession(queryClient: QueryClient, slug: string, session: TimedSession, sender: string): Promise<void> {
   const { queryKey } = sessionQuery(slug, session.id)
   // Canceling would stop what the next account is reading.
   if (!isStillSignedIn(queryClient, sender)) return

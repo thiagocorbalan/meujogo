@@ -43,6 +43,7 @@ import { VenueArchivedError } from "./kernel/venue-archived.error.js"
 import {
   AccountBusyError,
   AccountDeletionChangedError,
+  AccountInGameError,
   OwnerMustTransferGroupError,
   SuperadminIsProtectedError,
 } from "./modules/account/domain/account-errors.js"
@@ -94,6 +95,15 @@ import {
   SessionInProgressError,
   SessionSameDayError,
 } from "./modules/sessions/domain/session-errors.js"
+import {
+  EmptyTeamError,
+  MatchInProgressError,
+  MatchLimitReachedError,
+  MatchNotRunningError,
+  OnlyAdminBeforeTimeError,
+  SameTeamError,
+  TooManyPausesError,
+} from "./modules/sessions/domain/match-errors.js"
 import {
   DefaultVenueRequiredError,
   VenueHasSessionsError,
@@ -160,6 +170,11 @@ describe("AppModule sessions", () => {
     ["PUT", "sessions/1/attendance/me"],
     ["PUT", "sessions/1/attendance/1"],
     ["POST", "sessions/1/queue/promote"],
+    ["POST", "sessions/1/matches"],
+    ["GET", "sessions/1/matches/1"],
+    ["POST", "sessions/1/matches/1/pause"],
+    ["POST", "sessions/1/matches/1/resume"],
+    ["POST", "sessions/1/matches/1/finish"],
   ])("asks for a session on %s %s of a group", async (method, path) => {
     failure = new UnauthenticatedError()
 
@@ -263,6 +278,39 @@ describe("AppModule account", () => {
 
 describe("AppModule error filters", () => {
   it.each([
+    [new OwnerMustTransferGroupError([]), 409, "owner_must_transfer_group"],
+    [new SuperadminIsProtectedError(), 409, "superadmin_is_protected"],
+    [new AccountBusyError(), 503, "account_busy"],
+    [new AccountDeletionChangedError(), 409, "account_deletion_changed"],
+    [new UnauthenticatedError(), 401, "unauthenticated"],
+    [new Error("boom"), 500, "internal_error"],
+  ])("answer %o in the account with %i and %s", async (error, status, code) => {
+    failure = error
+
+    const response = await fetch(url, { method: "DELETE" })
+
+    expect(response.status).toBe(status)
+    expect(await response.json()).toMatchObject({ code })
+  })
+
+  it("answer the same code with the text of the place", async () => {
+    const messageOf = async (method: string) => {
+      const response = await fetch(url, { method })
+      expect(response.status).toBe(409)
+      const body = await response.json()
+      expect(body).toMatchObject({ code: "session_in_progress" })
+      return (body as { message: string }).message
+    }
+
+    failure = new SessionInProgressError()
+    expect(await messageOf("GET")).toBe("Tem um jogo rolando agora.")
+    failure = new AccountInGameError()
+    expect(await messageOf("DELETE")).toBe(
+      "Você está num jogo em andamento. Dá para excluir a conta quando ele acabar."
+    )
+  })
+
+  it.each([
     [new UnauthenticatedError(), 401, "unauthenticated"],
     [new SignInCodeRateLimitedError(), 429, "sign_in_code_rate_limited"],
     [new InvalidEmailAddressError(), 400, "invalid_email"],
@@ -287,10 +335,6 @@ describe("AppModule error filters", () => {
     [new RulesBusyError(), 503, "rules_busy"],
     [new PlayerRequestedError(), 409, "player_requested"],
     [new PlayerRemovedError(), 409, "player_removed"],
-    [new OwnerMustTransferGroupError([]), 409, "owner_must_transfer_group"],
-    [new SuperadminIsProtectedError(), 409, "superadmin_is_protected"],
-    [new AccountBusyError(), 503, "account_busy"],
-    [new AccountDeletionChangedError(), 409, "account_deletion_changed"],
     [new InviteExpiredError(), 410, "invite_expired"],
     [new GroupUnavailableError(), 410, "group_unavailable"],
     [new PlayerAlreadyClaimedError(), 409, "player_already_claimed"],
@@ -309,6 +353,13 @@ describe("AppModule error filters", () => {
     [new GoalkeeperLimitReachedError(2), 409, "goalkeeper_limit_reached"],
     [new AnswerDeadlinePassedError(), 409, "answer_deadline_passed"],
     [new NoOpenSpotError(), 409, "no_open_spot"],
+    [new MatchInProgressError(), 409, "match_in_progress"],
+    [new MatchLimitReachedError(), 409, "match_limit_reached"],
+    [new SameTeamError(), 409, "same_team"],
+    [new EmptyTeamError("Time Azul"), 409, "empty_team"],
+    [new TooManyPausesError(), 409, "too_many_pauses"],
+    [new MatchNotRunningError(), 409, "match_not_running"],
+    [new OnlyAdminBeforeTimeError(), 403, "only_admin_before_time"],
     [new Error("boom"), 500, "internal_error"],
   ])("answer %o with %i and %s", async (error, status, code) => {
     failure = error

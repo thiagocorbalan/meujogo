@@ -91,8 +91,9 @@ export function useSaveAttendance(slug: string, id: string, email: string): (wri
       // An injury, and the end of one, also change the player.
       refreshPlayers(queryClient, slug)
     },
-    onError: (error, { player }) => {
-      toast.error(refusalText(error), { description: unchangedText(player) })
+    onError: (error, { player, sender }) => {
+      const description = isStillSignedIn(queryClient, sender) ? unchangedText(player) : undefined
+      toast.error(refusalText(error), { description })
       refreshAfterRefusal(queryClient, slug, error)
       if (isSessionOver(error)) void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
     },

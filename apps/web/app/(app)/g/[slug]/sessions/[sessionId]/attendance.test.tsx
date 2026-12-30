@@ -283,6 +283,19 @@ describe("the player answers", () => {
     expect(await screen.findByText("Guga")).toBeDefined()
   })
 
+  test("a refusal that arrives after somebody else signed in does not speak of whose answer it was", async () => {
+    const { handlers, queryClient, writes } = await open(asRodrigo())
+    const { response, answer } = later()
+    handlers[ANSWER] = () => response
+    tap("Vou jogar")
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    await signInAsMarta(queryClient)
+    answer(refusal(409, "invalid_transition", "Não dá para fazer isso agora."))
+
+    expect(await screen.findByText("Não dá para fazer isso agora.")).toBeDefined()
+    expect(screen.queryByText(/não mudou/)).toBeNull()
+  })
+
   test("sends nothing when somebody else signed in on another tab", async () => {
     const api = await open(asRodrigo())
     auth.getSession.mockResolvedValue({ data: { ...SESSION, user: { ...SESSION.user, email: "marta@email.com" } }, error: null })

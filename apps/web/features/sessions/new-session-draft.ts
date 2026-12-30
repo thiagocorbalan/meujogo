@@ -9,6 +9,8 @@ import type { DateTimeFieldProps } from "@meujogo/ui/components/mj/date-time-fie
 import { ApiError, codeOf, errorText, fieldErrorsOf } from "../../lib/api-client"
 import { toClock, toInstant, type Clock } from "./game-clock"
 
+const COURT_GONE = "Escolha uma das quadras ativas do grupo."
+
 export type NewSessionDraft = Clock & { venueId: string | null }
 export type NewSessionErrors = NonNullable<DateTimeFieldProps["errors"]> & { venueId?: string }
 
@@ -37,6 +39,8 @@ export function refusedFields(error: Error): NewSessionErrors {
   const code = codeOf(error)
   if (code === "session_already_exists") return { time: errorText(error) }
   if (code === "venue_archived") return { venueId: errorText(error) }
+  // The court is all that the request points at, and a group that is gone takes the screen away.
+  if (code === "not_found") return { venueId: COURT_GONE }
   const { startsAt, venueId } = fieldErrorsOf(error)
   return errorsOf("date", startsAt, venueId)
 }

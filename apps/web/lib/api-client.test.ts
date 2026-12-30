@@ -1,3 +1,6 @@
+// jsdom exposes no ReadableStream inside a VM context, and nothing here needs a DOM.
+// @vitest-environment node
+
 import { groupListSchema, playerPhotoSchema } from "@meujogo/shared"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import {

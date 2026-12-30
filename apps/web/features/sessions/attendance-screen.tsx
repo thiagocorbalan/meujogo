@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query"
 import { DetailScreen } from "../group-shell/detail-screen"
 import { LoadError } from "../group-shell/load-error"
 import { useCurrentGroup } from "../group-shell/use-current-group"
+import { useSessionLive } from "../live/use-session-live"
 import { AttendancePanel } from "./attendance-panel"
 import { CanceledNotice } from "./canceled-notice"
 import { SessionLoading } from "./session-loading"
@@ -31,6 +32,7 @@ export function AttendanceScreen() {
 
 function GameAttendance({ group, id, email }: { group: GroupSummary; id: string; email: string }) {
   const { data: session, error, refetch } = useQuery(sessionQuery(group.slug, id))
+  useSessionLive(group.slug, id)
 
   if (session === undefined) return error ? <LoadError onRetry={() => void refetch()} /> : <SessionLoading />
   if (session === null) return <SessionNotFound slug={group.slug} />

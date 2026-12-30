@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query"
 import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
 import { useCurrentGroup } from "../group-shell/use-current-group"
+import { useSessionLive } from "../live/use-session-live"
 import { AttendancePanel } from "./attendance-panel"
 import { CancelSession } from "./cancel-session"
 import { CanceledNotice } from "./canceled-notice"
@@ -46,6 +47,7 @@ function Game({ group, id, email }: GameProps) {
   const { slug, role } = group
   const canceledRef = useRef<HTMLDivElement>(null)
   const { data: session, error, refetch } = useQuery(sessionQuery(slug, id))
+  useSessionLive(slug, id)
 
   if (session === undefined) return error ? <LoadError onRetry={() => void refetch()} /> : <SessionLoading />
   if (session === null) return <SessionNotFound slug={slug} />

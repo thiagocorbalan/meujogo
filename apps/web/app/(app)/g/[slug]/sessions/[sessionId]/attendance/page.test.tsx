@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { AttendanceResponse, GameSessionStatus, GroupRole, SessionTeam } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION } from "../../../../../../../features/group-shell/testing"
+import { FakeEventSource } from "../../../../../../../features/live/test-support"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
 import {
   attendanceOf,
@@ -195,4 +196,15 @@ describe("the screen", () => {
 
     expect(await screen.findByText("Não encontramos esse jogo.")).toBeDefined()
   })
+})
+
+test("what others answer shows without reloading", async () => {
+  const api = await open("in_progress", "admin")
+  await waitFor(() => expect(FakeEventSource.open).toHaveLength(1))
+  api.handlers[`GET ${PATH}/attendance`] = () =>
+    Response.json(attendanceOf({ players: [attendancePlayerOf({ name: "Chegou Agora", status: "queued" })] }))
+  FakeEventSource.last.update({ changes: ["attendance"] })
+
+  expect(await screen.findByText("Chegou Agora")).toBeDefined()
+  expect(FakeEventSource.opened).toHaveLength(1)
 })

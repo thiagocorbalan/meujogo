@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } fro
 import type { GroupRole, Match, MatchEvent, PauseRequest, RecordEventRequest, ResumeRequest, SessionMatch } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION } from "../../../../../../../../features/group-shell/testing"
+import { FakeEventSource } from "../../../../../../../../features/live/test-support"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../../features/players/test-support"
 import { later, matchOf as anyMatchOf, sessionOf, SESSIONS_PATH, sessionTeamsOf, signInAsMarta } from "../../../../../../../../features/sessions/test-support"
 import Page from "./page"
@@ -1245,5 +1246,141 @@ describe("the other states", () => {
     fireEvent.click(retry)
 
     expect(await screen.findByRole("timer")).toBeDefined()
+  })
+})
+
+describe("the channel of the match", () => {
+  const scoreIs = (a: number, b: number) =>
+    waitFor(() => expect(screen.getByLabelText(`Time Amarelo ${String(a)}, Time Vermelho ${String(b)}`)).toBeDefined())
+  const withGoals = (events: MatchEvent[], serverNow: string, fields: Partial<Match> = {}) => {
+    const goals = (teamId: string) => events.filter((event) => event.teamId === teamId).length
+    return matchOf({ events, score: { a: goals(match.teams.a.id), b: goals(match.teams.b.id) }, serverNow: at(serverNow), ...fields })
+  }
+
+  async function openLive(role?: GroupRole, game = session) {
+    const api = await open({}, role, game)
+    await waitFor(() => expect(FakeEventSource.open).toHaveLength(1))
+    return api
+  }
+
+  /** What the API has from now on, and tells about. */
+  function publish(api: Api, latest: Match) {
+    api.handlers[GET] = () => Response.json(latest)
+    act(() => FakeEventSource.last.update({ changes: ["match"], matchId: match.id }))
+  }
+
+  /** Tells about the match, and waits until it was read again. */
+  async function reread(api: Api, latest: Match) {
+    const { length } = matchReads(api)
+    publish(api, latest)
+    await waitFor(() => expect(matchReads(api).length).toBeGreaterThan(length))
+    await settled(api)
+  }
+
+  test("is only one, for the match and its session", async () => {
+    const api = await openLive()
+    await reread(api, match)
+    expect(FakeEventSource.opened).toHaveLength(1)
+    expect(FakeEventSource.last.url).toContain(`${SESSIONS_PATH}/${session.id}/events`)
+  })
+
+  test("shows the goal, the pause, the resume and the end of another device", async () => {
+    const api = await openLive("player")
+    const goal = goalOf(caio, { recordedByMe: false })
+    publish(api, withGoals([goal], "03:10"))
+    await scoreIs(0, 1)
+
+    const pause = { clientEventId: PAUSE_ID, pausedAt: at("03:20"), resumedAt: null }
+    publish(api, withGoals([goal], "03:30", { pauses: [pause] }))
+    expect(await screen.findByText("Pausado")).toBeDefined()
+    expect(time()).toBe("06:40")
+
+    publish(api, withGoals([goal], "04:00", { pauses: [{ ...pause, resumedAt: at("03:50") }] }))
+    await waitFor(() => expect(screen.queryByText("Pausado")).toBeNull())
+    expect(time()).toBe("06:30")
+
+    publish(api, withGoals([goal], "05:00", { status: "finished", endedAt: at("05:00") }))
+    expect(await screen.findByText("Encerrada")).toBeDefined()
+  })
+
+  test("has the time of the server at each read, whatever the device says", async () => {
+    const api = await openLive()
+    pass(40)
+    await reread(api, matchOf({ serverNow: at("03:42") }))
+    expect(time()).toBe("06:18")
+  })
+
+  test("a goal of this device counts once when its update comes before its answer", async () => {
+    const api = await openLive()
+    const { response, answer } = later()
+    api.handlers[EVENTS] = () => response
+    fireEvent.click(button("Marcar gol de Caio"))
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    const { clientEventId: id } = api.writes()[0]?.body as RecordEventRequest
+    const written = withGoals([goalOf(caio, { id })], "03:01")
+    publish(api, written)
+    await waitFor(() => expect(matchReads(api)).toHaveLength(2))
+    await scoreIs(0, 1)
+
+    answer(Response.json(written))
+    await settled(api)
+    await scoreIs(0, 1)
+  })
+
+  test("a goal on its way stays on the score with the one of another device", async () => {
+    const api = await openLive()
+    api.handlers[EVENTS] = () => new Promise(() => {})
+    fireEvent.click(button("Marcar gol de Caio"))
+    publish(api, withGoals([goalOf(ana, { recordedByMe: false })], "03:05"))
+
+    await scoreIs(1, 1)
+  })
+
+  test("a read from before what is on the screen does not take the score back", async () => {
+    const api = await openLive()
+    await reread(api, withGoals([goalOf(caio)], "03:10"))
+    await reread(api, matchOf({ serverNow: at("03:05") }))
+    await scoreIs(0, 1)
+  })
+
+  test("a goal of another device that was being read is not lost to the answer of a command", async () => {
+    const api = await openLive()
+    const [command, read] = [later(), later()]
+    api.handlers[EVENTS] = () => command.response
+    fireEvent.click(button("Marcar gol de Caio"))
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    const { clientEventId: id } = api.writes()[0]?.body as RecordEventRequest
+    const mine = goalOf(caio, { id })
+    const both = withGoals([mine, goalOf(ana, { recordedByMe: false })], "03:05")
+    api.handlers[GET] = () => read.response
+    act(() => FakeEventSource.last.update({ changes: ["match"], matchId: match.id }))
+    await waitFor(() => expect(matchReads(api)).toHaveLength(2))
+
+    api.handlers[GET] = () => Response.json(both)
+    command.answer(Response.json(withGoals([mine], "03:01")))
+    await scoreIs(1, 1)
+  })
+
+  test("the question of the assist and the open sheet stay through a read", async () => {
+    const api = await openLive("admin", withAssists)
+    api.handlers[EVENTS] = () => new Promise(() => {})
+    fireEvent.click(button("Marcar gol de Ana"))
+    expect(screen.getByRole("region", { name: "Assistência de?" })).toBeDefined()
+    await reread(api, withGoals([goalOf(caio, { recordedByMe: false })], "03:05"))
+    expect(screen.getByRole("region", { name: "Assistência de?" })).toBeDefined()
+
+    fireEvent.click(button("Pênalti"))
+    const caioRow = await within(await screen.findByRole("group", { name: "Quem bate?" })).findByRole("button", { name: "Caio" })
+    settle()
+    fireEvent.click(caioRow)
+    const result = await screen.findByRole("button", { name: "Defendido" })
+    await reread(api, withGoals([goalOf(caio, { recordedByMe: false })], "03:09"))
+    expect(result.isConnected).toBe(true)
+  })
+
+  test("closes with the screen", async () => {
+    await openLive()
+    cleanup()
+    expect(FakeEventSource.open).toHaveLength(0)
   })
 })

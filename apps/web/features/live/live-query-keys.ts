@@ -1,7 +1,6 @@
 import type { LiveSubject, LiveUpdate } from "@meujogo/shared"
 import type { QueryKey } from "@tanstack/react-query"
-import { matchQuery } from "../sessions/match-queries"
-import { attendanceKey, currentSessionQuery, sessionQuery } from "../sessions/session-queries"
+import { attendanceKey, matchesKey, matchKey, sessionKeys, sessionQuery } from "../sessions/session-queries"
 
 /** The session that a channel is about. */
 export interface LivePlace {
@@ -21,19 +20,13 @@ export function allKeys(place: LivePlace): QueryKey[] {
 
 function keysOf({ slug, sessionId }: LivePlace, subject: LiveSubject, matchId: string | undefined): QueryKey[] {
   const session = sessionQuery(slug, sessionId).queryKey
-  const attendance = attendanceKey(slug, sessionId)
   switch (subject) {
     case "session":
-      return [session, attendance, currentSessionQuery(slug).queryKey]
+      return sessionKeys(slug, sessionId)
     case "attendance":
     case "teams":
-      return [session, attendance]
+      return [session, attendanceKey(slug, sessionId)]
     case "match":
-      return [session, matchId === undefined ? everyMatchKey({ slug, sessionId }) : matchKey({ slug, sessionId }, matchId)]
+      return [session, matchId === undefined ? matchesKey(slug, sessionId) : matchKey(slug, sessionId, matchId)]
   }
 }
-
-const matchKey = (place: LivePlace, matchId: string) => matchQuery({ ...place, matchId }).queryKey
-
-/** What the keys of all the matches of a session start with. */
-const everyMatchKey = (place: LivePlace): QueryKey => matchKey(place, "").slice(0, -1)

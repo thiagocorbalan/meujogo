@@ -1,5 +1,6 @@
 import type { Match, MatchEvent, MatchTeam } from "@meujogo/shared"
 import { displayName } from "../../players/player-names"
+import { idIn } from "../application/command-ids"
 import type { EventIntent } from "../application/command-of"
 import type { FailedCommand } from "../application/command-store"
 import type { EventChange } from "../application/event-change"
@@ -92,7 +93,8 @@ type ToldMatch = Pick<Match, "teams" | "number" | "events" | "voidedEventIds">
 
 /** Without an answer, only the match can tell whether it worked. */
 export function failureText(match: ToldMatch, { command, mayBeWritten }: Failure, reason: string): string {
-  if (command.type === "undo" && !mayBeWritten && match.voidedEventIds.includes(command.targetId)) return VOIDED_BY_ADMIN_TEXT
+  const eventId = command.type === "undo" ? command.targetId : idIn(command)
+  if (!mayBeWritten && eventId !== null && match.voidedEventIds.includes(eventId)) return VOIDED_BY_ADMIN_TEXT
   const { subject, done, whereToCheck } = failedOf(match, command)
   if (mayBeWritten) return `${subject} pode não ter sido ${done}. Ficamos sem resposta: confira ${whereToCheck}.`
   return `${subject} não foi ${done}. ${reason}`

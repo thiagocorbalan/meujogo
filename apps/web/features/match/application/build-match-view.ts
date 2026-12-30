@@ -31,6 +31,9 @@ export function scoreWithout(match: ReceivedMatch, eventId: MatchEvent["id"]): S
 
 /** Whether the engines take the command as one that is already in the match of the server. */
 export function isInMatch({ match, assistsEnabled }: ServerState, pending: PendingCommand): boolean {
+  const { command } = pending
+  // The engines have nothing to undo in a match that does not have the event yet.
+  if (command.type === "undo") return match.voidedEventIds.includes(command.targetId)
   const state = stateOf(match, assistsEnabled)
   const change = changeOf(state, pending, match)
   return change.accepted && change.state === state
@@ -43,7 +46,7 @@ export function changeOf(state: MatchState, { command, givenAtMs }: PendingComma
 }
 
 /** The engines are not told about the events that the server no longer counts, and would take it for a new one. */
-function isVoided(command: GatewayCommand, { voidedEventIds }: ReceivedMatch): boolean {
+export function isVoided(command: GatewayCommand, { voidedEventIds }: ReceivedMatch): boolean {
   const id = idIn(command)
   return id !== null && voidedEventIds.includes(id)
 }

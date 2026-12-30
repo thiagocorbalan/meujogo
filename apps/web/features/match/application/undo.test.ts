@@ -206,6 +206,94 @@ describe("undoing a goal whose answer got lost", () => {
   })
 })
 
+describe("nothing goes, or comes back, without a word", () => {
+  const giveGoalWithAssist = async () => {
+    const { command } = submit(GOAL)
+    submit({ type: "assist", goalEventId: FIRST_ID, assistPlayerId: BIA })
+    await arrive()
+    gateway.answer(new AnswerLost())
+    await arrive()
+    return after(command)
+  }
+  const told = () => onFailure.mock.calls.map(([{ command }]) => command.type)
+
+  test("the undo that failed after the lost goal is told until the match shows it voided", async () => {
+    const { command } = submit(GOAL)
+    submit(UNDO)
+    await arrive()
+    gateway.answer(new AnswerLost())
+    await arrive()
+    gateway.answer(new GatewayUnavailable())
+    await arrive()
+    const [failure] = commands.getSnapshot().failures
+    expect(failure).toMatchObject({ command: UNDO })
+
+    expect(isInMatch(server, failure!)).toBe(false)
+    read(after(command))
+    expect(isInMatch(server, failure!)).toBe(false)
+    read(after({ type: "undo", targetId: FIRST_ID }))
+    expect(isInMatch(server, failure!)).toBe(true)
+  })
+
+  test.each([
+    ["still on its way", []],
+    ["also without an answer", [new AnswerLost()]],
+  ])("the goal scored again is another one, with the undo of the lost one %s", async (_, undoAnswers) => {
+    submit(GOAL)
+    submit(UNDO)
+    await arrive()
+    for (const answer of [new AnswerLost(), ...undoAnswers]) {
+      gateway.answer(answer)
+      await arrive()
+    }
+    deviceMs += REPEATED_TAP_MS + 1
+
+    expect(submit(GOAL).command).not.toMatchObject({ clientEventId: FIRST_ID })
+  })
+
+  test("the goal scored again right after its undo is not taken for a double tap", () => {
+    submit(GOAL)
+    submit(UNDO)
+    submit(GOAL)
+
+    expect(shown().score).toEqual({ a: 1, b: 0 })
+  })
+
+  test("the assist of a lost goal is sent, and stays with it", async () => {
+    const recorded = await giveGoalWithAssist()
+    read(recorded)
+    await acceptNext()
+
+    expect(server.match.events).toMatchObject([{ id: FIRST_ID, relatedPlayerId: BIA }])
+    expect(told()).toEqual(["goal"])
+  })
+
+  test("the assist of a goal that was never recorded goes without a second failure", async () => {
+    await giveGoalWithAssist()
+    gateway.answer({ status: "rejected", code: "not_found", message: "Não encontramos." })
+    await arrive()
+
+    expect(gateway.sent).toHaveLength(2)
+    expect(commands.getSnapshot().pending).toEqual([])
+    expect(told()).toEqual(["goal"])
+  })
+
+  test("a goal tried again that the admin had already deleted is told", async () => {
+    const { command } = submit(GOAL)
+    await arrive()
+    gateway.answer(new AnswerLost())
+    await arrive()
+    deviceMs += REPEATED_TAP_MS + 1
+    const { settled } = submit(GOAL)
+    await arrive()
+    gateway.accept(after({ type: "undo", targetId: FIRST_ID }, after(command)))
+
+    expect(await settled).toMatchObject({ isDone: false })
+    expect(told()).toEqual(["goal", "goal"])
+    expect(server.match.voidedEventIds).toEqual([FIRST_ID])
+  })
+})
+
 describe("undoing a goal that was tried again", () => {
   const LOST = new AnswerLost()
   const UNSENT = new GatewayUnavailable()

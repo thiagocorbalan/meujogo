@@ -89,7 +89,19 @@ export type {
   RotationMode,
   RotationTeam,
 } from "./rotation/types.ts"
+export { championPlayers } from "./standings/champion-players.ts"
+export type { ChampionPlayersInput } from "./standings/champion-players.ts"
+export { rankScorers } from "./standings/rank-scorers.ts"
+export type {
+  RankScorersInput,
+  ScorerGoal,
+  ScorerStanding,
+} from "./standings/rank-scorers.ts"
 export { rankTeams } from "./standings/rank-teams.ts"
 export type { RankTeamsInput, TeamStanding } from "./standings/rank-teams.ts"
-export type { MatchScore } from "./standings/types.ts"
+export type {
+  MatchScore,
+  Participation,
+  ScorerMatch,
+} from "./standings/types.ts"
 export { normalizeSlug } from "./text/normalize-slug.ts"

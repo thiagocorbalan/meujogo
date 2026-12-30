@@ -180,6 +180,7 @@ export class PlayersController {
     const updated = await this.deactivatePlayer.execute({
       groupId: group.groupId,
       playerId,
+      changedBy: user.id,
     })
     return this.presenter.one(updated, { group, user })
   }
@@ -195,6 +196,7 @@ export class PlayersController {
     const updated = await this.reactivatePlayer.execute({
       groupId: group.groupId,
       playerId,
+      changedBy: user.id,
     })
     return this.presenter.one(updated, { group, user })
   }

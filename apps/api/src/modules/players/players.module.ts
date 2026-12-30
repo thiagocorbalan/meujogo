@@ -1,6 +1,11 @@
 import { Module, type Provider } from "@nestjs/common"
 import { DATABASE, type Database } from "../../db/database.js"
 import { IMAGE_STORE, type ImageStore } from "../../kernel/image-store.js"
+import { PLAYER_GAMES, type PlayerGames } from "../../kernel/player-games.js"
+import {
+  TRANSACTION_RUNNER,
+  type TransactionRunner,
+} from "../../kernel/transaction-runner.js"
 import { ChangePlayerPhoto } from "./application/change-player-photo.js"
 import { CreatePlayer } from "./application/create-player.js"
 import { CreatePlayersBatch } from "./application/create-players-batch.js"
@@ -69,13 +74,21 @@ const providers: Provider[] = [
   },
   {
     provide: DeactivatePlayer,
-    inject: [PLAYER_REPOSITORY],
-    useFactory: (players: PlayerRepository) => new DeactivatePlayer(players),
+    inject: [PLAYER_REPOSITORY, PLAYER_GAMES, TRANSACTION_RUNNER],
+    useFactory: (
+      players: PlayerRepository,
+      games: PlayerGames,
+      transactions: TransactionRunner
+    ) => new DeactivatePlayer(players, games, transactions),
   },
   {
     provide: ReactivatePlayer,
-    inject: [PLAYER_REPOSITORY],
-    useFactory: (players: PlayerRepository) => new ReactivatePlayer(players),
+    inject: [PLAYER_REPOSITORY, PLAYER_GAMES, TRANSACTION_RUNNER],
+    useFactory: (
+      players: PlayerRepository,
+      games: PlayerGames,
+      transactions: TransactionRunner
+    ) => new ReactivatePlayer(players, games, transactions),
   },
   {
     provide: DeletePlayer,

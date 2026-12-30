@@ -1,13 +1,25 @@
 import { NotFoundError } from "../../../kernel/domain-error.js"
+import type { PlayerGames } from "../../../kernel/player-games.js"
+import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import type { Player } from "../domain/player.js"
 import type { PlayerRef, PlayerRepository } from "./ports/player-repository.js"
 
 export class ReactivatePlayer {
-  constructor(private readonly players: Pick<PlayerRepository, "update">) {}
+  constructor(
+    private readonly players: Pick<PlayerRepository, "update">,
+    private readonly games: PlayerGames,
+    private readonly transactions: TransactionRunner
+  ) {}
 
-  async execute(ref: PlayerRef): Promise<Player> {
-    const updated = await this.players.update(ref, { status: "active" })
-    if (!updated) throw new NotFoundError()
-    return updated
+  execute({
+    changedBy,
+    ...ref
+  }: PlayerRef & { readonly changedBy: string }): Promise<Player> {
+    return this.transactions.run(async () => {
+      await this.games.statusChanged({ ...ref, status: "active", changedBy })
+      const updated = await this.players.update(ref, { status: "active" })
+      if (!updated) throw new NotFoundError()
+      return updated
+    })
   }
 }

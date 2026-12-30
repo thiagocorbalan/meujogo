@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { databaseAnswering } from "../../../testing/fake-database.js"
+import { DrizzleAccountAttendance } from "./drizzle-account-attendance.js"
 import { DrizzleAttendance } from "./drizzle-attendance.js"
 import { DrizzlePlayerRegistry } from "./drizzle-player-registry.js"
 
@@ -191,5 +192,30 @@ describe("DrizzlePlayerRegistry (RN-002)", () => {
     )
     expect(queries[1]?.text).toContain(`"player_injury"."released_at" is null)`)
     expect(queries[1]?.params.slice(-2)).toEqual(["group_1", "player_1"])
+  })
+})
+
+describe("DrizzleAccountAttendance (RN-239)", () => {
+  it("locks in the same order as everyone, and erases only what is of the account", async () => {
+    const { db, queries } = databaseAnswering((text) =>
+      text.startsWith("select") ? [["session_1"], ["session_2"]] : []
+    )
+    const attendance = new DrizzleAccountAttendance(db)
+
+    const sessionIds = await attendance.lockSessions("ana")
+    await attendance.erase("ana", sessionIds, AT)
+
+    expect(sessionIds).toEqual(["session_1", "session_2"])
+    const [lock, leave, erase] = queries
+    const ofTheAccount = `in (select "id" from "player" where "player"."user_id" = $`
+    expect(lock?.text).toMatch(
+      /order by "game_session"."id" asc for no key update$/
+    )
+    expect(lock?.params).toEqual(["ana", "preparing", "drawn"])
+    expect(leave?.text).toMatch(/^update "team_player" set "left_at" = /)
+    expect(leave?.text).toContain(ofTheAccount)
+    expect(erase?.text).toMatch(/^delete from "attendance" where /)
+    expect(erase?.text).toContain(ofTheAccount)
+    expect(erase?.params).toEqual(["session_1", "session_2", "ana"])
   })
 })

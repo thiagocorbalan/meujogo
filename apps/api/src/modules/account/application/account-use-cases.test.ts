@@ -61,8 +61,6 @@ class RecordingAccounts implements Pick<AccountRepository, "delete"> {
   isProtected = false
   ownedGroups: OwnedGroup[] = []
   failure: Error | null = null
-  failsToCommit = false
-
   wasOpened = false
 
   constructor(private readonly steps: string[]) {}
@@ -72,7 +70,7 @@ class RecordingAccounts implements Pick<AccountRepository, "delete"> {
     work: (account: AccountInDeletion) => Promise<Result>
   ): Promise<Result> {
     this.wasOpened = true
-    if (this.failure && !this.failsToCommit) throw this.failure
+    if (this.failure) throw this.failure
     const { steps, isProtected, ownedGroups } = this
     const result = await work({
       isProtected,
@@ -84,8 +82,6 @@ class RecordingAccounts implements Pick<AccountRepository, "delete"> {
       },
       erase: async () => void steps.push(`erase ${userId}`),
     })
-    if (this.failure) throw this.failure
-    steps.push("commit")
     return result
   }
 }
@@ -94,16 +90,36 @@ describe("DeleteAccount (UC-40)", () => {
   let steps: string[]
   let accounts: RecordingAccounts
   let deleteAccount: DeleteAccount
+  let gamesFailure: Error | null
+  let commitFailure: Error | null
 
   beforeEach(() => {
     steps = []
+    gamesFailure = null
+    commitFailure = null
     accounts = new RecordingAccounts(steps)
-    deleteAccount = new DeleteAccount(accounts, {
-      delete: async (key) => void steps.push(`file ${key}`),
-    })
+    deleteAccount = new DeleteAccount(
+      accounts,
+      { delete: async (key) => void steps.push(`file ${key}`) },
+      {
+        cancelAttendance: async (userId) => {
+          steps.push(`cancel attendance of ${userId}`)
+          if (gamesFailure) throw gamesFailure
+        },
+      },
+      {
+        run: async (work) => {
+          const result = await work()
+          if (commitFailure) throw commitFailure
+          steps.push("commit")
+          return result
+        },
+      }
+    )
   })
 
   const DELETED = [
+    "cancel attendance of ana",
     "remove players",
     "erase ana",
     "commit",
@@ -221,16 +237,24 @@ describe("DeleteAccount (UC-40)", () => {
     expect(steps).toEqual([])
   })
 
-  it.each([false, true])(
-    "keeps the files when the deletion fails, even in the commit: %s",
-    async (failsToCommit) => {
-      accounts.failure = new AccountBusyError()
-      accounts.failsToCommit = failsToCommit
+  it("keeps the files when the deletion fails", async () => {
+    accounts.failure = new AccountBusyError()
 
-      await expect(deleteAccount.execute("ana")).rejects.toThrow(
-        AccountBusyError
-      )
-      expect(steps.filter((step) => step.startsWith("file"))).toEqual([])
-    }
-  )
+    await expect(deleteAccount.execute("ana")).rejects.toThrow(AccountBusyError)
+    expect(steps).toEqual([])
+  })
+
+  it("keeps the files when only the commit fails", async () => {
+    commitFailure = new Error("connection lost")
+
+    await expect(deleteAccount.execute("ana")).rejects.toThrow(commitFailure)
+    expect(steps).toEqual(DELETED.slice(0, 3))
+  })
+
+  it("does not delete the account when its answers cannot be canceled (RN-239)", async () => {
+    gamesFailure = new Error("refused")
+
+    await expect(deleteAccount.execute("ana")).rejects.toThrow(gamesFailure)
+    expect(steps).toEqual(["cancel attendance of ana"])
+  })
 })

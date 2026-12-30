@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { DATABASE } from "../../db/database.js"
 import { DomainErrorFilter } from "../../http/domain-error.filter.js"
+import { ACCOUNT_GAMES, type AccountGames } from "../../kernel/account-games.js"
 import { AUTHENTICATE_REQUEST } from "../../kernel/authenticate-request.js"
 import {
   ForbiddenError,
@@ -18,9 +19,11 @@ import {
 import { AUTHORIZE_GROUP_MEMBER } from "../../kernel/group-access.js"
 import { hasMinimumRole, type GroupRole } from "../../kernel/group-role.js"
 import { IMAGE_STORE } from "../../kernel/image-store.js"
+import { PLAYER_GAMES, type PlayerGames } from "../../kernel/player-games.js"
 import { TRANSACTION_RUNNER } from "../../kernel/transaction-runner.js"
 import { InMemoryAttendance } from "../../testing/in-memory-attendance.js"
 import { UnexpectedErrorFilter } from "../../unexpected-error.filter.js"
+import { ACCOUNT_ATTENDANCE } from "./application/ports/account-attendance.js"
 import { ROSTER_READER } from "./application/ports/attendance-roster.js"
 import { ATTENDANCE_WRITER } from "./application/ports/attendance-writer.js"
 import { PLAYER_REGISTRY } from "./application/ports/player-registry.js"
@@ -142,6 +145,7 @@ beforeEach(async () => {
     ROSTER_READER,
     ATTENDANCE_WRITER,
     PLAYER_REGISTRY,
+    ACCOUNT_ATTENDANCE,
   ]) {
     builder.overrideProvider(port).useValue(store)
   }
@@ -1022,5 +1026,109 @@ describe("injury (RN-034)", () => {
     expect((await answer("pedro", "recovered")).status).toBe(200)
     expect(answerOf(pedro)).toBe("confirmed")
     expect(answerOf(pedro, NEXT_WEEK)).toBeNull()
+  })
+})
+
+describe("PlayerGames: what changes in the registration (RN-034)", () => {
+  const change = (
+    playerId: string,
+    status: "active" | "injured" | "inactive",
+    groupId = "racha"
+  ) =>
+    app
+      .get<PlayerGames>(PLAYER_GAMES, { strict: false })
+      .statusChanged({ groupId, playerId, status, changedBy: "ana" })
+
+  it("an injury takes the player out of the sessions, without a session in the history", async () => {
+    schedule(NEXT_WEEK)
+    const guga = register("Guga")
+    answered(guga, "confirmed")
+    answered(guga, "declined", { sessionId: NEXT_WEEK })
+
+    await change(guga, "injured")
+    await change(guga, "injured")
+
+    expect(answerOf(guga)).toBe("injured")
+    expect(answerOf(guga, NEXT_WEEK)).toBe("declined")
+    expect(store.tables.injuries).toMatchObject([
+      { playerId: guga, sessionId: null, injuredAt: NOON, releasedAt: null },
+    ])
+  })
+
+  it("reactivating brings the player back, and does not fail with the goal full", async () => {
+    schedule(NEXT_WEEK, { status: "drawn" })
+    const goalkeeper = { position: "goalkeeper" } as const
+    const guga = register("Guga", { ...goalkeeper, registration: "injured" })
+    answered(guga, "injured")
+    answered(guga, "injured", { sessionId: NEXT_WEEK })
+    answered(register("Um", goalkeeper), "confirmed")
+    answered(register("Dois", goalkeeper), "confirmed")
+
+    await change(guga, "active")
+
+    expect(answerOf(guga)).toBeNull()
+    expect(answerOf(guga, NEXT_WEEK)).toBe("confirmed")
+  })
+
+  it("inactivating erases the answers instead of refusing for the person", async () => {
+    schedule(NEXT_WEEK, { status: "drawn" })
+    const started = idOf(3)
+    schedule(started, { status: "in_progress" })
+    const guga = register("Guga")
+    answered(guga, "declined")
+    draw("Amarelo", [guga], NEXT_WEEK)
+    const team = draw("Azul", [guga], started)
+
+    await change(guga, "inactive")
+
+    expect([answerOf(guga), answerOf(guga, NEXT_WEEK)]).toEqual([null, null])
+    expect(teamOf(guga, NEXT_WEEK)).toBeNull()
+    expect([answerOf(guga, started), teamOf(guga, started)]).toEqual([
+      "confirmed",
+      team,
+    ])
+  })
+
+  it("leaves alone a player of another group", async () => {
+    const guga = register("Guga")
+    answered(guga, "confirmed")
+
+    await change(guga, "inactive", "other")
+
+    expect(answerOf(guga)).toBe("confirmed")
+  })
+})
+
+describe("AccountGames: a deleted account (RN-239)", () => {
+  it("leaves no answer in what has not started, in any group, and touches nobody else", async () => {
+    turnInto("drawn")
+    const closed = idOf(3)
+    schedule(closed, { status: "closed" })
+    schedule(NEXT_WEEK, { groupId: "other" })
+    const pedro = register("Pedro", { userId: "pedro" })
+    const other = register("Pedro B", { userId: "pedro", groupId: "other" })
+    const rui = register("Rui", { userId: "rui" })
+    const team = draw("Amarelo", [pedro, rui, register("C")])
+    answered(pedro, "confirmed", { sessionId: closed })
+    store.tables.answers.push({
+      groupId: "other",
+      sessionId: NEXT_WEEK,
+      playerId: other,
+      status: "declined",
+      queuePosition: null,
+      changedBy: "pedro",
+    })
+
+    await app
+      .get<AccountGames>(ACCOUNT_GAMES, { strict: false })
+      .cancelAttendance("pedro")
+
+    expect([answerOf(pedro), teamOf(pedro)]).toEqual([null, null])
+    expect(answerOf(other, NEXT_WEEK)).toBeNull()
+    expect(answerOf(pedro, closed)).toBe("confirmed")
+    expect([answerOf(rui), teamOf(rui)]).toEqual(["confirmed", team])
+    expect((await list("rui")).openSpots).toMatchObject([
+      { team: { id: team } },
+    ])
   })
 })

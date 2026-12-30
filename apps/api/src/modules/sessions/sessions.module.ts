@@ -1,17 +1,25 @@
-import { Module, type Provider } from "@nestjs/common"
+import { Global, Module, type Provider } from "@nestjs/common"
 import { DATABASE, type Database } from "../../db/database.js"
+import { ACCOUNT_GAMES } from "../../kernel/account-games.js"
+import { PLAYER_GAMES } from "../../kernel/player-games.js"
 import {
   TRANSACTION_RUNNER,
   type TransactionRunner,
 } from "../../kernel/transaction-runner.js"
 import { AnswerMyAttendance } from "./application/answer-my-attendance.js"
 import { AttendanceRecorder } from "./application/attendance-recorder.js"
+import { CancelAccountAttendance } from "./application/cancel-account-attendance.js"
 import { CancelSession } from "./application/cancel-session.js"
 import { ChangeAttendance } from "./application/change-attendance.js"
 import { CreateSession } from "./application/create-session.js"
+import { FollowPlayerStatus } from "./application/follow-player-status.js"
 import { GetAttendance } from "./application/get-attendance.js"
 import { GetCurrentSession } from "./application/get-current-session.js"
 import { GetSession } from "./application/get-session.js"
+import {
+  ACCOUNT_ATTENDANCE,
+  type AccountAttendance,
+} from "./application/ports/account-attendance.js"
 import {
   ROSTER_READER,
   type RosterReader,
@@ -48,6 +56,7 @@ import {
 } from "./application/ports/session-scheduler.js"
 import { PromoteFromQueue } from "./application/promote-from-queue.js"
 import { SetPlayerAttendance } from "./application/set-player-attendance.js"
+import { DrizzleAccountAttendance } from "./infrastructure/drizzle-account-attendance.js"
 import { DrizzleAttendance } from "./infrastructure/drizzle-attendance.js"
 import { DrizzlePlayerRegistry } from "./infrastructure/drizzle-player-registry.js"
 import { DrizzleSessionReader } from "./infrastructure/drizzle-session-reader.js"
@@ -97,6 +106,11 @@ const adapters: Provider[] = [
     provide: PLAYER_REGISTRY,
     inject: [DATABASE],
     useFactory: (db: Database) => new DrizzlePlayerRegistry(db),
+  },
+  {
+    provide: ACCOUNT_ATTENDANCE,
+    inject: [DATABASE],
+    useFactory: (db: Database) => new DrizzleAccountAttendance(db),
   },
 ]
 
@@ -188,8 +202,42 @@ const attendanceUseCases: Provider[] = [
   },
 ]
 
+const offeredToOtherModules: Provider[] = [
+  {
+    provide: PLAYER_GAMES,
+    inject: [
+      SessionTransactionRunner,
+      OPEN_SESSIONS_LOCK,
+      PLAYER_REGISTRY,
+      AttendanceRecorder,
+    ],
+    useFactory: (
+      transactions: TransactionRunner,
+      sessions: OpenSessionsLock,
+      registry: PlayerRegistry,
+      recorder: AttendanceRecorder
+    ) =>
+      new FollowPlayerStatus(transactions, sessions, registry, recorder, now),
+  },
+  {
+    provide: ACCOUNT_GAMES,
+    inject: [SessionTransactionRunner, ACCOUNT_ATTENDANCE],
+    useFactory: (
+      transactions: TransactionRunner,
+      attendance: AccountAttendance
+    ) => new CancelAccountAttendance(transactions, attendance, now),
+  },
+]
+
+@Global()
 @Module({
   controllers: [SessionsController, AttendanceController],
-  providers: [...adapters, ...useCases, ...attendanceUseCases],
+  providers: [
+    ...adapters,
+    ...useCases,
+    ...attendanceUseCases,
+    ...offeredToOtherModules,
+  ],
+  exports: [PLAYER_GAMES, ACCOUNT_GAMES],
 })
 export class SessionsModule {}

@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 import type { TransactionRunner } from "../kernel/transaction-runner.js"
+import type { AccountAttendance } from "../modules/sessions/application/ports/account-attendance.js"
 import type {
   Roster,
   RosterPlayer,
@@ -58,7 +59,8 @@ export class InMemoryAttendance
     OpenSessionsLock,
     RosterReader,
     AttendanceWriter,
-    PlayerRegistry
+    PlayerRegistry,
+    AccountAttendance
 {
   tables: Tables = {
     sessions: [],
@@ -230,6 +232,30 @@ export class InMemoryAttendance
         ? { ...row, releasedAt }
         : row
     )
+  }
+
+  async lockSessions(userId: string) {
+    await this.takeTurn()
+    const groupIds = this.playersOf(userId).map(({ groupId }) => groupId)
+    return this.tables.sessions
+      .filter(
+        ({ groupId, status }) =>
+          groupIds.includes(groupId) && hasNotStarted(status)
+      )
+      .map(({ id }) => id)
+  }
+
+  async erase(userId: string, sessionIds: readonly string[], leftAt: Date) {
+    for (const { groupId, id: playerId } of this.playersOf(userId)) {
+      for (const sessionId of sessionIds) {
+        await this.leaveTeam({ groupId, sessionId, playerId }, leftAt)
+        await this.eraseAnswer({ groupId, sessionId, playerId })
+      }
+    }
+  }
+
+  private playersOf(userId: string) {
+    return this.tables.players.filter((player) => player.userId === userId)
   }
 
   private lockPlayer(isWanted: (player: StoredPlayer) => boolean) {

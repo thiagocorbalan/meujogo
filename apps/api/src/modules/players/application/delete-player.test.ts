@@ -12,7 +12,9 @@ function deleting(answer: () => Promise<{ avatarKey: string | null } | null>) {
       deletedImages.push(key)
     },
   }
-  const run = new DeletePlayer({ delete: answer }, images).execute(ref)
+  const run = new DeletePlayer({ delete: answer }, images, {
+    playersChanged: () => {},
+  }).execute(ref)
   return { deletedImages, run }
 }
 

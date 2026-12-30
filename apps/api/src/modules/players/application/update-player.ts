@@ -1,7 +1,9 @@
 import { NotFoundError } from "../../../kernel/domain-error.js"
+import type { OpenGames } from "../../../kernel/open-games.js"
 import type { PlayerGames } from "../../../kernel/player-games.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import {
+  changesGames,
   playerChanges,
   type Player,
   type PlayerProfile,
@@ -13,23 +15,29 @@ export class UpdatePlayer {
     private readonly players: Pick<PlayerRepository, "update">,
     private readonly games: Pick<PlayerGames, "moveToGoal">,
     private readonly transactions: TransactionRunner,
+    private readonly openGames: Pick<OpenGames, "playersChanged">,
     private readonly now: () => Date
   ) {}
 
-  execute(
+  async execute(
     { changedBy, ...ref }: PlayerRef & { readonly changedBy: string },
     changes: Partial<PlayerProfile>
   ): Promise<Player> {
-    return this.transactions.run(async () => {
-      if (changes.position === "goalkeeper") {
-        await this.games.moveToGoal({ ...ref, changedBy })
-      }
+    const { player, reachesGames } = await this.transactions.run(async () => {
+      const leavesQueue =
+        changes.position === "goalkeeper" &&
+        (await this.games.moveToGoal({ ...ref, changedBy }))
       const updated = await this.players.update(
         ref,
         playerChanges(changes, this.now())
       )
       if (!updated) throw new NotFoundError()
-      return updated
+      return {
+        player: updated.current,
+        reachesGames: leavesQueue || changesGames(updated),
+      }
     })
+    if (reachesGames) this.openGames.playersChanged(ref.groupId)
+    return player
   }
 }

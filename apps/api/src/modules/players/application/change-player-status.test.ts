@@ -31,12 +31,16 @@ const games: Pick<PlayerGames, "statusChanged"> = {
   statusChanged: async ({ groupId, playerId, status, changedBy }) => {
     steps.push(`games ${groupId} ${playerId} ${status} by ${changedBy}`)
     if (failure) throw failure
+    return true
   },
+}
+const openGames = {
+  playersChanged: (groupId: string) => void steps.push(`tell ${groupId}`),
 }
 const players = {
   update: async (_ref: typeof ref, { status }: { status?: string }) => {
     steps.push(`player ${String(status)}`)
-    return found
+    return found && { previous: found, current: found }
   },
 }
 
@@ -51,10 +55,9 @@ describe.each([
   ["ReactivatePlayer", ReactivatePlayer, "active"],
 ] as const)("%s (RN-034)", (_name, UseCase, status) => {
   const execute = () =>
-    new UseCase(new ChangePlayerStatus(players, games, transactions)).execute({
-      ...ref,
-      changedBy: "ana",
-    })
+    new UseCase(
+      new ChangePlayerStatus(players, games, transactions, openGames)
+    ).execute({ ...ref, changedBy: "ana" })
 
   it("takes the change to the games before the player, in one transaction", async () => {
     await expect(execute()).resolves.toBe(GUGA)
@@ -63,6 +66,7 @@ describe.each([
       `games group_1 player_1 ${status} by ana`,
       `player ${status}`,
       "commit",
+      "tell group_1",
     ])
   })
 

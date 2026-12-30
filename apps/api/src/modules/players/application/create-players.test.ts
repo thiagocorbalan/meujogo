@@ -5,6 +5,8 @@ import { CreatePlayersBatch } from "./create-players-batch.js"
 
 const now = new Date("2026-12-26T18:00:00Z")
 
+const openGames = { playersChanged: () => {} }
+
 class FakePlayers {
   readonly inserts: { groupId: string; players: readonly NewPlayer[] }[] = []
 
@@ -31,7 +33,11 @@ describe("CreatePlayer (RN-151, RN-215)", () => {
   it("starts with the ELO of the group settings, not rated", async () => {
     const players = new FakePlayers()
 
-    const created = await new CreatePlayer(players, () => now).execute({
+    const created = await new CreatePlayer(
+      players,
+      openGames,
+      () => now
+    ).execute({
       groupId: "group_1",
       player: { name: "Guga" },
     })
@@ -49,6 +55,7 @@ describe("CreatePlayer (RN-151, RN-215)", () => {
   it("is rated when the attributes come along", async () => {
     const created = await new CreatePlayer(
       new FakePlayers(),
+      openGames,
       () => now
     ).execute({
       groupId: "group_1",
@@ -63,7 +70,11 @@ describe("CreatePlayersBatch (UC-04 A1)", () => {
   it("creates one player per name in a single insert, repeated or not", async () => {
     const players = new FakePlayers()
 
-    const created = await new CreatePlayersBatch(players, () => now).execute({
+    const created = await new CreatePlayersBatch(
+      players,
+      openGames,
+      () => now
+    ).execute({
       groupId: "group_1",
       names: ["Guga", "Lucão", "Guga"],
     })

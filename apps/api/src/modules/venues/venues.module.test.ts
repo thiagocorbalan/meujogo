@@ -20,6 +20,8 @@ import {
 } from "../../kernel/domain-error.js"
 import { AUTHORIZE_GROUP_MEMBER } from "../../kernel/group-access.js"
 import { hasMinimumRole, type GroupRole } from "../../kernel/group-role.js"
+import { OPEN_GAMES } from "../../kernel/open-games.js"
+import type { VenueRef } from "../../kernel/venue-vests.js"
 import { UnexpectedErrorFilter } from "../../unexpected-error.filter.js"
 import {
   VENUE_REPOSITORY,
@@ -110,13 +112,20 @@ class InMemoryGroupVenues implements GroupVenues {
 }
 
 let venues: InMemoryVenues
+/** The venue of each time that its open games were told. */
+let told: VenueRef[]
 let app: INestApplication
 let url: string
 
 beforeEach(async () => {
   venues = new InMemoryVenues()
+  told = []
   const shared = [
     { provide: DATABASE, useValue: null },
+    {
+      provide: OPEN_GAMES,
+      useValue: { venueChanged: (venue: VenueRef) => told.push(venue) },
+    },
     {
       provide: AUTHENTICATE_REQUEST,
       useValue: {
@@ -436,6 +445,14 @@ describe("enough default vests (RN-014)", () => {
 })
 
 describe("PATCH venues/:id", () => {
+  it("tells the open games of the venue, in the group of who wrote", async () => {
+    const { id } = await register("Arena")
+
+    await send("ana", "PATCH", `/${id}`, { name: "Arena Sul" })
+
+    expect(told).toEqual([{ groupId: "racha", venueId: id }])
+  })
+
   it("changes only what comes", async () => {
     const { id } = await register("Arena", { address: "Rua A" })
 

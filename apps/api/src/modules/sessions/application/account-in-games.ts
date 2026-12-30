@@ -2,6 +2,7 @@ import type { AccountGames } from "../../../kernel/account-games.js"
 import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import { hasNotStarted } from "../domain/session-status.js"
 import type { AccountAttendance } from "./ports/account-attendance.js"
+import { subjectsOfPlayers } from "./tell-open-games.js"
 
 /** Both lock every open session: one that did not start may do it while the lock is awaited. */
 export class AccountInGames implements AccountGames {
@@ -23,18 +24,17 @@ export class AccountInGames implements AccountGames {
   async cancelAttendance(userId: string): Promise<void> {
     const open = await this.attendance.lockOpenSessions(userId)
     const notStarted = open.filter(({ status }) => hasNotStarted(status))
-    if (notStarted.length === 0) return
-    await this.attendance.erase(
-      userId,
-      notStarted.map(({ id }) => id),
-      this.now()
-    )
-    for (const { id: sessionId, groupId, status } of notStarted) {
-      this.updates.publish({
-        groupId,
-        sessionId,
-        changes: status === "drawn" ? ["attendance", "teams"] : ["attendance"],
-      })
+    if (notStarted.length > 0) {
+      await this.attendance.erase(
+        userId,
+        notStarted.map(({ id }) => id),
+        this.now()
+      )
+    }
+    // The players lose the name and the photo in the one in progress too.
+    for (const { id: sessionId, groupId, status } of open) {
+      const changes = subjectsOfPlayers(status)
+      this.updates.publish({ groupId, sessionId, changes })
     }
   }
 }

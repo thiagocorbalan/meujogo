@@ -103,6 +103,23 @@ describe("DrizzleSessionReader (RN-002)", () => {
     ])
   })
 
+  it("lists the open games of the group, without locking them", async () => {
+    const { reader, queries } = reading([["session_1", "drawn", "venue_1"]])
+
+    await expect(reader.listOpen("group_1")).resolves.toEqual([
+      { id: "session_1", status: "drawn", venueId: "venue_1" },
+    ])
+    expect(queries[0]?.text).toMatch(
+      /where \("game_session"\."group_id" = \$1 and "game_session"\."status" in \(\$2, \$3, \$4\)\) order by "game_session"\."id" asc$/
+    )
+    expect(queries[0]?.params).toEqual([
+      "group_1",
+      "preparing",
+      "drawn",
+      "in_progress",
+    ])
+  })
+
   it("finds the latest start, apart from the canceled and voided", async () => {
     const { reader, queries } = reading([[START_ROW]])
 

@@ -13,6 +13,8 @@ import {
   NO_EDITS,
   requestOf,
   standingEdits,
+  takenVests,
+  withoutTakenVests,
   type DrawnSession,
   type SetupEdits,
 } from "./setup-draft"
@@ -78,6 +80,9 @@ describe("the vests", () => {
     }
 
     expect(draftOf(reloaded, edits).teams.map(({ name }) => name)).toEqual(["Time Amarelo", "Time azul", "Time Verde"])
+    expect(takenVests(game, edits)).toEqual({})
+    expect(takenVests(reloaded, edits)).toEqual({ [yellow]: "Time azul" })
+    expect(withoutTakenVests(reloaded, edits).vests).toEqual({ [black]: edits.vests[black] })
   })
 
   test("two teams can trade colors", () => {

@@ -13,7 +13,10 @@ import { FORGET_SESSION } from "./kernel/forget-session.js"
 import { AUTHORIZE_GROUP_MEMBER } from "./kernel/group-access.js"
 import { IMAGE_STORE } from "./kernel/image-store.js"
 import { LIVE_UPDATES } from "./kernel/live-updates.js"
-import { TRANSACTION_RUNNER } from "./kernel/transaction-runner.js"
+import {
+  AFTER_COMMIT,
+  TRANSACTION_RUNNER,
+} from "./kernel/transaction-runner.js"
 import { VENUE_VESTS } from "./kernel/venue-vests.js"
 import { AccountModule } from "./modules/account/account.module.js"
 import { AfterCommitLiveUpdates } from "./modules/live/infrastructure/after-commit-live-updates.js"
@@ -45,6 +48,7 @@ async function start(answer: (text: string) => unknown[][]) {
     { provide: LIVE_UPDATES, useValue: updates },
     { provide: DATABASE, useValue: transactions.database },
     { provide: TRANSACTION_RUNNER, useValue: transactions },
+    { provide: AFTER_COMMIT, useValue: transactions },
     { provide: IMAGE_STORE, useValue: {} },
     { provide: VENUE_VESTS, useValue: {} },
     { provide: AUTHORIZE_GROUP_MEMBER, useValue: {} },

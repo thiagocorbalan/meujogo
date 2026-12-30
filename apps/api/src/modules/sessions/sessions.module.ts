@@ -1,11 +1,14 @@
 import { createHash, randomInt } from "node:crypto"
-import { Global, Module, type Provider } from "@nestjs/common"
+import { Global, Logger, Module, type Provider } from "@nestjs/common"
 import { DATABASE, type Database } from "../../db/database.js"
 import { ACCOUNT_GAMES } from "../../kernel/account-games.js"
 import { LIVE_UPDATES, type LiveUpdates } from "../../kernel/live-updates.js"
+import { OPEN_GAMES, type OpenGames } from "../../kernel/open-games.js"
 import { PLAYER_GAMES } from "../../kernel/player-games.js"
 import {
+  AFTER_COMMIT,
   TRANSACTION_RUNNER,
+  type AfterCommit,
   type TransactionRunner,
 } from "../../kernel/transaction-runner.js"
 import { VENUE_VESTS, type VenueVests } from "../../kernel/venue-vests.js"
@@ -62,6 +65,10 @@ import {
   type MatchWriter,
 } from "./application/ports/match-store.js"
 import {
+  OPEN_GAMES_READER,
+  type OpenGamesReader,
+} from "./application/ports/open-games-reader.js"
+import {
   PLAYER_ATTRIBUTES_READER,
   type PlayerAttributesReader,
 } from "./application/ports/player-attributes-reader.js"
@@ -109,6 +116,7 @@ import { SaveSetup } from "./application/save-setup.js"
 import { SetAssist } from "./application/set-assist.js"
 import { SetPlayerAttendance } from "./application/set-player-attendance.js"
 import { StartMatch } from "./application/start-match.js"
+import { TellOpenGames } from "./application/tell-open-games.js"
 import { DrizzleAccountAttendance } from "./infrastructure/drizzle-account-attendance.js"
 import { DrizzleAttendance } from "./infrastructure/drizzle-attendance.js"
 import { DrizzleDrawSources } from "./infrastructure/drizzle-draw-sources.js"
@@ -137,6 +145,14 @@ const newSeed = () => randomInt(SEEDS)
 const digest = (text: string) =>
   createHash("sha256").update(text).digest("base64url")
 
+const logger = new Logger("OpenGames")
+
+// Driver errors put query params in the message, so only the name is logged.
+const reportFailure = (error: unknown) =>
+  logger.warn(
+    `Open games were not told (${error instanceof Error ? error.name : typeof error})`
+  )
+
 const adapters: Provider[] = [
   {
     provide: SessionTransactionRunner,
@@ -151,6 +167,7 @@ const adapters: Provider[] = [
   },
   { provide: SESSION_FINDER, useExisting: DrizzleSessionReader },
   { provide: CURRENT_SESSION_READER, useExisting: DrizzleSessionReader },
+  { provide: OPEN_GAMES_READER, useExisting: DrizzleSessionReader },
   {
     provide: DrizzleSessionWriter,
     inject: [DATABASE],
@@ -291,13 +308,15 @@ const attendanceUseCases: Provider[] = [
       PLAYER_REGISTRY,
       AttendanceRecorder,
       LIVE_UPDATES,
+      OPEN_GAMES,
     ],
     useFactory: (
       transactions: TransactionRunner,
       sessions: OpenSessionsLock,
       registry: PlayerRegistry,
       recorder: AttendanceRecorder,
-      updates: LiveUpdates
+      updates: LiveUpdates,
+      openGames: OpenGames
     ) =>
       new ChangeAttendance(
         transactions,
@@ -305,7 +324,8 @@ const attendanceUseCases: Provider[] = [
         registry,
         recorder,
         now,
-        updates
+        updates,
+        openGames
       ),
   },
   {
@@ -435,6 +455,7 @@ const setupUseCases: Provider[] = [
       VENUE_VESTS,
       SETUP_READER,
       LIVE_UPDATES,
+      OPEN_GAMES,
     ],
     useFactory: (
       transactions: TransactionRunner,
@@ -443,7 +464,8 @@ const setupUseCases: Provider[] = [
       writer: SetupWriter,
       venues: VenueVests,
       setups: SetupReader,
-      updates: LiveUpdates
+      updates: LiveUpdates,
+      openGames: OpenGames
     ) =>
       new SaveSetup(
         transactions,
@@ -452,7 +474,8 @@ const setupUseCases: Provider[] = [
         writer,
         venues,
         setups,
-        updates
+        updates,
+        openGames
       ),
   },
 ]
@@ -603,23 +626,22 @@ const offeredToOtherModules: Provider[] = [
       OPEN_SESSIONS_LOCK,
       PLAYER_REGISTRY,
       AttendanceRecorder,
-      LIVE_UPDATES,
     ],
     useFactory: (
       transactions: TransactionRunner,
       sessions: OpenSessionsLock,
       registry: PlayerRegistry,
-      recorder: AttendanceRecorder,
+      recorder: AttendanceRecorder
+    ) => new PlayerInGames(transactions, sessions, registry, recorder, now),
+  },
+  {
+    provide: OPEN_GAMES,
+    inject: [AFTER_COMMIT, OPEN_GAMES_READER, LIVE_UPDATES],
+    useFactory: (
+      transactions: AfterCommit,
+      games: OpenGamesReader,
       updates: LiveUpdates
-    ) =>
-      new PlayerInGames(
-        transactions,
-        sessions,
-        registry,
-        recorder,
-        now,
-        updates
-      ),
+    ) => new TellOpenGames(transactions, games, updates, reportFailure),
   },
   {
     provide: ACCOUNT_GAMES,
@@ -648,6 +670,6 @@ const offeredToOtherModules: Provider[] = [
     ...matchUseCases,
     ...offeredToOtherModules,
   ],
-  exports: [PLAYER_GAMES, ACCOUNT_GAMES],
+  exports: [PLAYER_GAMES, ACCOUNT_GAMES, OPEN_GAMES],
 })
 export class SessionsModule {}

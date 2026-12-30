@@ -45,6 +45,7 @@ import type {
   NewMatch,
   Participation,
 } from "../modules/sessions/application/ports/match-store.js"
+import type { OpenGamesReader } from "../modules/sessions/application/ports/open-games-reader.js"
 import type {
   PlayerAttributes,
   PlayerAttributesReader,
@@ -128,6 +129,7 @@ export class InMemoryAttendance
     SessionFinder,
     SessionLock,
     OpenSessionsLock,
+    OpenGamesReader,
     RosterReader,
     AttendanceWriter,
     PlayerRegistry,
@@ -237,6 +239,18 @@ export class InMemoryAttendance
 
   async lockOpen(groupId: string) {
     await this.takeTurn()
+    return this.openOf(groupId)
+  }
+
+  async listOpen(groupId: string) {
+    return this.openOf(groupId).map(({ id, status, venue }) => ({
+      id,
+      status,
+      venueId: venue.id,
+    }))
+  }
+
+  private openOf(groupId: string) {
     return this.tables.sessions.filter(
       (session) =>
         session.groupId === groupId &&

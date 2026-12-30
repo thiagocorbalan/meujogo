@@ -4,6 +4,7 @@ import type { NewcomerPlayer } from "../domain/claimable-player.js"
 import type { InviteAuditEntry } from "../domain/invite-audit.js"
 import {
   GroupUnavailableError,
+  InviteBusyError,
   InviteExpiredError,
   PlayerAlreadyClaimedError,
   RulesChangedError,
@@ -31,7 +32,9 @@ class FakeEntries implements EntryRepository {
   expiresAt = new Date("2026-12-28T12:00:00Z")
   suspendedAt: Date | null = null
   freePlayers = ["igor"]
+  isOpen = false
   opened = 0
+  commitFails = false
   saved = {
     linked: [] as string[],
     created: [] as NewcomerPlayer[],
@@ -46,13 +49,14 @@ class FakeEntries implements EntryRepository {
     work: (entry: EntryInProgress | null) => Promise<Result>
   ): Promise<Result> {
     this.opened += 1
+    this.isOpen = true
     if (token !== TOKEN) return work(null)
     let playerIsHeld = false
     const beforeThePlayer = <Value>(value: Value): Value => {
       if (playerIsHeld) throw new Error("Read after the player was held")
       return value
     }
-    return work({
+    const result = await work({
       accountName: this.accountName,
       participation: this.participation,
       invite: {
@@ -100,17 +104,29 @@ class FakeEntries implements EntryRepository {
         this.saved.log.push(entry)
       },
     })
+    if (this.commitFails) throw new InviteBusyError()
+    this.isOpen = false
+    return result
   }
 }
 
 let entries: FakeEntries
+/** The group of each time that the open games were told. */
+let told: string[]
+const openGames = {
+  playersChanged: (groupId: string) => {
+    if (entries.isOpen) throw new Error("Told before the end of the entry")
+    told.push(groupId)
+  },
+}
 
 beforeEach(() => {
   entries = new FakeEntries()
+  told = []
 })
 
 const join = (choice: JoinChoice, input: Partial<JoinGroupInput> = {}) =>
-  new JoinGroup(entries, () => NOW).execute({
+  new JoinGroup(entries, openGames, () => NOW).execute({
     token: TOKEN,
     userId: "nina",
     choice,
@@ -301,6 +317,50 @@ describe("the member without a player", () => {
 
     await expect(join(IGOR)).rejects.toThrow(PlayerAlreadyClaimedError)
     expect(entries.saved).toEqual(NOTHING)
+  })
+})
+
+describe("what the open games are told", () => {
+  const WITHOUT_PLAYER = {
+    memberId: "member_1",
+    status: "active",
+    hasPlayer: false,
+  } as const
+
+  it.each([
+    ["the player of who is new", null, AS_NEW],
+    ["the new player of a member", WITHOUT_PLAYER, AS_NEW],
+    ["the player that a member takes", WITHOUT_PLAYER, IGOR],
+  ])("is %s, once", async (_what, participation, choice) => {
+    entries.participation = participation
+
+    await join(choice)
+
+    expect(told).toEqual(["group_1"])
+  })
+
+  it.each([
+    ["a visitor takes a player of the list", { participation: null }, IGOR],
+    ["the entry waits for approval", { requiresApproval: true }, AS_NEW],
+    [
+      "the member already has a player",
+      { participation: { ...WITHOUT_PLAYER, hasPlayer: true } },
+      AS_NEW,
+    ],
+  ])("is nothing when %s", async (_what, situation, choice) => {
+    Object.assign(entries, situation)
+
+    await join(choice)
+
+    expect(told).toEqual([])
+  })
+
+  it("is nothing when the entry fails", async () => {
+    entries.commitFails = true
+
+    await expect(join(AS_NEW)).rejects.toThrow(InviteBusyError)
+
+    expect(told).toEqual([])
   })
 })
 

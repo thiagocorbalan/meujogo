@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import { NotEnoughDefaultVestsError } from "../../../kernel/default-vests.js"
 import { VenueArchivedError } from "../../../kernel/venue-archived.error.js"
+import type { VenueRef } from "../../../kernel/venue-vests.js"
 import {
   DefaultVenueRequiredError,
   VenueHasSessionsError,
+  VenuesBusyError,
 } from "../domain/venue-errors.js"
 import type { NewVenue, Venue, VenueChanges } from "../domain/venue.js"
 import { ArchiveVenue } from "./archive-venue.js"
@@ -46,6 +48,8 @@ function venue(id: string, extra: Partial<Venue> = {}): Venue {
 class FakeVenues implements VenueRepository {
   maxTeams = 3
   withSessions: string[] = []
+  isChanging = false
+  commitFails = false
   private venues: Venue[] = []
 
   given(...venues: Venue[]) {
@@ -62,7 +66,8 @@ class FakeVenues implements VenueRepository {
   ) {
     const find = async (venueId: string) =>
       (await this.list(groupId)).find(({ id }) => id === venueId) ?? null
-    return work({
+    this.isChanging = true
+    const result = await work({
       maxTeams: this.maxTeams,
       find,
       hasDefault: async () =>
@@ -93,6 +98,9 @@ class FakeVenues implements VenueRepository {
         this.venues = this.venues.filter(({ id }) => id !== venueId)
       },
     })
+    if (this.commitFails) throw new VenuesBusyError()
+    this.isChanging = false
+    return result
   }
 
   get saved() {
@@ -103,9 +111,18 @@ class FakeVenues implements VenueRepository {
 const ref = (venueId: string) => ({ groupId: "group_1", venueId })
 
 let venues: FakeVenues
+/** The venue of each time that its open games were told. */
+let told: VenueRef[]
+const openGames = {
+  venueChanged: (changed: VenueRef) => {
+    if (venues.isChanging) throw new Error("Told before the end of the write")
+    told.push(changed)
+  },
+}
 
 beforeEach(() => {
   venues = new FakeVenues()
+  told = []
 })
 
 describe("ListVenues", () => {
@@ -152,7 +169,7 @@ describe("CreateVenue (RN-013, RN-014)", () => {
 
 describe("UpdateVenue (RN-014)", () => {
   const update = (id: string, changes: VenueChanges) =>
-    new UpdateVenue(venues).execute(ref(id), changes)
+    new UpdateVenue(venues, openGames).execute(ref(id), changes)
 
   it("changes only what comes", async () => {
     venues.given(venue("a", { address: "Rua A", isDefault: true }))
@@ -271,7 +288,7 @@ describe("DeleteVenue (RN-013)", () => {
 
 describe("a venue the group does not have (RN-002)", () => {
   it.each([
-    ["update", () => new UpdateVenue(venues)],
+    ["update", () => new UpdateVenue(venues, openGames)],
     ["make default", () => new MakeVenueDefault(venues)],
     ["archive", () => new ArchiveVenue(venues, () => now)],
     ["unarchive", () => new UnarchiveVenue(venues)],
@@ -286,5 +303,46 @@ describe("a venue the group does not have (RN-002)", () => {
       ).rejects.toBeInstanceOf(NotFoundError)
     }
     expect(venues.saved).toEqual([venue("a")])
+  })
+})
+
+describe("what the open games of a venue are told (UpdateVenue)", () => {
+  const update = (changes: Partial<Venue>) =>
+    new UpdateVenue(venues, openGames).execute(ref("arena"), changes)
+
+  beforeEach(() => venues.given(venue("arena")))
+
+  it.each([
+    { name: "Arena Sul" },
+    { address: "Rua A" },
+    { mapsUrl: "https://maps.example/a" },
+    { vestSet: colors(4) },
+    { vestSet: THREE_COLORS.toReversed() },
+    {
+      vestSet: [
+        { name: "Azul", hex: "#0000FF", isDefault: true },
+        ...colors(3),
+      ],
+    },
+  ])("tells %j once", async (changes) => {
+    await update(changes)
+    expect(told).toEqual([ref("arena")])
+
+    await update(changes)
+    expect(told).toHaveLength(1)
+  })
+
+  it("tells nothing when what comes is what is saved", async () => {
+    await update({ name: "arena", address: null, vestSet: colors(3) })
+
+    expect(told).toEqual([])
+  })
+
+  it("tells nothing when the write fails", async () => {
+    venues.commitFails = true
+
+    await expect(update({ name: "Arena Sul" })).rejects.toThrow(VenuesBusyError)
+
+    expect(told).toEqual([])
   })
 })

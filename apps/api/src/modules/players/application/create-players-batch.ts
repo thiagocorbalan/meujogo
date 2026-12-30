@@ -1,3 +1,4 @@
+import type { OpenGames } from "../../../kernel/open-games.js"
 import { newPlayer, type Player } from "../domain/player.js"
 import type { PlayerRepository } from "./ports/player-repository.js"
 
@@ -7,6 +8,7 @@ export class CreatePlayersBatch {
       PlayerRepository,
       "findInitialElo" | "create"
     >,
+    private readonly openGames: Pick<OpenGames, "playersChanged">,
     private readonly now: () => Date
   ) {}
 
@@ -16,9 +18,11 @@ export class CreatePlayersBatch {
   }): Promise<Player[]> {
     const initialElo = await this.players.findInitialElo(input.groupId)
     const defaults = { initialElo, now: this.now() }
-    return this.players.create(
+    const created = await this.players.create(
       input.groupId,
       input.names.map((name) => newPlayer({ name }, defaults))
     )
+    this.openGames.playersChanged(input.groupId)
+    return created
   }
 }

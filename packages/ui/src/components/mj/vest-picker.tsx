@@ -124,7 +124,7 @@ function VestPicker({
   )
 }
 
-function takenMessage(teamName: string): string {
+export function takenMessage(teamName: string): string {
   return `Essa cor já é do ${teamName}.`
 }
 

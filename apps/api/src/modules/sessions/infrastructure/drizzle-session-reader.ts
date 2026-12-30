@@ -3,6 +3,10 @@ import { unionAll } from "drizzle-orm/pg-core"
 import type { Database } from "../../../db/database.js"
 import { gameSession } from "../../../db/schema/index.js"
 import type { CurrentSessionReader } from "../application/ports/current-session-reader.js"
+import type {
+  OpenGame,
+  OpenGamesReader,
+} from "../application/ports/open-games-reader.js"
 import type { SessionFinder } from "../application/ports/session-finder.js"
 import type { SessionRef } from "../application/session-ref.js"
 import {
@@ -13,13 +17,15 @@ import {
 import type { Session, SessionConfig } from "../domain/session.js"
 import {
   isInProgress,
+  isOfGroup,
+  isOpen,
   isSession,
   selectGroupConfig,
   selectSessions,
 } from "./session-rows.js"
 
 export class DrizzleSessionReader
-  implements SessionFinder, CurrentSessionReader
+  implements SessionFinder, CurrentSessionReader, OpenGamesReader
 {
   constructor(private readonly db: Database) {}
 
@@ -42,6 +48,18 @@ export class DrizzleSessionReader
         .orderBy(asc(startsAt))
         .limit(1)
     )
+  }
+
+  listOpen(groupId: string): Promise<OpenGame[]> {
+    return this.db
+      .select({
+        id: gameSession.id,
+        status: gameSession.status,
+        venueId: gameSession.venueId,
+      })
+      .from(gameSession)
+      .where(and(isOfGroup(groupId), isOpen()))
+      .orderBy(asc(gameSession.id))
   }
 
   async findLatestStart(groupId: string): Promise<Date | null> {

@@ -1,6 +1,7 @@
 import { ForbiddenError, NotFoundError } from "../../../kernel/domain-error.js"
 import { hasMinimumRole, type GroupRole } from "../../../kernel/group-role.js"
 import type { LiveUpdates } from "../../../kernel/live-updates.js"
+import type { OpenGames } from "../../../kernel/open-games.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import type { VenueVests, VestRefusal } from "../../../kernel/venue-vests.js"
 import { InvalidSetupError } from "../domain/session-errors.js"
@@ -40,7 +41,8 @@ export class SaveSetup {
     private readonly writer: SetupWriter,
     private readonly venues: VenueVests,
     private readonly reader: SetupReader,
-    private readonly updates: LiveUpdates
+    private readonly updates: LiveUpdates,
+    private readonly openGames: OpenGames
   ) {}
 
   async execute({
@@ -54,34 +56,44 @@ export class SaveSetup {
     if (changesVenue && !hasMinimumRole(role, "admin")) {
       throw new ForbiddenError()
     }
-    const { session, hasChanged } = await this.transactions.run(async () => {
-      if (changesVenue) await this.venues.lock(ref.groupId)
-      const session = await this.sessions.lock(ref)
-      if (!session) throw new NotFoundError()
-      requireSetupOpen(session.status)
-      const roster = await this.rosters.read(ref)
-      const setup = { firstMatch, goalkeepers }
-      requirePlayersOfGroup(setup, roster)
-      const teamVests = changeTeamVests(roster.teams, vests)
-      requireSetup(setup, roster, session.config)
-      const saved = await this.reader.readSetup(ref)
-      await this.writer.saveVests(ref, teamVests)
-      await this.writer.saveSetup(ref, setup)
-      const isVenueChanged = await this.keepInVenue(
-        ref.groupId,
-        session.venue.id,
-        vests
-      )
-      return {
-        session,
-        hasChanged:
-          isVenueChanged ||
-          hasNewVest(roster.teams, teamVests) ||
-          saved === null ||
-          !isSameSetup(saved, setup),
+    const { session, isVenueChanged, hasChanged } = await this.transactions.run(
+      async () => {
+        if (changesVenue) await this.venues.lock(ref.groupId)
+        const session = await this.sessions.lock(ref)
+        if (!session) throw new NotFoundError()
+        requireSetupOpen(session.status)
+        const roster = await this.rosters.read(ref)
+        const setup = { firstMatch, goalkeepers }
+        requirePlayersOfGroup(setup, roster)
+        const teamVests = changeTeamVests(roster.teams, vests)
+        requireSetup(setup, roster, session.config)
+        const saved = await this.reader.readSetup(ref)
+        await this.writer.saveVests(ref, teamVests)
+        await this.writer.saveSetup(ref, setup)
+        const isVenueChanged = await this.keepInVenue(
+          ref.groupId,
+          session.venue.id,
+          vests
+        )
+        return {
+          session,
+          isVenueChanged,
+          hasChanged:
+            hasNewVest(roster.teams, teamVests) ||
+            saved === null ||
+            !isSameSetup(saved, setup),
+        }
       }
-    })
-    if (hasChanged) this.updates.publish({ ...ref, changes: ["teams"] })
+    )
+    if (isVenueChanged) {
+      // This game is one of the open games of the venue.
+      this.openGames.venueChanged({
+        groupId: ref.groupId,
+        venueId: session.venue.id,
+      })
+    } else if (hasChanged) {
+      this.updates.publish({ ...ref, changes: ["teams"] })
+    }
     return session
   }
 

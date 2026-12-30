@@ -1,3 +1,4 @@
+import type { OpenGames } from "../../../kernel/open-games.js"
 import { newPlayer, type Player, type PlayerInput } from "../domain/player.js"
 import type { PlayerRepository } from "./ports/player-repository.js"
 
@@ -7,6 +8,7 @@ export class CreatePlayer {
       PlayerRepository,
       "findInitialElo" | "create"
     >,
+    private readonly openGames: Pick<OpenGames, "playersChanged">,
     private readonly now: () => Date
   ) {}
 
@@ -19,6 +21,7 @@ export class CreatePlayer {
       newPlayer(input.player, { initialElo, now: this.now() }),
     ])
     if (!created) throw new Error("Player was not created")
+    this.openGames.playersChanged(input.groupId)
     return created
   }
 }

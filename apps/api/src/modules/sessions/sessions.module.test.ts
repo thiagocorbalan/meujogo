@@ -24,6 +24,7 @@ import { hasMinimumRole, type GroupRole } from "../../kernel/group-role.js"
 import { IMAGE_STORE } from "../../kernel/image-store.js"
 import { LIVE_UPDATES } from "../../kernel/live-updates.js"
 import {
+  AFTER_COMMIT,
   TRANSACTION_RUNNER,
   type TransactionRunner,
 } from "../../kernel/transaction-runner.js"
@@ -191,6 +192,7 @@ beforeEach(async () => {
   const shared = [
     { provide: DATABASE, useValue: null },
     { provide: TRANSACTION_RUNNER, useValue: null },
+    { provide: AFTER_COMMIT, useValue: null },
     { provide: IMAGE_STORE, useValue: null },
     { provide: VENUE_VESTS, useValue: null },
     { provide: LIVE_UPDATES, useValue: { publish: () => {} } },

@@ -35,12 +35,13 @@ const BURST_MS = 300
 
 const getSession = vi.mocked(authClient.getSession) as unknown as ReturnType<typeof vi.fn>
 const onReconnected = vi.fn()
+const onRead = vi.fn()
 let answers: Record<Read, () => Response | Promise<Response>>
 let reads: Read[]
 let queryClient: QueryClient
 
 function Screen({ sessionId }: { sessionId: string }) {
-  const status = useSessionLive(RACHA, sessionId, { onReconnected })
+  const status = useSessionLive(RACHA, sessionId, { onReconnected, onRead })
   useQuery(groupQuery(RACHA))
   useQuery(currentSessionQuery(RACHA))
   useQuery(sessionQuery(RACHA, SESSION_ID))
@@ -219,6 +220,33 @@ describe("an update", () => {
     slow.answer(Response.json(attendanceOf()))
     await pass(BURST_MS)
     expect(reads.filter((read) => read === "attendance")).toHaveLength(2)
+  })
+
+  test("tells once that it was read, only after the answers are here", async () => {
+    await openScreen()
+    onRead.mockClear()
+    const slow = later()
+    answers.session = () => slow.response
+    channel().update({ changes: ["attendance"] })
+    await pass(BURST_MS)
+    expect(onRead).not.toHaveBeenCalled()
+
+    slow.answer(Response.json(sessionOf({ id: SESSION_ID })))
+    await pass(0)
+    expect(onRead).toHaveBeenCalledTimes(1)
+  })
+
+  test("whose answers come after the screen is gone tells nothing", async () => {
+    const view = await openScreen()
+    onRead.mockClear()
+    const slow = later()
+    answers.session = () => slow.response
+    channel().update({ changes: ["attendance"] })
+    await pass(BURST_MS)
+    view.unmount()
+    slow.answer(Response.json(sessionOf({ id: SESSION_ID })))
+    await pass(0)
+    expect(onRead).not.toHaveBeenCalled()
   })
 
   test("that the screen leaves before reading is read by the next one", async () => {

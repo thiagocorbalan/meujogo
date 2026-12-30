@@ -11,6 +11,8 @@ interface LiveRefreshOptions {
   /** Asked before each burst of reads, and again later when the answer is not known. */
   confirmAccount: () => Promise<AccessAnswer>
   onDenied: () => void
+  /** After each burst of reads, with the answers already in the cache. */
+  onRead: () => void
 }
 
 export interface LiveRefresh {
@@ -22,7 +24,7 @@ export interface LiveRefresh {
   stop(): void
 }
 
-export function createLiveRefresh({ client, slug, confirmAccount, onDenied }: LiveRefreshOptions): LiveRefresh {
+export function createLiveRefresh({ client, slug, confirmAccount, onDenied, onRead }: LiveRefreshOptions): LiveRefresh {
   const pending = new Map<string, QueryKey>()
   const retryWait = createRetryWait(() => {
     isWaitingToRetry = false
@@ -64,11 +66,14 @@ export function createLiveRefresh({ client, slug, confirmAccount, onDenied }: Li
       return retryWait.start()
     }
     retryWait.reset()
-    for (const [hash, queryKey] of readyToRead()) {
-      pending.delete(hash)
-      void client.invalidateQueries({ queryKey })
-    }
+    void read(readyToRead())
     scheduleNext()
+  }
+
+  async function read(ready: [string, QueryKey][]): Promise<void> {
+    for (const [hash] of ready) pending.delete(hash)
+    await Promise.all(ready.map(([, queryKey]) => client.invalidateQueries({ queryKey })))
+    if (!isStopped && ready.length > 0) onRead()
   }
 
   function readyToRead(): [string, QueryKey][] {

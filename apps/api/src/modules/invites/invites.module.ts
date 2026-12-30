@@ -10,6 +10,7 @@ import type { Env } from "../../config/env.js"
 import { DATABASE, type Database } from "../../db/database.js"
 import { privateResponse } from "../../http/private-response.js"
 import { EMAIL_SENDER, type EmailSender } from "../../kernel/email-sender.js"
+import { OPEN_GAMES, type OpenGames } from "../../kernel/open-games.js"
 import { ApproveJoinRequest } from "./application/approve-join-request.js"
 import { DeclineJoinRequest } from "./application/decline-join-request.js"
 import { GetGroupInvite } from "./application/get-group-invite.js"
@@ -109,8 +110,9 @@ const providers: Provider[] = [
   },
   {
     provide: JoinGroup,
-    inject: [ENTRY_REPOSITORY],
-    useFactory: (entries: EntryRepository) => new JoinGroup(entries, now),
+    inject: [ENTRY_REPOSITORY, OPEN_GAMES],
+    useFactory: (entries: EntryRepository, openGames: OpenGames) =>
+      new JoinGroup(entries, openGames, now),
   },
   {
     provide: ListMyJoinRequests,
@@ -126,9 +128,12 @@ const providers: Provider[] = [
   },
   {
     provide: ApproveJoinRequest,
-    inject: [JOIN_REQUEST_REPOSITORY, JOIN_ANSWER_NOTICE],
-    useFactory: (requests: JoinRequestRepository, notice: JoinAnswerNotice) =>
-      new ApproveJoinRequest(requests, notice),
+    inject: [JOIN_REQUEST_REPOSITORY, JOIN_ANSWER_NOTICE, OPEN_GAMES],
+    useFactory: (
+      requests: JoinRequestRepository,
+      notice: JoinAnswerNotice,
+      openGames: OpenGames
+    ) => new ApproveJoinRequest(requests, notice, openGames),
   },
   {
     provide: DeclineJoinRequest,

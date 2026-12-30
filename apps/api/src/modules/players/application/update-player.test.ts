@@ -29,18 +29,23 @@ const games = {
   moveToGoal: async ({ groupId, playerId, changedBy }: typeof edit) => {
     steps.push(`games ${groupId} ${playerId} ${changedBy}`)
     if (refusal) throw refusal
+    return true
   },
+}
+const openGames = {
+  playersChanged: (groupId: string) => void steps.push(`tell ${groupId}`),
 }
 const players = {
   update: async (_ref: typeof ref, changes: object) => {
     steps.push(`player ${Object.keys(changes).join()}`)
-    return found
+    return found && { previous: found, current: found }
   },
 }
 const updatePlayer = new UpdatePlayer(
   players,
   games,
   transactions,
+  openGames,
   () => new Date()
 )
 
@@ -60,6 +65,7 @@ describe("UpdatePlayer (RN-036)", () => {
       "games group_1 player_1 ana",
       "player name,position",
       "commit",
+      "tell group_1",
     ])
   })
 

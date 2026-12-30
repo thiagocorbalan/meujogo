@@ -8,7 +8,7 @@ import {
 } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQueryClient } from "@tanstack/react-query"
-import { fieldErrorsOf } from "../../lib/api-client"
+import { codeOf, fieldErrorsOf } from "../../lib/api-client"
 import { isSavingSession, NOT_STARTED_TEXT, useRereadSession, useSaveSetup, type useStartMatch } from "./session-queries"
 import {
   changeVest,
@@ -19,16 +19,20 @@ import {
   goalNews,
   hasChanges,
   isDrawn,
+  losesGoal,
   missingInMatch,
   NO_EDITS,
   requestOf,
   standingEdits,
+  takenVests,
   teamIdsIn,
+  withoutTakenVests,
   withoutVenueColors,
   type DrawnSession,
   type EmptyGoal,
   type GoalChoice,
   type GoalkeeperRequest,
+  type MatchTeams,
   type SetupErrors,
   type SetupEdits,
   type SetupRequestDraft,
@@ -44,9 +48,11 @@ type Attempt = {
   leftEmpty: ReadonlySet<string>
   /** It waits because what was saved gets here before the game that has it. */
   question: "none" | "waiting" | "shown"
+  /** The one that the question is about. */
+  match: MatchTeams | null
 }
 
-const TO_SAVE: Attempt = { intent: "save", leftEmpty: new Set(), question: "none" }
+const TO_SAVE: Attempt = { intent: "save", leftEmpty: new Set(), question: "none", match: null }
 const TO_START: Attempt = { ...TO_SAVE, intent: "start" }
 
 type SetupOptions = {
@@ -69,14 +75,24 @@ export function useSetup({ slug, session, email, canAddToVenue, starting }: Setu
   const [errors, setErrors] = useState<SetupErrors>(NO_ERRORS)
   const [news, setNews] = useState("")
   const [attempt, setAttempt] = useState(TO_SAVE)
-  /** Found out on the way to starting, so what was on the screen is not what would be played. */
+  /** What was on the screen, or what the question was about, is not what would be played any more. */
   const [hasMatchChanged, setHasMatchChanged] = useState(false)
 
+  const [seen, setSeen] = useState(session)
+
   const standing = standingEdits(session, chosen)
-  const edits = canAddToVenue ? standing : withoutVenueColors(standing)
+  const taken = takenVests(session, standing)
+  const held = withoutTakenVests(session, standing)
+  const edits = canAddToVenue ? held : withoutVenueColors(held)
   const draft = draftOf(session, edits)
   const isAsking = attempt.question !== "none"
-  const emptyGoal = isAsking ? firstEmpty(session, attempt.leftEmpty) : null
+  const isOfMatch = isSameMatch(session.setup.firstMatch, attempt.match)
+  const emptyGoal = isAsking && isOfMatch ? firstEmpty(session, attempt.leftEmpty) : null
+  if (session !== seen) {
+    setSeen(session)
+    if (!saving.isPending && losesGoal(seen, session, standing)) setHasMatchChanged(true)
+  }
+  if (attempt.question === "shown" && !isOfMatch) setHasMatchChanged(true)
   if (attempt.question === "waiting" && emptyGoal) setAttempt({ ...attempt, question: "shown" })
   // Otherwise the question would come back by itself, over what the person is doing by then.
   if (attempt.question === "shown" && !emptyGoal) closeQuestion()
@@ -84,6 +100,7 @@ export function useSetup({ slug, session, email, canAddToVenue, starting }: Setu
   const haveTeamsChanged =
     hasMatchChanged || standing !== chosen || (saving.isError && namesOldTeam(session, saving.variables))
 
+  const isVestTold = codeOf(saving.error) === "vest_already_taken" && Object.keys(taken).length > 0
   const isUnsaved = hasChanges(session, edits)
   const isSaving = saving.isPending || rereading.isPending || starting.isPending
 
@@ -135,7 +152,7 @@ export function useSetup({ slug, session, email, canAddToVenue, starting }: Setu
 
   function askNext(game: DrawnSession, current: Attempt): boolean {
     const isMissing = firstEmpty(game, current.leftEmpty) !== null
-    setAttempt({ ...current, question: isMissing ? "waiting" : "none" })
+    setAttempt({ ...current, question: isMissing ? "waiting" : "none", match: game.setup.firstMatch })
     return isMissing
   }
 
@@ -145,7 +162,7 @@ export function useSetup({ slug, session, email, canAddToVenue, starting }: Setu
     rereading.mutate(undefined, {
       onSuccess: (latest) => {
         if (!latest || !isDrawn(latest)) return
-        if (isSameMatch(session, latest)) settle(latest, current)
+        if (isSameMatch(session.setup.firstMatch, latest.setup.firstMatch)) settle(latest, current)
         else setHasMatchChanged(true)
       },
     })
@@ -209,7 +226,9 @@ export function useSetup({ slug, session, email, canAddToVenue, starting }: Setu
     draft,
     news,
     errors: haveTeamsChanged ? NO_ERRORS : errors,
-    failure: saving.error ?? rereading.error ?? starting.error,
+    /** Why a color chosen here is not on its team. */
+    taken,
+    failure: isVestTold ? null : saving.error ?? rereading.error ?? starting.error,
     haveTeamsChanged,
     isUnsaved,
     isSaving,
@@ -230,10 +249,8 @@ function firstEmpty(session: DrawnSession, skipped: ReadonlySet<string>): EmptyG
   return missingInMatch(session).find(({ key }) => !skipped.has(key)) ?? null
 }
 
-function isSameMatch({ setup: one }: DrawnSession, { setup: other }: DrawnSession): boolean {
-  return (
-    one.firstMatch?.teamAId === other.firstMatch?.teamAId && one.firstMatch?.teamBId === other.firstMatch?.teamBId
-  )
+function isSameMatch(one: MatchTeams | null, other: MatchTeams | null): boolean {
+  return one?.teamAId === other?.teamAId && one?.teamBId === other?.teamBId
 }
 
 function namesOldTeam({ teams }: Session, request: SetupRequestDraft): boolean {

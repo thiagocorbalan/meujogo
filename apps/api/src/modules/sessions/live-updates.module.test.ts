@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ACCOUNT_GAMES, type AccountGames } from "../../kernel/account-games.js"
+import { OPEN_GAMES, type OpenGames } from "../../kernel/open-games.js"
 import { PLAYER_GAMES, type PlayerGames } from "../../kernel/player-games.js"
 import type { InMemoryAttendance } from "../../testing/in-memory-attendance.js"
 import {
@@ -36,6 +37,9 @@ function told() {
   store.published = []
   return published
 }
+
+/** The open games are read after the commit, and nobody waits for it. */
+const gamesRead = () => new Promise((resolve) => setImmediate(resolve))
 
 const here = (changes: string[], extra: object = {}) => ({
   groupId: "racha",
@@ -86,21 +90,25 @@ describe("the attendance", () => {
     expect(told()).toEqual([here(["attendance", "teams"])])
   })
 
-  it("tells every session that an injury reaches, even without an answer there", async () => {
-    night.schedule(ANOTHER_SESSION, { status: "drawn" })
+  it("tells every open game that an injury reaches, even without an answer there", async () => {
+    night.schedule(ANOTHER_SESSION, { status: "in_progress" })
     night.schedule(idOf(3), { status: "closed" })
     night.schedule(idOf(4), { groupId: "other" })
+    const everyGame = [
+      here(["attendance"]),
+      inAnother(["attendance", "teams", "match"]),
+    ]
     const pedro = night.register("Pedro", { userId: "pedro" })
     night.answered(pedro, "confirmed")
 
     await answerMine("injured")
-    expect(told()).toEqual([here(["attendance"]), inAnother(["attendance"])])
+    expect(told()).toEqual(everyGame)
 
     await answerMine("injured")
     expect(told()).toEqual([])
 
     await answerMine("recovered")
-    expect(told()).toEqual([here(["attendance"]), inAnother(["attendance"])])
+    expect(told()).toEqual(everyGame)
   })
 
   it("tells nothing when the change is undone or refused", async () => {
@@ -135,33 +143,13 @@ describe("what comes from other modules", () => {
       .get<PlayerGames>(PLAYER_GAMES, { strict: false })
       .statusChanged({ groupId: "racha", playerId, status, changedBy: "ana" })
 
-  it("tells the new status of a player in every session to come, once", async () => {
+  /** Whoever writes the player tells it, together with what changed in the player. */
+  it("answers whether the new status reached a game, and leaves the telling to who asked", async () => {
     night.schedule(ANOTHER_SESSION, { status: "drawn" })
     const guga = night.register("Guga")
 
-    await changeStatus(guga, "inactive")
-    expect(told()).toEqual([here(["attendance"]), inAnother(["attendance"])])
-
-    await changeStatus(guga, "active")
-    expect(told()).toEqual([])
-  })
-
-  it("only tells when the transaction around it ends", async () => {
-    const guga = night.register("Guga")
-    night.answered(guga, "confirmed")
-
-    await store.run(async () => {
-      await changeStatus(guga, "inactive")
-      expect(told()).toEqual([])
-    })
-    expect(told()).toEqual([here(["attendance"])])
-
-    await store
-      .run(async () => {
-        await changeStatus(guga, "inactive")
-        throw new Error("refused")
-      })
-      .catch(() => {})
+    await expect(changeStatus(guga, "inactive")).resolves.toBe(true)
+    await expect(changeStatus(guga, "active")).resolves.toBe(false)
     expect(told()).toEqual([])
   })
 
@@ -170,51 +158,44 @@ describe("what comes from other modules", () => {
       .get<PlayerGames>(PLAYER_GAMES, { strict: false })
       .moveToGoal({ groupId: "racha", playerId, changedBy: "ana" })
 
-  function queuedTwice() {
+  it("answers whether a queue lost a new goalkeeper, and leaves the telling to who asked", async () => {
     night.turnInto("drawn")
-    night.schedule(ANOTHER_SESSION, { status: "in_progress" })
     const guga = night.register("Guga")
-    for (const sessionId of [TONIGHT, ANOTHER_SESSION]) {
-      night.answered(guga, "queued", { sessionId, queuePosition: 1 })
-    }
-    return guga
-  }
+    night.answered(guga, "queued", { queuePosition: 1 })
 
-  it("tells each game whose queue lost a new goalkeeper, once and when the transaction ends", async () => {
-    const guga = queuedTwice()
-
-    await store.run(async () => {
-      await moveToGoal(guga)
-      expect(told()).toEqual([])
-    })
-    expect(told()).toEqual([here(["attendance"]), inAnother(["attendance"])])
-
-    await moveToGoal(guga)
+    await expect(moveToGoal(guga)).resolves.toBe(true)
+    await expect(moveToGoal(guga)).resolves.toBe(false)
     expect(told()).toEqual([])
   })
 
-  it("tells nothing when the new goalkeeper is undone or refused", async () => {
-    const guga = queuedTwice()
+  it("tells the open games of the group, only when the transaction around it ends", async () => {
+    night.schedule(ANOTHER_SESSION, { status: "in_progress" })
+    night.schedule(idOf(3), { status: "closed" })
+    night.schedule(idOf(4), { groupId: "other" })
+    const games = night.app.get<OpenGames>(OPEN_GAMES, { strict: false })
+
+    await store.run(async () => {
+      games.playersChanged("racha")
+      await gamesRead()
+      expect(told()).toEqual([])
+    })
+    await gamesRead()
+    expect(told()).toEqual([
+      here(["attendance"]),
+      inAnother(["attendance", "teams", "match"]),
+    ])
 
     await store
       .run(async () => {
-        await moveToGoal(guga)
+        games.playersChanged("racha")
         throw new Error("refused")
       })
       .catch(() => {})
-    expect(told()).toEqual([])
-
-    for (const name of ["Um", "Dois"]) {
-      const keeper = night.register(name, { position: "goalkeeper" })
-      night.answered(keeper, "confirmed", { sessionId: ANOTHER_SESSION })
-    }
-    await expect(moveToGoal(guga)).rejects.toMatchObject({
-      code: "goalkeeper_limit_in_game",
-    })
+    await gamesRead()
     expect(told()).toEqual([])
   })
 
-  it("tells the sessions to come of each group of a deleted account", async () => {
+  it("tells the open games of each group of a deleted account", async () => {
     night.turnInto("drawn")
     night.schedule(ANOTHER_SESSION, { groupId: "other" })
     night.schedule(idOf(3), { status: "in_progress" })
@@ -230,6 +211,7 @@ describe("what comes from other modules", () => {
     expect(told()).toEqual([
       here(["attendance", "teams"]),
       { ...inAnother(["attendance"]), groupId: "other" },
+      { ...here(["attendance", "teams", "match"]), sessionId: idOf(3) },
     ])
   })
 })
@@ -313,7 +295,8 @@ describe("the teams", () => {
     expect(told()).toEqual([])
   })
 
-  it("tells the color that the venue gains, once", async () => {
+  it("tells the color that the venue gains in each of its open games, once", async () => {
+    night.schedule(ANOTHER_SESSION, { status: "drawn" })
     const { teamIds } = drawInColors()
     const vest = { teamId: teamIds[0], name: "Lima", hex: "#AADD00" }
     const save = (addToVenue: boolean) =>
@@ -326,7 +309,10 @@ describe("the teams", () => {
     told()
 
     await save(true)
-    expect(told()).toEqual([here(["teams"])])
+    expect(told()).toEqual([
+      here(["session", "teams"]),
+      inAnother(["session", "teams"]),
+    ])
 
     await save(true)
     expect(told()).toEqual([])

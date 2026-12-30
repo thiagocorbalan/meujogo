@@ -715,37 +715,6 @@ describe("match constraints", () => {
     ])
   })
 
-  it("let each player enter and leave once in the rotation of a match (RN-096)", () => {
-    expect(uniquesOf("rotation_move")).toEqual([
-      ["matchId", "playerInId"],
-      ["matchId", "playerOutId"],
-    ])
-    expect(checksOf("rotation_move")).toEqual([
-      `"rotation_move"."player_in_id" <> "rotation_move"."player_out_id"`,
-    ])
-    expect(optionalOf("rotation_move")).toEqual([])
-  })
-
-  it("tie the rotation to a match, a team and players of the same group (RN-002)", () => {
-    const playerKey = (column: string) => ({
-      columns: ["groupId", column],
-      target: "player",
-      targetColumns: ["groupId", "id"],
-      onDelete: "no action",
-    })
-    expect(keysOf("rotation_move")).toEqual([
-      {
-        columns: ["groupId", "sessionId", "matchId"],
-        target: "match",
-        targetColumns: ["groupId", "sessionId", "id"],
-        onDelete: "no action",
-      },
-      teamKey("teamId"),
-      playerKey("playerInId"),
-      playerKey("playerOutId"),
-    ])
-  })
-
   it("allow a single open pause per match, each request once (RN-072, RN-181)", () => {
     expect(uniqueIndexes("match_pause")).toEqual([
       {

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { GroupRole, Session, SessionMatch } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
@@ -347,6 +347,17 @@ describe("a game in progress", () => {
     await waitFor(() => expect(hero()).toContain("Troca 0:02"))
     vi.advanceTimersByTime(2_000)
     await waitFor(() => expect(hero()).not.toContain("Troca"))
+  })
+
+  test("a game that could not be read on waking up is read when the connection is back", async () => {
+    const { api } = await open(between)
+    const tell = (event: string) => act(() => window.dispatchEvent(new Event(event)))
+    tell("offline")
+    api.handlers[GET] = () =>
+      Response.json({ ...session, ...between, matches: [matchIn(1, "finished"), matchIn(2, "in_progress")], changeover: null })
+    tell("online")
+
+    await waitFor(() => expect(hero()).toContain("Partida 2 em andamento"))
   })
 
   test("CA12: without a changeover, or with one of no time, shows none", async () => {

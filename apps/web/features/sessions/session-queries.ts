@@ -66,6 +66,8 @@ export function sessionQuery(slug: string, id: string) {
       }
     },
     ...apiQueryDefaults,
+    // Off by default for `networkMode: "always"`.
+    refetchOnReconnect: true,
     // Whoever gives up leaves a team until the game starts, and from then on matches start and end all the time.
     staleTime: ({ state }) => (isMoving(state.data?.status) ? 0 : apiQueryDefaults.staleTime),
   })

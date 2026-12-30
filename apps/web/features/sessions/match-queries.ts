@@ -34,6 +34,8 @@ export function matchQuery({ slug, sessionId, matchId }: MatchPlace) {
       }
     },
     ...apiQueryDefaults,
+    // Off by default for `networkMode: "always"`.
+    refetchOnReconnect: true,
     // Until it is over, another device can pause, resume or end it at any moment.
     staleTime: ({ state }) => (state.data?.status === "finished" ? apiQueryDefaults.staleTime : 0),
   })

@@ -136,6 +136,36 @@ describe("CA2 and CA7: the time", () => {
   })
 })
 
+describe("CA7: waking up after 4 minutes with the clock of the browser stopped", () => {
+  const awake = () => Response.json(matchOf({ serverNow: at("07:00") }))
+  const wakeUp = () => act(() => window.dispatchEvent(new Event("visibilitychange")))
+  const connection = (state: "online" | "offline") => act(() => window.dispatchEvent(new Event(state)))
+
+  afterEach(() => connection("online"))
+
+  test("with a connection, shows the time of the server", async () => {
+    const api = await open()
+    api.handlers[GET] = awake
+    wakeUp()
+
+    await showsTime("03:00")
+  })
+
+  test("without a connection, shows it as soon as the connection is back", async () => {
+    const api = await open()
+    connection("offline")
+    api.handlers[GET] = () => Promise.reject(new TypeError("Failed to fetch"))
+    wakeUp()
+    const reading = () => api.queryClient.getQueryState(["groups", SLUG, "sessions", "match", session.id, match.id])
+    await waitFor(() => expect(reading()?.status).toBe("error"), { timeout: 3000 })
+    expect(time()).toBe("07:00")
+
+    api.handlers[GET] = awake
+    connection("online")
+    await showsTime("03:00")
+  })
+})
+
 describe("RN-072: pausing and resuming", () => {
   test("sends the second of the tap, and shows the match of the answer", async () => {
     const api = await open()

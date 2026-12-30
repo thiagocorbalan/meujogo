@@ -8,7 +8,7 @@ import {
   sessionSchema,
 } from "@meujogo/shared"
 import type { AddressInfo } from "node:net"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { DATABASE } from "../../db/database.js"
 import { DomainErrorFilter } from "../../http/domain-error.filter.js"
 import { AUTHENTICATE_REQUEST } from "../../kernel/authenticate-request.js"
@@ -65,6 +65,7 @@ const UNKNOWN_ID = "7b9d4e2a-5c1f-4a8b-8e3d-6f0a1b2c3d4e"
 const ARENA_ID = "3f0c2b1e-8a4d-4c6f-9b7e-000000000001"
 const ARCHIVED_ID = "3f0c2b1e-8a4d-4c6f-9b7e-000000000002"
 
+const NOON = "2026-12-29T15:00:00.000Z"
 const EIGHT = "2026-12-29T23:00:00.000Z"
 const TEN = "2026-12-30T01:00:00.000Z"
 
@@ -463,6 +464,14 @@ describe("POST sessions (UC-06)", () => {
 })
 
 describe("GET sessions/current", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(NOON) })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it("is empty before the first session", async () => {
     const { status, body } = await send("pedro", "GET", "/current")
 
@@ -485,6 +494,31 @@ describe("GET sessions/current", () => {
       session: { id, startsAt: EIGHT },
       suggestedStartsAt: "2027-01-05T23:00:00.000Z",
     })
+  })
+
+  it("moves on from a forgotten session once its day is over", async () => {
+    const forgotten = await schedule("2026-12-28T23:00:00.000Z")
+
+    const alone = await send("pedro", "GET", "/current")
+    expect(alone.body).toMatchObject({
+      session: { id: forgotten.id, status: "preparing" },
+      suggestedStartsAt: "2027-01-04T23:00:00.000Z",
+    })
+
+    const next = await schedule("2027-01-04T23:00:00.000Z")
+
+    const { body } = await send("pedro", "GET", "/current")
+    expect(currentSessionResponseSchema.parse(body)).toEqual(body)
+    expect(body).toMatchObject({ session: { id: next.id } })
+    expect(forgotten.status).toBe("preparing")
+  })
+
+  it("suggests no date that has passed", async () => {
+    await schedule("2026-12-08T23:00:00.000Z")
+
+    const { body } = await send("pedro", "GET", "/current")
+
+    expect(body).toMatchObject({ suggestedStartsAt: EIGHT })
   })
 })
 

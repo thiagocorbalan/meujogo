@@ -323,6 +323,14 @@ describe("GetCurrentSession", () => {
     })
   })
 
+  it("never suggests a date that has passed", async () => {
+    sessions.given(new Date("2026-12-08T23:30:00Z"), "closed")
+
+    await expect(getCurrent()).resolves.toMatchObject({
+      suggestedStartsAt: new Date("2026-12-29T23:30:00Z"),
+    })
+  })
+
   it("answers the closest open session", async () => {
     sessions.given(new Date("2026-11-01T23:00:00Z"))
     const tonight = sessions.given(EIGHT, "drawn")
@@ -331,6 +339,16 @@ describe("GetCurrentSession", () => {
     await expect(getCurrent("group_2")).resolves.toMatchObject({
       session: null,
     })
+  })
+
+  it("shows the next one over the forgotten one, which stays as it was", async () => {
+    const forgotten = sessions.given(new Date("2026-12-28T23:00:00Z"), "drawn")
+    await expect(getCurrent()).resolves.toMatchObject({ session: forgotten })
+
+    const next = sessions.given(new Date("2027-01-04T23:00:00Z"))
+
+    await expect(getCurrent()).resolves.toMatchObject({ session: next })
+    expect(sessions.saved).toEqual([forgotten, next])
   })
 
   it("follows the configuration of today", async () => {

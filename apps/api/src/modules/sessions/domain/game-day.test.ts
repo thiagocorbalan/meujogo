@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { aroundTheDayOf, isSameDay, oneWeekAfter } from "./game-day.js"
+import { aroundTheDayOf, isSameDay, nextWeeklyDate } from "./game-day.js"
 
 const saoPaulo = (time: string) => new Date(`${time}-03:00`)
 
@@ -42,17 +42,35 @@ describe("aroundTheDayOf", () => {
   })
 })
 
-describe("oneWeekAfter (UC-06)", () => {
-  it("keeps the day of the week and the time", () => {
-    expect(oneWeekAfter(saoPaulo("2026-12-29T20:30"))).toEqual(
-      saoPaulo("2027-01-05T20:30")
-    )
+describe("nextWeeklyDate (UC-06)", () => {
+  const now = saoPaulo("2026-12-29T12:00")
+
+  it.each([
+    ["a day ago", "2026-12-28T20:30", "2027-01-04T20:30"],
+    ["a week ago, later in the day", "2026-12-22T20:30", "2026-12-29T20:30"],
+    ["a week ago, earlier in the day", "2026-12-22T09:00", "2027-01-05T09:00"],
+    ["exactly a week ago", "2026-12-22T12:00", "2027-01-05T12:00"],
+    ["exactly now", "2026-12-29T12:00", "2027-01-05T12:00"],
+    ["three weeks ago", "2026-12-08T20:30", "2026-12-29T20:30"],
+    ["later today", "2026-12-29T20:30", "2027-01-05T20:30"],
+    ["three weeks ahead", "2027-01-19T20:30", "2027-01-26T20:30"],
+  ])("after a game %s", (_when, last, next) => {
+    expect(nextWeeklyDate(saoPaulo(last), now)).toEqual(saoPaulo(next))
   })
 
   it.each([
-    ["2018-10-31T20:00-03:00", "2018-11-07T20:00-02:00"],
-    ["2018-02-14T20:00-02:00", "2018-02-21T20:00-03:00"],
-  ])("keeps the time when the clock changes, from %s to %s", (last, next) => {
-    expect(oneWeekAfter(new Date(last))).toEqual(new Date(next))
-  })
+    ["2018-10-31T20:00-03:00", "2018-11-01T12:00Z", "2018-11-07T20:00-02:00"],
+    ["2018-02-14T20:00-02:00", "2018-02-15T12:00Z", "2018-02-21T20:00-03:00"],
+    ["2018-12-26T20:00-02:00", "2026-12-29T15:00Z", "2026-12-30T20:00-03:00"],
+    ["2018-12-25T20:00-02:00", "2026-12-29T22:30Z", "2026-12-29T20:00-03:00"],
+    ["2018-10-31T20:00-03:00", "2018-11-07T22:30Z", "2018-11-14T20:00-02:00"],
+    ["2018-02-14T20:00-02:00", "2018-02-21T22:30Z", "2018-02-21T20:00-03:00"],
+  ])(
+    "keeps the time when the clock changes, from %s, at %s, to %s",
+    (last, at, next) => {
+      expect(nextWeeklyDate(new Date(last), new Date(at))).toEqual(
+        new Date(next)
+      )
+    }
+  )
 })

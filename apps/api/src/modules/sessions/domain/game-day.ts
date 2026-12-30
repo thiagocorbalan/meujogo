@@ -33,9 +33,17 @@ export function aroundTheDayOf(instant: Date): Period {
   }
 }
 
+/** The first one after both `last` and `now`, on the same day of the week and time. */
+export function nextWeeklyDate(last: Date, now: Date): Date {
+  const elapsedWeeks = Math.floor((now.getTime() - last.getTime()) / WEEK_MS)
+  let weeks = Math.max(1, elapsedWeeks)
+  while (weeksAfter(last, weeks) <= now) weeks += 1
+  return weeksAfter(last, weeks)
+}
+
 /** At the same time on the clock, even when the clock changes in between. */
-export function oneWeekAfter(instant: Date): Date {
-  const next = new Date(instant.getTime() + WEEK_MS)
+function weeksAfter(instant: Date, weeks: number): Date {
+  const next = new Date(instant.getTime() + weeks * WEEK_MS)
   return new Date(next.getTime() + clockOffsetMs(instant) - clockOffsetMs(next))
 }
 

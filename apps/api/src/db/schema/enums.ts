@@ -1,6 +1,7 @@
 import {
   attendanceStatusSchema,
   drawModeSchema,
+  fieldSideSchema,
   gameSessionStatusSchema,
   goalkeeperModeSchema,
   groupPlanSchema,
@@ -36,6 +37,7 @@ export const leftoverPolicy = pgEnum(
   leftoverPolicySchema.enum
 )
 export const drawMode = pgEnum("draw_mode", drawModeSchema.enum)
+export const fieldSide = pgEnum("field_side", fieldSideSchema.enum)
 export const attendanceStatus = pgEnum(
   "attendance_status",
   attendanceStatusSchema.enum

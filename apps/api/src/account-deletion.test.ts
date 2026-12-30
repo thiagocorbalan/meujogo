@@ -13,6 +13,7 @@ import { FORGET_SESSION } from "./kernel/forget-session.js"
 import { AUTHORIZE_GROUP_MEMBER } from "./kernel/group-access.js"
 import { IMAGE_STORE } from "./kernel/image-store.js"
 import { TRANSACTION_RUNNER } from "./kernel/transaction-runner.js"
+import { VENUE_VESTS } from "./kernel/venue-vests.js"
 import { AccountModule } from "./modules/account/account.module.js"
 import { ACCOUNT_ERROR_RESPONSES } from "./modules/account/presentation/account-error-responses.js"
 import { SESSION_ERROR_RESPONSES } from "./modules/sessions/presentation/session-error-responses.js"
@@ -32,6 +33,7 @@ async function start(answer: (text: string) => unknown[][]) {
     { provide: DATABASE, useValue: transactions.database },
     { provide: TRANSACTION_RUNNER, useValue: transactions },
     { provide: IMAGE_STORE, useValue: {} },
+    { provide: VENUE_VESTS, useValue: {} },
     { provide: AUTHORIZE_GROUP_MEMBER, useValue: {} },
     { provide: FORGET_SESSION, useValue: { execute: async () => [] } },
     {

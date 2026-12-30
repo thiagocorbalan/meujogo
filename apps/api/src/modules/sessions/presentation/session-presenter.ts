@@ -1,28 +1,29 @@
 import { Inject, Injectable } from "@nestjs/common"
 import { sessionSchema, type Session as SessionResponse } from "@meujogo/shared"
 import { IMAGE_STORE, type ImageStore } from "../../../kernel/image-store.js"
-import { GetSessionTeams } from "../application/get-session-teams.js"
+import { DescribeSession } from "../application/describe-session.js"
 import type { RosterPlayer } from "../application/ports/attendance-roster.js"
 import type { SessionRef } from "../application/session-ref.js"
 import type { Session } from "../domain/session.js"
 import { toPlayerResponse } from "./player-response.js"
+import { toSetupResponse } from "./setup-response.js"
 
 @Injectable()
 export class SessionPresenter {
   constructor(
-    private readonly getSessionTeams: GetSessionTeams,
+    private readonly describeSession: DescribeSession,
     @Inject(IMAGE_STORE) private readonly images: ImageStore
   ) {}
 
-  /** The session with its saved teams, for the account of who reads. */
+  /** The session with its saved teams and setup, for the account of who reads. */
   async show(
     session: Session,
     { groupId, userId }: Pick<SessionRef, "groupId"> & { userId: string }
   ): Promise<SessionResponse> {
-    const { teams, queue } = await this.getSessionTeams.execute({
+    const { teams, queue, setup } = await this.describeSession.execute(
       groupId,
-      sessionId: session.id,
-    })
+      session
+    )
     const toResponse = (player: RosterPlayer) =>
       toPlayerResponse(player, { userId, images: this.images })
     return sessionSchema.parse({
@@ -33,6 +34,7 @@ export class SessionPresenter {
         players: team.players.map(toResponse),
       })),
       queue: queue.map(toResponse),
+      setup: setup && toSetupResponse(setup, toResponse),
     })
   }
 }

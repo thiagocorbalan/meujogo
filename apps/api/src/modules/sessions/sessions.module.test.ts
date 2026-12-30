@@ -26,6 +26,7 @@ import {
   TRANSACTION_RUNNER,
   type TransactionRunner,
 } from "../../kernel/transaction-runner.js"
+import { VENUE_VESTS } from "../../kernel/venue-vests.js"
 import { UnexpectedErrorFilter } from "../../unexpected-error.filter.js"
 import {
   ROSTER_READER,
@@ -188,6 +189,7 @@ beforeEach(async () => {
     { provide: DATABASE, useValue: null },
     { provide: TRANSACTION_RUNNER, useValue: null },
     { provide: IMAGE_STORE, useValue: null },
+    { provide: VENUE_VESTS, useValue: null },
     {
       provide: AUTHENTICATE_REQUEST,
       useValue: {
@@ -390,6 +392,7 @@ describe("POST sessions (UC-06)", () => {
       config: CONFIG,
       teams: [],
       queue: [],
+      setup: null,
     })
   })
 

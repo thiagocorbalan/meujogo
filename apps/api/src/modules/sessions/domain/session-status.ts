@@ -1,4 +1,5 @@
 import {
+  GoalkeepersLockedError,
   InvalidTransitionError,
   SessionAlreadyStartedError,
   TeamsLockedError,
@@ -62,6 +63,12 @@ export function requireNotStarted(status: SessionStatus) {
 export function requireTeamsUnlocked(status: SessionStatus) {
   if (STARTED_STATUSES.includes(status)) throw new TeamsLockedError()
   if (!hasNotStarted(status)) throw new InvalidTransitionError()
+}
+
+/** The setup is of the drawn teams, and the first match locks it. */
+export function requireSetupOpen(status: SessionStatus) {
+  if (STARTED_STATUSES.includes(status)) throw new GoalkeepersLockedError()
+  if (status !== "drawn") throw new InvalidTransitionError()
 }
 
 export function requireCancelable(status: SessionStatus) {

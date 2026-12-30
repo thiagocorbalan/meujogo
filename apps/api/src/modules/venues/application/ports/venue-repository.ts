@@ -2,11 +2,6 @@ import type { NewVenue, Venue, VenueChanges } from "../../domain/venue.js"
 
 export const VENUE_REPOSITORY = Symbol("VenueRepository")
 
-export interface VenueRef {
-  readonly groupId: string
-  readonly venueId: string
-}
-
 /** The venues of one group, while nobody else can change them. */
 export interface GroupVenues {
   readonly maxTeams: number

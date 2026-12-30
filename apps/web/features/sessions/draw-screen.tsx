@@ -1,36 +1,31 @@
 "use client"
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
-import Link from "next/link"
+import type { ReactNode } from "react"
 import { useParams, useRouter } from "next/navigation"
-import type { GroupSummary, Session } from "@meujogo/shared"
+import type { Session } from "@meujogo/shared"
 import { Icon } from "@meujogo/ui/components/icon"
 import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
 import { FilterPills } from "@meujogo/ui/components/mj/filter-pills"
 import { Alert, AlertDescription } from "@meujogo/ui/components/ui/alert"
-import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
-import { useQuery } from "@tanstack/react-query"
 import { codeOf, errorText } from "../../lib/api-client"
 import { SaveFailure } from "../courts/save-failure"
 import { LeaveDialog } from "../forms/leave-dialog"
 import { SaveButton } from "../forms/save-button"
 import { DetailScreen } from "../group-shell/detail-screen"
-import { EmptyScreen } from "../group-shell/empty-screen"
 import { LoadError } from "../group-shell/load-error"
 import { isPreviousScreen } from "../group-shell/screen-history"
 import { useCurrentGroup } from "../group-shell/use-current-group"
 import { focusTitle } from "../navigation/focus-title"
 import { useLeaveGuard } from "../navigation/use-leave-guard"
 import { DRAW_MODES } from "../settings/settings-labels"
+import { ClosedGame, useTitleFocusWhenOver } from "./closed-game"
 import type { DrawBoard } from "./draw-board"
 import { DrawTeams } from "./draw-teams"
-import { SessionLoading } from "./session-loading"
-import { SessionNotFound } from "./session-not-found"
+import { FreshGame } from "./fresh-game"
 import { sessionPath } from "./session-paths"
-import { sessionQuery, useIsSavingSession } from "./session-queries"
 import { isOperatorRole } from "./session-roles"
 import { isUpcoming } from "./session-status"
 import { REPEATED_TEXT, useDraw } from "./use-draw"
@@ -46,49 +41,10 @@ export function DrawScreen() {
   const { email } = signedIn.account
   if (!isOperatorRole(group.role)) return <Refused gamePath={sessionPath(group.slug, sessionId)} />
   // What is on the screen belongs to who drew it, in the role they had: the attributes are not for every role.
-  return <GameDraw key={`${email} ${group.role} ${sessionId}`} group={group} id={sessionId} email={email} />
-}
-
-type GameDrawProps = { group: GroupSummary; id: string; email: string }
-
-/** A save from before this screen opened decides which teams it opens with, so it ends first. */
-function GameDraw(props: GameDrawProps) {
-  const { group, id } = props
-  const isSaving = useIsSavingSession(group.slug)
-  const [canOpen, setCanOpen] = useState(!isSaving)
-  if (!canOpen && !isSaving) setCanOpen(true)
-
-  if (canOpen) return <OpenDraw {...props} />
   return (
-    <DetailScreen title={TITLE} parentPath={sessionPath(group.slug, id)}>
-      <SessionLoading />
-    </DetailScreen>
-  )
-}
-
-function OpenDraw({ group: { slug }, id, email }: GameDrawProps) {
-  const {
-    data: session,
-    error,
-    isFetchedAfterMount,
-    refetch,
-  } = useQuery({
-    ...sessionQuery(slug, id),
-    // The teams in the cache can be older than what somebody else just saved.
-    staleTime: 0,
-  })
-
-  if (session && isFetchedAfterMount) return <Drawing slug={slug} session={session} email={email} />
-  return (
-    <DetailScreen title={TITLE} parentPath={sessionPath(slug, id)}>
-      {session === null ? (
-        <SessionNotFound slug={slug} />
-      ) : error ? (
-        <LoadError onRetry={() => void refetch()} />
-      ) : (
-        <SessionLoading />
-      )}
-    </DetailScreen>
+    <FreshGame key={`${email} ${group.role} ${sessionId}`} title={TITLE} slug={group.slug} id={sessionId}>
+      {(session) => <Drawing slug={group.slug} session={session} email={email} />}
+    </FreshGame>
   )
 }
 
@@ -117,7 +73,7 @@ function Drawing({ slug, session, email }: { slug: string; session: Session; ema
 
   let content: ReactNode
   if (isOver) {
-    content = <Closed title={overText(session)} gamePath={gamePath} />
+    content = <ClosedGame title={overText(session)} gamePath={gamePath} />
   } else if (board && !hasFailedToOpen) {
     content = (
       <div className="flex flex-col gap-6">
@@ -141,7 +97,7 @@ function Drawing({ slug, session, email }: { slug: string; session: Session; ema
   } else if (!failure) {
     content = <TeamsLoading />
   } else if (codeOf(failure) === "not_enough_players") {
-    content = <Closed title={errorText(failure)} gamePath={gamePath} />
+    content = <ClosedGame title={errorText(failure)} gamePath={gamePath} />
   } else {
     content = <LoadError reason={errorText(failure)} onRetry={retry} />
   }
@@ -162,16 +118,6 @@ function Drawing({ slug, session, email }: { slug: string; session: Session; ema
       <LeaveDialog open={guard.isAsking} onStay={guard.stay} onLeave={guard.leave} />
     </DetailScreen>
   )
-}
-
-/** The button that found out that the game started leaves the screen, and would take the focus with it. */
-function useTitleFocusWhenOver(isOver: boolean): void {
-  const wasOver = useRef(isOver)
-
-  useEffect(() => {
-    if (isOver && !wasOver.current && document.activeElement === document.body) focusTitle()
-    wasOver.current = isOver
-  }, [isOver])
 }
 
 function DrawActions({ drawing }: { drawing: ReturnType<typeof useDraw> }) {
@@ -211,22 +157,8 @@ function RepeatedNotice() {
 function Refused({ gamePath }: { gamePath: string }) {
   return (
     <DetailScreen title={TITLE} parentPath={gamePath}>
-      <Closed title="Só quem é admin ou moderador sorteia os times." gamePath={gamePath} />
+      <ClosedGame title="Só quem é admin ou moderador sorteia os times." gamePath={gamePath} />
     </DetailScreen>
-  )
-}
-
-/** Nothing to draw here. */
-function Closed({ title, gamePath }: { title: string; gamePath: string }) {
-  return (
-    <EmptyScreen
-      title={title}
-      action={
-        <Link href={gamePath} replace className={buttonVariants()}>
-          Abrir o jogo
-        </Link>
-      }
-    />
   )
 }
 

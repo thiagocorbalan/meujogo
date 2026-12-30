@@ -2,13 +2,12 @@ import * as React from "react"
 import { flushSync } from "react-dom"
 import { iconPath } from "@meujogo/ui/icons"
 import { Icon } from "@meujogo/ui/components/icon"
-import { ColorPicker, toHex, type NamedColor } from "@meujogo/ui/components/mj/color-picker"
+import type { NamedColor } from "@meujogo/ui/components/mj/color-picker"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { SectionTitle } from "@meujogo/ui/components/mj/list"
-import { TextField } from "@meujogo/ui/components/mj/text-field"
+import { NewVestSheet } from "@meujogo/ui/components/mj/new-vest-sheet"
 import { Vest } from "@meujogo/ui/components/mj/vest"
 import { Button } from "@meujogo/ui/components/ui/button"
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@meujogo/ui/components/ui/sheet"
 
 type VestItem = NamedColor & {
   /** Cor de um time; as outras são extras para troca. */
@@ -141,26 +140,23 @@ function VestSetEditor({ label, palette, value, onChange, validate, errors = {},
       <p role="status" className="sr-only">
         {news}
       </p>
-      <Sheet open={adding.isOpen} onOpenChange={(isOpen) => setAdding({ ...adding, isOpen })}>
-        <SheetContent side="bottom" className="mx-auto max-h-[92dvh] w-full max-w-lg gap-0 overflow-hidden">
-          <SheetHeader className="pr-14">
-            <SheetTitle>Adicionar cor</SheetTitle>
-          </SheetHeader>
-          <NewVestForm
-            palette={palette}
-            taken={value.map(({ hex }) => hex)}
-            findErrors={(color) => {
-              const { list, items } = validate([...value, { ...color, isDefault: adding.isDefault }])
-              return { list, ...items?.[value.length] }
-            }}
-            onAdd={(color) => {
-              onChange(teamsFirst([...value, { ...color, isDefault: adding.isDefault }]))
-              setNews(`${color.name} entrou.`)
-              setAdding({ ...adding, isOpen: false })
-            }}
-          />
-        </SheetContent>
-      </Sheet>
+      <NewVestSheet
+        title="Adicionar cor"
+        submitLabel="Adicionar"
+        open={adding.isOpen}
+        onOpenChange={(isOpen) => setAdding({ ...adding, isOpen })}
+        palette={palette}
+        taken={value.map(({ hex }) => hex)}
+        findErrors={(color) => {
+          const { list, items } = validate([...value, { ...color, isDefault: adding.isDefault }])
+          return { list, ...items?.[value.length] }
+        }}
+        onAdd={(color) => {
+          onChange(teamsFirst([...value, { ...color, isDefault: adding.isDefault }]))
+          setNews(`${color.name} entrou.`)
+          setAdding({ ...adding, isOpen: false })
+        }}
+      />
     </div>
   )
 }
@@ -215,70 +211,6 @@ function VestRow({ vest, number, passLabel, isFirst, isLast, errors, disabled, o
       {errors?.name ? <ErrorMessage>{errors.name}</ErrorMessage> : null}
       {errors?.hex ? <ErrorMessage>{errors.hex}</ErrorMessage> : null}
     </li>
-  )
-}
-
-type NewVestFormProps = {
-  palette: readonly NamedColor[]
-  taken: readonly string[]
-  findErrors: (color: NamedColor) => { list?: string; name?: string; hex?: string }
-  onAdd: (color: NamedColor) => void
-}
-
-function NewVestForm({ palette, taken, findErrors, onAdd }: NewVestFormProps) {
-  const formRef = React.useRef<HTMLFormElement>(null)
-  const [color, setColor] = React.useState("")
-  const [name, setName] = React.useState("")
-  const [isPaletteName, setIsPaletteName] = React.useState(false)
-  const [errors, setErrors] = React.useState<ReturnType<NewVestFormProps["findErrors"]>>({})
-
-  function changeColor(next: string) {
-    setColor(next)
-    setErrors({ ...errors, hex: undefined })
-    const isOwnName = name.trim() !== "" && !isPaletteName
-    if (isOwnName) return
-    // A name of the palette on another color would mislead, and would refuse the real one later.
-    const known = palette.find(({ hex }) => hex === toHex(next))
-    setName(known?.name ?? "")
-    setIsPaletteName(known !== undefined)
-    if (known) setErrors({})
-  }
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault()
-    // React carries the event through the portal to the form of the screen.
-    event.stopPropagation()
-    const vest = { name: name.trim(), hex: toHex(color) }
-    const found = findErrors(vest)
-    if (!found.list && !found.name && !found.hex) {
-      onAdd(vest)
-      return
-    }
-    flushSync(() => setErrors(found))
-    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
-  }
-
-  return (
-    <form
-      ref={formRef}
-      noValidate
-      onSubmit={submit}
-      className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
-    >
-      <ColorPicker label="Cor" palette={palette} taken={taken} value={color} onChange={changeColor} error={errors.hex} />
-      <TextField
-        label="Nome da cor"
-        value={name}
-        onChange={(next) => {
-          setName(next)
-          setIsPaletteName(false)
-          setErrors({ ...errors, name: undefined })
-        }}
-        error={errors.name}
-      />
-      {errors.list ? <ErrorMessage>{errors.list}</ErrorMessage> : null}
-      <Button type="submit">Adicionar</Button>
-    </form>
   )
 }
 

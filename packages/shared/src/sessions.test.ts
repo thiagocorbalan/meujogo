@@ -42,6 +42,7 @@ const session = {
   config,
   teams: [],
   queue: [],
+  setup: null,
 }
 
 const player = {
@@ -150,6 +151,7 @@ describe("sessionSchema", () => {
     { teams: undefined },
     { teams: [{ ...team, position: 0 }] },
     { queue: undefined },
+    { setup: undefined },
     { config: { ...config, drawMode: "other" } },
   ])("refuses %j", (change) => {
     expect(sessionSchema.safeParse({ ...session, ...change }).success).toBe(

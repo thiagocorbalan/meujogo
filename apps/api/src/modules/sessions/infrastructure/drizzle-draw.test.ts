@@ -45,8 +45,17 @@ describe("DrizzleDrawWriter (RN-002)", () => {
       author
     )
 
-    const [leave, erase, confirm, teams, join, enqueue, status] = queries
-    expect(queries).toHaveLength(7)
+    const [setup, match, leave, erase, confirm, ...saved] = queries
+    const [teams, join, enqueue, status] = saved
+    expect(queries).toHaveLength(9)
+    expect(setup?.text).toBe(
+      `delete from "session_goalkeeper" where (${inSession("session_goalkeeper")})`
+    )
+    expect(match?.text).toMatch(
+      /^update "game_session" set "first_team_a_id" = \$1, "first_team_b_id" = \$2, /
+    )
+    expect(match?.params.slice(0, 2)).toEqual([null, null])
+    expect(match?.params.slice(-2)).toEqual(["group_1", "session_1"])
     expect(leave?.text).toBe(
       `delete from "team_player" where (${inSession("team_player")})`
     )
@@ -112,6 +121,8 @@ describe("DrizzleDrawWriter (RN-002)", () => {
     await writer.discardDraw(ref, "mila")
 
     expect(queries.map(({ text }) => text.split(" set ")[0])).toEqual([
+      `delete from "session_goalkeeper" where (${inSession("session_goalkeeper")})`,
+      `update "game_session"`,
       `delete from "team_player" where (${inSession("team_player")})`,
       `delete from "team" where (${inSession("team")})`,
       `update "attendance"`,

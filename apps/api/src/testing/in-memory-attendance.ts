@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 import { randomUUID } from "node:crypto"
 import type { TransactionRunner } from "../kernel/transaction-runner.js"
+import type { VenueVests } from "../kernel/venue-vests.js"
 import type { AccountAttendance } from "../modules/sessions/application/ports/account-attendance.js"
 import type {
   Roster,
@@ -31,11 +32,20 @@ import type {
   OpenSessionsLock,
   SessionLock,
 } from "../modules/sessions/application/ports/session-lock.js"
+import type {
+  Setup,
+  SetupReader,
+  SetupWriter,
+  TeamVest,
+} from "../modules/sessions/application/ports/setup-store.js"
 import type { VestSetReader } from "../modules/sessions/application/ports/vest-set-reader.js"
 import type { SessionRef } from "../modules/sessions/application/session-ref.js"
 import { hasNotStarted } from "../modules/sessions/domain/session-status.js"
 import type { Session } from "../modules/sessions/domain/session.js"
 import type { VestColor } from "../modules/sessions/domain/team-colors.js"
+import { KeepSessionVests } from "../modules/venues/application/keep-session-vests.js"
+import type { GroupVenues } from "../modules/venues/application/ports/venue-repository.js"
+import type { VenueChanges, Vest } from "../modules/venues/domain/venue.js"
 
 type StoredPlayer = Omit<RosterPlayer, "answer" | "queuePosition" | "teamId"> &
   PlayerAttributes & { groupId: string }
@@ -52,11 +62,15 @@ interface Tables {
   teams: StoredTeam[]
   members: StoredMember[]
   injuries: StoredInjury[]
+  setups: (SessionRef & Setup)[]
+  /** Of the only venue. */
+  vestSet: Vest[]
 }
 
 interface Transaction {
   release: (() => void) | null
   before: Tables | null
+  holdsVenues: boolean
 }
 
 /** One transaction at a time holds the sessions, and undoes what it wrote when it fails. */
@@ -72,7 +86,9 @@ export class InMemoryAttendance
     AccountAttendance,
     DrawWriter,
     PlayerAttributesReader,
-    VestSetReader
+    VestSetReader,
+    SetupReader,
+    SetupWriter
 {
   tables: Tables = {
     sessions: [],
@@ -81,20 +97,27 @@ export class InMemoryAttendance
     teams: [],
     members: [],
     injuries: [],
+    setups: [],
+    vestSet: [
+      { name: "Amarelo", hex: "#F2C200", isDefault: true },
+      { name: "Vermelho", hex: "#D93636", isDefault: true },
+      { name: "Preto", hex: "#1C1426", isDefault: true },
+    ],
   }
   /** The write that the database refuses. */
-  failOn: "saveStatus" | "openInjury" | "saveDraw" | null = null
-  vestSet: VestColor[] = [
-    { name: "Amarelo", hex: "#F2C200", isDefault: true },
-    { name: "Vermelho", hex: "#D93636", isDefault: true },
-    { name: "Preto", hex: "#1C1426", isDefault: true },
-  ]
+  failOn: "saveStatus" | "openInjury" | "saveDraw" | "saveSetup" | null = null
+  /** Offered by the module of the venues. */
+  readonly venueVests: VenueVests = this.keepVests()
   private readonly transactions = new AsyncLocalStorage<Transaction>()
   private turn: Promise<void> = Promise.resolve()
 
   async run<Result>(work: () => Promise<Result>): Promise<Result> {
     if (this.transactions.getStore()) return work()
-    const transaction: Transaction = { release: null, before: null }
+    const transaction: Transaction = {
+      release: null,
+      before: null,
+      holdsVenues: false,
+    }
     try {
       return await this.transactions.run(transaction, work)
     } catch (error) {
@@ -177,7 +200,7 @@ export class InMemoryAttendance
   }
 
   async saveAnswer(ref: PlayerInSession, answer: SavedAnswer) {
-    await this.eraseAnswer(ref)
+    this.removeAnswer(ref)
     const { groupId, sessionId, playerId } = ref
     const isTaken = this.tables.answers.some(
       (row) =>
@@ -190,8 +213,18 @@ export class InMemoryAttendance
   }
 
   async eraseAnswer(ref: PlayerInSession) {
-    this.requireTurn()
-    this.tables.answers = this.tables.answers.filter((row) => !isSame(row, ref))
+    this.removeAnswer(ref)
+    this.tables.setups = this.tables.setups.map((setup) =>
+      setup.groupId === ref.groupId && setup.sessionId === ref.sessionId
+        ? {
+            ...setup,
+            goalkeepers: setup.goalkeepers.filter(
+              ({ playerId, replacementId }) =>
+                ![playerId, replacementId].includes(ref.playerId)
+            ),
+          }
+        : setup
+    )
   }
 
   async joinTeam(ref: PlayerInSession, teamId: string) {
@@ -282,8 +315,34 @@ export class InMemoryAttendance
     )
   }
 
-  async readVestSet() {
-    return this.vestSet
+  async readVestSet(): Promise<readonly VestColor[]> {
+    return this.tables.vestSet
+  }
+
+  async readSetup({ groupId, sessionId }: SessionRef): Promise<Setup | null> {
+    const found = this.tables.setups.find(
+      (setup) => setup.groupId === groupId && setup.sessionId === sessionId
+    )
+    if (!found) return null
+    const { firstMatch, goalkeepers } = found
+    return { firstMatch, goalkeepers }
+  }
+
+  async saveVests({ sessionId }: SessionRef, vests: readonly TeamVest[]) {
+    this.requireTurn()
+    this.tables.teams = this.tables.teams.map((team) => {
+      const vest = vests.find(({ teamId }) => teamId === team.id)
+      if (!vest || team.sessionId !== sessionId) return team
+      const { name, colorName, colorHex } = vest
+      return { ...team, name, colorName, colorHex }
+    })
+  }
+
+  async saveSetup({ groupId, sessionId }: SessionRef, setup: Setup) {
+    this.requireTurn()
+    this.eraseSetup(sessionId)
+    this.tables.setups.push({ groupId, sessionId, ...setup })
+    if (this.failOn === "saveSetup") throw new Error("refused")
   }
 
   async saveDraw(
@@ -310,6 +369,7 @@ export class InMemoryAttendance
 
   async discardDraw({ sessionId, groupId }: SessionRef, changedBy: string) {
     this.requireTurn()
+    this.eraseSetup(sessionId)
     const { teams, members, answers } = this.tables
     this.tables.teams = teams.filter((team) => team.sessionId !== sessionId)
     this.tables.members = members.filter((row) => row.sessionId !== sessionId)
@@ -319,6 +379,52 @@ export class InMemoryAttendance
         : row
     )
     this.replaceStatus({ sessionId, groupId }, "preparing")
+  }
+
+  private removeAnswer(ref: PlayerInSession) {
+    this.requireTurn()
+    this.tables.answers = this.tables.answers.filter((row) => !isSame(row, ref))
+  }
+
+  private eraseSetup(sessionId: string) {
+    this.tables.setups = this.tables.setups.filter(
+      (setup) => setup.sessionId !== sessionId
+    )
+  }
+
+  private keepVests(): VenueVests {
+    const change = async <Result>(
+      _groupId: string,
+      work: (venues: GroupVenues) => Promise<Result>
+    ): Promise<Result> => {
+      this.holdVenues()
+      const venue = {
+        id: "",
+        name: null,
+        address: null,
+        mapsUrl: null,
+        isDefault: true,
+        archivedAt: null,
+      }
+      const venues: Partial<GroupVenues> = {
+        find: async (id) => ({ ...venue, id, vestSet: this.tables.vestSet }),
+        update: async (id, { vestSet = [] }: VenueChanges) => {
+          this.tables.vestSet = [...vestSet]
+          return { ...venue, id, vestSet }
+        },
+      }
+      return work(venues as GroupVenues)
+    }
+    return new KeepSessionVests({ change })
+  }
+
+  private holdVenues(): void {
+    const transaction = this.transactions.getStore()
+    if (!transaction) throw new Error("Locked outside a transaction")
+    if (transaction.release && !transaction.holdsVenues) {
+      throw new Error("The venues have to be locked before the sessions")
+    }
+    transaction.holdsVenues = true
   }
 
   private replaceStatus({ sessionId }: SessionRef, status: Session["status"]) {

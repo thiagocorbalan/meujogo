@@ -66,6 +66,7 @@ describe("group scope (RN-002, RN-004)", () => {
         "player_injury",
         "rules_ack",
         "season",
+        "session_goalkeeper",
         "team",
         "team_player",
         "venue",
@@ -419,7 +420,39 @@ describe("session constraints", () => {
       tableNamed("game_session").checks.map(
         ({ value }) => dialect.sqlToQuery(value).sql
       )
-    ).toEqual([`"game_session"."planned_matches" >= 1`])
+    ).toContain(`"game_session"."planned_matches" >= 1`)
+  })
+
+  it("start with two different teams of the session, or with none chosen (RN-091)", () => {
+    const [teamA, teamB] = [
+      `"game_session"."first_team_a_id"`,
+      `"game_session"."first_team_b_id"`,
+    ]
+    expect(
+      tableNamed("game_session").checks.map(
+        ({ value }) => dialect.sqlToQuery(value).sql
+      )
+    ).toContain(
+      `(${teamA} is null) = (${teamB} is null) and ${teamA} <> ${teamB}`
+    )
+    expect(
+      tableNamed("game_session")
+        .foreignKeys.map((key) => key.reference())
+        .filter(({ foreignTable }) => foreignTable === schema.team)
+        .map(({ columns, foreignColumns }) => [
+          namesOf(columns),
+          namesOf(foreignColumns),
+        ])
+    ).toEqual([
+      [
+        ["groupId", "id", "firstTeamAId"],
+        ["groupId", "sessionId", "id"],
+      ],
+      [
+        ["groupId", "id", "firstTeamBId"],
+        ["groupId", "sessionId", "id"],
+      ],
+    ])
   })
 
   it("make optional only what has not happened yet", () => {
@@ -429,6 +462,8 @@ describe("session constraints", () => {
     expect(namesOf(optional).sort()).toEqual([
       "canceledAt",
       "closedAt",
+      "firstTeamAId",
+      "firstTeamBId",
       "voidedAt",
       "voidedBy",
     ])
@@ -450,6 +485,8 @@ describe("attendance constraints", () => {
     ["attendance", schema.player, ["groupId", "playerId"]],
     ["player_injury", schema.gameSession, ["groupId", "sessionId"]],
     ["player_injury", schema.player, ["groupId", "playerId"]],
+    ["session_goalkeeper", schema.gameSession, ["groupId", "sessionId"]],
+    ["session_goalkeeper", schema.player, ["groupId", "playerId"]],
     ["team", schema.gameSession, ["groupId", "sessionId"]],
     ["team_player", schema.player, ["groupId", "playerId"]],
   ])(
@@ -527,6 +564,49 @@ describe("attendance constraints", () => {
       "groupId",
       "sessionId",
       "id",
+    ])
+  })
+
+  it("allow a single goalkeeper per side or team, and a single goal per player (RN-050)", () => {
+    expect(uniquesOf("session_goalkeeper")).toEqual([
+      ["sessionId", "side"],
+      ["sessionId", "teamId"],
+      ["sessionId", "playerId"],
+    ])
+    expect(checksOf("session_goalkeeper")).toEqual([
+      `num_nonnulls("session_goalkeeper"."side", "session_goalkeeper"."team_id") = 1`,
+      `"session_goalkeeper"."replacement_player_id" <> "session_goalkeeper"."player_id"`,
+    ])
+    expect(optionalOf("session_goalkeeper")).toEqual([
+      "replacementPlayerId",
+      "side",
+      "teamId",
+    ])
+  })
+
+  it("tie the goalkeeper to a team of the session, and the replacement to the group", () => {
+    const keys = tableNamed("session_goalkeeper").foreignKeys
+    const team = keys.find(
+      (key) => key.reference().foreignTable === schema.team
+    )
+    const replacement = keys.find(
+      (key) => key.getName() === "session_goalkeeper_replacement_fk"
+    )
+
+    expect(namesOf(team?.reference().columns)).toEqual([
+      "groupId",
+      "sessionId",
+      "teamId",
+    ])
+    expect(namesOf(team?.reference().foreignColumns)).toEqual([
+      "groupId",
+      "sessionId",
+      "id",
+    ])
+    expect(replacement?.reference().foreignTable).toBe(schema.player)
+    expect(namesOf(replacement?.reference().columns)).toEqual([
+      "groupId",
+      "replacementPlayerId",
     ])
   })
 

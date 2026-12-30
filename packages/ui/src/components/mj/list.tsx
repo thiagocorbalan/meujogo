@@ -1,6 +1,7 @@
 import * as React from "react"
 import { cn } from "@meujogo/ui/lib/utils"
 import { Icon } from "@meujogo/ui/components/icon"
+import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { iconPath } from "@meujogo/ui/icons"
 
 /* ------------------------------------------------------------------ */
@@ -56,6 +57,7 @@ const HEIGHTS = {
   compact: "h-12",
   default: "h-row",
   tall: "h-16",
+  auto: "min-h-row",
 } as const
 
 type ListRowProps = {
@@ -70,30 +72,38 @@ type ListRowProps = {
   self?: boolean
   /** A linha escolhida, em roxo 6% com o check. */
   selected?: boolean
-  /** 48, 56 ou 64 px; 64 com avatar e meta. */
+  /** 48, 56 ou 64 px; 64 com avatar e meta. Com `auto`, os textos longos quebram e a linha cresce. */
   height?: keyof typeof HEIGHTS
   href?: string
   /** Link do roteador do app, para navegar sem recarregar a página. */
   linkComponent?: React.ElementType
   onClick?: () => void
+  /** Bloqueia o toque da linha com `onClick` sem tirar o foco: o motivo, no `meta`, continua ao alcance do teclado. */
+  disabled?: boolean
+  /** O que corrigir na linha com `onClick`, escrito embaixo dela e ligado ao botão. */
+  error?: string
   /** O botão da linha com `onClick`, para dar o foco a ele. */
   buttonRef?: React.Ref<HTMLButtonElement>
   className?: string
 }
 
-function ListRow({ start, title, meta, end, chevron, self, selected, height = "default", href, linkComponent: Link = "a", onClick, buttonRef, className }: ListRowProps) {
+function ListRow({ start, title, meta, end, chevron, self, selected, height = "default", href, linkComponent: Link = "a", onClick, disabled, error, buttonRef, className }: ListRowProps) {
+  const errorId = React.useId()
+  const isAuto = height === "auto"
+  const textClass = isAuto ? "wrap-anywhere" : "truncate"
   const body = (
     <>
-      {start ? <span className="flex shrink-0 items-center">{start}</span> : null}
+      {start ? <span className="flex shrink-0 items-center group-has-aria-disabled/row:opacity-45">{start}</span> : null}
       <span
         className={cn(
-          "flex h-full min-w-0 flex-1 items-center justify-between gap-3 border-b border-line pr-4 group-last/row:border-b-0",
+          "flex h-full min-w-0 flex-1 items-center justify-between gap-3 border-b border-line pr-4 group-last/row:border-b-0 group-data-invalid/row:border-b-0",
+          isAuto && "min-h-[inherit] py-3",
           start && "ml-3"
         )}
       >
         <span className="flex min-w-0 flex-col gap-0.5 text-left">
-          <span className="truncate text-[15px] leading-snug font-bold text-foreground">{title}</span>
-          {meta ? <span className="truncate text-[13px] leading-tight font-medium text-muted-foreground">{meta}</span> : null}
+          <span className={cn("text-[15px] leading-snug font-bold text-foreground group-has-aria-disabled/row:text-muted-foreground", textClass)}>{title}</span>
+          {meta ? <span className={cn("text-[13px] leading-tight font-medium text-muted-foreground", textClass)}>{meta}</span> : null}
         </span>
         {end || chevron || selected ? (
           <span className="flex shrink-0 items-center gap-2">
@@ -106,21 +116,34 @@ function ListRow({ start, title, meta, end, chevron, self, selected, height = "d
     </>
   )
   const rowClass = cn("flex w-full items-center pl-4", HEIGHTS[height], (self || selected) && "bg-tint-6")
-  const interactiveClass = cn(rowClass, "outline-none transition-colors duration-150 hover:bg-tint-6 focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset")
+  const interactiveClass = cn(rowClass, "outline-none transition-colors duration-150 not-aria-disabled:hover:bg-tint-6 focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset")
 
   return (
-    <li data-slot="list-row" data-self={self || undefined} className={cn("group/row", className)}>
+    <li data-slot="list-row" data-self={self || undefined} data-invalid={error ? true : undefined} className={cn("group/row", className)}>
       {href ? (
         <Link href={href} onClick={onClick} className={interactiveClass}>
           {body}
         </Link>
       ) : onClick ? (
-        <button ref={buttonRef} type="button" aria-current={selected || undefined} onClick={onClick} className={interactiveClass}>
+        <button
+          ref={buttonRef}
+          type="button"
+          aria-current={selected || undefined}
+          aria-disabled={disabled || undefined}
+          aria-describedby={error ? errorId : undefined}
+          onClick={disabled ? undefined : onClick}
+          className={cn(interactiveClass, "aria-disabled:cursor-default")}
+        >
           {body}
         </button>
       ) : (
         <div className={rowClass}>{body}</div>
       )}
+      {error ? (
+        <div className="ml-4 border-b border-line pr-4 pb-3 group-last/row:border-b-0">
+          <ErrorMessage id={errorId}>{error}</ErrorMessage>
+        </div>
+      ) : null}
     </li>
   )
 }

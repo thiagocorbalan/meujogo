@@ -3,6 +3,7 @@ import {
   sessionSchema,
   type CreateSessionRequest,
   type SaveDrawRequest,
+  type SaveSetupRequest,
   type Session,
 } from "@meujogo/shared"
 import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
@@ -57,6 +58,11 @@ export function sessionQuery(slug: string, id: string) {
   })
 }
 
+export function useReloadSession(slug: string, id: string): () => void {
+  const queryClient = useQueryClient()
+  return () => void queryClient.invalidateQueries({ queryKey: sessionQuery(slug, id).queryKey })
+}
+
 /** For a game that is over: an old answer, even while it is read again, would make the tab Jogo lead back to it. */
 function forgetCurrentSession(queryClient: QueryClient, slug: string): void {
   queryClient.removeQueries({ queryKey: currentSessionQuery(slug).queryKey })
@@ -90,6 +96,13 @@ export function useCancelSession(slug: string, id: string, email: string) {
 export function useSaveDraw(slug: string, id: string, email: string) {
   return useSessionWrite(slug, email, (request: SaveDrawRequest) =>
     apiWrite("PUT", `${sessionPathOf(slug, id)}/draw`, sessionSchema, request)
+  )
+}
+
+/** The vests, the goalkeepers and the teams of the 1st match, all at once. */
+export function useSaveSetup(slug: string, id: string, email: string) {
+  return useSessionWrite(slug, email, (request: SaveSetupRequest) =>
+    apiWrite("PUT", `${sessionPathOf(slug, id)}/setup`, sessionSchema, request)
   )
 }
 

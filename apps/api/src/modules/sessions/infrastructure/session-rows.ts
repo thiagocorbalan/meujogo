@@ -1,6 +1,11 @@
 import { and, eq, inArray, type SQL } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
-import { gameSession, groupSettings, venue } from "../../../db/schema/index.js"
+import {
+  gameSession,
+  groupSettings,
+  sessionGoalkeeper,
+  venue,
+} from "../../../db/schema/index.js"
 import type { SessionRef } from "../application/session-ref.js"
 import { NOT_STARTED_STATUSES } from "../domain/session-status.js"
 
@@ -36,6 +41,16 @@ export function selectGroupConfig(db: Database, groupId: string) {
 
 export function isSession({ groupId, sessionId }: SessionRef): SQL | undefined {
   return and(eq(gameSession.groupId, groupId), eq(gameSession.id, sessionId))
+}
+
+export function isGoalkeeperOf({
+  groupId,
+  sessionId,
+}: SessionRef): SQL | undefined {
+  return and(
+    eq(sessionGoalkeeper.groupId, groupId),
+    eq(sessionGoalkeeper.sessionId, sessionId)
+  )
 }
 
 export function isOfGroup(groupId: string): SQL {

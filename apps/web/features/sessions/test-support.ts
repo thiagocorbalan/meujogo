@@ -6,6 +6,7 @@ import type {
   PlayerIdentity,
   Session,
   SessionTeam,
+  Setup,
   TeamSummary,
 } from "@meujogo/shared"
 import type { QueryClient } from "@tanstack/react-query"
@@ -15,6 +16,23 @@ import type { SettledAccess } from "../access/resolve-redirect"
 import { SLUG } from "../players/test-support"
 
 export const SESSIONS_PATH = `/groups/${SLUG}/sessions`
+
+/** Before anything of the setup is saved. */
+export function setupOf(fields: Partial<Setup> = {}): Setup {
+  return {
+    vestSet: [
+      { name: "Amarelo", hex: "#F2C200", isDefault: true },
+      { name: "Vermelho", hex: "#D93636", isDefault: true },
+      { name: "Preto", hex: "#1C1426", isDefault: true },
+      { name: "Azul", hex: "#2F6FD6", isDefault: false },
+    ],
+    goalkeepers: [],
+    missingGoalkeepers: [],
+    availableGoalkeepers: [],
+    firstMatch: null,
+    ...fields,
+  }
+}
 
 let created = 0
 
@@ -48,6 +66,7 @@ export function sessionOf(fields: Partial<Session> = {}): Session {
     },
     teams: [],
     queue: [],
+    setup: null,
     ...fields,
   }
 }

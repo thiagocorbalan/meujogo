@@ -39,7 +39,9 @@ import { SwitchField } from "@meujogo/ui/components/mj/switch-field"
 import { ImageUpload } from "@meujogo/ui/components/mj/image-upload"
 import { NumberStepper } from "@meujogo/ui/components/mj/number-stepper"
 import { OptionCard, OptionCardGroup } from "@meujogo/ui/components/mj/option-card"
+import { PlayerPicker, type PickerSection } from "@meujogo/ui/components/mj/player-picker"
 import { PlayerRatingRow } from "@meujogo/ui/components/mj/player-rating-row"
+import { VestPicker } from "@meujogo/ui/components/mj/vest-picker"
 import { VestSetEditor, type VestItem, type VestSetErrors } from "@meujogo/ui/components/mj/vest-set-editor"
 import { Section, Block, Demo, Code } from "./_shared"
 
@@ -537,6 +539,51 @@ function checkNewVest(vests: VestItem[]): VestSetErrors {
   const isHex = /^#[0-9A-F]{6}$/.test(hex)
   if (name && isHex) return {}
   return { items: { [last]: { name: name ? undefined : "Dá um nome para a cor.", hex: isHex ? undefined : "Escolha uma cor válida." } } }
+}
+
+const YELLOW = VEST_PALETTE[0]
+const OTHER_TEAMS = [
+  { name: "Time Preto", vest: VEST_PALETTE[2] },
+  { name: "Time Vermelho", vest: VEST_PALETTE[1] },
+]
+
+function TeamVest({ initialValue, ...props }: { initialValue: { name: string; hex: string }; addLabel: string; addHint?: string }) {
+  const [color, setColor] = React.useState(initialValue)
+  return (
+    <VestPicker
+      label="Cor do time"
+      vests={VEST_SET}
+      value={color}
+      otherTeams={OTHER_TEAMS}
+      onChoose={setColor}
+      {...props}
+      palette={VEST_PALETTE}
+      validate={(vest) => checkNewVest([{ ...vest, isDefault: false }]).items?.[0] ?? {}}
+      comparableName={(name) => name.trim().toLowerCase()}
+      onAdd={setColor}
+    />
+  )
+}
+
+const WAITING_PLAYERS: PickerSection[] = [
+  {
+    title: "Time Azul",
+    vestHex: "#2F6FD6",
+    players: [
+      { id: "jo", name: "João", initials: "J" },
+      { id: "du", name: "Dudu", fullName: "Eduardo Conceição", initials: "D" },
+      { id: "sa", name: "Sandro", initials: "S" },
+    ],
+  },
+  {
+    title: "Time Creme do colete velho que o Sandro trouxe em 2019",
+    vestHex: "#FFF6D6",
+    players: [{ id: "lo", name: "Zé do Churrasco da Vila Madalena 2026", initials: "ZM" }],
+  },
+]
+
+function GuestGoalkeeper(props: { sections?: PickerSection[]; disabled?: boolean }) {
+  return <PlayerPicker label="Goleiro convidado" sections={WAITING_PLAYERS} emptyMessage="Ninguém esperando." onChoose={() => {}} {...props} />
 }
 
 function Address({ initialValue, errors }: { initialValue: { address: string; mapsUrl: string }; errors?: { mapsUrl: string } }) {
@@ -1043,6 +1090,30 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
+      <Block title="Linha que cresce" note={<>Com <Code>height="auto"</Code>, a explicação longa quebra em vez de cortar.</>}>
+        <Demo>
+          <ListGroup>
+            <ListRow height="auto" title="Jogar assim" meta="Ninguém fica registrado no gol." chevron onClick={() => {}} />
+            <ListRow
+              height="auto"
+              title="Troca"
+              meta="Um jogador de linha vai para o gol e alguém da espera entra no lugar dele."
+              chevron
+              onClick={() => {}}
+            />
+          </ListGroup>
+        </Demo>
+      </Block>
+
+      <Block title="Linha com erro" note="O texto fica embaixo da linha e o leitor de tela o lê junto com ela.">
+        <Demo>
+          <ListGroup>
+            <ListRow start={<Vest hex="#F2C200" size="lg" />} title="Time Amarelo" error="Escolha uma cor válida." onClick={() => {}} />
+            <ListRow start={<Vest hex="#1C1426" size="lg" />} title="Time Preto" onClick={() => {}} />
+          </ListGroup>
+        </Demo>
+      </Block>
+
       <Block title="Pedidos de entrada" note="Quem pede, como quem, e as duas respostas na linha: Aprovar secundário e Recusar em rosa-tinta. No celular os botões descem para baixo do nome. Enquanto uma resposta está a caminho, as outras esperam.">
         <Demo>
           <ListGroup title="Pendentes">
@@ -1225,6 +1296,31 @@ export function ScreenPatterns() {
             errors={{ list: "Faltam cores: o grupo joga com até 3 times.", items: { 1: { name: "Já tem uma cor com esse nome." } } }}
           />
           <Vests initialValue={[]} disabled />
+        </Demo>
+      </Block>
+
+      <Block title="Cor do time" note="No dia de jogo, as cores da quadra em Padrão e Extras. A de outro time aparece com o nome dele e não se escolhe; a atual leva borda e check, e fica no fim quando a quadra não a tem. O último botão abre a cor nova, e o texto dele muda com quem usa.">
+        <Demo>
+          <div className="rounded-xl bg-surface p-4">
+            <TeamVest initialValue={YELLOW} addLabel="Adicionar cor à quadra" />
+          </div>
+          <div className="rounded-xl bg-surface p-4">
+            <TeamVest initialValue={FREE_VESTS[1]} addLabel="Usar outra cor" addHint="Vale só neste jogo." />
+          </div>
+        </Demo>
+      </Block>
+
+      <Block title="Escolha de jogador" note="Uma pessoa com um toque, em seções. A busca ignora acento e maiúscula e também acha pelo nome completo. Durante o envio, todas as linhas esperam e o foco do teclado continua onde estava.">
+        <Demo>
+          <div className="rounded-xl bg-surface p-4">
+            <GuestGoalkeeper />
+          </div>
+          <div className="rounded-xl bg-surface p-4">
+            <GuestGoalkeeper sections={WAITING_PLAYERS.slice(0, 1)} disabled />
+          </div>
+          <div className="rounded-xl bg-surface p-4">
+            <GuestGoalkeeper sections={[]} />
+          </div>
         </Demo>
       </Block>
 

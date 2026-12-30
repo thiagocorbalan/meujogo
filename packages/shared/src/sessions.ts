@@ -2,6 +2,7 @@ import { z } from "zod"
 import { apiErrorSchema } from "./api-error.ts"
 import { playerIdentitySchema, teamIdentitySchema } from "./attendance.ts"
 import { editableGroupSettingsSchema } from "./group-settings.ts"
+import { setupSchema } from "./setup.ts"
 import { venueSchema } from "./venues.ts"
 
 const DATE_INVALID = "Escolha um dia e uma hora válidos."
@@ -62,6 +63,8 @@ export const sessionSchema = z.object({
   teams: z.array(sessionTeamSchema),
   /** In order. */
   queue: z.array(playerIdentitySchema),
+  /** The setup of the first match, only while the session is `drawn`. */
+  setup: setupSchema.nullable(),
 })
 
 export const createSessionRequestSchema = z.object({

@@ -11,6 +11,7 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  type PgTableExtraConfigValue,
 } from "drizzle-orm/pg-core"
 import { user } from "./auth.js"
 import {
@@ -21,6 +22,7 @@ import {
   rotationMode,
 } from "./enums.js"
 import { group, season } from "./groups.js"
+import { team } from "./teams.js"
 import { timestamps } from "./timestamps.js"
 import { venue } from "./venues.js"
 
@@ -51,13 +53,17 @@ export const gameSession = pgTable(
     assistsEnabled: boolean().notNull(),
     drawMode: drawMode().notNull(),
     eloKFactor: integer().notNull(),
+    /** The teams of the first match, from the setup on. */
+    firstTeamAId: uuid(),
+    firstTeamBId: uuid(),
     canceledAt: timestamp({ withTimezone: true }),
     closedAt: timestamp({ withTimezone: true }),
     voidedAt: timestamp({ withTimezone: true }),
     voidedBy: text().references(() => user.id, { onDelete: "set null" }),
     ...timestamps,
   },
-  (table) => [
+  // The session and its teams point to each other, and TypeScript infers neither alone.
+  (table): PgTableExtraConfigValue[] => [
     // Target of the foreign keys that tie a row to a session of its own group.
     unique("game_session_group_id_id_unique").on(table.groupId, table.id),
     foreignKey({
@@ -70,6 +76,16 @@ export const gameSession = pgTable(
       columns: [table.groupId, table.venueId],
       foreignColumns: [venue.groupId, venue.id],
     }),
+    foreignKey({
+      name: "game_session_first_team_a_fk",
+      columns: [table.groupId, table.id, table.firstTeamAId],
+      foreignColumns: [team.groupId, team.sessionId, team.id],
+    }),
+    foreignKey({
+      name: "game_session_first_team_b_fk",
+      columns: [table.groupId, table.id, table.firstTeamBId],
+      foreignColumns: [team.groupId, team.sessionId, team.id],
+    }),
     uniqueIndex(SESSION_START_KEY)
       .on(table.groupId, table.startsAt)
       .where(sql`${table.status} <> 'canceled'`),
@@ -80,6 +96,10 @@ export const gameSession = pgTable(
     check(
       "game_session_planned_matches_min",
       sql`${table.plannedMatches} >= 1`
+    ),
+    check(
+      "game_session_first_teams",
+      sql`(${table.firstTeamAId} is null) = (${table.firstTeamBId} is null) and ${table.firstTeamAId} <> ${table.firstTeamBId}`
     ),
   ]
 )

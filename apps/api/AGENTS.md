@@ -48,6 +48,7 @@ flowchart LR
 - **Resposta com segredo na URL ou no corpo:** o módulo aplica o middleware `privateResponse` aos controllers, para nada ser guardado nem indexado, nem nas recusas. Limite por conta é do `AccountThrottlerGuard`, depois do `SessionGuard`.
 - **Entre módulos:** um módulo nunca importa outro. O que ele oferece aos demais é uma interface com token em `src/kernel`, ligada na composition root dele, que é `@Global()` e exporta só esse token (molde: `AUTHENTICATE_REQUEST`).
 - **Jogos da sessão:** quem grava presença, fila ou time trava antes a sessão, pelo `SessionLock` ou, quando a mudança alcança mais de uma, pelo `OpenSessionsLock`, dentro do `SessionTransactionRunner`. A ordem é sempre sessões por id e depois jogador. Quem muda a situação do jogador no cadastro ou apaga a conta avisa por `PLAYER_GAMES` ou `ACCOUNT_GAMES`, do kernel, na mesma transação e antes de gravar o jogador. Na exclusão de conta, o limite de espera e o erro são da transação da conta, que responde `account_busy`.
+- **Quadra e sessão juntas:** as quadras do grupo são travadas antes das sessões. Quem precisa das duas chama `VenueVests.lock`, do kernel, antes do `SessionLock`, na mesma transação.
 - **Fora dos módulos**, como infraestrutura compartilhada:
   - `src/kernel`: erros comuns, tipos e portas que mais de um módulo usa, em TypeScript puro. Só importa de si mesmo;
   - `src/http`: guards, decorators, o limite de pedidos e o log do admin, o `ZodValidationPipe`, o `UuidParamPipe` e o filtro de erros de domínio;

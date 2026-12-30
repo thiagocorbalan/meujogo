@@ -3,6 +3,7 @@ import type { Database } from "../../../db/database.js"
 import {
   attendance,
   gameSession,
+  sessionGoalkeeper,
   team,
   teamPlayer,
 } from "../../../db/schema/index.js"
@@ -13,7 +14,7 @@ import type {
 } from "../application/ports/draw-writer.js"
 import type { SessionRef } from "../application/session-ref.js"
 import type { SessionStatus } from "../domain/session-status.js"
-import { isSession } from "./session-rows.js"
+import { isGoalkeeperOf, isSession } from "./session-rows.js"
 
 export class DrizzleDrawWriter implements DrawWriter {
   constructor(private readonly db: Database) {}
@@ -23,7 +24,7 @@ export class DrizzleDrawWriter implements DrawWriter {
     { teams, queue }: NewDraw,
     { changedBy, at }: { changedBy: string; at: Date }
   ): Promise<void> {
-    await this.erase(ref, changedBy)
+    await this.eraseTeams(ref, changedBy)
     const teamIds = await this.insertTeams(ref, teams)
     const members = teams.flatMap(({ playerIds }, index) => {
       const teamId = teamIds.get(index + 1)
@@ -41,14 +42,13 @@ export class DrizzleDrawWriter implements DrawWriter {
   }
 
   async discardDraw(ref: SessionRef, changedBy: string): Promise<void> {
-    await this.erase(ref, changedBy)
+    await this.eraseTeams(ref, changedBy)
     await this.saveStatus(ref, "preparing")
   }
 
-  private async erase(
-    { groupId, sessionId }: SessionRef,
-    changedBy: string
-  ): Promise<void> {
+  private async eraseTeams(ref: SessionRef, changedBy: string): Promise<void> {
+    const { groupId, sessionId } = ref
+    await this.eraseSetup(ref)
     await this.db
       .delete(teamPlayer)
       .where(
@@ -70,6 +70,15 @@ export class DrizzleDrawWriter implements DrawWriter {
           eq(attendance.status, "queued")
         )
       )
+  }
+
+  /** Points to the teams, so it goes before them. */
+  private async eraseSetup(ref: SessionRef): Promise<void> {
+    await this.db.delete(sessionGoalkeeper).where(isGoalkeeperOf(ref))
+    await this.db
+      .update(gameSession)
+      .set({ firstTeamAId: null, firstTeamBId: null })
+      .where(isSession(ref))
   }
 
   /** Answers the id of the team in each position. */

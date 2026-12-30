@@ -122,6 +122,17 @@ describe("DrizzleAttendance (RN-002)", () => {
     expect(queries[0]?.params.at(-1)).toBe("group_1")
   })
 
+  it("takes who loses the answer out of the goals of the session, also as a replacement", async () => {
+    const { attendance, queries } = using()
+
+    await attendance.eraseAnswer(inSession)
+
+    expect(queries[0]).toEqual({
+      text: `delete from "session_goalkeeper" where (("session_goalkeeper"."group_id" = $1 and "session_goalkeeper"."session_id" = $2) and ("session_goalkeeper"."player_id" = $3 or "session_goalkeeper"."replacement_player_id" = $4))`,
+      params: ["group_1", "session_1", "player_1", "player_1"],
+    })
+  })
+
   it("erases, joins and leaves only as the player of that session", async () => {
     const { attendance, queries } = using()
     const mine = (table: string, first: number) =>
@@ -131,7 +142,7 @@ describe("DrizzleAttendance (RN-002)", () => {
     await attendance.leaveTeam(inSession, AT)
     await attendance.joinTeam(inSession, "team_1", AT)
 
-    const [erase, leave, join] = queries
+    const [, erase, leave, join] = queries
     expect(erase?.text).toBe(
       `delete from "attendance" where (${mine("attendance", 1)})`
     )
@@ -211,7 +222,7 @@ describe("DrizzleAccountAttendance (RN-239)", () => {
     await attendance.erase("ana", sessionIds, AT)
 
     expect(sessionIds).toEqual(["session_1", "session_2"])
-    const [lock, leave, erase] = queries
+    const [lock, leave, goals, erase] = queries
     const ofTheAccount = `in (select "id" from "player" where "player"."user_id" = $`
     expect(lock?.text).toMatch(
       /order by "game_session"."id" asc for no key update$/
@@ -219,6 +230,10 @@ describe("DrizzleAccountAttendance (RN-239)", () => {
     expect(lock?.params).toEqual(["ana", "preparing", "drawn"])
     expect(leave?.text).toMatch(/^update "team_player" set "left_at" = /)
     expect(leave?.text).toContain(ofTheAccount)
+    expect(goals?.text).toMatch(/^delete from "session_goalkeeper" where /)
+    expect(goals?.text).toContain(`"player_id" ${ofTheAccount}`)
+    expect(goals?.text).toContain(`"replacement_player_id" ${ofTheAccount}`)
+    expect(goals?.params).toEqual(["session_1", "session_2", "ana", "ana"])
     expect(erase?.text).toMatch(/^delete from "attendance" where /)
     expect(erase?.text).toContain(ofTheAccount)
     expect(erase?.params).toEqual(["session_1", "session_2", "ana"])

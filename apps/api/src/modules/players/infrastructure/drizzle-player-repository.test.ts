@@ -191,7 +191,7 @@ describe("DrizzlePlayerRepository.rate (RN-002, RN-215)", () => {
     ])
     expect(queries[1]?.text).toContain(
       `where ("player"."group_id" = $1 and "player"."id" in ($2, $3, $4)) ` +
-        `order by "player"."id" asc for update`
+        `order by "player"."id" asc for no key update`
     )
     expect(queries[1]?.params[0]).toBe("group_1")
   })

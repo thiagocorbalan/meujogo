@@ -53,6 +53,19 @@ const match = {
       resumedAt: null,
     },
   ],
+  events: [
+    {
+      id: idOf(5),
+      type: "goal",
+      minuteS: 60,
+      teamId: TEAM_A,
+      playerId: player.id,
+      relatedPlayerId: null,
+      isPenalty: false,
+      recordedByMe: true,
+    },
+  ],
+  score: { a: 1, b: 0 },
   durationMin: 10,
   advancingTeamId: null,
   serverNow: "2026-12-29T23:05:00.000Z",
@@ -104,6 +117,8 @@ describe("matchSchema", () => {
     { teams: { a: teamA } },
     { startedAt: null },
     { pauses: [{ pausedAt: match.startedAt, resumedAt: null }] },
+    { events: [{ type: "goal" }] },
+    { score: undefined },
     { durationMin: 0 },
     { serverNow: undefined },
     { lastFinishedAt: undefined },
@@ -120,6 +135,7 @@ describe("sessionMatchSchema", () => {
     teamAId: TEAM_A,
     teamBId: TEAM_B,
     advancingTeamId: TEAM_A,
+    score: { a: 2, b: 1 },
   }
 
   it("accepts a match with and without who stays", () => {
@@ -129,14 +145,16 @@ describe("sessionMatchSchema", () => {
     ).toBe(true)
   })
 
-  it.each([{ number: 1.5 }, { teamAId: "a" }, { advancingTeamId: undefined }])(
-    "refuses %j",
-    (change) => {
-      expect(
-        sessionMatchSchema.safeParse({ ...listed, ...change }).success
-      ).toBe(false)
-    }
-  )
+  it.each([
+    { number: 1.5 },
+    { teamAId: "a" },
+    { advancingTeamId: undefined },
+    { score: { a: 1 } },
+  ])("refuses %j", (change) => {
+    expect(sessionMatchSchema.safeParse({ ...listed, ...change }).success).toBe(
+      false
+    )
+  })
 })
 
 describe("startMatchRequestSchema (UC-11)", () => {

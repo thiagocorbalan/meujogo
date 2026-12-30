@@ -1,0 +1,168 @@
+import { describe, expect, it } from "vitest"
+import { databaseAnswering } from "../../../testing/fake-database.js"
+import { DrizzleMatchEvents } from "./drizzle-match-events.js"
+
+const session = { groupId: "group_1", sessionId: "session_1" }
+const ref = { ...session, matchId: "match_1" }
+const AT = new Date("2026-12-29T23:00:00Z")
+
+const RECORDED = {
+  clientEventId: "event_1",
+  minuteS: 60,
+  teamId: "team_1",
+  playerId: "ana",
+  relatedPlayerId: "bia",
+  isVoided: false,
+} as const
+const GOAL = { ...RECORDED, type: "goal", isPenalty: false } as const
+const OWN_GOAL = {
+  ...RECORDED,
+  type: "own_goal",
+  relatedPlayerId: null,
+} as const
+const MISSED = {
+  ...RECORDED,
+  type: "missed_penalty",
+  result: "saved",
+} as const
+
+/** In the order of the columns that are read. */
+const rowOf = (
+  type: string,
+  payload: object,
+  {
+    matchId = "match_1",
+    player = "ana" as string | null,
+    related = null as string | null,
+    voidedAt = null as string | null,
+  } = {}
+) => [
+  ...[matchId, "event_1", type, 60, "team_1", player, related],
+  ...[payload, "mila", voidedAt],
+]
+
+function using(rows: unknown[][] = []) {
+  const { db, queries } = databaseAnswering(() => rows)
+  return { events: new DrizzleMatchEvents(db), queries }
+}
+
+describe("DrizzleMatchEvents: reading", () => {
+  it("reads only the match of the group and session, in the order they were recorded", async () => {
+    const { events, queries } = using()
+
+    await events.listEvents(ref)
+    await events.listEventsByMatch(session)
+
+    const [ofMatch, ofSession] = queries
+    expect(ofMatch?.text).toContain(
+      `("match_event"."group_id" = $1 and "match_event"."session_id" = $2) and "match_event"."match_id" = $3`
+    )
+    expect(ofMatch?.params.slice(0, 3)).toEqual([
+      "group_1",
+      "session_1",
+      "match_1",
+    ])
+    expect(ofSession?.params.slice(0, 2)).toEqual(["group_1", "session_1"])
+    for (const query of queries) {
+      expect(query.text).toMatch(
+        /order by "match_event"\."created_at" asc, "match_event"\."id" asc$/
+      )
+    }
+  })
+
+  it("asks only for the types that it knows", async () => {
+    const { events, queries } = using()
+    await events.listEvents(ref)
+    expect(queries[0]?.text).toContain(`"match_event"."type" in ($4, $5, $6)`)
+    expect(queries[0]?.params.slice(3)).toEqual([
+      "goal",
+      "own_goal",
+      "missed_penalty",
+    ])
+  })
+
+  it("gives each type what is its own, with who recorded it and if it was voided", async () => {
+    const { events } = using([
+      rowOf("goal", { isPenalty: false }, { related: "bia" }),
+      rowOf("own_goal", {}, { voidedAt: "2026-12-29 23:05:00+00" }),
+      rowOf("missed_penalty", { result: "saved" }, { related: "bia" }),
+    ])
+    await expect(events.listEvents(ref)).resolves.toEqual([
+      { ...GOAL, recordedBy: "mila" },
+      { ...OWN_GOAL, recordedBy: "mila", isVoided: true },
+      { ...MISSED, recordedBy: "mila" },
+    ])
+  })
+
+  it.each([
+    ["a goal without its payload", rowOf("goal", {})],
+    [
+      "a missed penalty with another result",
+      rowOf("missed_penalty", { result: "goal" }),
+    ],
+    ["an event without a player", rowOf("own_goal", {}, { player: null })],
+    ["a type that it does not know", rowOf("injury", {})],
+  ])("refuses %s", async (_what, row) => {
+    await expect(using([row]).events.listEvents(ref)).rejects.toThrow()
+  })
+
+  it("never lets the payload take the place of a column", async () => {
+    const payload = { isPenalty: true, playerId: "caio", type: "own_goal" }
+    const [event] = await using([rowOf("goal", payload)]).events.listEvents(ref)
+    expect(event).toMatchObject({ type: "goal", playerId: "ana" })
+  })
+
+  it("separates the events of a session by match", async () => {
+    const own = (matchId: string) => rowOf("own_goal", {}, { matchId })
+    const { events } = using([own("m1"), own("m2"), own("m1")])
+    const byMatch = await events.listEventsByMatch(session)
+    expect([...byMatch].map(([id, list]) => [id, list.length])).toEqual([
+      ["m1", 2],
+      ["m2", 1],
+    ])
+  })
+})
+
+describe("DrizzleMatchEvents: writing", () => {
+  const record = { recordedBy: "mila", recordedAt: AT }
+
+  it.each([
+    [GOAL, { isPenalty: false }, "bia"],
+    [OWN_GOAL, {}, null],
+    [MISSED, { result: "saved" }, "bia"],
+  ])("records once a $type", async (event, payload, related) => {
+    const { events, queries } = using()
+
+    await events.recordEvent(ref, event, record)
+
+    expect(queries[0]?.text).toMatch(
+      /^insert into "match_event" .* on conflict \("match_id","client_event_id"\) do nothing$/
+    )
+    expect(queries[0]?.params).toEqual([
+      ...["group_1", "session_1", "match_1", "event_1", event.type, 60],
+      ...["team_1", "ana", related, JSON.stringify(payload)],
+      ...["mila", AT.toISOString()],
+    ])
+  })
+
+  it("completes only a goal of that match that has no assist", async () => {
+    const { events, queries } = using()
+
+    await events.saveAssist(ref, "event_1", "bia")
+
+    expect(queries[0]?.text).toMatch(
+      /^update "match_event" set "related_player_id" = \$1/
+    )
+    expect(queries[0]?.text).toMatch(
+      /"match_event"\."related_player_id" is null\)$/
+    )
+    expect(queries[0]?.params[0]).toBe("bia")
+    expect(queries[0]?.params.slice(-5)).toEqual([
+      "group_1",
+      "session_1",
+      "match_1",
+      "event_1",
+      "goal",
+    ])
+  })
+})

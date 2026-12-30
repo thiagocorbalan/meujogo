@@ -30,6 +30,22 @@ export class TooManyPausesError extends DomainError {
   readonly code = "too_many_pauses"
 }
 
+export class TooManyEventsError extends DomainError {
+  readonly code = "too_many_events"
+}
+
+export class PlayerNotOnFieldError extends DomainError {
+  readonly code = "player_not_on_field"
+}
+
+export class AssistNotAllowedError extends DomainError {
+  readonly code = "assist_not_allowed"
+}
+
+export class AssistAlreadySetError extends DomainError {
+  readonly code = "assist_already_set"
+}
+
 export class OnlyAdminBeforeTimeError extends DomainError {
   readonly code = "only_admin_before_time"
 }

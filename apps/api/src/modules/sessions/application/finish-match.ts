@@ -2,23 +2,19 @@ import {
   confirmedPlayedSeconds,
   playedSeconds,
   remainingSeconds,
+  scoreOf,
   type MatchClock,
 } from "@meujogo/engines"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { GroupRole } from "../../../kernel/group-role.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
-import {
-  requireTimeToFinish,
-  statusAfterEnd,
-  type Score,
-} from "../domain/match.js"
+import { requireTimeToFinish, statusAfterEnd } from "../domain/match.js"
 import { endOf, toClock, toPause } from "./match-clock.js"
 import type { MatchGoalkeepers } from "./match-goalkeepers.js"
 import type { RosterReader } from "./ports/attendance-roster.js"
+import type { MatchEventReader } from "./ports/match-event-store.js"
 import type { MatchReader, MatchRef, MatchWriter } from "./ports/match-store.js"
 import type { SessionLock } from "./ports/session-lock.js"
-
-const NO_GOALS: Score = { teamA: 0, teamB: 0 }
 
 export class FinishMatch {
   constructor(
@@ -27,6 +23,7 @@ export class FinishMatch {
     private readonly rosters: RosterReader,
     private readonly goalkeepers: MatchGoalkeepers,
     private readonly matches: MatchReader,
+    private readonly events: MatchEventReader,
     private readonly writer: MatchWriter,
     private readonly now: () => Date
   ) {}
@@ -53,7 +50,8 @@ export class FinishMatch {
       )
 
       const roster = await this.rosters.read(ref)
-      const status = statusAfterEnd(match.number, roster.teams.length, NO_GOALS)
+      const score = scoreOf(await this.events.listEvents(ref), match)
+      const status = statusAfterEnd(match.number, roster.teams.length, score)
       await this.writer.endMatch(ref, { status, endedAt: new Date(endedAt) })
       if (status === "awaiting_tiebreak") return
       await this.closePause(ref, clock, endedAt)

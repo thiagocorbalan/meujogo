@@ -59,6 +59,8 @@ export function matchOf(fields: Partial<Match> = {}): Match {
     startedAt: "2026-11-10T23:00:00.000Z",
     endedAt: null,
     pauses: [],
+    events: [],
+    score: { a: 0, b: 0 },
     durationMin: 10,
     advancingTeamId: null,
     serverNow: "2026-11-10T23:03:00.000Z",

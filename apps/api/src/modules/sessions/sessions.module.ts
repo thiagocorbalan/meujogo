@@ -24,6 +24,7 @@ import { GetAttendance } from "./application/get-attendance.js"
 import { GetCurrentSession } from "./application/get-current-session.js"
 import { GetMatch } from "./application/get-match.js"
 import { GetSession } from "./application/get-session.js"
+import { LockedMatchLoader } from "./application/locked-match-loader.js"
 import {
   ACCOUNT_ATTENDANCE,
   type AccountAttendance,
@@ -48,6 +49,12 @@ import {
   GOAL_HISTORY,
   type GoalHistory,
 } from "./application/ports/goal-history.js"
+import {
+  MATCH_EVENT_READER,
+  MATCH_EVENT_WRITER,
+  type MatchEventReader,
+  type MatchEventWriter,
+} from "./application/ports/match-event-store.js"
 import {
   MATCH_READER,
   MATCH_WRITER,
@@ -95,16 +102,20 @@ import { PauseMatch } from "./application/pause-match.js"
 import { PreviewDraw } from "./application/preview-draw.js"
 import { PreviewLineup } from "./application/preview-lineup.js"
 import { PromoteFromQueue } from "./application/promote-from-queue.js"
+import { RecordEvent } from "./application/record-event.js"
 import { ReopenAttendance } from "./application/reopen-attendance.js"
 import { ResumeMatch } from "./application/resume-match.js"
 import { SaveDraw } from "./application/save-draw.js"
 import { SaveSetup } from "./application/save-setup.js"
+import { SetAssist } from "./application/set-assist.js"
 import { SetPlayerAttendance } from "./application/set-player-attendance.js"
 import { StartMatch } from "./application/start-match.js"
 import { DrizzleAccountAttendance } from "./infrastructure/drizzle-account-attendance.js"
 import { DrizzleAttendance } from "./infrastructure/drizzle-attendance.js"
 import { DrizzleDrawSources } from "./infrastructure/drizzle-draw-sources.js"
 import { DrizzleDrawWriter } from "./infrastructure/drizzle-draw-writer.js"
+import { DrizzleGoalHistory } from "./infrastructure/drizzle-goal-history.js"
+import { DrizzleMatchEvents } from "./infrastructure/drizzle-match-events.js"
 import { DrizzleMatches } from "./infrastructure/drizzle-matches.js"
 import { DrizzlePlayerRegistry } from "./infrastructure/drizzle-player-registry.js"
 import { DrizzleSessionReader } from "./infrastructure/drizzle-session-reader.js"
@@ -126,7 +137,6 @@ const now = () => new Date()
 const newSeed = () => randomInt(SEEDS)
 const digest = (text: string) =>
   createHash("sha256").update(text).digest("base64url")
-const NO_GOALS: GoalHistory = { listTallies: async () => [] }
 
 const adapters: Provider[] = [
   {
@@ -198,7 +208,18 @@ const adapters: Provider[] = [
   },
   { provide: MATCH_READER, useExisting: DrizzleMatches },
   { provide: MATCH_WRITER, useExisting: DrizzleMatches },
-  { provide: GOAL_HISTORY, useValue: NO_GOALS },
+  {
+    provide: DrizzleMatchEvents,
+    inject: [DATABASE],
+    useFactory: (db: Database) => new DrizzleMatchEvents(db),
+  },
+  { provide: MATCH_EVENT_READER, useExisting: DrizzleMatchEvents },
+  { provide: MATCH_EVENT_WRITER, useExisting: DrizzleMatchEvents },
+  {
+    provide: GOAL_HISTORY,
+    inject: [DATABASE],
+    useFactory: (db: Database) => new DrizzleGoalHistory(db),
+  },
 ]
 
 const useCases: Provider[] = [
@@ -223,13 +244,20 @@ const useCases: Provider[] = [
   },
   {
     provide: DescribeSession,
-    inject: [ROSTER_READER, SETUP_READER, VEST_SET_READER, MATCH_READER],
+    inject: [
+      ROSTER_READER,
+      SETUP_READER,
+      VEST_SET_READER,
+      MATCH_READER,
+      MATCH_EVENT_READER,
+    ],
     useFactory: (
       rosters: RosterReader,
       setups: SetupReader,
       vests: VestSetReader,
-      matches: MatchReader
-    ) => new DescribeSession(rosters, setups, vests, matches, now),
+      matches: MatchReader,
+      events: MatchEventReader
+    ) => new DescribeSession(rosters, setups, vests, matches, events, now),
   },
   {
     provide: CancelSession,
@@ -430,12 +458,13 @@ const matchUseCases: Provider[] = [
   },
   {
     provide: GetMatch,
-    inject: [SESSION_FINDER, ROSTER_READER, MATCH_READER],
+    inject: [SESSION_FINDER, ROSTER_READER, MATCH_READER, MATCH_EVENT_READER],
     useFactory: (
       sessions: SessionFinder,
       rosters: RosterReader,
-      matches: MatchReader
-    ) => new GetMatch(sessions, rosters, matches, now),
+      matches: MatchReader,
+      events: MatchEventReader
+    ) => new GetMatch(sessions, rosters, matches, events, now),
   },
   {
     provide: ChangeMatchClock,
@@ -470,6 +499,7 @@ const matchUseCases: Provider[] = [
       ROSTER_READER,
       MatchGoalkeepers,
       MATCH_READER,
+      MATCH_EVENT_READER,
       MATCH_WRITER,
     ],
     useFactory: (
@@ -478,6 +508,7 @@ const matchUseCases: Provider[] = [
       rosters: RosterReader,
       goalkeepers: MatchGoalkeepers,
       matches: MatchReader,
+      events: MatchEventReader,
       writer: MatchWriter
     ) =>
       new FinishMatch(
@@ -486,9 +517,37 @@ const matchUseCases: Provider[] = [
         rosters,
         goalkeepers,
         matches,
+        events,
         writer,
         now
       ),
+  },
+  {
+    provide: LockedMatchLoader,
+    inject: [SESSION_LOCK, MATCH_READER, MATCH_EVENT_READER],
+    useFactory: (
+      sessions: SessionLock,
+      matches: MatchReader,
+      events: MatchEventReader
+    ) => new LockedMatchLoader(sessions, matches, events, now),
+  },
+  {
+    provide: RecordEvent,
+    inject: [SessionTransactionRunner, LockedMatchLoader, MATCH_EVENT_WRITER],
+    useFactory: (
+      transactions: TransactionRunner,
+      matches: LockedMatchLoader,
+      writer: MatchEventWriter
+    ) => new RecordEvent(transactions, matches, writer),
+  },
+  {
+    provide: SetAssist,
+    inject: [SessionTransactionRunner, LockedMatchLoader, MATCH_EVENT_WRITER],
+    useFactory: (
+      transactions: TransactionRunner,
+      matches: LockedMatchLoader,
+      writer: MatchEventWriter
+    ) => new SetAssist(transactions, matches, writer),
   },
 ]
 

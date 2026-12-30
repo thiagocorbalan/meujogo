@@ -1,21 +1,11 @@
-import type { ClockChange, ClockRefusal, MatchClock } from "@meujogo/engines"
-import { DomainError, NotFoundError } from "../../../kernel/domain-error.js"
+import type { ClockChange, MatchClock } from "@meujogo/engines"
+import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
-import {
-  InvalidMatchRequestError,
-  MatchNotRunningError,
-} from "../domain/match-errors.js"
 import { requirePausesWithinLimit } from "../domain/match.js"
 import { toClock, toPause } from "./match-clock.js"
+import { refusalError } from "./match-refusal-errors.js"
 import type { MatchReader, MatchRef, MatchWriter } from "./ports/match-store.js"
 import type { SessionLock } from "./ports/session-lock.js"
-
-const ERRORS: Readonly<Record<ClockRefusal, () => DomainError>> = {
-  match_ended: () => new MatchNotRunningError(),
-  impossible_played_second: () => new InvalidMatchRequestError("playedS"),
-  impossible_pause_length: () => new InvalidMatchRequestError("pausedForS"),
-  unknown_pause: () => new InvalidMatchRequestError("clientEventId"),
-}
 
 /** What pausing and resuming do alike. */
 export class ChangeMatchClock {
@@ -38,7 +28,7 @@ export class ChangeMatchClock {
       const before: MatchClock = toClock(match)
       const now = this.now().getTime()
       const outcome = change(before, now)
-      if (!outcome.accepted) throw ERRORS[outcome.refusal]()
+      if (!outcome.accepted) throw refusalError(outcome.refusal)
       const changed = outcome.clock.pauses.filter(
         (pause) => !before.pauses.includes(pause)
       )

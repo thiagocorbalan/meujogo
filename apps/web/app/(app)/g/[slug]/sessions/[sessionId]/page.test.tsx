@@ -308,6 +308,7 @@ describe("a game in progress", () => {
     teamAId: yellow,
     teamBId: red,
     advancingTeamId: null,
+    score: { a: 0, b: 0 },
   })
   const between = {
     status: "in_progress" as const,

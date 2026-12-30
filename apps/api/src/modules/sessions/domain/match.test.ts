@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest"
+import { ForbiddenError } from "../../../kernel/domain-error.js"
 import {
   EmptyTeamError,
   MatchInProgressError,
   MatchLimitReachedError,
+  MatchNotRunningError,
   OnlyAdminBeforeTimeError,
   SameTeamError,
 } from "./match-errors.js"
 import {
   lastFinishedAtOf,
+  requireAssistAuthor,
+  requireOpenToAssist,
   requirePlayersInTeams,
   requireStartable,
   requireTimeToFinish,
@@ -105,13 +109,45 @@ describe("requireTimeToFinish (RN-069)", () => {
 })
 
 describe("statusAfterEnd (RN-091)", () => {
-  const draw = { teamA: 1, teamB: 1 }
+  const draw = { a: 1, b: 1 }
 
   it("waits for the tiebreak only in a draw of the first match, with 3 teams or more", () => {
     expect(statusAfterEnd(1, 3, draw)).toBe("awaiting_tiebreak")
     expect(statusAfterEnd(1, 2, draw)).toBe("finished")
     expect(statusAfterEnd(2, 3, draw)).toBe("finished")
-    expect(statusAfterEnd(1, 3, { teamA: 1, teamB: 2 })).toBe("finished")
+    expect(statusAfterEnd(1, 3, { a: 1, b: 2 })).toBe("finished")
+  })
+})
+
+describe("completing an assist", () => {
+  const moderator = { userId: "mila", role: "moderator" } as const
+
+  it("is for who recorded the goal and for the admin", () => {
+    expect(() => requireAssistAuthor(moderator, "mila")).not.toThrow()
+    for (const role of ["admin", "owner"] as const) {
+      for (const recordedBy of ["mila", null]) {
+        const author = { userId: "ana", role }
+        expect(() => requireAssistAuthor(author, recordedBy)).not.toThrow()
+      }
+    }
+    for (const recordedBy of ["ana", null]) {
+      expect(() => requireAssistAuthor(moderator, recordedBy)).toThrow(
+        ForbiddenError
+      )
+    }
+  })
+
+  it("waits for no end of the match, unless by the admin with the session open", () => {
+    expect(() =>
+      requireOpenToAssist("moderator", "in_progress", null)
+    ).not.toThrow()
+    expect(() => requireOpenToAssist("moderator", "in_progress", 0)).toThrow(
+      MatchNotRunningError
+    )
+    expect(() => requireOpenToAssist("admin", "in_progress", 0)).not.toThrow()
+    expect(() => requireOpenToAssist("owner", "closed", 0)).toThrow(
+      InvalidTransitionError
+    )
   })
 })
 

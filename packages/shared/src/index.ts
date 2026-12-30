@@ -224,7 +224,7 @@ export {
   type TransferOwnershipRequest,
   type UpdateMemberRequest,
 } from "./members.ts"
-export { MAX_PLAYED_SECONDS } from "./played-seconds.ts"
+export { MAX_PAUSES, MAX_PLAYED_SECONDS } from "./played-seconds.ts"
 export {
   MAX_BATCH_NAMES,
   MAX_NICKNAME,

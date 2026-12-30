@@ -7,7 +7,7 @@ import {
   scoreSchema,
   setAssistRequestSchema,
 } from "./match-events.ts"
-import { MAX_PLAYED_SECONDS } from "./played-seconds.ts"
+import { MAX_PAUSES, MAX_PLAYED_SECONDS } from "./played-seconds.ts"
 
 const idOf = (number: number) =>
   `3f0c2b1e-8a4d-4c6f-9b7e-${String(number).padStart(12, "a")}`
@@ -15,11 +15,13 @@ const idOf = (number: number) =>
 const EVENT = idOf(1)
 const PLAYER = idOf(2)
 const ASSISTANT = idOf(3)
+const PAUSE = idOf(5)
 
 const goal = {
   type: "goal",
   clientEventId: EVENT,
   playedS: 60,
+  seenPauses: [PAUSE],
   playerId: PLAYER,
   isPenalty: false,
 }
@@ -27,6 +29,7 @@ const ownGoal = {
   type: "own_goal",
   clientEventId: EVENT,
   playedS: 60,
+  seenPauses: [PAUSE],
   playerId: PLAYER,
 }
 const missedPenalty = { ...ownGoal, type: "missed_penalty", result: "saved" }
@@ -68,6 +71,7 @@ describe("recordEventRequestSchema", () => {
       clientEventId: EVENT.toUpperCase(),
       playerId: PLAYER.toUpperCase(),
       assistPlayerId: ASSISTANT.toUpperCase(),
+      seenPauses: [PAUSE.toUpperCase()],
     }
     expect(recordEventRequestSchema.parse(request)).toEqual({
       ...goal,
@@ -113,6 +117,27 @@ describe("recordEventRequestSchema", () => {
       ).toBe(false)
     }
   )
+
+  it("takes from no pause to as many as a match can have", () => {
+    for (const seenPauses of [[], Array(MAX_PAUSES).fill(PAUSE)]) {
+      const request = { ...goal, seenPauses }
+      expect(recordEventRequestSchema.parse(request)).toEqual(request)
+    }
+  })
+
+  it.each([
+    ["seenPauses", undefined],
+    ["seenPauses", PAUSE],
+    ["seenPauses", Array(MAX_PAUSES + 1).fill(PAUSE)],
+    ["seenPauses.1", [PAUSE, "1"]],
+    ["seenPauses.0", [null]],
+  ])("refuses in %s what is not a list of pauses", (path, seenPauses) => {
+    for (const request of [goal, ownGoal, missedPenalty]) {
+      expect(
+        issuesOf(recordEventRequestSchema, { ...request, seenPauses })
+      ).toEqual([[path, "Pausa inválida."]])
+    }
+  })
 
   it("says what is wrong in the fields of a single type", () => {
     expect(

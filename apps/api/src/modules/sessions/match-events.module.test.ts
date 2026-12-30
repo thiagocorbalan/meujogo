@@ -1,6 +1,7 @@
 import { rankScorers, type Score } from "@meujogo/engines"
 import { EXAMPLE_MATCH } from "@meujogo/engines/testing"
 import {
+  MAX_PAUSES,
   apiErrorSchema,
   matchSchema,
   sessionSchema,
@@ -25,6 +26,7 @@ const eventIdOf = (number: number) =>
 const GOAL = eventIdOf(1)
 const ANOTHER_EVENT = eventIdOf(2)
 const PAUSE = eventIdOf(3)
+const SECOND_PAUSE = eventIdOf(4)
 const ASSISTS_OFF = { assistsEnabled: false }
 
 const NOT_RUNNING = {
@@ -127,6 +129,7 @@ const goalOf = (playerId: string, change: object = {}) => ({
   type: "goal",
   clientEventId: GOAL,
   playedS: 60,
+  seenPauses: [],
   playerId,
   isPenalty: false,
   ...change,
@@ -135,6 +138,7 @@ const ownGoalOf = (playerId: string, change: object = {}) => ({
   type: "own_goal",
   clientEventId: GOAL,
   playedS: 60,
+  seenPauses: [],
   playerId,
   ...change,
 })
@@ -466,12 +470,124 @@ describe("POST /events", () => {
       playedS: 60,
     })
     goTo(300)
-    const match = accepted(await record(goalOf(ana)))
+    const match = accepted(await record(goalOf(ana, { seenPauses: [PAUSE] })))
     expect(match.events[0]?.minuteS).toBe(60)
     await expectRefused(
-      () => record(goalOf(ana, { clientEventId: ANOTHER_EVENT, playedS: 300 })),
+      () =>
+        record(
+          goalOf(ana, {
+            clientEventId: ANOTHER_EVENT,
+            playedS: 300,
+            seenPauses: [PAUSE],
+          })
+        ),
       400,
       invalid("playedS", "Tempo de jogo inválido.")
+    )
+  })
+
+  describe("from a device that missed a pause", () => {
+    const pause = (clientEventId: string, playedS: number) =>
+      night.send("ana", "POST", `/matches/${id}/pause`, {
+        clientEventId,
+        playedS,
+      })
+    const resume = (
+      clientEventId: string,
+      playedS: number,
+      pausedForS: number
+    ) =>
+      night.send("ana", "POST", `/matches/${id}/resume`, {
+        clientEventId,
+        playedS,
+        pausedForS,
+      })
+    const minuteOf = async (body: object) =>
+      accepted(await record(body)).events.at(-1)?.minuteS
+
+    beforeEach(async () => {
+      await playing()
+      accepted(await pause(PAUSE, 60))
+    })
+
+    it.each(["goal", "own_goal", "missed_penalty"])(
+      "records a %s in the second in which the time stopped",
+      async (type) => {
+        goTo(660)
+        const late = { ...goalOf(ana, { playedS: 660 }), type, result: "saved" }
+        expect(await minuteOf(late)).toBe(60)
+        expect((await read()).events).toMatchObject([{ type, minuteS: 60 }])
+      }
+    )
+
+    it("tells an event of the pause from one after the resume", async () => {
+      goTo(660)
+      accepted(await resume(PAUSE, 60, 600))
+      goTo(900)
+      expect(await minuteOf(goalOf(ana, { playedS: 300 }))).toBe(60)
+      const after = { clientEventId: ANOTHER_EVENT, playedS: 700 }
+      expect(await minuteOf(goalOf(ana, after))).toBe(100)
+    })
+
+    it("knows which of two pauses it missed", async () => {
+      goTo(100)
+      accepted(await resume(PAUSE, 60, 40))
+      goTo(160)
+      accepted(await pause(SECOND_PAUSE, 120))
+      goTo(400)
+      const known = { playedS: 200, seenPauses: [PAUSE.toUpperCase()] }
+      expect(await minuteOf(goalOf(ana, known))).toBe(120)
+    })
+
+    it("ignores a repeated pause, and one that the match does not have", async () => {
+      goTo(300)
+      const seenPauses = [UNKNOWN_ID, UNKNOWN_ID]
+      expect(await minuteOf(goalOf(ana, { playedS: 62, seenPauses }))).toBe(60)
+    })
+
+    it("refuses a second that it cannot have seen", async () => {
+      goTo(300)
+      for (const change of [
+        { playedS: 306 },
+        { playedS: 306, seenPauses: [UNKNOWN_ID] },
+        { playedS: 66, seenPauses: [PAUSE] },
+      ]) {
+        await expectRefused(
+          () => record(goalOf(ana, change)),
+          400,
+          invalid("playedS", "Tempo de jogo inválido.")
+        )
+      }
+    })
+
+    it("refuses the event after the end", async () => {
+      goTo(300)
+      await finish()
+      await expectRefused(
+        () => record(goalOf(ana, { playedS: 200 })),
+        409,
+        NOT_RUNNING
+      )
+    })
+
+    it("changes nothing when it is repeated with other pauses", async () => {
+      goTo(300)
+      const first = accepted(await record(goalOf(ana, { playedS: 300 })))
+      const again = goalOf(ana, { playedS: 300, seenPauses: [PAUSE] })
+      expect(accepted(await record(again))).toEqual(first)
+      expect(store.tables.events).toHaveLength(1)
+    })
+  })
+
+  it.each([
+    ["more than a match can have", Array(MAX_PAUSES + 1).fill(PAUSE)],
+    ["none, instead of an empty list", undefined],
+  ])("refuses as pauses %s", async (_what, seenPauses) => {
+    await playing()
+    await expectRefused(
+      () => record(goalOf(ana, { seenPauses })),
+      400,
+      invalid("seenPauses", "Pausa inválida.")
     )
   })
 

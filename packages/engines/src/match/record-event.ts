@@ -1,7 +1,6 @@
+import { actualSecondOf, type SeenSecond } from "./actual-second.ts"
 import { assistRefusal } from "./assist.ts"
-import { isPossiblePlayedSecond } from "./change-clock.ts"
 import { accepted, refused } from "./match-change.ts"
-import { playedSeconds } from "./played-seconds.ts"
 import { goalkeeperAgainst, stayAt } from "./stays.ts"
 import type {
   MatchChange,
@@ -11,10 +10,8 @@ import type {
   MissedPenaltyEvent,
 } from "./types.ts"
 
-interface NewEvent {
+interface NewEvent extends SeenSecond {
   readonly clientEventId: string
-  /** The played time on the device when it happened. */
-  readonly playedS: number
   readonly playerId: string
 }
 
@@ -47,17 +44,14 @@ export function recordEvent(
   now: number
 ): MatchChange {
   const { events, clock, stays } = state
-  const { clientEventId, playedS, playerId } = command
+  const { clientEventId, playerId } = command
   if (events.some((event) => event.clientEventId === clientEventId)) {
     return accepted(state)
   }
   if (clock.endedAt !== null) return refused("match_not_running")
-  if (!isPossiblePlayedSecond(clock, playedS, now)) {
-    return refused("impossible_played_second")
-  }
+  const minuteS = actualSecondOf(clock, command, now)
+  if (minuteS === null) return refused("impossible_played_second")
 
-  // Of a device that is ahead, so that no event comes after the end of the match.
-  const minuteS = Math.min(playedS, playedSeconds(clock, now))
   const stay = stayAt(stays, playerId, minuteS)
   if (!stay) return refused("player_not_on_field")
   const place = { teamId: stay.teamId, minuteS }

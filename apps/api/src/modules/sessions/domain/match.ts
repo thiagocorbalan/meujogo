@@ -15,7 +15,6 @@ import { takesIntoTeams, type SessionStatus } from "./session-status.js"
 import type { Session } from "./session.js"
 
 const TEAMS_FOR_TIEBREAK = 3
-export const MAX_PAUSES = 100
 /** With the voided ones. */
 const MAX_EVENTS = 300
 
@@ -75,8 +74,8 @@ export function requirePlayersInTeams(
   if (empty) throw new EmptyTeamError(empty.name)
 }
 
-export function requirePausesWithinLimit(count: number): void {
-  if (count > MAX_PAUSES) throw new TooManyPausesError()
+export function requirePausesWithinLimit(count: number, limit: number): void {
+  if (count > limit) throw new TooManyPausesError()
 }
 
 export function requireEventsWithinLimit(count: number): void {

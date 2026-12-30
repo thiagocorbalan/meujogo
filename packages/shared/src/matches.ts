@@ -2,12 +2,16 @@ import { z } from "zod"
 import { playerIdentitySchema, teamIdentitySchema } from "./attendance.ts"
 import { editableGroupSettingsSchema } from "./group-settings.ts"
 import { matchEventSchema, scoreSchema } from "./match-events.ts"
-import { PLAYED_SECOND_INVALID, secondsSchema } from "./played-seconds.ts"
+import {
+  PAUSE_INVALID,
+  PLAYED_SECOND_INVALID,
+  secondsSchema,
+} from "./played-seconds.ts"
 
 const TEAM_INVALID = "Time inválido."
 /** What each field of the clock says when it is refused, by the schema or by the server. */
 export const CLOCK_FIELD_TEXTS = {
-  clientEventId: "Pausa inválida.",
+  clientEventId: PAUSE_INVALID,
   playedS: PLAYED_SECOND_INVALID,
   pausedForS: "Tempo de pausa inválido.",
 } as const

@@ -512,13 +512,16 @@ describe("editing a player", () => {
     expect(screen.queryByRole("alert")).toBeNull()
   })
 
-  test("keeps the photo to try again when the API is only busy", async () => {
-    const { api } = openList("admin", everyone, { [PHOTO]: () => refusal(503, "image_busy", "Tenta de novo.") })
+  test.each([
+    ["is only busy", 503, "image_busy", "Tenta de novo."],
+    ["has had too many requests", 429, "too_many_requests", "Muitas tentativas. Espera um pouco."],
+  ])("keeps the photo to try again when the API %s", async (_, status, code, message) => {
+    const { api } = openList("admin", everyone, { [PHOTO]: () => refusal(status, code, message) })
     const sheet = await openPlayer(/^Lucão/)
     fireEvent.change(sheet.getByLabelText(/^Foto/), { target: { files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] } })
 
     click("Salvar")
-    await screen.findByRole("alert")
+    expect((await screen.findByRole("alert")).textContent).toBe(message)
     click("Salvar")
 
     await waitFor(() => expect(api.writes().map(({ route }) => route)).toEqual([PHOTO, PHOTO]))

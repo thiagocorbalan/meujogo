@@ -192,7 +192,7 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
     if (photoFailure) {
       setPhotoError(errorText(photoFailure))
       // A refused file would be refused again; any other failure may pass.
-      if (photoFailure instanceof ApiError && photoFailure.status < 500) setPhoto(null)
+      if (photoFailure instanceof ApiError && photoFailure.status < 500 && photoFailure.status !== 429) setPhoto(null)
       return
     }
     setPhoto(null)

@@ -323,6 +323,28 @@ describe("what goes wrong", () => {
     expect(api.writes().map(({ route }) => route)).toEqual([PHOTO])
   })
 
+  test.each([
+    ["the photo", PHOTO, [PHOTO, PHOTO, PATCH]],
+    ["the name", PATCH, [PHOTO, PATCH, PATCH]],
+  ])("over the limit of requests on %s, says it and keeps everything to try again", async (_, limited, routes) => {
+    const { api } = openAccount(accountOf(), {
+      [PHOTO]: savesPhoto,
+      [PATCH]: saves,
+      [limited]: () => refusal(429, "too_many_requests", "Muitas tentativas. Espera um pouco."),
+    })
+    await openPlayer()
+    type("Nome", "Rodrigo Neto")
+    choose(photo())
+    click("Salvar")
+
+    expect((await screen.findByRole("alert")).textContent).toContain("Muitas tentativas. Espera um pouco.")
+    expect(field("Nome").value).toBe("Rodrigo Neto")
+    api.handlers[limited] = limited === PHOTO ? savesPhoto : saves
+    click("Salvar")
+    await waitForClose()
+    expect(api.writes().map(({ route }) => route)).toEqual(routes)
+  })
+
   test("keeps what was typed when the session is over", async () => {
     const { api } = openAccount(accountOf(), { [PATCH]: saves })
     await openPlayer()

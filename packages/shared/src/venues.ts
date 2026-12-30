@@ -16,7 +16,7 @@ const MAX_VENUE_NAME = 200
 const MAX_ADDRESS = 500
 const MAX_MAPS_URL = 2048
 const MAX_VEST_NAME = 60
-const MAX_VESTS = 30
+export const MAX_VESTS = 30
 
 // The host stops at the first slash, and an "@" before it would mean credentials.
 const PLAIN_WEB_ADDRESS = /^https?:\/\/[^\s\\/?#@]+(?:[/?#]\S*)?$/i
@@ -43,25 +43,29 @@ const addressSchema = nullableText(ADDRESS_INVALID).pipe(
     .nullable()
 )
 
-const vestSchema = z.object({
+export const vestSchema = z.object({
   name: z.string().min(1),
   hex: z.string().regex(/^#[0-9A-F]{6}$/),
   isDefault: z.boolean(),
 })
 
+export const vestColorInputSchema = z.object({
+  name: requiredText(VEST_NAME_REQUIRED)
+    .max(
+      MAX_VEST_NAME,
+      `O nome da cor vai até ${String(MAX_VEST_NAME)} caracteres.`
+    )
+    // Postgres refuses a lone surrogate inside jsonb.
+    .overwrite((name) => name.replace(LONE_SURROGATES, "\ufffd")),
+  hex: z
+    .string(HEX_INVALID)
+    .regex(/^#[0-9A-F]{6}$/i, HEX_INVALID)
+    .toUpperCase(),
+})
+
 const vestInputSchema = z.object(
   {
-    name: requiredText(VEST_NAME_REQUIRED)
-      .max(
-        MAX_VEST_NAME,
-        `O nome da cor vai até ${String(MAX_VEST_NAME)} caracteres.`
-      )
-      // Postgres refuses a lone surrogate inside jsonb.
-      .overwrite((name) => name.replace(LONE_SURROGATES, "\ufffd")),
-    hex: z
-      .string(HEX_INVALID)
-      .regex(/^#[0-9A-F]{6}$/i, HEX_INVALID)
-      .toUpperCase(),
+    ...vestColorInputSchema.shape,
     isDefault: z.boolean(VEST_SIDE_REQUIRED),
   },
   HEX_INVALID
@@ -82,7 +86,7 @@ const vestSetInputSchema = z
           context
         )
         rejectRepeated(
-          vests.map(({ name }) => comparableName(name)),
+          vests.map(({ name }) => comparableVestName(name)),
           "name",
           VEST_NAME_REPEATED,
           context
@@ -168,7 +172,7 @@ function rejectRepeated(
 }
 
 /** Names that look the same on the screen compare as equal. */
-function comparableName(name: string): string {
+export function comparableVestName(name: string): string {
   return name
     .normalize("NFKC")
     .replace(INVISIBLE_CHARACTERS, "")

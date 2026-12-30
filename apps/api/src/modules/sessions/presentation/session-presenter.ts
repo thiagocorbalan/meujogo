@@ -33,6 +33,7 @@ export class SessionPresenter {
         players: team.players.map(toResponse),
       })),
       queue: queue.map(toResponse),
+      setup: null,
     })
   }
 }

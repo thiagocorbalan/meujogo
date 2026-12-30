@@ -390,6 +390,7 @@ describe("POST sessions (UC-06)", () => {
       config: CONFIG,
       teams: [],
       queue: [],
+      setup: null,
     })
   })
 

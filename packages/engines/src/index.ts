@@ -23,5 +23,13 @@ export type {
   DrawnTeam,
   TeamSummary,
 } from "./draw/types.ts"
+export { goalkeeperLimit } from "./goalkeepers/goalkeeper-limit.ts"
+export type { GoalkeeperLimitInput } from "./goalkeepers/goalkeeper-limit.ts"
+export { goalkeeperSlots } from "./goalkeepers/slots.ts"
+export type {
+  FieldSide,
+  GoalkeeperMode,
+  GoalkeeperSlot,
+} from "./goalkeepers/types.ts"
 export { sumGoals } from "./goals.ts"
 export { normalizeSlug } from "./text/normalize-slug.ts"

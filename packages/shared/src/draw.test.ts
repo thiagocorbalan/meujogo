@@ -48,7 +48,7 @@ const preview = {
   ],
   queue: [{ ...player, id: idOf(2), isMe: false }],
   repeated: false,
-  canSave: true,
+  saveRefusal: null,
   attendanceVersion: "abc",
 }
 
@@ -198,8 +198,29 @@ describe("drawPreviewResponseSchema (RN-216, RN-220)", () => {
 
   it("needs to tell if the teams can be saved", () => {
     expect(
-      issuesOf(drawPreviewResponseSchema, { ...preview, canSave: undefined })
+      issuesOf(drawPreviewResponseSchema, {
+        ...preview,
+        saveRefusal: undefined,
+      })
     ).toHaveLength(1)
+  })
+
+  it.each([
+    { code: "not_enough_players", missingPlayers: 1 },
+    { code: "team_size", playersPerTeam: 5 },
+    { code: "distributed_team_size", minPlayersPerTeam: 5 },
+    { code: "saved_team_sizes", sizes: [4, 5] },
+    { code: "queue_grew", maxQueued: 0 },
+    { code: "goalkeeper_in_team" },
+    { code: "invalid_teams" },
+  ])("accepts the reason %j, with what its text needs", (saveRefusal) => {
+    const parse = (reason: object) =>
+      drawPreviewResponseSchema.safeParse({ ...preview, saveRefusal: reason })
+
+    expect(parse(saveRefusal).data?.saveRefusal).toEqual(saveRefusal)
+    expect(parse({ code: saveRefusal.code }).success).toBe(
+      Object.keys(saveRefusal).length === 1
+    )
   })
 
   it("drops the attributes of a player", () => {

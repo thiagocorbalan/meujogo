@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { AttendancePlayer } from "./attendance.js"
 import {
-  isSavable,
   drawBasisOf,
   drawPoolOf,
   idsOf,
@@ -9,6 +8,7 @@ import {
   requireDrawFits,
   requireLineup,
   requireSavedLineup,
+  saveRefusalOf,
   type Lineup,
   type LineupRule,
 } from "./draw.js"
@@ -294,8 +294,8 @@ describe("requireLineup (RN-041, RN-042)", () => {
 
     expect(check([["a", "b"], ["c"]], [], few)).not.toThrow()
     expect(check([["a"], ["b", "c"]], [], few)).not.toThrow()
-    expect(check([["a", "b", "c"], []], [], few)).toThrow(NotEnoughPlayersError)
-    expect(check([["a"], ["b"]], ["c"], few)).toThrow(NotEnoughPlayersError)
+    expect(check([["a", "b", "c"], []], [], few)).toThrow(InvalidLineupError)
+    expect(check([["a"], ["b"]], ["c"], few)).toThrow(InvalidLineupError)
     expect(check([["a", "x"], ["c"]], [], few)).toThrow(InvalidLineupError)
   })
 
@@ -310,19 +310,19 @@ describe("requireLineup (RN-041, RN-042)", () => {
     expect(check([], rule.current)).toThrow(InvalidLineupError)
   })
 
-  it("says the same without throwing", () => {
-    const { current } = rule
-    const queue = current.slice(4)
-    const teams = [current.slice(0, 2), current.slice(2, 4)]
+  it("tells how many players are missing", () => {
+    const possible = { teamCount: 1, missingPlayers: 1 }
 
-    expect(isSavable({ teams, queue }, rule)).toBe(true)
-    expect(isSavable({ teams, queue: [] }, rule)).toBe(false)
     expect(
-      isSavable(
-        { teams, queue },
-        { ...rule, possible: { teamCount: 1, missingPlayers: 1 } }
+      check(
+        [
+          ["a", "b"],
+          ["c", "d"],
+        ],
+        ["e"],
+        { possible }
       )
-    ).toBe(false)
+    ).toThrow(NotEnoughPlayersError)
   })
 
   it("refuses a goalkeeper in a team, and accepts one in the queue", () => {
@@ -410,5 +410,138 @@ describe("requireLineup (RN-041, RN-042)", () => {
         )
       ).toThrow(InvalidLineupError)
     })
+  })
+})
+
+describe("saveRefusalOf (RN-041, RN-042, RN-046, RN-095)", () => {
+  const PEOPLE_IDS = [..."abcdefghi"]
+  /** Teams of these sizes, and the others in the queue. */
+  const refusalOf = (
+    sizes: readonly number[],
+    {
+      people = 7,
+      goalkeepers = [],
+      ...changes
+    }: Partial<LineupRule> & { people?: number } = {}
+  ) => {
+    const current = PEOPLE_IDS.slice(0, people)
+    let taken = 0
+    const teams = sizes.map((size) => current.slice(taken, (taken += size)))
+    return saveRefusalOf(
+      { teams, queue: current.slice(taken) },
+      {
+        fieldPlayersPerTeam: 3,
+        leftoverPolicy: "rotate_loser",
+        possible: { teamCount: 2, missingPlayers: 0 },
+        savedSizes: [],
+        current,
+        queued: 0,
+        goalkeepers,
+        ...changes,
+      }
+    )
+  }
+  const distribute = { leftoverPolicy: "distribute" } as const
+
+  it("is null when the teams can be saved", () => {
+    expect(refusalOf([3, 3])).toBeNull()
+    expect(refusalOf([4, 3], distribute)).toBeNull()
+  })
+
+  it("tells how many players are missing for two teams", () => {
+    const possible = { teamCount: 1, missingPlayers: 1 }
+
+    expect(refusalOf([3, 2], { people: 5, possible })).toEqual({
+      code: "not_enough_players",
+      missingPlayers: 1,
+    })
+  })
+
+  it.each([[[2, 3]], [[4, 3]], [[4, 2]]])(
+    "tells the exact size to teams of %j",
+    (sizes) => {
+      expect(refusalOf(sizes)).toEqual({ code: "team_size", playersPerTeam: 3 })
+    }
+  )
+
+  it.each([
+    ["with a team under the minimum", [5, 2], 7],
+    ["more than 1 apart", [5, 3], 8],
+  ])("distributing, tells the minimum to teams %s", (_name, sizes, people) => {
+    expect(refusalOf(sizes, { ...distribute, people })).toEqual({
+      code: "distributed_team_size",
+      minPlayersPerTeam: 3,
+    })
+  })
+
+  it("distributing, tells how many can stay in the queue", () => {
+    expect(refusalOf([3, 3], distribute)).toEqual({
+      code: "queue_grew",
+      maxQueued: 0,
+    })
+    expect(refusalOf([3, 3], { ...distribute, queued: 1 })).toBeNull()
+  })
+
+  it.each(["rotate_loser", "distribute"] as const)(
+    "tells the saved sizes when there is nobody to fill the teams (%s)",
+    (leftoverPolicy) => {
+      const short = {
+        leftoverPolicy,
+        people: 5,
+        possible: { teamCount: 1, missingPlayers: 1 },
+        savedSizes: [3, 2],
+      }
+
+      expect(refusalOf([2, 3], short)).toBeNull()
+      expect(refusalOf([4, 1], short)).toEqual({
+        code: "saved_team_sizes",
+        sizes: [2, 3],
+      })
+    }
+  )
+
+  it("tells the saved sizes when only fewer teams can be filled", () => {
+    const short = { people: 7, savedSizes: [3, 3, 1] }
+
+    expect(refusalOf([3, 2, 2], short)).toEqual({
+      code: "saved_team_sizes",
+      sizes: [1, 3, 3],
+    })
+  })
+
+  it("tells the full size when who is in the queue fills the spot", () => {
+    const withQueue = { people: 6, savedSizes: [3, 2], queued: 1 }
+
+    expect(refusalOf([4, 1], withQueue)).toEqual({
+      code: "team_size",
+      playersPerTeam: 3,
+    })
+  })
+
+  it("does not count on a goalkeeper to fill the teams", () => {
+    const withGoalkeeper = {
+      people: 6,
+      goalkeepers: ["f"],
+      possible: { teamCount: 1, missingPlayers: 1 },
+      savedSizes: [3, 2],
+    }
+
+    expect(refusalOf([4, 1], withGoalkeeper)).toMatchObject({
+      code: "saved_team_sizes",
+    })
+  })
+
+  it("tells that a goalkeeper is in a team", () => {
+    expect(refusalOf([3, 3], { goalkeepers: ["a"] })).toEqual({
+      code: "goalkeeper_in_team",
+    })
+  })
+
+  it("has a reason of its own for what no screen sends", () => {
+    const invalid = { code: "invalid_teams" }
+
+    expect(refusalOf([7])).toEqual(invalid)
+    expect(refusalOf([3, 3, 1])).toEqual(invalid)
+    expect(refusalOf([3, 3], { current: ["a"] })).toEqual(invalid)
   })
 })

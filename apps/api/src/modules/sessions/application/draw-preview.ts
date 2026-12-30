@@ -1,6 +1,6 @@
 import { summarizeTeam, type TeamSummary } from "@meujogo/engines"
 import { hasMinimumRole, type GroupRole } from "../../../kernel/group-role.js"
-import { isSavable, type Lineup } from "../domain/draw.js"
+import { saveRefusalOf, type Lineup, type SaveRefusal } from "../domain/draw.js"
 import type { DrawState } from "./draw-state-loader.js"
 import { lineupRuleOf } from "./lineup-rule.js"
 import type { RosterPlayer } from "./ports/attendance-roster.js"
@@ -23,7 +23,7 @@ export interface DrawPreview {
   readonly teams: readonly PreviewedTeam[]
   readonly queue: readonly RosterPlayer[]
   readonly repeated: boolean
-  readonly canSave: boolean
+  readonly saveRefusal: SaveRefusal | null
   readonly attendanceVersion: string
 }
 
@@ -57,7 +57,7 @@ export function describeDraw(
     }),
     queue: toPlayers(lineup.queue),
     repeated,
-    canSave: isSavable(lineup, lineupRuleOf(state, session.config)),
+    saveRefusal: saveRefusalOf(lineup, lineupRuleOf(state, session.config)),
     attendanceVersion,
   }
 }

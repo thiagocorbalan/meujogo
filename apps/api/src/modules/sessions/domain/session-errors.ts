@@ -82,11 +82,12 @@ export class TeamsLockedError extends DomainError {
   readonly code = "teams_locked"
 }
 
+/** The answers or the saved teams are no longer the ones of the screen. */
 export class AttendanceChangedError extends DomainError {
   readonly code = "attendance_changed"
 }
 
-/** Only a request that did not come from the screen has teams like these. */
+/** The screen does not let teams like these be saved. */
 export class InvalidLineupError extends DomainError {
   readonly code = "validation_failed"
   override readonly field = "teams"

@@ -50,6 +50,21 @@ export interface LineupRule extends SizeRule {
   readonly goalkeepers: readonly string[]
 }
 
+export type SaveRefusal =
+  | { readonly code: "not_enough_players"; readonly missingPlayers: number }
+  | { readonly code: "team_size"; readonly playersPerTeam: number }
+  /** When distributing, where the teams may also be 1 apart. */
+  | {
+      readonly code: "distributed_team_size"
+      readonly minPlayersPerTeam: number
+    }
+  /** Too few people to fill the saved teams, which can only change places. */
+  | { readonly code: "saved_team_sizes"; readonly sizes: readonly number[] }
+  | { readonly code: "queue_grew"; readonly maxQueued: number }
+  | { readonly code: "goalkeeper_in_team" }
+  /** Only of a request that did not come from the screen. */
+  | { readonly code: "invalid_teams" }
+
 /** `queue` has the queued ones of `players`, in order. */
 export function drawPoolOf<Player extends Candidate>(
   {
@@ -169,31 +184,54 @@ export function requireSavedLineup(lineup: Lineup, saved: Lineup): void {
 }
 
 export function requireLineup(lineup: Lineup, rule: LineupRule): void {
-  const refusal = refusalOf(lineup, rule)
-  if (refusal) throw refusal
+  const refusal = saveRefusalOf(lineup, rule)
+  if (refusal) throw errorOf(refusal)
 }
 
-export function isSavable(lineup: Lineup, rule: LineupRule): boolean {
-  return refusalOf(lineup, rule) === null
-}
-
-function refusalOf(lineup: Lineup, rule: LineupRule): DomainError | null {
-  const { missingPlayers, teamCount } = rule.possible
-  if (!hasRightPeople(lineup, rule) || lineup.teams.length < MIN_TEAMS) {
-    return new InvalidLineupError()
+/** Why these teams cannot be saved, or `null` when they can. */
+export function saveRefusalOf(
+  lineup: Lineup,
+  rule: LineupRule
+): SaveRefusal | null {
+  const { teams } = lineup
+  const { possible, savedSizes, goalkeepers } = rule
+  if (!hasRightPeople(lineup, rule) || teams.length < MIN_TEAMS) {
+    return { code: "invalid_teams" }
+  }
+  if (teams.flat().some((id) => goalkeepers.includes(id))) {
+    return { code: "goalkeeper_in_team" }
   }
   if (hasSavedSizes(lineup, rule)) return null
-  if (missingPlayers > 0) return new NotEnoughPlayersError(missingPlayers)
+  if (possible.missingPlayers > 0 && savedSizes.length === 0) {
+    const { missingPlayers } = possible
+    return { code: "not_enough_players", missingPlayers }
+  }
   // Who arrives after the draw may fill one more team, but does not force it.
-  const teamCounts = [teamCount, rule.savedSizes.length]
-  const hasRightSizes =
-    teamCounts.includes(lineup.teams.length) && hasTeamSizes(lineup, rule)
-  return hasRightSizes ? null : new InvalidLineupError()
+  if (![possible.teamCount, savedSizes.length].includes(teams.length)) {
+    return { code: "invalid_teams" }
+  }
+  if (!canFill(teams.length, rule)) {
+    return { code: "saved_team_sizes", sizes: savedSizes.toSorted(bySize) }
+  }
+  return sizeRefusalOf(lineup, rule)
+}
+
+function errorOf(refusal: SaveRefusal): DomainError {
+  return refusal.code === "not_enough_players"
+    ? new NotEnoughPlayersError(refusal.missingPlayers)
+    : new InvalidLineupError()
+}
+
+/** Otherwise, only the saved sizes are left. */
+function canFill(
+  teamCount: number,
+  { current, goalkeepers, fieldPlayersPerTeam }: LineupRule
+): boolean {
+  return current.length - goalkeepers.length >= teamCount * fieldPlayersPerTeam
 }
 
 /** Who gives up leaves a spot, and the others can still change places. */
 function hasSavedSizes({ teams }: Lineup, { savedSizes }: LineupRule): boolean {
-  const bySize = (one: number, other: number) => one - other
   const sizes = teams.map(({ length }) => length).toSorted(bySize)
   const saved = savedSizes.toSorted(bySize)
   return (
@@ -202,34 +240,42 @@ function hasSavedSizes({ teams }: Lineup, { savedSizes }: LineupRule): boolean {
   )
 }
 
+function bySize(one: number, other: number): number {
+  return one - other
+}
+
 function hasRightPeople(
   { teams, queue }: Lineup,
-  { current, goalkeepers }: LineupRule
+  { current }: LineupRule
 ): boolean {
-  const inTeams = teams.flat()
-  return (
-    areSamePeople([...inTeams, ...queue], current) &&
-    !inTeams.some((id) => goalkeepers.includes(id))
-  )
+  return areSamePeople([...teams.flat(), ...queue], current)
 }
 
-function hasTeamSizes(lineup: Lineup, rule: LineupRule): boolean {
-  return rule.leftoverPolicy === "distribute"
-    ? isDistributed(lineup, rule)
-    : lineup.teams.every(({ length }) => length === rule.fieldPlayersPerTeam)
+function sizeRefusalOf(lineup: Lineup, rule: LineupRule): SaveRefusal | null {
+  if (rule.leftoverPolicy === "distribute") {
+    return distributionRefusalOf(lineup, rule)
+  }
+  const { fieldPlayersPerTeam: playersPerTeam } = rule
+  return lineup.teams.every(({ length }) => length === playersPerTeam)
+    ? null
+    : { code: "team_size", playersPerTeam }
 }
 
-function isDistributed(
+function distributionRefusalOf(
   { teams, queue }: Lineup,
   { fieldPlayersPerTeam, queued }: LineupRule
-): boolean {
+): SaveRefusal | null {
   const sizes = teams.map(({ length }) => length)
   const smallest = Math.min(...sizes)
-  return (
-    smallest >= fieldPlayersPerTeam &&
-    Math.max(...sizes) - smallest <= 1 &&
-    queue.length <= queued
-  )
+  if (smallest < fieldPlayersPerTeam || Math.max(...sizes) - smallest > 1) {
+    return {
+      code: "distributed_team_size",
+      minPlayersPerTeam: fieldPlayersPerTeam,
+    }
+  }
+  return queue.length > queued
+    ? { code: "queue_grew", maxQueued: queued }
+    : null
 }
 
 function areSamePeople(

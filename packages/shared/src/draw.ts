@@ -100,14 +100,43 @@ export const drawPreviewTeamSchema = teamIdentitySchema
     summary: teamSummarySchema,
   })
 
+/** Why the teams cannot be saved, with the numbers that the text needs. */
+export const saveRefusalSchema = z.discriminatedUnion("code", [
+  z.object({
+    code: z.literal("not_enough_players"),
+    missingPlayers: z.int().min(1),
+  }),
+  /** Each team needs exactly these. */
+  z.object({
+    code: z.literal("team_size"),
+    playersPerTeam: z.int().min(1),
+  }),
+  /** Each team needs at least these, and the teams are at most 1 apart. */
+  z.object({
+    code: z.literal("distributed_team_size"),
+    minPlayersPerTeam: z.int().min(1),
+  }),
+  /** Too few people to fill the saved teams: the sizes stay, in any order. */
+  z.object({
+    code: z.literal("saved_team_sizes"),
+    /** From the smallest. */
+    sizes: z.array(z.int().min(0)),
+  }),
+  /** Nobody of a team can wait: the queue holds at most these. */
+  z.object({ code: z.literal("queue_grew"), maxQueued: z.int().min(0) }),
+  z.object({ code: z.literal("goalkeeper_in_team") }),
+  /** Only of a request that did not come from the screen. */
+  z.object({ code: z.literal("invalid_teams") }),
+])
+
 export const drawPreviewResponseSchema = z.object({
   teams: z.array(drawPreviewTeamSchema),
   /** In order. */
   queue: z.array(playerIdentitySchema),
   /** No other balanced division is possible, so the teams are the same again. */
   repeated: z.boolean(),
-  /** What saving these teams, with this version, would answer now. */
-  canSave: z.boolean(),
+  /** Why saving these teams, with this version, would be refused now, or `null`. */
+  saveRefusal: saveRefusalSchema.nullable(),
   /** Goes back with the teams when they are saved. */
   attendanceVersion: z.string().min(1).max(MAX_ATTENDANCE_VERSION),
 })
@@ -122,6 +151,7 @@ export type SaveDrawRequest = z.infer<typeof saveDrawRequestSchema>
 export type TeamSummary = z.infer<typeof teamSummarySchema>
 export type DrawPreviewTeam = z.infer<typeof drawPreviewTeamSchema>
 export type DrawPreviewResponse = z.infer<typeof drawPreviewResponseSchema>
+export type SaveRefusal = z.infer<typeof saveRefusalSchema>
 export type NotEnoughPlayersError = z.infer<typeof notEnoughPlayersErrorSchema>
 
 function playerIdsSchema(

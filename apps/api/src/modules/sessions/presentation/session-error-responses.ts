@@ -83,7 +83,7 @@ export const SESSION_ERROR_RESPONSES: DomainErrorResponses = {
   },
   [new AttendanceChangedError().code]: {
     status: HttpStatus.CONFLICT,
-    message: "A presença mudou. Sorteia de novo.",
+    message: "A presença ou os times mudaram. Sorteia de novo.",
   },
   [new VestAlreadyTakenError("").code]: {
     status: HttpStatus.CONFLICT,

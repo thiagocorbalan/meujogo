@@ -1,4 +1,17 @@
-import type { AttendancePlayer, AttendanceResponse, CurrentSessionResponse, Session } from "@meujogo/shared"
+import type {
+  AttendancePlayer,
+  AttendanceResponse,
+  CurrentSessionResponse,
+  DrawPreviewResponse,
+  PlayerIdentity,
+  Session,
+  SessionTeam,
+  TeamSummary,
+} from "@meujogo/shared"
+import type { QueryClient } from "@tanstack/react-query"
+import { act } from "@testing-library/react"
+import { ACCESS_QUERY_KEY } from "../../lib/query-client"
+import type { SettledAccess } from "../access/resolve-redirect"
 import { SLUG } from "../players/test-support"
 
 export const SESSIONS_PATH = `/groups/${SLUG}/sessions`
@@ -33,6 +46,8 @@ export function sessionOf(fields: Partial<Session> = {}): Session {
       drawMode: "balanced",
       eloKFactor: 32,
     },
+    teams: [],
+    queue: [],
     ...fields,
   }
 }
@@ -74,6 +89,7 @@ export function attendanceOf(fields: Partial<AttendanceResponse> = {}): Attendan
       outfieldConfirmed: 12,
       teamCount: 2,
       missingForNextTeam: 3,
+      missingForDraw: 0,
       goalkeepersConfirmed: 1,
       goalkeeperLimit: 3,
     },
@@ -83,3 +99,65 @@ export function attendanceOf(fields: Partial<AttendanceResponse> = {}): Attendan
     ...fields,
   }
 }
+
+const VESTS = [
+  { name: "Time Amarelo", colorName: "Amarelo", colorHex: "#F2C200" },
+  { name: "Time Vermelho", colorName: "Vermelho", colorHex: "#D93636" },
+  { name: "Time Preto", colorName: "Preto", colorHex: "#1C1426" },
+] as const
+
+/** A player as the draw and the teams show it, without the answer. */
+export function identityOf(name: string, fields: Partial<PlayerIdentity> = {}): PlayerIdentity {
+  const { id, nickname, avatarUrl, position, type, elo, isMe } = attendancePlayerOf(fields)
+  return { id, name, nickname, avatarUrl, position, type, elo, isMe }
+}
+
+export function sessionTeamsOf(...teams: PlayerIdentity[][]): SessionTeam[] {
+  return teams.map((players, index) => ({
+    id: `44444444-4444-4444-8444-${String(index + 1).padStart(12, "0")}`,
+    ...VESTS[index]!,
+    position: index + 1,
+    players,
+  }))
+}
+
+export function previewOf(
+  teams: PlayerIdentity[][],
+  {
+    summaryOf = () => ({ averageElo: 1200, goalsPerMatch: 0 }),
+    ...fields
+  }: Partial<DrawPreviewResponse> & { summaryOf?: (index: number) => TeamSummary } = {}
+): DrawPreviewResponse {
+  return {
+    teams: teams.map((players, index) => ({ ...VESTS[index]!, players, summary: summaryOf(index) })),
+    queue: [],
+    repeated: false,
+    canSave: true,
+    attendanceVersion: "v1",
+    ...fields,
+  }
+}
+
+/** An answer of the API that comes when the test says so. */
+export function later() {
+  let answer: (response: Response) => void = () => {}
+  const response = new Promise<Response>((resolve) => {
+    answer = resolve
+  })
+  return { response, answer }
+}
+
+type SignedIn = Extract<SettledAccess, { status: "signed_in" }>
+
+/** What another tab, or a new read of the access, changes with the screen open. */
+export async function changeAccess(queryClient: QueryClient, change: (access: SignedIn) => SettledAccess) {
+  await act(async () => {
+    queryClient.setQueryData<SettledAccess>(ACCESS_QUERY_KEY, (access) =>
+      access?.status === "signed_in" ? change(access) : access
+    )
+    await new Promise((resolve) => setTimeout(resolve))
+  })
+}
+
+export const signInAsMarta = (queryClient: QueryClient) =>
+  changeAccess(queryClient, (access) => ({ ...access, account: { ...access.account, email: "marta@email.com" } }))

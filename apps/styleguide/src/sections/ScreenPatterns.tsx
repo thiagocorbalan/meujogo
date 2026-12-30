@@ -26,6 +26,7 @@ import { AttributeRating, type AttributeRatingProps, type AttributeValues } from
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ColorPicker } from "@meujogo/ui/components/mj/color-picker"
 import { DetailList, DetailRow } from "@meujogo/ui/components/mj/detail-list"
+import { DrawBalance, type DrawBalanceProps } from "@meujogo/ui/components/mj/draw-balance"
 import { EmblemUpload } from "@meujogo/ui/components/mj/emblem-upload"
 import { DateTimeField, type DateTimeFieldProps, type DateTimeValue } from "@meujogo/ui/components/mj/date-time-field"
 import { TextField } from "@meujogo/ui/components/mj/text-field"
@@ -468,6 +469,22 @@ function PlayersToRate({ disabled }: { disabled?: boolean }) {
 function Upload(props: Pick<React.ComponentProps<typeof ImageUpload>, "label" | "initials" | "error" | "disabled">) {
   const [file, setFile] = React.useState<File | null>(null)
   return <ImageUpload {...props} file={file} onFileChange={setFile} />
+}
+
+const DRAWN_TEAM = { averageElo: 1238, goalsPerMatch: 1.4 }
+const DRAWN_TEAM_ATTRIBUTES = { positions: { defense: 1, midfield: 2, attack: 1 }, skill: 8, pace: 7 }
+
+function DrawnTeam(balance: DrawBalanceProps) {
+  return (
+    <div className="flex flex-col gap-2">
+      <SectionTitle title={<span className="flex items-center gap-2"><Vest color="yellow" size="lg" />Time Amarelo</span>} />
+      <DrawBalance {...balance} />
+      <ListGroup>
+        <ListRow height="tall" start={<PlayerAvatar initials="DU" />} title="Dudu" meta={<>ELO <Num>1176</Num></>} onClick={() => {}} />
+        <ListRow height="tall" start={<PlayerAvatar initials="CA" tone="light" />} title="Caio" meta={<>ELO <Num>1304</Num></>} onClick={() => {}} />
+      </ListGroup>
+    </div>
+  )
 }
 
 const VEST_PALETTE = [
@@ -1056,9 +1073,12 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Filtros" note="Pílulas com a contagem em Rajdhani; sempre uma escolhida, em roxo cheio. Quando não cabem, a fila rola de lado. As setas do teclado andam entre elas.">
+      <Block title="Filtros" note="Pílulas com a contagem em Rajdhani; sempre uma escolhida, em roxo cheio. Quando não cabem, a fila rola de lado. As setas do teclado andam entre elas. Desabilitadas enquanto a escolha está sendo aplicada.">
         <Demo>
-          <PlayerFilters />
+          <div className="flex flex-col gap-4">
+            <PlayerFilters />
+            <FilterPills label="Filtrar jogadores, desabilitado" options={PLAYER_FILTERS} value="active" onChange={() => {}} disabled />
+          </div>
         </Demo>
       </Block>
 
@@ -1217,6 +1237,13 @@ export function ScreenPatterns() {
               <Button variant="ghost">Pular</Button>
             </ActionBar>
           </Phone>
+        </Demo>
+      </Block>
+
+      <Block title="Equilíbrio do time" note="No sorteio, o resumo de cada time entre o nome e os jogadores: ELO médio e gols por partida e, quando os atributos vêm, a segunda linha. A linha quebra entre as partes, nunca no meio de uma.">
+        <Demo>
+          <DrawnTeam {...DRAWN_TEAM} />
+          <DrawnTeam {...DRAWN_TEAM} attributes={DRAWN_TEAM_ATTRIBUTES} />
         </Demo>
       </Block>
 

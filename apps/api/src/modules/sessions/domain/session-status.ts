@@ -1,6 +1,7 @@
 import {
   InvalidTransitionError,
   SessionAlreadyStartedError,
+  TeamsLockedError,
 } from "./session-errors.js"
 
 export type SessionStatus =
@@ -54,6 +55,12 @@ export function takesIntoTeams(status: SessionStatus): boolean {
 
 export function requireNotStarted(status: SessionStatus) {
   if (STARTED_STATUSES.includes(status)) throw new SessionAlreadyStartedError()
+  if (!hasNotStarted(status)) throw new InvalidTransitionError()
+}
+
+/** While no match has started, the teams can be drawn, changed and undone. */
+export function requireTeamsUnlocked(status: SessionStatus) {
+  if (STARTED_STATUSES.includes(status)) throw new TeamsLockedError()
   if (!hasNotStarted(status)) throw new InvalidTransitionError()
 }
 

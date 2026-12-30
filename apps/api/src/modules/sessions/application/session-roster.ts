@@ -1,5 +1,6 @@
 import { goalkeeperLimit } from "@meujogo/engines"
 import { isGoalkeeper, type AttendanceSession } from "../domain/attendance.js"
+import { drawPoolOf, type DrawPool } from "../domain/draw.js"
 import type { Session } from "../domain/session.js"
 import type { TeamSize } from "../domain/team-spots.js"
 import type {
@@ -30,13 +31,25 @@ export function countGoalkeepers(
   ).length
 }
 
-export function measureTeams({
+export interface TeamWithPlayers extends RosterTeam {
+  readonly players: readonly RosterPlayer[]
+}
+
+/** Without who left the team. */
+export function teamsWithPlayers({
   players,
   teams,
-}: Roster): (RosterTeam & TeamSize)[] {
+}: Roster): TeamWithPlayers[] {
   return teams.map((team) => ({
     ...team,
-    size: players.filter(({ teamId }) => teamId === team.id).length,
+    players: players.filter(({ teamId }) => teamId === team.id),
+  }))
+}
+
+export function measureTeams(roster: Roster): (RosterTeam & TeamSize)[] {
+  return teamsWithPlayers(roster).map(({ players, ...team }) => ({
+    ...team,
+    size: players.length,
   }))
 }
 
@@ -47,11 +60,32 @@ export function endOfQueue(players: readonly RosterPlayer[]): number {
   )
 }
 
+/** Everyone who has a place in a draw made now. */
+export function poolOf(
+  { players }: Roster,
+  { status, config }: Pick<Session, "status" | "config">
+): DrawPool<RosterPlayer> {
+  return drawPoolOf(
+    { players, queue: queueOf(players) },
+    { status, goalkeeperMode: config.goalkeeperMode }
+  )
+}
+
 /** In the order of the queue. */
 export function queueOf(players: readonly RosterPlayer[]): RosterPlayer[] {
   return players
     .filter(({ answer }) => answer === "queued")
     .toSorted((a, b) => (a.queuePosition ?? 0) - (b.queuePosition ?? 0))
+}
+
+/** For what is kept by the id of each player of the group. */
+export function valueOf<Value>(
+  byId: ReadonlyMap<string, Value>,
+  id: string
+): Value {
+  const value = byId.get(id)
+  if (value === undefined) throw new Error("Player is not in the group")
+  return value
 }
 
 export const NO_TEAM_ON_FIELD: readonly string[] = []

@@ -1,6 +1,7 @@
 import { Global, Module, type INestApplication } from "@nestjs/common"
 import { APP_FILTER } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
+import { ThrottlerModule } from "@nestjs/throttler"
 import {
   apiErrorSchema,
   currentSessionResponseSchema,
@@ -10,6 +11,7 @@ import {
 import type { AddressInfo } from "node:net"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { DATABASE } from "../../db/database.js"
+import { ADMIN_THROTTLERS } from "../../http/admin-throttler.guard.js"
 import { DomainErrorFilter } from "../../http/domain-error.filter.js"
 import { AUTHENTICATE_REQUEST } from "../../kernel/authenticate-request.js"
 import {
@@ -25,6 +27,10 @@ import {
   type TransactionRunner,
 } from "../../kernel/transaction-runner.js"
 import { UnexpectedErrorFilter } from "../../unexpected-error.filter.js"
+import {
+  ROSTER_READER,
+  type RosterReader,
+} from "./application/ports/attendance-roster.js"
 import {
   CURRENT_SESSION_READER,
   type CurrentSessionReader,
@@ -88,7 +94,7 @@ type Row = { -readonly [Key in keyof Session]: Session[Key] } & {
   groupId: string
 }
 
-/** Every group has the same venues; the first one has no name nor address. */
+/** Every group has the same venues, without a name nor an address, and no players. */
 class InMemorySessions
   implements
     TransactionRunner,
@@ -96,7 +102,8 @@ class InMemorySessions
     SessionFinder,
     SessionLock,
     SessionCanceler,
-    CurrentSessionReader
+    CurrentSessionReader,
+    RosterReader
 {
   rows: Row[] = []
   config = CONFIG
@@ -162,6 +169,10 @@ class InMemorySessions
     return this.of(groupId).at(-1)?.startsAt ?? null
   }
 
+  async read() {
+    return { players: [], teams: [] }
+  }
+
   private of(groupId: string) {
     return this.rows.filter((row) => row.groupId === groupId)
   }
@@ -216,7 +227,11 @@ beforeEach(async () => {
   class SharedModule {}
 
   const builder = Test.createTestingModule({
-    imports: [SharedModule, SessionsModule],
+    imports: [
+      ThrottlerModule.forRoot(ADMIN_THROTTLERS),
+      SharedModule,
+      SessionsModule,
+    ],
     providers: [
       { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
       {
@@ -232,6 +247,7 @@ beforeEach(async () => {
     SESSION_LOCK,
     SESSION_CANCELER,
     CURRENT_SESSION_READER,
+    ROSTER_READER,
   ]) {
     builder.overrideProvider(port).useValue(sessions)
   }
@@ -372,6 +388,8 @@ describe("POST sessions (UC-06)", () => {
       plannedMatches: 6,
       venue: { id: ARENA_ID, name: null, address: null, mapsUrl: null },
       config: CONFIG,
+      teams: [],
+      queue: [],
     })
   })
 

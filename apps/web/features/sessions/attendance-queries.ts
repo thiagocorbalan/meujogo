@@ -15,25 +15,24 @@ import {
 } from "@tanstack/react-query"
 import { apiGet, apiWrite, codeOf, errorText, isSessionOver, ApiError } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { accessQuery, confirmAccount } from "../access/access-query"
+import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { isNotFound } from "../group-shell/group-queries"
 import { displayName } from "../players/player-names"
 import { refreshPlayers } from "../players/player-queries"
 import { expectedStatus, type AttendanceChange } from "./attendance-choices"
-import { refreshAfterRefusal, sessionQuery, sessionsKey, sessionsPath } from "./session-queries"
+import { attendanceKey, refreshAfterRefusal, sessionPathOf, sessionQuery } from "./session-queries"
 
 export type AttendanceWrite = { player: AttendancePlayer; change: AttendanceChange }
 
 /** With the account that asked, because a write on its way takes the options of the last render, of any account. */
 type SignedWrite = AttendanceWrite & { sender: string }
 
-const sessionPathOf = (slug: string, id: string) => `${sessionsPath(slug)}/${id}`
 /** Apart from the key of the sessions, because marking somebody does not hold what is done with the game. */
 const writesKey = (slug: string, id: string) => ["groups", slug, "attendance-writes", id] as const
 
 export function attendanceQuery(slug: string, id: string) {
   return queryOptions({
-    queryKey: [...sessionsKey(slug), "attendance", id],
+    queryKey: attendanceKey(slug, id),
     queryFn: async ({ client }) => {
       try {
         return await apiGet(`${sessionPathOf(slug, id)}/attendance`, attendanceResponseSchema)
@@ -90,6 +89,7 @@ export function useSaveAttendance(slug: string, id: string, email: string): (wri
       storeAttendance(queryClient, slug, id, saved)
       // An injury, and the end of one, also change the player.
       refreshPlayers(queryClient, slug)
+      refreshTeams(queryClient, slug, id)
     },
     onError: (error, { player, sender }) => {
       const description = isStillSignedIn(queryClient, sender) ? unchangedText(player) : undefined
@@ -124,10 +124,10 @@ function storeAttendance(queryClient: QueryClient, slug: string, id: string, sav
   if (!isOvertaken) queryClient.setQueryData(queryKey, saved)
 }
 
-/** What the API answered to one person has their own answers, and is not for who signed in after them. */
-function isStillSignedIn(queryClient: QueryClient, email: string): boolean {
-  const access = queryClient.getQueryData(accessQuery.queryKey)
-  return access?.status === "signed_in" && access.account.email === email
+/** Once the teams are drawn, the attendance also changes who is in them. */
+function refreshTeams(queryClient: QueryClient, slug: string, id: string): void {
+  const { queryKey } = sessionQuery(slug, id)
+  if (queryClient.getQueryData(queryKey)?.status !== "preparing") void queryClient.invalidateQueries({ queryKey })
 }
 
 function refusalText(error: Error): string {

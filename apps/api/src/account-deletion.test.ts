@@ -1,10 +1,12 @@
 import { Global, Module, type INestApplication } from "@nestjs/common"
 import { APP_FILTER } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
+import { ThrottlerModule } from "@nestjs/throttler"
 import type { AddressInfo } from "node:net"
 import { afterEach, describe, expect, it } from "vitest"
 import { DATABASE } from "./db/database.js"
 import { DatabaseTransactions } from "./db/database-transactions.js"
+import { ADMIN_THROTTLERS } from "./http/admin-throttler.guard.js"
 import { DomainErrorFilter } from "./http/domain-error.filter.js"
 import { AUTHENTICATE_REQUEST } from "./kernel/authenticate-request.js"
 import { FORGET_SESSION } from "./kernel/forget-session.js"
@@ -43,7 +45,12 @@ async function start(answer: (text: string) => unknown[][]) {
   class SharedModule {}
 
   const moduleRef = await Test.createTestingModule({
-    imports: [SharedModule, AccountModule, SessionsModule],
+    imports: [
+      ThrottlerModule.forRoot(ADMIN_THROTTLERS),
+      SharedModule,
+      AccountModule,
+      SessionsModule,
+    ],
     providers: [
       { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
       {

@@ -34,7 +34,7 @@ describe("DrizzleAttendance (RN-002)", () => {
               null,
             ],
           ]
-        : [["team_1", "Time Azul", "Azul", "#0000FF"]]
+        : [["team_1", "Time Azul", "Azul", "#0000FF", 1]]
     )
 
     await expect(attendance.read(session)).resolves.toEqual({
@@ -60,6 +60,7 @@ describe("DrizzleAttendance (RN-002)", () => {
           name: "Time Azul",
           colorName: "Azul",
           colorHex: "#0000FF",
+          position: 1,
         },
       ],
     })

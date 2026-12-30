@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest"
 import {
   InvalidTransitionError,
   SessionAlreadyStartedError,
+  TeamsLockedError,
 } from "./session-errors.js"
 import {
   requireCancelable,
+  requireTeamsUnlocked,
   requireTransition,
   type SessionStatus,
 } from "./session-status.js"
@@ -61,4 +63,19 @@ describe("requireCancelable (RN-142)", () => {
       )
     }
   )
+})
+
+describe("requireTeamsUnlocked (RN-046, RN-047)", () => {
+  it.each(["preparing", "drawn"] as const)("allows %s", (status) => {
+    expect(() => requireTeamsUnlocked(status)).not.toThrow()
+  })
+
+  it.each([
+    ["in_progress", TeamsLockedError],
+    ["closed", TeamsLockedError],
+    ["voided", TeamsLockedError],
+    ["canceled", InvalidTransitionError],
+  ] as const)("refuses %s", (status, error) => {
+    expect(() => requireTeamsUnlocked(status)).toThrow(error)
+  })
 })

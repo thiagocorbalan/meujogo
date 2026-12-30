@@ -5,14 +5,14 @@ import { iconPath } from "@meujogo/ui/icons"
 import { CONNECTION_ERROR_TEXT } from "../../lib/api-client"
 
 /** Takes the place of the content of a detail screen that could not be read. */
-export function LoadError({ onRetry }: { onRetry: () => void }) {
+export function LoadError({ reason = CONNECTION_ERROR_TEXT, onRetry }: { reason?: string; onRetry: () => void }) {
   return (
     <Empty role="alert" className="bg-transparent">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <Icon path={iconPath("error")} className="text-error-ink" />
         </EmptyMedia>
-        <EmptyTitle>{CONNECTION_ERROR_TEXT}</EmptyTitle>
+        <EmptyTitle>{reason}</EmptyTitle>
       </EmptyHeader>
       <EmptyContent>
         <Button onClick={onRetry}>Tentar de novo</Button>

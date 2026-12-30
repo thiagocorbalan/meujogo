@@ -95,6 +95,12 @@ export async function confirmAccount(client: QueryClient, email: string): Promis
   throw new AccountChangedError()
 }
 
+/** What the API answered to one person has their own data, and is not for who signed in after them. */
+export function isStillSignedIn(client: QueryClient, email: string): boolean {
+  const access = client.getQueryData(accessQuery.queryKey)
+  return access?.status === "signed_in" && access.account.email === email
+}
+
 /** Reads the access again when the session is of another account. One that is over, or cannot be read, is not a change. */
 export async function checkAccountChange(client: QueryClient): Promise<void> {
   const access = client.getQueryData(accessQuery.queryKey)

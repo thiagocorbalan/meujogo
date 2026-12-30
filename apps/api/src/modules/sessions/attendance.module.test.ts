@@ -1,245 +1,55 @@
-import { Global, Module, type INestApplication } from "@nestjs/common"
-import { APP_FILTER } from "@nestjs/core"
-import { Test } from "@nestjs/testing"
 import {
   attendanceResponseSchema,
   goalkeeperLimitReachedErrorSchema,
 } from "@meujogo/shared"
-import type { AddressInfo } from "node:net"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { DATABASE } from "../../db/database.js"
-import { DomainErrorFilter } from "../../http/domain-error.filter.js"
 import { ACCOUNT_GAMES, type AccountGames } from "../../kernel/account-games.js"
-import { AUTHENTICATE_REQUEST } from "../../kernel/authenticate-request.js"
-import {
-  ForbiddenError,
-  NotFoundError,
-  UnauthenticatedError,
-} from "../../kernel/domain-error.js"
-import { AUTHORIZE_GROUP_MEMBER } from "../../kernel/group-access.js"
-import { hasMinimumRole, type GroupRole } from "../../kernel/group-role.js"
-import { IMAGE_STORE } from "../../kernel/image-store.js"
 import { PLAYER_GAMES, type PlayerGames } from "../../kernel/player-games.js"
-import { TRANSACTION_RUNNER } from "../../kernel/transaction-runner.js"
-import { InMemoryAttendance } from "../../testing/in-memory-attendance.js"
-import { UnexpectedErrorFilter } from "../../unexpected-error.filter.js"
-import { ACCOUNT_ATTENDANCE } from "./application/ports/account-attendance.js"
-import { ROSTER_READER } from "./application/ports/attendance-roster.js"
-import { ATTENDANCE_WRITER } from "./application/ports/attendance-writer.js"
-import { PLAYER_REGISTRY } from "./application/ports/player-registry.js"
-import { SESSION_FINDER } from "./application/ports/session-finder.js"
+import type { InMemoryAttendance } from "../../testing/in-memory-attendance.js"
 import {
-  OPEN_SESSIONS_LOCK,
-  SESSION_LOCK,
-} from "./application/ports/session-lock.js"
-import type { AttendanceStatus } from "./domain/attendance.js"
-import type { SessionStatus } from "./domain/session-status.js"
-import type { SessionConfig } from "./domain/session.js"
-import { SessionTransactionRunner } from "./infrastructure/session-transaction-runner.js"
-import { SESSION_ERROR_RESPONSES } from "./presentation/session-error-responses.js"
-import { SessionsModule } from "./sessions.module.js"
+  ANOTHER_SESSION,
+  NOON,
+  SessionsNight,
+  TONIGHT,
+  UNKNOWN_ID,
+  idOf,
+  type StoredPlayer,
+} from "../../testing/sessions-night.js"
 
-const ROLES: Record<string, GroupRole> = {
-  olga: "owner",
-  ana: "admin",
-  mila: "moderator",
-  pedro: "player",
-  rui: "player",
-  visitor: "player",
-}
-
-const STARTS_AT = new Date("2026-12-29T23:00:00Z")
 const DEADLINE = new Date("2026-12-29T22:45:00Z")
-const NOON = new Date("2026-12-29T15:00:00Z")
-
-const CONFIG: SessionConfig = {
-  fieldPlayersPerTeam: 3,
-  maxTeams: 3,
-  sessionDurationMin: 60,
-  matchDurationMin: 10,
-  changeoverEnabled: false,
-  changeoverMin: 2,
-  goalkeeperMode: "fixed",
-  rotationMode: "two_in_a_row",
-  leftoverPolicy: "rotate_loser",
-  assistsEnabled: true,
-  drawMode: "balanced",
-  eloKFactor: 32,
-}
-
-const idOf = (number: number) =>
-  `3f0c2b1e-8a4d-4c6f-9b7e-${String(number).padStart(12, "0")}`
-const TONIGHT = idOf(1)
-const NEXT_WEEK = idOf(2)
-const UNKNOWN_ID = "7b9d4e2a-5c1f-4a8b-8e3d-6f0a1b2c3d4e"
-
+let night: SessionsNight
 let store: InMemoryAttendance
-let app: INestApplication
-let url: string
-let nextId: number
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOON })
-  store = new InMemoryAttendance()
-  nextId = 100
-  const shared = [
-    { provide: DATABASE, useValue: null },
-    { provide: TRANSACTION_RUNNER, useValue: store },
-    {
-      provide: IMAGE_STORE,
-      useValue: { urlOf: (key: string) => `https://api.test/uploads/${key}` },
-    },
-    {
-      provide: AUTHENTICATE_REQUEST,
-      useValue: {
-        execute: async (headers: Headers) => {
-          const id = headers.get("cookie")
-          if (!id) throw new UnauthenticatedError()
-          return { id, name: null, email: `${id}@example.com`, image: null }
-        },
-      },
-    },
-    {
-      provide: AUTHORIZE_GROUP_MEMBER,
-      useValue: {
-        execute: async (input: {
-          slug: string
-          userId: string
-          minimumRole: GroupRole
-        }) => {
-          const role = ROLES[input.userId]
-          if (!role) throw new NotFoundError()
-          if (!hasMinimumRole(role, input.minimumRole)) {
-            throw new ForbiddenError()
-          }
-          return {
-            groupId: input.slug,
-            slug: input.slug,
-            memberId: "member_1",
-            role,
-          }
-        },
-      },
-    },
-  ]
-
-  @Global()
-  @Module({ providers: shared, exports: shared.map(({ provide }) => provide) })
-  class SharedModule {}
-
-  const builder = Test.createTestingModule({
-    imports: [SharedModule, SessionsModule],
-    providers: [
-      { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
-      {
-        provide: APP_FILTER,
-        useFactory: () => new DomainErrorFilter(SESSION_ERROR_RESPONSES),
-      },
-    ],
-  })
-  for (const port of [
-    SessionTransactionRunner,
-    SESSION_FINDER,
-    SESSION_LOCK,
-    OPEN_SESSIONS_LOCK,
-    ROSTER_READER,
-    ATTENDANCE_WRITER,
-    PLAYER_REGISTRY,
-    ACCOUNT_ATTENDANCE,
-  ]) {
-    builder.overrideProvider(port).useValue(store)
-  }
-  app = (await builder.compile()).createNestApplication({ logger: false })
-  await app.listen(0, "127.0.0.1")
-  url = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`
-  schedule(TONIGHT)
+  night = await SessionsNight.open()
+  store = night.store
 })
 
 afterEach(async () => {
-  await app.close()
+  await night.close()
   vi.useRealTimers()
 })
 
-function schedule(
-  id: string,
-  {
-    status = "preparing",
-    groupId = "racha",
-    config = {},
-  }: {
-    status?: SessionStatus
-    groupId?: string
-    config?: Partial<SessionConfig>
-  } = {}
-) {
-  store.tables.sessions.push({
-    id,
-    groupId,
-    startsAt: STARTS_AT,
-    status,
-    plannedMatches: 6,
-    venue: { id: idOf(9), name: null, address: null, mapsUrl: null },
-    config: { ...CONFIG, ...config },
-  })
-}
-
-/** Changes the session of tonight. */
-function turnInto(status: SessionStatus, config: Partial<SessionConfig> = {}) {
-  store.tables.sessions = store.tables.sessions.map((session) =>
-    session.id === TONIGHT
-      ? { ...session, status, config: { ...session.config, ...config } }
-      : session
-  )
-}
-
-type StoredPlayer = (typeof store.tables.players)[number]
-
-function register(name: string, extra: Partial<StoredPlayer> = {}): string {
-  const id = idOf(nextId++)
-  const player = {
-    id,
-    groupId: "racha",
-    userId: null,
-    name,
-    nickname: null,
-    avatarKey: null,
-    position: "outfield",
-    type: "regular",
-    elo: 1200,
-    registration: "active",
-    // What the group keeps and nobody here can see.
-    skill: "high",
-    pace: "fast",
-    fieldPosition: "attack",
-    ...extra,
-  } as const
-  store.tables.players.push(player)
-  return id
-}
-
-function answered(
-  playerId: string,
-  status: AttendanceStatus,
-  { sessionId = TONIGHT, queuePosition = null as number | null } = {}
-) {
-  store.tables.answers.push({
-    groupId: "racha",
-    sessionId,
-    playerId,
-    status,
-    queuePosition,
-    changedBy: "ana",
-  })
-}
+const schedule = (...args: Parameters<SessionsNight["schedule"]>) =>
+  night.schedule(...args)
+const turnInto = (...args: Parameters<SessionsNight["turnInto"]>) =>
+  night.turnInto(...args)
+const register = (...args: Parameters<SessionsNight["register"]>) =>
+  night.register(...args)
+const answered = (...args: Parameters<SessionsNight["answered"]>) =>
+  night.answered(...args)
+const send = (...args: Parameters<SessionsNight["send"]>) => night.send(...args)
 
 function draw(name: string, playerIds: readonly string[], sessionId = TONIGHT) {
-  const id = idOf(nextId++)
+  const id = night.newId()
   store.tables.teams.push({
     id,
     sessionId,
     name: `Time ${name}`,
     colorName: name,
     colorHex: "#FFD400",
+    position: store.tables.teams.length + 1,
   })
   for (const playerId of playerIds) {
     answered(playerId, "confirmed", { sessionId })
@@ -254,35 +64,14 @@ function draw(name: string, playerIds: readonly string[], sessionId = TONIGHT) {
   return id
 }
 
-async function send(
-  account: string | null,
-  method: string,
-  path: string,
-  body?: unknown,
-  { slug = "racha", sessionId = TONIGHT } = {}
-) {
-  const response = await fetch(
-    `${url}/groups/${slug}/sessions/${sessionId}/${path}`,
-    {
-      method,
-      headers: {
-        ...(account && { cookie: account }),
-        ...(body !== undefined && { "Content-Type": "application/json" }),
-      },
-      ...(body !== undefined && { body: JSON.stringify(body) }),
-    }
-  )
-  return { status: response.status, body: JSON.parse(await response.text()) }
-}
-
 const answer = (account: string, value: string, sessionId = TONIGHT) =>
-  send(account, "PUT", "attendance/me", { answer: value }, { sessionId })
+  send(account, "PUT", "/attendance/me", { answer: value }, { sessionId })
 const set = (playerId: string, status: string, account = "mila") =>
-  send(account, "PUT", `attendance/${playerId}`, { status })
+  send(account, "PUT", `/attendance/${playerId}`, { status })
 const promote = (playerId: string, teamId: string, account = "mila") =>
-  send(account, "POST", "queue/promote", { playerId, teamId })
+  send(account, "POST", "/queue/promote", { playerId, teamId })
 const list = async (account = "pedro") =>
-  (await send(account, "GET", "attendance")).body
+  (await send(account, "GET", "/attendance")).body
 
 function answerOf(playerId: string, sessionId = TONIGHT) {
   return (
@@ -318,7 +107,7 @@ describe("roles (RN-033)", () => {
     const guga = register("Guga")
     register("Pedro", { userId: "pedro" })
 
-    const response = await send(account, "PUT", `attendance/${guga}`, {
+    const response = await send(account, "PUT", `/attendance/${guga}`, {
       status: "confirmed",
     })
 
@@ -338,7 +127,7 @@ describe("roles (RN-033)", () => {
     answered(guga, "queued", { queuePosition: 1 })
     const team = draw("Amarelo", [])
 
-    const response = await send(account, "POST", "queue/promote", {
+    const response = await send(account, "POST", "/queue/promote", {
       playerId: guga,
       teamId: team,
     })
@@ -355,9 +144,9 @@ describe("roles (RN-033)", () => {
   ])("%s reads and answers with %i", async (account, status) => {
     register("Me", { userId: account })
 
-    expect((await send(account, "GET", "attendance")).status).toBe(status)
+    expect((await send(account, "GET", "/attendance")).status).toBe(status)
     expect(
-      (await send(account, "PUT", "attendance/me", { answer: "going" })).status
+      (await send(account, "PUT", "/attendance/me", { answer: "going" })).status
     ).toBe(status)
   })
 
@@ -371,7 +160,7 @@ describe("roles (RN-033)", () => {
       // Not even their own, through the route of the operators.
       expect((await set(pedro, status, "pedro")).status).toBe(403)
     }
-    const { status } = await send("pedro", "PUT", "attendance/me", {
+    const { status } = await send("pedro", "PUT", "/attendance/me", {
       answer: "injured",
       playerId: guga,
       userId: "rui",
@@ -407,21 +196,21 @@ describe("roles (RN-033)", () => {
 
 describe("group scope (RN-002)", () => {
   it.each([
-    ["GET", "attendance", undefined],
-    ["PUT", "attendance/me", { answer: "going" }],
-    ["PUT", "attendance/:playerId", { status: "confirmed" }],
-    ["POST", "queue/promote", "promotion"],
+    ["GET", "/attendance", undefined],
+    ["PUT", "/attendance/me", { answer: "going" }],
+    ["PUT", "/attendance/:playerId", { status: "confirmed" }],
+    ["POST", "/queue/promote", "promotion"],
   ])(
     "%s %s answers the same 404 to a session of another group, unknown and malformed",
     async (method, path, kind) => {
       const ana = register("Ana", { userId: "ana" })
       const body =
         kind === "promotion" ? { playerId: ana, teamId: UNKNOWN_ID } : kind
-      schedule(NEXT_WEEK, { groupId: "other" })
+      schedule(ANOTHER_SESSION, { groupId: "other" })
       const call = (sessionId: string) =>
         send("ana", method, path.replace(":playerId", ana), body, { sessionId })
 
-      const ofAnotherGroup = await call(NEXT_WEEK)
+      const ofAnotherGroup = await call(ANOTHER_SESSION)
 
       expect(ofAnotherGroup.status).toBe(404)
       expect(ofAnotherGroup.body.code).toBe("not_found")
@@ -445,10 +234,10 @@ describe("group scope (RN-002)", () => {
 
   it("answers the same 404 to a team of another session and to an unknown one", async () => {
     turnInto("drawn")
-    schedule(NEXT_WEEK, { status: "drawn", groupId: "other" })
+    schedule(ANOTHER_SESSION, { status: "drawn", groupId: "other" })
     const guga = register("Guga")
     answered(guga, "queued", { queuePosition: 1 })
-    const alien = draw("Azul", [], NEXT_WEEK)
+    const alien = draw("Azul", [], ANOTHER_SESSION)
 
     const ofAnotherGroup = await promote(guga, alien)
 
@@ -459,13 +248,13 @@ describe("group scope (RN-002)", () => {
   })
 
   it("looks at the role before the session", async () => {
-    schedule(NEXT_WEEK, { groupId: "other" })
+    schedule(ANOTHER_SESSION, { groupId: "other" })
 
-    for (const sessionId of [NEXT_WEEK, UNKNOWN_ID, "1"]) {
+    for (const sessionId of [ANOTHER_SESSION, UNKNOWN_ID, "1"]) {
       const { status } = await send(
         "pedro",
         "PUT",
-        `attendance/${UNKNOWN_ID}`,
+        `/attendance/${UNKNOWN_ID}`,
         { status: "confirmed" },
         { sessionId }
       )
@@ -486,7 +275,7 @@ describe("what the response shows (RN-216)", () => {
       const guga = register("Guga", { userId: "guga-account" })
       const team = draw("Amarelo", [])
       const responses = [
-        await send(account, "GET", "attendance"),
+        await send(account, "GET", "/attendance"),
         await answer(account, "going"),
       ]
       if (account !== "pedro") {
@@ -551,21 +340,21 @@ describe("what the response shows (RN-216)", () => {
 
 describe("bodies", () => {
   it.each([
-    ["attendance/me", undefined],
-    ["attendance/me", {}],
-    ["attendance/me", []],
-    ["attendance/me", { answer: "confirmed" }],
-    ["attendance/me", { answer: ["going"] }],
-    ["attendance/:id", { status: "going" }],
-    ["attendance/:id", { status: null }],
-    ["queue/promote", { playerId: "1", teamId: "2" }],
-    ["queue/promote", { playerId: UNKNOWN_ID }],
+    ["/attendance/me", undefined],
+    ["/attendance/me", {}],
+    ["/attendance/me", []],
+    ["/attendance/me", { answer: "confirmed" }],
+    ["/attendance/me", { answer: ["going"] }],
+    ["/attendance/:id", { status: "going" }],
+    ["/attendance/:id", { status: null }],
+    ["/queue/promote", { playerId: "1", teamId: "2" }],
+    ["/queue/promote", { playerId: UNKNOWN_ID }],
   ])("answers 400 to %s with %j and saves nothing", async (path, body) => {
     const mine = register("Mila", { userId: "mila" })
 
     const response = await send(
       "mila",
-      path.startsWith("queue") ? "POST" : "PUT",
+      path.startsWith("/queue") ? "POST" : "PUT",
       path.replace(":id", mine),
       body
     )
@@ -584,21 +373,29 @@ describe("counter (CALC-02)", () => {
   }
 
   it.each([
-    [0, 0, 3],
-    [2, 0, 1],
-    [3, 1, 3],
-    [8, 2, 1],
-    [9, 3, null],
-    [11, 3, null],
+    [0, 0, 3, 6],
+    [2, 0, 1, 4],
+    [3, 1, 3, 3],
+    [5, 1, 1, 1],
+    [6, 2, 3, 0],
+    [8, 2, 1, 0],
+    [9, 3, null, 0],
+    [11, 3, null, 0],
   ])(
-    "with %i outfield players there are %i teams, and %s missing for the next",
-    async (outfieldConfirmed, teamCount, missingForNextTeam) => {
+    "with %i outfield players there are %i teams, %s missing for the next and %i for a draw",
+    async (
+      outfieldConfirmed,
+      teamCount,
+      missingForNextTeam,
+      missingForDraw
+    ) => {
       confirm(outfieldConfirmed)
 
       expect((await list()).counter).toMatchObject({
         outfieldConfirmed,
         teamCount,
         missingForNextTeam,
+        missingForDraw,
       })
     }
   )
@@ -614,6 +411,7 @@ describe("counter (CALC-02)", () => {
       outfieldConfirmed: 4,
       teamCount: 1,
       missingForNextTeam: 2,
+      missingForDraw: 2,
       goalkeepersConfirmed: 1,
       goalkeeperLimit: 2,
     })
@@ -990,43 +788,43 @@ describe("injury (RN-034)", () => {
   })
 
   it("reaches the other sessions that did not start, each by its own state", async () => {
-    schedule(NEXT_WEEK, { status: "drawn" })
+    schedule(ANOTHER_SESSION, { status: "drawn" })
     const pedro = register("Pedro", { userId: "pedro" })
-    draw("Amarelo", [pedro], NEXT_WEEK)
+    draw("Amarelo", [pedro], ANOTHER_SESSION)
 
     await answer("pedro", "injured")
 
-    expect(answerOf(pedro, NEXT_WEEK)).toBe("injured")
-    expect(teamOf(pedro, NEXT_WEEK)).toBeNull()
+    expect(answerOf(pedro, ANOTHER_SESSION)).toBe("injured")
+    expect(teamOf(pedro, ANOTHER_SESSION)).toBeNull()
 
     await answer("pedro", "recovered")
 
     expect(answerOf(pedro)).toBe("confirmed")
-    expect(answerOf(pedro, NEXT_WEEK)).toBe("queued")
+    expect(answerOf(pedro, ANOTHER_SESSION)).toBe("queued")
   })
 
   it("does not reach a session that already started", async () => {
     const closed = idOf(3)
     schedule(closed, { status: "closed" })
-    schedule(NEXT_WEEK, { status: "in_progress" })
+    schedule(ANOTHER_SESSION, { status: "in_progress" })
     const pedro = register("Pedro", { userId: "pedro" })
     answered(pedro, "confirmed", { sessionId: closed })
-    answered(pedro, "queued", { sessionId: NEXT_WEEK, queuePosition: 1 })
+    answered(pedro, "queued", { sessionId: ANOTHER_SESSION, queuePosition: 1 })
 
     await answer("pedro", "injured")
 
     expect(answerOf(pedro, closed)).toBe("confirmed")
-    expect(answerOf(pedro, NEXT_WEEK)).toBe("queued")
+    expect(answerOf(pedro, ANOTHER_SESSION)).toBe("queued")
   })
 
   it("is not a way around the deadline through another session", async () => {
-    schedule(NEXT_WEEK)
+    schedule(ANOTHER_SESSION)
     const pedro = register("Pedro", { userId: "pedro" })
     answered(pedro, "declined")
     vi.setSystemTime(DEADLINE.getTime() + 1000)
 
     expect((await answer("pedro", "injured")).status).toBe(409)
-    expect((await answer("pedro", "injured", NEXT_WEEK)).status).toBe(200)
+    expect((await answer("pedro", "injured", ANOTHER_SESSION)).status).toBe(200)
     expect(answerOf(pedro)).toBe("declined")
     expect((await answer("pedro", "going")).status).toBe(409)
     expect((await list()).me.answers).toEqual(["recovered"])
@@ -1037,16 +835,16 @@ describe("injury (RN-034)", () => {
       "declined",
       "active",
     ])
-    expect(answerOf(pedro, NEXT_WEEK)).toBe("confirmed")
+    expect(answerOf(pedro, ANOTHER_SESSION)).toBe("confirmed")
     expect((await answer("pedro", "going")).status).toBe(409)
 
-    await answer("pedro", "injured", NEXT_WEEK)
-    await answer("pedro", "recovered", NEXT_WEEK)
+    await answer("pedro", "injured", ANOTHER_SESSION)
+    await answer("pedro", "recovered", ANOTHER_SESSION)
     expect(answerOf(pedro)).toBe("declined")
   })
 
   it("gives no answer to a goalkeeper whose place was taken elsewhere", async () => {
-    schedule(NEXT_WEEK)
+    schedule(ANOTHER_SESSION)
     const goalkeeper = { position: "goalkeeper" } as const
     const pedro = register("Pedro", {
       ...goalkeeper,
@@ -1054,14 +852,14 @@ describe("injury (RN-034)", () => {
       registration: "injured",
     })
     answered(pedro, "injured")
-    answered(pedro, "injured", { sessionId: NEXT_WEEK })
+    answered(pedro, "injured", { sessionId: ANOTHER_SESSION })
     for (const name of ["Um", "Dois"]) {
       answered(register(name, goalkeeper), "confirmed", {
-        sessionId: NEXT_WEEK,
+        sessionId: ANOTHER_SESSION,
       })
     }
 
-    expect(await answer("pedro", "recovered", NEXT_WEEK)).toMatchObject({
+    expect(await answer("pedro", "recovered", ANOTHER_SESSION)).toMatchObject({
       status: 409,
       body: { code: "goalkeeper_limit_reached" },
     })
@@ -1069,7 +867,7 @@ describe("injury (RN-034)", () => {
 
     expect((await answer("pedro", "recovered")).status).toBe(200)
     expect(answerOf(pedro)).toBe("confirmed")
-    expect(answerOf(pedro, NEXT_WEEK)).toBeNull()
+    expect(answerOf(pedro, ANOTHER_SESSION)).toBeNull()
   })
 })
 
@@ -1079,38 +877,41 @@ describe("PlayerGames: what changes in the registration (RN-034)", () => {
     status: "active" | "inactive",
     groupId = "racha"
   ) =>
-    app
+    night.app
       .get<PlayerGames>(PLAYER_GAMES, { strict: false })
       .statusChanged({ groupId, playerId, status, changedBy: "ana" })
 
   it("reactivating brings the player back, and does not fail with the goal full", async () => {
-    schedule(NEXT_WEEK, { status: "drawn" })
+    schedule(ANOTHER_SESSION, { status: "drawn" })
     const goalkeeper = { position: "goalkeeper" } as const
     const guga = register("Guga", { ...goalkeeper, registration: "injured" })
     answered(guga, "injured")
-    answered(guga, "injured", { sessionId: NEXT_WEEK })
+    answered(guga, "injured", { sessionId: ANOTHER_SESSION })
     answered(register("Um", goalkeeper), "confirmed")
     answered(register("Dois", goalkeeper), "confirmed")
 
     await change(guga, "active")
 
     expect(answerOf(guga)).toBeNull()
-    expect(answerOf(guga, NEXT_WEEK)).toBe("confirmed")
+    expect(answerOf(guga, ANOTHER_SESSION)).toBe("confirmed")
   })
 
   it("inactivating erases the answers instead of refusing for the person", async () => {
-    schedule(NEXT_WEEK, { status: "drawn" })
+    schedule(ANOTHER_SESSION, { status: "drawn" })
     const started = idOf(3)
     schedule(started, { status: "in_progress" })
     const guga = register("Guga")
     answered(guga, "declined")
-    draw("Amarelo", [guga], NEXT_WEEK)
+    draw("Amarelo", [guga], ANOTHER_SESSION)
     const team = draw("Azul", [guga], started)
 
     await change(guga, "inactive")
 
-    expect([answerOf(guga), answerOf(guga, NEXT_WEEK)]).toEqual([null, null])
-    expect(teamOf(guga, NEXT_WEEK)).toBeNull()
+    expect([answerOf(guga), answerOf(guga, ANOTHER_SESSION)]).toEqual([
+      null,
+      null,
+    ])
+    expect(teamOf(guga, ANOTHER_SESSION)).toBeNull()
     expect([answerOf(guga, started), teamOf(guga, started)]).toEqual([
       "confirmed",
       team,
@@ -1132,7 +933,7 @@ describe("AccountGames: a deleted account (RN-239)", () => {
     turnInto("drawn")
     const closed = idOf(3)
     schedule(closed, { status: "closed" })
-    schedule(NEXT_WEEK, { groupId: "other" })
+    schedule(ANOTHER_SESSION, { groupId: "other" })
     const pedro = register("Pedro", { userId: "pedro" })
     const other = register("Pedro B", { userId: "pedro", groupId: "other" })
     const rui = register("Rui", { userId: "rui" })
@@ -1140,18 +941,18 @@ describe("AccountGames: a deleted account (RN-239)", () => {
     answered(pedro, "confirmed", { sessionId: closed })
     store.tables.answers.push({
       groupId: "other",
-      sessionId: NEXT_WEEK,
+      sessionId: ANOTHER_SESSION,
       playerId: other,
       status: "declined",
       queuePosition: null,
       changedBy: "pedro",
     })
 
-    const games = app.get<AccountGames>(ACCOUNT_GAMES, { strict: false })
+    const games = night.app.get<AccountGames>(ACCOUNT_GAMES, { strict: false })
     await store.run(() => games.cancelAttendance("pedro"))
 
     expect([answerOf(pedro), teamOf(pedro)]).toEqual([null, null])
-    expect(answerOf(other, NEXT_WEEK)).toBeNull()
+    expect(answerOf(other, ANOTHER_SESSION)).toBeNull()
     expect(answerOf(pedro, closed)).toBe("confirmed")
     expect([answerOf(rui), teamOf(rui)]).toEqual(["confirmed", team])
     expect((await list("rui")).openSpots).toMatchObject([

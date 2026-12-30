@@ -2,14 +2,18 @@ import { HttpStatus } from "@nestjs/common"
 import type { DomainErrorResponses } from "../../../http/domain-error-response.js"
 import {
   AnswerDeadlinePassedError,
+  AttendanceChangedError,
   GoalkeeperLimitReachedError,
   InvalidTransitionError,
   NoOpenSpotError,
+  NotEnoughPlayersError,
   SessionAlreadyExistsError,
   SessionAlreadyStartedError,
   SessionBusyError,
   SessionInProgressError,
   SessionSameDayError,
+  TeamsLockedError,
+  TooManyPlayersError,
 } from "../domain/session-errors.js"
 
 export const SESSION_ERROR_RESPONSES: DomainErrorResponses = {
@@ -50,4 +54,29 @@ export const SESSION_ERROR_RESPONSES: DomainErrorResponses = {
     status: HttpStatus.CONFLICT,
     message: "Esse time já está completo.",
   },
+  [new NotEnoughPlayersError(0).code]: {
+    status: HttpStatus.CONFLICT,
+    message: (details) =>
+      describeMissing(
+        (details as NotEnoughPlayersError["details"]).missingPlayers
+      ),
+  },
+  [new TooManyPlayersError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Tem gente demais para um sorteio só.",
+  },
+  [new TeamsLockedError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "A 1ª partida já começou. Os times estão definidos.",
+  },
+  [new AttendanceChangedError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "A presença mudou. Sorteia de novo.",
+  },
+}
+
+function describeMissing(missingPlayers: number): string {
+  return missingPlayers === 1
+    ? "Falta 1 jogador."
+    : `Faltam ${String(missingPlayers)} jogadores.`
 }

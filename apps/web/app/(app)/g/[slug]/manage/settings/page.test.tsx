@@ -316,11 +316,11 @@ describe("editing", () => {
     expect(api.writes()[0]?.body).toEqual({ changeoverEnabled: false })
   })
 
-  test("says that the distribution does not work yet", async () => {
+  test("says what the distribution does, now that it works", async () => {
     await open()
 
     const helpId = screen.getByRole("radio", { name: "Distribuir" }).getAttribute("aria-describedby") ?? ""
-    expect(document.getElementById(helpId)?.textContent).toContain("Ainda não funciona")
+    expect(document.getElementById(helpId)?.textContent).toBe("Sem fila: as sobras completam os times.")
   })
 })
 

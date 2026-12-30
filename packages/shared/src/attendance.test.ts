@@ -33,6 +33,7 @@ const response = {
     outfieldConfirmed: 7,
     teamCount: 1,
     missingForNextTeam: 1,
+    missingForDraw: 1,
     goalkeepersConfirmed: 2,
     goalkeeperLimit: 2,
   },
@@ -71,6 +72,17 @@ describe("attendanceStatusSchema (RN-032)", () => {
 })
 
 describe("attendanceResponseSchema", () => {
+  it.each([undefined, null, -1])(
+    "refuses %s missing for a draw",
+    (missingForDraw) => {
+      const counter = { ...response.counter, missingForDraw }
+
+      expect(
+        attendanceResponseSchema.safeParse({ ...response, counter }).success
+      ).toBe(false)
+    }
+  )
+
   it("accepts the list, the counter, the open spots and what I can do", () => {
     expect(attendanceResponseSchema.parse(response)).toEqual(response)
   })

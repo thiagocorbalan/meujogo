@@ -47,3 +47,31 @@ export class AnswerDeadlinePassedError extends DomainError {
 export class NoOpenSpotError extends DomainError {
   readonly code = "no_open_spot"
 }
+
+export class NotEnoughPlayersError extends DomainError {
+  readonly code = "not_enough_players"
+  override readonly details: { readonly missingPlayers: number }
+
+  constructor(missingPlayers: number) {
+    super()
+    this.details = { missingPlayers }
+  }
+}
+
+export class TooManyPlayersError extends DomainError {
+  readonly code = "too_many_players"
+}
+
+export class TeamsLockedError extends DomainError {
+  readonly code = "teams_locked"
+}
+
+export class AttendanceChangedError extends DomainError {
+  readonly code = "attendance_changed"
+}
+
+/** Only a request that did not come from the screen has teams like these. */
+export class InvalidLineupError extends DomainError {
+  readonly code = "validation_failed"
+  override readonly field = "teams"
+}

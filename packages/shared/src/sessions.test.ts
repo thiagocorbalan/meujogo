@@ -40,6 +40,28 @@ const session = {
     mapsUrl: "https://maps.app.goo.gl/abc",
   },
   config,
+  teams: [],
+  queue: [],
+}
+
+const player = {
+  id: "3f0c2b1e-8a4d-4c6f-9b7e-000000000002",
+  name: "Pedro Souza",
+  nickname: null,
+  avatarUrl: null,
+  position: "outfield",
+  type: "regular",
+  elo: 1287,
+  isMe: false,
+}
+
+const team = {
+  id: "3f0c2b1e-8a4d-4c6f-9b7e-00000000000a",
+  name: "Time Amarelo",
+  colorName: "Amarelo",
+  colorHex: "#F2C200",
+  position: 1,
+  players: [player],
 }
 
 const request = { startsAt: "2026-12-29T23:00:00Z", venueId: VENUE_ID }
@@ -93,6 +115,18 @@ describe("sessionSchema", () => {
     expect(sessionSchema.parse(session)).toEqual(session)
   })
 
+  it("accepts the teams and the queue, and drops the attributes (RN-216)", () => {
+    const leaking = { ...player, skill: "high", pace: "fast", userId: "pedro" }
+
+    expect(
+      sessionSchema.parse({
+        ...session,
+        teams: [{ ...team, players: [leaking], summary: { skill: 8 } }],
+        queue: [leaking],
+      })
+    ).toEqual({ ...session, teams: [team], queue: [player] })
+  })
+
   it("accepts a venue without a name, an address and a link", () => {
     const venue = { id: VENUE_ID, name: null, address: null, mapsUrl: null }
 
@@ -113,6 +147,9 @@ describe("sessionSchema", () => {
     { plannedMatches: 1.5 },
     { startsAt: "2026-12-29" },
     { venue: null },
+    { teams: undefined },
+    { teams: [{ ...team, position: 0 }] },
+    { queue: undefined },
     { config: { ...config, drawMode: "other" } },
   ])("refuses %j", (change) => {
     expect(sessionSchema.safeParse({ ...session, ...change }).success).toBe(

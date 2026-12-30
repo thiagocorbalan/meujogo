@@ -1,18 +1,17 @@
-import type { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { AttendancePlayer, AttendanceResponse, GroupRole, Session } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
-import type { SettledAccess } from "../../../../../../features/access/resolve-redirect"
 import { SESSION } from "../../../../../../features/group-shell/testing"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
 import {
   attendanceOf,
   attendancePlayerOf,
+  later,
   sessionOf,
+  signInAsMarta,
   SESSIONS_PATH,
 } from "../../../../../../features/sessions/test-support"
-import { ACCESS_QUERY_KEY } from "../../../../../../lib/query-client"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -85,24 +84,6 @@ const rowOf = (name: string) => screen.getByText(name).closest<HTMLElement>('[da
 const chipOf = (name: string) => rowOf(name).querySelector('[data-slot="status-chip"]')?.textContent
 
 const result = () => within(screen.getByRole("region", { name: "Lista de presença" })).getByRole("status")
-
-function later() {
-  let answer: (response: Response) => void = () => {}
-  const response = new Promise<Response>((resolve) => {
-    answer = resolve
-  })
-  return { response, answer }
-}
-
-/** On another tab, with this one already drawn again for the new account. */
-async function signInAsMarta(queryClient: QueryClient) {
-  await act(async () => {
-    queryClient.setQueryData<SettledAccess>(ACCESS_QUERY_KEY, (access) =>
-      access?.status === "signed_in" ? { ...access, account: { ...access.account, email: "marta@email.com" } } : access
-    )
-    await new Promise((resolve) => setTimeout(resolve))
-  })
-}
 
 describe("the hero", () => {
   test("shows the counter as the API gives it", async () => {
@@ -619,5 +600,34 @@ describe("reading the attendance", () => {
     fireEvent.click(retry)
 
     expect(await screen.findByText("Você vai?")).toBeDefined()
+  })
+})
+
+describe("the draw, in the hero of who runs the game", () => {
+  const missing = (missingForDraw: number) =>
+    attendanceOf({ counter: { ...attendanceOf().counter, missingForDraw } })
+
+  test.each(["owner", "admin", "moderator"] as const)("the %s goes to it", async (role) => {
+    await open(missing(0), { role })
+    tap("Sortear times")
+
+    expect(navigation.push).toHaveBeenCalledExactlyOnceWith(`/g/${SLUG}/sessions/${session.id}/draw`)
+  })
+
+  test.each([
+    [1, "Falta 1 jogador"],
+    [7, "Faltam 7 jogadores"],
+  ])("RN-041: with %i missing, is off and says %s", async (count, label) => {
+    await open(missing(count), { role: "admin" })
+
+    expect(button(label).hasAttribute("disabled")).toBe(true)
+    expect(queryButton("Sortear times")).toBeNull()
+  })
+
+  test("the player has the answer instead", async () => {
+    await open(asRodrigo())
+
+    expect(screen.getByText("Você vai?")).toBeDefined()
+    expect(queryButton("Sortear times")).toBeNull()
   })
 })

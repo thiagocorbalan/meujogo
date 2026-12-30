@@ -4,7 +4,15 @@ import type { GroupRole, Session } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION } from "../../../../../../features/group-shell/testing"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
-import { attendanceOf, currentOf, sessionOf, SESSIONS_PATH } from "../../../../../../features/sessions/test-support"
+import {
+  attendanceOf,
+  attendancePlayerOf,
+  currentOf,
+  identityOf,
+  sessionOf,
+  sessionTeamsOf,
+  SESSIONS_PATH,
+} from "../../../../../../features/sessions/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -288,5 +296,167 @@ describe("the other states", () => {
     fireEvent.click(retry)
 
     expect(await screen.findByText("Terça, 10/11")).toBeDefined()
+  })
+})
+
+describe("with the teams drawn", () => {
+  const ana = identityOf("Ana")
+  const bia = identityOf("Bia")
+  const caio = identityOf("Caio")
+  const enzo = identityOf("Enzo")
+  const igor = identityOf("Igor", { type: "guest" })
+  const drawn = { status: "drawn" as const, teams: sessionTeamsOf([ana, bia], [caio]), queue: [enzo, igor] }
+  const REOPEN = `POST ${SESSIONS_PATH}/${session.id}/reopen`
+  const GAME_PATH = `/g/${SLUG}/sessions/${session.id}`
+
+  const sectionOf = (name: string) => screen.getByRole("heading", { name }).closest("section")!
+  const rowsIn = (name: string) =>
+    [...sectionOf(name).querySelectorAll('[data-slot="list-row"]')].map((row) => row.textContent)
+  const hero = () => document.querySelector('[data-slot="hero"]')?.textContent
+  const linkTo = (name: string) => screen.queryByRole("link", { name })?.getAttribute("href")
+
+  async function askToReopen() {
+    const button = screen.getByRole("button", { name: "Reabrir presença" })
+    button.focus()
+    fireEvent.click(button)
+    return within(await screen.findByRole("alertdialog", { name: "Reabrir a presença?" }))
+  }
+
+  test("shows each team, and the queue in its order", async () => {
+    await open(drawn)
+
+    expect(rowsIn("Time Amarelo")).toEqual([expect.stringContaining("Ana"), expect.stringContaining("Bia")])
+    expect(rowsIn("Time Vermelho")).toEqual([expect.stringContaining("Caio")])
+    expect(rowsIn("Fila · 2")).toEqual([
+      expect.stringMatching(/Enzo.*ELO 1200$/),
+      expect.stringMatching(/Igor.*Convidado · ELO 1200$/),
+    ])
+    expect(await screen.findByText("Goleiros")).toBeDefined()
+    expect(hero()).toBe("2times sorteados3 de linha · 2 na filaGoleiros 1/3")
+    expect(document.querySelectorAll('[data-slot="hero"]')).toHaveLength(1)
+  })
+
+  test("without a queue, does not mention one", async () => {
+    await open({ ...drawn, queue: [] })
+
+    expect(screen.queryByText(/[Ff]ila/)).toBeNull()
+  })
+
+  test.each([
+    ["the team", { teams: sessionTeamsOf([ana, bia], [{ ...caio, isMe: true }]) }, "Você está no Time Vermelho"],
+    ["the place in the queue", { queue: [enzo, { ...igor, isMe: true }] }, "Você é o 2º na fila"],
+  ])("tells the player %s", async (_, fields, text) => {
+    await open({ ...drawn, ...fields }, "player")
+
+    expect(hero()).toContain(text)
+  })
+
+  test.each(["owner", "admin", "moderator"] as const)("does not tell the %s where they play", async (role) => {
+    await open({ ...drawn, teams: sessionTeamsOf([ana, bia], [{ ...caio, isMe: true }]) }, role)
+
+    expect(screen.queryByText(/^Você est/)).toBeNull()
+  })
+
+  test("tells nothing to who is not in the game", async () => {
+    await open(drawn, "player")
+
+    expect(screen.queryByText(/^Você/)).toBeNull()
+  })
+
+  test.each([
+    ["owner", true],
+    ["admin", true],
+    ["moderator", true],
+    ["player", false],
+  ] as const)("the %s who can change the teams: %s", async (role, canChange) => {
+    await open(drawn, role)
+
+    expect(linkTo("Ver a presença")).toBe(`${GAME_PATH}/attendance`)
+    expect(linkTo("Ressortear")).toBe(canChange ? `${GAME_PATH}/draw` : undefined)
+    expect(screen.queryByRole("button", { name: "Reabrir presença" }) !== null).toBe(canChange)
+    expect(screen.queryByText(/1ª partida/)).toBeNull()
+  })
+
+  test("a spot that opened is filled from here", async () => {
+    const { api } = render(() => Response.json({ ...session, ...drawn }))
+    const queued = attendancePlayerOf({ id: enzo.id, name: "Enzo", status: "queued", queuePosition: 1 })
+    const [, short] = drawn.teams
+    const { id, name, colorName, colorHex } = short!
+    api.handlers[ATTENDANCE] = () =>
+      Response.json(attendanceOf({ players: [queued], openSpots: [{ team: { id, name, colorName, colorHex }, suggestedPlayerId: enzo.id }] }))
+    const promote = await screen.findByRole("button", { name: "Colocar no time" })
+    api.handlers[`POST ${SESSIONS_PATH}/${session.id}/queue/promote`] = () =>
+      Response.json(attendanceOf({ players: [{ ...queued, status: "confirmed", queuePosition: null }] }))
+    api.handlers[GET] = () =>
+      Response.json({ ...session, ...drawn, teams: sessionTeamsOf([ana, bia], [caio, enzo]), queue: [igor] })
+    promote.focus()
+    fireEvent.click(promote)
+
+    await waitFor(() => expect(rowsIn("Time Vermelho")).toHaveLength(2))
+    expect(rowsIn("Fila · 1")).toEqual([expect.stringContaining("Igor")])
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Times" }))
+  })
+
+  test("an attendance that cannot be read says so and offers a new try, with the teams still there", async () => {
+    const { api } = render(() => Response.json({ ...session, ...drawn }))
+    api.handlers[ATTENDANCE] = () => refusal(403, "forbidden", "Você não pode fazer isso.")
+    const failure = within(await screen.findByRole("alert"))
+    expect(screen.getByRole("heading", { name: "Time Amarelo" })).toBeDefined()
+
+    api.handlers[ATTENDANCE] = () => Response.json(attendanceOf())
+    fireEvent.click(failure.getByRole("button", { name: "Tentar de novo" }))
+    expect(await screen.findByText("Goleiros")).toBeDefined()
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("RN-046: reopening discards the teams, only after the confirmation", async () => {
+    const { api, queryClient } = await open(drawn)
+    queryClient.setQueryData(CURRENT_KEY, currentOf({ session: { ...session, ...drawn } }))
+    api.handlers[REOPEN] = () => Response.json(session)
+    api.handlers[GET] = () => Response.json(session)
+    const question = await askToReopen()
+    expect(question.getByText("Os times sorteados são descartados. Depois é sortear de novo.")).toBeDefined()
+    expect(api.writes()).toEqual([])
+    fireEvent.click(question.getByRole("button", { name: "Reabrir" }))
+
+    expect(await screen.findByRole("button", { name: "Sortear times" })).toBeDefined()
+    expect(api.writes().map(({ route }) => route)).toEqual([REOPEN])
+    expect(screen.queryByRole("heading", { name: "Time Amarelo" })).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })))
+    expect(scrollTo).toHaveBeenCalledWith(0, 0)
+    expect(queryClient.getQueryState(CURRENT_KEY)?.isInvalidated).toBe(true)
+  })
+
+  test("giving up of reopening changes nothing, and gives the focus back", async () => {
+    const { api } = await open(drawn)
+    const question = await askToReopen()
+    fireEvent.click(question.getByRole("button", { name: "Cancelar" }))
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Reabrir presença" }))
+    expect(api.writes()).toEqual([])
+  })
+
+  test("a failure to reopen stays in the question", async () => {
+    const { api } = await open(drawn)
+    api.handlers[REOPEN] = () => refusal(503, "session_busy", "Muita gente mexendo neste jogo agora. Tenta de novo.")
+    const question = await askToReopen()
+    fireEvent.click(question.getByRole("button", { name: "Reabrir" }))
+
+    expect((await question.findByRole("alert")).textContent).toContain("Muita gente mexendo")
+    expect(screen.getByText("Ana")).toBeDefined()
+  })
+
+  test("a match that started on another device is told, and the screen reads the game again", async () => {
+    const { api } = await open(drawn)
+    const locked = "A 1ª partida já começou. Os times estão definidos."
+    api.handlers[REOPEN] = () => refusal(409, "teams_locked", locked)
+    api.handlers[GET] = () => Response.json({ ...session, ...drawn, status: "in_progress" })
+    const question = await askToReopen()
+    fireEvent.click(question.getByRole("button", { name: "Reabrir" }))
+
+    expect(await screen.findByText(locked)).toBeDefined()
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    expect(screen.queryByRole("button", { name: "Reabrir presença" })).toBeNull()
   })
 })

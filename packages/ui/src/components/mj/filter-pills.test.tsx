@@ -37,6 +37,19 @@ it("reports the pill that was chosen", () => {
   expect(onChange).toHaveBeenCalledExactlyOnceWith("injured")
 })
 
+it("disabled, keeps the choice and the focus, and says it is off", () => {
+  const onChange = vi.fn()
+  render(<FilterPills label="Filtrar jogadores" options={options} value="active" onChange={onChange} disabled />)
+  const pills = screen.getAllByRole("button")
+  pills[1]!.focus()
+  fireEvent.click(pills[1]!)
+
+  expect(onChange).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(pills[1])
+  expect(pills.map((pill) => pill.getAttribute("aria-disabled"))).toEqual(["true", "true", "true"])
+  expect(pills[0]!.getAttribute("aria-pressed")).toBe("true")
+})
+
 it("never leaves the list without a filter", () => {
   const onChange = renderPills()
 

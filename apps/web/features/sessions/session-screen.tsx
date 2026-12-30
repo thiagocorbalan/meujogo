@@ -14,6 +14,8 @@ import { useCurrentGroup } from "../group-shell/use-current-group"
 import { AttendancePanel } from "./attendance-panel"
 import { CancelSession } from "./cancel-session"
 import { CanceledNotice } from "./canceled-notice"
+import { DrawnGame } from "./drawn-game"
+import { DrawnActions } from "./drawn-actions"
 import { dayLabel, hourLabel } from "./game-clock"
 import { SessionDetails } from "./session-details"
 import { SessionLoading } from "./session-loading"
@@ -45,14 +47,10 @@ function Game({ group, id, email }: GameProps) {
   return (
     <div className="flex flex-col gap-6">
       {session.status === "canceled" ? <CanceledNotice ref={canceledRef} /> : null}
-      {session.status === "preparing" ? (
-        <>
-          <WhenAndWhere session={session} />
-          <AttendancePanel group={group} session={session} email={email} />
-        </>
-      ) : (
-        <GameHero session={session} />
-      )}
+      {isUpcoming(session.status) ? <WhenAndWhere session={session} /> : <GameHero session={session} />}
+      {session.status === "preparing" ? <AttendancePanel group={group} session={session} email={email} /> : null}
+      {session.status === "drawn" ? <DrawnGame group={group} session={session} email={email} /> : null}
+      <DrawnActions group={group} session={session} email={email} />
       <SessionDetails session={session} />
       {isUpcoming(session.status) && isOperatorRole(role) ? (
         <Link href={newSessionPath(slug)} className={buttonVariants({ variant: "secondary" })}>

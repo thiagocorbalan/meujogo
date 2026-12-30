@@ -1,23 +1,25 @@
 import { Fragment, type ReactNode } from "react"
-import type { AttendanceCounter, AttendancePlayer } from "@meujogo/shared"
+import type { AttendanceCounter, AttendancePlayer, Session } from "@meujogo/shared"
 import { Hero, HeroNumber, HeroPill } from "@meujogo/ui/components/mj/hero"
+import { HeroNum } from "./hero-num"
+import { isOpen } from "./session-status"
 
 type AttendanceHeroProps = {
   counter: AttendanceCounter
   players: readonly AttendancePlayer[]
-  /** Without it, the hero does not say who is missing. */
-  isOpen: boolean
-  /** The answer of the reader. */
+  session: Session
+  /** What the reader does here: the answer or the draw. */
   children?: ReactNode
 }
 
-export function AttendanceHero({ counter, players, isOpen, children }: AttendanceHeroProps) {
+export function AttendanceHero({ counter, players, session, children }: AttendanceHeroProps) {
   const { outfieldConfirmed, teamCount, missingForNextTeam, goalkeepersConfirmed, goalkeeperLimit } = counter
+  const isDrawn = session.teams.length > 0
   const confirmedCount = players.filter(({ status }) => status === "confirmed").length
   const queuedCount = players.filter(({ status }) => status === "queued").length
   const summary = [
-    teamCount > 0 ? <Teams key="teams" count={teamCount} /> : null,
-    isOpen && missingForNextTeam !== null ? (
+    teamCount > 0 ? <Teams key="teams" count={teamCount} isDrawn={isDrawn} /> : null,
+    isOpen(session.status) && !isDrawn && missingForNextTeam !== null ? (
       <Missing key="missing" count={missingForNextTeam} hasTeams={teamCount > 0} />
     ) : null,
     queuedCount > 0 ? <Queued key="queued" count={queuedCount} /> : null,
@@ -45,13 +47,13 @@ export function AttendanceHero({ counter, players, isOpen, children }: Attendanc
         {goalkeeperLimit === null ? null : (
           <HeroPill>
             Goleiros{" "}
-            <Num>
+            <HeroNum>
               {goalkeepersConfirmed}/{goalkeeperLimit}
-            </Num>
+            </HeroNum>
           </HeroPill>
         )}
         <HeroPill>
-          Total <Num>{confirmedCount}</Num> de <Num>{players.length}</Num>
+          Total <HeroNum>{confirmedCount}</HeroNum> de <HeroNum>{players.length}</HeroNum>
         </HeroPill>
       </div>
       {children}
@@ -59,10 +61,12 @@ export function AttendanceHero({ counter, players, isOpen, children }: Attendanc
   )
 }
 
-function Teams({ count }: { count: number }) {
+/** Somebody can have left a team of the draw, which is then not closed any more. */
+function Teams({ count, isDrawn }: { count: number; isDrawn: boolean }) {
+  const [one, many] = isDrawn ? ["time sorteado", "times sorteados"] : ["time fechado", "times fechados"]
   return (
     <>
-      <Num>{count}</Num> {count === 1 ? "time fechado" : "times fechados"}
+      <HeroNum>{count}</HeroNum> {count === 1 ? one : many}
     </>
   )
 }
@@ -73,7 +77,7 @@ function Missing({ count, hasTeams }: { count: number; hasTeams: boolean }) {
     : [count === 1 ? "Falta" : "Faltam", "o primeiro time"]
   return (
     <>
-      {verb} <Num>{count}</Num> para {team}
+      {verb} <HeroNum>{count}</HeroNum> para {team}
     </>
   )
 }
@@ -81,11 +85,7 @@ function Missing({ count, hasTeams }: { count: number; hasTeams: boolean }) {
 function Queued({ count }: { count: number }) {
   return (
     <span className="whitespace-nowrap">
-      <Num>{count}</Num> na fila
+      <HeroNum>{count}</HeroNum> na fila
     </span>
   )
-}
-
-function Num({ children }: { children: ReactNode }) {
-  return <span className="font-num text-base leading-none font-bold">{children}</span>
 }

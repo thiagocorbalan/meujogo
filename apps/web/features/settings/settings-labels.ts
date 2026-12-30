@@ -42,7 +42,7 @@ export const LEFTOVER_POLICIES: Options<"leftoverPolicy"> = [
   {
     value: "distribute",
     label: "Distribuir",
-    description: "Sem fila: as sobras completam os times. Ainda não funciona; por enquanto, só guardamos a escolha.",
+    description: "Sem fila: as sobras completam os times.",
   },
 ]
 

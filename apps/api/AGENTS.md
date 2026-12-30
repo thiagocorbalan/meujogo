@@ -76,6 +76,10 @@ A regra local `eslint-rules/layers.js` fiscaliza a dependência. Ela resolve o c
 - **Adapter:** isolado, com o cliente da lib falso.
 - **Guard e filtro:** cada caso recusado.
 - **Presentation:** controller com a resposta conferida contra o schema Zod.
+- **Nível:** cada comportamento é provado uma vez, no nível mais baixo que o alcança: função de domínio, caso de uso, adapter e, por último, o módulo com HTTP. O teste de módulo fica com o que só aparece ali: rota, guard, serialização e ligação entre as peças.
+- **Bug:** uma regressão, nesse mesmo nível.
+- **Tempo:** relógio falso ou `now` injetado; o teste nunca espera o relógio real.
+- **Arquivo:** acima de 30 testes, divida por assunto.
 - **Auxiliares comuns:** ficam em `src/testing`, fora do build: `FakePool`, que registra cada consulta por conexão, e `adminProviders()`, com o que `@AdminController` pede além dos guards.
 
 ## Clean code

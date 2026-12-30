@@ -20,6 +20,11 @@ As fontes são `/home/thiago/dev/meujogo/CLAUDE.md`, o hub (`/home/thiago/Docume
 
 Com autenticação, sessão, convite, upload ou papel, carregue `owasp-security` e `better-auth-security-best-practices`.
 
+## Testes da branch
+
+- Uma execução de teste por vez na máquina, o gate e o arquivo avulso: `flock /home/thiago/dev/meujogo-wt/.test.lock <comando>`.
+- São achados de gravidade baixa, só no que a branch mudou: o mesmo caso provado em mais de um nível, página inteira montada para provar um componente, espera em relógio real, arquivo novo com mais de 30 testes. Prazo aumentado e teste pulado, apagado ou enfraquecido são de gravidade média.
+
 ## Não faça
 
 Editar arquivo do repositório, commit, push, PR, Linear, ler o `.env`, usar dado do seed ou do backup.

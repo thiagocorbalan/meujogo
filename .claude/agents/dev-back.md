@@ -23,6 +23,8 @@ Você implementa o back-end de uma issue do Meu Jogo v2, na worktree e nos arqui
 - Toda rota confere o papel no grupo antes de ler ou gravar; recurso de outro grupo devolve 404. Teste cada recusa.
 - Migração só pelo `drizzle-kit`; migração já mergeada não se edita.
 - Código em inglês; só o texto que o usuário lê em pt-BR. Comentário só para o porquê não óbvio, sem issue, spec, data ou histórico.
+- Regras de teste: seção "Testes" do `apps/api/AGENTS.md`. Elas valem também para `packages/shared` e `packages/engines`.
+- Uma execução de teste por vez na máquina, da suíte inteira ao arquivo avulso: `flock /home/thiago/dev/meujogo-wt/.test.lock <comando>`.
 - Gate verde antes de devolver: `corepack pnpm lint && corepack pnpm typecheck && corepack pnpm test && corepack pnpm build`. Antes, `export ASDF_NODEJS_VERSION=24.14.0` (a versão do CI): o `.tool-versions` não é versionado e, sem ele, o `pnpm` não é achado. Não desligue regra nem pule teste.
 - Commit local, um por item, com a linha de atribuição pedida no sistema.
 

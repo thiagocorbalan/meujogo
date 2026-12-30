@@ -1,8 +1,10 @@
-import { Module, type Provider } from "@nestjs/common"
+import { Global, Module, type Provider } from "@nestjs/common"
 import { DATABASE, type Database } from "../../db/database.js"
+import { VENUE_VESTS } from "../../kernel/venue-vests.js"
 import { ArchiveVenue } from "./application/archive-venue.js"
 import { CreateVenue } from "./application/create-venue.js"
 import { DeleteVenue } from "./application/delete-venue.js"
+import { KeepSessionVests } from "./application/keep-session-vests.js"
 import { ListVenues } from "./application/list-venues.js"
 import { MakeVenueDefault } from "./application/make-venue-default.js"
 import {
@@ -57,7 +59,17 @@ const providers: Provider[] = [
     inject: [VENUE_REPOSITORY],
     useFactory: (venues: VenueRepository) => new DeleteVenue(venues),
   },
+  {
+    provide: VENUE_VESTS,
+    inject: [VENUE_REPOSITORY],
+    useFactory: (venues: VenueRepository) => new KeepSessionVests(venues),
+  },
 ]
 
-@Module({ controllers: [VenuesController], providers })
+@Global()
+@Module({
+  controllers: [VenuesController],
+  providers,
+  exports: [VENUE_VESTS],
+})
 export class VenuesModule {}

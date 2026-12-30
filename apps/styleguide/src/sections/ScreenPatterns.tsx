@@ -19,6 +19,7 @@ import { StatusChip, ListRow, ListGroup, SectionTitle } from "@meujogo/ui/compon
 import { OperatorActions, PlayerRow, TeamPanel } from "@meujogo/ui/components/mj/operator"
 import { AssistPicker } from "@meujogo/ui/components/mj/assist-picker"
 import { MatchRow } from "@meujogo/ui/components/mj/match-row"
+import { MatchupCard } from "@meujogo/ui/components/mj/matchup-card"
 import { StandingsTable, type StandingsTeam } from "@meujogo/ui/components/mj/standings-table"
 import { TimelineRow } from "@meujogo/ui/components/mj/timeline-row"
 import { Stat, StatGroup } from "@meujogo/ui/components/mj/stat"
@@ -1457,6 +1458,18 @@ export function ScreenPatterns() {
             <MatchRow number={3} match={{ home: { color: "yellow", name: "Amarelo" }, away: { hex: "#0FA3A3", name: "Verde-água florescente" }, homeGoals: 0, awayGoals: 1, live: true }} />
             <MatchRow number={4} />
           </ListGroup>
+        </Demo>
+      </Block>
+
+      <Block title="Próxima partida" note="Os dois coletes na cor real e a regra em uma linha. A ação é uma só, em texto; nome comprido quebra e não empurra o ×.">
+        <Demo>
+          <MatchupCard
+            home={{ color: "red", name: "Vermelho" }}
+            away={{ color: "black", name: "Preto" }}
+            rule="Amarelo completou 2 seguidas e sai."
+            action={<Button variant="ghost">Trocar times</Button>}
+          />
+          <MatchupCard home={{ color: "white", name: "Branco" }} away={{ hex: "#0FA3A3", name: "Verde-água florescente" }} />
         </Demo>
       </Block>
 

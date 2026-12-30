@@ -4,6 +4,7 @@ import {
   answerDeadlineOf,
   carryOver,
   leavesTeam,
+  answerInGoal,
   resolveAttendance,
   shownStatusOf,
   isOffered,
@@ -568,5 +569,106 @@ describe("leavesTeam", () => {
   ] as const)("a player of a team who becomes %s: %s", (next, leaves) => {
     expect(leavesTeam({ teamId: "blue" }, next)).toBe(leaves)
     expect(leavesTeam({ teamId: null }, next)).toBe(false)
+  })
+})
+
+describe("answerInGoal (RN-036)", () => {
+  const keeper = (answer: AttendancePlayer["answer"]): AttendancePlayer => ({
+    ...PLAYER,
+    answer,
+    position: "goalkeeper",
+  })
+  const ONE = [keeper("confirmed")]
+  const TWO = [...ONE, keeper("confirmed")]
+
+  const check =
+    (
+      player: Partial<AttendancePlayer>,
+      others: readonly AttendancePlayer[],
+      session: Partial<AttendanceSession> = {}
+    ) =>
+    () =>
+      answerInGoal({
+        player: { ...PLAYER, ...player },
+        others,
+        session: { ...PREPARING, ...session },
+      })
+
+  it.each(["confirmed", "queued"] as const)(
+    "refuses who is %s only past the limit of the game, and tells which one",
+    (answer) => {
+      expect(check({ answer }, ONE)).not.toThrow()
+      expect(check({ answer }, TWO)).toThrow(
+        expect.objectContaining({
+          code: "goalkeeper_limit_in_game",
+          details: { limit: 2, startsAt: STARTS_AT.toISOString() },
+        })
+      )
+      expect(check({ answer }, TWO, { goalkeeperLimit: 3 })).not.toThrow()
+    }
+  )
+
+  it("counts the goalkeepers in the queue, and nobody else", () => {
+    const answer = "queued"
+    const others = [
+      keeper("injured"),
+      keeper("declined"),
+      keeper(null),
+      { ...PLAYER, answer: "confirmed" },
+      { ...PLAYER, answer },
+    ] as const
+
+    expect(check({ answer }, [...ONE, ...others])).not.toThrow()
+    expect(check({ answer }, [...ONE, ...others, keeper(answer)])).toThrow(
+      expect.objectContaining({ code: "goalkeeper_limit_in_game" })
+    )
+  })
+
+  it.each([PREPARING, DRAWN, IN_PROGRESS])(
+    "takes who is in the queue to the goal in a $status game",
+    (session) => {
+      expect(check({ answer: "queued" }, ONE, session)()).toBe("confirmed")
+    }
+  )
+
+  it("takes an injured player from the queue too", () => {
+    const injured = { answer: "queued", registration: "injured" } as const
+
+    expect(check(injured, ONE, IN_PROGRESS)()).toBe("confirmed")
+  })
+
+  it.each([
+    ["an inactive player", { registration: "inactive" }, DRAWN],
+    ["who already is a goalkeeper", { position: "goalkeeper" }, DRAWN],
+    [
+      "who plays without a goalkeeper strategy",
+      {},
+      { ...PREPARING, goalkeeperMode: "none", goalkeeperLimit: null },
+    ],
+  ] as const)("keeps %s in the queue", (_who, player, session) => {
+    expect(check({ answer: "queued", ...player }, ONE, session)()).toBe(
+      "queued"
+    )
+  })
+
+  it("has no limit without a goalkeeper strategy", () => {
+    const none = { goalkeeperMode: "none", goalkeeperLimit: null } as const
+
+    expect(check({ answer: "confirmed" }, TWO, none)).not.toThrow()
+    expect(check({ answer: "queued" }, TWO, none)).not.toThrow()
+  })
+
+  it.each(["injured", "declined", null] as const)(
+    "lets who is %s change, with the same answer",
+    (answer) => {
+      expect(check({ answer }, TWO)()).toBe(answer)
+    }
+  )
+
+  it("lets who already is a goalkeeper stay, even over the limit", () => {
+    const three = [...TWO, keeper("queued")]
+
+    expect(check(keeper("confirmed"), three)).not.toThrow()
+    expect(check(keeper("queued"), three)).not.toThrow()
   })
 })

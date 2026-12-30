@@ -163,7 +163,7 @@ export class PlayersController {
     changes: UpdatePlayerRequest
   ) {
     const updated = await this.updatePlayer.execute(
-      { groupId: group.groupId, playerId },
+      { groupId: group.groupId, playerId, changedBy: user.id },
       changes
     )
     return this.presenter.one(updated, { group, user })

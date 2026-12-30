@@ -1,6 +1,7 @@
 import { DomainError } from "../../../kernel/domain-error.js"
 import {
   AnswerDeadlinePassedError,
+  GoalkeeperLimitInGameError,
   GoalkeeperLimitReachedError,
   InvalidTransitionError,
 } from "./session-errors.js"
@@ -94,6 +95,43 @@ export function isOffered(situation: AttendanceSituation): boolean {
   }
 }
 
+interface NewGoalkeeper {
+  readonly player: AttendancePlayer
+  readonly others: readonly AttendancePlayer[]
+  readonly session: AttendanceSession
+}
+
+/** The answer of who becomes a goalkeeper: the queue is only of outfield players. */
+export function answerInGoal(change: NewGoalkeeper): Answer {
+  const { player, session } = change
+  if (player.position === "goalkeeper") return player.answer
+  requireRoomForNewGoalkeeper(change)
+  const leavesQueue =
+    player.answer === "queued" &&
+    player.registration !== "inactive" &&
+    session.goalkeeperMode !== "none"
+  return leavesQueue ? "confirmed" : player.answer
+}
+
+/**
+ * The queue counts because reopening the attendance confirms everyone who is
+ * in it.
+ */
+function requireRoomForNewGoalkeeper({
+  player,
+  others,
+  session,
+}: NewGoalkeeper): void {
+  const { goalkeeperLimit, startsAt } = session
+  if (!hasPlace(player) || goalkeeperLimit === null) return
+  const otherGoalkeepers = others.filter(
+    (other) => hasPlace(other) && isGoalkeeper(other, session)
+  ).length
+  if (otherGoalkeepers >= goalkeeperLimit) {
+    throw new GoalkeeperLimitInGameError(goalkeeperLimit, startsAt)
+  }
+}
+
 /** What a change in the registration does to a session that has not started. */
 export function carryOver(
   registration: Registration,
@@ -132,6 +170,10 @@ export function isGoalkeeper(
   { goalkeeperMode }: Pick<AttendanceSession, "goalkeeperMode">
 ): boolean {
   return position === "goalkeeper" && goalkeeperMode !== "none"
+}
+
+function hasPlace({ answer }: Pick<AttendancePlayer, "answer">): boolean {
+  return answer === "confirmed" || answer === "queued"
 }
 
 function requireSessionTakesAnswer({ actor, session }: AttendanceSituation) {

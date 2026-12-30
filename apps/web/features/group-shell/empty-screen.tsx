@@ -11,13 +11,15 @@ import {
 
 type EmptyScreenProps = {
   title: string
+  /** For a control that the title describes. */
+  titleId?: string
   /** `h1` on a page without a header. */
   level?: "h1" | "h2"
   description?: string
   action?: ReactNode
 }
 
-export function EmptyScreen({ title, level: Heading = "h2", description, action }: EmptyScreenProps) {
+export function EmptyScreen({ title, titleId, level: Heading = "h2", description, action }: EmptyScreenProps) {
   return (
     <Empty className="bg-transparent">
       <EmptyHeader>
@@ -25,7 +27,7 @@ export function EmptyScreen({ title, level: Heading = "h2", description, action 
           <BrandMark variant="symbol" label="" className="h-20" />
         </EmptyMedia>
         <EmptyTitle>
-          <Heading>{title}</Heading>
+          <Heading id={titleId}>{title}</Heading>
         </EmptyTitle>
         {description ? <EmptyDescription>{description}</EmptyDescription> : null}
       </EmptyHeader>

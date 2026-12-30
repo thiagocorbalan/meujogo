@@ -41,6 +41,21 @@ export class GoalkeeperLimitReachedError extends DomainError {
   }
 }
 
+/** Of an edit in the group, which does not say the game. */
+export class GoalkeeperLimitInGameError extends DomainError {
+  readonly code = "goalkeeper_limit_in_game"
+  override readonly field = "position"
+  override readonly details: {
+    readonly limit: number
+    readonly startsAt: string
+  }
+
+  constructor(limit: number, startsAt: Date) {
+    super()
+    this.details = { limit, startsAt: startsAt.toISOString() }
+  }
+}
+
 export class AnswerDeadlinePassedError extends DomainError {
   readonly code = "answer_deadline_passed"
 }
@@ -67,11 +82,12 @@ export class TeamsLockedError extends DomainError {
   readonly code = "teams_locked"
 }
 
+/** The answers or the saved teams are no longer the ones of the screen. */
 export class AttendanceChangedError extends DomainError {
   readonly code = "attendance_changed"
 }
 
-/** Only a request that did not come from the screen has teams like these. */
+/** The screen does not let teams like these be saved. */
 export class InvalidLineupError extends DomainError {
   readonly code = "validation_failed"
   override readonly field = "teams"

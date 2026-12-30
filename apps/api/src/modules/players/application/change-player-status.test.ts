@@ -27,7 +27,7 @@ const transactions: TransactionRunner = {
     }
   },
 }
-const games: PlayerGames = {
+const games: Pick<PlayerGames, "statusChanged"> = {
   statusChanged: async ({ groupId, playerId, status, changedBy }) => {
     steps.push(`games ${groupId} ${playerId} ${status} by ${changedBy}`)
     if (failure) throw failure

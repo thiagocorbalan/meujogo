@@ -74,7 +74,10 @@ import {
   type MatchPause,
 } from "../modules/sessions/domain/match.js"
 import { SessionInProgressError } from "../modules/sessions/domain/session-errors.js"
-import { hasNotStarted } from "../modules/sessions/domain/session-status.js"
+import {
+  OPEN_STATUSES,
+  hasNotStarted,
+} from "../modules/sessions/domain/session-status.js"
 import type { Session } from "../modules/sessions/domain/session.js"
 import type { VestColor } from "../modules/sessions/domain/team-colors.js"
 import { KeepSessionVests } from "../modules/venues/application/keep-session-vests.js"
@@ -229,6 +232,15 @@ export class InMemoryAttendance
     await this.takeTurn()
     return this.tables.sessions.filter(
       (session) => session.groupId === groupId && hasNotStarted(session.status)
+    )
+  }
+
+  async lockOpen(groupId: string) {
+    await this.takeTurn()
+    return this.tables.sessions.filter(
+      (session) =>
+        session.groupId === groupId &&
+        OPEN_STATUSES.some((status) => status === session.status)
     )
   }
 

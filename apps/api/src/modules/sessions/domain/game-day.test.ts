@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest"
-import { aroundTheDayOf, isSameDay, nextWeeklyDate } from "./game-day.js"
+import {
+  aroundTheDayOf,
+  dayAndHourOf,
+  isSameDay,
+  nextWeeklyDate,
+} from "./game-day.js"
 
 const saoPaulo = (time: string) => new Date(`${time}-03:00`)
 
@@ -73,4 +78,17 @@ describe("nextWeeklyDate (UC-06)", () => {
       )
     }
   )
+})
+
+describe("dayAndHourOf, in São Paulo", () => {
+  it.each([
+    ["2027-01-05T20:00", "05/01 às 20h"],
+    // The next day in UTC.
+    ["2027-01-05T22:30", "05/01 às 22h30"],
+    ["2027-01-05T09:05", "05/01 às 9h05"],
+    ["2027-01-05T01:00", "05/01 à 1h"],
+    ["2027-01-05T00:00", "05/01 à 0h"],
+  ])("writes %s as %s", (time, expected) => {
+    expect(dayAndHourOf(saoPaulo(time))).toBe(expected)
+  })
 })

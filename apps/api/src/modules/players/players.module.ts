@@ -60,8 +60,12 @@ const providers: Provider[] = [
   },
   {
     provide: UpdatePlayer,
-    inject: [PLAYER_REPOSITORY],
-    useFactory: (players: PlayerRepository) => new UpdatePlayer(players, now),
+    inject: [PLAYER_REPOSITORY, PLAYER_GAMES, TRANSACTION_RUNNER],
+    useFactory: (
+      players: PlayerRepository,
+      games: PlayerGames,
+      transactions: TransactionRunner
+    ) => new UpdatePlayer(players, games, transactions, now),
   },
   {
     provide: RatePlayers,

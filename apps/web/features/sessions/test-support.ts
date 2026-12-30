@@ -188,7 +188,7 @@ export function previewOf(
     teams: teams.map((players, index) => ({ ...VESTS[index]!, players, summary: summaryOf(index) })),
     queue: [],
     repeated: false,
-    canSave: true,
+    saveRefusal: null,
     attendanceVersion: "v1",
     ...fields,
   }

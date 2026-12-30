@@ -24,7 +24,7 @@ const CHANGED = {
   status: 409,
   body: {
     code: "attendance_changed",
-    message: "A presença mudou. Sorteia de novo.",
+    message: "A presença ou os times mudaram. Sorteia de novo.",
   },
 }
 
@@ -641,58 +641,96 @@ describe("moving by hand (RN-046, RN-220)", () => {
   })
 })
 
-describe("canSave says what saving answers", () => {
-  /** The answer of the preview, after checking it against the one of saving. */
-  async function canSave(body: object): Promise<boolean> {
-    const previewed = await preview(body)
-    const { status } = await save(screenOf(previewed))
-    expect(previewed.canSave).toBe(status === 200)
-    return previewed.canSave
+describe("saveRefusal says what saving answers", () => {
+  /** The reason of the preview, after checking it against the answer of saving. */
+  async function saveRefusalOf(body: object) {
+    const { saveRefusal, ...previewed } = await preview(body)
+    const { status } = await save(screenOf({ saveRefusal, ...previewed }))
+    expect(saveRefusal === null).toBe(status === 200)
+    return saveRefusal
   }
 
-  it.each(["rotate_loser", "distribute"] as const)(
+  const open = async () => {
+    const { teams, queue } = await readSession()
+    return drawOnScreen({
+      keepTeams: true,
+      teams: teams.map(({ players }) => idsOf(players)),
+      queue: idsOf(queue),
+    })
+  }
+
+  it.each([
+    ["rotate_loser", { code: "team_size", playersPerTeam: 3 }],
+    ["distribute", { code: "distributed_team_size", minPlayersPerTeam: 3 }],
+  ] as const)(
     "of a draw and of what is moved by hand (%s)",
-    async (leftoverPolicy) => {
+    async (leftoverPolicy, wrongSize) => {
       turnInto("preparing", { leftoverPolicy })
       const [late = ""] = enqueue(1)
-      confirm(7)
-      expect(await canSave({})).toBe(true)
+      confirm(6)
+      expect(await saveRefusalOf({})).toBeNull()
 
-      const open = async () => {
-        const { teams, queue } = await readSession()
-        return drawOnScreen({
-          keepTeams: true,
-          teams: teams.map(({ players }) => idsOf(players)),
-          queue: idsOf(queue),
-        })
-      }
       const opened = await open()
       const [one = [], other = []] = opened.teams
       const first = String(one[0])
       const keep = { ...opened, keepTeams: true }
 
       expect(
-        await canSave({
+        await saveRefusalOf({
           ...keep,
           teams: [one.slice(1), other],
           queue: [...opened.queue, first],
         })
-      ).toBe(false)
-      expect(await canSave({ ...keep, teams: [one.concat(other), []] })).toBe(
-        false
-      )
-      expect(opened.queue).toContain(late)
+      ).toEqual(wrongSize)
       expect(
-        await canSave({
+        await saveRefusalOf({ ...keep, teams: [one.concat(other), []] })
+      ).toEqual(wrongSize)
+      expect(opened.queue).toEqual([late])
+      expect(
+        await saveRefusalOf({
           ...keep,
           teams: [replaceIn(one, first, late), other],
-          queue: replaceIn(opened.queue, late, first),
+          queue: [first],
         })
-      ).toBe(true)
+      ).toBeNull()
       await mark(String(other[0]), "declined")
-      expect(await canSave({ ...(await open()), keepTeams: true })).toBe(true)
+      expect(
+        await saveRefusalOf({ ...(await open()), keepTeams: true })
+      ).toBeNull()
     }
   )
+
+  it("of a queue that grew, when distributing", async () => {
+    turnInto("preparing", { leftoverPolicy: "distribute" })
+    confirm(7)
+    const { teams, ...screen } = await drawOnScreen()
+    const left = String(teams.find(({ length }) => length === 4)?.[0])
+
+    expect(
+      await saveRefusalOf({
+        ...screen,
+        keepTeams: true,
+        teams: teams.map((team) => team.filter((id) => id !== left)),
+        queue: [left],
+      })
+    ).toEqual({ code: "queue_grew", maxQueued: 0 })
+  })
+
+  it("of saved teams with a spot that nobody can fill (RN-046)", async () => {
+    confirm(6)
+    const { teams } = await saveNewDraw()
+    await mark(String(teams[0]?.[0]), "declined")
+    const screen = await open()
+    const [short = [], full = []] = screen.teams
+
+    expect(
+      await saveRefusalOf({
+        ...screen,
+        keepTeams: true,
+        teams: [short.slice(1), [...full, String(short[0])]],
+      })
+    ).toEqual({ code: "saved_team_sizes", sizes: [2, 3] })
+  })
 
   it("of a goalkeeper in a team", async () => {
     confirm(6)
@@ -704,13 +742,13 @@ describe("canSave says what saving answers", () => {
     const first = String(one[0])
 
     expect(
-      await canSave({
+      await saveRefusalOf({
         ...screen,
         keepTeams: true,
         teams: [replaceIn(one, first, keeper), other],
         queue: [first],
       })
-    ).toBe(false)
+    ).toEqual({ code: "goalkeeper_in_team" })
   })
 
   it("of fewer than two teams", async () => {
@@ -721,10 +759,47 @@ describe("canSave says what saving answers", () => {
     for (const teams of [[], [people]]) {
       const queue = teams.length === 0 ? people : []
       expect(
-        await canSave({ keepTeams: true, teams, queue, attendanceVersion })
-      ).toBe(false)
+        await saveRefusalOf({
+          keepTeams: true,
+          teams,
+          queue,
+          attendanceVersion,
+        })
+      ).toEqual({ code: "invalid_teams" })
     }
   })
+})
+
+describe("a draw older than the game", () => {
+  const CAUSES: [string, (screen: OnScreen) => Promise<unknown>][] = [
+    [
+      "the attendance changed",
+      ({ teams }) => mark(String(teams[0]?.[0]), "declined"),
+    ],
+    [
+      "somebody else saved other teams",
+      (screen) => save({ ...screen, teams: swapFirsts(screen.teams) }, "ana"),
+    ],
+    [
+      "somebody else saved the same people in the same teams",
+      (screen) => save(screen, "ana"),
+    ],
+  ]
+
+  it.each(CAUSES)(
+    "is refused with the same words, moving and saving, when %s",
+    async (_name, change) => {
+      confirm(7)
+      await saveNewDraw()
+      const screen = await drawOnScreen()
+      expect(await change(screen)).toMatchObject({ status: 200 })
+
+      expect(await requestPreview({ keepTeams: true, ...screen })).toEqual(
+        CHANGED
+      )
+      expect(await save(screen)).toEqual(CHANGED)
+    }
+  )
 })
 
 describe("moving after another operator saved", () => {

@@ -309,6 +309,26 @@ describe("DrizzleSessionWriter", () => {
     expect(queries[0]?.params).toEqual(["group_1", "preparing", "drawn"])
   })
 
+  it("locks the ones that are not over, in the same order", async () => {
+    const { writer, queries } = writing([SESSION_ROW])
+
+    await expect(writer.lockOpen("group_1")).resolves.toEqual([session])
+    expect(queries[0]?.text).toMatch(
+      new RegExp(
+        escaped(
+          `where ("game_session"."group_id" = $1 and "game_session"."status" in ($2, $3, $4)) ` +
+            `order by "game_session"."id" asc for no key update of "game_session"`
+        ) + "$"
+      )
+    )
+    expect(queries[0]?.params).toEqual([
+      "group_1",
+      "preparing",
+      "drawn",
+      "in_progress",
+    ])
+  })
+
   it("locks one more with them, in the same statement and only of the group", async () => {
     const { writer, queries } = writing([SESSION_ROW])
 

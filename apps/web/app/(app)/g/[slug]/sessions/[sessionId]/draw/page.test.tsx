@@ -38,7 +38,7 @@ const SAVE = `PUT ${PATH}/draw`
 const GAME_PATH = `/g/${SLUG}/sessions/${session.id}`
 
 const REPEATED = "Não há outra divisão possível. Os times são os mesmos."
-const CHANGED = "A presença mudou. Sorteia de novo."
+const CHANGED = "A presença ou os times mudaram. Sorteia de novo."
 const LOCKED = "A 1ª partida já começou. Os times estão definidos."
 const BUSY = "Muita gente mexendo neste jogo agora. Tenta de novo."
 
@@ -99,6 +99,10 @@ const namesIn = (name: string) =>
   )
 const balanceOf = (name: string) => sectionOf(name).querySelector('[data-slot="draw-balance"]')?.textContent
 const rowOf = (name: string) => screen.getByText(name).closest("button")!
+const teamSize = { code: "team_size", playersPerTeam: 3 } as const
+const TEAM_SIZE = "Cada time precisa de 3 jogadores."
+/** What a screen reader says of the button after its name. */
+const reasonOfSave = () => document.getElementById(save().getAttribute("aria-describedby") ?? "")?.textContent
 const news = () => screen.getByRole("status", { name: "Andamento do sorteio" }).textContent
 
 async function openSheet(name: string) {
@@ -360,22 +364,42 @@ describe("moving a player by hand", () => {
     expect(api.writes()).toHaveLength(1)
   })
 
-  test("RN-042: saving is open only for teams that the API says can be saved", async () => {
+  test("RN-042: teams that the API refuses cannot be saved, and the button has the reason", async () => {
     const api = await open()
     expect(isDisabled(save())).toBe(false)
+    expect(reasonOfSave()).toBeUndefined()
     const { response, answer } = later()
     api.handlers[PREVIEW] = () => response
     await move("Ana", "Time Vermelho")
     expect(isDisabled(save())).toBe(true)
+    expect(screen.queryByRole("alert")).toBeNull()
 
-    const uneven = previewOf([[gil, bia], [hugo, caio, duda, ana]], { queue: [enzo], canSave: false })
+    const uneven = previewOf([[gil, bia], [hugo, caio, duda, ana]], { queue: [enzo], saveRefusal: teamSize })
     answer(Response.json(uneven))
-    await waitFor(() => expect(news()).toContain("Ana foi"))
+    expect((await screen.findByRole("alert")).textContent).toBe(TEAM_SIZE)
+    expect(reasonOfSave()).toBe(TEAM_SIZE)
     expect(isDisabled(save())).toBe(true)
 
     api.handlers[PREVIEW] = () => Response.json(first)
     await move("Ana", "Time Amarelo")
     await waitFor(() => expect(isDisabled(save())).toBe(false))
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(reasonOfSave()).toBeUndefined()
+  })
+
+  test.each([
+    ["another draw", async () => void fireEvent.click(redraw())],
+    ["another move", () => move("Caio", "Fila")],
+  ])("the reason leaves while the answer to %s is on its way", async (_, ask) => {
+    const api = await open({ preview: () => Response.json({ ...first, saveRefusal: teamSize }) })
+    expect(reasonOfSave()).toBe(TEAM_SIZE)
+    api.handlers[PREVIEW] = () => later().response
+    await ask()
+
+    await waitFor(() => expect(api.writes()).toHaveLength(2))
+    await waitFor(() => expect(screen.queryByText(TEAM_SIZE)).toBeNull())
+    expect(reasonOfSave()).toBeUndefined()
+    expect(isDisabled(save())).toBe(true)
   })
 
   const failures = [
@@ -401,12 +425,16 @@ describe("moving a player by hand", () => {
   })
 
   test("teams that could not be saved do not open saving when they come back", async () => {
-    const api = await open({ preview: () => Response.json({ ...first, canSave: false }) })
+    const api = await open({ preview: () => Response.json({ ...first, saveRefusal: teamSize }) })
     api.handlers[PREVIEW] = () => refusal(503, "session_busy", BUSY)
     await move("Ana", "Fila")
-    await screen.findByRole("alert")
 
+    // By the text, because the alert of before is the reason of the teams.
+    expect(await screen.findByText(BUSY)).toBeDefined()
+    expect(screen.getAllByRole("alert")).toHaveLength(1)
+    expect(screen.queryByText(TEAM_SIZE)).toBeNull()
     expect(isDisabled(save())).toBe(true)
+    expect(reasonOfSave()).toBe(BUSY)
   })
 
   test.each([
@@ -419,6 +447,7 @@ describe("moving a player by hand", () => {
 
     expect((await screen.findByRole("alert")).textContent).toBe(message)
     expect(isDisabled(save())).toBe(true)
+    expect(reasonOfSave()).toBe(message)
   })
 
   test("a failure takes the player back, with the focus and the reason", async () => {
@@ -507,6 +536,7 @@ describe("saving", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(CHANGED)
     expect(namesIn("Time Amarelo")).toEqual(["Gil", "Ana", "Bia"])
     expect(isDisabled(save())).toBe(true)
+    expect(reasonOfSave()).toBe(CHANGED)
     expect(api.reads()).toHaveLength(2)
     api.handlers[PREVIEW] = () => Response.json(second)
     fireEvent.click(redraw())
@@ -523,7 +553,7 @@ describe("saving", () => {
     api.handlers[SAVE] = () => refusal(409, "attendance_changed", CHANGED)
     fireEvent.click(save())
     await screen.findByRole("alert")
-    api.handlers[PREVIEW] = () => Response.json({ ...first, attendanceVersion: "v2" })
+    api.handlers[PREVIEW] = () => Response.json({ ...first, attendanceVersion: "v2", saveRefusal: teamSize })
     await move("Ana", "Fila")
     await waitFor(() => expect(news()).toContain("Ana foi"))
 
@@ -550,6 +580,8 @@ describe("saving", () => {
     api.handlers[SAVE] = () => refusal(503, "session_busy", BUSY)
     fireEvent.click(save())
     expect((await screen.findByRole("alert")).textContent).toBe(BUSY)
+    expect(isDisabled(save())).toBe(false)
+    expect(reasonOfSave()).toBeUndefined()
 
     api.handlers[SAVE] = () => Response.json({ ...session, ...drawn })
     fireEvent.click(save())
@@ -682,6 +714,7 @@ describe("with the teams already saved", () => {
     expect(namesIn("Time Vermelho")).toEqual(["Hugo", "Caio", "Duda"])
     expect(balanceOf("Time Amarelo")).toBeUndefined()
     expect(isDisabled(save())).toBe(true)
+    expect(screen.queryByRole("alert")).toBeNull()
   })
 
   test("a team without somebody who gave up opens, and players can still be traded", async () => {
@@ -692,9 +725,12 @@ describe("with the teams already saved", () => {
 
     expect(namesIn("Time Vermelho")).toEqual(["Hugo", "Caio"])
     expect(isDisabled(save())).toBe(false)
-    api.handlers[PREVIEW] = () => Response.json(previewOf([[gil, ana, bia], [hugo]], { queue: [enzo, caio], canSave: false }))
+    const saveRefusal = { code: "saved_team_sizes" as const, sizes: [2, 3] }
+    api.handlers[PREVIEW] = () =>
+      Response.json(previewOf([[gil, ana, bia], [hugo]], { queue: [enzo, caio], saveRefusal }))
     await move("Caio", "Fila")
     await waitFor(() => expect(news()).toContain("Caio foi"))
+    expect(reasonOfSave()).toBe("Falta gente para completar. Os times precisam ficar com 2 e 3 jogadores.")
     expect(isDisabled(save())).toBe(true)
   })
 
@@ -722,6 +758,7 @@ describe("with the teams already saved", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1)
     expect(screen.queryByText("Ana")).toBeNull()
     expect(isDisabled(save())).toBe(true)
+    expect(reasonOfSave()).toBe(screen.getByText(reason).textContent)
     expect(isDisabled(redraw())).toBe(false)
     expect(closeTab()).toBe(false)
 
@@ -744,6 +781,17 @@ describe("with the teams already saved", () => {
     await waitFor(() => expect(isDisabled(save())).toBe(false))
     expect(api.writes()[1]?.body).toMatchObject({ teams: sentTeams(second), queue: [duda.id], keepTeams: true })
     expect(closeTab()).toBe(false)
+  })
+
+  test("after a failed opening, a draw without enough people says it, and so does the button", async () => {
+    const api = render({ game: drawn, preview: () => refusal(503, "session_busy", BUSY) })
+    await screen.findByText(BUSY)
+    api.handlers[PREVIEW] = () => refusal(409, "not_enough_players", "Faltam 3 jogadores.")
+    fireEvent.click(redraw())
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Faltam 3 jogadores." })).toBeDefined()
+    expect(isDisabled(save())).toBe(true)
+    expect(reasonOfSave()).toBe("Faltam 3 jogadores.")
   })
 
   test("after a failed opening, drawing again is a way out too", async () => {

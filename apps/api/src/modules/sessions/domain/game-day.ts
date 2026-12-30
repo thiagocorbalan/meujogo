@@ -15,6 +15,12 @@ const clockFormat = new Intl.DateTimeFormat("sv-SE", {
   timeStyle: "medium",
 })
 
+const shortDayFormat = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: TIME_ZONE,
+  day: "2-digit",
+  month: "2-digit",
+})
+
 export interface Period {
   readonly from: Date
   readonly to: Date
@@ -22,6 +28,16 @@ export interface Period {
 
 export function isSameDay(one: Date, other: Date): boolean {
   return dayFormat.format(one) === dayFormat.format(other)
+}
+
+/** "05/01 às 20h" or "05/01 às 20h30" */
+export function dayAndHourOf(instant: Date): string {
+  const [, time = ""] = clockFormat.format(instant).split(" ")
+  const [hours, minutes = "00"] = time.split(":")
+  const hour = Number(hours)
+  const at = hour < 2 ? "à" : "às"
+  const clock = `${String(hour)}h${minutes === "00" ? "" : minutes}`
+  return `${shortDayFormat.format(instant)} ${at} ${clock}`
 }
 
 /** Reaches every instant of the same day, and some of the days beside it. */

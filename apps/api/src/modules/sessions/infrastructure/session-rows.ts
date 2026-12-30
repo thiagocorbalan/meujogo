@@ -7,7 +7,10 @@ import {
   venue,
 } from "../../../db/schema/index.js"
 import type { SessionRef } from "../application/session-ref.js"
-import { NOT_STARTED_STATUSES } from "../domain/session-status.js"
+import {
+  NOT_STARTED_STATUSES,
+  OPEN_STATUSES,
+} from "../domain/session-status.js"
 
 export const VENUE_COLUMNS = {
   id: venue.id,
@@ -59,6 +62,10 @@ export function isOfGroup(groupId: string): SQL {
 
 export function isNotStarted(): SQL {
   return inArray(gameSession.status, [...NOT_STARTED_STATUSES])
+}
+
+export function isOpen(): SQL {
+  return inArray(gameSession.status, [...OPEN_STATUSES])
 }
 
 export function isInProgress(groupId: string): SQL | undefined {

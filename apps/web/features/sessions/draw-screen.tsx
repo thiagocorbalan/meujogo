@@ -1,10 +1,11 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { useId, type ReactNode } from "react"
 import { useParams, useRouter } from "next/navigation"
 import type { Session } from "@meujogo/shared"
 import { Icon } from "@meujogo/ui/components/icon"
 import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
+import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { FilterPills } from "@meujogo/ui/components/mj/filter-pills"
 import { Alert, AlertDescription } from "@meujogo/ui/components/ui/alert"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
@@ -25,6 +26,7 @@ import { ClosedGame, useTitleFocusWhenOver } from "./closed-game"
 import type { DrawBoard } from "./draw-board"
 import { DrawTeams } from "./draw-teams"
 import { FreshGame } from "./fresh-game"
+import { saveRefusalText } from "./save-refusal-text"
 import { sessionPath } from "./session-paths"
 import { isOperatorRole } from "./session-roles"
 import { isUpcoming } from "./session-status"
@@ -55,6 +57,7 @@ function Drawing({ slug, session, email }: { slug: string; session: Session; ema
   const drawing = useDraw({ slug, session, email, onSaved: leaveSaved })
   const { board, failure, hasFailedToOpen } = drawing
   const isBusy = drawing.isAsking || drawing.isSaving
+  const reasonId = useId()
   const guard = useLeaveGuard(drawing.isUnsaved && !isOver)
   useTitleFocusWhenOver(isOver)
 
@@ -97,9 +100,9 @@ function Drawing({ slug, session, email }: { slug: string; session: Session; ema
   } else if (!failure) {
     content = <TeamsLoading />
   } else if (codeOf(failure) === "not_enough_players") {
-    content = <ClosedGame title={errorText(failure)} gamePath={gamePath} />
+    content = <ClosedGame title={errorText(failure)} titleId={reasonId} gamePath={gamePath} />
   } else {
-    content = <LoadError reason={errorText(failure)} onRetry={retry} />
+    content = <LoadError reason={errorText(failure)} reasonId={reasonId} onRetry={retry} />
   }
 
   return (
@@ -108,7 +111,7 @@ function Drawing({ slug, session, email }: { slug: string; session: Session; ema
       subtitle={board && !isOver ? subtitleOf(board) : undefined}
       parentPath={gamePath}
       onLeave={guard.onLeave}
-      footer={board && !isOver ? <DrawActions drawing={drawing} /> : undefined}
+      footer={board && !isOver ? <DrawActions drawing={drawing} reasonId={reasonId} /> : undefined}
     >
       {/* Always here, because a live region that arrives with its text is not read out. */}
       <p role="status" aria-label="Andamento do sorteio" className="sr-only">
@@ -120,11 +123,19 @@ function Drawing({ slug, session, email }: { slug: string; session: Session; ema
   )
 }
 
-function DrawActions({ drawing }: { drawing: ReturnType<typeof useDraw> }) {
-  const { mode, failure, hasFailedToOpen, isAsking, isDrawing, isSaving, canSave, draw, save } = drawing
+type DrawActionsProps = {
+  drawing: ReturnType<typeof useDraw>
+  /** Of the only text that says why the teams cannot be saved, here or in the place of the teams. */
+  reasonId: string
+}
+
+function DrawActions({ drawing, reasonId }: DrawActionsProps) {
+  const { mode, failure, hasFailedToOpen, saveRefusal, isAsking, isDrawing, isSaving, canSave } = drawing
+  const isRefused = saveRefusal !== null || (failure !== null && !canSave)
   return (
     <ActionBar>
-      {failure && !hasFailedToOpen ? <SaveFailure error={failure} /> : null}
+      {failure && !hasFailedToOpen ? <SaveFailure id={reasonId} error={failure} /> : null}
+      {saveRefusal ? <ErrorMessage id={reasonId}>{saveRefusalText(saveRefusal)}</ErrorMessage> : null}
       {/* An answer can lock the button that has the keyboard focus, which it then keeps. */}
       <div className="flex flex-wrap gap-2 *:flex-1 *:aria-disabled:opacity-45">
         <SaveButton
@@ -132,12 +143,18 @@ function DrawActions({ drawing }: { drawing: ReturnType<typeof useDraw> }) {
           isSaving={isDrawing}
           disabled={isAsking || isSaving}
           focusableWhenDisabled
-          onClick={() => draw(mode)}
+          onClick={() => drawing.draw(mode)}
         >
           {isDrawing ? null : <Icon path={iconPath("draw")} />}
           Ressortear
         </SaveButton>
-        <SaveButton isSaving={isSaving} disabled={isAsking || !canSave} focusableWhenDisabled onClick={save}>
+        <SaveButton
+          isSaving={isSaving}
+          disabled={isAsking || !canSave}
+          focusableWhenDisabled
+          aria-describedby={isRefused ? reasonId : undefined}
+          onClick={drawing.save}
+        >
           Salvar times
         </SaveButton>
       </div>

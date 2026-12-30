@@ -4,11 +4,19 @@ import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { EmptyScreen } from "../group-shell/empty-screen"
 import { focusTitle } from "../navigation/focus-title"
 
+type ClosedGameProps = {
+  title: string
+  /** For a control that the title describes. */
+  titleId?: string
+  gamePath: string
+}
+
 /** Says why there is nothing to do on this screen, and leads to the game. */
-export function ClosedGame({ title, gamePath }: { title: string; gamePath: string }) {
+export function ClosedGame({ title, titleId, gamePath }: ClosedGameProps) {
   return (
     <EmptyScreen
       title={title}
+      titleId={titleId}
       action={
         <Link href={gamePath} replace className={buttonVariants()}>
           Abrir o jogo

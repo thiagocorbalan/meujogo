@@ -2,6 +2,7 @@ import type {
   DrawPreviewResponse,
   DrawPreviewTeam,
   PlayerIdentity,
+  SaveRefusal,
   Session,
   TeamSummary,
 } from "@meujogo/shared"
@@ -20,8 +21,8 @@ export type DrawBoard = {
   hadQueue: boolean
   /** `null` until the API answers for the saved teams. */
   attendanceVersion: string | null
-  /** What the API said of these very teams. */
-  canSave: boolean
+  /** Why these very teams cannot be saved, `null` when they can, or `undefined` until the API answers for them. */
+  saveRefusal: SaveRefusal | null | undefined
   repeated: boolean
 }
 
@@ -34,7 +35,7 @@ export function savedBoard({ teams, queue }: Session): DrawBoard {
     queue,
     hadQueue: queue.length > 0,
     attendanceVersion: null,
-    canSave: false,
+    saveRefusal: undefined,
     repeated: false,
   }
 }
@@ -54,7 +55,7 @@ export function movePlayer(board: DrawBoard, playerId: string, to: Place): DrawB
     ...board,
     teams: board.teams.map((team, index) => ({ ...team, players: placed(team.players, index) })),
     queue: placed(board.queue, "queue"),
-    canSave: false,
+    saveRefusal: undefined,
     repeated: false,
   }
 }

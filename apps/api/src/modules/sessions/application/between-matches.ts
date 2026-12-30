@@ -56,6 +56,10 @@ export class BetweenMatchesReader {
     const roster = withoutTeamsAfter(ended.length, await this.rosters.read(ref))
     // After the matches: read before the end of one, its last goal would be missing.
     const events = await this.events.listScoringEvents(ref)
+    // After the events: read before a correction to a draw, who stays would be missing.
+    const choices = await this.matches.listMatches(ref)
+    const choicesOf = (matchId: string) =>
+      choices.find(({ id }) => id === matchId)
     const last = matches.at(-1)
     const moves = last
       ? await this.rotations.listMoves({ ...ref, matchId: last.id })
@@ -65,16 +69,17 @@ export class BetweenMatchesReader {
       teamAId: match.teamAId,
       teamBId: match.teamBId,
       winnerId: winnerOf(match, scoreOf(events.get(match.id) ?? [], match)),
-      stayingTeamId: match.advancingTeamId ?? undefined,
+      stayingTeamId: choicesOf(match.id)?.advancingTeamId ?? undefined,
     }))
     const lastMatch = finished.at(-1)
+    const queueTeamId = last && choicesOf(last.id)?.queueTeamId
     const isAwaited = awaitsNextMatch({ ...session, matches })
     const isOpen = lastMatch !== undefined && moves.length === 0 && isAwaited
     const input = isOpen && rotationInputOf(session, roster, lastMatch)
     const rotation = input
       ? leftoverRotation({
           ...input,
-          queueTeamId: last?.queueTeamId ?? undefined,
+          queueTeamId: queueTeamId ?? undefined,
         })
       : NOTHING_TO_DO
     return {

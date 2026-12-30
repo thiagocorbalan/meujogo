@@ -630,7 +630,7 @@ export class InMemoryAttendance
       }))
   }
 
-  async saveQueueTeam(ref: MatchRef, queueTeamId: string) {
+  async saveQueueTeam(ref: MatchRef, queueTeamId: string | null) {
     this.changeMatch(ref, { queueTeamId })
     if (this.failOn === "saveQueueTeam") throw new Error("refused")
   }

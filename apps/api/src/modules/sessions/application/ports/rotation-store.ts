@@ -19,7 +19,8 @@ export const ROTATION_WRITER = Symbol("RotationWriter")
 
 /** Every write needs the lock of the session. */
 export interface RotationWriter {
-  saveQueueTeam(ref: MatchRef, teamId: string): Promise<void>
+  /** `null` takes the choice back. */
+  saveQueueTeam(ref: MatchRef, teamId: string | null): Promise<void>
   saveMoves(ref: MatchRef, moves: readonly LeftoverMove[]): Promise<void>
   /** Answers its id. */
   createTeam(ref: SessionRef, team: QueueFormedTeam): Promise<string>

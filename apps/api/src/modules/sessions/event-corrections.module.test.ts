@@ -354,7 +354,8 @@ describe("what a correction changes in the end of the first match", () => {
         { slot: { side: "b" }, playerId: match.player(2) },
       ],
     }))
-    await finish(200)
+    vi.setSystemTime(at(200))
+    await match.send("olga", "POST", "/finish")
     expect(savedMatch()?.status).toBe("awaiting_tiebreak")
 
     vi.setSystemTime(at(300))
@@ -366,7 +367,9 @@ describe("what a correction changes in the end of the first match", () => {
       score: { a: 1, b: 0 },
       pauses: [{ resumedAt: at(200).toISOString() }],
     })
-    expect(savedMatch()?.advancingTeamId).toBeNull()
+    expect(savedMatch()).toMatchObject({
+      ...{ advancingTeamId: null, endedBy: { userId: "olga" } },
+    })
     const { participations, setups } = store.tables
     expect(new Set(participations.map(({ leftAtS }) => leftAtS))).toEqual(
       new Set([100])

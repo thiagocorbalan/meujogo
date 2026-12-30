@@ -672,13 +672,20 @@ const correctionUseCases: Provider[] = [
   },
   {
     provide: CorrectedResult,
-    inject: [ROSTER_READER, MATCH_READER, MATCH_WRITER, MatchCloser],
+    inject: [
+      ROSTER_READER,
+      MATCH_READER,
+      MATCH_WRITER,
+      ROTATION_WRITER,
+      MatchCloser,
+    ],
     useFactory: (
       rosters: RosterReader,
       matches: MatchReader,
       writer: MatchWriter,
+      rotations: RotationWriter,
       closer: MatchCloser
-    ) => new CorrectedResult(rosters, matches, writer, closer),
+    ) => new CorrectedResult(rosters, matches, writer, rotations, closer),
   },
   {
     provide: MatchCorrector,

@@ -35,8 +35,11 @@ export class DrizzleRotation implements RotationReader, RotationWriter {
       )
   }
 
-  async saveQueueTeam(ref: MatchRef, teamId: string): Promise<void> {
-    await this.db.update(match).set({ queueTeamId: teamId }).where(isMatch(ref))
+  async saveQueueTeam(
+    ref: MatchRef,
+    queueTeamId: string | null
+  ): Promise<void> {
+    await this.db.update(match).set({ queueTeamId }).where(isMatch(ref))
   }
 
   async saveMoves(

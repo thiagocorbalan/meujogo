@@ -14,6 +14,9 @@ const REFUSAL_TEXTS: Record<MatchRefusal | "not_found", string> = {
   assist_not_allowed: "Esse lance não tem assistência.",
   assist_already_set: "Esse gol já tem assistência. Só o admin muda.",
   unknown_event: "Não encontramos.",
+  not_last_event: "Esse não é mais o seu último lance.",
+  event_id_taken: "Esse lance já foi registrado.",
+  impossible_minute: "O minuto passa do tempo jogado.",
   not_found: "Não encontramos.",
 }
 

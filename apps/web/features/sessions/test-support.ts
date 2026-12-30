@@ -60,6 +60,8 @@ export function matchOf(fields: Partial<Match> = {}): Match {
     endedAt: null,
     pauses: [],
     events: [],
+    voidedEventIds: [],
+    undoableEventId: null,
     score: { a: 0, b: 0 },
     durationMin: 10,
     advancingTeamId: null,

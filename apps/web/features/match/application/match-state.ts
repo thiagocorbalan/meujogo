@@ -12,14 +12,18 @@ export function stateOf(match: Match, assistsEnabled = false): MatchState {
     events: match.events.map((event) => ({ ...event, clientEventId: event.id, isVoided: false })),
     clock: clockOf(match),
     assistsEnabled,
+    undoableEventId: match.undoableEventId,
   }
 }
 
 /** The same match, with what the engines did to it. */
-export function withState(match: ReceivedMatch, { events, teams, clock }: MatchState): ReceivedMatch {
+export function withState(match: ReceivedMatch, { events, teams, clock, undoableEventId }: MatchState): ReceivedMatch {
+  const voided = events.filter(({ isVoided }) => isVoided)
   return {
     ...match,
-    events: events.map((event) => eventOf(event, match.events)),
+    events: events.filter(({ isVoided }) => !isVoided).map((event) => eventOf(event, match.events)),
+    voidedEventIds: [...match.voidedEventIds, ...voided.map(({ clientEventId }) => clientEventId)],
+    undoableEventId,
     score: scoreOf(events, teams),
     pauses: clock.pauses.map(({ clientEventId, pausedAt, resumedAt }) => ({
       clientEventId,

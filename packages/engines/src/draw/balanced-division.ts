@@ -23,7 +23,7 @@ const COST_ROUNDING = 1e-9
 interface Search {
   readonly shares: readonly TeamTotals[]
   readonly teamCount: number
-  readonly playersPerTeam: number
+  readonly averageTeamSize: number
   readonly weights: DrawWeights
   readonly near: NearDivisions
   stepsLeft: number
@@ -42,19 +42,19 @@ export function balancedDivision<P extends DrawPlayer>(
   avoided?: readonly number[]
 ): P[][] {
   const shares = players.map(shareOf)
-  const playersPerTeam = players.length / teamCount
+  const averageTeamSize = players.length / teamCount
   const searchWeights = withHighestAtOne(weights)
   const search: Search = {
     shares,
     teamCount,
-    playersPerTeam,
+    averageTeamSize,
     weights: searchWeights,
     near: new NearDivisions(
       COST_ROUNDING,
       avoided && {
         cost: costOfTotals(
           totalsByTeam(shares, avoided, teamCount),
-          playersPerTeam,
+          averageTeamSize,
           searchWeights
         ),
         teamOf: avoided,
@@ -62,13 +62,13 @@ export function balancedDivision<P extends DrawPlayer>(
     ),
     stepsLeft: MAX_STEPS,
   }
-  const evenTeams = players.map((_, index) => index % teamCount)
+  const teamsInTurns = players.map((_, index) => index % teamCount)
   for (
     let restart = 0;
     restart < MAX_RESTARTS && search.stepsLeft > 0;
     restart++
   ) {
-    let settled = random.shuffle(evenTeams)
+    let settled = random.shuffle(teamsInTurns)
     let lowest = descend(search, settled)
     for (
       let nudge = 0;
@@ -168,7 +168,7 @@ function evaluate(
   totals: readonly TeamTotals[],
   teamOf: readonly number[]
 ): number {
-  const cost = costOfTotals(totals, search.playersPerTeam, search.weights)
+  const cost = costOfTotals(totals, search.averageTeamSize, search.weights)
   search.stepsLeft -= search.teamCount
   if (search.near.accepts(cost)) {
     search.stepsLeft -= teamOf.length

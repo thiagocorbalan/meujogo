@@ -29,12 +29,18 @@ export interface TeamSummary {
 
 export type DrawMode = "random" | "balanced"
 
+/** Where the players beyond `playersPerTeam` in each team go. */
+export type DrawLeftovers = "queue" | "distribute"
+
 export interface DrawInput<P extends DrawPlayer> {
   readonly mode: DrawMode
   /** Confirmed field players, in any order. */
   readonly players: readonly P[]
   readonly teamCount: number
+  /** The size of every team, or the smallest one when distributing. */
   readonly playersPerTeam: number
+  /** Distributing makes everyone play, in teams at most 1 apart. */
+  readonly leftovers?: DrawLeftovers
   readonly weights?: DrawWeights
   /** Any safe integer: the same input and seed repeat the draw. */
   readonly seed: number

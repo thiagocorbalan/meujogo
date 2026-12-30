@@ -1,16 +1,19 @@
+import { areSizesClose } from "./team-sizes.ts"
+
 /**
  * The previous team of each drawn player, or undefined when the drawn players
  * cannot repeat those teams: someone else played, or a team had another size.
  */
 export function previousDivision(
   drawn: readonly { readonly id: string }[],
-  playersPerTeam: number,
+  teamCount: number,
   previousTeams: readonly (readonly string[])[]
 ): number[] | undefined {
   const filledTeams = previousTeams.filter((team) => team.length > 0)
   if (
-    filledTeams.length * playersPerTeam !== drawn.length ||
-    filledTeams.some((team) => team.length !== playersPerTeam)
+    filledTeams.length !== teamCount ||
+    filledTeams.flat().length !== drawn.length ||
+    !areSizesClose(filledTeams.map((team) => team.length))
   ) {
     return undefined
   }

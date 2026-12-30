@@ -1,3 +1,4 @@
+import { areSizesClose } from "./team-sizes.ts"
 import { costOfTotals, totalsOf } from "./team-totals.ts"
 import type { DrawPlayer, DrawWeights } from "./types.ts"
 import { assertPlayers, assertWeights } from "./validation.ts"
@@ -14,15 +15,18 @@ export function imbalanceCost(
   teams: readonly (readonly DrawPlayer[])[],
   weights: DrawWeights = DEFAULT_DRAW_WEIGHTS
 ): number {
-  const playersPerTeam = teams[0]?.length ?? 0
-  if (
-    teams.length < 2 ||
-    playersPerTeam < 1 ||
-    teams.some((team) => team.length !== playersPerTeam)
-  ) {
-    throw new RangeError("the cost needs at least 2 teams of the same size")
+  const sizes = teams.map((team) => team.length)
+  if (teams.length < 2 || Math.min(...sizes) < 1 || !areSizesClose(sizes)) {
+    throw new RangeError(
+      "the cost needs at least 2 teams with sizes at most 1 apart"
+    )
   }
-  assertPlayers(teams.flat())
+  const players = teams.flat()
+  assertPlayers(players)
   assertWeights(weights)
-  return costOfTotals(teams.map(totalsOf), playersPerTeam, weights)
+  return costOfTotals(
+    teams.map(totalsOf),
+    players.length / teams.length,
+    weights
+  )
 }

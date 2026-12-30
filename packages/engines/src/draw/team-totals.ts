@@ -65,56 +65,69 @@ export function totalsOf(players: readonly DrawPlayer[]): TeamTotals {
 }
 
 /**
+ * Skill, pace and goals compare the average of each player, brought back to the
+ * scale of a sum by the average team size: between teams of the same size, that
+ * is exactly the sum.
+ *
  * The search calls this for every swap it tries: a helper that receives the
  * field name would read better, but dynamic access is too slow for that.
  */
 export function costOfTotals(
   teams: readonly TeamTotals[],
-  playersPerTeam: number,
+  averageTeamSize: number,
   weights: DrawWeights
 ): number {
-  const first = teams[0]
-  let highestElo = first.elo
-  let lowestElo = first.elo
-  let highestSkill = first.skill
-  let lowestSkill = first.skill
-  let highestPace = first.pace
-  let lowestPace = first.pace
-  let highestGoals = first.goals
-  let lowestGoals = first.goals
+  let highestElo = Number.NEGATIVE_INFINITY
+  let lowestElo = Number.POSITIVE_INFINITY
+  let highestSkill = Number.NEGATIVE_INFINITY
+  let lowestSkill = Number.POSITIVE_INFINITY
+  let highestPace = Number.NEGATIVE_INFINITY
+  let lowestPace = Number.POSITIVE_INFINITY
+  let highestGoals = Number.NEGATIVE_INFINITY
+  let lowestGoals = Number.POSITIVE_INFINITY
   let defense = 0
   let midfield = 0
   let attack = 0
   for (const team of teams) {
-    if (team.elo > highestElo) highestElo = team.elo
-    else if (team.elo < lowestElo) lowestElo = team.elo
-    if (team.skill > highestSkill) highestSkill = team.skill
-    else if (team.skill < lowestSkill) lowestSkill = team.skill
-    if (team.pace > highestPace) highestPace = team.pace
-    else if (team.pace < lowestPace) lowestPace = team.pace
-    if (team.goals > highestGoals) highestGoals = team.goals
-    else if (team.goals < lowestGoals) lowestGoals = team.goals
+    const toAverageSize = averageTeamSize / sizeOf(team)
+    const elo = team.elo * toAverageSize
+    const skill = team.skill * toAverageSize
+    const pace = team.pace * toAverageSize
+    const goals = team.goals * toAverageSize
+    if (elo > highestElo) highestElo = elo
+    if (elo < lowestElo) lowestElo = elo
+    if (skill > highestSkill) highestSkill = skill
+    if (skill < lowestSkill) lowestSkill = skill
+    if (pace > highestPace) highestPace = pace
+    if (pace < lowestPace) lowestPace = pace
+    if (goals > highestGoals) highestGoals = goals
+    if (goals < lowestGoals) lowestGoals = goals
     defense += team.defense
     midfield += team.midfield
     attack += team.attack
   }
 
-  const idealDefense = defense / teams.length
-  const idealMidfield = midfield / teams.length
-  const idealAttack = attack / teams.length
+  const playerCount = defense + midfield + attack
   let positionGap = 0
   for (const team of teams) {
+    const size = sizeOf(team)
+    // Multiplying first keeps the ideal free of a second rounding.
     positionGap +=
-      Math.abs(team.defense - idealDefense) +
-      Math.abs(team.midfield - idealMidfield) +
-      Math.abs(team.attack - idealAttack)
+      Math.abs(team.defense - (defense * size) / playerCount) +
+      Math.abs(team.midfield - (midfield * size) / playerCount) +
+      Math.abs(team.attack - (attack * size) / playerCount)
   }
 
   return (
-    (weights.elo * (highestElo - lowestElo)) / playersPerTeam / 100 +
+    (weights.elo * (highestElo - lowestElo)) / averageTeamSize / 100 +
     weights.skill * (highestSkill - lowestSkill) +
     weights.pace * (highestPace - lowestPace) +
     weights.goals * (highestGoals - lowestGoals) +
     weights.position * positionGap
   )
+}
+
+/** Every player has exactly one position. */
+function sizeOf({ defense, midfield, attack }: TeamTotals): number {
+  return defense + midfield + attack
 }

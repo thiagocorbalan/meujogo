@@ -14,6 +14,7 @@ export { summarizeTeam } from "./draw/summarize-team.ts"
 export type {
   DrawFieldPosition,
   DrawInput,
+  DrawLeftovers,
   DrawMode,
   DrawPace,
   DrawPlayer,

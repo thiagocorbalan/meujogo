@@ -3,6 +3,7 @@ import { ACCOUNT_CHANGED_TEXT, AccountChangedError, AccountNotConfirmedError } f
 import { API_URL } from "./api-url"
 
 export const CONNECTION_ERROR_TEXT = "Sem conexão. Tenta de novo em instantes."
+export const SESSION_OVER_TEXT = "Sua sessão acabou. Entre em outra aba e volte aqui para tentar de novo."
 
 const LIMIT_MS = 15_000
 // A 5 MB photo on a weak mobile network takes longer than an ordinary call.
@@ -92,10 +93,11 @@ export function apiFetch(input: RequestInfo | URL, init: RequestInit = {}, limit
   return fetch(input, { ...init, credentials: "include", signal: controller.signal })
 }
 
-/** What to tell the person: the API's own words, or that it could not be reached. */
+/** What to tell the person: the API's own words, that the session is over, or that it could not be reached. */
 export function errorText(error: unknown): string {
   if (error instanceof AccountChangedError) return ACCOUNT_CHANGED_TEXT
-  return (error instanceof ApiError && error.message) || CONNECTION_ERROR_TEXT
+  if (error instanceof ApiError && error.message) return error.message
+  return isSessionOver(error) ? SESSION_OVER_TEXT : CONNECTION_ERROR_TEXT
 }
 
 /** The first text the API refused each field with, by its path in the body: `vestSet.2.name`. */

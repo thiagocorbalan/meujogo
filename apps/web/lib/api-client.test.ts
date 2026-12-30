@@ -12,6 +12,7 @@ import {
   ApiTimeoutError,
   apiUpload,
   apiWrite,
+  errorText,
   fieldErrorsOf,
   NetworkError,
 } from "./api-client"
@@ -62,6 +63,19 @@ test.each([new ApiError(400), new ApiError(400, "x", "y", { fields: null }), new
     expect(fieldErrorsOf(error)).toEqual({})
   }
 )
+
+test.each([
+  ["the words of the API", new ApiError(401, "unauthenticated", "Entre para continuar."), "Entre para continuar."],
+  [
+    "that the session is over, without words for it",
+    new ApiError(401, "unauthenticated"),
+    "Sua sessão acabou. Entre em outra aba e volte aqui para tentar de novo.",
+  ],
+  ["that there is no connection", new NetworkError(), "Sem conexão. Tenta de novo em instantes."],
+  ["the same when something before the API refuses", new ApiError(502), "Sem conexão. Tenta de novo em instantes."],
+])("the text of an error tells %s", (_, error, text) => {
+  expect(errorText(error)).toBe(text)
+})
 
 test("keeps the status when the error body is not in the API format", async () => {
   stubFetch(async () => new Response("<html>Bad gateway</html>", { status: 502 }))

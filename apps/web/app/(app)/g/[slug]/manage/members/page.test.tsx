@@ -884,3 +884,21 @@ describe("when somebody else signed in on another tab", () => {
     expect(screen.queryByText(/O grupo passou/)).toBeNull()
   })
 })
+
+test.each([
+  ["the role", () => openSheet("Bia").then(() => pickRole("Admin"))],
+  [
+    "the removal",
+    async () => fireEvent.click((await ask("Igor", "Remover do grupo")).getByRole("button", { name: "Remover" })),
+  ],
+])("with the session over before %s is sent, says so and changes nothing", async (_, tap) => {
+  const { api } = open("owner")
+  await screen.findByText("Bia")
+  vi.mocked(authClient.getSession).mockResolvedValue({ data: null, error: null })
+  await tap()
+
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Sua sessão acabou. Entre em outra aba e volte aqui para tentar de novo."
+  )
+  expect(api.writes()).toEqual([])
+})

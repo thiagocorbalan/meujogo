@@ -447,3 +447,18 @@ test("adds nobody when somebody else signed in on another tab", async () => {
   expect(api.writes()).toEqual([])
   expect(navigation.replace).not.toHaveBeenCalled()
 })
+
+test("says that the session is over, and not that there is no connection, before it adds anybody", async () => {
+  const api = stubApi({})
+  renderInGroup(<Page />, "admin")
+  // The next read, of the access, takes the screen away.
+  auth.getSession.mockResolvedValueOnce({ data: null, error: null }).mockReturnValue(new Promise(() => {}))
+  write("Guga")
+  add("Adicionar 1 jogador")
+
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Sua sessão acabou. Entre em outra aba e volte aqui para tentar de novo."
+  )
+  expect(field()).toHaveProperty("value", "Guga")
+  expect(api.writes()).toEqual([])
+})

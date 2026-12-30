@@ -1,7 +1,7 @@
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { AccountChangedError } from "../../lib/account-errors"
-import { errorText, isSessionOver } from "../../lib/api-client"
+import { errorText, isSessionOver, SESSION_OVER_TEXT } from "../../lib/api-client"
 
 type SaveFailureProps = {
   /** Of the reason, for a control that it describes. */
@@ -30,6 +30,6 @@ export function SaveFailure({ id, error, context }: SaveFailureProps) {
 }
 
 export function failureReason(error: unknown): string {
-  if (isSessionOver(error)) return "Sua sessão acabou. Entre em outra aba e volte aqui para tentar de novo."
+  if (isSessionOver(error)) return SESSION_OVER_TEXT
   return errorText(error)
 }

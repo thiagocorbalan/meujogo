@@ -8,9 +8,14 @@ export type GivenCommand = PendingCommand & {
   readonly clientEventId: string
   /** Its second depends on a match that has to be read again. */
   readonly needsNewClock: boolean
+  /** Whether whoever asked is still there to tell what came out of it. */
+  readonly isAwaited: () => boolean
 }
 
-export type FailedCommand = GivenCommand & { readonly error: unknown }
+export type FailedCommand = GivenCommand & {
+  readonly error: unknown
+  readonly mayBeWritten: boolean
+}
 
 export type CommandsSnapshot = {
   /** Given and without an answer yet, in order. */
@@ -32,8 +37,6 @@ export function createCommandStore() {
 
   return {
     getSnapshot: () => snapshot,
-    /** Whether anybody would see what changes here. */
-    isWatched: () => listeners.size > 0,
     subscribe(onChange: () => void): () => void {
       listeners.add(onChange)
       return () => void listeners.delete(onChange)

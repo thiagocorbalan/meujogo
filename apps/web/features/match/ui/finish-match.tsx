@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import type { GroupRole } from "@meujogo/shared"
 import { useMutation } from "@tanstack/react-query"
@@ -45,10 +45,19 @@ export function FinishMatch({ place: { slug, sessionId }, role, match, submit }:
 }
 
 function useFinish(slug: string, submit: MatchCommands["submit"]) {
+  /** The question cannot be closed while it waits, so it is there for as long as this is. */
+  const isAwaited = useRef(false)
+  useEffect(() => {
+    isAwaited.current = true
+    return () => {
+      isAwaited.current = false
+    }
+  }, [])
+
   return useMutation({
     mutationKey: sessionsKey(slug),
     mutationFn: async () => {
-      const submission = submit({ type: "finish" })
+      const submission = submit({ type: "finish" }, { isAwaited: () => isAwaited.current })
       if (submission.status !== "sent") return null
       const settlement = await submission.settled
       if (!settlement.isDone) throw toAppError(settlement.error)

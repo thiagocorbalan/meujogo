@@ -1,6 +1,7 @@
 import type { Match, MatchEvent, MatchTeam } from "@meujogo/shared"
 import { displayName } from "../../players/player-names"
 import type { EventIntent } from "../application/command-of"
+import type { FailedCommand } from "../application/command-store"
 import type { GatewayCommand } from "../application/match-gateway"
 import { teamsOf } from "../application/on-field"
 
@@ -58,22 +59,33 @@ export function noticeOf(intent: EventIntent, name: string): string {
   }
 }
 
-/** What did not go into the match. The reason comes after it. */
-export function failureText(match: Pick<Match, "teams" | "number">, command: GatewayCommand): string {
+type Failure = Pick<FailedCommand, "command" | "mayBeWritten">
+
+/** Without an answer, only the match can tell whether it worked. */
+export function failureText(match: Pick<Match, "teams" | "number">, { command, mayBeWritten }: Failure, reason: string): string {
+  const { subject, done, whereToCheck } = failedOf(match, command)
+  if (mayBeWritten) return `${subject} pode não ter sido ${done}. Ficamos sem resposta: confira ${whereToCheck}.`
+  return `${subject} não foi ${done}. ${reason}`
+}
+
+function failedOf(match: Pick<Match, "teams" | "number">, command: GatewayCommand) {
+  const recorded = (subject: string, whereToCheck: string) => ({ subject, done: "registrado", whereToCheck })
   switch (command.type) {
     case "goal":
-      return `${command.isPenalty ? "Gol de pênalti" : "Gol"} de ${playerNameIn(match, command.playerId)} não foi registrado.`
+      return recorded(`${command.isPenalty ? "Gol de pênalti" : "Gol"} de ${playerNameIn(match, command.playerId)}`, "o placar")
     case "own_goal":
-      return `Gol contra de ${playerNameIn(match, command.playerId)} não foi registrado.`
+      return recorded(`Gol contra de ${playerNameIn(match, command.playerId)}`, "o placar")
     case "missed_penalty":
-      return `Pênalti de ${playerNameIn(match, command.playerId)} não foi registrado.`
-    case "assist":
-      return `Assistência de ${playerNameIn(match, command.assistPlayerId)} não foi registrada.`
+      return recorded(`Pênalti de ${playerNameIn(match, command.playerId)}`, "a linha do tempo")
+    case "assist": {
+      const subject = `Assistência de ${playerNameIn(match, command.assistPlayerId)}`
+      return { subject, done: "registrada", whereToCheck: "a linha do tempo" }
+    }
     case "pause":
-      return "A pausa não foi registrada."
+      return { subject: "A pausa", done: "registrada", whereToCheck: "o cronômetro" }
     case "resume":
-      return "A volta do cronômetro não foi registrada."
+      return { subject: "A volta do cronômetro", done: "registrada", whereToCheck: "o cronômetro" }
     case "finish":
-      return `A partida ${String(match.number)} não foi encerrada.`
+      return { subject: `A partida ${String(match.number)}`, done: "encerrada", whereToCheck: "a partida" }
   }
 }

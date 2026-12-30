@@ -18,11 +18,19 @@ export interface MatchGateway {
   send(command: GatewayCommand): Promise<SendResult>
 }
 
-/** Nobody gave an answer that says what happened, so what was sent may have been written. Trying later can work. */
+/** The match cannot be read or changed now. Trying later can work. */
 export class GatewayUnavailable extends Error {
   constructor(cause?: unknown) {
     super("The match could not be reached", { cause })
     this.name = "GatewayUnavailable"
+  }
+}
+
+/** It was sent, and nobody said what became of it: it may have been written. */
+export class AnswerLost extends GatewayUnavailable {
+  constructor(cause?: unknown) {
+    super(cause)
+    this.name = "AnswerLost"
   }
 }
 

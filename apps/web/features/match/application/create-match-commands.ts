@@ -26,15 +26,19 @@ export type Submission =
   | { readonly status: "ignored" }
   | { readonly status: "refused" }
 
+/** Who tells by itself what came out of the command, while it is there. */
+type Asker = Pick<GivenCommand, "isAwaited">
+
 export type MatchCommands = {
   /** The only way in for whatever changes the match. */
-  submit: (intent: MatchIntent) => Submission
+  submit: (intent: MatchIntent, asker?: Asker) => Submission
   getSnapshot: () => CommandsSnapshot
   subscribe: CommandStore["subscribe"]
   /** For a failure that turned out to have worked. */
   forget: (failure: FailedCommand) => void
 }
 
+const NOBODY: Asker = { isAwaited: () => false }
 const IGNORED: Submission = { status: "ignored" }
 
 /** Shows each command at once, and lets through only what holds in the match of the screen. */
@@ -45,13 +49,13 @@ export function createMatchCommands(options: MatchCommandsOptions): MatchCommand
   const delivery = createCommandDelivery({ ...delivering, store, ids })
   const taps = createTapFilter()
 
-  function submit(intent: MatchIntent): Submission {
+  function submit(intent: MatchIntent, asker = NOBODY): Submission {
     const server = readServer()
     const moment = now()
     if (!server || !isKnown(intent, server) || taps.isRepeated(intent, moment.ms) || isClockChanging(intent)) return IGNORED
 
     const shown = buildMatchView(server, store.getSnapshot().pending)
-    const given = give(intent, shown, moment)
+    const given = give(intent, shown, moment, asker)
     if (!given) return IGNORED
     const state = stateOf(shown, server.assistsEnabled)
     const change = changeOf(state, given, shown)
@@ -67,7 +71,12 @@ export function createMatchCommands(options: MatchCommandsOptions): MatchCommand
     return { status: "sent", command: given.command, settled: delivery.enqueue(given) }
   }
 
-  function give(intent: MatchIntent, match: ReceivedMatch, moment: DeviceMoment): GivenCommand | null {
+  function give(
+    intent: MatchIntent,
+    match: ReceivedMatch,
+    moment: DeviceMoment,
+    { isAwaited }: Asker
+  ): GivenCommand | null {
     const clientEventId = ids.next(intent, match)
     const command = commandOf(intent, { match, momentMs: moment.ms, clientEventId })
     if (!command) return null
@@ -75,6 +84,7 @@ export function createMatchCommands(options: MatchCommandsOptions): MatchCommand
       intent,
       command,
       clientEventId,
+      isAwaited,
       momentMs: moment.ms,
       givenAtMs: serverTimeAt(match, moment.ms),
       needsNewClock: isOfClock(command) || (isEventIntent(intent) && hasClockStopped(match, moment)),

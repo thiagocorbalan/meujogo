@@ -4,10 +4,12 @@ const WEB_ROOT = path.resolve(import.meta.dirname, "..")
 const MATCH_ROOT = path.join(WEB_ROOT, "features/match")
 /** Outside the feature, what some layer may import. */
 const SHARED_MODULES = ["lib/api-client", "lib/server-clock"]
+/** Outside the feature, what holds to the same as the use cases, which import it. */
+const APPLICATION_MODULES = ["lib/server-clock"]
 
 /** What each layer may import from the app. `ui` puts the others together, and may import anything. */
 const ALLOWED_TARGETS = {
-  application: ["application", "lib/server-clock"],
+  application: ["application", ...APPLICATION_MODULES],
   adapters: ["application", "adapters", ...SHARED_MODULES],
 }
 
@@ -34,13 +36,18 @@ const BROWSER_GLOBALS = [
   "WebSocket",
 ]
 
+function moduleOf(file) {
+  return path.relative(WEB_ROOT, file).replace(/\.[jt]sx?$/, "")
+}
+
 function layerOf(file) {
+  if (APPLICATION_MODULES.includes(moduleOf(file))) return "application"
   const [layer, ...rest] = path.relative(MATCH_ROOT, file).split(path.sep)
   return rest.length > 0 && layer in ALLOWED_TARGETS ? layer : null
 }
 
 function targetOf(resolved) {
-  const inWeb = path.relative(WEB_ROOT, resolved).replace(/\.[jt]sx?$/, "")
+  const inWeb = moduleOf(resolved)
   if (SHARED_MODULES.includes(inWeb)) return inWeb
   const [first, ...rest] = path.relative(MATCH_ROOT, resolved).split(path.sep)
   return first === ".." || rest.length === 0 ? "outside" : first

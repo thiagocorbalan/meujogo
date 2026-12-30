@@ -7,8 +7,9 @@ import {
   type ResumeRequest,
   type SetAssistRequest,
 } from "@meujogo/shared"
-import { ApiError, apiGet, apiWrite } from "../../../lib/api-client"
+import { ApiError, apiGet, apiWrite, mayHaveBeenWritten } from "../../../lib/api-client"
 import {
+  AnswerLost,
   GatewayUnavailable,
   SignInRequired,
   type GatewayCommand,
@@ -40,12 +41,13 @@ export function createHttpMatchGateway({ path, receive, confirmSender }: HttpMat
 
   async function send(command: GatewayCommand): Promise<SendResult> {
     const write = writeOf(command)
+    await confirmSender()
     try {
-      await confirmSender()
       const match = await apiWrite(write.method, `${path}${write.path}`, matchSchema, write.body)
       return { status: "accepted", match: receive(match) }
     } catch (error) {
       const failure = toGatewayError(error)
+      if (failure instanceof GatewayUnavailable && mayHaveBeenWritten(error)) throw new AnswerLost(error)
       if (!(failure instanceof ApiError) || failure.code === null) throw failure
       return { status: "rejected", code: failure.code, message: failure.message, cause: failure }
     }
@@ -86,7 +88,6 @@ function sendable(seconds: number): number {
 
 /** Leaves alone what the API itself said about the request. */
 function toGatewayError(error: unknown): unknown {
-  if (error instanceof GatewayUnavailable || error instanceof SignInRequired) return error
   // It did answer, but with something that is not a match.
   if (!(error instanceof ApiError)) return new GatewayUnavailable(error)
   if (error.status === 401) return new SignInRequired(error)

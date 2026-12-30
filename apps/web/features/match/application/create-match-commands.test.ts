@@ -3,7 +3,7 @@ import { buildMatchView } from "./build-match-view"
 import { idIn } from "./command-ids"
 import { createMatchCommands, REPEATED_TAP_MS, type MatchCommands } from "./create-match-commands"
 import type { MatchIntent } from "./command-of"
-import { CommandRefused, GatewayUnavailable, SignInRequired, type GatewayCommand, type ReceivedMatch } from "./match-gateway"
+import { AnswerLost, CommandRefused, GatewayUnavailable, SignInRequired, type GatewayCommand, type ReceivedMatch } from "./match-gateway"
 import { newestMatch } from "./newest-match"
 import { exampleMatch, idOf, instant, PLAYERS } from "./testing/example"
 import { FakeGateway } from "./testing/fake-gateway"
@@ -174,7 +174,7 @@ describe("a command that did not work", () => {
     expect(shown().score).toEqual({ a: 0, b: 0 })
     const { failures } = commands.getSnapshot()
     expect(failures).toMatchObject([{ error: { code: "match_not_running", message: LATE } }])
-    expect(onFailure).toHaveBeenCalledExactlyOnceWith(failures[0], false)
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith(failures[0])
   })
 
   test.each([
@@ -271,15 +271,15 @@ describe("a command that did not work", () => {
     expect([submitLater(goalOf(ANA)), submitLater(goalOf(ANA))].map(idIn)).toEqual([idOf(101), idIn(other)])
   })
 
-  test("with the end of the match waiting for it, tells both to who is not looking", async () => {
+  test("with the end of the match waiting for it, tells both, and only the one that was sent may be written", async () => {
     submit(goalOf(ANA))
     submit({ type: "finish" })
     await arrive()
-    gateway.answer(new GatewayUnavailable())
+    gateway.answer(new AnswerLost())
     await arrive()
 
-    expect(onFailure.mock.calls.map(([{ command }, isWatched]) => [command.type, isWatched])).toEqual([
-      ["goal", false],
+    expect(onFailure.mock.calls.map(([{ command, mayBeWritten }]) => [command.type, mayBeWritten])).toEqual([
+      ["goal", true],
       ["finish", false],
     ])
   })

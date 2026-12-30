@@ -46,8 +46,6 @@ type VestProps = Omit<React.ComponentProps<"svg">, "children" | "color"> & VestF
    * tema em que somem, como o branco no claro e o preto no escuro.
    */
   onHero?: boolean
-  /** Nome acessível. Sem ele o colete é decorativo: ele sempre vem ao lado do nome do time. */
-  label?: string
 }
 
 const LIGHT_SURFACE = "#FFFFFF"
@@ -66,14 +64,13 @@ const OUTLINES = {
   hero: "text-white/60",
 } as const
 
-function Vest({ color, hex, size = "md", onHero = false, label, className, ...props }: VestProps) {
+/** Decorativo: ele sempre vem ao lado do nome do time. */
+function Vest({ color, hex, size = "md", onHero = false, className, ...props }: VestProps) {
   const outlineTheme = vanishingTheme(color, hex, onHero)
   return (
     <svg
       viewBox="0 0 24 24"
-      role={label ? "img" : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
+      aria-hidden="true"
       focusable="false"
       data-slot="vest"
       data-color={color ?? hex}

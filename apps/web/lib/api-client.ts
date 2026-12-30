@@ -109,7 +109,7 @@ export function fieldErrorsOf(error: unknown): Record<string, string> {
 }
 
 /** Without an answer from the API itself, what was sent may have been written: repeating it could duplicate it. */
-export function mayHaveBeenWritten(error: Error): boolean {
+export function mayHaveBeenWritten(error: unknown): boolean {
   return !(error instanceof ApiError && error.code !== null)
 }
 

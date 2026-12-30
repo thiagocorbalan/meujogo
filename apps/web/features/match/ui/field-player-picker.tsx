@@ -1,6 +1,7 @@
 import type { MatchTeam } from "@meujogo/shared"
 import { PlayerPicker } from "@meujogo/ui/components/mj/player-picker"
 import { pickerPlayer } from "../../players/picker-player"
+import { useSettled } from "./use-settled"
 
 type FieldPlayerPickerProps = {
   label: string
@@ -10,6 +11,7 @@ type FieldPlayerPickerProps = {
 
 /** Who is on the field, by team. */
 export function FieldPlayerPicker({ label, teams, onChoose }: FieldPlayerPickerProps) {
+  const settled = useSettled()
   return (
     <PlayerPicker
       label={label}
@@ -19,7 +21,7 @@ export function FieldPlayerPicker({ label, teams, onChoose }: FieldPlayerPickerP
         players: players.map(pickerPlayer),
       }))}
       emptyMessage="Não tem ninguém em campo."
-      onChoose={onChoose}
+      onChoose={settled(onChoose)}
     />
   )
 }

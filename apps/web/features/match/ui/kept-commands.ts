@@ -30,15 +30,12 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, email: string):
   const { slug, sessionId } = place
   const readMatch = () => queryClient.getQueryData(matchQuery(place).queryKey)
 
-  function handleFailure(failure: FailedCommand, isWatched: boolean): void {
-    const { command, error } = failure
-    const reason = toAppError(error)
+  function handleFailure(failure: FailedCommand): void {
+    const reason = toAppError(failure.error)
     refreshAfterRefusal(queryClient, slug, reason)
     const match = readMatch()
-    // The question that asked for the end tells why it did not happen, while it is on the screen.
-    const isTold = command.type === "finish" && isWatched
-    if (isTold || !match || !isStillSignedIn(queryClient, email)) return
-    toastFailure(`${failureText(match, command)} ${failureReason(reason)}`, { id: toastIdOf(failure) })
+    if (failure.isAwaited() || !match || !isStillSignedIn(queryClient, email)) return
+    toastFailure(failureText(match, failure, failureReason(reason)), { id: toastIdOf(failure) })
   }
 
   return createMatchCommands({

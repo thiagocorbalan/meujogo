@@ -3,6 +3,7 @@ import { idIn } from "./command-ids"
 import { commandOf } from "./command-of"
 import type { CommandStore, FailedCommand, GivenCommand } from "./command-store"
 import {
+  AnswerLost,
   CommandRefused,
   GatewayUnavailable,
   type GatewayCommand,
@@ -20,7 +21,7 @@ export type CommandDeliveryOptions = {
   ids: CommandIds
   storeMatch: (match: ReceivedMatch) => Promise<void>
   /** What is on the screen may be old by then, or there may be no screen at all. */
-  onFailure: (failure: FailedCommand, isWatched: boolean) => void
+  onFailure: (failure: FailedCommand) => void
 }
 
 /** Sends one at a time, in the order they were given. */
@@ -69,10 +70,12 @@ export function createCommandDelivery({ gateway, store, ids, storeMatch, onFailu
     const dependents = store.getSnapshot().pending.filter((other) => other !== given && dependsOn(other, given))
     for (const dependent of dependents) dropped.set(dependent, error)
     store.remove([given, ...dependents])
-    if (given.command.type !== "finish") store.addFailure({ ...given, error })
+    const failure = { ...given, error, mayBeWritten: error instanceof AnswerLost }
+    if (given.command.type !== "finish") store.addFailure(failure)
+    onFailure(failure)
     // An assist goes without saying with its goal, but the match that did not end does not.
-    for (const failed of [given, ...dependents.filter(({ command }) => command.type === "finish")]) {
-      onFailure({ ...failed, error }, store.isWatched())
+    for (const dependent of dependents) {
+      if (dependent.command.type === "finish") onFailure({ ...dependent, error, mayBeWritten: false })
     }
   }
 

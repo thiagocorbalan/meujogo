@@ -100,3 +100,18 @@ test("the screens put everything together", async () => {
 
   expect(await violationsOf(code, "ui/match-screen.tsx")).toEqual([])
 })
+
+describe("the clock of the server, which the use cases have from outside", () => {
+  test.each([
+    `import { useState } from "react"`,
+    `import { apiGet } from "./api-client"`,
+    `import { deviceNow } from "./device-clock"`,
+    `export const read = () => window.performance`,
+  ])("cannot have %s", async (code) => {
+    expect(await violationsOf(code, "../../lib/server-clock.ts")).toHaveLength(1)
+  })
+
+  test("does not hold the rest of lib", async () => {
+    expect(await violationsOf(`import { useState } from "react"`, "../../lib/device-clock.ts")).toEqual([])
+  })
+})

@@ -1,6 +1,5 @@
 import { useState } from "react"
 import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
-import { deviceNow } from "../../../lib/device-clock"
 import { SheetStep } from "../../forms/sheet-step"
 import type { EventIntent } from "../application/command-of"
 import type { ReceivedMatch } from "../application/match-gateway"
@@ -8,9 +7,7 @@ import { hasGoalkeeperAgainst, teamsOf } from "../application/on-field"
 import { FieldPlayerPicker } from "./field-player-picker"
 import { MatchSheet } from "./match-sheet"
 import { playerNameIn } from "./match-texts"
-
-/** The second tap of a double one on the player falls on what takes the place of the list. */
-const SETTLING_MS = 500
+import { useSettled } from "./use-settled"
 
 type PenaltyIntent = Extract<EventIntent, { type: "goal" | "missed_penalty" }>
 
@@ -47,10 +44,7 @@ function PenaltySteps({ match, onRecord }: Omit<PenaltySheetProps, "isOpen" | "o
 type ResultStepProps = { match: ReceivedMatch; kickerId: string; onRecord: (intent: PenaltyIntent) => void }
 
 function ResultStep({ match, kickerId, onRecord }: ResultStepProps) {
-  const [shownAtMs] = useState(deviceNow)
-  function record(intent: PenaltyIntent): void {
-    if (deviceNow() - shownAtMs >= SETTLING_MS) onRecord(intent)
-  }
+  const record = useSettled()(onRecord)
   const miss = (result: "saved" | "off_target") => record({ type: "missed_penalty", playerId: kickerId, result })
   return (
     <SheetStep title="Deu o quê?" description={playerNameIn(match, kickerId)}>

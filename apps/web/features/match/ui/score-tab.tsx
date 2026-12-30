@@ -10,11 +10,14 @@ import { assistantsOf } from "../application/on-field"
 import { OwnGoalSheet } from "./own-goal-sheet"
 import { PenaltySheet } from "./penalty-sheet"
 import { ASSIST_STEP_MS, type Scoring } from "./use-scoring"
+import { useSettled } from "./use-settled"
+
+type OpenSheet = "own_goal" | "penalty" | null
 
 type ScoreTabProps = { match: ReceivedMatch; scoring: Scoring }
 
 export function ScoreTab({ match, scoring }: ScoreTabProps) {
-  const [openSheet, setOpenSheet] = useState<"own_goal" | "penalty" | null>(null)
+  const [openSheet, setOpenSheet] = useState<OpenSheet>(null)
   const { a, b } = match.teams
   const close = () => setOpenSheet(null)
   function recordOnce(intent: EventIntent): void {
@@ -28,8 +31,8 @@ export function ScoreTab({ match, scoring }: ScoreTabProps) {
     <div className="flex flex-col gap-4">
       <p className="text-[13px] leading-tight font-medium text-muted-foreground">Toque no jogador para marcar o gol</p>
       <div className="grid grid-cols-2 items-start gap-3">
-        <TeamSide match={match} team={a} goals={match.score.a} scoring={scoring} />
-        <TeamSide match={match} team={b} goals={match.score.b} scoring={scoring} />
+        <TeamSide match={match} team={a} goals={match.score.a} scoring={scoring} openSheet={openSheet} />
+        <TeamSide match={match} team={b} goals={match.score.b} scoring={scoring} openSheet={openSheet} />
       </div>
       <OperatorActions onOwnGoal={() => setOpenSheet("own_goal")} onPenalty={() => setOpenSheet("penalty")} />
       <OwnGoalSheet isOpen={openSheet === "own_goal"} match={match} onRecord={recordOnce} onClose={close} />
@@ -38,12 +41,20 @@ export function ScoreTab({ match, scoring }: ScoreTabProps) {
   )
 }
 
-type TeamSideProps = { match: ReceivedMatch; team: MatchTeam; goals: number; scoring: Scoring }
+type TeamSideProps = {
+  match: ReceivedMatch
+  team: MatchTeam
+  goals: number
+  scoring: Scoring
+  /** Covers the panel while there is one. */
+  openSheet: OpenSheet
+}
 
-function TeamSide({ match, team, goals, scoring }: TeamSideProps) {
+function TeamSide({ match, team, goals, scoring, openSheet }: TeamSideProps) {
   const { scoreGoal, chooseAssist, skipAssist, assistStep } = scoring
   const { lockedIds, lock } = useTapLock()
   const step = assistStep?.teamId === team.id ? assistStep : null
+  const settled = useSettled(`${String(step?.goalEventId)} ${String(openSheet)}`)
   const focusKept = useFocusKeptIn(step?.goalEventId)
   const goalsOf = (id: string) => match.events.filter(({ type, playerId }) => type === "goal" && playerId === id).length
 
@@ -54,8 +65,8 @@ function TeamSide({ match, team, goals, scoring }: TeamSideProps) {
           key={step.goalEventId}
           hex={team.colorHex}
           players={assistantsOf(match, { teamId: team.id, playerId: step.scorerId }).map(pickerPlayer)}
-          onChoose={chooseAssist}
-          onSkip={skipAssist}
+          onChoose={settled(chooseAssist)}
+          onSkip={settled(skipAssist)}
           durationMs={ASSIST_STEP_MS}
         />
       ) : (
@@ -67,9 +78,9 @@ function TeamSide({ match, team, goals, scoring }: TeamSideProps) {
               goalkeeper={player.role === "goalkeeper"}
               goals={goalsOf(player.id)}
               disabled={lockedIds.includes(player.id)}
-              onScore={() => {
+              onScore={settled(() => {
                 if (scoreGoal(player.id)) lock(player.id)
-              }}
+              })}
             />
           ))}
         </TeamPanel>

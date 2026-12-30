@@ -1,6 +1,6 @@
 import { matchSchema, type Match } from "@meujogo/shared"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import { GatewayUnavailable, SignInRequired, type GatewayCommand } from "../application/match-gateway"
+import { AnswerLost, GatewayUnavailable, SignInRequired, type GatewayCommand } from "../application/match-gateway"
 import { exampleMatch, idOf, PLAYERS } from "../application/testing/example"
 import { createHttpMatchGateway } from "./http-match-gateway"
 
@@ -112,5 +112,21 @@ describe("reading", () => {
     refuse(404, { code: "not_found", message: "Não encontramos." })
 
     expect(await gateway.load()).toBeNull()
+  })
+})
+
+describe("whether what was sent may have been written", () => {
+  test.each([
+    ["without a connection", () => failWith(new TypeError("Failed to fetch")), true],
+    ["at a gateway in the way", () => refuse(502, null), true],
+    ["when the answer is not a match", () => refuse(200, {}), true],
+    ["when the API itself says that it could not", () => refuse(503, { code: "session_busy", message: "Tenta de novo." }), false],
+    ["when it was not even sent", () => confirmSender.mockRejectedValue(new GatewayUnavailable()), false],
+  ])("%s", async (_, prepare, expected) => {
+    prepare()
+    const error: unknown = await gateway.send(FINISH).catch((reason: unknown) => reason)
+
+    expect(error).toBeInstanceOf(GatewayUnavailable)
+    expect(error instanceof AnswerLost).toBe(expected)
   })
 })

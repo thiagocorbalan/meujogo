@@ -46,6 +46,7 @@ const match = {
   teams: { a: teamA, b: { ...teamA, id: TEAM_B, players: [] } },
   startedAt: "2026-12-29T23:00:00.000Z",
   endedAt: null,
+  endedBy: null,
   pauses: [
     {
       clientEventId: PAUSE,

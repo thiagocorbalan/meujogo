@@ -60,6 +60,7 @@ export function matchOf(fields: Partial<Match> = {}): Match {
     },
     startedAt: "2026-11-10T23:00:00.000Z",
     endedAt: null,
+    endedBy: null,
     pauses: [],
     events: [],
     voidedEventIds: [],

@@ -52,6 +52,7 @@ export function exampleMatch(fields: Partial<ReceivedMatch> = {}): ReceivedMatch
     },
     startedAt: instant(0),
     endedAt: null,
+    endedBy: null,
     pauses: [],
     events: [],
     voidedEventIds: [],

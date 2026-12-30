@@ -16,6 +16,7 @@ import { AUTHORIZE_GROUP_MEMBER } from "../kernel/group-access.js"
 import { hasMinimumRole, type GroupRole } from "../kernel/group-role.js"
 import { IMAGE_STORE } from "../kernel/image-store.js"
 import { TRANSACTION_RUNNER } from "../kernel/transaction-runner.js"
+import { VENUE_VESTS } from "../kernel/venue-vests.js"
 import { ACCOUNT_ATTENDANCE } from "../modules/sessions/application/ports/account-attendance.js"
 import { ROSTER_READER } from "../modules/sessions/application/ports/attendance-roster.js"
 import { ATTENDANCE_WRITER } from "../modules/sessions/application/ports/attendance-writer.js"
@@ -27,6 +28,10 @@ import {
   OPEN_SESSIONS_LOCK,
   SESSION_LOCK,
 } from "../modules/sessions/application/ports/session-lock.js"
+import {
+  SETUP_READER,
+  SETUP_WRITER,
+} from "../modules/sessions/application/ports/setup-store.js"
 import { VEST_SET_READER } from "../modules/sessions/application/ports/vest-set-reader.js"
 import { SessionTransactionRunner } from "../modules/sessions/infrastructure/session-transaction-runner.js"
 import { SESSION_ERROR_RESPONSES } from "../modules/sessions/presentation/session-error-responses.js"
@@ -51,6 +56,7 @@ export async function openSessionsApp(
   const shared = [
     { provide: DATABASE, useValue: null },
     { provide: TRANSACTION_RUNNER, useValue: store },
+    { provide: VENUE_VESTS, useValue: store.venueVests },
     {
       provide: IMAGE_STORE,
       useValue: { urlOf: (key: string) => `https://api.test/uploads/${key}` },
@@ -119,6 +125,8 @@ export async function openSessionsApp(
     DRAW_WRITER,
     PLAYER_ATTRIBUTES_READER,
     VEST_SET_READER,
+    SETUP_READER,
+    SETUP_WRITER,
   ]) {
     builder.overrideProvider(port).useValue(store)
   }

@@ -4,6 +4,7 @@ import {
   AnswerDeadlinePassedError,
   AttendanceChangedError,
   GoalkeeperLimitReachedError,
+  GoalkeepersLockedError,
   InvalidTransitionError,
   NoOpenSpotError,
   NotEnoughPlayersError,
@@ -14,6 +15,7 @@ import {
   SessionSameDayError,
   TeamsLockedError,
   TooManyPlayersError,
+  VestAlreadyTakenError,
 } from "../domain/session-errors.js"
 
 export const SESSION_ERROR_RESPONSES: DomainErrorResponses = {
@@ -72,6 +74,15 @@ export const SESSION_ERROR_RESPONSES: DomainErrorResponses = {
   [new AttendanceChangedError().code]: {
     status: HttpStatus.CONFLICT,
     message: "A presença mudou. Sorteia de novo.",
+  },
+  [new VestAlreadyTakenError("").code]: {
+    status: HttpStatus.CONFLICT,
+    message: (details) =>
+      `Essa cor já é do ${(details as VestAlreadyTakenError["details"]).teamName}.`,
+  },
+  [new GoalkeepersLockedError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "A 1ª partida já começou. Coletes e goleiros estão definidos.",
   },
 }
 

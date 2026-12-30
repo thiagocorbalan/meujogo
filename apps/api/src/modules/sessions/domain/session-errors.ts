@@ -75,3 +75,30 @@ export class InvalidLineupError extends DomainError {
   readonly code = "validation_failed"
   override readonly field = "teams"
 }
+
+export class VestAlreadyTakenError extends DomainError {
+  readonly code = "vest_already_taken"
+  override readonly details: { readonly teamName: string }
+
+  constructor(teamName: string) {
+    super()
+    this.details = { teamName }
+  }
+}
+
+export class GoalkeepersLockedError extends DomainError {
+  readonly code = "goalkeepers_locked"
+}
+
+/** Something chosen on a screen that is older than the session, or did not come from it. */
+export class InvalidSetupError extends DomainError {
+  readonly code = "validation_failed"
+  override readonly details: {
+    readonly fields: Readonly<Record<string, readonly string[]>>
+  }
+
+  constructor(field: string, text: string) {
+    super()
+    this.details = { fields: { [field]: [text] } }
+  }
+}

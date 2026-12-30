@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest"
 import {
+  GoalkeepersLockedError,
   InvalidTransitionError,
   SessionAlreadyStartedError,
   TeamsLockedError,
 } from "./session-errors.js"
 import {
   requireCancelable,
+  requireSetupOpen,
   requireTeamsUnlocked,
   requireTransition,
   type SessionStatus,
@@ -77,5 +79,21 @@ describe("requireTeamsUnlocked (RN-046, RN-047)", () => {
     ["canceled", InvalidTransitionError],
   ] as const)("refuses %s", (status, error) => {
     expect(() => requireTeamsUnlocked(status)).toThrow(error)
+  })
+})
+
+describe("requireSetupOpen (RN-048, RN-051)", () => {
+  it("allows drawn teams", () => {
+    expect(() => requireSetupOpen("drawn")).not.toThrow()
+  })
+
+  it.each([
+    ["preparing", InvalidTransitionError],
+    ["canceled", InvalidTransitionError],
+    ["in_progress", GoalkeepersLockedError],
+    ["closed", GoalkeepersLockedError],
+    ["voided", GoalkeepersLockedError],
+  ] as const)("refuses %s", (status, error) => {
+    expect(() => requireSetupOpen(status)).toThrow(error)
   })
 })

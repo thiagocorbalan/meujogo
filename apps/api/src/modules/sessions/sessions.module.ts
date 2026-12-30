@@ -7,18 +7,19 @@ import {
   TRANSACTION_RUNNER,
   type TransactionRunner,
 } from "../../kernel/transaction-runner.js"
+import { VENUE_VESTS, type VenueVests } from "../../kernel/venue-vests.js"
 import { AnswerMyAttendance } from "./application/answer-my-attendance.js"
 import { AttendanceRecorder } from "./application/attendance-recorder.js"
 import { CancelAccountAttendance } from "./application/cancel-account-attendance.js"
 import { CancelSession } from "./application/cancel-session.js"
 import { ChangeAttendance } from "./application/change-attendance.js"
 import { CreateSession } from "./application/create-session.js"
+import { DescribeSession } from "./application/describe-session.js"
 import { DrawPoolLoader } from "./application/draw-pool-loader.js"
 import { DrawStateLoader } from "./application/draw-state-loader.js"
 import { FollowPlayerStatus } from "./application/follow-player-status.js"
 import { GetAttendance } from "./application/get-attendance.js"
 import { GetCurrentSession } from "./application/get-current-session.js"
-import { GetSessionTeams } from "./application/get-session-teams.js"
 import { GetSession } from "./application/get-session.js"
 import {
   ACCOUNT_ATTENDANCE,
@@ -71,6 +72,12 @@ import {
   type SessionScheduler,
 } from "./application/ports/session-scheduler.js"
 import {
+  SETUP_READER,
+  SETUP_WRITER,
+  type SetupReader,
+  type SetupWriter,
+} from "./application/ports/setup-store.js"
+import {
   VEST_SET_READER,
   type VestSetReader,
 } from "./application/ports/vest-set-reader.js"
@@ -79,6 +86,7 @@ import { PreviewLineup } from "./application/preview-lineup.js"
 import { PromoteFromQueue } from "./application/promote-from-queue.js"
 import { ReopenAttendance } from "./application/reopen-attendance.js"
 import { SaveDraw } from "./application/save-draw.js"
+import { SaveSetup } from "./application/save-setup.js"
 import { SetPlayerAttendance } from "./application/set-player-attendance.js"
 import { DrizzleAccountAttendance } from "./infrastructure/drizzle-account-attendance.js"
 import { DrizzleAttendance } from "./infrastructure/drizzle-attendance.js"
@@ -88,11 +96,13 @@ import { DrizzlePlayerRegistry } from "./infrastructure/drizzle-player-registry.
 import { DrizzleSessionReader } from "./infrastructure/drizzle-session-reader.js"
 import { DrizzleSessionScheduler } from "./infrastructure/drizzle-session-scheduler.js"
 import { DrizzleSessionWriter } from "./infrastructure/drizzle-session-writer.js"
+import { DrizzleSetup } from "./infrastructure/drizzle-setup.js"
 import { SessionTransactionRunner } from "./infrastructure/session-transaction-runner.js"
 import { AttendanceController } from "./presentation/attendance.controller.js"
 import { DrawController } from "./presentation/draw.controller.js"
 import { SessionPresenter } from "./presentation/session-presenter.js"
 import { SessionsController } from "./presentation/sessions.controller.js"
+import { SetupController } from "./presentation/setup.controller.js"
 
 // The limit of `randomInt`.
 const SEEDS = 2 ** 48 - 1
@@ -159,6 +169,13 @@ const adapters: Provider[] = [
     inject: [DATABASE],
     useFactory: (db: Database) => new DrizzleDrawWriter(db),
   },
+  {
+    provide: DrizzleSetup,
+    inject: [DATABASE],
+    useFactory: (db: Database) => new DrizzleSetup(db),
+  },
+  { provide: SETUP_READER, useExisting: DrizzleSetup },
+  { provide: SETUP_WRITER, useExisting: DrizzleSetup },
   { provide: GOAL_HISTORY, useValue: NO_GOALS },
 ]
 
@@ -183,9 +200,13 @@ const useCases: Provider[] = [
     useFactory: (sessions: SessionFinder) => new GetSession(sessions),
   },
   {
-    provide: GetSessionTeams,
-    inject: [ROSTER_READER],
-    useFactory: (rosters: RosterReader) => new GetSessionTeams(rosters),
+    provide: DescribeSession,
+    inject: [ROSTER_READER, SETUP_READER, VEST_SET_READER],
+    useFactory: (
+      rosters: RosterReader,
+      setups: SetupReader,
+      vests: VestSetReader
+    ) => new DescribeSession(rosters, setups, vests),
   },
   {
     provide: CancelSession,
@@ -316,6 +337,26 @@ const drawUseCases: Provider[] = [
   },
 ]
 
+const setupUseCases: Provider[] = [
+  {
+    provide: SaveSetup,
+    inject: [
+      SessionTransactionRunner,
+      SESSION_LOCK,
+      ROSTER_READER,
+      SETUP_WRITER,
+      VENUE_VESTS,
+    ],
+    useFactory: (
+      transactions: TransactionRunner,
+      sessions: SessionLock,
+      rosters: RosterReader,
+      writer: SetupWriter,
+      venues: VenueVests
+    ) => new SaveSetup(transactions, sessions, rosters, writer, venues),
+  },
+]
+
 const offeredToOtherModules: Provider[] = [
   {
     provide: PLAYER_GAMES,
@@ -343,13 +384,19 @@ const offeredToOtherModules: Provider[] = [
 
 @Global()
 @Module({
-  controllers: [SessionsController, AttendanceController, DrawController],
+  controllers: [
+    SessionsController,
+    AttendanceController,
+    DrawController,
+    SetupController,
+  ],
   providers: [
     SessionPresenter,
     ...adapters,
     ...useCases,
     ...attendanceUseCases,
     ...drawUseCases,
+    ...setupUseCases,
     ...offeredToOtherModules,
   ],
   exports: [PLAYER_GAMES, ACCOUNT_GAMES],

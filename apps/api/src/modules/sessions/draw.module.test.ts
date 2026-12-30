@@ -335,7 +335,7 @@ describe("the teams of a draw (RN-042, RN-045, RN-095)", () => {
   )
 
   it("follows the default vests of the venue, and saves the same colors", async () => {
-    store.vestSet = [
+    store.tables.vestSet = [
       { name: "Verde", hex: "#2E9E4F", isDefault: false },
       { name: "Azul", hex: "#2F6FD6", isDefault: true },
     ]

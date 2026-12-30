@@ -110,10 +110,11 @@ type OptionsStepProps = Pick<EmptyGoal, "fallbacks"> & {
 /** Only the ways out that somebody can take. */
 function OptionsStep({ teamName, fallbacks, failure, onLeaveEmpty, onGuest, onSwap }: OptionsStepProps) {
   const canSwap = fallbacks.fieldPlayerIds.length > 0 && fallbacks.replacementIds.length > 0
+  const canFill = canSwap || fallbacks.guestIds.length > 0
   return (
     <StepPanel
       title={`${teamName} está sem goleiro`}
-      description="Dá para jogar assim mesmo, ou pôr alguém no gol."
+      description={canFill ? "Dá para jogar assim mesmo, ou pôr alguém no gol." : "Dá para jogar assim mesmo."}
       failure={failure}
     >
       <ListGroup>

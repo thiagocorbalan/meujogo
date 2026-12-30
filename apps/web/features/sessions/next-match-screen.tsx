@@ -1,0 +1,229 @@
+"use client"
+
+import { useEffect, useRef, type RefObject } from "react"
+import { useParams, useRouter } from "next/navigation"
+import type { GroupRole, Session } from "@meujogo/shared"
+import { toast } from "@meujogo/ui/components/ui/sonner"
+import { useQuery, type UseQueryResult } from "@tanstack/react-query"
+import { LeaveDialog } from "../forms/leave-dialog"
+import { DetailScreen } from "../group-shell/detail-screen"
+import { LoadError } from "../group-shell/load-error"
+import { isAdminRole } from "../group-shell/roles"
+import { useCurrentGroup } from "../group-shell/use-current-group"
+import { useSessionLive } from "../live/use-session-live"
+import { useSettled } from "../match/ui/use-settled"
+import { focusTitle } from "../navigation/focus-title"
+import { useLeaveGuard } from "../navigation/use-leave-guard"
+import { ChangeNotice } from "./change-notice"
+import { ClosedGame } from "./closed-game"
+import { EmptyGoalSheet } from "./empty-goal-sheet"
+import { FreshGame } from "./fresh-game"
+import { NewTeamSheet } from "./new-team-sheet"
+import { lastTeamsOf, LastMatchHero, NextMatchHero } from "./next-match-hero"
+import { nextMatchQuery, type TimedNextMatch } from "./next-match-queries"
+import { CHOOSE_WHO_LEAVES, ONLY_ADMIN_CHOOSES } from "./next-match-texts"
+import { teamsOf } from "./next-match-view"
+import { NextMatchup } from "./next-matchup"
+import { NextQueue, WaitingTeams } from "./next-queue"
+import { QueueRotation } from "./queue-rotation"
+import { SessionLoading } from "./session-loading"
+import { matchPath, sessionPath } from "./session-paths"
+import { useStartMatch } from "./session-queries"
+import { isOperatorRole } from "./session-roles"
+import { openMatchOf } from "./session-status"
+import { SetupFailure } from "./setup-failure"
+import { useNewTeam } from "./use-new-team"
+import { useNextMatch } from "./use-next-match"
+
+const TITLE = "Próxima partida"
+
+export function NextMatchScreen() {
+  const { sessionId } = useParams<{ sessionId: string }>()
+  const { group, signedIn } = useCurrentGroup()
+  if (!group || !signedIn) return null
+
+  const { slug, role } = group
+  const { email } = signedIn.account
+  if (!isOperatorRole(role)) {
+    const gamePath = sessionPath(slug, sessionId)
+    return (
+      <DetailScreen title={TITLE} parentPath={gamePath}>
+        <ClosedGame title="Só quem é admin ou moderador prepara a partida." gamePath={gamePath} />
+      </DetailScreen>
+    )
+  }
+  // What is on the screen belongs to who chose it, and outlives a change between the roles that operate the game.
+  return <OpenNextMatch key={`${email} ${sessionId}`} slug={slug} id={sessionId} role={role} email={email} />
+}
+
+type OperatorProps = { slug: string; role: GroupRole; email: string }
+
+function OpenNextMatch({ id, ...props }: OperatorProps & { id: string }) {
+  // Here, and not with the session read, so that the two are read at once.
+  const upcoming = useQuery(nextMatchQuery(props.slug, id))
+  return (
+    <FreshGame title={TITLE} slug={props.slug} id={id}>
+      {(session) => <Upcoming {...props} session={session} upcoming={upcoming} />}
+    </FreshGame>
+  )
+}
+
+type UpcomingProps = OperatorProps & { session: Session; upcoming: UseQueryResult<TimedNextMatch> }
+
+function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
+  const { slug, email } = props
+  const { data: next, error, refetch } = upcoming
+  const starting = useStartMatch(slug, session.id, email)
+  const isUnsavedRef = useRef(false)
+  const gamePath = sessionPath(slug, session.id)
+  const openMatch = openMatchOf(session)
+  const startedId = starting.data?.id ?? openMatch?.id
+  useSessionLive(slug, session.id, { staysWhenSessionIsOver: true })
+
+  if (startedId) {
+    const lostTo = starting.data ? undefined : openMatch?.number
+    return <Lead path={matchPath(slug, session.id, startedId)} gamePath={gamePath} lostTo={lostTo} isUnsavedRef={isUnsavedRef} />
+  }
+  if (session.status !== "in_progress") return <Lead path={gamePath} gamePath={gamePath} />
+
+  // The two are read apart, and one can be from before the last match ended.
+  const isCurrent = next?.step != null && next.lastMatchId === session.matches.at(-1)?.id
+  if (!isCurrent) {
+    return (
+      <DetailScreen title={TITLE} parentPath={gamePath}>
+        {error ? <LoadError onRetry={() => void refetch()} /> : <SessionLoading />}
+      </DetailScreen>
+    )
+  }
+  if (next.step === "limit_reached") {
+    return (
+      <DetailScreen title={TITLE} parentPath={gamePath}>
+        <LastMatchHero session={session} />
+      </DetailScreen>
+    )
+  }
+  return (
+    <BetweenMatches
+      key={next.lastMatchId}
+      {...props}
+      session={session}
+      next={next}
+      starting={starting}
+      isUnsavedRef={isUnsavedRef}
+    />
+  )
+}
+
+type LeadProps = {
+  path: string
+  gamePath: string
+  /** The match that somebody else started, over what was being chosen here. */
+  lostTo?: number
+  isUnsavedRef?: RefObject<boolean>
+}
+
+function Lead({ path, gamePath, lostTo, isUnsavedRef }: LeadProps) {
+  const router = useRouter()
+  useEffect(() => {
+    if (lostTo !== undefined && isUnsavedRef?.current) toast.info(`A partida ${String(lostTo)} já começou.`)
+    if (isUnsavedRef) isUnsavedRef.current = false
+    router.replace(path)
+  }, [router, path, lostTo, isUnsavedRef])
+
+  return (
+    <DetailScreen title={TITLE} parentPath={gamePath}>
+      <SessionLoading />
+    </DetailScreen>
+  )
+}
+
+type BetweenMatchesProps = OperatorProps & {
+  session: Session
+  next: TimedNextMatch
+  starting: ReturnType<typeof useStartMatch>
+  /** Kept for when the screen has to lead to another one. */
+  isUnsavedRef: RefObject<boolean>
+}
+
+function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedRef }: BetweenMatchesProps) {
+  const { step, suggestion, rotation, waitingTeams } = next
+  const isAdmin = isAdminRole(role)
+  const choices = useNextMatch({ slug, gap: { session, next }, email, starting })
+  const newTeam = useNewTeam({ slug, sessionId: session.id, email, next, ownWrite: choices.ownWrite })
+  const { pair, isSwapped, leavingIds, changes, startFailure, isSaving, isStarting } = choices
+  const isBusy = isSaving || newTeam.isForming
+  const hasUnsaved = isSwapped || leavingIds.length > 0 || newTeam.hasChosenVest
+  const guard = useLeaveGuard(hasUnsaved)
+  const settled = useSettled([step, pair?.teamAId, pair?.teamBId, ...changes].join())
+  const formRef = useRef<HTMLButtonElement>(null)
+  const lastTeams = lastTeamsOf(session)
+  const isPending = step === "queue_team" || step === "leaving"
+  const isRotated = waitingTeams.length === 0 && session.config.leftoverPolicy === "rotate_loser"
+  useTitleFocusAfter(isPending)
+
+  useEffect(() => {
+    isUnsavedRef.current = hasUnsaved
+  }, [isUnsavedRef, hasUnsaved])
+
+  return (
+    <DetailScreen
+      title={TITLE}
+      subtitle={`Partida ${String(session.matches.length + 1)} de ${String(session.plannedMatches)}`}
+      parentPath={sessionPath(slug, session.id)}
+      onLeave={guard.onLeave}
+    >
+      <div className="flex flex-col gap-6">
+        <NextMatchHero
+          session={session}
+          next={next}
+          blockedReason={isPending ? (step === "leaving" && !isAdmin ? ONLY_ADMIN_CHOOSES : CHOOSE_WHO_LEAVES) : null}
+          isStarting={isStarting}
+          isBusy={isBusy}
+          onStart={settled(choices.start)}
+        />
+        <ChangeNotice changes={changes} />
+        {startFailure && !choices.emptyGoal ? <SetupFailure error={startFailure} /> : null}
+        {isPending ? <QueueRotation rotation={rotation} teams={lastTeams} isAdmin={isAdmin} choices={choices} /> : null}
+        {suggestion && pair ? (
+          <NextMatchup
+            next={next}
+            suggestion={suggestion}
+            pair={pair}
+            isSwapped={isSwapped}
+            lastTeams={lastTeams}
+            changes={changes}
+            isBusy={isBusy}
+            onPick={choices.pickTeam}
+          />
+        ) : null}
+        <NextQueue next={next} isRotated={isRotated} isBusy={isBusy} formRef={formRef} onForm={newTeam.open} />
+        {pair ? <WaitingTeams next={next} pair={pair} /> : null}
+      </div>
+      <EmptyGoalSheet
+        goal={choices.emptyGoal}
+        session={session}
+        failure={startFailure}
+        isSaving={isBusy}
+        // Nobody can be chosen for a goal between two matches.
+        onFill={() => {}}
+        onLeaveEmpty={choices.leaveEmpty}
+        onDismiss={choices.dismissGoal}
+      />
+      <NewTeamSheet
+        newTeam={newTeam}
+        teams={teamsOf(next)}
+        returnFocus={() => formRef.current ?? document.querySelector("h1")}
+      />
+      <LeaveDialog open={guard.isAsking} onStay={guard.stay} onLeave={guard.leave} />
+    </DetailScreen>
+  )
+}
+
+/** What was pending leaves the screen, and would take the focus of the button that settled it. */
+function useTitleFocusAfter(isPending: boolean): void {
+  const wasPending = useRef(isPending)
+  useEffect(() => {
+    if (wasPending.current && !isPending && document.activeElement === document.body) focusTitle()
+    wasPending.current = isPending
+  }, [isPending])
+}

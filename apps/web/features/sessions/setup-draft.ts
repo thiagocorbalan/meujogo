@@ -275,7 +275,7 @@ export function teamIdsIn({ vests, goalkeepers, firstMatch }: SetupRequestDraft)
   ]
 }
 
-function goalKeyOf(slot: GoalkeeperSlot): string {
+export function goalKeyOf(slot: GoalkeeperSlot): string {
   return "side" in slot ? slot.side : slot.teamId
 }
 
@@ -284,7 +284,7 @@ function slotsOf({ config, teams }: DrawnSession): GoalkeeperSlot[] {
   return config.goalkeeperMode === "fixed" ? SIDES.map((side) => ({ side })) : teams.map(({ id }) => ({ teamId: id }))
 }
 
-function defenderId(slot: GoalkeeperSlot, { teamAId, teamBId }: MatchTeams): string | null {
+export function defenderId(slot: GoalkeeperSlot, { teamAId, teamBId }: MatchTeams): string | null {
   if ("teamId" in slot) return slot.teamId
   return slot.side === "a" ? teamAId : teamBId
 }

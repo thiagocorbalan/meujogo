@@ -1,12 +1,10 @@
 import { useId } from "react"
 import type { FieldSide } from "@meujogo/shared"
-import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { ListGroup, ListRow, SectionTitle } from "@meujogo/ui/components/mj/list"
 import { Vest } from "@meujogo/ui/components/mj/vest"
-import { Field, FieldTitle } from "@meujogo/ui/components/ui/field"
-import { ToggleGroup, ToggleGroupItem } from "@meujogo/ui/components/ui/toggle-group"
 import { Panel } from "../forms/panel"
-import { waitingTeams, type SetupDraft, type SetupErrors, type SetupTeam } from "./setup-draft"
+import { waitingTeams, type SetupDraft, type SetupErrors } from "./setup-draft"
+import { TeamChoice } from "./team-choice"
 
 type SetupMatchProps = {
   draft: SetupDraft
@@ -50,46 +48,5 @@ export function SetupMatch({ draft, errors, isBusy, onChange }: SetupMatchProps)
         </ListGroup>
       ) : null}
     </section>
-  )
-}
-
-type TeamChoiceProps = {
-  label: string
-  teams: readonly SetupTeam[]
-  value: string | null
-  error: string | undefined
-  isBusy: boolean
-  onChange: (teamId: string | null) => void
-}
-
-/** A tap on the chosen team gives it up, which makes it available to the other side. */
-function TeamChoice({ label, teams, value, error, isBusy, onChange }: TeamChoiceProps) {
-  const labelId = useId()
-  const errorId = useId()
-  return (
-    <Field role={undefined} data-invalid={error ? true : undefined}>
-      <FieldTitle id={labelId}>{label}</FieldTitle>
-      <ToggleGroup
-        aria-labelledby={labelId}
-        value={value ? [value] : []}
-        onValueChange={([teamId]: string[]) => {
-          if (!isBusy) onChange(teamId ?? null)
-        }}
-        className="w-full flex-wrap"
-      >
-        {teams.map(({ id, name }) => (
-          <ToggleGroupItem
-            key={id}
-            value={id}
-            aria-disabled={isBusy || undefined}
-            aria-describedby={error ? errorId : undefined}
-            className="h-auto min-h-10 max-w-full shrink py-2 whitespace-normal wrap-anywhere aria-disabled:opacity-45"
-          >
-            {name}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-      {error ? <ErrorMessage id={errorId}>{error}</ErrorMessage> : null}
-    </Field>
   )
 }

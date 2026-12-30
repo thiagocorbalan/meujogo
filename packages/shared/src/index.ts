@@ -187,6 +187,20 @@ export {
   type UpdatePlayerRequest,
 } from "./players.ts"
 export {
+  createSessionRequestSchema,
+  currentSessionResponseSchema,
+  gameSessionStatusSchema,
+  sessionConfigSchema,
+  sessionSameDayErrorSchema,
+  sessionSchema,
+  type CreateSessionRequest,
+  type CurrentSessionResponse,
+  type GameSessionStatus,
+  type Session,
+  type SessionConfig,
+  type SessionSameDayError,
+} from "./sessions.ts"
+export {
   DEFAULT_VEST_SET,
   VEST_PALETTE,
   createVenueRequestSchema,

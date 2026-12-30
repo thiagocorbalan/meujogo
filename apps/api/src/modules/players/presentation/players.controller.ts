@@ -10,7 +10,9 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from "@nestjs/common"
+import { Throttle } from "@nestjs/throttler"
 import {
   createPlayerRequestSchema,
   createPlayersBatchRequestSchema,
@@ -27,6 +29,7 @@ import {
   type UpdateMyPlayerRequest,
   type UpdatePlayerRequest,
 } from "@meujogo/shared"
+import { AccountThrottlerGuard } from "../../../http/account-throttler.guard.js"
 import { CurrentGroup } from "../../../http/current-group.decorator.js"
 import { CurrentUser } from "../../../http/current-user.decorator.js"
 import { RequireGroupRole } from "../../../http/require-group-role.decorator.js"
@@ -44,6 +47,7 @@ import { RatePlayers } from "../application/rate-players.js"
 import { ReactivatePlayer } from "../application/reactivate-player.js"
 import { UpdateMyPlayer } from "../application/update-my-player.js"
 import { UpdatePlayer } from "../application/update-player.js"
+import { PLAYER_CHANGE_THROTTLE } from "./player-change-throttle.js"
 import { PlayerPresenter } from "./player-presenter.js"
 
 @Controller("groups/:slug/players")
@@ -139,6 +143,9 @@ export class PlayersController {
   }
 
   @Patch("me")
+  @Throttle({ default: PLAYER_CHANGE_THROTTLE })
+  // Above the role: decorators apply from the bottom up, and the limit counts per account.
+  @UseGuards(AccountThrottlerGuard)
   @RequireGroupRole("player")
   async updateMine(
     @CurrentGroup() group: GroupAccess,

@@ -1,6 +1,7 @@
 import { Global, Module, type INestApplication } from "@nestjs/common"
 import { APP_FILTER } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
+import { ThrottlerModule } from "@nestjs/throttler"
 import {
   apiErrorSchema,
   playerListSchema,
@@ -10,8 +11,9 @@ import {
   playerWithAttributesSchema,
 } from "@meujogo/shared"
 import type { AddressInfo } from "node:net"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { DATABASE } from "../../db/database.js"
+import { ADMIN_THROTTLERS } from "../../http/admin-throttler.guard.js"
 import { DomainErrorFilter } from "../../http/domain-error.filter.js"
 import { AUTHENTICATE_REQUEST } from "../../kernel/authenticate-request.js"
 import {
@@ -256,7 +258,11 @@ beforeEach(async () => {
   class SharedModule {}
 
   const moduleRef = await Test.createTestingModule({
-    imports: [SharedModule, PlayersModule],
+    imports: [
+      ThrottlerModule.forRoot(ADMIN_THROTTLERS),
+      SharedModule,
+      PlayersModule,
+    ],
     providers: [
       { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
       {
@@ -1058,6 +1064,55 @@ describe("PUT players/:id/photo (RN-240)", () => {
       expect(images.size).toBe(0)
     }
   )
+})
+
+describe("the limits of an account", () => {
+  const LIMITED = { status: 429, body: { code: "rate_limited" } }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("let it change its own player 30 times a minute", async () => {
+    await register("Pedro", { userId: "pedro" })
+    await register("Mila", { userId: "mila" })
+    const rename = (account: string, name: string) =>
+      send(account, "PATCH", "/me", { name })
+    for (let sent = 1; sent <= 30; sent++) {
+      expect((await rename("pedro", `Pedro ${sent}`)).status).toBe(200)
+    }
+    told = []
+
+    expect(await rename("pedro", "Pedro 31")).toMatchObject(LIMITED)
+    expect(players.rows[0]?.name).toBe("Pedro 30")
+    expect(told).toEqual([])
+
+    expect((await rename("mila", "Milena")).status).toBe(200)
+  })
+
+  it("let it send 30 photos a minute, and refuse the next one before reading it", async () => {
+    const { id } = await register("Pedro", { userId: "pedro" })
+    const change = (account: string, body: FormData) =>
+      send(account, "PUT", `/${id}/photo`, body)
+    for (let sent = 1; sent <= 30; sent++) {
+      expect((await change("pedro", photo())).status).toBe(200)
+    }
+    const saved = [...images]
+    told = []
+
+    expect(await change("pedro", photo())).toMatchObject(LIMITED)
+    const unreadable = new FormData()
+    unreadable.append("unknown", new File([], "a.jpg"))
+    expect(await change("pedro", unreadable)).toMatchObject(LIMITED)
+    expect([...images]).toEqual(saved)
+    expect(told).toEqual([])
+
+    expect((await change("ana", photo())).status).toBe(200)
+  })
 })
 
 describe("removed player (RN-235, RN-236)", () => {

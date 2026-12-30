@@ -50,7 +50,8 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   // A second tap can come before the screen is drawn again.
   const isAsking = useRef(false)
 
-  const canSave = board !== null && board.canSave && !outdated && !preview.isPending
+  const failure = preview.error ?? saving.error ?? outdated
+  const canSave = board?.saveRefusal === null && !outdated && !preview.isPending
   const isLocked = () => isAsking.current || isSaved || isSavingSession(queryClient, slug)
 
   function ask(request: DrawPreviewRequest, { onSuccess, onError }: Outcome) {
@@ -176,7 +177,9 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
     isDrawing: preview.isPending && !preview.variables.keepTeams,
     isSaving: saving.isPending || isSaved,
     canSave,
-    failure: preview.error ?? saving.error ?? outdated,
+    failure,
+    /** Why the teams cannot be saved, when no failure has something to say first. */
+    saveRefusal: failure || preview.isPending ? null : (board?.saveRefusal ?? null),
     draw,
     retry,
     move,

@@ -564,6 +564,33 @@ describe("editing a player", () => {
     expect(screen.getByRole("dialog")).toBeDefined()
   })
 
+  test.each([
+    [409, "goalkeeper_limit_in_game", "O jogo de 05/01 já tem 2 goleiros confirmados, que é o máximo."],
+    [503, "session_busy", "Muita gente mexendo neste jogo agora. Tenta de novo."],
+  ])("RN-036: a goalkeeper refused with a %i %s keeps the sheet and what was typed", async (status, code, message) => {
+    const { api } = openList("admin", everyone, { [PATCH]: () => refusal(status, code, message) })
+    await openPlayer(/^Lucão/)
+    type("Apelido", "Lucaço")
+    click("Goleiro")
+    click("Salvar")
+
+    expect((await screen.findByRole("alert")).textContent).toBe(message)
+    // The list is read again after a refusal, and does not take the edit away.
+    await waitFor(() => expect(api.reads()).toHaveLength(2))
+    expect(screen.getByRole("dialog", { name: "Lucão" })).toBeDefined()
+    expect(textbox("Apelido").value).toBe("Lucaço")
+    expect(pressed("Posição")).toEqual(["Goleiro"])
+
+    api.handlers[PATCH] = () => Response.json({ ...lucao, nickname: "Lucaço" })
+    click("Linha")
+    click("Salvar")
+    expect(await screen.findByText("Cadastro de Lucaço atualizado.")).toBeDefined()
+    expect(api.writes().map(({ body }) => body)).toEqual([
+      { nickname: "Lucaço", position: "goalkeeper" },
+      { nickname: "Lucaço" },
+    ])
+  })
+
   test("reads the access again when the API says the role is gone", async () => {
     const { queryClient } = openList("admin", everyone, {
       [PATCH]: () => refusal(403, "forbidden", "Você não tem permissão para isso."),

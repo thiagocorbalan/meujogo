@@ -1,10 +1,11 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { useId, type ReactNode } from "react"
 import { useParams, useRouter } from "next/navigation"
 import type { Session } from "@meujogo/shared"
 import { Icon } from "@meujogo/ui/components/icon"
 import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
+import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { FilterPills } from "@meujogo/ui/components/mj/filter-pills"
 import { Alert, AlertDescription } from "@meujogo/ui/components/ui/alert"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
@@ -25,6 +26,7 @@ import { ClosedGame, useTitleFocusWhenOver } from "./closed-game"
 import type { DrawBoard } from "./draw-board"
 import { DrawTeams } from "./draw-teams"
 import { FreshGame } from "./fresh-game"
+import { saveRefusalText } from "./save-refusal-text"
 import { sessionPath } from "./session-paths"
 import { isOperatorRole } from "./session-roles"
 import { isUpcoming } from "./session-status"
@@ -121,10 +123,12 @@ function Drawing({ slug, session, email }: { slug: string; session: Session; ema
 }
 
 function DrawActions({ drawing }: { drawing: ReturnType<typeof useDraw> }) {
-  const { mode, failure, hasFailedToOpen, isAsking, isDrawing, isSaving, canSave, draw, save } = drawing
+  const { mode, failure, hasFailedToOpen, saveRefusal, isAsking, isDrawing, isSaving, canSave } = drawing
+  const refusalId = useId()
   return (
     <ActionBar>
       {failure && !hasFailedToOpen ? <SaveFailure error={failure} /> : null}
+      {saveRefusal ? <ErrorMessage id={refusalId}>{saveRefusalText(saveRefusal)}</ErrorMessage> : null}
       {/* An answer can lock the button that has the keyboard focus, which it then keeps. */}
       <div className="flex flex-wrap gap-2 *:flex-1 *:aria-disabled:opacity-45">
         <SaveButton
@@ -132,12 +136,18 @@ function DrawActions({ drawing }: { drawing: ReturnType<typeof useDraw> }) {
           isSaving={isDrawing}
           disabled={isAsking || isSaving}
           focusableWhenDisabled
-          onClick={() => draw(mode)}
+          onClick={() => drawing.draw(mode)}
         >
           {isDrawing ? null : <Icon path={iconPath("draw")} />}
           Ressortear
         </SaveButton>
-        <SaveButton isSaving={isSaving} disabled={isAsking || !canSave} focusableWhenDisabled onClick={save}>
+        <SaveButton
+          isSaving={isSaving}
+          disabled={isAsking || !canSave}
+          focusableWhenDisabled
+          aria-describedby={saveRefusal ? refusalId : undefined}
+          onClick={drawing.save}
+        >
           Salvar times
         </SaveButton>
       </div>

@@ -17,6 +17,7 @@ import {
   type StoredPlayer,
 } from "../../testing/sessions-night.js"
 import type { AttendanceStatus } from "./domain/attendance.js"
+import { DRAW_LIMIT, MOVE_LIMIT } from "./presentation/draw-preview-throttle.js"
 
 const INVALID = { status: 400, body: { code: "validation_failed" } }
 const CHANGED = {
@@ -572,6 +573,72 @@ describe("moving by hand (RN-046, RN-220)", () => {
     expect((await requestPreview({ keepTeams: true, teams })).status).toBe(200)
     await mark(String(teams[0]?.[0]), "declined")
     expect(await requestPreview({ keepTeams: true, teams })).toEqual(CHANGED)
+  })
+})
+
+describe("the limits of the preview, per account", () => {
+  const draw = (account?: string) => requestPreview({}, account)
+  const LIMITED = { status: 429, body: { code: "rate_limited" } }
+
+  async function useUp(limit: number, request: () => ReturnType<typeof draw>) {
+    for (let sent = 0; sent < limit; sent += 1) {
+      expect((await request()).status).toBe(200)
+    }
+  }
+
+  it("limits the draws of an account, and lets it and the others work", async () => {
+    confirm(6)
+    const { teams } = await drawOnScreen()
+    await useUp(DRAW_LIMIT - 1, draw)
+
+    const refused = await draw()
+
+    expect(refused).toMatchObject(LIMITED)
+    expect(apiErrorSchema.parse(refused.body)).toEqual(refused.body)
+    expect((await requestPreview({ keepTeams: true, teams })).status).toBe(200)
+    expect((await draw("ana")).status).toBe(200)
+  })
+
+  it("limits the moves apart from the draws", async () => {
+    const teams = [confirm(3), confirm(3)]
+    await useUp(MOVE_LIMIT, () => requestPreview({ keepTeams: true, teams }))
+
+    expect(await requestPreview({ keepTeams: true, teams })).toMatchObject(
+      LIMITED
+    )
+    expect((await draw()).status).toBe(200)
+  })
+
+  it("counts as a draw what does not ask for the teams as they came", async () => {
+    confirm(6)
+    await useUp(DRAW_LIMIT, draw)
+
+    for (const keepTeams of ["true", 1, null, false]) {
+      expect(await requestPreview({ keepTeams })).toMatchObject(LIMITED)
+    }
+  })
+
+  it("adds up the sessions of every group", async () => {
+    night.schedule(ANOTHER_SESSION)
+    confirm(6)
+    await useUp(DRAW_LIMIT, draw)
+
+    expect(
+      await send(
+        "mila",
+        "POST",
+        "/draw/preview",
+        { mode: "balanced" },
+        { sessionId: ANOTHER_SESSION }
+      )
+    ).toMatchObject(LIMITED)
+  })
+
+  it("looks at the role first, however many the requests", async () => {
+    for (let sent = 0; sent <= DRAW_LIMIT; sent += 1) {
+      expect((await draw("pedro")).status).toBe(403)
+      expect((await draw("stranger")).status).toBe(404)
+    }
   })
 })
 

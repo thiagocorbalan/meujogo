@@ -7,6 +7,7 @@ import {
   Param,
   Post,
   Put,
+  UseGuards,
 } from "@nestjs/common"
 import {
   drawPreviewRequestSchema,
@@ -17,6 +18,8 @@ import {
   type SaveDrawRequest,
   type Session as SessionResponse,
 } from "@meujogo/shared"
+import { Throttle } from "@nestjs/throttler"
+import { AccountThrottlerGuard } from "../../../http/account-throttler.guard.js"
 import { CurrentGroup } from "../../../http/current-group.decorator.js"
 import { CurrentUser } from "../../../http/current-user.decorator.js"
 import { RequireGroupRole } from "../../../http/require-group-role.decorator.js"
@@ -34,6 +37,7 @@ import { ReopenAttendance } from "../application/reopen-attendance.js"
 import { SaveDraw } from "../application/save-draw.js"
 import type { SessionRef } from "../application/session-ref.js"
 import type { Session } from "../domain/session.js"
+import { DRAW_PREVIEW_THROTTLE } from "./draw-preview-throttle.js"
 import { toPlayerResponse } from "./player-response.js"
 import { toSessionResponse } from "./session-response.js"
 
@@ -50,6 +54,9 @@ export class DrawController {
 
   @Post("draw/preview")
   @HttpCode(HttpStatus.OK)
+  @Throttle({ default: DRAW_PREVIEW_THROTTLE })
+  // Above the role: decorators apply from the bottom up, and the limit counts per account.
+  @UseGuards(AccountThrottlerGuard)
   @RequireGroupRole("moderator")
   async preview(
     @CurrentGroup() { groupId, role }: GroupAccess,

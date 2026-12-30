@@ -17,6 +17,7 @@ import { ModulesContainer } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
 import type { AddressInfo } from "node:net"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { AppModule } from "./app.module.js"
 import { AdminAuditInterceptor } from "./http/admin-audit.interceptor.js"
 import { AdminController } from "./http/admin-controller.decorator.js"
 import { AdminThrottlerGuard } from "./http/admin-throttler.guard.js"
@@ -111,22 +112,23 @@ import {
   VenuesBusyError,
 } from "./modules/venues/domain/venue-errors.js"
 
-const ENV = {
-  NODE_ENV: "development",
-  DATABASE_URL: "postgres://test:test@127.0.0.1:1/test",
-  BETTER_AUTH_SECRET: "test-only-secret-0123456789-abcdefghij",
-  BETTER_AUTH_URL: "http://localhost:5000",
-  WEB_ORIGIN: "http://localhost:8080",
-}
+// The module validates the environment while it is being imported.
+vi.hoisted(() => {
+  const env = {
+    NODE_ENV: "development",
+    DATABASE_URL: "postgres://test:test@127.0.0.1:1/test",
+    BETTER_AUTH_SECRET: "test-only-secret-0123456789-abcdefghij",
+    BETTER_AUTH_URL: "http://localhost:5000",
+    WEB_ORIGIN: "http://localhost:8080",
+  }
+  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value)
+})
 
 let failure: Error
 let app: INestApplication
 let url: string
 
 beforeAll(async () => {
-  for (const [name, value] of Object.entries(ENV)) vi.stubEnv(name, value)
-  // The module validates the environment while it is being imported.
-  const { AppModule } = await import("./app.module.js")
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(AUTHENTICATE_REQUEST)
     .useValue({ execute: () => Promise.reject(failure) })

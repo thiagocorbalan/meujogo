@@ -574,7 +574,7 @@ describe("a new color (RN-013, UC-10 A2)", () => {
     )
   })
 
-  it("does not reach the venue when the setup fails", async () => {
+  it("fails as a whole when the setup is not written", async () => {
     drawn()
     const before = structuredClone(store.tables)
     store.failOn = "saveSetup"
@@ -583,6 +583,25 @@ describe("a new color (RN-013, UC-10 A2)", () => {
 
     expect(response.status).toBe(500)
     expect(store.tables).toEqual(before)
+  })
+})
+
+describe("a refusal after the venue has changed (RN-013)", () => {
+  it("undoes the color that was already kept, the vests and the setup", async () => {
+    drawn()
+    store.tables.vestSet.push({ ...BLUE, isDefault: false })
+
+    await expectInvalid(
+      "vests.1.name",
+      "A quadra já tem uma cor com esse nome.",
+      {
+        vests: [
+          { teamId: teamA, ...LIME, addToVenue: true },
+          { teamId: teamB, name: BLUE.name, hex: "#0000FF", addToVenue: true },
+        ],
+      },
+      "ana"
+    )
   })
 })
 
@@ -769,6 +788,47 @@ describe("a missing goalkeeper (RN-053)", () => {
         { slot: { side: "a" }, playerId: waiting() },
       ],
     })
+  })
+
+  it("refuses a guest whose team goes to the field in another first match", async () => {
+    drawn()
+    const goalkeepers = [{ slot: { side: "a" }, playerId: memberOf(teamC) }]
+    await save({ goalkeepers })
+
+    await expectInvalid("goalkeepers.0.playerId", CANNOT_KEEP, {
+      goalkeepers,
+      firstMatch: { teamAId: teamB, teamBId: teamC },
+    })
+  })
+
+  it("refuses a replacement whose team goes to the field in another first match", async () => {
+    drawn()
+    const goalkeepers = [
+      {
+        slot: { side: "a" },
+        playerId: memberOf(teamA),
+        replacementPlayerId: memberOf(teamC),
+      },
+    ]
+    await save({ goalkeepers })
+
+    await expectInvalid("goalkeepers.0.replacementPlayerId", CANNOT_ENTER, {
+      goalkeepers,
+      firstMatch: { teamAId: teamA, teamBId: teamC },
+    })
+  })
+
+  it("per team: does not offer the goalkeeper of the team that waits", async () => {
+    drawn({ goalkeeperMode: "per_team" })
+
+    const { setup } = await save({
+      goalkeepers: [{ slot: { teamId: teamC }, playerId: keeper(0) }],
+    })
+
+    const [ofTeamA] = setup?.missingGoalkeepers ?? []
+    expect(ofTeamA?.slot).toEqual({ teamId: teamA })
+    expect(ofTeamA?.fallbacks.guestIds).toEqual(membersOf(teamC))
+    expect(setup?.availableGoalkeepers.map(({ id }) => id)).toEqual([keeper(1)])
   })
 
   it("refuses a swap without someone who waits", async () => {

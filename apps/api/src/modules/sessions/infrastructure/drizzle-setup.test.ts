@@ -5,8 +5,10 @@ import { DrizzleSetup } from "./drizzle-setup.js"
 const ref = { groupId: "group_1", sessionId: "session_1" }
 const firstMatch = { teamAId: "team_1", teamBId: "team_2" }
 
-const inSession = (table: string, first = 1) =>
-  `"${table}"."group_id" = $${first} and "${table}"."session_id" = $${first + 1}`
+const UPDATED_AT: unknown = expect.any(String)
+
+const inSession = (table: string) =>
+  `where ("${table}"."group_id" = $1 and "${table}"."session_id" = $2)`
 
 function using(answer: (text: string) => unknown[][] = () => []) {
   const { db, queries } = databaseAnswering(answer)
@@ -36,11 +38,9 @@ describe("DrizzleSetup.readSetup (RN-002)", () => {
       ],
     })
     expect(queries[0]?.text).toContain(
-      `where (${inSession("game_session")}`.replace("session_id", "id")
+      `where ("game_session"."group_id" = $1 and "game_session"."id" = $2)`
     )
-    expect(queries[1]?.text).toContain(
-      `where (${inSession("session_goalkeeper")})`
-    )
+    expect(queries[1]?.text).toContain(inSession("session_goalkeeper"))
     for (const { params } of queries) {
       expect(params).toEqual(["group_1", "session_1"])
     }
@@ -71,24 +71,34 @@ describe("DrizzleSetup.saveVests (RN-048)", () => {
     ])
 
     const [colors, ...updates] = queries
-    expect(colors?.text).toContain(`where (${inSession("team")})`)
-    expect(updates).toHaveLength(4)
-    expect(updates.map(({ params }) => params.at(-1))).toEqual([
-      ...["team_1", "team_2"],
-      ...["team_1", "team_2"],
+    expect(colors?.text).toContain(inSession("team"))
+    expect(updates.map(({ params }) => params)).toEqual([
+      ["#000002", UPDATED_AT, "group_1", "session_1", "team_1"],
+      ["#000003", UPDATED_AT, "group_1", "session_1", "team_2"],
+      [
+        "Time Azul",
+        "Azul",
+        "#2F6FD6",
+        UPDATED_AT,
+        "group_1",
+        "session_1",
+        "team_1",
+      ],
+      [
+        "Time Breu",
+        "Breu",
+        "#000001",
+        UPDATED_AT,
+        "group_1",
+        "session_1",
+        "team_2",
+      ],
     ])
-    for (const { text, params } of updates) {
+    for (const { text } of updates) {
       expect(text).toMatch(
         /where \("team"."group_id" = \$\d and "team"."session_id" = \$\d and "team"."id" = \$\d\)$/
       )
-      expect(params.slice(-3, -1)).toEqual(["group_1", "session_1"])
     }
-    expect(updates.map(({ params }) => params.slice(0, -4))).toEqual([
-      ["#000002"],
-      ["#000003"],
-      ["Time Azul", "Azul", "#2F6FD6"],
-      ["Time Breu", "Breu", "#000001"],
-    ])
   })
 
   it("asks nothing when no team changes", async () => {
@@ -118,10 +128,12 @@ describe("DrizzleSetup.saveSetup (RN-050, RN-091)", () => {
 
     const [match, erase, insert] = queries
     expect(queries).toHaveLength(3)
-    expect(match?.params.slice(0, 2)).toEqual(["team_1", "team_2"])
-    expect(match?.params.slice(-2)).toEqual(["group_1", "session_1"])
+    expect(match?.params).toEqual([
+      ...["team_1", "team_2", UPDATED_AT],
+      ...["group_1", "session_1"],
+    ])
     expect(erase?.text).toBe(
-      `delete from "session_goalkeeper" where (${inSession("session_goalkeeper")})`
+      `delete from "session_goalkeeper" ${inSession("session_goalkeeper")}`
     )
     expect(insert?.params).toEqual([
       ...["group_1", "session_1", "a", "keeper"],

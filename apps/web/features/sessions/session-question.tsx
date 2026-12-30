@@ -26,7 +26,6 @@ type SessionQuestionProps = {
   dismissLabel: string
   variant: ComponentProps<typeof Button>["variant"]
   confirmVariant?: ComponentProps<typeof Button>["variant"]
-  className?: string
   change: SessionChange
   /** Whether the session can still change this way: once it cannot, the question goes away. */
   isAvailable: boolean
@@ -46,7 +45,6 @@ export function SessionQuestion({
   dismissLabel,
   variant,
   confirmVariant,
-  className,
   change,
   isAvailable,
   goneCode,
@@ -82,7 +80,7 @@ export function SessionQuestion({
   return (
     <>
       {isAvailable ? (
-        <Button variant={variant} className={className} onClick={ask}>
+        <Button variant={variant} onClick={ask}>
           {label}
         </Button>
       ) : null}

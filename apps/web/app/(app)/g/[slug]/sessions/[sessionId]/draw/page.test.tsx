@@ -1,22 +1,21 @@
-import type { QueryClient } from "@tanstack/react-query"
 import { StrictMode } from "react"
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { DrawPreviewResponse, GroupRole, PlayerIdentity, Session } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
-import type { SettledAccess } from "../../../../../../../features/access/resolve-redirect"
 import { SESSION } from "../../../../../../../features/group-shell/testing"
 import { answerLeaving, closeTab, isAskingToLeave } from "../../../../../../../features/navigation/test-support"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
 import {
   currentOf,
   identityOf,
+  later,
   previewOf,
   sessionOf,
   sessionTeamsOf,
   SESSIONS_PATH,
+  signInAsMarta,
 } from "../../../../../../../features/sessions/test-support"
-import { ACCESS_QUERY_KEY } from "../../../../../../../lib/query-client"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -48,6 +47,7 @@ const duda = identityOf("Duda", { type: "guest" })
 const enzo = identityOf("Enzo")
 const gil = identityOf("Gil")
 const hugo = identityOf("Hugo")
+const everybody = [ana, bia, caio, duda, enzo, gil, hugo]
 const first = previewOf([[gil, ana, bia], [hugo, caio, duda]], { queue: [enzo] })
 const second = previewOf([[gil, ana, caio], [hugo, bia, enzo]], { queue: [duda], attendanceVersion: "v2" })
 
@@ -92,18 +92,12 @@ const isDisabled = (element: HTMLElement) =>
 const teams = () => screen.getByRole("region", { name: "Times" })
 const sectionOf = (name: string) => screen.getByRole("heading", { name }).closest("section")!
 const namesIn = (name: string) =>
-  [...sectionOf(name).querySelectorAll('[data-slot="list-row"]')].map((row) => row.querySelector(".font-bold")?.textContent)
+  [...sectionOf(name).querySelectorAll('[data-slot="list-row"]')].map(
+    (row) => everybody.find(({ name: player }) => within(row as HTMLElement).queryByText(player))?.name
+  )
 const balanceOf = (name: string) => sectionOf(name).querySelector('[data-slot="draw-balance"]')?.textContent
 const rowOf = (name: string) => screen.getByText(name).closest("button")!
 const news = () => screen.getByRole("status", { name: "Andamento do sorteio" }).textContent
-
-function later() {
-  let answer: (response: Response) => void = () => {}
-  const response = new Promise<Response>((resolve) => {
-    answer = resolve
-  })
-  return { response, answer }
-}
 
 async function openSheet(name: string) {
   const row = rowOf(name)
@@ -462,16 +456,6 @@ describe("saving", () => {
 const signedInAsMarta = { data: { ...SESSION, user: { ...SESSION.user, email: "marta@email.com" } }, error: null }
 
 describe("somebody else signs in with a request on its way", () => {
-  async function signInAsMarta(queryClient: QueryClient) {
-    auth.getSession.mockResolvedValue(signedInAsMarta)
-    await act(async () => {
-      queryClient.setQueryData<SettledAccess>(ACCESS_QUERY_KEY, (access) =>
-        access?.status === "signed_in" ? { ...access, account: { ...access.account, email: "marta@email.com" } } : access
-      )
-      await new Promise((resolve) => setTimeout(resolve))
-    })
-  }
-
   test("the draw of the first one is not shown to them", async () => {
     const { queryClient, handlers, writes } = await open()
     const { response, answer } = later()
@@ -479,6 +463,7 @@ describe("somebody else signs in with a request on its way", () => {
     fireEvent.click(redraw())
     await waitFor(() => expect(writes()).toHaveLength(2))
     handlers[PREVIEW] = () => later().response
+    auth.getSession.mockResolvedValue(signedInAsMarta)
     await signInAsMarta(queryClient)
     answer(Response.json(second))
     await new Promise((resolve) => setTimeout(resolve, 20))
@@ -492,6 +477,7 @@ describe("somebody else signs in with a request on its way", () => {
     handlers[SAVE] = () => response
     fireEvent.click(save())
     await waitFor(() => expect(writes()).toHaveLength(2))
+    auth.getSession.mockResolvedValue(signedInAsMarta)
     await signInAsMarta(queryClient)
     answer(Response.json({ ...session, ...drawn }))
     await waitFor(() => expect(queryClient.isMutating({ mutationKey: ["groups", SLUG, "sessions"] })).toBe(0))

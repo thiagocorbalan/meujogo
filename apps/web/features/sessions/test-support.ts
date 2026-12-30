@@ -8,6 +8,10 @@ import type {
   SessionTeam,
   TeamSummary,
 } from "@meujogo/shared"
+import type { QueryClient } from "@tanstack/react-query"
+import { act } from "@testing-library/react"
+import { ACCESS_QUERY_KEY } from "../../lib/query-client"
+import type { SettledAccess } from "../access/resolve-redirect"
 import { SLUG } from "../players/test-support"
 
 export const SESSIONS_PATH = `/groups/${SLUG}/sessions`
@@ -133,3 +137,27 @@ export function previewOf(
     ...fields,
   }
 }
+
+/** An answer of the API that comes when the test says so. */
+export function later() {
+  let answer: (response: Response) => void = () => {}
+  const response = new Promise<Response>((resolve) => {
+    answer = resolve
+  })
+  return { response, answer }
+}
+
+type SignedIn = Extract<SettledAccess, { status: "signed_in" }>
+
+/** What another tab, or a new read of the access, changes with the screen open. */
+export async function changeAccess(queryClient: QueryClient, change: (access: SignedIn) => SettledAccess) {
+  await act(async () => {
+    queryClient.setQueryData<SettledAccess>(ACCESS_QUERY_KEY, (access) =>
+      access?.status === "signed_in" ? change(access) : access
+    )
+    await new Promise((resolve) => setTimeout(resolve))
+  })
+}
+
+export const signInAsMarta = (queryClient: QueryClient) =>
+  changeAccess(queryClient, (access) => ({ ...access, account: { ...access.account, email: "marta@email.com" } }))

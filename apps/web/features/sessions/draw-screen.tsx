@@ -45,8 +45,8 @@ export function DrawScreen() {
 
   const { email } = signedIn.account
   if (!isOperatorRole(group.role)) return <Refused gamePath={sessionPath(group.slug, sessionId)} />
-  // What is on the screen belongs to the account that drew it.
-  return <GameDraw key={`${email} ${sessionId}`} group={group} id={sessionId} email={email} />
+  // What is on the screen belongs to who drew it, in the role they had: the attributes are not for every role.
+  return <GameDraw key={`${email} ${group.role} ${sessionId}`} group={group} id={sessionId} email={email} />
 }
 
 function GameDraw({ group: { slug }, id, email }: { group: GroupSummary; id: string; email: string }) {

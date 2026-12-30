@@ -1,12 +1,14 @@
 import { StrictMode } from "react"
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { DrawPreviewResponse, GroupRole, PlayerIdentity, Session } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
-import { SESSION } from "../../../../../../../features/group-shell/testing"
+import { forgetSignedOutAccount } from "../../../../../../../features/access/sign-out"
+import { PELADA, SESSION } from "../../../../../../../features/group-shell/testing"
 import { answerLeaving, closeTab, isAskingToLeave } from "../../../../../../../features/navigation/test-support"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
 import {
+  changeAccess,
   currentOf,
   identityOf,
   later,
@@ -235,6 +237,68 @@ describe("RN-220: the summary by role", () => {
 
     expect(balanceOf("Time Amarelo")).toBe("ELO médio 1200 · 0 gol por partida")
     expect(document.body.textContent).not.toMatch(/habilidade|velocidade|recuado|avançado/)
+  })
+
+  describe("once the reader is not who they were for", () => {
+    const openWithAttributes = async () => {
+      const opened = await open({ preview: () => Response.json(withAttributes) })
+      expect(document.body.textContent).toContain("habilidade 8")
+      opened.handlers[PREVIEW] = () => Response.json(first)
+      return opened
+    }
+
+    async function expectNoAttributes({ queryClient }: Awaited<ReturnType<typeof open>>) {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(document.body.textContent).not.toMatch(/habilidade|velocidade|recuado/)
+      const kept = [...queryClient.getQueryCache().getAll(), ...queryClient.getMutationCache().getAll()]
+      const stored = [localStorage, sessionStorage].map((storage) => ({ ...storage }))
+      expect(JSON.stringify([kept.map(({ state }) => state), stored])).not.toMatch(/"skill|"pace|"positions/)
+    }
+
+    test("the admin who became a moderator draws again, without them", async () => {
+      const opened = await openWithAttributes()
+      await changeAccess(opened.queryClient, (access) => ({
+        ...access,
+        groups: access.groups.map((group) => ({ ...group, role: "moderator" })),
+      }))
+
+      expect(await screen.findByRole("heading", { name: "Time Amarelo" })).toBeDefined()
+      await waitFor(() => expect(opened.writes()).toHaveLength(2))
+      await expectNoAttributes(opened)
+    })
+
+    test("an answer for the admin that comes after they became a moderator is not shown", async () => {
+      const opened = await openWithAttributes()
+      const { response, answer } = later()
+      opened.handlers[PREVIEW] = () => response
+      fireEvent.click(redraw())
+      await waitFor(() => expect(opened.writes()).toHaveLength(2))
+      opened.handlers[PREVIEW] = () => Response.json(first)
+      await changeAccess(opened.queryClient, (access) => ({
+        ...access,
+        groups: access.groups.map((group) => ({ ...group, role: "moderator" })),
+      }))
+      answer(Response.json(withAttributes))
+
+      await waitFor(() => expect(balanceOf("Time Amarelo")).toBe("ELO médio 1200 · 0 gol por partida"))
+      await expectNoAttributes(opened)
+    })
+
+    test("signing out leaves none", async () => {
+      const opened = await openWithAttributes()
+      await act(async () => forgetSignedOutAccount(opened.queryClient))
+
+      await expectNoAttributes(opened)
+    })
+
+    test("going to another group leaves none", async () => {
+      const opened = await openWithAttributes()
+      navigation.slug = PELADA
+      navigation.sessionId = sessionOf().id
+      await changeAccess(opened.queryClient, (access) => ({ ...access }))
+
+      await expectNoAttributes(opened)
+    })
   })
 
   test("they stay in no cache once the screen is gone", async () => {

@@ -110,13 +110,14 @@ export class DrizzlePlayerRepository implements PlayerRepository {
     attributesRatedAt: Date
   ): Promise<Player[] | null> {
     return this.db.transaction(async (tx) => {
-      // The fixed order keeps two batches from waiting for each other's rows.
+      // The fixed order keeps two batches from waiting for each other's rows, and
+      // the keys do not change, so rows that point to the players need not wait.
       const locked = await tx
         .select({ id: player.id, removedAt: player.removedAt })
         .from(player)
         .where(isOneOf(groupId, ratings))
         .orderBy(asc(player.id))
-        .for("update")
+        .for("no key update")
       if (locked.length < ratings.length) return null
       locked.forEach(requireNotRemoved)
 

@@ -9,7 +9,7 @@ export function usePreviewDraw(slug: string, id: string, email: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (request: DrawPreviewRequest) => {
-      await confirmAccount(queryClient, email)
+      await confirmAccount(queryClient, email, request.keepTeams ? "Os times não mudaram." : "O sorteio não foi feito.")
       return apiWrite("POST", `${sessionPathOf(slug, id)}/draw/preview`, drawPreviewResponseSchema, request)
     },
     networkMode: "always",

@@ -7,6 +7,7 @@ import { SESSION } from "../../../../../../../../features/group-shell/testing"
 import { FakeEventSource } from "../../../../../../../../features/live/test-support"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../../features/players/test-support"
 import { later, matchOf as anyMatchOf, sessionOf, SESSIONS_PATH, sessionTeamsOf, signInAsMarta } from "../../../../../../../../features/sessions/test-support"
+import { comeBackToTab, expectChangeNotice, signInOnAnotherTab } from "../../../../../../../../features/access/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({
@@ -456,6 +457,42 @@ describe("RN-072: pausing and resuming", () => {
 })
 
 describe("the account that signs", () => {
+  const tapAnd = (label: string) => () => fireEvent.click(button(label))
+  const finish = async () => fireEvent.click((await askToFinish()).getByRole("button", { name: "Encerrar partida" }))
+
+  test.each([
+    ["the pause", matchOf(), tapAnd("Pausar o cronômetro"), "A pausa não foi registrada."],
+    ["the resume", paused(), tapAnd("Retomar o cronômetro"), "A volta do cronômetro não foi registrada."],
+    ["the end", matchOf(), finish, "A partida não foi encerrada."],
+    ["a goal", matchOf(), tapAnd("Marcar gol de Ana"), "O lance não foi registrado."],
+  ])("does not send %s when another one signed in, and says so without whose it was", async (_, fields, change, unsaved) => {
+    const api = await open(fields)
+    await signInOnAnotherTab({ ...api, ...auth })
+    await change()
+
+    await expectChangeNotice(unsaved)
+    expect(api.writes()).toEqual([])
+    expect(screen.getByLabelText("Time Amarelo 0, Time Vermelho 0")).toBeDefined()
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("the goal on its way is neither on the score of who signed in nor told to them when it fails", async () => {
+    const api = await open()
+    await signInOnAnotherTab({ ...api, ...auth })
+    auth.getSession.mockResolvedValueOnce({ data: SESSION, error: null })
+    const { response, answer } = later()
+    api.handlers[EVENTS] = () => response
+    fireEvent.click(button("Marcar gol de Ana"))
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    await comeBackToTab(api.queryClient)
+
+    expect(await screen.findByLabelText("Time Amarelo 0, Time Vermelho 0")).toBeDefined()
+    await waitFor(() => expect(screen.queryByText(/Gol de Ana/)).toBeNull())
+    answer(refusal(401, "unauthenticated", "Entre para continuar."))
+    await settled(api)
+    expect(screen.queryByText(/registrado|sessão acabou|Entre para/)).toBeNull()
+  })
+
   test("another one that signs in while the match is read again sends nothing", async () => {
     const api = await open()
     const { response, answer } = later()
@@ -550,6 +587,19 @@ describe("RN-064 and RN-065: a goal with one tap", () => {
     expect(await screen.findByText("Gol de Ana, assistência de Marcão")).toBeDefined()
     await waitFor(() => expect(api.writes()).toHaveLength(2))
     expect(api.writes()[1]?.body).toEqual({ assistPlayerId: keeper.id })
+  })
+
+  test("does not send the assist when another one signed in after the goal", async () => {
+    const api = await open({}, "admin", withAssists)
+    takeEvents(api)
+    tapGoal("Ana")
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    await signInOnAnotherTab({ ...api, ...auth })
+    await passTimers(600)
+    fireEvent.click(button("Assistência de Marcão"))
+
+    await expectChangeNotice("O lance não foi registrado.")
+    expect(api.writes()).toHaveLength(1)
   })
 
   test("the second tap of a double one neither chooses the assist nor scores for who gave it", async () => {

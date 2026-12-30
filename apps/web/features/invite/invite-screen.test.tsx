@@ -1,3 +1,4 @@
+import { expectChangeNotice } from "../access/test-support"
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { toast } from "@meujogo/ui/components/ui/sonner"
@@ -284,6 +285,7 @@ describe("when sending fails", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(await row("Dudu")).toBeDefined()
+    await expectChangeNotice("A entrada no grupo não foi enviada.")
     expect(joins(api)).toEqual([])
     expect(address()).toBe(INVITE)
   })
@@ -303,6 +305,19 @@ describe("CA6: an account without a name", () => {
     expect(await row("Dudu")).toBeDefined()
     expect(api.writes()).toEqual([{ route: "PATCH /me", body: { name: "Digão" } }])
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }))
+  })
+
+  test("is not written with the account of another tab", async () => {
+    const { api } = openInvite({ name: null })
+    const input = await field()
+    const other = { ...SESSION, user: { ...SESSION.user, email: "bia@email.com" } }
+    vi.mocked(authClient.getSession).mockResolvedValue({ data: other, error: null })
+    fireEvent.change(input, { target: { value: "Digão" } })
+    fireEvent.click(button("Continuar"))
+
+    await expectChangeNotice("O nome não foi salvo.")
+    expect(api.writes()).toEqual([])
+    expect((await field()).value).toBe("")
   })
 
   test("is not asked again by a reading from before the answer", async () => {

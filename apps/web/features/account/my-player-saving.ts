@@ -4,7 +4,8 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { ApiError, isSessionOver } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY } from "../../lib/query-client"
-import { AccountChangedError, AccountNotConfirmedError, confirmAccount } from "../access/access-query"
+import { AccountNotConfirmedError } from "../../lib/account-errors"
+import { confirmAccount, isAnotherSignedIn, isStillSignedIn } from "../access/access-query"
 import { refreshMembers } from "../members/member-queries"
 import { isPlayerRemoved, refreshPlayers, statusOf, storeMyPlayer, updateMyPlayer, uploadPlayerPhoto } from "../players/player-queries"
 import { accountQuery } from "./account-queries"
@@ -46,6 +47,8 @@ export function useSaveMyPlayer({ email, entry: { group, player }, onPhotoSaved 
   const { slug } = group
 
   async function store(changes: Partial<AccountPlayer["player"]>) {
+    // Canceling would stop what the next account is reading.
+    if (!isStillSignedIn(queryClient, email)) return
     const { queryKey } = accountQuery(email)
     await queryClient.cancelQueries({ queryKey })
     queryClient.setQueryData(queryKey, (account) => account && withPlayer(account, group.id, changes))
@@ -55,10 +58,11 @@ export function useSaveMyPlayer({ email, entry: { group, player }, onPhotoSaved 
 
   return useMutation({
     mutationKey: SAVING_KEY,
-    mutationFn: async ({ changes, photo }: Saving): Promise<void> => {
+    mutationFn: async (saving: Saving): Promise<void> => {
+      const { changes, photo } = saving
       wasPhotoSaved.current = false
       if (photo) {
-        await confirmAccount(queryClient, email)
+        await confirmAccount(queryClient, email, savedSoFar(wasPhotoSaved.current, saving))
         const avatarUrl = await uploadPlayerPhoto(slug, player.id, photo).catch(refuseImage)
         wasPhotoSaved.current = true
         await store({ avatarUrl })
@@ -66,17 +70,14 @@ export function useSaveMyPlayer({ email, entry: { group, player }, onPhotoSaved 
       }
       if (changes) {
         // Again, because an upload takes long enough for somebody else to sign in.
-        await confirmAccount(queryClient, email)
+        await confirmAccount(queryClient, email, savedSoFar(wasPhotoSaved.current, saving))
         const { name, nickname } = await updateMyPlayer(slug, changes)
         await store({ name, nickname })
       }
     },
     networkMode: "always",
-    onError: (error, saving) => {
-      if (error instanceof AccountChangedError) {
-        toast.error(`Outra conta entrou neste navegador. ${savedSoFar(wasPhotoSaved.current, saving)}`)
-        return
-      }
+    onError: (error) => {
+      if (isAnotherSignedIn(queryClient, email)) return
       // Reading again without the session would take the screen away, with what was typed on it.
       if (error instanceof AccountNotConfirmedError || error instanceof PhotoRefusedError || isSessionOver(error)) return
       if (isMyPlayerGone(error)) {

@@ -2,7 +2,8 @@ import { groupSettingsSchema, type GroupSettings, type UpdateGroupSettingsReques
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { ApiError, apiGet, apiWrite, mayHaveBeenWritten } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { AccountNotConfirmedError, confirmAccount } from "../access/access-query"
+import { AccountNotConfirmedError } from "../../lib/account-errors"
+import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { courtsKey } from "../courts/court-queries"
 import { isNotFound, markGroupUnavailable, settingsKey } from "../group-shell/group-queries"
 import { playersKey } from "../players/player-queries"
@@ -24,12 +25,13 @@ export function settingsQuery(slug: string) {
   })
 }
 
-export function useSaveSettings(slug: string) {
+export function useSaveSettings(slug: string, email: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: settingsKey(slug),
     mutationFn: async (request: UpdateGroupSettingsRequest) => {
-      await storeSettings(queryClient, slug, await writeSettings(slug, request))
+      await confirmAccount(queryClient, email, "A configuração não foi salva.")
+      await storeSettings(queryClient, slug, await writeSettings(slug, request), email)
     },
     networkMode: "always",
     onSettled: (_output, error) => refreshAfterSave(queryClient, slug, error),
@@ -42,13 +44,11 @@ export function useRequireApproval(slug: string, email: string) {
   return useMutation({
     mutationKey: settingsKey(slug),
     mutationFn: async (requiresApproval: boolean) => {
-      await confirmAccount(queryClient, email)
-      await storeSettings(queryClient, slug, await writeApproval(slug, requiresApproval))
+      await confirmAccount(queryClient, email, "A aprovação de quem entra não mudou.")
+      await storeSettings(queryClient, slug, await writeApproval(slug, requiresApproval), email)
     },
     networkMode: "always",
-    onSettled: (_output, error) => {
-      if (!(error instanceof AccountNotConfirmedError)) refreshAfterSave(queryClient, slug, error)
-    },
+    onSettled: (_output, error) => refreshAfterSave(queryClient, slug, error),
   })
 }
 
@@ -71,7 +71,9 @@ function writeSettings(slug: string, request: UpdateGroupSettingsRequest): Promi
   return apiWrite("PUT", settingsPath(slug), groupSettingsSchema, request)
 }
 
-async function storeSettings(queryClient: QueryClient, slug: string, saved: GroupSettings): Promise<void> {
+async function storeSettings(queryClient: QueryClient, slug: string, saved: GroupSettings, sender: string): Promise<void> {
+  // Canceling would stop what the next account is reading.
+  if (!isStillSignedIn(queryClient, sender)) return
   const { queryKey } = settingsQuery(slug)
   // A read from before the save could still arrive and bring the old values back.
   await queryClient.cancelQueries({ queryKey })
@@ -84,6 +86,8 @@ export function isSavingSettings(queryClient: QueryClient, slug: string): boolea
 }
 
 function refreshAfterSave(queryClient: QueryClient, slug: string, error: Error | null): void {
+  // Nothing was sent.
+  if (error instanceof AccountNotConfirmedError) return
   const status = error instanceof ApiError ? error.status : null
   // Reading again would be refused too, and that takes the screen away with what was typed on it.
   const isScreenAtRisk = status === 401 || status === 404

@@ -1,12 +1,15 @@
 import { groupListSchema } from "@meujogo/shared"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query"
+import { Toaster, toast } from "@meujogo/ui/components/ui/sonner"
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { ApiError, apiGet } from "../../lib/api-client"
 import { authClient } from "../../lib/auth-client"
+import { createQueryClient } from "../../lib/query-client"
 import { readPendingCode, savePendingCode } from "../sign-in/pending-code"
 import { AccessGate } from "./access-gate"
+import { confirmAccount } from "./access-query"
 import { saveLastGroup } from "./last-group"
 
 const navigation = vi.hoisted(() => ({ pathname: "/", replace: vi.fn() }))
@@ -38,12 +41,15 @@ function renderGate(pathname: string, gate: ReactNode) {
 }
 
 beforeEach(() => {
-  queryClient = new QueryClient()
+  // Sonner reads the system theme.
+  window.matchMedia ??= vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as never
+  queryClient = createQueryClient()
   getSession.mockResolvedValue({ data: { user: { id: "u1" } }, error: null })
   vi.mocked(apiGet).mockResolvedValue(list)
 })
 
 afterEach(() => {
+  toast.dismiss()
   cleanup()
   vi.resetAllMocks()
   localStorage.clear()
@@ -178,6 +184,24 @@ describe("AccessGate", () => {
 
       await waitFor(() => expect(typed()).toBe(""))
       expect(queryClient.getQueryData(GROUP_KEY)).toBeUndefined()
+    })
+
+    test("takes away the notices of the first one, and keeps the one that tells why the screen changed", async () => {
+      await openForm()
+      render(<Toaster />)
+      act(() => void toast.error("Dudu já está no grupo."))
+      await screen.findByText("Dudu já está no grupo.")
+      const write = queryClient.getMutationCache().build(queryClient, {
+        mutationFn: () => confirmAccount(queryClient, "rodrigo@example.com", "O jogo não foi marcado."),
+      })
+
+      as("marta@example.com")
+      await act(() => write.execute(undefined).catch(() => {}))
+
+      await waitFor(() => expect(typed()).toBe(""))
+      await waitFor(() => expect(screen.queryByText(/Dudu/)).toBeNull())
+      expect(screen.getByText("Outra conta entrou neste navegador. O jogo não foi marcado.")).toBeDefined()
+      expect(document.body.textContent).not.toMatch(/rodrigo|Rodrigo/)
     })
 
     test("notices it as soon as the tab is back, without waiting for the access to be old", async () => {

@@ -1,3 +1,4 @@
+import { expectChangeNotice, signInOnAnotherTab } from "../access/test-support"
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import type { GroupRole } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
@@ -337,14 +338,16 @@ describe("when answering fails", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })))
   })
 
-  test("an account changed in another tab sends nothing", async () => {
+  test.each([
+    ["approving", () => press("Aprovar Igor")],
+    ["declining", confirmDecline],
+  ])("%s with the account changed in another tab sends nothing", async (_, reply) => {
     const api = open([igor])
     await section()
-    const other = { ...SESSION, user: { ...SESSION.user, email: "bia@email.com" } }
-    vi.mocked(authClient.getSession).mockResolvedValue({ data: other, error: null })
-    await press("Aprovar Igor")
+    await signInOnAnotherTab({ ...api, getSession: authClient.getSession })
+    await reply()
 
-    await waitFor(() => expect(count(api, "GET /groups")).toBeGreaterThan(0))
+    await expectChangeNotice("O pedido não foi respondido.")
     expect(api.writes()).toEqual([])
   })
 })

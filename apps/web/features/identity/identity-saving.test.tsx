@@ -1,3 +1,4 @@
+import { expectChangeNotice } from "../access/test-support"
 import { stubImages } from "@meujogo/ui/lib/testing"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import type { QueryClient } from "@tanstack/react-query"
@@ -549,8 +550,7 @@ test("another account that took the browser saves nothing", async () => {
   session.getSession.mockResolvedValue(signedInAs("outra@email.com"))
   save()
 
-  await waitFor(() => expect(session.getSession).toHaveBeenCalled())
-  await waitFor(() => expect(saveButton()?.getAttribute("aria-busy") ?? null).toBeNull())
+  await expectChangeNotice("A identidade não foi salva.")
   expect(api.writes()).toEqual([])
 })
 

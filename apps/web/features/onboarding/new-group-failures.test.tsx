@@ -1,3 +1,4 @@
+import { expectChangeNotice } from "../access/test-support"
 import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
@@ -230,6 +231,7 @@ describe("the session", () => {
     await waitFor(() =>
       expect(queryClient.getQueryData(ACCESS_QUERY_KEY)).toMatchObject({ account: { email: "bia@email.com" } })
     )
+    await expectChangeNotice("O grupo não foi criado.")
     expect(api.writes()).toEqual([])
     expect(router.replace).not.toHaveBeenCalled()
   })

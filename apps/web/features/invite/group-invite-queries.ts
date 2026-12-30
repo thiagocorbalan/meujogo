@@ -2,7 +2,7 @@ import { groupInviteSchema, type GroupInvite } from "@meujogo/shared"
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { ApiError, apiGet, apiWrite, mayHaveBeenWritten } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { confirmAccount } from "../access/access-query"
+import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
 
 type Invite = GroupInvite["invite"]
@@ -34,8 +34,9 @@ export function useCreateInvite(slug: string, email: string) {
   return useMutation({
     mutationKey: groupInviteKey(slug),
     mutationFn: async (replaced: string | null) => {
-      await confirmAccount(queryClient, email)
+      await confirmAccount(queryClient, email, "O link não foi gerado.")
       const invite = await createInvite(slug, replaced)
+      if (!isStillSignedIn(queryClient, email)) return
       // A read from before the new link could still arrive and bring the old one back.
       await queryClient.cancelQueries({ queryKey: groupInviteKey(slug) })
       queryClient.setQueryData(groupInviteQuery(slug).queryKey, invite)

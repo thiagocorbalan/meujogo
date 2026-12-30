@@ -1,5 +1,7 @@
 import { groupListSchema, type GroupSummary } from "@meujogo/shared"
 import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query"
+import { AccountChangedError, AccountNotConfirmedError } from "../../lib/account-errors"
+import { dismissNoticesOfOthers } from "../../lib/account-notice"
 import { ApiError, apiGet, reach } from "../../lib/api-client"
 import { authClient } from "../../lib/auth-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
@@ -58,31 +60,19 @@ function dropDataOfOthers(client: QueryClient, email: string): void {
   const owner = dataOwners.get(client)
   if (owner !== undefined && owner !== email) {
     client.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== ACCESS_QUERY_KEY[0] })
+    // What is on its way goes on, but does not show as pending, nor holds what the next account does.
+    client.getMutationCache().clear()
+    dismissNoticesOfOthers()
   }
   dataOwners.set(client, email)
-}
-
-/** The write was not sent, because the session is not, or may not be, of the account that asked for it. */
-export class AccountNotConfirmedError extends Error {
-  constructor(cause?: unknown) {
-    super("The session is not known to be of the account that asked", { cause })
-    this.name = "AccountNotConfirmedError"
-  }
-}
-
-/** Somebody else signed in on another tab, and the session is theirs now. */
-export class AccountChangedError extends AccountNotConfirmedError {
-  constructor() {
-    super()
-    this.name = "AccountChangedError"
-  }
 }
 
 /**
  * Before a write: the cookie is of whoever signed in last, on any tab, and would sign what another person
  * filled in. An answer without an account does not tell whose cookie it is, so it counts as a session over.
+ * In a mutation, `unsaved` goes to the notice that the account changed. It is `null` when there is none to give.
  */
-export async function confirmAccount(client: QueryClient, email: string): Promise<void> {
+export async function confirmAccount(client: QueryClient, email: string, unsaved: string | null): Promise<void> {
   let current: string | null
   try {
     current = await readSessionEmail()
@@ -92,19 +82,35 @@ export async function confirmAccount(client: QueryClient, email: string): Promis
   if (current === email) return
   if (current === null) throw new ApiError(401)
   await client.invalidateQueries({ queryKey: accessQuery.queryKey })
-  throw new AccountChangedError()
+  throw new AccountChangedError(unsaved)
 }
 
 /** What the API answered to one person has their own data, and is not for who signed in after them. */
 export function isStillSignedIn(client: QueryClient, email: string): boolean {
+  return signedInEmail(client) === email
+}
+
+/** Unlike after a sign-out, there is somebody else to read what is told to the person. */
+export function isAnotherSignedIn(client: QueryClient, email: string): boolean {
+  const current = signedInEmail(client)
+  return current !== null && current !== email
+}
+
+export function signedInEmail(client: QueryClient): string | null {
   const access = client.getQueryData(accessQuery.queryKey)
-  return access?.status === "signed_in" && access.account.email === email
+  return access?.status === "signed_in" ? access.account.email : null
+}
+
+/** Of the account of the screen, for the writes that it asks for. */
+export function useAccountEmail(): string {
+  const { access } = useAccess()
+  return access.status === "signed_in" ? access.account.email : ""
 }
 
 /** Reads the access again when the session is of another account. One that is over, or cannot be read, is not a change. */
 export async function checkAccountChange(client: QueryClient): Promise<void> {
-  const access = client.getQueryData(accessQuery.queryKey)
-  if (access?.status === "signed_in") await confirmAccount(client, access.account.email).catch(() => {})
+  const email = signedInEmail(client)
+  if (email !== null) await confirmAccount(client, email, null).catch(() => {})
 }
 
 async function readSessionEmail(): Promise<string | null> {

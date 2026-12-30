@@ -14,6 +14,7 @@ import {
   sessionTeamsOf,
   SESSIONS_PATH,
 } from "../../../../../../features/sessions/test-support"
+import { comeBackToTab, expectChangeNotice, settle, signInOnAnotherTab } from "../../../../../../features/access/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -34,7 +35,6 @@ const CURRENT_KEY = ["groups", SLUG, "sessions", "current"]
 
 const scrollTo = vi.fn()
 const stillSignedIn = { data: SESSION, error: null }
-const signedInAsMarta = { data: { ...SESSION, user: { ...SESSION.user, email: "marta@email.com" } }, error: null }
 
 beforeEach(() => {
   auth.getSession.mockResolvedValue(stillSignedIn)
@@ -195,13 +195,37 @@ describe("the tab Jogo after a game that is over", () => {
 
 describe("canceling", () => {
   test("sends nothing when somebody else signed in on another tab", async () => {
-    const { api } = await open()
-    auth.getSession.mockResolvedValue(signedInAsMarta)
+    const { api, queryClient } = await open()
+    await signInOnAnotherTab({ queryClient, ...api, ...auth })
     const dialog = await askToCancel()
     fireEvent.click(dialog.getByRole("button", { name: "Cancelar o jogo" }))
 
-    expect(await dialog.findByRole("alert")).toBeDefined()
+    await expectChangeNotice("O jogo não foi cancelado.")
     expect(api.writes()).toEqual([])
+  })
+
+  test.each([
+    ["a refusal", () => refusal(503, "session_busy", "Muita gente mexendo neste jogo agora. Tenta de novo.")],
+    ["the end of the session", () => refusal(401, "unauthenticated", "Entre para continuar.")],
+    ["no answer", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("%s that comes after somebody else signed in is not shown to them", async (_, answerLate) => {
+    const { api, queryClient } = await open()
+    await signInOnAnotherTab({ queryClient, ...api, ...auth })
+    auth.getSession.mockResolvedValueOnce(stillSignedIn)
+    let release = () => {}
+    const released = new Promise<void>((resolve) => (release = resolve))
+    api.handlers[CANCEL] = () => released.then(answerLate)
+    const dialog = await askToCancel()
+    fireEvent.click(dialog.getByRole("button", { name: "Cancelar o jogo" }))
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    await comeBackToTab(queryClient)
+    await screen.findByText("Terça, 10/11")
+    release()
+    await act(settle)
+
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(screen.queryByText(/Tenta de novo|sessão acabou|Entre para|Sem conexão/)).toBeNull()
+    expect(cancelButton()?.hasAttribute("disabled")).toBe(false)
   })
 
   test("only after the confirmation", async () => {
@@ -541,6 +565,16 @@ describe("with the teams drawn", () => {
 
     expect((await question.findByRole("alert")).textContent).toContain("Muita gente mexendo")
     expect(screen.getByText("Ana")).toBeDefined()
+  })
+
+  test("reopens nothing when somebody else signed in on another tab", async () => {
+    const { api, queryClient } = await open(drawn)
+    await signInOnAnotherTab({ queryClient, ...api, ...auth })
+    const question = await askToReopen()
+    fireEvent.click(question.getByRole("button", { name: "Reabrir" }))
+
+    await expectChangeNotice("A presença não foi reaberta.")
+    expect(api.writes()).toEqual([])
   })
 
   test("a match that started on another device is told, and the screen reads the game again", async () => {

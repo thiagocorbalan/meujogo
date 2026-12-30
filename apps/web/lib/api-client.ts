@@ -1,4 +1,5 @@
 import { apiErrorSchema } from "@meujogo/shared"
+import { ACCOUNT_CHANGED_TEXT, AccountChangedError, AccountNotConfirmedError } from "./account-errors"
 import { API_URL } from "./api-url"
 
 export const CONNECTION_ERROR_TEXT = "Sem conexão. Tenta de novo em instantes."
@@ -93,6 +94,7 @@ export function apiFetch(input: RequestInfo | URL, init: RequestInit = {}, limit
 
 /** What to tell the person: the API's own words, or that it could not be reached. */
 export function errorText(error: unknown): string {
+  if (error instanceof AccountChangedError) return ACCOUNT_CHANGED_TEXT
   return (error instanceof ApiError && error.message) || CONNECTION_ERROR_TEXT
 }
 
@@ -110,6 +112,7 @@ export function fieldErrorsOf(error: unknown): Record<string, string> {
 
 /** Without an answer from the API itself, what was sent may have been written: repeating it could duplicate it. */
 export function mayHaveBeenWritten(error: Error): boolean {
+  if (error instanceof AccountNotConfirmedError) return false
   return !(error instanceof ApiError && error.code !== null)
 }
 

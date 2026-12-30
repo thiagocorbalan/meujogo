@@ -8,12 +8,14 @@ import { useRef, type RefObject } from "react"
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { apiDelete, ApiError, isSessionOver, mayHaveBeenWritten } from "../../lib/api-client"
-import { AccountChangedError, confirmAccount } from "../access/access-query"
+import { AccountChangedError } from "../../lib/account-errors"
+import { warnAccountChanged } from "../../lib/account-notice"
+import { confirmAccount, isAnotherSignedIn } from "../access/access-query"
 import { forgetAccount, forgetSignedOutAccount } from "../access/sign-out"
 import { accountQuery, rereadAccount } from "./account-queries"
 
-const NOTHING_DELETED_TEXT = "Outra conta entrou neste navegador. Nenhuma conta foi excluída."
-const MAYBE_DELETED_TEXT = "Outra conta entrou neste navegador. Não deu para confirmar se a sua foi excluída."
+const NOTHING_DELETED_TEXT = "Nenhuma conta foi excluída."
+const MAYBE_DELETED_TEXT = "Não deu para confirmar se a sua foi excluída."
 const SESSION_OVER_TEXT = "Sua sessão acabou antes da exclusão. Entre de novo para conferir a conta."
 const CHANGED_TEXT = "Sua conta mudou desde que você abriu esta tela. Confere de novo."
 
@@ -55,7 +57,9 @@ export function useAccountDeletion(email: string) {
   // For the whole mutation, and not where it is called, because the new access takes the screen away.
   function onError(error: Error) {
     if (error instanceof AccountChangedError) {
-      toast.error(mayBeDeleted.current ? MAYBE_DELETED_TEXT : NOTHING_DELETED_TEXT)
+      warnAccountChanged(mayBeDeleted.current ? MAYBE_DELETED_TEXT : NOTHING_DELETED_TEXT)
+    } else if (isAnotherSignedIn(queryClient, email)) {
+      return
     } else if (isSessionOver(error)) {
       if (mayBeDeleted.current) {
         forgetAccount()
@@ -77,7 +81,9 @@ export function useAccountDeletion(email: string) {
     mutationKey: DELETION_KEY,
     mutationFn: (confirmation: Confirmation) => deleteAccount(queryClient, email, confirmation, mayBeDeleted),
     networkMode: "always",
-    onSuccess: forgetAccount,
+    onSuccess: () => {
+      if (!isAnotherSignedIn(queryClient, email)) forgetAccount()
+    },
     onError,
   })
 
@@ -95,7 +101,7 @@ async function deleteAccount(
   { shown, isUpToDate }: Confirmation,
   mayBeDeleted: RefObject<boolean>
 ): Promise<void> {
-  await confirmAccount(client, email)
+  await confirmAccount(client, email, null)
   if (!isUpToDate) {
     const latest = await rereadAccount(client, email)
     if (!isSameDeletion(shown, latest)) throw new DeletionChangedError(latest)
@@ -109,7 +115,7 @@ async function deleteAccount(
     }
     if (!isOutcomeUnknown(error)) throw error
     mayBeDeleted.current = true
-    await confirmAccount(client, email).catch(unlessSessionChanged)
+    await confirmAccount(client, email, null).catch(unlessSessionChanged)
     throw new DeletionNotConfirmedError(error)
   }
 }

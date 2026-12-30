@@ -1,7 +1,7 @@
 import type { MatchRefusal } from "@meujogo/engines"
 import { CLOCK_FIELD_TEXTS } from "@meujogo/shared"
 import { ApiError, isSessionOver } from "../../../lib/api-client"
-import { AccountChangedError, AccountNotConfirmedError } from "../../access/access-query"
+import { AccountChangedError, AccountNotConfirmedError } from "../../../lib/account-errors"
 import { CommandRefused, GatewayUnavailable, SignInRequired } from "../application/match-gateway"
 
 /** What the API says for each of them, for when the device refuses first. */

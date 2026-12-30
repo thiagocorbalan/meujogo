@@ -17,6 +17,7 @@ import {
   setupOf,
   signInAsMarta,
 } from "../../../../../../../features/sessions/test-support"
+import { expectChangeNotice, signInOnAnotherTab } from "../../../../../../../features/access/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -1090,6 +1091,24 @@ describe("who is reading", () => {
 
     await waitFor(() => expect(vestRows()).toContain("Time VermelhoTrocar"))
     expect(closeTab()).toBe(false)
+  })
+
+  test("saves nothing when somebody else signed in on another tab", async () => {
+    const api = await open(gameOf(bothIn))
+    await signInOnAnotherTab({ ...api, ...auth })
+    fireEvent.click(save())
+
+    await expectChangeNotice("O preparo não foi salvo.")
+    expect(api.writes()).toEqual([])
+  })
+
+  test("starts nothing when somebody else signed in on another tab", async () => {
+    const api = await open(gameOf(bothIn))
+    await signInOnAnotherTab({ ...api, ...auth })
+    fireEvent.click(button(/^Começar/))
+
+    await expectChangeNotice("A partida não começou.")
+    expect(api.writes()).toEqual([])
   })
 
   test("what one person saved is not stored for the next one", async () => {

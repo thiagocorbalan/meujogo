@@ -18,6 +18,7 @@ import {
   SESSIONS_PATH,
   signInAsMarta,
 } from "../../../../../../../features/sessions/test-support"
+import { expectChangeNotice, signInOnAnotherTab } from "../../../../../../../features/access/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -590,12 +591,33 @@ describe("saving", () => {
 
   test("sends nothing when somebody else signed in on another tab", async () => {
     const api = await open()
-    auth.getSession.mockResolvedValue(signedInAsMarta)
+    await signInOnAnotherTab({ ...api, ...auth })
     fireEvent.click(save())
 
-    expect(await screen.findByRole("alert")).toBeDefined()
+    await expectChangeNotice("Os times não foram salvos.")
     expect(api.writes().filter(({ route }) => route === SAVE)).toEqual([])
     expect(navigation.replace).not.toHaveBeenCalled()
+  })
+
+  test("draws nothing when somebody else signed in on another tab", async () => {
+    const api = await open()
+    await signInOnAnotherTab({ ...api, ...auth })
+    // The draw of the next account, which opens on its own, is not of this test.
+    api.handlers[PREVIEW] = () => later().response
+    fireEvent.click(redraw())
+
+    await expectChangeNotice("O sorteio não foi feito.")
+    expect(screen.queryByText("Ana")).toBeNull()
+  })
+
+  test("moves nobody when somebody else signed in on another tab", async () => {
+    const api = await open({ game: drawn })
+    await signInOnAnotherTab({ ...api, ...auth })
+    api.handlers[PREVIEW] = () => later().response
+    const sheet = await openSheet("Ana")
+    fireEvent.click(sheet.getByRole("button", { name: "Time Vermelho" }))
+
+    await expectChangeNotice("Os times não mudaram.")
   })
 })
 

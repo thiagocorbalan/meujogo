@@ -1,5 +1,6 @@
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
+import { AccountChangedError } from "../../lib/account-errors"
 import { errorText, isSessionOver } from "../../lib/api-client"
 
 type SaveFailureProps = {
@@ -12,6 +13,8 @@ type SaveFailureProps = {
 
 /** Why a write failed. The sign-in opens in another tab, because leaving this one loses what was typed. */
 export function SaveFailure({ id, error, context }: SaveFailureProps) {
+  // A notice already tells it.
+  if (error instanceof AccountChangedError) return null
   const reason = failureReason(error)
 
   return (

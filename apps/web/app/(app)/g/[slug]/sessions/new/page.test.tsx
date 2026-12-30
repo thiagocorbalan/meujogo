@@ -1,11 +1,12 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { CurrentSessionResponse, GroupRole, Venue } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { COURTS_PATH, courtOf } from "../../../../../../features/courts/test-support"
 import { SESSION } from "../../../../../../features/group-shell/testing"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
-import { currentOf, sessionOf, SESSIONS_PATH } from "../../../../../../features/sessions/test-support"
+import { currentOf, later, sessionOf, SESSIONS_PATH } from "../../../../../../features/sessions/test-support"
+import { comeBackToTab, expectChangeNotice, settle, signInOnAnotherTab } from "../../../../../../features/access/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -36,7 +37,6 @@ const inProgress = () => refusal(409, "session_in_progress", "Tem um jogo roland
 const accept = () => Response.json(created, { status: 201 })
 
 const stillSignedIn = { data: SESSION, error: null }
-const signedInAsMarta = { data: { ...SESSION, user: { ...SESSION.user, email: "marta@email.com" } }, error: null }
 
 beforeEach(() => {
   auth.getSession.mockResolvedValue(stillSignedIn)
@@ -64,8 +64,7 @@ function render({ current, venues = [sesc, closed, arena], role = "moderator", h
     [COURTS]: () => Response.json({ venues }),
     ...handlers,
   })
-  renderInGroup(<Page />, role)
-  return api
+  return { ...api, queryClient: renderInGroup(<Page />, role) }
 }
 
 async function open(options?: Options) {
@@ -207,11 +206,27 @@ describe("scheduling", () => {
 
   test("sends nothing when somebody else signed in on another tab", async () => {
     const api = await open({ handlers: { [CREATE]: accept } })
-    auth.getSession.mockResolvedValue(signedInAsMarta)
+    await signInOnAnotherTab({ ...api, ...auth })
     submit()
 
-    expect(await screen.findByRole("alert")).toBeDefined()
+    await expectChangeNotice("O jogo não foi marcado.")
     expect(api.writes()).toEqual([])
+    expect(navigation.replace).not.toHaveBeenCalled()
+  })
+
+  test("the game created for the previous account is not stored for the next one", async () => {
+    const { response, answer } = later()
+    const api = await open({ handlers: { [CREATE]: () => response } })
+    await signInOnAnotherTab({ ...api, ...auth })
+    auth.getSession.mockResolvedValueOnce(stillSignedIn)
+    submit()
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    await comeBackToTab(api.queryClient)
+    answer(accept())
+    await act(settle)
+
+    expect(api.queryClient.getQueryData(["groups", SLUG, "sessions", "detail", created.id])).toBeUndefined()
+    expect(screen.queryByText(/Jogo marcado/)).toBeNull()
     expect(navigation.replace).not.toHaveBeenCalled()
   })
 

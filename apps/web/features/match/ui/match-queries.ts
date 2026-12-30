@@ -37,7 +37,7 @@ export function matchQuery(place: MatchPlace) {
 export function matchGateway(queryClient: QueryClient, place: MatchPlace, email: string): MatchGateway {
   return gatewayOf(place, async () => {
     try {
-      await confirmAccount(queryClient, email)
+      await confirmAccount(queryClient, email, null)
     } catch (error) {
       throw toSenderError(error)
     }

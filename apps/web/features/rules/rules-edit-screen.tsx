@@ -17,8 +17,9 @@ import { isBlankRules } from "@meujogo/ui/lib/rules-markdown"
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { warnAccountChanged } from "../../lib/account-notice"
 import { fieldErrorsOf } from "../../lib/api-client"
-import { accessQuery, useAccess } from "../access/access-query"
+import { isAnotherSignedIn, useAccess } from "../access/access-query"
 import { SaveFailure } from "../courts/save-failure"
 import { LeaveDialog } from "../forms/leave-dialog"
 import { SaveButton } from "../forms/save-button"
@@ -31,7 +32,7 @@ import { useCurrentGroup } from "../group-shell/use-current-group"
 import { useLeaveGuard } from "../navigation/use-leave-guard"
 import { ClearRulesDialog } from "./clear-rules-dialog"
 import { rulesPath } from "./rules-paths"
-import { isSavingRules, rulesQuery, useSaveRules } from "./rules-queries"
+import { isSavingRules, rulesQuery, UNSAVED_RULES_TEXT, useSaveRules } from "./rules-queries"
 
 /** The editor is heavy, so only this screen loads it. As a query, a failed download can be tried again. */
 const editorQuery = queryOptions({
@@ -86,10 +87,7 @@ function GroupRulesEditing({ group: { slug, role }, email }: { group: GroupSumma
   const readingPath = rulesPath(slug)
 
   const warnLostText = useEffectEvent((writer: string) => {
-    const access = queryClient.getQueryData(accessQuery.queryKey)
-    if (isChanged && access?.status === "signed_in" && access.account.email !== writer) {
-      toast.error("Outra conta entrou neste navegador. O que você escreveu não foi salvo.")
-    }
+    if (isChanged && isAnotherSignedIn(queryClient, writer)) warnAccountChanged(UNSAVED_RULES_TEXT)
   })
   // Another account takes this screen away, with what was typed on it.
   useEffect(() => () => warnLostText(email), [email])

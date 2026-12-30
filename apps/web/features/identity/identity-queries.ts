@@ -6,9 +6,10 @@ import {
   type UpdateGroupIdentityRequest,
 } from "@meujogo/shared"
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { AccountChangedError } from "../../lib/account-errors"
 import { apiDelete, ApiError, apiGet, apiUpload, apiWrite, isSessionOver, mayHaveBeenWritten } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY } from "../../lib/query-client"
-import { confirmAccount, storeGroup } from "../access/access-query"
+import { confirmAccount, isStillSignedIn, storeGroup } from "../access/access-query"
 import { groupQuery } from "../group-shell/group-queries"
 import { forgetInvitedGroups } from "../invite/invite-queries"
 
@@ -44,14 +45,17 @@ export function useSaveIdentity({ group: { id, slug }, email, onDetailsSaved }: 
   return useMutation({
     mutationKey: identityKey(id),
     mutationFn: async ({ changes, emblem }: Saving): Promise<void> => {
-      await confirmAccount(queryClient, email)
+      await confirmAccount(queryClient, email, "A identidade não foi salva.")
       if (changes) {
-        await storeIdentity(queryClient, slug, await writeIdentity(slug, changes))
+        const saved = await writeIdentity(slug, changes)
+        if (isStillSignedIn(queryClient, email)) await storeIdentity(queryClient, slug, saved)
         onDetailsSaved()
       }
       if (emblem === undefined) return
+      if (!isStillSignedIn(queryClient, email)) throw new AccountChangedError("O emblema não foi salvo.")
       try {
-        await storeEmblem(queryClient, { id, slug }, emblem ? await uploadEmblem(slug, emblem) : await removeEmblem(slug))
+        const emblemUrl = emblem ? await uploadEmblem(slug, emblem) : await removeEmblem(slug)
+        if (isStillSignedIn(queryClient, email)) await storeEmblem(queryClient, { id, slug }, emblemUrl)
       } catch (error) {
         throw new EmblemNotSavedError(error, { wasRemoval: emblem === null, wereDetailsSaved: changes !== null })
       }

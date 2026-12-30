@@ -17,7 +17,7 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
 import { cn } from "@meujogo/ui/lib/utils"
 import { errorText, isSessionOver } from "../../lib/api-client"
-import { AccountChangedError } from "../access/access-query"
+import { AccountChangedError } from "../../lib/account-errors"
 import { SaveButton } from "../forms/save-button"
 import { focusTitle } from "../navigation/focus-title"
 import {

@@ -21,7 +21,7 @@ type AttendancePanelProps = { group: GroupSummary; session: Session; email: stri
 /** Who goes to the game, and the answer of the reader. */
 export function AttendancePanel({ group: { slug, role }, session, email }: AttendancePanelProps) {
   const router = useRouter()
-  const { attendance, readAt, savingIds, error, reload } = useAttendance(slug, session)
+  const { attendance, readAt, savingIds, error, reload } = useAttendance(slug, session, email)
   const save = useSaveAttendance(slug, session.id, email)
 
   if (!attendance) return error ? <LoadError onRetry={reload} /> : <AttendanceLoading />

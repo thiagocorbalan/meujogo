@@ -68,6 +68,20 @@ export function failureText(match: Pick<Match, "teams" | "number">, { command, m
   return `${subject} não foi ${done}. ${reason}`
 }
 
+/** For whoever signed in since then, so without the players, the score or the number of the match. */
+export function unsentText({ type }: GatewayCommand): string {
+  switch (type) {
+    case "pause":
+      return "A pausa não foi registrada."
+    case "resume":
+      return "A volta do cronômetro não foi registrada."
+    case "finish":
+      return "A partida não foi encerrada."
+    default:
+      return "O lance não foi registrado."
+  }
+}
+
 function failedOf(match: Pick<Match, "teams" | "number">, command: GatewayCommand) {
   const recorded = (subject: string, whereToCheck: string) => ({ subject, done: "registrado", whereToCheck })
   switch (command.type) {

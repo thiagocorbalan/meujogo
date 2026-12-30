@@ -1,4 +1,6 @@
-import { QueryCache, QueryClient } from "@tanstack/react-query"
+import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query"
+import { AccountChangedError } from "./account-errors"
+import { warnAccountChanged } from "./account-notice"
 import { ApiError, ApiTimeoutError, isSessionOver, NetworkError } from "./api-client"
 
 export const ACCESS_QUERY_KEY = ["access"]
@@ -20,11 +22,17 @@ export function getQueryClient(): QueryClient {
   return browserQueryClient
 }
 
-function createQueryClient(): QueryClient {
+export function createQueryClient(): QueryClient {
   const queryClient: QueryClient = new QueryClient({
     queryCache: new QueryCache({
       onError: (error) => {
         if (isSessionOver(error)) void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
+      },
+    }),
+    mutationCache: new MutationCache({
+      // Here, because the screen that asked is taken away with its account before it could tell.
+      onError: (error) => {
+        if (error instanceof AccountChangedError && error.unsaved !== null) warnAccountChanged(error.unsaved)
       },
     }),
   })

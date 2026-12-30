@@ -22,7 +22,8 @@ import { ApiError, apiGet, apiWrite, codeOf } from "../../lib/api-client"
 import { received } from "../../lib/device-clock"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import type { Received } from "../../lib/server-clock"
-import { AccountNotConfirmedError, confirmAccount, isStillSignedIn } from "../access/access-query"
+import { AccountNotConfirmedError } from "../../lib/account-errors"
+import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { courtsKey } from "../courts/court-queries"
 import { groupQuery, isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
 import { isOpen } from "./session-status"
@@ -127,14 +128,16 @@ export function useCreateSession(slug: string, email: string) {
   return useMutation({
     mutationKey: sessionsKey(slug),
     mutationFn: async (request: CreateSessionRequest): Promise<TimedSession> => {
-      await confirmAccount(queryClient, email)
-      return apiWrite("POST", sessionsPath(slug), timedSessionSchema, request)
+      await confirmAccount(queryClient, email, "O jogo não foi marcado.")
+      const session = await apiWrite("POST", sessionsPath(slug), timedSessionSchema, request)
+      // Not in `onSuccess`, which would have the account of the last render.
+      if (isStillSignedIn(queryClient, email)) {
+        queryClient.setQueryData(sessionQuery(slug, session.id).queryKey, session)
+        void queryClient.invalidateQueries({ queryKey: currentSessionQuery(slug).queryKey })
+      }
+      return session
     },
     networkMode: "always",
-    onSuccess: (session) => {
-      queryClient.setQueryData(sessionQuery(slug, session.id).queryKey, session)
-      void queryClient.invalidateQueries({ queryKey: currentSessionQuery(slug).queryKey })
-    },
     onError: (error) => {
       refreshAfterRefusal(queryClient, slug, error)
       const isCourtGone = isNotFound(error) || codeOf(error) === "venue_archived"
@@ -144,25 +147,35 @@ export function useCreateSession(slug: string, email: string) {
 }
 
 export function useCancelSession(slug: string, id: string, email: string) {
-  return useSessionWrite(slug, email, () => apiWrite("POST", `${sessionPathOf(slug, id)}/cancel`, timedSessionSchema))
+  return useSessionWrite(slug, email, {
+    unsaved: "O jogo não foi cancelado.",
+    write: () => apiWrite("POST", `${sessionPathOf(slug, id)}/cancel`, timedSessionSchema),
+  })
 }
 
 export function useSaveDraw(slug: string, id: string, email: string) {
-  return useSessionWrite(slug, email, (request: SaveDrawRequest) =>
-    apiWrite("PUT", `${sessionPathOf(slug, id)}/draw`, timedSessionSchema, request)
-  )
+  return useSessionWrite(slug, email, {
+    unsaved: "Os times não foram salvos.",
+    write: (request: SaveDrawRequest) =>
+      apiWrite("PUT", `${sessionPathOf(slug, id)}/draw`, timedSessionSchema, request),
+  })
 }
 
 /** The vests, the goalkeepers and the teams of the 1st match, all at once. */
 export function useSaveSetup(slug: string, id: string, email: string) {
-  return useSessionWrite(slug, email, (request: SaveSetupRequest) =>
-    apiWrite("PUT", `${sessionPathOf(slug, id)}/setup`, timedSessionSchema, request)
-  )
+  return useSessionWrite(slug, email, {
+    unsaved: "O preparo não foi salvo.",
+    write: (request: SaveSetupRequest) =>
+      apiWrite("PUT", `${sessionPathOf(slug, id)}/setup`, timedSessionSchema, request),
+  })
 }
 
 /** Throws the teams away, and the session goes back to taking the attendance. */
 export function useReopenSession(slug: string, id: string, email: string) {
-  return useSessionWrite(slug, email, () => apiWrite("POST", `${sessionPathOf(slug, id)}/reopen`, timedSessionSchema))
+  return useSessionWrite(slug, email, {
+    unsaved: "A presença não foi reaberta.",
+    write: () => apiWrite("POST", `${sessionPathOf(slug, id)}/reopen`, timedSessionSchema),
+  })
 }
 
 /** Leaves the match read, for the screen that opens next. */
@@ -171,7 +184,7 @@ export function useStartMatch(slug: string, id: string, email: string) {
   return useMutation({
     mutationKey: sessionsKey(slug),
     mutationFn: async (teams: StartMatchRequest) => {
-      await confirmAccount(queryClient, email)
+      await confirmAccount(queryClient, email, "A partida não começou.")
       const match = received(await apiWrite("POST", `${sessionPathOf(slug, id)}/matches`, matchSchema, teams))
       // Not in `onSuccess`, which would have the account of the last render.
       if (isStillSignedIn(queryClient, email)) {
@@ -188,13 +201,19 @@ export function useStartMatch(slug: string, id: string, email: string) {
 /** What changes the session, or its match, without anything to fill in. */
 export type SessionChange = Pick<UseMutationResult<unknown, Error, void>, "mutate" | "reset" | "isPending" | "error">
 
+type SessionWrite<Input> = {
+  /** For the notice that another account signed in. */
+  unsaved: string
+  write: (input: Input) => Promise<TimedSession>
+}
+
 /** A write that the API answers with the whole session. */
-function useSessionWrite<Input = void>(slug: string, email: string, write: (input: Input) => Promise<TimedSession>) {
+function useSessionWrite<Input = void>(slug: string, email: string, { unsaved, write }: SessionWrite<Input>) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: sessionsKey(slug),
     mutationFn: async (input: Input) => {
-      await confirmAccount(queryClient, email)
+      await confirmAccount(queryClient, email, unsaved)
       const session = await write(input)
       // Not in `onSuccess`, which would have the account of the last render.
       await storeSession(queryClient, slug, session, email)

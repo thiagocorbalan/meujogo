@@ -10,11 +10,11 @@ import {
   AlertDialogTitle,
 } from "@meujogo/ui/components/ui/alert-dialog"
 import { Button } from "@meujogo/ui/components/ui/button"
-import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { CONNECTION_ERROR_TEXT, isSessionOver } from "../../lib/api-client"
-import { AccountChangedError, confirmAccount } from "../access/access-query"
+import { AccountChangedError } from "../../lib/account-errors"
+import { confirmAccount } from "../access/access-query"
 import { forgetAccount, signOut } from "../access/sign-out"
 import { SaveButton } from "../forms/save-button"
 
@@ -28,7 +28,7 @@ export function SignOutWithQuestion({ email }: { email: string }) {
   const leaving = useMutation({
     mutationFn: async () => {
       try {
-        await confirmAccount(queryClient, email)
+        await confirmAccount(queryClient, email, "A sessão dela continua aberta.")
       } catch (error) {
         if (!isSessionOver(error)) throw error
         forgetAccount()
@@ -39,10 +39,7 @@ export function SignOutWithQuestion({ email }: { email: string }) {
     },
     networkMode: "always",
     onError: (error) => {
-      if (error instanceof AccountChangedError) {
-        toast.error("Outra conta entrou neste navegador. A sessão dela continua aberta.")
-        setIsAsking(false)
-      }
+      if (error instanceof AccountChangedError) setIsAsking(false)
     },
   })
   // The browser still takes a moment to open the sign-in.

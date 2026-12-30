@@ -1,3 +1,4 @@
+import { expectChangeNotice, signInOnAnotherTab } from "../access/test-support"
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import type { GroupSettings } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
@@ -200,11 +201,10 @@ describe("CA7: replacing the link", () => {
   test("sends nothing with the account of another tab", async () => {
     const api = open()
     const confirmation = await askReplacement()
-    const other = { ...SESSION, user: { ...SESSION.user, email: "bia@email.com" } }
-    vi.mocked(authClient.getSession).mockResolvedValue({ data: other, error: null })
+    await signInOnAnotherTab({ ...api, getSession: authClient.getSession })
     fireEvent.click(confirmation.getByRole("button", { name: "Gerar link novo" }))
 
-    await waitFor(() => expect(api.reads().map(({ route }) => route)).toContain("GET /groups"))
+    await expectChangeNotice("O link não foi gerado.")
     expect(writes(api)).toEqual([])
   })
 })
@@ -236,6 +236,16 @@ describe("CA7: approving who enters", () => {
     await waitFor(() => expect(writes(api)).toEqual([SAVE_SETTINGS]))
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
     expect(writes(api)).toEqual([SAVE_SETTINGS])
+  })
+
+  test("changes nothing with the account of another tab", async () => {
+    const api = open()
+    const toggle = await approval()
+    await signInOnAnotherTab({ ...api, getSession: authClient.getSession })
+    fireEvent.click(toggle)
+
+    await expectChangeNotice("A aprovação de quem entra não mudou.")
+    expect(writes(api)).toEqual([])
   })
 
   test("goes back and says why when it is not saved", async () => {

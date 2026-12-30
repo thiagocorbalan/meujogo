@@ -4,7 +4,7 @@ import {
   answerDeadlineOf,
   carryOver,
   leavesTeam,
-  requireRoomToBecomeGoalkeeper,
+  answerInGoal,
   resolveAttendance,
   shownStatusOf,
   isOffered,
@@ -572,7 +572,7 @@ describe("leavesTeam", () => {
   })
 })
 
-describe("requireRoomToBecomeGoalkeeper (RN-036)", () => {
+describe("answerInGoal (RN-036)", () => {
   const keeper = (answer: AttendancePlayer["answer"]): AttendancePlayer => ({
     ...PLAYER,
     answer,
@@ -588,7 +588,7 @@ describe("requireRoomToBecomeGoalkeeper (RN-036)", () => {
       session: Partial<AttendanceSession> = {}
     ) =>
     () =>
-      requireRoomToBecomeGoalkeeper({
+      answerInGoal({
         player: { ...PLAYER, ...player },
         others,
         session: { ...PREPARING, ...session },
@@ -624,6 +624,33 @@ describe("requireRoomToBecomeGoalkeeper (RN-036)", () => {
     )
   })
 
+  it.each([PREPARING, DRAWN, IN_PROGRESS])(
+    "takes who is in the queue to the goal in a $status game",
+    (session) => {
+      expect(check({ answer: "queued" }, ONE, session)()).toBe("confirmed")
+    }
+  )
+
+  it("takes who got injured in another game too, who would recover in the queue", () => {
+    const injured = { answer: "queued", registration: "injured" } as const
+
+    expect(check(injured, ONE, IN_PROGRESS)()).toBe("confirmed")
+  })
+
+  it.each([
+    ["an inactive player", { registration: "inactive" }, DRAWN],
+    ["who already is a goalkeeper", { position: "goalkeeper" }, DRAWN],
+    [
+      "who plays without a goalkeeper strategy",
+      {},
+      { ...PREPARING, goalkeeperMode: "none", goalkeeperLimit: null },
+    ],
+  ] as const)("keeps %s in the queue", (_who, player, session) => {
+    expect(check({ answer: "queued", ...player }, ONE, session)()).toBe(
+      "queued"
+    )
+  })
+
   it("has no limit without a goalkeeper strategy", () => {
     const none = { goalkeeperMode: "none", goalkeeperLimit: null } as const
 
@@ -632,9 +659,9 @@ describe("requireRoomToBecomeGoalkeeper (RN-036)", () => {
   })
 
   it.each(["injured", "declined", null] as const)(
-    "lets who is %s change",
+    "lets who is %s change, with the same answer",
     (answer) => {
-      expect(check({ answer }, TWO)).not.toThrow()
+      expect(check({ answer }, TWO)()).toBe(answer)
     }
   )
 

@@ -11,15 +11,18 @@ import type { PlayerRef, PlayerRepository } from "./ports/player-repository.js"
 export class UpdatePlayer {
   constructor(
     private readonly players: Pick<PlayerRepository, "update">,
-    private readonly games: Pick<PlayerGames, "requireRoomInGoal">,
+    private readonly games: Pick<PlayerGames, "moveToGoal">,
     private readonly transactions: TransactionRunner,
     private readonly now: () => Date
   ) {}
 
-  execute(ref: PlayerRef, changes: Partial<PlayerProfile>): Promise<Player> {
+  execute(
+    { changedBy, ...ref }: PlayerRef & { readonly changedBy: string },
+    changes: Partial<PlayerProfile>
+  ): Promise<Player> {
     return this.transactions.run(async () => {
       if (changes.position === "goalkeeper") {
-        await this.games.requireRoomInGoal(ref)
+        await this.games.moveToGoal({ ...ref, changedBy })
       }
       const updated = await this.players.update(
         ref,

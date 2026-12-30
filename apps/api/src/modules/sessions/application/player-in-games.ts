@@ -1,14 +1,13 @@
 import type {
   PlayerGames,
+  PlayerGoalChange,
   PlayerStatusChange,
 } from "../../../kernel/player-games.js"
 import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
-import { requireRoomToBecomeGoalkeeper } from "../domain/attendance.js"
 import type { AttendanceRecorder } from "./attendance-recorder.js"
-import type { PlayerRef, PlayerRegistry } from "./ports/player-registry.js"
+import type { PlayerRegistry } from "./ports/player-registry.js"
 import type { OpenSessionsLock } from "./ports/session-lock.js"
-import { toAttendanceSession } from "./session-roster.js"
 
 export class PlayerInGames implements PlayerGames {
   constructor(
@@ -20,20 +19,17 @@ export class PlayerInGames implements PlayerGames {
     private readonly updates: LiveUpdates
   ) {}
 
-  requireRoomInGoal(ref: PlayerRef): Promise<void> {
-    return this.transactions.run(async () => {
+  async moveToGoal({ changedBy, ...ref }: PlayerGoalChange): Promise<void> {
+    const changed = await this.transactions.run(async () => {
       const sessions = await this.sessions.lockOpen(ref.groupId)
       const isFound = await this.registry.lock(ref)
-      if (!isFound) return
-      for (const session of sessions) {
-        const { player, roster } = await this.recorder.find(ref, session.id)
-        requireRoomToBecomeGoalkeeper({
-          player,
-          others: roster.players.filter(({ id }) => id !== player.id),
-          session: toAttendanceSession(session),
-        })
-      }
+      if (!isFound) return []
+      return this.recorder.moveToGoal(ref, sessions, {
+        changedBy,
+        at: this.now(),
+      })
     })
+    for (const change of changed) this.updates.publish(change)
   }
 
   async statusChanged({

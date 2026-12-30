@@ -5,6 +5,7 @@ import type { Player } from "../domain/player.js"
 import { UpdatePlayer } from "./update-player.js"
 
 const ref = { groupId: "group_1", playerId: "player_1" }
+const edit = { ...ref, changedBy: "ana" }
 const GUGA = { id: "player_1", name: "Guga" } as Player
 
 let steps: string[]
@@ -25,8 +26,8 @@ const transactions: TransactionRunner = {
   },
 }
 const games = {
-  requireRoomInGoal: async ({ groupId, playerId }: typeof ref) => {
-    steps.push(`games ${groupId} ${playerId}`)
+  moveToGoal: async ({ groupId, playerId, changedBy }: typeof edit) => {
+    steps.push(`games ${groupId} ${playerId} ${changedBy}`)
     if (refusal) throw refusal
   },
 }
@@ -50,13 +51,13 @@ beforeEach(() => {
 })
 
 describe("UpdatePlayer (RN-036)", () => {
-  it("asks the games for room before writing a goalkeeper, in one transaction", async () => {
+  it("takes the player to the goal of the games before writing a goalkeeper, in one transaction", async () => {
     const changes = { name: "Guga", position: "goalkeeper" } as const
 
-    await expect(updatePlayer.execute(ref, changes)).resolves.toBe(GUGA)
+    await expect(updatePlayer.execute(edit, changes)).resolves.toBe(GUGA)
     expect(steps).toEqual([
       "begin",
-      "games group_1 player_1",
+      "games group_1 player_1 ana",
       "player name,position",
       "commit",
     ])
@@ -66,9 +67,9 @@ describe("UpdatePlayer (RN-036)", () => {
     refusal = new Error("refused")
 
     await expect(
-      updatePlayer.execute(ref, { name: "Novo", position: "goalkeeper" })
+      updatePlayer.execute(edit, { name: "Novo", position: "goalkeeper" })
     ).rejects.toThrow(refusal)
-    expect(steps).toEqual(["begin", "games group_1 player_1", "rollback"])
+    expect(steps).toEqual(["begin", "games group_1 player_1 ana", "rollback"])
   })
 
   it.each([{ name: "Novo" }, { position: "outfield" as const }])(
@@ -76,7 +77,7 @@ describe("UpdatePlayer (RN-036)", () => {
     async (changes) => {
       refusal = new Error("refused")
 
-      await expect(updatePlayer.execute(ref, changes)).resolves.toBe(GUGA)
+      await expect(updatePlayer.execute(edit, changes)).resolves.toBe(GUGA)
       expect(steps.join()).not.toContain("games")
     }
   )
@@ -85,7 +86,7 @@ describe("UpdatePlayer (RN-036)", () => {
     found = null
 
     await expect(
-      updatePlayer.execute(ref, { position: "goalkeeper" })
+      updatePlayer.execute(edit, { position: "goalkeeper" })
     ).rejects.toThrow(NotFoundError)
     expect(steps.at(-1)).toBe("rollback")
   })

@@ -95,22 +95,35 @@ export function isOffered(situation: AttendanceSituation): boolean {
   }
 }
 
-/**
- * For a change of position, which does not touch the answer. The queue counts
- * because reopening the attendance confirms everyone who is in it.
- */
-export function requireRoomToBecomeGoalkeeper({
-  player,
-  others,
-  session,
-}: {
+interface NewGoalkeeper {
   readonly player: AttendancePlayer
   readonly others: readonly AttendancePlayer[]
   readonly session: AttendanceSession
-}): void {
+}
+
+/** The answer of who becomes a goalkeeper: the queue is only of outfield players. */
+export function answerInGoal(change: NewGoalkeeper): Answer {
+  const { player, session } = change
+  if (player.position === "goalkeeper") return player.answer
+  requireRoomForNewGoalkeeper(change)
+  const leavesQueue =
+    player.answer === "queued" &&
+    player.registration !== "inactive" &&
+    session.goalkeeperMode !== "none"
+  return leavesQueue ? "confirmed" : player.answer
+}
+
+/**
+ * The queue counts because reopening the attendance confirms everyone who is
+ * in it.
+ */
+function requireRoomForNewGoalkeeper({
+  player,
+  others,
+  session,
+}: NewGoalkeeper): void {
   const { goalkeeperLimit, startsAt } = session
-  const isNewInGoal = hasPlace(player) && player.position !== "goalkeeper"
-  if (!isNewInGoal || goalkeeperLimit === null) return
+  if (!hasPlace(player) || goalkeeperLimit === null) return
   const otherGoalkeepers = others.filter(
     (other) => hasPlace(other) && isGoalkeeper(other, session)
   ).length

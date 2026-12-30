@@ -2,7 +2,12 @@ import type {
   LiveSubject,
   SessionChange,
 } from "../../../kernel/live-updates.js"
-import { carryOver, leavesTeam, type Answer } from "../domain/attendance.js"
+import {
+  answerInGoal,
+  carryOver,
+  leavesTeam,
+  type Answer,
+} from "../domain/attendance.js"
 import type { Session } from "../domain/session.js"
 import type {
   Roster,
@@ -72,22 +77,49 @@ export class AttendanceRecorder {
     return isLeaving ? ["attendance", "teams"] : ["attendance"]
   }
 
-  async carryOver(
+  carryOver(
     ref: PlayerRef,
     sessions: readonly Session[],
     registration: RosterPlayer["registration"],
     author: Author
   ): Promise<SessionChange[]> {
-    const changed: SessionChange[] = []
-    for (const session of sessions) {
-      const found = await this.find(ref, session.id)
-      const answer = carryOver(registration, {
+    return this.recordEach(ref, sessions, author, (found, session) => ({
+      answer: carryOver(registration, {
         player: found.player,
         session: toAttendanceSession(session),
         otherGoalkeepers: countOtherGoalkeepers(found, session),
-      })
+      }),
+      registration,
+    }))
+  }
+
+  /** For who becomes a goalkeeper. Throws when one of the goals has no room. */
+  moveToGoal(
+    ref: PlayerRef,
+    sessions: readonly Session[],
+    author: Author
+  ): Promise<SessionChange[]> {
+    return this.recordEach(ref, sessions, author, (found, session) => ({
+      answer: answerInGoal({
+        player: found.player,
+        others: othersOf(found),
+        session: toAttendanceSession(session),
+      }),
+      registration: found.player.registration,
+    }))
+  }
+
+  private async recordEach(
+    ref: PlayerRef,
+    sessions: readonly Session[],
+    author: Author,
+    stateIn: (found: PlayerInRoster, session: Session) => AttendanceState
+  ): Promise<SessionChange[]> {
+    const changed: SessionChange[] = []
+    for (const session of sessions) {
+      const found = await this.find(ref, session.id)
+      const state = stateIn(found, session)
       const sessionRef = { groupId: ref.groupId, sessionId: session.id }
-      const state = { answer, registration }
       const changes = await this.record(sessionRef, found, state, author)
       if (changes.length > 0) changed.push({ ...sessionRef, changes })
     }
@@ -112,9 +144,12 @@ export class AttendanceRecorder {
 }
 
 export function countOtherGoalkeepers(
-  { player, roster }: PlayerInRoster,
+  found: PlayerInRoster,
   { config }: Session
 ): number {
-  const others = roster.players.filter(({ id }) => id !== player.id)
-  return countGoalkeepers(others, config)
+  return countGoalkeepers(othersOf(found), config)
+}
+
+function othersOf({ player, roster }: PlayerInRoster): RosterPlayer[] {
+  return roster.players.filter(({ id }) => id !== player.id)
 }

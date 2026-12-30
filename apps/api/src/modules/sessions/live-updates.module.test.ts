@@ -165,6 +165,55 @@ describe("what comes from other modules", () => {
     expect(told()).toEqual([])
   })
 
+  const moveToGoal = (playerId: string) =>
+    night.app
+      .get<PlayerGames>(PLAYER_GAMES, { strict: false })
+      .moveToGoal({ groupId: "racha", playerId, changedBy: "ana" })
+
+  function queuedTwice() {
+    night.turnInto("drawn")
+    night.schedule(ANOTHER_SESSION, { status: "in_progress" })
+    const guga = night.register("Guga")
+    for (const sessionId of [TONIGHT, ANOTHER_SESSION]) {
+      night.answered(guga, "queued", { sessionId, queuePosition: 1 })
+    }
+    return guga
+  }
+
+  it("tells each game whose queue lost a new goalkeeper, once and when the transaction ends", async () => {
+    const guga = queuedTwice()
+
+    await store.run(async () => {
+      await moveToGoal(guga)
+      expect(told()).toEqual([])
+    })
+    expect(told()).toEqual([here(["attendance"]), inAnother(["attendance"])])
+
+    await moveToGoal(guga)
+    expect(told()).toEqual([])
+  })
+
+  it("tells nothing when the new goalkeeper is undone or refused", async () => {
+    const guga = queuedTwice()
+
+    await store
+      .run(async () => {
+        await moveToGoal(guga)
+        throw new Error("refused")
+      })
+      .catch(() => {})
+    expect(told()).toEqual([])
+
+    for (const name of ["Um", "Dois"]) {
+      const keeper = night.register(name, { position: "goalkeeper" })
+      night.answered(keeper, "confirmed", { sessionId: ANOTHER_SESSION })
+    }
+    await expect(moveToGoal(guga)).rejects.toMatchObject({
+      code: "goalkeeper_limit_in_game",
+    })
+    expect(told()).toEqual([])
+  })
+
   it("tells the sessions to come of each group of a deleted account", async () => {
     night.turnInto("drawn")
     night.schedule(ANOTHER_SESSION, { groupId: "other" })

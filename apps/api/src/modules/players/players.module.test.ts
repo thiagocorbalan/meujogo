@@ -24,6 +24,7 @@ import { hasMinimumRole, type GroupRole } from "../../kernel/group-role.js"
 import { IMAGE_STORE } from "../../kernel/image-store.js"
 import {
   PLAYER_GAMES,
+  type PlayerGoalChange,
   type PlayerStatusChange,
 } from "../../kernel/player-games.js"
 import { TRANSACTION_RUNNER } from "../../kernel/transaction-runner.js"
@@ -166,7 +167,7 @@ class InMemoryPlayers implements PlayerRepository {
 const inTransaction = <Result>(work: () => Promise<Result>) => work()
 
 let players: InMemoryPlayers
-let changes: PlayerStatusChange[]
+let changes: (PlayerStatusChange | PlayerGoalChange)[]
 let images: Set<string>
 let app: INestApplication
 let url: string
@@ -183,7 +184,8 @@ beforeEach(async () => {
       useValue: {
         statusChanged: async (change: PlayerStatusChange) =>
           void changes.push(change),
-        requireRoomInGoal: async () => undefined,
+        moveToGoal: async (change: PlayerGoalChange) =>
+          void changes.push(change),
       },
     },
     {
@@ -837,6 +839,9 @@ describe("PATCH players/:id", () => {
       position: "goalkeeper",
       attributesRatedAt: null,
     })
+    expect(changes).toEqual([
+      { groupId: "racha", playerId: id, changedBy: "ana" },
+    ])
   })
 
   it("rates the player even when the values stay the same (RN-215)", async () => {

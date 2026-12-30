@@ -3,6 +3,7 @@ import type {
   AttendanceResponse,
   CurrentSessionResponse,
   DrawPreviewResponse,
+  Match,
   PlayerIdentity,
   Session,
   SessionTeam,
@@ -30,6 +31,38 @@ export function setupOf(fields: Partial<Setup> = {}): Setup {
     missingGoalkeepers: [],
     availableGoalkeepers: [],
     firstMatch: null,
+    ...fields,
+  }
+}
+
+/** The 4th match, of 10 minutes, that started 3 minutes before the server answered. */
+export function matchOf(fields: Partial<Match> = {}): Match {
+  const [a, b] = sessionTeamsOf([], []) as [SessionTeam, SessionTeam]
+  const teamOf = ({ id, name, colorName, colorHex }: SessionTeam, players: Match["teams"]["a"]["players"]) => ({
+    id,
+    name,
+    colorName,
+    colorHex,
+    players,
+  })
+  return {
+    id: "77777777-7777-4777-8777-000000000004",
+    number: 4,
+    status: "in_progress",
+    teams: {
+      a: teamOf(a, [
+        { ...identityOf("Ana"), role: "outfield" },
+        { ...identityOf("Marcão", { position: "goalkeeper" }), role: "goalkeeper" },
+      ]),
+      b: teamOf(b, [{ ...identityOf("Caio"), role: "outfield" }]),
+    },
+    startedAt: "2026-11-10T23:00:00.000Z",
+    endedAt: null,
+    pauses: [],
+    durationMin: 10,
+    advancingTeamId: null,
+    serverNow: "2026-11-10T23:03:00.000Z",
+    lastFinishedAt: null,
     ...fields,
   }
 }

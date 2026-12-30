@@ -1,0 +1,351 @@
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
+import type { GroupRole, Match, PauseRequest, ResumeRequest } from "@meujogo/shared"
+import { toast } from "@meujogo/ui/components/ui/sonner"
+import { SESSION } from "../../../../../../../../features/group-shell/testing"
+import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../../features/players/test-support"
+import { later, matchOf, sessionOf, SESSIONS_PATH, signInAsMarta } from "../../../../../../../../features/sessions/test-support"
+import Page from "./page"
+
+const navigation = vi.hoisted(() => ({
+  slug: "",
+  sessionId: "",
+  matchId: "",
+  push: vi.fn(),
+  replace: vi.fn(),
+  back: vi.fn(),
+}))
+const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
+
+vi.mock("next/navigation", () => ({
+  useParams: () => navigation,
+  useRouter: () => navigation,
+  useSelectedLayoutSegments: () => ["sessions", navigation.sessionId, "matches", navigation.matchId],
+}))
+vi.mock("../../../../../../../../lib/auth-client", () => ({ authClient: auth }))
+
+const session = sessionOf()
+const match = matchOf()
+const PATH = `${SESSIONS_PATH}/${session.id}/matches/${match.id}`
+const GET = `GET ${PATH}`
+const PAUSE = `POST ${PATH}/pause`
+const RESUME = `POST ${PATH}/resume`
+const FINISH = `POST ${PATH}/finish`
+const GAME_PATH = `/g/${SLUG}/sessions/${session.id}`
+const PAUSE_ID = "88888888-8888-4888-8888-000000000001"
+
+/** `minute:second` of the match, by the clock of the server. */
+const at = (time: string) => `2026-11-10T23:${time}.000Z`
+const paused = (fields: Partial<Match> = {}) =>
+  matchOf({ pauses: [{ clientEventId: PAUSE_ID, pausedAt: at("02:00"), resumedAt: null }], ...fields })
+const overtime = { serverNow: at("12:00") }
+
+beforeEach(() => {
+  // The clock of the device is years ahead, and only the test moves it.
+  vi.useFakeTimers({ now: Date.UTC(2031, 0), toFake: ["Date", "performance"] })
+  auth.getSession.mockResolvedValue({ data: SESSION, error: null })
+  Object.assign(navigation, { slug: SLUG, sessionId: session.id, matchId: match.id })
+  vi.stubGlobal("scrollTo", vi.fn())
+})
+
+afterEach(() => {
+  toast.dismiss()
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.clearAllMocks()
+})
+
+function render(answer: () => Response | Promise<Response>, role: GroupRole = "admin") {
+  const api = stubApi({ [GET]: answer })
+  return { ...api, queryClient: renderInGroup(<Page />, role) }
+}
+
+async function open(fields: Partial<Match> = {}, role?: GroupRole) {
+  const api = render(() => Response.json(matchOf(fields)), role)
+  await screen.findByRole("timer")
+  return api
+}
+
+const button = (name: string) => screen.getByRole("button", { name })
+const time = () => screen.getByRole("timer").textContent
+const pass = (seconds: number) => vi.advanceTimersByTime(seconds * 1000)
+const showsTime = (text: string) => waitFor(() => expect(time()).toBe(text))
+const isDisabled = (element: HTMLElement) =>
+  element.hasAttribute("disabled") || element.getAttribute("aria-disabled") === "true"
+const settled = (api: ReturnType<typeof render>) => waitFor(() => expect(api.queryClient.isMutating()).toBe(0))
+
+async function askToFinish() {
+  fireEvent.click(button("Encerrar partida"))
+  return within(await screen.findByRole("alertdialog", { name: "Encerrar a partida 4?" }))
+}
+
+describe("what the match shows", () => {
+  test("its number, and each team with who is on the field, the goalkeeper first", async () => {
+    await open()
+
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Partida 4")
+    expect(screen.getByText("Ao vivo")).toBeDefined()
+    const rows = (team: string) =>
+      [...screen.getByRole("heading", { name: team }).closest("section")!.querySelectorAll("li")].map((row) =>
+        row.textContent?.replace(/^[A-Z]{1,2}(?=[A-Z])/, "")
+      )
+    expect(rows("Time Amarelo")).toEqual(["Marcãogoleiro", "Ana"])
+    expect(rows("Time Vermelho")).toEqual(["Caio"])
+  })
+})
+
+describe("CA2 and CA7: the time", () => {
+  test("follows the server, whatever the clock of the device says and becomes", async () => {
+    await open()
+    expect(time()).toBe("07:00")
+    pass(5)
+    await showsTime("06:55")
+
+    vi.setSystemTime(Date.UTC(2001, 0))
+    pass(5)
+    await showsTime("06:50")
+  })
+
+  test("is the same on a device that opens later, with the pauses taken out", async () => {
+    await open({
+      serverNow: at("06:00"),
+      pauses: [{ clientEventId: PAUSE_ID, pausedAt: at("01:00"), resumedAt: at("03:30") }],
+    })
+
+    expect(time()).toBe("06:30")
+  })
+
+  test("stands still while the match is paused", async () => {
+    render(() => Response.json(paused()))
+    expect(await screen.findByText("Pausado")).toBeDefined()
+    pass(60)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+
+    expect(time()).toBe("08:00")
+  })
+
+  test("stops at zero, and the match goes on", async () => {
+    await open({ serverNow: at("09:58") })
+    expect(screen.getByText("restantes")).toBeDefined()
+    pass(3)
+
+    expect(await screen.findByText("Acabou o tempo")).toBeDefined()
+    expect(time()).toBe("00:00")
+    expect(screen.getByText("Ao vivo")).toBeDefined()
+  })
+})
+
+describe("RN-072: pausing and resuming", () => {
+  test("sends the second of the tap, and shows the match of the answer", async () => {
+    const api = await open()
+    const { response, answer } = later()
+    api.handlers[PAUSE] = () => response
+    pass(10)
+    api.handlers[GET] = () => Response.json(matchOf({ serverNow: at("03:10") }))
+    fireEvent.click(button("Pausar o cronômetro"))
+    fireEvent.click(button("Pausar o cronômetro"))
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    const { playedS, clientEventId } = api.writes()[0]?.body as PauseRequest
+    expect(playedS).toBe(190)
+    answer(Response.json(paused({ serverNow: at("03:10"), pauses: [{ clientEventId, pausedAt: at("03:10"), resumedAt: null }] })))
+
+    expect(await screen.findByText("Pausado")).toBeDefined()
+    expect(time()).toBe("06:50")
+    expect(api.writes()).toHaveLength(1)
+  })
+
+  test("resumes the pause of another device, with how long it took", async () => {
+    const api = render(() => Response.json(paused()))
+    await screen.findByText("Pausado")
+    pass(15)
+    api.handlers[GET] = () => Response.json(paused({ serverNow: at("03:15") }))
+    api.handlers[RESUME] = () =>
+      Response.json(
+        matchOf({
+          serverNow: at("03:15"),
+          pauses: [{ clientEventId: PAUSE_ID, pausedAt: at("02:00"), resumedAt: at("03:15") }],
+        })
+      )
+    fireEvent.click(button("Retomar o cronômetro"))
+
+    expect(await screen.findByRole("button", { name: "Pausar o cronômetro" })).toBeDefined()
+    expect(api.writes().map(({ body }) => body as ResumeRequest)).toEqual([
+      { playedS: 120, clientEventId: PAUSE_ID, pausedForS: 75 },
+    ])
+  })
+
+  test("after the phone slept, counts from the server and not from the match on the screen", async () => {
+    const api = render(() => Response.json(paused()))
+    await screen.findByText("Pausado")
+    api.handlers[GET] = () => Response.json(paused({ serverNow: at("20:00") }))
+    api.handlers[RESUME] = () => Response.json(matchOf())
+    fireEvent.click(button("Retomar o cronômetro"))
+
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    expect((api.writes()[0]?.body as ResumeRequest).pausedForS).toBe(18 * 60)
+  })
+
+  test("a pause that did not get there is repeated with the same id, and the next one has another", async () => {
+    const api = await open()
+    const idOf = (index: number) => (api.writes()[index]?.body as PauseRequest).clientEventId
+    api.handlers[PAUSE] = () => Promise.reject(new TypeError("Failed to fetch"))
+    fireEvent.click(button("Pausar o cronômetro"))
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Sem conexão/)
+    await settled(api)
+
+    const resumed = matchOf()
+    api.handlers[PAUSE] = ({ body }) => {
+      const { clientEventId } = body as PauseRequest
+      resumed.pauses = [{ clientEventId, pausedAt: at("03:00"), resumedAt: at("03:00") }]
+      api.handlers[GET] = () => Response.json(resumed)
+      return Response.json(resumed)
+    }
+    fireEvent.click(button("Pausar o cronômetro"))
+    await waitFor(() => expect(api.writes()).toHaveLength(2))
+    await settled(api)
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(idOf(1)).toBe(idOf(0))
+
+    fireEvent.click(button("Pausar o cronômetro"))
+    await waitFor(() => expect(api.writes()).toHaveLength(3))
+    expect(idOf(2)).not.toBe(idOf(1))
+  })
+
+  test("does not send what another device already did", async () => {
+    const api = await open()
+    api.handlers[GET] = () => Response.json(paused())
+    fireEvent.click(button("Pausar o cronômetro"))
+
+    expect(await screen.findByText("Pausado")).toBeDefined()
+    expect(api.writes()).toEqual([])
+  })
+
+  test("a refusal says why, with the text of the API", async () => {
+    const api = await open()
+    api.handlers[PAUSE] = () => refusal(409, "match_not_running", "Essa partida já acabou.")
+    fireEvent.click(button("Pausar o cronômetro"))
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Essa partida já acabou.")
+  })
+
+  test("what one person changed is not stored for the next one", async () => {
+    const api = await open()
+    const { response, answer } = later()
+    api.handlers[PAUSE] = () => response
+    fireEvent.click(button("Pausar o cronômetro"))
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    await signInAsMarta(api.queryClient)
+    answer(Response.json(paused()))
+    await settled(api)
+
+    expect(screen.queryByText("Pausado")).toBeNull()
+  })
+})
+
+describe("CA9: who can end it, and when", () => {
+  test("the moderator only after the time, and is told why", async () => {
+    await open({ serverNow: at("09:58") }, "moderator")
+    const finish = button("Encerrar partida")
+    expect(isDisabled(finish)).toBe(true)
+    expect(document.getElementById(finish.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
+      "Só o admin pode encerrar antes"
+    )
+    fireEvent.click(finish)
+    expect(screen.queryByRole("alertdialog")).toBeNull()
+    pass(3)
+
+    await waitFor(() => expect(isDisabled(button("Encerrar partida"))).toBe(false))
+    expect(screen.queryByText("Só o admin pode encerrar antes")).toBeNull()
+    expect((await askToFinish()).queryByText(/Ainda faltam/)).toBeNull()
+  })
+
+  test.each(["owner", "admin"] as const)("the %s before the time, knowing how much is missing", async (role) => {
+    const api = await open({ serverNow: at("06:48") }, role)
+    const question = await askToFinish()
+
+    expect(question.getByText("Ainda faltam 3:12.")).toBeDefined()
+    fireEvent.click(question.getByRole("button", { name: "Continuar jogando" }))
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    expect(api.writes()).toEqual([])
+  })
+
+  test("the player only watches", async () => {
+    await open(overtime, "player")
+
+    expect(screen.getAllByRole("button").map((one) => one.getAttribute("aria-label"))).toEqual(["Voltar"])
+  })
+
+  test("ending leads back to the game, and a second tap sends nothing", async () => {
+    const api = await open(overtime)
+    const { response, answer } = later()
+    api.handlers[FINISH] = () => response
+    const question = await askToFinish()
+    fireEvent.click(question.getByRole("button", { name: "Encerrar partida" }))
+    fireEvent.click(question.getByRole("button", { name: "Encerrar partida" }))
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    const finished = matchOf({ ...overtime, status: "finished", endedAt: at("12:00") })
+    api.handlers[GET] = () => Response.json(finished)
+    answer(Response.json(finished))
+
+    await waitFor(() => expect(navigation.replace.mock.calls).toEqual([[GAME_PATH]]))
+    expect(screen.getByText("Encerrada")).toBeDefined()
+    expect(api.writes()).toEqual([{ route: FINISH, body: undefined }])
+  })
+
+  test("a refusal stays in the question, and the match goes on", async () => {
+    const api = await open(overtime, "moderator")
+    api.handlers[FINISH] = () => refusal(403, "only_admin_before_time", "Só o admin pode encerrar antes.")
+    const question = await askToFinish()
+    fireEvent.click(question.getByRole("button", { name: "Encerrar partida" }))
+
+    expect((await question.findByRole("alert")).textContent).toBe("Só o admin pode encerrar antes.")
+    expect(navigation.replace).not.toHaveBeenCalled()
+  })
+})
+
+describe("a match that is not played any more", () => {
+  test("a finished one says so and leads to the game", async () => {
+    render(() => Response.json(matchOf({ status: "finished", endedAt: at("02:00") })))
+
+    expect(await screen.findByText("Encerrada")).toBeDefined()
+    expect(screen.getByRole("link", { name: "Abrir o jogo" }).getAttribute("href")).toBe(GAME_PATH)
+    expect(screen.queryByText("Ao vivo")).toBeNull()
+    expect(screen.queryByRole("timer")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Encerrar partida" })).toBeNull()
+    expect(navigation.replace).not.toHaveBeenCalled()
+  })
+
+  test("one that waits for the tiebreak has the clock stopped and nothing to do", async () => {
+    await open({ status: "awaiting_tiebreak", endedAt: at("02:00") })
+    pass(60)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+
+    expect(time()).toBe("08:00")
+    expect(screen.queryByText("Ao vivo")).toBeNull()
+    expect(screen.getAllByRole("button").map((one) => one.getAttribute("aria-label"))).toEqual(["Voltar"])
+  })
+})
+
+describe("the other states", () => {
+  test("says that it is loading", async () => {
+    render(() => new Promise(() => {}))
+
+    expect(await screen.findByRole("status", { name: "Carregando o jogo" })).toBeDefined()
+  })
+
+  test("a match that is not of this group is not found", async () => {
+    render(() => refusal(404, "not_found", "Não encontramos."))
+
+    expect(await screen.findByText("Não encontramos esse jogo.")).toBeDefined()
+  })
+
+  test("offers a new try when it cannot be read", async () => {
+    const api = render(() => refusal(403, "forbidden", "Você não pode fazer isso."))
+    const retry = await screen.findByRole("button", { name: "Tentar de novo" })
+    api.handlers[GET] = () => Response.json(match)
+    fireEvent.click(retry)
+
+    expect(await screen.findByRole("timer")).toBeDefined()
+  })
+})

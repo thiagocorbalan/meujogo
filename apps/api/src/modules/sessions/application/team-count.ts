@@ -1,17 +1,14 @@
 import { countTeams } from "@meujogo/engines"
-import type { DrawPool } from "../domain/draw.js"
-import { NotEnoughPlayersError } from "../domain/session-errors.js"
+import type { DrawPool, PossibleTeams } from "../domain/draw.js"
 import type { SessionConfig } from "../domain/session.js"
 
-export function requireTeamCount(
+export function countPoolTeams(
   { drawable }: DrawPool<unknown>,
   { fieldPlayersPerTeam, maxTeams }: SessionConfig
-): number {
-  const { teamCount, missingPlayers } = countTeams({
+): PossibleTeams {
+  return countTeams({
     fieldPlayers: drawable.length,
     playersPerTeam: fieldPlayersPerTeam,
     maxTeams,
   })
-  if (missingPlayers > 0) throw new NotEnoughPlayersError(missingPlayers)
-  return teamCount
 }

@@ -1,17 +1,13 @@
 import { drawTeams, type DrawMode } from "@meujogo/engines"
 import { MAX_DRAW_QUEUE, MAX_DRAW_TEAM_PLAYERS } from "@meujogo/shared"
 import type { GroupRole } from "../../../kernel/group-role.js"
-import { requireDrawFits } from "../domain/draw.js"
-import { idsOf } from "./draw-pool-reader.js"
+import { idsOf, requireDrawFits, requireTeamCount } from "../domain/draw.js"
 import { describeDraw, type DrawPreview } from "./draw-preview.js"
-import {
-  valueOf,
-  type DrawState,
-  type DrawStateReader,
-} from "./draw-state-reader.js"
+import type { DrawState, DrawStateLoader } from "./draw-state-loader.js"
 import type { VestSetReader } from "./ports/vest-set-reader.js"
 import type { SessionRef } from "./session-ref.js"
-import { requireTeamCount } from "./team-count.js"
+import { valueOf } from "./session-roster.js"
+import { countPoolTeams } from "./team-count.js"
 import { readTeamLabels } from "./team-labels.js"
 
 const LIMITS = { teamPlayers: MAX_DRAW_TEAM_PLAYERS, queue: MAX_DRAW_QUEUE }
@@ -25,7 +21,7 @@ export interface DrawRequest {
 /** Draws without saving: the teams live on the screen of who asked. */
 export class PreviewDraw {
   constructor(
-    private readonly states: DrawStateReader,
+    private readonly states: DrawStateLoader,
     private readonly vests: VestSetReader,
     private readonly newSeed: () => number
   ) {}
@@ -35,8 +31,10 @@ export class PreviewDraw {
     role: GroupRole,
     request: DrawRequest
   ): Promise<DrawPreview> {
-    const state = await this.states.read(ref)
-    const teamCount = requireTeamCount(state.pool, state.session.config)
+    const state = await this.states.load(ref)
+    const teamCount = requireTeamCount(
+      countPoolTeams(state.pool, state.session.config)
+    )
     const labels = await readTeamLabels(this.vests, ref, teamCount)
     const { lineup, repeated } = this.draw(state, teamCount, request)
     return describeDraw(state, { lineup, labels, repeated, role })

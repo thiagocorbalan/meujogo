@@ -54,4 +54,14 @@ export function queueOf(players: readonly RosterPlayer[]): RosterPlayer[] {
     .toSorted((a, b) => (a.queuePosition ?? 0) - (b.queuePosition ?? 0))
 }
 
+/** For what is kept by the id of each player of the group. */
+export function valueOf<Value>(
+  byId: ReadonlyMap<string, Value>,
+  id: string
+): Value {
+  const value = byId.get(id)
+  if (value === undefined) throw new Error("Player is not in the group")
+  return value
+}
+
 export const NO_TEAM_ON_FIELD: readonly string[] = []

@@ -6,6 +6,7 @@ import {
 import {
   AttendanceChangedError,
   InvalidLineupError,
+  NotEnoughPlayersError,
   TooManyPlayersError,
 } from "./session-errors.js"
 import type { SessionConfig } from "./session.js"
@@ -25,11 +26,19 @@ export interface Lineup {
   readonly queue: readonly string[]
 }
 
+/** What the current pool can fill. */
+export interface PossibleTeams {
+  readonly teamCount: number
+  /** For the smallest draw, which has two teams. */
+  readonly missingPlayers: number
+}
+
 type SizeRule = Pick<SessionConfig, "fieldPlayersPerTeam" | "leftoverPolicy">
 
 export interface LineupRule extends SizeRule {
-  /** The amounts of teams that are possible now. */
-  readonly teamCounts: readonly number[]
+  readonly possible: PossibleTeams
+  /** Of the teams saved now, without who left them. */
+  readonly savedSizes: readonly number[]
   /** Everyone of the pool. */
   readonly current: readonly string[]
   readonly alreadyQueued: readonly string[]
@@ -58,6 +67,39 @@ export function drawPoolOf<Player extends Candidate>(
   }
 }
 
+export function playersOf<Player>(pool: DrawPool<Player>): Player[] {
+  return [...pool.drawable, ...pool.waiting]
+}
+
+export function idsOf(players: readonly { readonly id: string }[]): string[] {
+  return players.map(({ id }) => id)
+}
+
+/**
+ * What a draw starts from: when it is no longer the same, the draw is old. The
+ * order counts only in the queue.
+ */
+export function drawBasisOf({
+  pool,
+  queue,
+}: {
+  readonly pool: DrawPool<Pick<AttendancePlayer, "answer"> & { id: string }>
+  readonly queue: readonly { readonly id: string }[]
+}): readonly unknown[] {
+  const confirmed = playersOf(pool).filter(
+    ({ answer }) => answer === "confirmed"
+  )
+  return [idsOf(confirmed).toSorted(), idsOf(queue)]
+}
+
+export function requireTeamCount({
+  teamCount,
+  missingPlayers,
+}: PossibleTeams): number {
+  if (missingPlayers > 0) throw new NotEnoughPlayersError(missingPlayers)
+  return teamCount
+}
+
 /** A larger draw could not be saved, and would hold the server for nothing. */
 export function requireDrawFits(
   {
@@ -72,11 +114,9 @@ export function requireDrawFits(
   { fieldPlayersPerTeam, leftoverPolicy }: SizeRule,
   limits: { readonly teamPlayers: number; readonly queue: number }
 ): void {
-  const isDistributed = leftoverPolicy === "distribute"
-  const leftovers = isDistributed
-    ? 0
-    : drawable - teamCount * fieldPlayersPerTeam
-  const largestTeam = isDistributed
+  const distributes = leftoverPolicy === "distribute"
+  const leftovers = distributes ? 0 : drawable - teamCount * fieldPlayersPerTeam
+  const largestTeam = distributes
     ? Math.ceil(drawable / teamCount)
     : fieldPlayersPerTeam
   if (largestTeam > limits.teamPlayers || leftovers + waiting > limits.queue) {
@@ -103,15 +143,34 @@ export function requireCurrentPeople(
 }
 
 export function requireLineup(lineup: Lineup, rule: LineupRule): void {
-  const { teams, queue } = lineup
-  const isValid =
-    areSamePeople([...teams.flat(), ...queue], rule.current) &&
-    !teams.flat().some((id) => rule.goalkeepers.includes(id)) &&
-    rule.teamCounts.includes(teams.length) &&
-    (rule.leftoverPolicy === "distribute"
-      ? isDistributed(lineup, rule)
-      : teams.every(({ length }) => length === rule.fieldPlayersPerTeam))
-  if (!isValid) throw new InvalidLineupError()
+  const hasRightSizes =
+    acceptedTeamCounts(rule).includes(lineup.teams.length) &&
+    hasTeamSizes(lineup, rule)
+  if (!hasRightPeople(lineup, rule) || !hasRightSizes) {
+    throw new InvalidLineupError()
+  }
+}
+
+function hasRightPeople(
+  { teams, queue }: Lineup,
+  { current, goalkeepers }: LineupRule
+): boolean {
+  const inTeams = teams.flat()
+  return (
+    areSamePeople([...inTeams, ...queue], current) &&
+    !inTeams.some((id) => goalkeepers.includes(id))
+  )
+}
+
+/** Who arrives after the draw may fill one more team, but does not force it. */
+function acceptedTeamCounts({ possible, savedSizes }: LineupRule): number[] {
+  return [requireTeamCount(possible), savedSizes.length]
+}
+
+function hasTeamSizes(lineup: Lineup, rule: LineupRule): boolean {
+  return rule.leftoverPolicy === "distribute"
+    ? isDistributed(lineup, rule)
+    : lineup.teams.every(({ length }) => length === rule.fieldPlayersPerTeam)
 }
 
 function isDistributed(

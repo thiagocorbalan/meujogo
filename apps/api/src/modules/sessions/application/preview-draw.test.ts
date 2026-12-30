@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import type { AttendancePlayer } from "../domain/attendance.js"
 import type { Session } from "../domain/session.js"
-import { DrawPoolReader } from "./draw-pool-reader.js"
-import { DrawStateReader } from "./draw-state-reader.js"
+import { DrawPoolLoader } from "./draw-pool-loader.js"
+import { DrawStateLoader } from "./draw-state-loader.js"
 import type { RosterPlayer } from "./ports/attendance-roster.js"
 import type { GoalTally } from "./ports/goal-history.js"
 import { PreviewDraw, type DrawRequest } from "./preview-draw.js"
@@ -65,9 +65,9 @@ async function draw(request: DrawRequest) {
     fieldPosition: "midfield",
     pace: "medium",
   } as const
-  const states = new DrawStateReader(
+  const states = new DrawStateLoader(
     { find: async () => SESSION },
-    new DrawPoolReader(
+    new DrawPoolLoader(
       { read: async () => ({ players, teams: [] }) },
       (text) => text
     ),

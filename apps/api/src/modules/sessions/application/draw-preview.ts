@@ -1,8 +1,9 @@
 import { summarizeTeam, type TeamSummary } from "@meujogo/engines"
 import { hasMinimumRole, type GroupRole } from "../../../kernel/group-role.js"
 import type { Lineup } from "../domain/draw.js"
-import { valueOf, type DrawState } from "./draw-state-reader.js"
+import type { DrawState } from "./draw-state-loader.js"
 import type { RosterPlayer } from "./ports/attendance-roster.js"
+import { valueOf } from "./session-roster.js"
 import type { TeamLabel } from "./team-labels.js"
 
 export interface VisibleSummary extends Pick<

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 import type { AttendancePlayer } from "./attendance.js"
 import {
+  drawBasisOf,
   drawPoolOf,
+  idsOf,
   requireCurrentPeople,
   requireDrawFits,
   requireLineup,
@@ -24,7 +26,6 @@ const goalkeeper = (id: string, answer: Player["answer"]): Player => ({
   ...outfield(id, answer),
   position: "goalkeeper",
 })
-const idsOf = (players: readonly Player[]) => players.map(({ id }) => id)
 
 const LATE_FIRST = [outfield("q2", "queued"), outfield("q1", "queued")]
 const PEOPLE = [
@@ -72,6 +73,27 @@ describe("drawPoolOf (RN-040)", () => {
       drawable: ["q"],
       waiting: ["k"],
     })
+  })
+})
+
+describe("drawBasisOf", () => {
+  const basisOf = (
+    drawable: readonly Player[],
+    queue: readonly Player[] = []
+  ) => drawBasisOf({ pool: { drawable, waiting: queue }, queue })
+  const [a, b] = [outfield("a", "confirmed"), outfield("b", "confirmed")]
+  const [p, q] = [outfield("p", "queued"), outfield("q", "queued")]
+
+  it("does not mind the order of the confirmed ones", () => {
+    expect(basisOf([b, a])).toEqual(basisOf([a, b]))
+  })
+
+  it("changes with who is confirmed, and with the queue and its order", () => {
+    const basis = basisOf([a, b], [p, q])
+
+    expect(basisOf([a], [p, q])).not.toEqual(basis)
+    expect(basisOf([a, b], [p])).not.toEqual(basis)
+    expect(basisOf([a, b], [q, p])).not.toEqual(basis)
   })
 })
 
@@ -142,7 +164,8 @@ describe("requireLineup (RN-041, RN-042)", () => {
   const rule: LineupRule = {
     fieldPlayersPerTeam: 2,
     leftoverPolicy: "rotate_loser",
-    teamCounts: [2],
+    possible: { teamCount: 2, missingPlayers: 0 },
+    savedSizes: [],
     current: ["a", "b", "c", "d", "e"],
     alreadyQueued: ["e"],
     goalkeepers: [],
@@ -221,8 +244,10 @@ describe("requireLineup (RN-041, RN-042)", () => {
       ["c", "d"],
     ]
 
-    expect(check(teams, ["e"], { teamCounts: [3] })).toThrow(InvalidLineupError)
-    expect(check(teams, ["e"], { teamCounts: [3, 2] })).not.toThrow()
+    const possible = { teamCount: 3, missingPlayers: 0 }
+
+    expect(check(teams, ["e"], { possible })).toThrow(InvalidLineupError)
+    expect(check(teams, ["e"], { possible, savedSizes: [2, 1] })).not.toThrow()
   })
 
   it("refuses a goalkeeper in a team, and accepts one in the queue", () => {

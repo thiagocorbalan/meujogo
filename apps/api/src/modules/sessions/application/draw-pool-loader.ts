@@ -1,4 +1,4 @@
-import { drawPoolOf, type DrawPool } from "../domain/draw.js"
+import { drawBasisOf, drawPoolOf, type DrawPool } from "../domain/draw.js"
 import type { Session } from "../domain/session.js"
 import type {
   Roster,
@@ -17,40 +17,27 @@ export interface CurrentPool {
   readonly attendanceVersion: string
 }
 
-export class DrawPoolReader {
+export class DrawPoolLoader {
   constructor(
     private readonly rosters: RosterReader,
     private readonly digest: Digest
   ) {}
 
-  async read(
+  async load(
     ref: SessionRef,
     { status, config }: Session
   ): Promise<CurrentPool> {
     const roster = await this.rosters.read(ref)
+    const queue = queueOf(roster.players)
     const pool = drawPoolOf(
-      { players: roster.players, queue: queueOf(roster.players) },
+      { players: roster.players, queue },
       { status, goalkeeperMode: config.goalkeeperMode }
     )
+    const basis = drawBasisOf({ pool, queue })
     return {
       roster,
       pool,
-      attendanceVersion: this.digest(describeAnswers(pool)),
+      attendanceVersion: this.digest(JSON.stringify(basis)),
     }
   }
-}
-
-export function playersOf(pool: DrawPool<RosterPlayer>): RosterPlayer[] {
-  return [...pool.drawable, ...pool.waiting]
-}
-
-export function idsOf(players: readonly { readonly id: string }[]): string[] {
-  return players.map(({ id }) => id)
-}
-
-/** The order counts only in the queue. */
-function describeAnswers(pool: DrawPool<RosterPlayer>): string {
-  const players = playersOf(pool)
-  const confirmed = players.filter(({ answer }) => answer === "confirmed")
-  return JSON.stringify([idsOf(confirmed).toSorted(), idsOf(queueOf(players))])
 }

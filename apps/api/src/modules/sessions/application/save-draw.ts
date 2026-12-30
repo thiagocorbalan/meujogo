@@ -1,22 +1,17 @@
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { isGoalkeeper } from "../domain/attendance.js"
-import { requireLineup, type Lineup } from "../domain/draw.js"
+import { idsOf, playersOf, requireLineup, type Lineup } from "../domain/draw.js"
 import { AttendanceChangedError } from "../domain/session-errors.js"
 import { requireTeamsUnlocked } from "../domain/session-status.js"
 import type { Session, SessionConfig } from "../domain/session.js"
-import {
-  idsOf,
-  playersOf,
-  type CurrentPool,
-  type DrawPoolReader,
-} from "./draw-pool-reader.js"
+import type { CurrentPool, DrawPoolLoader } from "./draw-pool-loader.js"
 import type { DrawWriter, NewDraw } from "./ports/draw-writer.js"
 import type { SessionLock } from "./ports/session-lock.js"
 import type { VestSetReader } from "./ports/vest-set-reader.js"
 import type { SessionRef } from "./session-ref.js"
-import { queueOf } from "./session-roster.js"
-import { requireTeamCount } from "./team-count.js"
+import { measureTeams, queueOf } from "./session-roster.js"
+import { countPoolTeams } from "./team-count.js"
 import { readTeamLabels } from "./team-labels.js"
 
 export interface SaveDrawOrder extends SessionRef {
@@ -31,7 +26,7 @@ export class SaveDraw {
   constructor(
     private readonly transactions: TransactionRunner,
     private readonly sessions: SessionLock,
-    private readonly pools: DrawPoolReader,
+    private readonly pools: DrawPoolLoader,
     private readonly vests: VestSetReader,
     private readonly writer: DrawWriter,
     private readonly now: () => Date
@@ -47,7 +42,7 @@ export class SaveDraw {
       const session = await this.sessions.lock(ref)
       if (!session) throw new NotFoundError()
       requireTeamsUnlocked(session.status)
-      const current = await this.pools.read(ref, session)
+      const current = await this.pools.load(ref, session)
       if (current.attendanceVersion !== attendanceVersion) {
         throw new AttendanceChangedError()
       }
@@ -81,8 +76,8 @@ function requireSavable(
   const players = playersOf(pool)
   requireLineup(lineup, {
     ...config,
-    // Who arrives after the draw may fill one more team, but does not force it.
-    teamCounts: [requireTeamCount(pool, config), roster.teams.length],
+    possible: countPoolTeams(pool, config),
+    savedSizes: measureTeams(roster).map(({ size }) => size),
     current: idsOf(players),
     alreadyQueued: idsOf(queueOf(players)),
     goalkeepers: idsOf(

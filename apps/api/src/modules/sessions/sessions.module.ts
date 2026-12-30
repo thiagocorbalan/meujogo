@@ -13,8 +13,8 @@ import { CancelAccountAttendance } from "./application/cancel-account-attendance
 import { CancelSession } from "./application/cancel-session.js"
 import { ChangeAttendance } from "./application/change-attendance.js"
 import { CreateSession } from "./application/create-session.js"
-import { DrawPoolReader } from "./application/draw-pool-reader.js"
-import { DrawStateReader } from "./application/draw-state-reader.js"
+import { DrawPoolLoader } from "./application/draw-pool-loader.js"
+import { DrawStateLoader } from "./application/draw-state-loader.js"
 import { FollowPlayerStatus } from "./application/follow-player-status.js"
 import { GetAttendance } from "./application/get-attendance.js"
 import { GetCurrentSession } from "./application/get-current-session.js"
@@ -256,35 +256,35 @@ const attendanceUseCases: Provider[] = [
 
 const drawUseCases: Provider[] = [
   {
-    provide: DrawPoolReader,
+    provide: DrawPoolLoader,
     inject: [ROSTER_READER],
-    useFactory: (rosters: RosterReader) => new DrawPoolReader(rosters, digest),
+    useFactory: (rosters: RosterReader) => new DrawPoolLoader(rosters, digest),
   },
   {
-    provide: DrawStateReader,
+    provide: DrawStateLoader,
     inject: [
       SESSION_FINDER,
-      DrawPoolReader,
+      DrawPoolLoader,
       PLAYER_ATTRIBUTES_READER,
       GOAL_HISTORY,
     ],
     useFactory: (
       sessions: SessionFinder,
-      pools: DrawPoolReader,
+      pools: DrawPoolLoader,
       attributes: PlayerAttributesReader,
       goals: GoalHistory
-    ) => new DrawStateReader(sessions, pools, attributes, goals),
+    ) => new DrawStateLoader(sessions, pools, attributes, goals),
   },
   {
     provide: PreviewDraw,
-    inject: [DrawStateReader, VEST_SET_READER],
-    useFactory: (states: DrawStateReader, vests: VestSetReader) =>
+    inject: [DrawStateLoader, VEST_SET_READER],
+    useFactory: (states: DrawStateLoader, vests: VestSetReader) =>
       new PreviewDraw(states, vests, newSeed),
   },
   {
     provide: PreviewLineup,
-    inject: [DrawStateReader, VEST_SET_READER],
-    useFactory: (states: DrawStateReader, vests: VestSetReader) =>
+    inject: [DrawStateLoader, VEST_SET_READER],
+    useFactory: (states: DrawStateLoader, vests: VestSetReader) =>
       new PreviewLineup(states, vests),
   },
   {
@@ -292,14 +292,14 @@ const drawUseCases: Provider[] = [
     inject: [
       SessionTransactionRunner,
       SESSION_LOCK,
-      DrawPoolReader,
+      DrawPoolLoader,
       VEST_SET_READER,
       DRAW_WRITER,
     ],
     useFactory: (
       transactions: TransactionRunner,
       sessions: SessionLock,
-      pools: DrawPoolReader,
+      pools: DrawPoolLoader,
       vests: VestSetReader,
       writer: DrawWriter
     ) => new SaveDraw(transactions, sessions, pools, vests, writer, now),

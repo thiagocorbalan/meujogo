@@ -1,4 +1,5 @@
 import { useRouter } from "next/navigation"
+import { awaitsNextMatch, changeoverEnd } from "@meujogo/engines"
 import type { NextMatch } from "@meujogo/shared"
 import { Hero, HeroAction, HeroNumber } from "@meujogo/ui/components/mj/hero"
 import { LiveBadge } from "@meujogo/ui/components/mj/live-badge"
@@ -8,9 +9,7 @@ import { HeroNum } from "./hero-num"
 import { matchupText, TIEBREAK_TEXT } from "./next-match-texts"
 import { matchPath, nextMatchPath } from "./session-paths"
 import type { TimedSession } from "./session-queries"
-import { awaitsNextMatch, openMatchOf } from "./session-status"
-
-const MINUTE_MS = 60_000
+import { openMatchOf } from "./session-status"
 
 type ProgressHeroProps = {
   slug: string
@@ -72,7 +71,10 @@ export function ProgressHero({ slug, session, suggestion, isOperator }: Progress
       {changeover ? (
         <Changeover
           answer={changeover}
-          endsAtMs={Date.parse(changeover.lastFinishedAt) + config.changeoverMin * MINUTE_MS}
+          endsAtMs={changeoverEnd({
+            lastFinishedAt: Date.parse(changeover.lastFinishedAt),
+            changeoverMin: config.changeoverMin,
+          })}
         />
       ) : null}
     </Hero>

@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { awaitsNextMatch } from "@meujogo/engines"
 import type { FieldSide, NextMatch, PlayerIdentity } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQueryClient } from "@tanstack/react-query"
@@ -14,7 +15,6 @@ import {
 import { changesBetween, emptyGoalsOf, isSamePair, pairOf, withTeam, type Gap, type Pair } from "./next-match-view"
 import { isSavingSession, NOT_STARTED_TEXT, sessionQuery, type useStartMatch } from "./session-queries"
 import type { EmptyGoal } from "./setup-draft"
-import { awaitsNextMatch } from "./session-status"
 
 /** How far the question about the empty goals went, which asks about one at a time. */
 type Question = {

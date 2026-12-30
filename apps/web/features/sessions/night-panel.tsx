@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { awaitsNextMatch } from "@meujogo/engines"
 import type { GroupRole } from "@meujogo/shared"
 import { Icon } from "@meujogo/ui/components/icon"
 import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
@@ -12,7 +13,6 @@ import { ProgressHero } from "./progress-hero"
 import { attendancePath, nextMatchPath } from "./session-paths"
 import type { TimedSession } from "./session-queries"
 import { isOperatorRole } from "./session-roles"
-import { awaitsNextMatch } from "./session-status"
 import { WhenAndWhere } from "./when-and-where"
 
 /** A session that is being played. */

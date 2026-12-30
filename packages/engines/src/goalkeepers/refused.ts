@@ -1,5 +1,7 @@
-import type { GoalkeeperRefusal, GoalkeeperRefused } from "./types.ts"
+import type { GoalkeeperRefused } from "./types.ts"
 
-export function refused(refusal: GoalkeeperRefusal): GoalkeeperRefused {
+export function refused(
+  refusal: GoalkeeperRefused["refusal"]
+): GoalkeeperRefused {
   return { accepted: false, refusal }
 }

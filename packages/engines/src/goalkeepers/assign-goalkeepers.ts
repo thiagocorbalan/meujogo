@@ -1,7 +1,11 @@
 import { assertUniqueIds } from "../draw/validation.ts"
 import { placeGoalkeeper } from "./place-goalkeeper.ts"
+import type {
+  GoalkeeperPlaced,
+  PlaceGoalkeeperInput,
+} from "./place-goalkeeper.ts"
 import { refused } from "./refused.ts"
-import { findAssignment, goalkeeperSlots, isSameSlot } from "./slots.ts"
+import { findAssignment, goalkeeperSlots, includesSlot } from "./slots.ts"
 import type {
   FieldTeams,
   GoalkeeperAssignment,
@@ -29,6 +33,11 @@ export interface GoalkeepersAssigned {
   readonly missing: GoalkeeperSlot[]
 }
 
+/** `slot` is the one of the refused request; `locked` refuses them all. */
+export type AssignmentRefused =
+  | { readonly accepted: false; readonly refusal: "locked" }
+  | (GoalkeeperRefused & { readonly slot: GoalkeeperSlot })
+
 export function assignGoalkeepers({
   mode,
   teamIds,
@@ -36,32 +45,21 @@ export function assignGoalkeepers({
   players,
   requests,
   firstMatchStarted,
-}: AssignGoalkeepersInput): GoalkeepersAssigned | GoalkeeperRefused {
+}: AssignGoalkeepersInput): GoalkeepersAssigned | AssignmentRefused {
   const slots = goalkeeperSlots(mode, teamIds)
   assertTeamsOfTheSession(match, teamIds)
   assertUniqueIds("players", players)
 
-  if (firstMatchStarted) return refused("locked")
-  if (mode === "none" && requests.length > 0) {
-    return refused("mode_has_no_goalkeeper")
-  }
+  if (firstMatchStarted) return { accepted: false, refusal: "locked" }
 
   const assignments: GoalkeeperAssignment[] = []
   for (const request of requests) {
-    if (!slots.some((slot) => isSameSlot(slot, request.slot))) {
-      return refused("unknown_slot")
-    }
-    if (findAssignment(assignments, request.slot)) return refused("slot_taken")
-    const placed = placeGoalkeeper({
-      request,
-      otherAssignments: assignments,
-      match,
-      players,
-    })
-    if (!placed.accepted) return placed
-    if (leavesTheLineShort(placed.assignment, players)) {
-      return refused("replacement_required")
-    }
+    const placed = assignGoalkeeper(
+      { request, otherAssignments: assignments, match, players },
+      mode,
+      slots
+    )
+    if (!placed.accepted) return { ...placed, slot: request.slot }
     assignments.push(placed.assignment)
   }
   return {
@@ -71,14 +69,20 @@ export function assignGoalkeepers({
   }
 }
 
-function leavesTheLineShort(
-  { playerId, replacementId }: GoalkeeperAssignment,
-  players: readonly SessionPlayer[]
-): boolean {
-  return (
-    replacementId === undefined &&
-    players.some(
-      ({ id, situation }) => id === playerId && situation === "on_field"
-    )
-  )
+function assignGoalkeeper(
+  input: PlaceGoalkeeperInput,
+  mode: GoalkeeperMode,
+  slots: readonly GoalkeeperSlot[]
+): GoalkeeperPlaced | GoalkeeperRefused {
+  const { request, otherAssignments } = input
+  if (mode === "none") return refused("mode_has_no_goalkeeper")
+  if (!includesSlot(slots, request.slot)) return refused("unknown_slot")
+  if (findAssignment(otherAssignments, request.slot)) {
+    return refused("slot_taken")
+  }
+  const placed = placeGoalkeeper(input)
+  if (placed.accepted && placed.leavesTeamOneShort) {
+    return refused("replacement_required")
+  }
+  return placed
 }

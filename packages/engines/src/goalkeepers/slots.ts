@@ -24,12 +24,16 @@ export function goalkeeperSlots(
   }
 }
 
-export function isSameSlot(
-  one: GoalkeeperSlot,
-  other: GoalkeeperSlot
-): boolean {
+function isSameSlot(one: GoalkeeperSlot, other: GoalkeeperSlot): boolean {
   if ("side" in one) return "side" in other && one.side === other.side
   return "teamId" in other && one.teamId === other.teamId
+}
+
+export function includesSlot(
+  slots: readonly GoalkeeperSlot[],
+  slot: GoalkeeperSlot
+): boolean {
+  return slots.some((known) => isSameSlot(known, slot))
 }
 
 export function findAssignment(

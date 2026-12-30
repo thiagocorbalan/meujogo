@@ -73,6 +73,7 @@ describe("assignGoalkeepers", () => {
     expect(assign("none", [{ slot: SIDE_A, playerId: "keeper1" }])).toEqual({
       accepted: false,
       refusal: "mode_has_no_goalkeeper",
+      slot: SIDE_A,
     })
   })
 
@@ -261,7 +262,25 @@ describe("assignGoalkeepers", () => {
       refusal: "replacement_unavailable",
     },
   ] as const)("RN-050 RN-053: refuses $why", ({ mode, requests, refusal }) => {
-    expect(assign(mode, [...requests])).toEqual({ accepted: false, refusal })
+    expect(assign(mode, [...requests])).toEqual({
+      accepted: false,
+      refusal,
+      slot: requests.at(-1)?.slot,
+    })
+  })
+
+  it("RN-053: the refusal names the slot at fault, not the ones around it", () => {
+    expect(
+      assign("per_team", [
+        { slot: RED, playerId: "keeper1" },
+        { slot: BLUE, playerId: "injured" },
+        { slot: GREEN, playerId: "keeper3" },
+      ])
+    ).toEqual({
+      accepted: false,
+      refusal: "player_unavailable",
+      slot: BLUE,
+    })
   })
 
   it.each(["fixed", "per_team", "none"] as const)(

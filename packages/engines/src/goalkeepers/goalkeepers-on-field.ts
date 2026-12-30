@@ -1,9 +1,8 @@
-import { findAssignment } from "./slots.ts"
+import { teamDefendedBy } from "./slots.ts"
 import type {
   FieldTeams,
   GoalkeeperAssignment,
   GoalkeeperMode,
-  GoalkeeperSlot,
 } from "./types.ts"
 import { assertDifferentTeams } from "./validation.ts"
 
@@ -26,12 +25,11 @@ export function goalkeepersOnField({
   assertDifferentTeams(match)
   if (mode === "none") return { teamA: null, teamB: null }
 
-  const slotOfTeamA: GoalkeeperSlot =
-    mode === "fixed" ? { side: "a" } : { teamId: match.teamAId }
-  const slotOfTeamB: GoalkeeperSlot =
-    mode === "fixed" ? { side: "b" } : { teamId: match.teamBId }
+  const goalkeeperOf = (teamId: string) =>
+    assignments.find(({ slot }) => teamDefendedBy(slot, match) === teamId) ??
+    null
   return {
-    teamA: findAssignment(assignments, slotOfTeamA) ?? null,
-    teamB: findAssignment(assignments, slotOfTeamB) ?? null,
+    teamA: goalkeeperOf(match.teamAId),
+    teamB: goalkeeperOf(match.teamBId),
   }
 }

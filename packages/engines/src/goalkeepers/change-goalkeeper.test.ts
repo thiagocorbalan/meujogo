@@ -188,7 +188,14 @@ describe("changeGoalkeeper", () => {
     { players: [...EVERYONE, ...EVERYONE] },
     { assignments: [KEEPER_1_ON_A, { ...KEEPER_2_ON_B, slot: SIDE_A }] },
     { assignments: [KEEPER_1_ON_A, { ...KEEPER_1_ON_A, slot: SIDE_B }] },
-  ])("RN-082: rejects malformed input %#", (malformed) => {
+    { assignments: [KEEPER_1_ON_A, { ...KEEPER_2_ON_B, slot: RED }] },
+    {
+      mode: "per_team",
+      slot: RED,
+      assignments: [{ ...KEEPER_1_ON_A, slot: { teamId: "white" } }],
+    },
+    { mode: "none", assignments: [KEEPER_1_ON_A] },
+  ] as const)("RN-082: rejects malformed input %#", (malformed) => {
     expect(() => change({ inPlayerId: "keeper3", ...malformed })).toThrow(
       RangeError
     )

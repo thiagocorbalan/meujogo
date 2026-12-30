@@ -1,7 +1,7 @@
 import { assertUniqueIds } from "../draw/validation.ts"
 import { placeGoalkeeper } from "./place-goalkeeper.ts"
 import { refused } from "./refused.ts"
-import { findAssignment, goalkeeperSlots, isSameSlot } from "./slots.ts"
+import { findAssignment, goalkeeperSlots, includesSlot } from "./slots.ts"
 import type {
   FieldTeams,
   GoalkeeperAssignment,
@@ -10,10 +10,7 @@ import type {
   GoalkeeperSlot,
   SessionPlayer,
 } from "./types.ts"
-import {
-  assertOnePersonPerSlot,
-  assertTeamsOfTheSession,
-} from "./validation.ts"
+import { assertAssignments, assertTeamsOfTheSession } from "./validation.ts"
 
 export interface ChangeGoalkeeperInput {
   readonly mode: GoalkeeperMode
@@ -48,10 +45,10 @@ export function changeGoalkeeper({
   const slots = goalkeeperSlots(mode, teamIds)
   assertTeamsOfTheSession(match, teamIds)
   assertUniqueIds("players", players)
-  assertOnePersonPerSlot(assignments)
+  assertAssignments(assignments, slots)
 
   if (mode === "none") return refused("mode_has_no_goalkeeper")
-  if (!slots.some((known) => isSameSlot(known, slot))) {
+  if (!includesSlot(slots, slot)) {
     return refused("unknown_slot")
   }
 

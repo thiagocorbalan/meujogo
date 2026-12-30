@@ -1,6 +1,10 @@
 import { hasRepeatedPerson } from "./people.ts"
-import { findAssignment } from "./slots.ts"
-import type { FieldTeams, GoalkeeperAssignment } from "./types.ts"
+import { findAssignment, includesSlot } from "./slots.ts"
+import type {
+  FieldTeams,
+  GoalkeeperAssignment,
+  GoalkeeperSlot,
+} from "./types.ts"
 
 export function assertDifferentTeams({ teamAId, teamBId }: FieldTeams): void {
   if (teamAId === teamBId) {
@@ -20,7 +24,17 @@ export function assertTeamsOfTheSession(
   }
 }
 
-export function assertOnePersonPerSlot(
+export function assertAssignments(
+  assignments: readonly GoalkeeperAssignment[],
+  slots: readonly GoalkeeperSlot[]
+): void {
+  if (!assignments.every(({ slot }) => includesSlot(slots, slot))) {
+    throw new RangeError("an assignment has a slot of another mode or session")
+  }
+  assertOnePersonPerSlot(assignments)
+}
+
+function assertOnePersonPerSlot(
   assignments: readonly GoalkeeperAssignment[]
 ): void {
   if (

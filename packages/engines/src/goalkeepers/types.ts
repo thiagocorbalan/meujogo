@@ -48,5 +48,5 @@ export type GoalkeeperRefusal =
 
 export interface GoalkeeperRefused {
   readonly accepted: false
-  readonly refusal: GoalkeeperRefusal
+  readonly refusal: Exclude<GoalkeeperRefusal, "locked">
 }

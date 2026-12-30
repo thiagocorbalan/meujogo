@@ -12,6 +12,8 @@ import type {
 export interface GoalkeeperPlaced {
   readonly accepted: true
   readonly assignment: GoalkeeperAssignment
+  /** A field player went to the goal and nobody took the line. */
+  readonly leavesTeamOneShort: boolean
 }
 
 export interface PlaceGoalkeeperInput {
@@ -47,6 +49,8 @@ export function placeGoalkeeper({
       ...request,
       isImprovised: player.situation !== "available_goalkeeper",
     },
+    leavesTeamOneShort:
+      player.situation === "on_field" && request.replacementId === undefined,
   }
 }
 

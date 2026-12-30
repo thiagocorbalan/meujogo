@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import type { QueryClient } from "@tanstack/react-query"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { GroupRole, SaveSetupRequest, Session, Setup } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
@@ -96,6 +97,11 @@ async function open(game = gameOf(available), role?: GroupRole) {
 const button = (name: string | RegExp) => screen.getByRole("button", { name })
 const isDisabled = (element: HTMLElement) =>
   element.hasAttribute("disabled") || element.getAttribute("aria-disabled") === "true"
+const news = () => screen.getByRole("status", { name: "Andamento do preparo" }).textContent
+const refusedFields = (fields: Record<string, string[]>) =>
+  Response.json({ code: "validation_failed", message: "Dados inválidos.", details: { fields } }, { status: 400 })
+/** What another device saved comes with the next read. */
+const reread = (queryClient: QueryClient) => act(() => queryClient.invalidateQueries({ queryKey: ["groups", SLUG] }))
 const save = () => button("Salvar preparo")
 const teamRow = (team: string) => button(new RegExp(`^${team}\\s*Trocar$`))
 const vestRows = () => screen.getAllByRole("button", { name: /Trocar$/ }).map(({ textContent }) => textContent)
@@ -169,6 +175,45 @@ describe("CA2: the vests", () => {
     await waitFor(() => expect(vestRows()).toEqual(["Time AmareloTrocar", "Time VermelhoTrocar", "Time AzulTrocar"]))
     expect(pillsOf("Time A")).toContain("Time Amarelo *")
     expect(pillsOf("Time B")).toContain("Time Vermelho *")
+  })
+})
+
+describe("CA2: a color that is refused", () => {
+  test("by the API: the text is on the row of the team, which gets the focus", async () => {
+    const api = await open(gameOf({ firstMatch }, "none"))
+    await pickColor("Time Vermelho", "Azul")
+    api.handlers[SAVE] = () => refusedFields({ "vests.0.name": ["Essa cor não vale."] })
+    fireEvent.click(save())
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Essa cor não vale.")
+    const row = teamRow("Time Azul")
+    expect(document.getElementById(row.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Essa cor não vale.")
+    expect(document.activeElement).toBe(row)
+    await pickColor("Time Azul", "Vermelho")
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("by the sheet: a name that only looks different of the one of another team", async () => {
+    const named = teams.map((team) => (team.id === black ? { ...team, colorName: "Azul claro" } : team))
+    await open(gameOf({}, "none", { teams: named }))
+    fireEvent.click(teamRow("Time Amarelo"))
+    const sheet = within(await screen.findByRole("dialog", { name: "Cor do Time Amarelo" }))
+    fireEvent.click(sheet.getByRole("button", { name: "Adicionar cor à quadra" }))
+    const form = within(await screen.findByRole("dialog", { name: "Adicionar cor à quadra" }))
+    fireEvent.change(form.getByRole("textbox", { name: "Cor personalizada" }), { target: { value: "#AADDFF" } })
+    fireEvent.change(form.getByRole("textbox", { name: "Nome da cor" }), { target: { value: "Azul  claro" } })
+    fireEvent.click(form.getByRole("button", { name: "Adicionar cor à quadra" }))
+
+    expect(form.getByRole("alert").textContent).toBe("Essa cor já é do Time Preto.")
+  })
+
+  test("closing the sheet gives the focus back to the row", async () => {
+    await open()
+    teamRow("Time Vermelho").focus()
+    fireEvent.click(teamRow("Time Vermelho"))
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Fechar" }))
+
+    await waitFor(() => expect(document.activeElement).toBe(teamRow("Time Vermelho")))
   })
 })
 
@@ -272,13 +317,17 @@ describe("CA4: the goalkeepers, by strategy", () => {
     expect(document.activeElement).toBe(side)
     await pickGoalkeeper("Lado B · Time Vermelho", "Sem goleiro")
     expect(screen.queryByRole("alert")).toBeNull()
-    expect(screen.getByRole("note").textContent).toContain("Time Vermelho está sem goleiro")
+    expect(screen.getByRole("note").textContent).toBe("Time Vermelho está sem goleiro")
   })
 })
 
 describe("CA5: a team of the 1st match without a goalkeeper", () => {
-  async function saveMissing(missingGoalkeepers: Setup["missingGoalkeepers"], mode: Mode = "fixed") {
-    const api = await open(gameOf({ firstMatch, missingGoalkeepers }, mode))
+  async function saveMissing(
+    missingGoalkeepers: Setup["missingGoalkeepers"],
+    mode: Mode = "fixed",
+    role: GroupRole = "admin"
+  ) {
+    const api = await open(gameOf({ firstMatch, missingGoalkeepers }, mode), role)
     api.handlers[SAVE] = () => Response.json(gameOf({ firstMatch, missingGoalkeepers }, mode))
     save().focus()
     fireEvent.click(save())
@@ -368,6 +417,78 @@ describe("CA5: a team of the 1st match without a goalkeeper", () => {
     expect(screen.queryByRole("dialog")).toBeNull()
   })
 
+  test("a moderator is asked too", async () => {
+    await saveMissing([emptySide("a")], "fixed", "moderator")
+
+    expect((await sheetOf(YELLOW_EMPTY)).getByRole("button", { name: /^Troca/ })).toBeDefined()
+  })
+
+  test("with a goalkeeper per team, the goal is the one of the team", async () => {
+    const api = await saveMissing([{ slot: { teamId: red }, fallbacks: emptySide("b").fallbacks }], "per_team")
+    fireEvent.click((await sheetOf("Time Vermelho está sem goleiro")).getByRole("button", { name: /^Goleiro convidado/ }))
+    fireEvent.click((await sheetOf("Quem vai para o gol?")).getByRole("button", { name: /Enzo/ }))
+
+    await waitFor(() => expect(api.writes()).toHaveLength(2))
+    expect(bodyOf(api).goalkeepers).toEqual([{ slot: { teamId: red }, playerId: enzo.id }])
+  })
+
+  test("filling the first goal leads to the second, and the focus follows each step", async () => {
+    const api = await saveMissing([emptySide("a"), emptySide("b", { guestIds: [] })])
+    const focusOn = (name: string) =>
+      waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name })))
+    const tap = async (name: string, action: RegExp) => {
+      const row = (await sheetOf(name)).getByRole("button", { name: action })
+      row.focus()
+      fireEvent.click(row)
+    }
+    await tap(YELLOW_EMPTY, /^Goleiro convidado/)
+    await focusOn("Quem vai para o gol?")
+    await tap("Quem vai para o gol?", /^Voltar/)
+    await focusOn(YELLOW_EMPTY)
+    await tap(YELLOW_EMPTY, /^Goleiro convidado/)
+    const guest = { slot: { side: "a" as const }, player: enzo, replacement: null, isImprovised: true }
+    const half = { firstMatch, goalkeepers: [guest], missingGoalkeepers: [emptySide("b", { guestIds: [] })] }
+    api.handlers[SAVE] = () => Response.json(gameOf(half))
+    await tap("Quem vai para o gol?", /Enzo/)
+    await focusOn("Time Vermelho está sem goleiro")
+    await tap("Time Vermelho está sem goleiro", /^Troca/)
+    await tap("Quem vai para o gol?", /Caio/)
+    await tap("Quem entra na linha?", /Gil/)
+
+    await waitFor(() => expect(api.writes()).toHaveLength(3))
+    expect(bodyOf(api).goalkeepers).toEqual([
+      { slot: { side: "a" }, playerId: enzo.id },
+      { slot: { side: "b" }, playerId: caio.id, replacementPlayerId: gil.id },
+    ])
+  })
+
+  test("a goal filled and emptied again on another device does not bring the question back", async () => {
+    const api = await saveMissing([emptySide("a")])
+    await sheetOf(YELLOW_EMPTY)
+    api.handlers[GET] = () => Response.json(gameOf(bothIn))
+    await reread(api.queryClient)
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    api.handlers[GET] = () => Response.json(gameOf({ firstMatch, missingGoalkeepers: [emptySide("a")] }))
+    await reread(api.queryClient)
+
+    await waitFor(() => expect(goal("Lado B · Time Vermelho").textContent).toBe("Sem goleiro"))
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  test("a goal filled on another device is not asked about again", async () => {
+    const api = await saveMissing([emptySide("a")])
+    await sheetOf(YELLOW_EMPTY)
+    api.handlers[GET] = () => Response.json(gameOf(bothIn))
+    await reread(api.queryClient)
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await pickGoalkeeper("Lado A · Time Amarelo", "Sem goleiro")
+    api.handlers[GET] = () => Response.json(gameOf({ firstMatch, missingGoalkeepers: [emptySide("a")] }))
+    await reread(api.queryClient)
+
+    await waitFor(() => expect(goal("Lado B · Time Vermelho").textContent).toBe("Sem goleiro"))
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
   test("CA6: calling a goalkeeper is offered nowhere", async () => {
     await saveMissing([emptySide("a")])
     await sheetOf(YELLOW_EMPTY)
@@ -406,9 +527,47 @@ describe("CA7: the teams of the 1st match", () => {
 
     expect(goal("Lado A · Time Vermelho").textContent).toBe("Juninho")
     expect(goal("Lado B · Time Amarelo").textContent).toBe("Marcão")
-    expect(screen.getByRole("status", { name: "Andamento do preparo" }).textContent).toBe(
-      "Os goleiros trocaram de lado com os times."
-    )
+    expect(news()).toBe("Time Vermelho saiu das opções do Time B. Os goleiros trocaram de lado com os times.")
+  })
+
+  describe("with somebody improvised already saved", () => {
+    const swapped = { slot: { side: "a" as const }, player: ana, replacement: gil, isImprovised: true }
+    const improvised = { goalkeepers: [swapped, inGoal("b", juninho)], firstMatch }
+
+    test("another team empties the goal, says so, and the ways out come after it is saved", async () => {
+      const api = await open(gameOf(improvised))
+      tapTeam("Time A", "Time Preto")
+      expect(goal("Lado A · Time Preto").textContent).toBe("Sem goleiro")
+      expect(news()).toBe("Time Preto saiu das opções do Time B. Time Preto ficou sem goleiro.")
+      const match = { teamAId: black, teamBId: red }
+      const missing = { slot: { side: "a" as const }, fallbacks: { ...emptySide("a").fallbacks, guestIds: [ana.id] } }
+      api.handlers[SAVE] = () =>
+        Response.json(gameOf({ goalkeepers: [inGoal("b", juninho)], firstMatch: match, missingGoalkeepers: [missing] }))
+      fireEvent.click(save())
+
+      expect(await screen.findByRole("dialog", { name: "Time Preto está sem goleiro" })).toBeDefined()
+      expect(bodyOf(api)).toEqual({
+        vests: [],
+        goalkeepers: [{ slot: { side: "b" }, playerId: juninho.id }],
+        firstMatch: match,
+      })
+    })
+
+    test("trading the teams takes them along, with who takes the line", async () => {
+      const api = await open(gameOf(improvised))
+      tapTeam("Time A", "Time Amarelo")
+      tapTeam("Time B", "Time Amarelo")
+      tapTeam("Time A", "Time Vermelho")
+      expect(goal("Lado B · Time Amarelo").textContent).toBe("Ana")
+      api.handlers[SAVE] = () => Response.json(gameOf(improvised))
+      fireEvent.click(save())
+
+      await screen.findByText("Preparo salvo.")
+      expect(bodyOf(api).goalkeepers).toEqual([
+        { slot: { side: "a" }, playerId: juninho.id },
+        { slot: { side: "b" }, playerId: ana.id, replacementPlayerId: gil.id },
+      ])
+    })
   })
 
   test("starting is not possible yet, and the note is always there", async () => {
@@ -434,6 +593,25 @@ describe("another device", () => {
     expect(screen.getByRole("link", { name: "Abrir o jogo" }).getAttribute("href")).toBe(GAME_PATH)
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }))
     expect(closeTab()).toBe(false)
+  })
+
+  test("drew again with something chosen here: says it, until the next choice", async () => {
+    const api = await open(gameOf({}, "none"))
+    chooseMatch()
+    const others = teams.map((team, index) => ({
+      ...team,
+      id: `66666666-6666-4666-8666-${String(index + 1).padStart(12, "0")}`,
+    }))
+    api.handlers[GET] = () => Response.json(gameOf({}, "none", { teams: others }))
+    await reread(api.queryClient)
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Os times mudaram. Confira o preparo e salve de novo."
+    )
+    expect(pillsOf("Time A")).toEqual(["Time Amarelo", "Time Vermelho", "Time Preto"])
+    chooseMatch()
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(api.writes()).toEqual([])
   })
 
   test("saved other teams: says it, and shows them", async () => {
@@ -475,6 +653,26 @@ describe("saving and leaving", () => {
     fireEvent.click(save())
     await screen.findByText("Preparo salvo.")
     await waitFor(() => expect(closeTab()).toBe(false))
+  })
+
+  test("an answer that got lost after the API saved: saving again ends well", async () => {
+    const api = await open(gameOf(available, "none"))
+    await pickColor("Time Vermelho", "Azul")
+    chooseMatchWith("Time Azul")
+    const saved = teams.map((team) =>
+      team.id === red ? { ...team, name: "Time Azul", colorName: "Azul", colorHex: "#2F6FD6" } : team
+    )
+    api.handlers[SAVE] = () => Promise.reject(new TypeError("Failed to fetch"))
+    api.handlers[GET] = () => Response.json(gameOf({ firstMatch }, "none", { teams: saved }))
+    fireEvent.click(save())
+    await screen.findByRole("alert")
+    await waitFor(() => expect(closeTab()).toBe(false))
+    api.handlers[SAVE] = () => Response.json(gameOf({ firstMatch }, "none", { teams: saved }))
+    fireEvent.click(save())
+
+    await screen.findByText("Preparo salvo.")
+    expect(bodyOf(api)).toEqual({ vests: [], goalkeepers: [], firstMatch })
+    expect(screen.queryByRole("alert")).toBeNull()
   })
 
   test("while it is sent, nothing else changes", async () => {

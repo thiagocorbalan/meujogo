@@ -43,77 +43,121 @@ type Step = { name: "options" | "guest" | "fieldPlayer" } | { name: "replacement
 
 type GoalStepsProps = Omit<EmptyGoalSheetProps, "goal" | "onLeaveEmpty"> & { goal: EmptyGoal; onLeaveEmpty: () => void }
 
-function GoalSteps({ goal, session, failure, isSaving, onFill, onLeaveEmpty }: GoalStepsProps) {
+function GoalSteps({ goal: { slot, team, fallbacks }, onFill, onLeaveEmpty, ...props }: GoalStepsProps) {
   const [step, setStep] = useState<Step>({ name: "options" })
-  const { slot, team, fallbacks } = goal
-  const canSwap = fallbacks.fieldPlayerIds.length > 0 && fallbacks.replacementIds.length > 0
+  const picking = { ...props, teamName: team.name }
 
-  if (step.name === "options") {
-    return (
-      <StepPanel
-        key="options"
-        title={`${team.name} está sem goleiro`}
-        description="Dá para jogar assim mesmo, ou pôr alguém no gol."
-        failure={failure}
-      >
-        <ListGroup>
-          <ListRow height="auto" title="Jogar assim" meta="Ninguém fica registrado no gol." onClick={onLeaveEmpty} />
-          {fallbacks.guestIds.length > 0 ? (
-            <ListRow
-              height="auto"
-              title="Goleiro convidado"
-              meta="Alguém de um time que está esperando vai para o gol."
-              chevron
-              onClick={() => setStep({ name: "guest" })}
-            />
-          ) : null}
-          {canSwap ? (
-            <ListRow
-              height="auto"
-              title="Troca"
-              meta="Um jogador de linha vai para o gol e alguém da espera entra no lugar dele."
-              chevron
-              onClick={() => setStep({ name: "fieldPlayer" })}
-            />
-          ) : null}
-        </ListGroup>
-      </StepPanel>
-    )
+  // The keys mount each step again, and its title takes the focus.
+  switch (step.name) {
+    case "options":
+      return (
+        <OptionsStep
+          key="options"
+          teamName={team.name}
+          fallbacks={fallbacks}
+          failure={props.failure}
+          onLeaveEmpty={onLeaveEmpty}
+          onGuest={() => setStep({ name: "guest" })}
+          onSwap={() => setStep({ name: "fieldPlayer" })}
+        />
+      )
+    case "guest":
+      return (
+        <PickStep
+          key="guest"
+          {...picking}
+          title="Quem vai para o gol?"
+          ids={fallbacks.guestIds}
+          onChoose={(playerId) => onFill({ slot, playerId })}
+          onBack={() => setStep({ name: "options" })}
+        />
+      )
+    case "fieldPlayer":
+      return (
+        <PickStep
+          key="fieldPlayer"
+          {...picking}
+          title="Quem vai para o gol?"
+          ids={fallbacks.fieldPlayerIds}
+          onChoose={(playerId) => setStep({ name: "replacement", playerId })}
+          onBack={() => setStep({ name: "options" })}
+        />
+      )
+    case "replacement":
+      return (
+        <PickStep
+          key="replacement"
+          {...picking}
+          title="Quem entra na linha?"
+          ids={fallbacks.replacementIds}
+          onChoose={(replacementPlayerId) => onFill({ slot, playerId: step.playerId, replacementPlayerId })}
+          onBack={() => setStep({ name: "fieldPlayer" })}
+        />
+      )
   }
+}
 
-  const { title, ids, choose, back } = {
-    guest: {
-      title: "Quem vai para o gol?",
-      ids: fallbacks.guestIds,
-      choose: (playerId: string) => onFill({ slot, playerId }),
-      back: "options" as const,
-    },
-    fieldPlayer: {
-      title: "Quem vai para o gol?",
-      ids: fallbacks.fieldPlayerIds,
-      choose: (playerId: string) => setStep({ name: "replacement", playerId }),
-      back: "options" as const,
-    },
-    replacement: {
-      title: "Quem entra na linha?",
-      ids: fallbacks.replacementIds,
-      choose: (replacementPlayerId: string) => {
-        if (step.name === "replacement") onFill({ slot, playerId: step.playerId, replacementPlayerId })
-      },
-      back: "fieldPlayer" as const,
-    },
-  }[step.name]
+type OptionsStepProps = Pick<EmptyGoal, "fallbacks"> & {
+  teamName: string
+  failure: Error | null
+  onLeaveEmpty: () => void
+  onGuest: () => void
+  onSwap: () => void
+}
 
+/** Only the ways out that somebody can take. */
+function OptionsStep({ teamName, fallbacks, failure, onLeaveEmpty, onGuest, onSwap }: OptionsStepProps) {
+  const canSwap = fallbacks.fieldPlayerIds.length > 0 && fallbacks.replacementIds.length > 0
   return (
-    <StepPanel key={step.name} title={title} description={team.name} failure={failure}>
+    <StepPanel
+      title={`${teamName} está sem goleiro`}
+      description="Dá para jogar assim mesmo, ou pôr alguém no gol."
+      failure={failure}
+    >
+      <ListGroup>
+        <ListRow height="auto" title="Jogar assim" meta="Ninguém fica registrado no gol." onClick={onLeaveEmpty} />
+        {fallbacks.guestIds.length > 0 ? (
+          <ListRow
+            height="auto"
+            title="Goleiro convidado"
+            meta="Alguém de um time que está esperando vai para o gol."
+            chevron
+            onClick={onGuest}
+          />
+        ) : null}
+        {canSwap ? (
+          <ListRow
+            height="auto"
+            title="Troca"
+            meta="Um jogador de linha vai para o gol e alguém da espera entra no lugar dele."
+            chevron
+            onClick={onSwap}
+          />
+        ) : null}
+      </ListGroup>
+    </StepPanel>
+  )
+}
+
+type PickStepProps = Pick<EmptyGoalSheetProps, "session" | "failure" | "isSaving"> & {
+  title: string
+  teamName: string
+  ids: readonly string[]
+  onChoose: (playerId: string) => void
+  onBack: () => void
+}
+
+function PickStep({ title, teamName, session, ids, failure, isSaving, onChoose, onBack }: PickStepProps) {
+  return (
+    <StepPanel title={title} description={teamName} failure={failure}>
       <PlayerPicker
         label={title}
         sections={sectionsOf(session, ids)}
         emptyMessage="Não tem mais ninguém disponível."
-        onChoose={choose}
+        onChoose={onChoose}
         disabled={isSaving}
       />
-      <Button variant="ghost" disabled={isSaving} onClick={() => setStep({ name: back })}>
+      <Button variant="ghost" disabled={isSaving} onClick={onBack}>
         Voltar
       </Button>
     </StepPanel>

@@ -2,7 +2,7 @@ import { useId, useState } from "react"
 import { Icon } from "@meujogo/ui/components/icon"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { SectionTitle } from "@meujogo/ui/components/mj/list"
-import { Alert, AlertDescription, AlertTitle } from "@meujogo/ui/components/ui/alert"
+import { Alert, AlertTitle } from "@meujogo/ui/components/ui/alert"
 import { Field, FieldDescription, FieldLabel } from "@meujogo/ui/components/ui/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meujogo/ui/components/ui/select"
 import { iconPath } from "@meujogo/ui/icons"
@@ -122,7 +122,6 @@ function MissingNotice({ teams }: { teams: readonly SetupTeam[] }) {
       <AlertTitle className="wrap-anywhere">
         {names} {teams.length === 1 ? "está" : "estão"} sem goleiro
       </AlertTitle>
-      <AlertDescription>Dá para jogar assim mesmo, ou pôr alguém no gol.</AlertDescription>
     </Alert>
   )
 }

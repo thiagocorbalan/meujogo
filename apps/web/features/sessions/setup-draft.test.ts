@@ -7,10 +7,12 @@ import {
   draftOf,
   errorsByPlace,
   goalkeeperOptions,
+  goalNews,
   hasChanges,
   missingInMatch,
   NO_EDITS,
   requestOf,
+  standingEdits,
   type DrawnSession,
   type SetupEdits,
 } from "./setup-draft"
@@ -152,6 +154,63 @@ describe("the 1st match", () => {
     expect(namesOf(game, traded)).toEqual(["Marcão", null, null])
   })
 
+  const improvisedIn = (slot: { side: "a" | "b" } | { teamId: string }, player: typeof ana, replacement: typeof ana | null) => ({
+    slot,
+    player,
+    replacement,
+    isImprovised: true,
+  })
+  const gil = identityOf("Gil")
+
+  test.each([
+    ["the field player whose team left", improvisedIn({ side: "a" }, ana, gil), "a", black, "Time Preto ficou sem goleiro."],
+    ["the guest whose team plays now", improvisedIn({ side: "a" }, enzo, null), "a", black, "Time Preto ficou sem goleiro."],
+    ["the guest whose team plays on the other side", improvisedIn({ side: "a" }, enzo, null), "b", black, "Time Amarelo ficou sem goleiro."],
+    ["the field player whose replacement plays now", improvisedIn({ side: "a" }, ana, enzo), "b", black, "Time Amarelo ficou sem goleiro."],
+  ] as const)("another team empties the goal of %s", (_, improvised, side, teamId, news) => {
+    const game = gameOf({ goalkeepers: [improvised, inGoal({ side: "b" }, juninho)], firstMatch: saved })
+    const half = chooseTeam(game, NO_EDITS, side, null)
+    const edits = chooseTeam(game, half, side, teamId)
+
+    expect(namesOf(game, half)).toEqual([improvised.player.name, "Juninho"])
+    expect(namesOf(game, edits)).toEqual([null, "Juninho"])
+    expect(requestOf(game, edits).goalkeepers).toEqual([{ slot: { side: "b" }, playerId: juninho.id }])
+    expect(goalNews(draftOf(game, half), draftOf(game, edits))).toBe(news)
+    expect(goalkeeperOptions(game, draftOf(game, edits), "a").map(({ player }) => player.name)).toEqual([])
+  })
+
+  test("the improvised one that still holds stays", () => {
+    const game = gameOf({ goalkeepers: [improvisedIn({ side: "a" }, ana, gil)], firstMatch: saved })
+    const edits = chooseTeam(game, NO_EDITS, "b", black)
+
+    expect(namesOf(game, edits)).toEqual(["Ana", null])
+    expect(goalNews(draftOf(game, NO_EDITS), draftOf(game, edits))).toBe("")
+  })
+
+  test("trading the teams takes the improvised ones along", () => {
+    const goalkeepers = [improvisedIn({ side: "a" }, ana, gil), improvisedIn({ side: "b" }, enzo, null)]
+    const game = gameOf({ goalkeepers, firstMatch: saved })
+    const half = chooseTeam(game, chooseTeam(game, NO_EDITS, "a", null), "b", yellow)
+    const edits = chooseTeam(game, half, "a", red)
+
+    expect(namesOf(game, edits)).toEqual(["Enzo", "Ana"])
+    expect(requestOf(game, edits).goalkeepers[1]).toEqual({
+      slot: { side: "b" },
+      playerId: ana.id,
+      replacementPlayerId: gil.id,
+    })
+    expect(goalNews(draftOf(game, half), draftOf(game, edits))).toBe("Os goleiros trocaram de lado com os times.")
+  })
+
+  test("with a goalkeeper per team, the improvised one of a team that waits now leaves the goal", () => {
+    const goalkeepers = [improvisedIn({ teamId: yellow }, ana, gil), inGoal({ teamId: red }, juninho)]
+    const game = gameOf({ goalkeepers, firstMatch: saved }, "per_team")
+    const edits = chooseTeam(game, NO_EDITS, "a", black)
+
+    expect(namesOf(game, edits)).toEqual([null, "Juninho", null])
+    expect(goalNews(draftOf(game, NO_EDITS), draftOf(game, edits))).toBe("Time Amarelo ficou sem goleiro.")
+  })
+
   test("is left out of the request until it has both teams", () => {
     expect(requestOf(gameOf(), chooseTeam(gameOf(), NO_EDITS, "a", yellow)).firstMatch).toBeUndefined()
   })
@@ -162,6 +221,27 @@ describe("the 1st match", () => {
     const reloaded = { ...game, teams: game.teams.filter(({ id }) => id !== yellow) }
 
     expect(draftOf(reloaded, edits).match).toEqual({ teamAId: null, teamBId: red })
+  })
+
+  test("drawn again, the choices of the old teams go, and the ones of the sides stay", () => {
+    const game = gameOf({ availableGoalkeepers: [marcao] })
+    const vest = changeVest(NO_EDITS, yellow, { ...blue, addToVenue: false })
+    const edits = chooseGoalkeeper(chooseTeam(game, vest, "a", yellow), "a", { player: marcao, replacement: null })
+    const others = game.teams.map((team, index) => ({ ...team, id: `new-${String(index)}` }))
+    const match = { teamAId: "new-1", teamBId: "new-0" }
+    const reloaded = { ...game, teams: others, setup: { ...game.setup, firstMatch: match } }
+    const standing = standingEdits(reloaded, edits)
+
+    expect(standing).toEqual({ ...NO_EDITS, goals: { a: { player: marcao, replacement: null } } })
+    expect(draftOf(reloaded, standing).match).toEqual(match)
+    expect(standingEdits(game, edits)).toBe(edits)
+  })
+
+  test("drawn again, the choices of the goal of an old team go", () => {
+    const game = gameOf({ availableGoalkeepers: [marcao] }, "per_team")
+    const edits = chooseGoalkeeper(NO_EDITS, yellow, { player: marcao, replacement: null })
+
+    expect(standingEdits({ ...game, teams: game.teams.slice(1) }, edits)).toEqual(NO_EDITS)
   })
 })
 
@@ -199,5 +279,5 @@ test("each refused field goes to its place on the screen", () => {
       "firstMatch.teamBId": "Times.",
       other: "?",
     })
-  ).toEqual({ vests: { [red]: "Nome." }, goals: { b: "Goleiro." }, match: "Times." })
+  ).toEqual({ vests: { [red]: "Nome." }, goals: { b: "Goleiro." }, match: "Times.", other: "?" })
 })

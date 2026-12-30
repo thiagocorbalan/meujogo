@@ -128,6 +128,8 @@ function SetupActions({ setup }: { setup: ReturnType<typeof useSetup> }) {
     <ActionBar>
       {haveTeamsChanged ? (
         <ErrorMessage>Os times mudaram. Confira o preparo e salve de novo.</ErrorMessage>
+      ) : errors.other ? (
+        <ErrorMessage>{errors.other}</ErrorMessage>
       ) : failure && !emptyGoal && !hasErrors(errors) ? (
         <SetupFailure error={failure} />
       ) : null}
@@ -155,6 +157,7 @@ function useErrorFocus(errors: SetupErrors) {
   return contentRef
 }
 
+/** On the fields, where the text is next to what is wrong. */
 function hasErrors({ vests, goals, match }: SetupErrors): boolean {
   return match !== undefined || Object.keys(vests).length > 0 || Object.keys(goals).length > 0
 }

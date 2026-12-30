@@ -15,11 +15,13 @@ import {
   chooseTeam,
   draftOf,
   errorsByPlace,
+  goalNews,
   hasChanges,
   isDrawn,
   missingInMatch,
   NO_EDITS,
   requestOf,
+  standingEdits,
   teamIdsIn,
   type DrawnSession,
   type EmptyGoal,
@@ -34,22 +36,33 @@ import {
 const NO_ERRORS: SetupErrors = { vests: {}, goals: {} }
 const NO_GOALS: ReadonlySet<string> = new Set()
 
+/** The question about the empty goals, one at a time. */
+type Asking = {
+  /** The ones that the person already chose to leave like that. */
+  leftEmpty: ReadonlySet<string>
+  /** What was saved gets here before the game that has it. */
+  wasShown: boolean
+}
+
 type SetupOptions = { slug: string; session: DrawnSession; email: string }
 
 /** What the person changed until it is saved, and then the goals of the 1st match that are still empty. */
 export function useSetup({ slug, session, email }: SetupOptions) {
   const queryClient = useQueryClient()
   const saving = useSaveSetup(slug, session.id, email)
-  const [edits, setEdits] = useState<SetupEdits>(NO_EDITS)
+  const [chosen, setChosen] = useState<SetupEdits>(NO_EDITS)
   const [errors, setErrors] = useState<SetupErrors>(NO_ERRORS)
   const [news, setNews] = useState("")
-  /** The goals that the person left empty, while the others are asked about. */
-  const [leftEmpty, setLeftEmpty] = useState<ReadonlySet<string> | null>(null)
+  const [asking, setAsking] = useState<Asking | null>(null)
 
+  const edits = standingEdits(session, chosen)
   const draft = draftOf(session, edits)
-  const emptyGoal = leftEmpty ? firstEmpty(session, leftEmpty) : null
-  /** The teams were drawn again on another device, and what was sent named the old ones. */
-  const haveTeamsChanged = saving.isError && namesOldTeam(session, saving.variables)
+  const emptyGoal = asking ? firstEmpty(session, asking.leftEmpty) : null
+  if (asking && emptyGoal && !asking.wasShown) setAsking({ ...asking, wasShown: true })
+  // Otherwise the question would come back by itself, over what the person is doing by then.
+  if (asking?.wasShown && !emptyGoal) setAsking(null)
+  /** The teams were drawn again on another device, and what was chosen or sent named the old ones. */
+  const haveTeamsChanged = edits !== chosen || (saving.isError && namesOldTeam(session, saving.variables))
 
   function edit(next: SetupEdits, happened = "") {
     // A second tap can come before the screen is drawn again.
@@ -57,21 +70,23 @@ export function useSetup({ slug, session, email }: SetupOptions) {
     saving.reset()
     setErrors(NO_ERRORS)
     setNews(happened)
-    setEdits(next)
+    setAsking(null)
+    setChosen(next)
   }
 
   function pickTeam(side: FieldSide, teamId: string | null) {
     const next = chooseTeam(session, edits, side, teamId)
-    const haveTraded = next.goals !== edits.goals && draft.goals.some(({ choice }) => choice)
-    edit(next, haveTraded ? "Os goleiros trocaram de lado com os times." : "")
+    const team = draft.teams.find(({ id }) => id === teamId)
+    const leftOther = team ? `${team.name} saiu das opções do Time ${side === "a" ? "B" : "A"}.` : ""
+    edit(next, `${leftOther} ${goalNews(draft, draftOf(session, next))}`.trim())
   }
 
-  function send(request: SaveSetupRequest, skipped: ReadonlySet<string>, onRefused?: (error: Error) => void) {
+  function send(request: SaveSetupRequest, leftEmpty: ReadonlySet<string>, onRefused?: (error: Error) => void) {
     saving.mutate(request, {
       onSuccess: (saved) => {
-        setEdits(NO_EDITS)
+        setChosen(NO_EDITS)
         setNews("")
-        setLeftEmpty(isDrawn(saved) && firstEmpty(saved, skipped) ? skipped : null)
+        setAsking(isDrawn(saved) && firstEmpty(saved, leftEmpty) ? { leftEmpty, wasShown: false } : null)
         toast.success("Preparo salvo.")
       },
       onError: onRefused,
@@ -81,6 +96,7 @@ export function useSetup({ slug, session, email }: SetupOptions) {
   function save() {
     if (isSavingSession(queryClient, slug)) return
     saving.reset()
+    setChosen(edits)
     const request = requestOf(session, edits)
     const parsed = saveSetupRequestSchema.safeParse(request)
     setErrors(parsed.success ? NO_ERRORS : errorsByPlace(request, fieldsOf(parsed.error.issues)))
@@ -92,15 +108,19 @@ export function useSetup({ slug, session, email }: SetupOptions) {
   /** Saves again, now with somebody in the empty goal. */
   function fillGoal(goalkeeper: GoalkeeperRequest) {
     if (isSavingSession(queryClient, slug)) return
-    const { goalkeepers, ...request } = requestOf(session, edits)
-    const parsed = saveSetupRequestSchema.safeParse({ ...request, goalkeepers: [...goalkeepers, goalkeeper] })
-    if (parsed.success) send(parsed.data, leftEmpty ?? NO_GOALS)
+    const saved = requestOf(session, edits)
+    const request = { ...saved, goalkeepers: [...saved.goalkeepers, goalkeeper] }
+    const parsed = saveSetupRequestSchema.safeParse(request)
+    if (parsed.success) return send(parsed.data, asking?.leftEmpty ?? NO_GOALS)
+    // The game changed behind the question: what is wrong shows on the screen, under it.
+    setAsking(null)
+    setErrors(errorsByPlace(request, fieldsOf(parsed.error.issues)))
   }
 
   function leaveEmpty({ key }: EmptyGoal) {
-    const skipped = new Set([...(leftEmpty ?? []), key])
+    const leftEmpty = new Set([...(asking?.leftEmpty ?? []), key])
     saving.reset()
-    setLeftEmpty(firstEmpty(session, skipped) ? skipped : null)
+    setAsking(firstEmpty(session, leftEmpty) ? { leftEmpty, wasShown: false } : null)
   }
 
   return {

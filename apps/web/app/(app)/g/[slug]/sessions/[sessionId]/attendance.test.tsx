@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { AttendancePlayer, AttendanceResponse, GroupRole, Session } from "@meujogo/shared"
@@ -91,6 +92,16 @@ function later() {
     answer = resolve
   })
   return { response, answer }
+}
+
+/** On another tab, with this one already drawn again for the new account. */
+async function signInAsMarta(queryClient: QueryClient) {
+  await act(async () => {
+    queryClient.setQueryData<SettledAccess>(ACCESS_QUERY_KEY, (access) =>
+      access?.status === "signed_in" ? { ...access, account: { ...access.account, email: "marta@email.com" } } : access
+    )
+    await new Promise((resolve) => setTimeout(resolve))
+  })
 }
 
 describe("the hero", () => {
@@ -244,16 +255,32 @@ describe("the player answers", () => {
     handlers[ANSWER] = () => response
     tap("Vou jogar")
     await waitFor(() => expect(writes()).toHaveLength(1))
-    act(() => {
-      queryClient.setQueryData<SettledAccess>(ACCESS_QUERY_KEY, (access) =>
-        access?.status === "signed_in" ? { ...access, account: { ...access.account, email: "marta@email.com" } } : access
-      )
-    })
+    await signInAsMarta(queryClient)
     answer(Response.json(asRodrigo({ status: "confirmed" }, ["not_going"])))
 
     await waitFor(() => expect(queryClient.isMutating()).toBe(0))
     const kept = queryClient.getQueryData<AttendanceResponse>(["groups", SLUG, "sessions", "attendance", session.id])
     expect(kept?.players.find(({ isMe }) => isMe)?.status).toBeNull()
+  })
+
+  test("an answer that arrives after somebody else signed in does not stop what they are reading", async () => {
+    const { handlers, queryClient, writes } = await open(asRodrigo())
+    const saving = later()
+    const reading = later()
+    handlers[ANSWER] = () => saving.response
+    handlers[GET] = () => reading.response
+    tap("Vou jogar")
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    await signInAsMarta(queryClient)
+    act(() => {
+      void queryClient.resetQueries({ queryKey: ["groups", SLUG, "sessions", "attendance", session.id] })
+    })
+    expect(await screen.findByRole("status", { name: "Carregando a presença" })).toBeDefined()
+    saving.answer(Response.json(asRodrigo({ status: "confirmed" }, ["not_going"])))
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+    reading.answer(Response.json(attendanceOf({ players: [guga] })))
+
+    expect(await screen.findByText("Guga")).toBeDefined()
   })
 
   test("sends nothing when somebody else signed in on another tab", async () => {

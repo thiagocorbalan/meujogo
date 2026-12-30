@@ -24,6 +24,9 @@ import { refreshAfterRefusal, sessionQuery, sessionsKey, sessionsPath } from "./
 
 export type AttendanceWrite = { player: AttendancePlayer; change: AttendanceChange }
 
+/** With the account that asked, because a write on its way takes the options of the last render, of any account. */
+type SignedWrite = AttendanceWrite & { sender: string }
+
 const sessionPathOf = (slug: string, id: string) => `${sessionsPath(slug)}/${id}`
 /** Apart from the key of the sessions, because marking somebody does not hold what is done with the game. */
 const writesKey = (slug: string, id: string) => ["groups", slug, "attendance-writes", id] as const
@@ -74,14 +77,16 @@ export function useSaveAttendance(slug: string, id: string, email: string): (wri
   const mutationKey = writesKey(slug, id)
   const { mutate } = useMutation({
     mutationKey,
-    mutationFn: async (write: AttendanceWrite) => {
-      await confirmAccount(queryClient, email)
+    mutationFn: async (write: SignedWrite) => {
+      await confirmAccount(queryClient, write.sender)
       return sendWrite(sessionPathOf(slug, id), write)
     },
     networkMode: "always",
-    onSuccess: async (saved) => {
+    onSuccess: async (saved, { sender }) => {
+      // Canceling would stop what the next account is reading.
+      if (!isStillSignedIn(queryClient, sender)) return
       await queryClient.cancelQueries({ queryKey: attendanceQuery(slug, id).queryKey })
-      if (!isStillSignedIn(queryClient, email)) return
+      if (!isStillSignedIn(queryClient, sender)) return
       storeAttendance(queryClient, slug, id, saved)
       // An injury, and the end of one, also change the player.
       refreshPlayers(queryClient, slug)
@@ -98,7 +103,7 @@ export function useSaveAttendance(slug: string, id: string, email: string): (wri
       mutationKey,
       predicate: ({ state }) => (state.variables as AttendanceWrite).player.id === write.player.id,
     })
-    if (!isSaving) mutate(write)
+    if (!isSaving) mutate({ ...write, sender: email })
   }
 }
 

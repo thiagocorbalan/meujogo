@@ -28,6 +28,37 @@ export type VenueInput = Partial<VenueDetails> &
 
 export type VenueChanges = Partial<Omit<Venue, "id">>
 
+/** Whether the change brings something that the venue does not have yet. */
+export function changesDetails(
+  venue: VenueDetails,
+  { name, address, mapsUrl, vestSet }: Partial<VenueDetails>
+): boolean {
+  return (
+    isNew(venue.name, name) ||
+    isNew(venue.address, address) ||
+    isNew(venue.mapsUrl, mapsUrl) ||
+    (vestSet !== undefined && !isSameVestSet(venue.vestSet, vestSet))
+  )
+}
+
+function isNew(saved: string | null, value: string | null | undefined) {
+  return value !== undefined && value !== saved
+}
+
+function isSameVestSet(saved: readonly Vest[], vestSet: readonly Vest[]) {
+  return (
+    saved.length === vestSet.length &&
+    saved.every((vest, index) => {
+      const other = vestSet[index]
+      return (
+        vest.name === other?.name &&
+        vest.hex === other.hex &&
+        vest.isDefault === other.isDefault
+      )
+    })
+  )
+}
+
 export function requireVestPerTeam(
   vestSet: readonly Vest[],
   maxTeams: number

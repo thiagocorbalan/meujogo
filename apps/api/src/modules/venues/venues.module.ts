@@ -1,5 +1,6 @@
 import { Global, Module, type Provider } from "@nestjs/common"
 import { DATABASE, type Database } from "../../db/database.js"
+import { OPEN_GAMES, type OpenGames } from "../../kernel/open-games.js"
 import { VENUE_VESTS } from "../../kernel/venue-vests.js"
 import { ArchiveVenue } from "./application/archive-venue.js"
 import { CreateVenue } from "./application/create-venue.js"
@@ -36,8 +37,9 @@ const providers: Provider[] = [
   },
   {
     provide: UpdateVenue,
-    inject: [VENUE_REPOSITORY],
-    useFactory: (venues: VenueRepository) => new UpdateVenue(venues),
+    inject: [VENUE_REPOSITORY, OPEN_GAMES],
+    useFactory: (venues: VenueRepository, openGames: OpenGames) =>
+      new UpdateVenue(venues, openGames),
   },
   {
     provide: MakeVenueDefault,

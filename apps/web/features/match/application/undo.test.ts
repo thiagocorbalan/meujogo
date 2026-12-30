@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { buildMatchView, isInMatch } from "./build-match-view"
 import { createMatchCommands, REPEATED_TAP_MS, type MatchCommands } from "./create-match-commands"
 import type { MatchIntent } from "./command-of"
-import { AnswerLost, type GatewayCommand, type ReceivedMatch } from "./match-gateway"
+import { AnswerLost, GatewayUnavailable, SignInRequired, type GatewayCommand, type ReceivedMatch } from "./match-gateway"
 import { newestMatch } from "./newest-match"
 import { exampleMatch, idOf, instant, PLAYERS } from "./testing/example"
 import { FakeGateway } from "./testing/fake-gateway"
@@ -203,6 +203,30 @@ describe("undoing a goal whose answer got lost", () => {
 
     expect(await settled).toMatchObject({ isDone: false })
     expect(onFailure.mock.calls).toMatchObject([[{ command: { type: "undo" }, error: { code: "not_found" } }]])
+  })
+})
+
+describe("undoing a goal that was tried again", () => {
+  const LOST = new AnswerLost()
+  const UNSENT = new GatewayUnavailable()
+  const REFUSED = { status: "rejected", code: "match_not_running", message: "Essa partida já acabou." } as const
+
+  test.each([
+    ["when no try after the lost one was sent", [LOST, UNSENT, UNSENT], ["goal", "goal", "goal", "undo"]],
+    ["when the last try could not be signed", [LOST, new SignInRequired()], ["goal", "goal", "undo"]],
+    ["not when no try was ever sent", [UNSENT, UNSENT], ["goal", "goal"]],
+    ["not when the server refused it since then", [LOST, REFUSED, UNSENT], ["goal", "goal", "goal"]],
+  ])("is sent, %s", async (_, answers, sent) => {
+    for (const [index, answer] of answers.entries()) {
+      deviceMs += REPEATED_TAP_MS + 1
+      expect(submit(GOAL).command).toMatchObject({ clientEventId: FIRST_ID })
+      if (index === answers.length - 1) submit(UNDO)
+      await arrive()
+      gateway.answer(answer)
+      await arrive()
+    }
+
+    expect(gateway.sent.map(({ type }) => type)).toEqual(sent)
   })
 })
 

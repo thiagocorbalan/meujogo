@@ -4,7 +4,6 @@ import {
   Get,
   HttpCode,
   HttpStatus,
-  Inject,
   Param,
   Post,
   Put,
@@ -29,27 +28,24 @@ import { UuidParamPipe } from "../../../http/uuid-param.pipe.js"
 import { ZodValidationPipe } from "../../../http/zod-validation.pipe.js"
 import type { AuthenticatedUser } from "../../../kernel/authenticated-user.js"
 import type { GroupAccess } from "../../../kernel/group-access.js"
-import { IMAGE_STORE, type ImageStore } from "../../../kernel/image-store.js"
 import { ChangeMatchClock } from "../application/change-match-clock.js"
 import { FinishMatch } from "../application/finish-match.js"
-import { GetMatch } from "../application/get-match.js"
 import type { MatchRef } from "../application/ports/match-store.js"
 import { RecordEvent } from "../application/record-event.js"
 import { SetAssist } from "../application/set-assist.js"
 import { StartMatch } from "../application/start-match.js"
+import { MatchPresenter } from "./match-presenter.js"
 import { throwAsInvalidMatchField } from "./match-refusals.js"
-import { toMatchResponse } from "./match-response.js"
 
 @Controller("groups/:slug/sessions/:sessionId/matches")
 export class MatchesController {
   constructor(
     private readonly startMatch: StartMatch,
-    private readonly getMatch: GetMatch,
     private readonly changeClock: ChangeMatchClock,
     private readonly finishMatch: FinishMatch,
     private readonly recordEvent: RecordEvent,
     private readonly setAssist: SetAssist,
-    @Inject(IMAGE_STORE) private readonly images: ImageStore
+    private readonly presenter: MatchPresenter
   ) {}
 
   @Post()
@@ -164,11 +160,7 @@ export class MatchesController {
     return this.show(ref, user)
   }
 
-  private async show(
-    ref: MatchRef,
-    { id: userId }: AuthenticatedUser
-  ): Promise<MatchResponse> {
-    const view = await this.getMatch.execute(ref)
-    return toMatchResponse(view, { userId, images: this.images })
+  private show(ref: MatchRef, user: AuthenticatedUser): Promise<MatchResponse> {
+    return this.presenter.show(ref, user)
   }
 }

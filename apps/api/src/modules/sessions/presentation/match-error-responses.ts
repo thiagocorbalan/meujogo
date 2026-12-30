@@ -7,9 +7,11 @@ import {
   MatchInProgressError,
   MatchLimitReachedError,
   MatchNotRunningError,
+  NotLastEventError,
   OnlyAdminBeforeTimeError,
   PlayerNotOnFieldError,
   SameTeamError,
+  SessionClosedError,
   TooManyEventsError,
   TooManyPausesError,
 } from "../domain/match-errors.js"
@@ -55,6 +57,14 @@ export const MATCH_ERROR_RESPONSES: DomainErrorResponses = {
   [new AssistAlreadySetError().code]: {
     status: HttpStatus.CONFLICT,
     message: "Esse gol já tem assistência. Só o admin muda.",
+  },
+  [new NotLastEventError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Esse não é mais o seu último lance.",
+  },
+  [new SessionClosedError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "A sessão já foi encerrada.",
   },
   [new OnlyAdminBeforeTimeError().code]: {
     status: HttpStatus.FORBIDDEN,

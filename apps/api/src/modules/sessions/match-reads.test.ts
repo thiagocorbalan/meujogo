@@ -81,7 +81,8 @@ describe("reading while the match ends", () => {
       const { ref, store, countReads, readStatus } = await endingAt(moment)
 
       const match = await new GetMatch(store, store, store, store, now).execute(
-        ref
+        ref,
+        "mila"
       )
 
       expect(countReads()).toBe(6)
@@ -103,7 +104,7 @@ describe("reading while the match ends", () => {
       store,
       store,
       hourOfRead
-    ).execute(ref)
+    ).execute(ref, "mila")
 
     expect(match.events).toEqual([])
     expect(match.serverNow).toEqual(NOON)
@@ -124,7 +125,7 @@ describe("reading while the match ends", () => {
         store,
         store,
         () => before
-      ).execute(ref)
+      ).execute(ref, "mila")
 
       expect(match.status).toBe("finished")
       expect(playedSeconds(toClock(match), before.getTime())).toBe(playedS)

@@ -55,6 +55,8 @@ export interface MatchWriter {
   /** Takes the place of the one with the same `clientEventId`. */
   savePause(ref: MatchRef, pause: MatchPause): Promise<void>
   endMatch(ref: MatchRef, end: MatchEnd): Promise<void>
+  /** Who stays after a draw. */
+  saveAdvancingTeam(ref: MatchRef, teamId: string): Promise<void>
   /** Of who is still on the field. */
   closeParticipations(ref: MatchRef, leftAtS: number): Promise<void>
 }

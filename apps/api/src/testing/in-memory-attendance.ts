@@ -33,6 +33,7 @@ import type {
 } from "../modules/sessions/application/ports/goal-history.js"
 import type {
   EventRecord,
+  EventVoid,
   MatchEventReader,
   MatchEventWriter,
   StoredEvent,
@@ -176,6 +177,7 @@ export class InMemoryAttendance
     | "endMatch"
     | "recordEvent"
     | "saveAssist"
+    | "voidEvent"
     | null = null
   /** What reached who follows the sessions. */
   published: SessionChange[] = []
@@ -580,6 +582,10 @@ export class InMemoryAttendance
     if (this.failOn === "endMatch") throw new Error("refused")
   }
 
+  async saveAdvancingTeam(ref: MatchRef, advancingTeamId: string) {
+    this.changeMatch(ref, { advancingTeamId })
+  }
+
   async closeParticipations({ matchId }: MatchRef, leftAtS: number) {
     this.requireTurn()
     this.tables.participations = this.tables.participations.map((row) =>
@@ -613,7 +619,7 @@ export class InMemoryAttendance
   async recordEvent(
     ref: MatchRef,
     event: MatchEvent,
-    { recordedBy }: EventRecord
+    { recordedBy, replaces }: EventRecord
   ) {
     this.requireTurn()
     const { groupId, sessionId, matchId } = ref
@@ -625,9 +631,26 @@ export class InMemoryAttendance
       groupId,
       sessionId,
       matchId,
-      event: { ...event, recordedBy },
+      event: {
+        ...event,
+        recordedBy,
+        replaces: replaces ?? null,
+        voidedBy: null,
+      },
     })
     if (this.failOn === "recordEvent") throw new Error("refused")
+  }
+
+  async voidEvent(ref: MatchRef, eventId: string, { voidedBy }: EventVoid) {
+    this.requireTurn()
+    this.tables.events = this.tables.events.map((row) =>
+      isOfMatch(row, ref) &&
+      row.event.clientEventId === eventId &&
+      !row.event.isVoided
+        ? { ...row, event: { ...row.event, isVoided: true, voidedBy } }
+        : row
+    )
+    if (this.failOn === "voidEvent") throw new Error("refused")
   }
 
   async saveAssist(ref: MatchRef, goalEventId: string, assistPlayerId: string) {

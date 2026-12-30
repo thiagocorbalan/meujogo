@@ -1,5 +1,6 @@
 import type { MatchState } from "@meujogo/engines"
 import { NotFoundError } from "../../../kernel/domain-error.js"
+import type { Match } from "../domain/match.js"
 import type { Session } from "../domain/session.js"
 import { toClock } from "./match-clock.js"
 import type {
@@ -15,6 +16,8 @@ interface LockedState extends MatchState {
 
 export interface LockedMatch {
   readonly session: Session
+  readonly match: Match
+  /** Without what can be undone, which depends on who asks. */
   readonly state: LockedState
   readonly now: Date
 }
@@ -35,12 +38,14 @@ export class LockedMatchLoader {
     const { teamAId, teamBId } = match
     return {
       session,
+      match,
       state: {
         teams: { teamAId, teamBId },
         stays: await this.matches.listParticipations(ref),
         events: await this.events.listEvents(ref),
         clock: toClock(match),
         assistsEnabled: session.config.assistsEnabled,
+        undoableEventId: null,
       },
       now: this.now(),
     }

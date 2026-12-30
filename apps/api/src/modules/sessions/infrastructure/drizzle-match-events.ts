@@ -11,6 +11,7 @@ import { matchEvent } from "../../../db/schema/index.js"
 import { UnauthenticatedError } from "../../../kernel/domain-error.js"
 import type {
   EventRecord,
+  EventVoid,
   MatchEventReader,
   MatchEventWriter,
   StoredEvent,
@@ -25,6 +26,8 @@ const recordedSchema = z.object({
   playerId: z.string(),
   isVoided: z.boolean(),
   recordedBy: z.string().nullable(),
+  voidedBy: z.string().nullable(),
+  replaces: z.string().nullable().default(null),
 })
 
 const eventSchema = z.discriminatedUnion("type", [
@@ -57,6 +60,7 @@ const scoringSchema = z.object({
 })
 
 const RECORDED_BY_KEY = "match_event_created_by_user_id_fk"
+const VOIDED_BY_KEY = "match_event_voided_by_user_id_fk"
 
 export class DrizzleMatchEvents implements MatchEventReader, MatchEventWriter {
   constructor(private readonly db: Database) {}
@@ -96,7 +100,7 @@ export class DrizzleMatchEvents implements MatchEventReader, MatchEventWriter {
   async recordEvent(
     { groupId, sessionId, matchId }: MatchRef,
     event: MatchEvent,
-    { recordedBy, recordedAt }: EventRecord
+    { recordedBy, recordedAt, replaces }: EventRecord
   ): Promise<void> {
     const { clientEventId, type, minuteS, teamId, playerId, relatedPlayerId } =
       event
@@ -112,19 +116,32 @@ export class DrizzleMatchEvents implements MatchEventReader, MatchEventWriter {
         teamId,
         playerId,
         relatedPlayerId,
-        payload: payloadOf(event),
+        payload: { ...payloadOf(event), ...(replaces && { replaces }) },
         createdBy: recordedBy,
         createdAt: recordedAt,
       })
       .onConflictDoNothing({
         target: [matchEvent.matchId, matchEvent.clientEventId],
       })
-      .catch((error: unknown) => {
-        if (isForeignKeyViolation(error, RECORDED_BY_KEY)) {
-          throw new UnauthenticatedError()
-        }
-        throw error
-      })
+      .catch(unlessAccountIsGone(RECORDED_BY_KEY))
+  }
+
+  async voidEvent(
+    ref: MatchRef,
+    eventId: string,
+    { voidedBy, voidedAt }: EventVoid
+  ): Promise<void> {
+    await this.db
+      .update(matchEvent)
+      .set({ voidedBy, voidedAt })
+      .where(
+        and(
+          isInMatch(ref),
+          eq(matchEvent.clientEventId, eventId),
+          isNull(matchEvent.voidedAt)
+        )
+      )
+      .catch(unlessAccountIsGone(VOIDED_BY_KEY))
   }
 
   async saveAssist(
@@ -157,6 +174,7 @@ export class DrizzleMatchEvents implements MatchEventReader, MatchEventWriter {
         payload: matchEvent.payload,
         recordedBy: matchEvent.createdBy,
         voidedAt: matchEvent.voidedAt,
+        voidedBy: matchEvent.voidedBy,
       })
       .from(matchEvent)
       .where(and(isInMatch(ref), inArray(matchEvent.type, [...READ_TYPES])))
@@ -168,6 +186,16 @@ type EventRow = Awaited<ReturnType<DrizzleMatchEvents["select"]>>[number]
 
 function toEvent({ payload, voidedAt, ...row }: EventRow): StoredEvent {
   return eventSchema.parse({ ...payload, ...row, isVoided: voidedAt !== null })
+}
+
+/** Whoever deleted the account in the meantime has to sign in again. */
+function unlessAccountIsGone(accountKey: string) {
+  return (error: unknown): never => {
+    if (isForeignKeyViolation(error, accountKey)) {
+      throw new UnauthenticatedError()
+    }
+    throw error
+  }
 }
 
 function payloadOf(event: MatchEvent): Readonly<Record<string, unknown>> {

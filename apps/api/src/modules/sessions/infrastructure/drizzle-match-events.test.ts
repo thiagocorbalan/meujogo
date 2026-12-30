@@ -35,10 +35,11 @@ const rowOf = (
     player = "ana" as string | null,
     related = null as string | null,
     voidedAt = null as string | null,
+    voidedBy = null as string | null,
   } = {}
 ) => [
   ...["event_1", type, 60, "team_1", player, related],
-  ...[payload, "mila", voidedAt],
+  ...[payload, "mila", voidedAt, voidedBy],
 ]
 
 function using(rows: unknown[][] = []) {
@@ -78,15 +79,23 @@ describe("DrizzleMatchEvents: reading", () => {
   })
 
   it("gives each type what is its own, with who recorded it and if it was voided", async () => {
+    const byMila = { recordedBy: "mila", voidedBy: null, replaces: null }
     const { events } = using([
       rowOf("goal", { isPenalty: false }, { related: "bia" }),
-      rowOf("own_goal", {}, { voidedAt: "2026-12-29 23:05:00+00" }),
+      rowOf(
+        "own_goal",
+        { replaces: "event_0" },
+        { voidedAt: "2026-12-29 23:05:00+00", voidedBy: "ana" }
+      ),
       rowOf("missed_penalty", { result: "saved" }, { related: "bia" }),
     ])
     await expect(events.listEvents(ref)).resolves.toEqual([
-      { ...GOAL, recordedBy: "mila" },
-      { ...OWN_GOAL, recordedBy: "mila", isVoided: true },
-      { ...MISSED, recordedBy: "mila" },
+      { ...GOAL, ...byMila },
+      {
+        ...{ ...OWN_GOAL, ...byMila },
+        ...{ isVoided: true, voidedBy: "ana", replaces: "event_0" },
+      },
+      { ...MISSED, ...byMila },
     ])
   })
 
@@ -161,16 +170,47 @@ describe("DrizzleMatchEvents: writing", () => {
     ])
   })
 
-  const refusedBy = (constraint: string) => {
+  it("keeps in the payload which event it takes the place of", async () => {
+    const { events, queries } = using()
+    await events.recordEvent(ref, GOAL, { ...record, replaces: "event_0" })
+    expect(queries[0]?.params).toContain(
+      JSON.stringify({ isPenalty: false, replaces: "event_0" })
+    )
+  })
+
+  it("voids only that event of the match, once", async () => {
+    const { events, queries } = using()
+
+    await events.voidEvent(ref, "event_1", { voidedBy: "ana", voidedAt: AT })
+
+    expect(queries[0]?.text).toMatch(
+      /^update "match_event" set "voided_at" = \$1, "voided_by" = \$2/
+    )
+    expect(queries[0]?.text).toMatch(/"match_event"\."voided_at" is null\)$/)
+    expect(queries[0]?.params.slice(0, 2)).toEqual([AT.toISOString(), "ana"])
+    expect(queries[0]?.params.slice(-4)).toEqual([
+      ...["group_1", "session_1", "match_1", "event_1"],
+    ])
+  })
+
+  const refusing = (constraint: string) => {
     const { db } = databaseAnswering(() => {
       throw Object.assign(new Error("refused"), { code: "23503", constraint })
     })
-    return new DrizzleMatchEvents(db).recordEvent(ref, GOAL, record)
+    return new DrizzleMatchEvents(db)
   }
+  const refusedBy = (constraint: string) =>
+    refusing(constraint).recordEvent(ref, GOAL, record)
 
   it("asks for a new session when the account is gone", async () => {
     await expect(
       refusedBy("match_event_created_by_user_id_fk")
+    ).rejects.toBeInstanceOf(UnauthenticatedError)
+    await expect(
+      refusing("match_event_voided_by_user_id_fk").voidEvent(ref, "event_1", {
+        voidedBy: "ana",
+        voidedAt: AT,
+      })
     ).rejects.toBeInstanceOf(UnauthenticatedError)
   })
 

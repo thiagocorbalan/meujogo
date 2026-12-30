@@ -12,6 +12,7 @@ export const CHANGE_TEXTS = {
   queueTeam: (name: string) => `A fila agora entra no ${name}.`,
   leavingCount: (count: number) => (count === 1 ? "Agora sai 1." : `Agora saem ${String(count)}.`),
   entering: "Quem entra mudou.",
+  newTeam: (name: string) => `Agora é o ${name}.`,
   rotationGone: "Já não falta escolher quem sai.",
 } as const
 export const CHECK_AGAIN_TEXT = "Confira antes de continuar."

@@ -228,6 +228,44 @@ describe("the team that was being formed", () => {
     expect(screen.queryByRole("dialog")).toBeNull()
   })
 
+  const FORM = "Formar Time Azul com a fila"
+  const openToForm = async (next = withNewTeam()) => {
+    const api = await open(next)
+    api.handlers[ROUTES.formTeam] = () => Response.json(nextMatchOf())
+    await tap(FORM)
+    await pass(SETTLED_MS)
+    return api
+  }
+  const sheetNotice = () => within(screen.getByRole("dialog")).getByRole("alert").textContent
+  const white = { name: "Branco", hex: "#FFFFFF" }
+
+  test.each([
+    ["who enters", { players: [gil, duda] }, "Quem entra mudou.", "Formar Time Azul", { name: "Azul", hex: "#2F6FD6" }],
+    ["the free color", { vest: white }, "Agora é o Time Branco.", "Formar Time Branco", white],
+  ])("%s, changed before the tap got to the API, forms it only with a second tap", async (_, offer, text, form, vest) => {
+    const api = await openToForm()
+    serve(api, withNewTeam(offer))
+    await tap("Formar Time Azul")
+    expect(sheetNotice()).toBe(`${text} ${CHECK}`)
+    expect(api.writes()).toEqual([])
+
+    await pass(SETTLED_MS)
+    await tap(form)
+    expect(api.writes()).toEqual([{ route: ROUTES.formTeam, body: { vest, position: 4 } }])
+  })
+
+  test("forms nothing in a color that another team took before the tap got to the API", async () => {
+    const api = await openToForm()
+    await tap("Branco")
+    await pass(SETTLED_MS)
+    const owner = { ...yellow, name: "Time Branco", colorName: "Branco", colorHex: "#FFFFFF" }
+    serve(api, { ...withNewTeam(), waitingTeams: [owner] })
+    await tap("Formar Time Branco")
+
+    expect(screen.getByText("Essa cor já é do Time Branco.")).toBeDefined()
+    expect(api.writes()).toEqual([])
+  })
+
   test("keeps the color chosen here, until another team has it", async () => {
     const api = await open(withNewTeam())
     await tap("Formar Time Azul com a fila")

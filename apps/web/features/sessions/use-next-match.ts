@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { codeOf, errorText } from "../../lib/api-client"
 import { nextMatchQuery, useApplyRotation, useChooseQueueTeam, useRereadNextMatch } from "./next-match-queries"
 import { changesBetween, emptyGoalsOf, isSamePair, pairOf, withTeam, type Gap, type Pair } from "./next-match-view"
-import { isSavingSession, sessionQuery, type useStartMatch } from "./session-queries"
+import { isSavingSession, NOT_STARTED_TEXT, sessionQuery, type useStartMatch } from "./session-queries"
 import type { EmptyGoal } from "./setup-draft"
 import { awaitsNextMatch } from "./session-status"
 
@@ -40,7 +40,7 @@ type NextMatchOptions = {
 export function useNextMatch({ slug, gap, email, starting }: NextMatchOptions) {
   const queryClient = useQueryClient()
   const { session, next } = gap
-  const rereading = useRereadNextMatch(slug, session.id, email)
+  const rereading = useRereadNextMatch(slug, session.id, email, NOT_STARTED_TEXT)
   const queueing = useChooseQueueTeam(slug, session.id, email)
   const rotating = useApplyRotation(slug, session.id, email)
   const [chosen, setChosen] = useState<Pair | null>(null)

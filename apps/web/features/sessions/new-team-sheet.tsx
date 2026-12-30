@@ -7,9 +7,11 @@ import { checkVests } from "../courts/court-draft"
 import { SaveButton } from "../forms/save-button"
 import { SheetStep } from "../forms/sheet-step"
 import { useSettled } from "../match/ui/use-settled"
+import { ChangeNotice } from "./change-notice"
+import { teamNameOf, type NewTeamOffer } from "./next-match-view"
 import { PlayerRow } from "./player-row"
 import { SetupFailure } from "./setup-failure"
-import { teamNameOf, type NewTeamChoices, type NewTeamOffer } from "./use-new-team"
+import type { NewTeamChoices } from "./use-new-team"
 
 type NewTeamSheetProps = {
   newTeam: NewTeamChoices
@@ -32,7 +34,7 @@ export function NewTeamSheet({ newTeam, teams, returnFocus }: NewTeamSheetProps)
 }
 
 function NewTeamForm({ newTeam, offer, teams }: Pick<NewTeamSheetProps, "newTeam" | "teams"> & { offer: NewTeamOffer }) {
-  const { vest, takenBy, failure, isForming, chooseVest, form } = newTeam
+  const { vest, takenBy, changes, failure, isForming, chooseVest, form } = newTeam
   const { players, vestSet } = offer
   const color = vest ?? offer.vest
   const name = teamNameOf(color)
@@ -44,6 +46,7 @@ function NewTeamForm({ newTeam, offer, teams }: Pick<NewTeamSheetProps, "newTeam
         title={`Formar ${name} com a fila`}
         description={`Os ${String(players.length)} primeiros da fila viram um time. Os times de agora não mudam.`}
       >
+        <ChangeNotice changes={changes} />
         <ListGroup aria-label="Quem forma o time" className="shrink-0">
           {players.map((player) => (
             <PlayerRow key={player.id} player={player} />

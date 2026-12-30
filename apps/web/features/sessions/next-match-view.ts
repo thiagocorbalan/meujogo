@@ -1,4 +1,13 @@
-import type { FieldSide, NextMatch, Session, SessionTeam, StartMatchRequest, TeamIdentity } from "@meujogo/shared"
+import {
+  comparableVestName,
+  type FieldSide,
+  type NextMatch,
+  type Session,
+  type SessionTeam,
+  type StartMatchRequest,
+  type TeamIdentity,
+  type VestColor,
+} from "@meujogo/shared"
 import { CHANGE_TEXTS } from "./next-match-texts"
 import { defenderId, goalKeyOf, type EmptyGoal } from "./setup-draft"
 
@@ -15,6 +24,9 @@ export type Unsaved = {
   /** Who would leave the team that receives the queue. */
   leavingIds: readonly string[]
 }
+
+/** The team that the queue can form. */
+export type NewTeamOffer = NonNullable<NextMatch["newTeam"]>
 
 /** Nobody goes to a goal from here. */
 const NO_FALLBACKS = { guestIds: [], fieldPlayerIds: [], replacementIds: [] }
@@ -76,13 +88,30 @@ function crewOf(gap: Gap, pair: Pair, teamId: string): string {
   return [...players.map(({ id }) => id).toSorted(), isGoalEmpty].join()
 }
 
+/** `ownVest` is the color that the person chose, which the free one does not replace. */
+export function offerChanges(before: NewTeamOffer, now: NewTeamOffer, ownVest: VestColor | null): string[] {
+  const isAnotherTeam = !ownVest && comparableVestName(before.vest.name) !== comparableVestName(now.vest.name)
+  return [
+    ...(idsOf(before.players) === idsOf(now.players) ? [] : [CHANGE_TEXTS.entering]),
+    ...(isAnotherTeam ? [CHANGE_TEXTS.newTeam(teamNameOf(now.vest))] : []),
+  ]
+}
+
+/** The team is called by its color. */
+export function teamNameOf({ name }: Pick<VestColor, "name">): string {
+  return `Time ${name}`
+}
+
 function rotationChanges(before: NextMatch["rotation"], now: NextMatch["rotation"]): string[] {
   if (!before) return []
   if (!now) return [CHANGE_TEXTS.rotationGone]
   if (before.team.id !== now.team.id) return [CHANGE_TEXTS.queueTeam(now.team.name)]
   if (before.leavingCount !== now.leavingCount) return [CHANGE_TEXTS.leavingCount(now.leavingCount)]
-  const idsOf = ({ entering }: NonNullable<NextMatch["rotation"]>) => entering.map(({ id }) => id).join()
-  return idsOf(before) === idsOf(now) ? [] : [CHANGE_TEXTS.entering]
+  return idsOf(before.entering) === idsOf(now.entering) ? [] : [CHANGE_TEXTS.entering]
+}
+
+function idsOf(players: readonly { id: string }[]): string {
+  return players.map(({ id }) => id).join()
 }
 
 function isPlaying({ teamAId, teamBId }: Pair, teamId: string): boolean {

@@ -2,10 +2,8 @@ import type { Ref } from "react"
 import type { NextMatch, TeamIdentity } from "@meujogo/shared"
 import { ListGroup, ListRow, SectionTitle } from "@meujogo/ui/components/mj/list"
 import { Vest } from "@meujogo/ui/components/mj/vest"
-import type { Pair } from "./next-match-view"
-import { teamsOf } from "./next-match-view"
+import { teamNameOf, teamsOf, type Pair } from "./next-match-view"
 import { PlayerRow } from "./player-row"
-import { teamNameOf } from "./use-new-team"
 
 type NextQueueProps = {
   next: NextMatch

@@ -2,7 +2,9 @@ import type { MatchEvent, ScoringEvent } from "@meujogo/engines"
 import { and, asc, eq, inArray, isNull, type SQL } from "drizzle-orm"
 import { z } from "zod"
 import type { Database } from "../../../db/database.js"
+import { isForeignKeyViolation } from "../../../db/postgres-error.js"
 import { matchEvent } from "../../../db/schema/index.js"
+import { UnauthenticatedError } from "../../../kernel/domain-error.js"
 import type {
   EventRecord,
   MatchEventReader,
@@ -52,6 +54,8 @@ const scoringSchema = z.object({
   type: z.enum(SCORING_TYPES),
   teamId: z.string(),
 })
+
+const RECORDED_BY_KEY = "match_event_created_by_user_id_fk"
 
 export class DrizzleMatchEvents implements MatchEventReader, MatchEventWriter {
   constructor(private readonly db: Database) {}
@@ -113,6 +117,12 @@ export class DrizzleMatchEvents implements MatchEventReader, MatchEventWriter {
       })
       .onConflictDoNothing({
         target: [matchEvent.matchId, matchEvent.clientEventId],
+      })
+      .catch((error: unknown) => {
+        if (isForeignKeyViolation(error, RECORDED_BY_KEY)) {
+          throw new UnauthenticatedError()
+        }
+        throw error
       })
   }
 

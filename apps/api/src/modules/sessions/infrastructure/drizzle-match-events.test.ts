@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { UnauthenticatedError } from "../../../kernel/domain-error.js"
 import { databaseAnswering } from "../../../testing/fake-database.js"
 import { DrizzleMatchEvents } from "./drizzle-match-events.js"
 
@@ -158,6 +159,25 @@ describe("DrizzleMatchEvents: writing", () => {
       ...["team_1", "ana", related, JSON.stringify(payload)],
       ...["mila", AT.toISOString()],
     ])
+  })
+
+  const refusedBy = (constraint: string) => {
+    const { db } = databaseAnswering(() => {
+      throw Object.assign(new Error("refused"), { code: "23503", constraint })
+    })
+    return new DrizzleMatchEvents(db).recordEvent(ref, GOAL, record)
+  }
+
+  it("asks for a new session when the account is gone", async () => {
+    await expect(
+      refusedBy("match_event_created_by_user_id_fk")
+    ).rejects.toBeInstanceOf(UnauthenticatedError)
+  })
+
+  it("lets the violation of any other key through", async () => {
+    await expect(refusedBy("match_event_other_fk")).rejects.toMatchObject({
+      cause: { constraint: "match_event_other_fk" },
+    })
   })
 
   it("completes only a goal of that match that has no assist", async () => {

@@ -1,5 +1,6 @@
 import { playedSeconds, scoreOf } from "@meujogo/engines"
 import { NotFoundError } from "../../../kernel/domain-error.js"
+import { undoableEventIdOf } from "../domain/match-correction.js"
 import { lastFinishedAtOf, type Match, type Score } from "../domain/match.js"
 import { toClock } from "./match-clock.js"
 import type {
@@ -29,6 +30,9 @@ export interface MatchView extends Match {
   readonly teams: { readonly a: TeamOnField; readonly b: TeamOnField }
   /** In the order they were recorded, without the voided ones. */
   readonly events: readonly StoredEvent[]
+  readonly voidedEventIds: readonly string[]
+  /** For the account that reads. */
+  readonly undoableEventId: string | null
   readonly score: Score
   readonly durationMin: number
   readonly lastFinishedAt: Date | null
@@ -44,7 +48,7 @@ export class GetMatch {
     private readonly now: () => Date
   ) {}
 
-  async execute(ref: MatchRef): Promise<MatchView> {
+  async execute(ref: MatchRef, userId: string): Promise<MatchView> {
     // Before the first read: whoever has two answers keeps the later one, which must not know less.
     const serverNow = this.now()
     const session = await this.sessions.find(ref)
@@ -66,6 +70,10 @@ export class GetMatch {
         b: describeTeam(match.teamBId, present, roster),
       },
       events: events.filter(({ isVoided }) => !isVoided),
+      voidedEventIds: events
+        .filter(({ isVoided }) => isVoided)
+        .map(({ clientEventId }) => clientEventId),
+      undoableEventId: undoableEventIdOf(match, events, userId),
       score: scoreOf(events, match),
       durationMin: session.config.matchDurationMin,
       lastFinishedAt,

@@ -1,4 +1,4 @@
-import { CLOCK_FIELD_TEXTS } from "@meujogo/shared"
+import { CLOCK_FIELD_TEXTS, EVENT_FIELD_TEXTS } from "@meujogo/shared"
 import { ValidationFailedError } from "../../../http/validation-failed.error.js"
 import {
   InvalidMatchRequestError,
@@ -6,7 +6,10 @@ import {
 } from "../domain/match-errors.js"
 import { TEAM_GONE } from "./setup-refusals.js"
 
-const TEXTS: Readonly<Record<MatchRequestField, string>> = {
+type FieldTexts = Readonly<Record<MatchRequestField, string>>
+
+const TEXTS: FieldTexts = {
+  ...EVENT_FIELD_TEXTS,
   ...CLOCK_FIELD_TEXTS,
   teamAId: TEAM_GONE,
   teamBId: TEAM_GONE,
@@ -14,6 +17,15 @@ const TEXTS: Readonly<Record<MatchRequestField, string>> = {
 
 /** Answers a refused request as any other invalid field of the body. */
 export function throwAsInvalidMatchField(error: unknown): never {
+  throwAsInvalidField(error, TEXTS)
+}
+
+/** The same for a correction, in which the id is of an event and not of a pause. */
+export function throwAsInvalidEventField(error: unknown): never {
+  throwAsInvalidField(error, { ...TEXTS, ...EVENT_FIELD_TEXTS })
+}
+
+function throwAsInvalidField(error: unknown, texts: FieldTexts): never {
   if (!(error instanceof InvalidMatchRequestError)) throw error
-  throw new ValidationFailedError({ [error.field]: [TEXTS[error.field]] })
+  throw new ValidationFailedError({ [error.field]: [texts[error.field]] })
 }

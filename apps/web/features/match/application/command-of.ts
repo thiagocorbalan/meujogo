@@ -9,6 +9,8 @@ export type MatchIntent =
   | Pick<RecordOwnGoal, "type" | "playerId">
   | Pick<RecordMissedPenalty, "type" | "playerId" | "result">
   | { readonly type: "assist"; readonly goalEventId: string; readonly assistPlayerId: string }
+  /** With the event that the person saw, because another one can be the last by the time it is sent. */
+  | { readonly type: "undo"; readonly targetId: string }
   | { readonly type: "pause" | "resume" | "finish" }
 
 export type EventIntent = Extract<MatchIntent, { playerId: string }>
@@ -28,6 +30,7 @@ type AskedAt = {
 export function commandOf(intent: MatchIntent, { match, momentMs, clientEventId }: AskedAt): GatewayCommand | null {
   switch (intent.type) {
     case "assist":
+    case "undo":
       return intent
     case "finish":
       return { type: "finish" }

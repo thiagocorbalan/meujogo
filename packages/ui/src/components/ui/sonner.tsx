@@ -99,8 +99,10 @@ type NoticeToastOptions = SnackbarOptions & {
   id?: string | number
 }
 
-type UndoToastOptions = SnackbarOptions & {
+type UndoToastOptions = NoticeToastOptions & {
   label?: string
+  /** Por quantos milissegundos a ação ignora o toque, para não ficar com o segundo de um toque duplo. */
+  settleMs?: number
 }
 
 function Snackbar({ icon, message, children }: { icon?: string; message: string; children?: React.ReactNode }) {
@@ -138,21 +140,23 @@ function toastFailure(message: string, { id }: Pick<NoticeToastOptions, "id"> = 
 }
 
 /**
- * Snackbar escuro de desfazer: superfície `snackbar`, texto branco e a ação em
- * lavender. Fecha sozinho depois de `duration` ou ao tocar na ação.
+ * Snackbar escuro de desfazer, no pé da tela: superfície `snackbar`, texto branco e a ação em
+ * lavender. Fecha sozinho depois de `duration` ou ao tocar na ação; fora dela, o toque passa.
  */
 function toastUndo(
   message: string,
   onUndo: () => void,
-  { icon, duration = 5000, label = "Desfazer" }: UndoToastOptions = {}
+  { icon, duration = 5000, id: shownId, label = "Desfazer", settleMs = 0 }: UndoToastOptions = {}
 ) {
+  const shownAt = performance.now()
   return toast.custom(
     (id) => (
       <Snackbar icon={icon} message={message}>
         <button
           type="button"
-          className="relative ml-auto inline-flex h-9 shrink-0 items-center rounded-full px-3 text-sm font-bold text-lavender outline-none after:absolute after:inset-x-0 after:-inset-y-1 hover:bg-white/8 focus-visible:ring-3 focus-visible:ring-ring"
+          className="pointer-events-auto relative ml-auto inline-flex h-9 shrink-0 items-center rounded-full px-3 text-sm font-bold text-lavender outline-none after:absolute after:inset-x-0 after:-inset-y-1 hover:bg-white/8 focus-visible:ring-3 focus-visible:ring-ring"
           onClick={() => {
+            if (performance.now() - shownAt < settleMs) return
             onUndo()
             toast.dismiss(id)
           }}
@@ -161,7 +165,7 @@ function toastUndo(
         </button>
       </Snackbar>
     ),
-    { duration }
+    { id: shownId, duration, position: "bottom-center", className: "pointer-events-none!" }
   )
 }
 

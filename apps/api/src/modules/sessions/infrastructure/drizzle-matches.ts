@@ -124,6 +124,13 @@ export class DrizzleMatches implements MatchReader, MatchWriter {
     await this.db.update(match).set({ status, endedAt }).where(isMatch(ref))
   }
 
+  async saveAdvancingTeam(
+    ref: MatchRef,
+    advancingTeamId: string
+  ): Promise<void> {
+    await this.db.update(match).set({ advancingTeamId }).where(isMatch(ref))
+  }
+
   async closeParticipations(ref: MatchRef, leftAtS: number): Promise<void> {
     await this.db
       .update(matchPlayer)

@@ -9,7 +9,14 @@ import {
 const EVENT_INVALID = "Lance inválido."
 const PLAYER_INVALID = "Jogador inválido."
 const PENALTY_INVALID = "Diga se o gol foi de pênalti."
+const OWN_GOAL_INVALID = "Diga se o gol foi contra."
 const RESULT_INVALID = "Escolha o resultado do pênalti."
+
+/** What each field of an event says when it is refused, by the schema or by the server. */
+export const EVENT_FIELD_TEXTS = {
+  clientEventId: EVENT_INVALID,
+  minuteS: "O minuto não pode passar do tempo jogado.",
+} as const
 
 export const matchEventTypeSchema = z.enum([
   "goal",
@@ -60,8 +67,13 @@ export const matchEventSchema = z.discriminatedUnion("type", [
 // One spelling per id, so that a repeated one is found.
 const playerIdSchema = z.uuid(PLAYER_INVALID).toLowerCase()
 
+const eventIdSchema = z.uuid(EVENT_INVALID).toLowerCase()
+
+const isPenaltySchema = z.boolean(PENALTY_INVALID)
+const resultSchema = z.enum(penaltyResults, RESULT_INVALID)
+
 const newEventSchema = z.object({
-  clientEventId: z.uuid(EVENT_INVALID).toLowerCase(),
+  clientEventId: eventIdSchema,
   /** The played time on the device when it happened. */
   playedS: secondsSchema(PLAYED_SECOND_INVALID),
   /** The `clientEventId` of the pauses that the device knew when it read `playedS`. */
@@ -76,25 +88,77 @@ export const recordEventRequestSchema = z.discriminatedUnion(
   [
     newEventSchema.extend({
       type: z.literal("goal"),
-      isPenalty: z.boolean(PENALTY_INVALID),
+      isPenalty: isPenaltySchema,
       assistPlayerId: playerIdSchema.optional(),
     }),
     newEventSchema.extend({ type: z.literal("own_goal") }),
     newEventSchema.extend({
       type: z.literal("missed_penalty"),
-      result: z.enum(penaltyResults, RESULT_INVALID),
+      result: resultSchema,
     }),
   ],
-  {
-    error: ({ code }) => (code === "invalid_union" ? EVENT_INVALID : undefined),
-  }
+  { error: unknownTypeText }
 )
 
 export const setAssistRequestSchema = z.object({
   assistPlayerId: playerIdSchema,
 })
 
+/** Which event to undo, so that a repeated request does not undo another one. */
+export const undoEventQuerySchema = z.object({ clientEventId: eventIdSchema })
+
+const correctedEventSchema = z.object({
+  /** Of the event that takes the place of the corrected one. */
+  clientEventId: eventIdSchema,
+  playerId: playerIdSchema,
+})
+
+/** The event as it has to be. The minute and the match stay the same. */
+export const correctEventRequestSchema = z.discriminatedUnion(
+  "type",
+  [
+    correctedEventSchema.extend({
+      type: z.literal("goal"),
+      isPenalty: isPenaltySchema,
+      /** Left out, it stays as the server has it. `null` takes it away. */
+      assistPlayerId: playerIdSchema.nullable().optional(),
+    }),
+    correctedEventSchema.extend({ type: z.literal("own_goal") }),
+    correctedEventSchema.extend({
+      type: z.literal("missed_penalty"),
+      result: resultSchema,
+    }),
+  ],
+  { error: unknownTypeText }
+)
+
+export const lateGoalRequestSchema = z
+  .object({
+    clientEventId: eventIdSchema,
+    playerId: playerIdSchema,
+    assistPlayerId: playerIdSchema.nullable(),
+    isPenalty: isPenaltySchema,
+    isOwnGoal: z.boolean(OWN_GOAL_INVALID),
+    /** In seconds of played time. Left out when nobody knows it. */
+    minuteS: secondsSchema(EVENT_FIELD_TEXTS.minuteS).optional(),
+  })
+  .refine(({ isOwnGoal, isPenalty }) => !(isOwnGoal && isPenalty), {
+    path: ["isPenalty"],
+    error: "Gol contra não é de pênalti.",
+  })
+  .refine(
+    ({ isOwnGoal, assistPlayerId }) => !isOwnGoal || assistPlayerId === null,
+    { path: ["assistPlayerId"], error: "Gol contra não tem assistência." }
+  )
+
+function unknownTypeText({ code }: { readonly code?: string | undefined }) {
+  return code === "invalid_union" ? EVENT_INVALID : undefined
+}
+
 export type MatchEvent = z.infer<typeof matchEventSchema>
 export type Score = z.infer<typeof scoreSchema>
 export type RecordEventRequest = z.infer<typeof recordEventRequestSchema>
 export type SetAssistRequest = z.infer<typeof setAssistRequestSchema>
+export type UndoEventQuery = z.infer<typeof undoEventQuerySchema>
+export type CorrectEventRequest = z.infer<typeof correctEventRequestSchema>
+export type LateGoalRequest = z.infer<typeof lateGoalRequestSchema>

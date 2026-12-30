@@ -1,5 +1,5 @@
 import { accepted, refused } from "./match-change.ts"
-import { playedSeconds } from "./played-seconds.ts"
+import { secondOnField } from "./second-on-field.ts"
 import { stayAt } from "./stays.ts"
 import type {
   GoalEvent,
@@ -46,7 +46,7 @@ export function completeAssist(
   if (goal.relatedPlayerId === assistPlayerId) return accepted(state)
   if (goal.relatedPlayerId !== null) return refused("assist_already_set")
 
-  const minuteS = withinPlayedTime(goal.minuteS, state, now)
+  const minuteS = secondOnField(goal.minuteS, state.clock, now)
   const refusal = assistRefusal(state, { ...goal, minuteS }, assistPlayerId)
   if (refusal) return refused(refusal)
   const assisted = { ...goal, relatedPlayerId: assistPlayerId }
@@ -54,13 +54,4 @@ export function completeAssist(
     ...state,
     events: state.events.map((event) => (event === goal ? assisted : event)),
   })
-}
-
-/** A pause that arrives late takes back played time, and the goal may be beyond what is left. */
-function withinPlayedTime(
-  minuteS: number | null,
-  { clock }: MatchState,
-  now: number
-): number | null {
-  return minuteS === null ? null : Math.min(minuteS, playedSeconds(clock, now))
 }

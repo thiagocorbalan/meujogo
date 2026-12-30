@@ -28,7 +28,7 @@ type HttpMatchGatewayOptions = {
   confirmSender: () => Promise<void>
 }
 
-type Write = { method: "POST" | "PUT"; path: string; body?: unknown }
+type Write = { method: "POST" | "PUT" | "DELETE"; path: string; body?: unknown }
 
 export function createHttpMatchGateway({ path, receive, confirmSender }: HttpMatchGatewayOptions): MatchGateway {
   async function load(): Promise<ReceivedMatch | null> {
@@ -72,6 +72,8 @@ function writeOf(command: GatewayCommand): Write {
       const body: ResumeRequest = { clientEventId, playedS: sendable(playedS), pausedForS: sendable(pausedForS) }
       return { method: "POST", path: "/resume", body }
     }
+    case "undo":
+      return { method: "DELETE", path: `/events/last?clientEventId=${command.targetId}` }
     case "assist": {
       const body: SetAssistRequest = { assistPlayerId: command.assistPlayerId }
       return { method: "PUT", path: `/events/${command.goalEventId}/assist`, body }

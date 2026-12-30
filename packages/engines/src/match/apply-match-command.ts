@@ -8,13 +8,17 @@ import {
 import { accepted, refused } from "./match-change.ts"
 import { recordEvent, type RecordEvent } from "./record-event.ts"
 import type { ClockChange, MatchChange, MatchState } from "./types.ts"
+import { undoEvent, type UndoEvent } from "./undo-event.ts"
 
 export type ClockCommand =
   | ({ readonly type: "pause" } & PauseRequest)
   | ({ readonly type: "resume" } & ResumeRequest)
 
 export type MatchCommand =
-  RecordEvent | ({ readonly type: "assist" } & CompleteAssist) | ClockCommand
+  | RecordEvent
+  | ({ readonly type: "undo" } & UndoEvent)
+  | ({ readonly type: "assist" } & CompleteAssist)
+  | ClockCommand
 
 /** The only one to say whether a command holds, and what it does to the match. */
 export function applyMatchCommand(
@@ -27,6 +31,8 @@ export function applyMatchCommand(
     case "own_goal":
     case "missed_penalty":
       return recordEvent(state, command, now)
+    case "undo":
+      return undoEvent(state, command)
     case "assist":
       return completeAssist(state, command, now)
     case "pause":

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent } from "react"
-import type { MatchTeam } from "@meujogo/shared"
+import type { MatchEvent, MatchTeam } from "@meujogo/shared"
 import { AssistPicker } from "@meujogo/ui/components/mj/assist-picker"
 import { OperatorActions, PlayerRow, TeamPanel } from "@meujogo/ui/components/mj/operator"
 import { pickerPlayer } from "../../players/picker-player"
@@ -9,6 +9,7 @@ import type { ReceivedMatch } from "../application/match-gateway"
 import { assistantsOf } from "../application/on-field"
 import { OwnGoalSheet } from "./own-goal-sheet"
 import { PenaltySheet } from "./penalty-sheet"
+import { UndoQuestion } from "./undo-question"
 import { ASSIST_STEP_MS, type Scoring } from "./use-scoring"
 
 type OpenSheet = "own_goal" | "penalty" | null
@@ -17,10 +18,13 @@ type ScoreTabProps = { match: ReceivedMatch; scoring: Scoring }
 
 export function ScoreTab({ match, scoring }: ScoreTabProps) {
   const [openSheet, setOpenSheet] = useState<OpenSheet>(null)
+  const [askedUndo, setAskedUndo] = useState<MatchEvent | null>(null)
+  const undoable = match.events.find(({ id }) => id === match.undoableEventId)
   const { a, b } = match.teams
   const uncovered = useDoubleTapWait()
   function close(): void {
     setOpenSheet(null)
+    setAskedUndo(null)
     uncovered.start()
   }
   function recordOnce(intent: EventIntent): void {
@@ -37,7 +41,21 @@ export function ScoreTab({ match, scoring }: ScoreTabProps) {
         <TeamSide match={match} team={a} goals={match.score.a} scoring={scoring} isWaiting={uncovered.isWaiting} />
         <TeamSide match={match} team={b} goals={match.score.b} scoring={scoring} isWaiting={uncovered.isWaiting} />
       </div>
-      <OperatorActions onOwnGoal={() => setOpenSheet("own_goal")} onPenalty={() => setOpenSheet("penalty")} />
+      <OperatorActions
+        onOwnGoal={() => setOpenSheet("own_goal")}
+        onPenalty={() => setOpenSheet("penalty")}
+        onUndo={() => setAskedUndo(undoable ?? null)}
+        undoDisabled={!undoable}
+      />
+      <UndoQuestion
+        match={match}
+        event={askedUndo}
+        onConfirm={(event) => {
+          scoring.undo(event)
+          close()
+        }}
+        onClose={close}
+      />
       <OwnGoalSheet isOpen={openSheet === "own_goal"} match={match} onRecord={recordOnce} onClose={close} />
       <PenaltySheet isOpen={openSheet === "penalty"} match={match} onRecord={recordOnce} onClose={close} />
     </div>

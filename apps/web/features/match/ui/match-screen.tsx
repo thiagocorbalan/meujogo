@@ -16,6 +16,7 @@ import { sessionPath } from "../../sessions/session-paths"
 import { isOperatorRole } from "../../sessions/session-roles"
 import { canCompleteAssist } from "../application/can-complete-assist"
 import { openPauseOf } from "../application/match-time"
+import { CorrectableTimeline } from "./correctable-timeline"
 import { FinishMatch } from "./finish-match"
 import type { MatchPlace } from "./match-queries"
 import { MatchTabs, useMatchTab } from "./match-tabs"
@@ -23,7 +24,6 @@ import { MatchHeader, MatchMenu, MatchTop } from "./match-top"
 import { NightPending } from "./night-pending"
 import { ScoreTab } from "./score-tab"
 import { TableTab } from "./table-tab"
-import { TimelineTab } from "./timeline-tab"
 import { useOpenMatch, type OpenMatchView, type OpenNight } from "./use-open-match"
 import { useScoring } from "./use-scoring"
 
@@ -44,7 +44,7 @@ function OpenMatch({ place, group, email }: OpenMatchProps) {
   const { view, night, error, reload } = useOpenMatch(place, email)
   const gamePath = sessionPath(slug, sessionId)
 
-  if (view) return <LiveMatch place={place} group={group} view={view} night={night} />
+  if (view) return <LiveMatch place={place} group={group} email={email} view={view} night={night} />
   if (view === undefined && !error) {
     return <MatchLoading header={<MatchHeader groupName={group.name} sessionPath={gamePath} session={night.data} />} />
   }
@@ -55,9 +55,9 @@ function OpenMatch({ place, group, email }: OpenMatchProps) {
   )
 }
 
-type LiveMatchProps = Omit<OpenMatchProps, "email"> & { view: OpenMatchView; night: OpenNight }
+type LiveMatchProps = OpenMatchProps & { view: OpenMatchView; night: OpenNight }
 
-function LiveMatch({ place, group: { name, role }, view, night }: LiveMatchProps) {
+function LiveMatch({ place, group: { name, role }, email, view, night }: LiveMatchProps) {
   const session = night.data
   const { match, assistsEnabled, submit } = view
   const scoring = useScoring({ match, assistsEnabled, submit })
@@ -77,8 +77,11 @@ function LiveMatch({ place, group: { name, role }, view, night }: LiveMatchProps
     />
   )
   const timeline = (
-    <TimelineTab
-      match={match}
+    <CorrectableTimeline
+      place={place}
+      email={email}
+      view={view}
+      canCorrect={isAdminRole(role) && session?.status === "in_progress"}
       canComplete={(event) =>
         canCompleteAssist(event, {
           match,

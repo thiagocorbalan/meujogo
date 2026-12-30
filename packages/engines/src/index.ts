@@ -72,11 +72,17 @@ export type {
   SessionPlayer,
 } from "./goalkeepers/types.ts"
 export { sumGoals } from "./goals.ts"
+export { addLateGoal } from "./match/add-late-goal.ts"
+export type { LateGoal } from "./match/add-late-goal.ts"
 export { applyMatchCommand } from "./match/apply-match-command.ts"
 export type { ClockCommand, MatchCommand } from "./match/apply-match-command.ts"
 export type { CompleteAssist } from "./match/assist.ts"
 export type { PauseRequest, ResumeRequest } from "./match/change-clock.ts"
 export { confirmedPlayedSeconds } from "./match/confirmed-played-seconds.ts"
+export { correctEvent, deleteEvent } from "./match/correct-event.ts"
+export type { EventCorrection } from "./match/correct-event.ts"
+export { isSameEvent } from "./match/is-same-event.ts"
+export type { NewEvent } from "./match/new-event.ts"
 export { instantOfPlayedSecond, playedSeconds } from "./match/played-seconds.ts"
 export type {
   RecordEvent,
@@ -104,6 +110,7 @@ export type {
   Score,
 } from "./match/types.ts"
 export { findUnvoidedEvent } from "./match/find-unvoided-event.ts"
+export type { UndoEvent } from "./match/undo-event.ts"
 export { applyLeftoverRotation } from "./rotation/apply-leftover-rotation.ts"
 export type {
   ApplyLeftoverRotationInput,

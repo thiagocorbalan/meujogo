@@ -1,11 +1,9 @@
 import type { MatchEvent, ScoringEvent } from "@meujogo/engines"
+import type { EventHistory } from "../../domain/match-correction.js"
 import type { SessionRef } from "../session-ref.js"
 import type { MatchRef } from "./match-store.js"
 
-export type StoredEvent = MatchEvent & {
-  /** The account, or `null` when it was deleted. */
-  readonly recordedBy: string | null
-}
+export type StoredEvent = MatchEvent & EventHistory
 
 export const MATCH_EVENT_READER = Symbol("MatchEventReader")
 
@@ -21,6 +19,13 @@ export interface MatchEventReader {
 export interface EventRecord {
   readonly recordedBy: string
   readonly recordedAt: Date
+  /** The event that it takes the place of, when it is a correction. */
+  readonly replaces?: string | undefined
+}
+
+export interface EventVoid {
+  readonly voidedBy: string
+  readonly voidedAt: Date
 }
 
 export const MATCH_EVENT_WRITER = Symbol("MatchEventWriter")
@@ -33,6 +38,8 @@ export interface MatchEventWriter {
     event: MatchEvent,
     record: EventRecord
   ): Promise<void>
+  /** Keeps who voided it first. */
+  voidEvent(ref: MatchRef, eventId: string, record: EventVoid): Promise<void>
   /** Only for a goal without one. */
   saveAssist(
     ref: MatchRef,

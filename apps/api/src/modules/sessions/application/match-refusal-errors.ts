@@ -5,6 +5,7 @@ import {
   AssistNotAllowedError,
   InvalidMatchRequestError,
   MatchNotRunningError,
+  NotLastEventError,
   PlayerNotOnFieldError,
 } from "../domain/match-errors.js"
 
@@ -17,6 +18,9 @@ const ERRORS: Readonly<Record<MatchRefusal, () => DomainError>> = {
   player_not_on_field: () => new PlayerNotOnFieldError(),
   assist_not_allowed: () => new AssistNotAllowedError(),
   assist_already_set: () => new AssistAlreadySetError(),
+  not_last_event: () => new NotLastEventError(),
+  event_id_taken: () => new InvalidMatchRequestError("clientEventId"),
+  impossible_minute: () => new InvalidMatchRequestError("minuteS"),
 }
 
 export function requireAccepted(change: MatchChange): MatchState {

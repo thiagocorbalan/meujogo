@@ -1,4 +1,6 @@
-import { applyMatchCommand, type MatchChange, type MatchState } from "@meujogo/engines"
+import { applyMatchCommand, scoreOf, type MatchChange, type MatchState } from "@meujogo/engines"
+import type { MatchEvent, Score } from "@meujogo/shared"
+import { idIn } from "./command-ids"
 import type { GatewayCommand, ReceivedMatch } from "./match-gateway"
 import { stateOf, withState } from "./match-state"
 
@@ -22,8 +24,16 @@ export function buildMatchView(server: ServerState, pending: readonly PendingCom
   return withState(match, pending.reduce(applyPending(match), stateOf(match, assistsEnabled)))
 }
 
+export function scoreWithout(match: ReceivedMatch, eventId: MatchEvent["id"]): Score {
+  const { events, teams } = stateOf(match)
+  return scoreOf(events.filter(({ clientEventId }) => clientEventId !== eventId), teams)
+}
+
 /** Whether the engines take the command as one that is already in the match of the server. */
 export function isInMatch({ match, assistsEnabled }: ServerState, pending: PendingCommand): boolean {
+  const { command } = pending
+  // The engines have nothing to undo in a match that does not have the event yet.
+  if (command.type === "undo") return match.voidedEventIds.includes(command.targetId)
   const state = stateOf(match, assistsEnabled)
   const change = changeOf(state, pending, match)
   return change.accepted && change.state === state
@@ -31,8 +41,14 @@ export function isInMatch({ match, assistsEnabled }: ServerState, pending: Pendi
 
 /** Without an answer for the end of the match, which only the server gives. */
 export function changeOf(state: MatchState, { command, givenAtMs }: PendingCommand, match: ReceivedMatch): MatchChange {
-  if (command.type === "finish") return { accepted: true, state }
+  if (command.type === "finish" || isVoided(command, match)) return { accepted: true, state }
   return applyMatchCommand(state, command, Math.max(givenAtMs, Date.parse(match.serverNow)))
+}
+
+/** The engines are not told about the events that the server no longer counts, and would take it for a new one. */
+export function isVoided(command: GatewayCommand, { voidedEventIds }: ReceivedMatch): boolean {
+  const id = idIn(command)
+  return id !== null && voidedEventIds.includes(id)
 }
 
 function applyPending(match: ReceivedMatch) {

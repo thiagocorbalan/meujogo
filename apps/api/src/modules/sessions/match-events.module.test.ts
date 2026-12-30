@@ -639,6 +639,8 @@ describe("POST /events", () => {
           isPenalty: false,
           isVoided: number % 2 === 0,
           recordedBy: "mila",
+          voidedBy: null,
+          replaces: null,
         },
       })
     }

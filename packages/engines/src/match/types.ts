@@ -89,6 +89,8 @@ export interface MatchState {
   readonly events: readonly MatchEvent[]
   readonly clock: MatchClock
   readonly assistsEnabled: boolean
+  /** The `clientEventId` of the last event of who is asking, while that person can undo it. */
+  readonly undoableEventId: string | null
 }
 
 export type MatchRefusal =
@@ -98,6 +100,9 @@ export type MatchRefusal =
   | "assist_not_allowed"
   | "assist_already_set"
   | "unknown_event"
+  | "not_last_event"
+  | "event_id_taken"
+  | "impossible_minute"
 
 export type MatchChange =
   | {

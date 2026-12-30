@@ -4,7 +4,10 @@ import { buildMatchView, isInMatch, type PendingCommand } from "./build-match-vi
 import type { GatewayCommand } from "./match-gateway"
 import { exampleMatch, idOf, instant, PLAYERS, second } from "./testing/example"
 
-const EXAMPLE: PendingCommand[] = EXAMPLE_MATCH.commands.map(({ at, command }) => ({ command, givenAtMs: second(at) }))
+const EXAMPLE: PendingCommand[] = EXAMPLE_MATCH.commands.map(({ at, command }) => ({
+  command,
+  givenAtMs: second(at),
+}))
 const serverWith = (fields = {}) => ({ match: exampleMatch(fields), assistsEnabled: true })
 const pendingAt = (elapsed: number, command: GatewayCommand): PendingCommand => ({ command, givenAtMs: second(elapsed) })
 const goalOf = (playerId: string, playedS = 60) =>

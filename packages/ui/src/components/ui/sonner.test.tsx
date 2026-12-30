@@ -72,6 +72,30 @@ it("undoes with the action, and goes away", async () => {
   expect(onUndo).toHaveBeenCalledOnce()
 })
 
+it("offers to undo at the bottom, takes the taps only on the action, and changes the text of the same notice", async () => {
+  const id = toastUndo("Gol de Guga registrado", vi.fn())
+  const item = (await screen.findByText("Gol de Guga registrado")).closest("[data-sonner-toast]")
+  expect(item?.getAttribute("data-y-position")).toBe("bottom")
+  expect(item?.className).toContain("pointer-events-none!")
+  expect(screen.getByRole("button", { name: "Desfazer" }).className).toContain("pointer-events-auto")
+
+  toastUndo("Gol de Guga, assistência de Teteu", vi.fn(), { id })
+  await screen.findByText("Gol de Guga, assistência de Teteu")
+  expect(screen.getAllByRole("button", { name: "Desfazer" })).toHaveLength(1)
+})
+
+it("does not undo with the second tap of the double one that brought it up", async () => {
+  const onUndo = vi.fn()
+  toastUndo("Gol de Guga registrado", onUndo, { settleMs: 500 })
+  const action = await screen.findByRole("button", { name: "Desfazer" })
+  fireEvent.click(action)
+  expect(onUndo).not.toHaveBeenCalled()
+
+  await act(() => vi.advanceTimersByTimeAsync(500))
+  fireEvent.click(action)
+  expect(onUndo).toHaveBeenCalledOnce()
+})
+
 it("keeps every failure readable, for longer than a notice, without stopping the taps under it", async () => {
   toastFailure("Gol de Guga não foi registrado.")
   toastFailure("Gol de Rafa não foi registrado.")

@@ -71,6 +71,12 @@ export function createMatchCommands(options: MatchCommandsOptions): MatchCommand
     if (change.state === state && given.command.type !== "finish") return IGNORED
 
     taps.remember(intent, moment.ms)
+    if (intent.type === "undo") {
+      ids.retire(intent.targetId)
+      // The same player can be tapped right away for the event that should have been.
+      const undone = shown.events.find(({ id }) => id === intent.targetId)
+      if (undone) taps.forget(undone)
+    }
     return { status: "sent", command: given.command, settled: delivery.enqueue(given) }
   }
 
@@ -126,6 +132,7 @@ function createTapFilter() {
     remember(intent: MatchIntent, momentMs: number): void {
       if (isEventIntent(intent) || isOfClock(intent)) lastTaps.set(tapOf(intent), momentMs)
     },
+    forget: (intent: MatchIntent) => void lastTaps.delete(tapOf(intent)),
   }
 }
 

@@ -46,12 +46,20 @@ export class AssistAlreadySetError extends DomainError {
   readonly code = "assist_already_set"
 }
 
+export class NotLastEventError extends DomainError {
+  readonly code = "not_last_event"
+}
+
+export class SessionClosedError extends DomainError {
+  readonly code = "session_closed"
+}
+
 export class OnlyAdminBeforeTimeError extends DomainError {
   readonly code = "only_admin_before_time"
 }
 
 export type MatchRequestField =
-  "teamAId" | "teamBId" | "clientEventId" | "playedS" | "pausedForS"
+  "teamAId" | "teamBId" | "clientEventId" | "playedS" | "pausedForS" | "minuteS"
 
 /** Something that a device in step with the server would not send. */
 export class InvalidMatchRequestError extends DomainError {

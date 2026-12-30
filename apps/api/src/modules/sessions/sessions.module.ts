@@ -13,12 +13,16 @@ import {
 } from "../../kernel/transaction-runner.js"
 import { VENUE_VESTS, type VenueVests } from "../../kernel/venue-vests.js"
 import { AccountInGames } from "./application/account-in-games.js"
+import { AddLateGoal } from "./application/add-late-goal.js"
 import { AnswerMyAttendance } from "./application/answer-my-attendance.js"
 import { AttendanceRecorder } from "./application/attendance-recorder.js"
 import { CancelSession } from "./application/cancel-session.js"
 import { ChangeAttendance } from "./application/change-attendance.js"
 import { ChangeMatchClock } from "./application/change-match-clock.js"
+import { CorrectEvent } from "./application/correct-event.js"
+import { CorrectedResult } from "./application/corrected-result.js"
 import { CreateSession } from "./application/create-session.js"
+import { DeleteEvent } from "./application/delete-event.js"
 import { DescribeSession } from "./application/describe-session.js"
 import { DrawPoolLoader } from "./application/draw-pool-loader.js"
 import { DrawStateLoader } from "./application/draw-state-loader.js"
@@ -104,6 +108,8 @@ import {
   VEST_SET_READER,
   type VestSetReader,
 } from "./application/ports/vest-set-reader.js"
+import { MatchCloser } from "./application/match-closer.js"
+import { MatchCorrector } from "./application/match-corrector.js"
 import { MatchGoalkeepers } from "./application/match-goalkeepers.js"
 import { PlayerInGames } from "./application/player-in-games.js"
 import { PreviewDraw } from "./application/preview-draw.js"
@@ -117,6 +123,7 @@ import { SetAssist } from "./application/set-assist.js"
 import { SetPlayerAttendance } from "./application/set-player-attendance.js"
 import { StartMatch } from "./application/start-match.js"
 import { TellOpenGames } from "./application/tell-open-games.js"
+import { UndoEvent } from "./application/undo-event.js"
 import { DrizzleAccountAttendance } from "./infrastructure/drizzle-account-attendance.js"
 import { DrizzleAttendance } from "./infrastructure/drizzle-attendance.js"
 import { DrizzleDrawSources } from "./infrastructure/drizzle-draw-sources.js"
@@ -132,6 +139,8 @@ import { DrizzleSetup } from "./infrastructure/drizzle-setup.js"
 import { SessionTransactionRunner } from "./infrastructure/session-transaction-runner.js"
 import { AttendanceController } from "./presentation/attendance.controller.js"
 import { DrawController } from "./presentation/draw.controller.js"
+import { MatchCorrectionsController } from "./presentation/match-corrections.controller.js"
+import { MatchPresenter } from "./presentation/match-presenter.js"
 import { MatchesController } from "./presentation/matches.controller.js"
 import { SessionPresenter } from "./presentation/session-presenter.js"
 import { SessionsController } from "./presentation/sessions.controller.js"
@@ -482,6 +491,12 @@ const setupUseCases: Provider[] = [
 
 const matchUseCases: Provider[] = [
   {
+    provide: MatchCloser,
+    inject: [MATCH_WRITER, MatchGoalkeepers],
+    useFactory: (writer: MatchWriter, goalkeepers: MatchGoalkeepers) =>
+      new MatchCloser(writer, goalkeepers),
+  },
+  {
     provide: MatchGoalkeepers,
     inject: [SETUP_READER, SETUP_WRITER],
     useFactory: (reader: SetupReader, writer: SetupWriter) =>
@@ -549,30 +564,30 @@ const matchUseCases: Provider[] = [
       SessionTransactionRunner,
       SESSION_LOCK,
       ROSTER_READER,
-      MatchGoalkeepers,
       MATCH_READER,
       MATCH_EVENT_READER,
       MATCH_WRITER,
+      MatchCloser,
       LIVE_UPDATES,
     ],
     useFactory: (
       transactions: TransactionRunner,
       sessions: SessionLock,
       rosters: RosterReader,
-      goalkeepers: MatchGoalkeepers,
       matches: MatchReader,
       events: MatchEventReader,
       writer: MatchWriter,
+      closer: MatchCloser,
       updates: LiveUpdates
     ) =>
       new FinishMatch(
         transactions,
         sessions,
         rosters,
-        goalkeepers,
         matches,
         events,
         writer,
+        closer,
         now,
         updates
       ),
@@ -618,6 +633,56 @@ const matchUseCases: Provider[] = [
   },
 ]
 
+const correctionUseCases: Provider[] = [
+  {
+    provide: UndoEvent,
+    inject: [
+      SessionTransactionRunner,
+      LockedMatchLoader,
+      MATCH_EVENT_WRITER,
+      LIVE_UPDATES,
+    ],
+    useFactory: (
+      transactions: TransactionRunner,
+      matches: LockedMatchLoader,
+      writer: MatchEventWriter,
+      updates: LiveUpdates
+    ) => new UndoEvent(transactions, matches, writer, updates),
+  },
+  {
+    provide: CorrectedResult,
+    inject: [ROSTER_READER, MATCH_READER, MATCH_WRITER, MatchCloser],
+    useFactory: (
+      rosters: RosterReader,
+      matches: MatchReader,
+      writer: MatchWriter,
+      closer: MatchCloser
+    ) => new CorrectedResult(rosters, matches, writer, closer),
+  },
+  {
+    provide: MatchCorrector,
+    inject: [
+      SessionTransactionRunner,
+      LockedMatchLoader,
+      MATCH_EVENT_WRITER,
+      CorrectedResult,
+      LIVE_UPDATES,
+    ],
+    useFactory: (
+      transactions: TransactionRunner,
+      matches: LockedMatchLoader,
+      writer: MatchEventWriter,
+      result: CorrectedResult,
+      updates: LiveUpdates
+    ) => new MatchCorrector(transactions, matches, writer, result, updates),
+  },
+  ...[CorrectEvent, DeleteEvent, AddLateGoal].map((UseCase) => ({
+    provide: UseCase,
+    inject: [MatchCorrector],
+    useFactory: (corrector: MatchCorrector) => new UseCase(corrector),
+  })),
+]
+
 const offeredToOtherModules: Provider[] = [
   {
     provide: PLAYER_GAMES,
@@ -659,15 +724,18 @@ const offeredToOtherModules: Provider[] = [
     DrawController,
     SetupController,
     MatchesController,
+    MatchCorrectionsController,
   ],
   providers: [
     SessionPresenter,
+    MatchPresenter,
     ...adapters,
     ...useCases,
     ...attendanceUseCases,
     ...drawUseCases,
     ...setupUseCases,
     ...matchUseCases,
+    ...correctionUseCases,
     ...offeredToOtherModules,
   ],
   exports: [PLAYER_GAMES, ACCOUNT_GAMES, OPEN_GAMES],

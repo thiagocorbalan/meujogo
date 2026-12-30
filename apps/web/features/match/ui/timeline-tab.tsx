@@ -17,9 +17,11 @@ type TimelineTabProps = {
   /** Whether the reader is offered to complete a goal that has no assist. */
   canComplete: (event: MatchEvent) => boolean
   onComplete: (goal: MatchEvent, assistPlayerId: string) => void
+  canCorrect: (event: MatchEvent) => boolean
+  onCorrect: (event: MatchEvent) => void
 }
 
-export function TimelineTab({ match, canComplete, onComplete }: TimelineTabProps) {
+export function TimelineTab({ match, canComplete, onComplete, canCorrect, onCorrect }: TimelineTabProps) {
   const [goalId, setGoalId] = useState<string | null>(null)
   if (match.events.length === 0) {
     return <p className="py-6 text-center text-sm font-medium text-muted-foreground">Nenhum lance ainda.</p>
@@ -34,6 +36,7 @@ export function TimelineTab({ match, canComplete, onComplete }: TimelineTabProps
             match={match}
             event={event}
             onAsk={canComplete(event) ? () => setGoalId(event.id) : undefined}
+            onCorrect={canCorrect(event) ? () => onCorrect(event) : undefined}
           />
         ))}
       </ListGroup>
@@ -47,12 +50,16 @@ export function TimelineTab({ match, canComplete, onComplete }: TimelineTabProps
   )
 }
 
-function EventRow({ match, event, onAsk }: { match: ReceivedMatch; event: MatchEvent; onAsk?: () => void }) {
+type EventRowProps = { match: ReceivedMatch; event: MatchEvent; onAsk?: () => void; onCorrect?: () => void }
+
+function EventRow({ match, event, onAsk, onCorrect }: EventRowProps) {
   const [a, b] = teamsOf(match)
   const team = event.teamId === a.id ? a : b
   const text = eventText(match, event)
   return (
     <TimelineRow
+      onOpen={onCorrect}
+      openLabel={`Corrigir lance: ${text}`}
       hex={team.colorHex}
       teamName={team.name}
       minute={event.minuteS === null ? undefined : minuteLabel(event.minuteS)}

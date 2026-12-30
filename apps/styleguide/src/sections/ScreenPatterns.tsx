@@ -1379,7 +1379,7 @@ export function ScreenPatterns() {
           </div>
           <div className="flex flex-col gap-4">
             <AssistStep />
-            <OperatorActions onOwnGoal={() => {}} onPenalty={() => {}} />
+            <OperatorActions onOwnGoal={() => {}} onPenalty={() => {}} onUndo={() => {}} undoDisabled />
           </div>
         </Demo>
       </Block>
@@ -1403,10 +1403,17 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Linha do tempo" note="O lance mais novo em cima: minuto em Rajdhani, ícone roxo do tipo, o que aconteceu e o colete do time. O que falta completar fica numa linha embaixo.">
+      <Block title="Linha do tempo" note="O lance mais novo em cima: minuto em Rajdhani, ícone roxo do tipo, o que aconteceu e o colete do time. O que falta completar fica numa linha embaixo. Com onOpen, o toque na linha abre o lance e ela ganha a seta.">
         <Demo>
           <ListGroup>
-            <TimelineRow color="yellow" teamName="Amarelo" minute="7'" icon={iconPath("goal")}>
+            <TimelineRow
+              color="yellow"
+              teamName="Amarelo"
+              minute="7'"
+              icon={iconPath("goal")}
+              onOpen={() => {}}
+              openLabel="Corrigir lance: Gol de Dudu"
+            >
               Gol de Dudu · assist. Rafa
             </TimelineRow>
             <TimelineRow color="yellow" teamName="Amarelo" minute="5'" icon={iconPath("goal")} mark="pen">

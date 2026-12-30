@@ -126,6 +126,20 @@ describe("DrizzleMatches: writing", () => {
     expect(queries[0]?.params.at(-1)).toBe("group_1")
   })
 
+  it("saves who stays only in that match of the group", async () => {
+    const { matches, queries } = using()
+
+    await matches.saveAdvancingTeam(ref, "team_1")
+
+    expect(queries[0]?.text).toMatch(
+      /^update "match" set "advancing_team_id" = \$1/
+    )
+    expect(queries[0]?.params[0]).toBe("team_1")
+    expect(queries[0]?.params.slice(-3)).toEqual([
+      ...["group_1", "session_1", "match_1"],
+    ])
+  })
+
   it("starts only the session of the group (RN-002)", async () => {
     const { matches, queries } = using()
 

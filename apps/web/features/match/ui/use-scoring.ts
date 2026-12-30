@@ -1,16 +1,15 @@
 import { useEffect, useState } from "react"
-import { toast, toastNotice } from "@meujogo/ui/components/ui/sonner"
-import { iconPath } from "@meujogo/ui/icons"
+import type { MatchEvent } from "@meujogo/shared"
 import type { EventIntent } from "../application/command-of"
 import type { MatchCommands } from "../application/create-match-commands"
 import type { ReceivedMatch } from "../application/match-gateway"
 import { assistantsOf, teamOfPlayer } from "../application/on-field"
-import { noticeOf, playerNameIn } from "./match-texts"
+import { noticeOf, playerNameIn, undoneText } from "./match-texts"
+import { useEventNotice, type Notice } from "./use-event-notice"
 
 /** How long it waits for who gave the assist. */
 export const ASSIST_STEP_MS = 5000
 
-type Notice = string | number
 type Goal = { goalEventId: string; scorerId: string; notice?: Notice }
 type AssistStep = Goal & { teamId: string }
 
@@ -22,6 +21,7 @@ type ScoringOptions = { match: ReceivedMatch; assistsEnabled: boolean | undefine
 export function useScoring({ match, assistsEnabled, submit }: ScoringOptions) {
   const [step, setStep] = useState<AssistStep | null>(null)
   const goalEventId = step?.goalEventId
+  const notices = useEventNotice(match, submit)
 
   useEffect(() => {
     if (!goalEventId) return
@@ -31,12 +31,14 @@ export function useScoring({ match, assistsEnabled, submit }: ScoringOptions) {
 
   /** `null` when there was nothing to record. */
   function record(intent: EventIntent): { eventId: string; notice: Notice } | null {
-    const text = noticeOf(intent, playerNameIn(match, intent.playerId))
+    const name = playerNameIn(match, intent.playerId)
     const submission = submit(intent)
     if (submission.status !== "sent" || !("clientEventId" in submission.command)) return null
-    const notice = showNotice(text, submission.settled)
+    const { settled, command } = submission
+    const told = { eventId: command.clientEventId, text: noticeOf(intent, name), undoneText: undoneText(intent, name) }
+    const notice = notices.offerUndo(told, settled)
     setStep(null)
-    return { eventId: submission.command.clientEventId, notice }
+    return { eventId: command.clientEventId, notice }
   }
 
   function scoreGoal(playerId: string): boolean {
@@ -52,8 +54,15 @@ export function useScoring({ match, assistsEnabled, submit }: ScoringOptions) {
   function completeAssist({ goalEventId, scorerId, notice }: Goal, assistPlayerId: string): void {
     const submission = submit({ type: "assist", goalEventId, assistPlayerId })
     if (submission.status !== "sent") return
-    const text = `Gol de ${playerNameIn(match, scorerId)}, assistência de ${playerNameIn(match, assistPlayerId)}`
-    showNotice(text, submission.settled, notice)
+    const goal: EventIntent = { type: "goal", playerId: scorerId, isPenalty: false }
+    const scorer = playerNameIn(match, scorerId)
+    const text = `Gol de ${scorer}, assistência de ${playerNameIn(match, assistPlayerId)}`
+    if (goalEventId !== match.undoableEventId) return void notices.tell(text, submission.settled, notice)
+    notices.offerUndo({ eventId: goalEventId, text, undoneText: undoneText(goal, scorer) }, submission.settled, notice)
+  }
+
+  function undo(event: MatchEvent): void {
+    notices.undo(event.id, undoneText(event, playerNameIn(match, event.playerId)))
   }
 
   function chooseAssist(assistPlayerId: string): void {
@@ -67,14 +76,9 @@ export function useScoring({ match, assistsEnabled, submit }: ScoringOptions) {
     record: (intent: EventIntent) => record(intent) !== null,
     scoreGoal,
     completeAssist,
+    undo,
     chooseAssist,
     skipAssist: () => setStep(null),
     assistStep: isAsking ? step : null,
   }
-}
-
-function showNotice(text: string, settled: Promise<{ isDone: boolean }>, id?: Notice): Notice {
-  const notice = toastNotice(text, { icon: iconPath("goal"), id })
-  void settled.then(({ isDone }) => (isDone ? undefined : toast.dismiss(notice)))
-  return notice
 }

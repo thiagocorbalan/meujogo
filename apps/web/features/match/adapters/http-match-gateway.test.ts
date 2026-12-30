@@ -49,6 +49,7 @@ describe("sending", () => {
       "POST /resume",
       { clientEventId: idOf(7), playedS: 90, pausedForS: 86_400 },
     ],
+    [{ type: "undo", targetId: idOf(5) }, `DELETE /events/last?clientEventId=${idOf(5)}`, null],
     [FINISH, "POST /finish", null],
   ])("takes %o to its route", async (command, route, body) => {
     const result = await gateway.send(command)

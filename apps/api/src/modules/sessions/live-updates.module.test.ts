@@ -400,6 +400,42 @@ describe("the match", () => {
     }
   })
 
+  it("tells each correction once, and only when it is saved", async () => {
+    const { id, path, scorer, passer } = await start()
+    const [SECOND, LATE] = [idOf(903), idOf(904)]
+    const goal = (clientEventId: string, playerId?: string) => ({
+      ...{ type: "goal", clientEventId, playerId, isPenalty: false },
+      ...{ playedS: 0, seenPauses: [] },
+    })
+    await send("POST", `${path}/events`, goal(GOAL, scorer))
+    const corrected = { ...goal(SECOND, passer), assistPlayerId: null }
+    const late = { ...corrected, clientEventId: LATE, isOwnGoal: false }
+    const undo = `/events/last?clientEventId=${LATE}`
+    const inMatch = ["match"]
+    const inResult = ["session", "match"]
+    const commands = [
+      ["voidEvent", "PATCH", `/events/${GOAL}`, corrected, inMatch],
+      ["recordEvent", "POST", "/events/late", late, inMatch],
+      ["voidEvent", "DELETE", undo, undefined, inMatch],
+      ["endMatch", "POST", "/finish", undefined, inResult],
+      ["voidEvent", "DELETE", `/events/${SECOND}`, undefined, inResult],
+    ] as const
+    told()
+
+    for (const [write, method, action, body, changes] of commands) {
+      store.failOn = write
+      await send(method, `${path}${action}`, body, { expected: 500 })
+      expect(told()).toEqual([])
+
+      store.failOn = null
+      await send(method, `${path}${action}`, body)
+      expect(told()).toEqual([here([...changes], { matchId: id })])
+
+      await send(method, `${path}${action}`, body)
+      expect(told()).toEqual([])
+    }
+  })
+
   it("tells an event from a device that missed a pause, but not when it is refused", async () => {
     const { id, path, scorer } = await start()
     goTo(60)

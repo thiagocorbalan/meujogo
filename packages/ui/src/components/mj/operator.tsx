@@ -108,7 +108,7 @@ type OperatorActionsProps = Omit<React.ComponentProps<"div">, "children"> & {
   onPenalty?: () => void
   /** Sem ela, "Desfazer último" não aparece. */
   onUndo?: () => void
-  /** Sem evento do próprio operador para desfazer. */
+  /** Sem evento do próprio operador para desfazer. Bloqueia o toque sem tirar o foco. */
   undoDisabled?: boolean
 }
 
@@ -122,7 +122,7 @@ function SecondaryAction({
     <button
       type="button"
       className={cn(
-        "flex h-16 flex-col items-center justify-center gap-1 rounded-xl bg-tint-10 px-1 text-ink transition-[filter,transform] duration-150 hover:brightness-95 active:translate-y-px disabled:opacity-45",
+        "flex h-16 flex-col items-center justify-center gap-1 rounded-xl bg-tint-10 px-1 text-ink transition-[filter,transform] duration-150 hover:brightness-95 active:translate-y-px aria-disabled:cursor-default aria-disabled:opacity-45 aria-disabled:hover:brightness-100 aria-disabled:active:translate-y-0",
         focusRing
       )}
       {...props}
@@ -149,7 +149,7 @@ function OperatorActions({
       <SecondaryAction icons={[iconPath("goal"), iconPath("substitution")]} label="Gol contra" onClick={onOwnGoal} />
       <SecondaryAction icons={[iconPath("penalty")]} label="Pênalti" onClick={onPenalty} />
       {onUndo ? (
-        <SecondaryAction icons={[iconPath("undo")]} label="Desfazer último" onClick={onUndo} disabled={undoDisabled} />
+        <SecondaryAction icons={[iconPath("undo")]} label="Desfazer último" onClick={undoDisabled ? undefined : onUndo} aria-disabled={undoDisabled || undefined} />
       ) : null}
     </div>
   )

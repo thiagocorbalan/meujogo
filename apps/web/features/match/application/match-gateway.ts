@@ -4,7 +4,7 @@ import type { Received } from "../../../lib/server-clock"
 
 export type ReceivedMatch = Received<Match>
 
-/** What can be asked to whoever keeps the match. Ending it is not a command of the engines, which cannot undo it. */
+/** What can be asked to whoever keeps the match. Ending it is not a command of the engines. */
 export type GatewayCommand = MatchCommand | { readonly type: "finish" }
 
 export type SendResult =

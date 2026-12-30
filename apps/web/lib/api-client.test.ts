@@ -118,6 +118,15 @@ describe("writing", () => {
     expect(new Headers(init?.headers).get("content-type")).toBe("application/json")
   })
 
+  test("deletes and reads the answer, when the API gives one", async () => {
+    const fetch = stubFetch(async () => Response.json(answer))
+
+    await expect(apiWrite("DELETE", "/groups/racha/players/1/photo", playerPhotoSchema)).resolves.toEqual(answer)
+
+    expect(fetch.mock.calls[0][1]).toMatchObject({ method: "DELETE", credentials: "include" })
+    expect(fetch.mock.calls[0][1]).not.toHaveProperty("body")
+  })
+
   test("sends no body and no content type when there is nothing to send", async () => {
     const fetch = stubFetch(async () => Response.json(answer))
 

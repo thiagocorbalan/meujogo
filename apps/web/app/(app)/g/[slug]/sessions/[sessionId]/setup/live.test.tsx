@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { Session, Setup } from "@meujogo/shared"
+import { OTHER_SESSION } from "../../../../../../../features/access/test-support"
 import { SESSION } from "../../../../../../../features/group-shell/testing"
 import { FakeEventSource } from "../../../../../../../features/live/test-support"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
@@ -214,6 +215,23 @@ describe("with the question about the empty goal open, to start the match", () =
 
     expect(screen.queryByRole("dialog")).toBeNull()
     expect(screen.getByRole("alert").textContent).toBe(TEAMS_CHANGED)
+    expect(api.writes()).toEqual([])
+  })
+
+  test.each([
+    ["another account", OTHER_SESSION, /^Outra conta entrou neste navegador\. A partida não começou\.$/, 0],
+    ["nobody", { data: null, error: null }, /^Sua sessão acabou\./, 1],
+  ])("the last answer starts nothing with %s signed in, and only that is told", async (_, login, told, alerts) => {
+    const api = await openQuestion()
+    const readsBefore = api.reads().filter(({ route }) => route === GET).length
+    auth.getSession.mockResolvedValue(login)
+    fireEvent.click(screen.getByRole("button", { name: /^Jogar assim/ }))
+    await pass(50)
+
+    expect(screen.getAllByText(told)).toHaveLength(1)
+    expect(screen.queryAllByRole("alert")).toHaveLength(alerts)
+    expect(screen.queryByText(TEAMS_CHANGED)).toBeNull()
+    expect(api.reads().filter(({ route }) => route === GET)).toHaveLength(readsBefore)
     expect(api.writes()).toEqual([])
   })
 })

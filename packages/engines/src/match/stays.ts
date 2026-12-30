@@ -16,7 +16,7 @@ export function stayAt(
 export function goalkeeperAgainst(
   stays: readonly MatchStay[],
   teamId: string,
-  second: number
+  second: number | null
 ): MatchStay | undefined {
   return lastToStart(
     stays.filter(

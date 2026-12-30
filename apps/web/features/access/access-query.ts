@@ -80,7 +80,8 @@ export async function confirmAccount(client: QueryClient, email: string, unsaved
     throw new AccountNotConfirmedError(error)
   }
   if (current === email) return
-  if (current === null) throw new ApiError(401)
+  // With the code of the API, because an error without one counts as a write that may have worked.
+  if (current === null) throw new ApiError(401, "unauthenticated")
   await client.invalidateQueries({ queryKey: accessQuery.queryKey })
   throw new AccountChangedError(unsaved)
 }

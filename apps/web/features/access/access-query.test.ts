@@ -1,9 +1,9 @@
 import { groupListSchema } from "@meujogo/shared"
 import { QueryClient } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import { ApiError, ApiTimeoutError, NetworkError } from "../../lib/api-client"
+import { ApiError, ApiTimeoutError, mayHaveBeenWritten, NetworkError } from "../../lib/api-client"
 import { authClient } from "../../lib/auth-client"
-import { accessQuery } from "./access-query"
+import { accessQuery, confirmAccount } from "./access-query"
 
 vi.mock("../../lib/auth-client", () => ({ authClient: { getSession: vi.fn() } }))
 
@@ -35,6 +35,21 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.resetAllMocks()
+})
+
+describe("confirmAccount", () => {
+  test.each([
+    ["is over", { data: null, error: null }],
+    ["is refused", { data: null, error: { status: 401 } }],
+    ["cannot be read", { data: null, error: { status: 502 } }],
+    ["is of another account", { data: { user: { email: "marta@email.com" } }, error: null }],
+  ])("when the session %s, fails as something that was not sent", async (_, session) => {
+    getSession.mockResolvedValue(session)
+    const error: unknown = await confirmAccount(new QueryClient(), "rodrigo@email.com", null).catch((reason: unknown) => reason)
+
+    expect(error).toBeInstanceOf(Error)
+    expect(mayHaveBeenWritten(error as Error)).toBe(false)
+  })
 })
 
 describe("accessQuery", () => {

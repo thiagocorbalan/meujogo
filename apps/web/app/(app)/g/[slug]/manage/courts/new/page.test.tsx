@@ -377,6 +377,19 @@ describe("what was typed survives", () => {
     expect(api.reads()).toHaveLength(readsBefore)
   })
 
+  test("the end of the session found before sending, which leaves no doubt about the court", async () => {
+    const { api } = await open()
+    auth.getSession.mockResolvedValue({ data: null, error: null })
+    type("Nome", "Sesc Pompeia")
+    save()
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Sua sessão acabou. Entre em outra aba e volte aqui para tentar de novo."
+    )
+    expect(field("Nome").value).toBe("Sesc Pompeia")
+    expect(api.writes()).toEqual([])
+  })
+
   test("the group the API no longer finds", async () => {
     const { api } = await open([arena], { [CREATE]: () => refusal(404, "not_found", "Não encontramos o que você procurou.") })
     const readsBefore = api.reads().length

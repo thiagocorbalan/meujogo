@@ -786,6 +786,23 @@ describe("saving", () => {
     await screen.findByText(SAVED)
   })
 
+  test("a session that ended before sending reads nothing again, and keeps what was typed", async () => {
+    const { api } = await open()
+    const readsBefore = api.reads().length
+    session.getSession.mockResolvedValue({ data: null, error: null })
+    type("Fator K", "40")
+    save()
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Sua sessão acabou. Entre em outra aba e volte aqui para tentar de novo."
+    )
+    await act(settle)
+    expect(number("Fator K").value).toBe("40")
+    expect(api.writes()).toEqual([])
+    // Refused as well, it would take the person to the sign-in, and the form with it.
+    expect(api.reads()).toHaveLength(readsBefore)
+  })
+
   test("CA4: says that the role is gone, and keeps what was typed", async () => {
     const { queryClient } = await open()
     type("Fator K", "40")

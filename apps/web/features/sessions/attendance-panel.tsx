@@ -42,25 +42,35 @@ type LoadedAttendanceProps = {
   onSave: (player: AttendancePlayer, change: AttendanceChange) => void
 }
 
+type Marking = {
+  playerId: string
+  /** As the player was when the sheet started to close, so that its choices do not change on the way out. */
+  leaving: AttendancePlayer | null
+}
+
 function LoadedAttendance({ attendance, readAt, session, isOperator, savingIds, onSave }: LoadedAttendanceProps) {
   const { players, counter, openSpots } = attendance
-  const [marking, setMarking] = useState<{ player: AttendancePlayer; isOpen: boolean } | null>(null)
+  const [marking, setMarking] = useState<Marking | null>(null)
   const listRef = useRef<HTMLElement>(null)
   const openedFrom = useRef<Element | null>(null)
   const isGameOpen = isOpen(session.status)
+  const marked = marking?.leaving ?? players.find(({ id }) => id === marking?.playerId)
 
   function open(player: AttendancePlayer) {
     openedFrom.current = document.activeElement
-    setMarking({ player, isOpen: true })
+    setMarking({ playerId: player.id, leaving: null })
   }
 
-  const close = () => setMarking((current) => current && { ...current, isOpen: false })
+  function close(player: AttendancePlayer) {
+    setMarking({ playerId: player.id, leaving: player })
+  }
+
+  const focusList = () => listRef.current?.focus({ preventScroll: true })
 
   /** The row can leave the list, even after it has the focus, when its new status is out of the filter. */
   function returnFocus(): boolean {
     setTimeout(() => {
-      const list = listRef.current
-      if (!list?.contains(document.activeElement)) list?.focus({ preventScroll: true })
+      if (!listRef.current?.contains(document.activeElement)) focusList()
     })
     return listRef.current?.contains(openedFrom.current) ?? false
   }
@@ -73,6 +83,7 @@ function LoadedAttendance({ attendance, readAt, session, isOperator, savingIds, 
           players={players}
           savingIds={savingIds}
           onPromote={isOperator ? (player, teamId) => onSave(player, { teamId }) : undefined}
+          onFocusLost={focusList}
         />
       ) : null}
       <AttendanceHero counter={counter} players={players} isOpen={isGameOpen}>
@@ -95,17 +106,17 @@ function LoadedAttendance({ attendance, readAt, session, isOperator, savingIds, 
           isOperator && statusChoices(player, session).length > 0 ? () => open(player) : undefined
         }
       />
-      {marking ? (
+      {marking && marked ? (
         <AttendanceSheet
-          player={marking.player}
+          player={marked}
           session={session}
-          isOpen={marking.isOpen}
-          isSaving={savingIds.has(marking.player.id)}
+          isOpen={marking.leaving === null}
+          isSaving={savingIds.has(marked.id)}
           onChoose={(status) => {
-            onSave(marking.player, { status })
-            close()
+            onSave(marked, { status })
+            close(marked)
           }}
-          onClose={close}
+          onClose={() => close(marked)}
           returnFocus={returnFocus}
         />
       ) : null}

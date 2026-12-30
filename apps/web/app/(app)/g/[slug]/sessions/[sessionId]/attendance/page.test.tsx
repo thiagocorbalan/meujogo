@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { AttendanceResponse, GameSessionStatus, GroupRole } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
@@ -55,9 +55,9 @@ async function open(status: GameSessionStatus, role: GroupRole, attendance: Atte
     [`GET ${PATH}`]: () => Response.json({ ...session, status }),
     [`GET ${PATH}/attendance`]: () => Response.json(attendance),
   })
-  renderInGroup(<Page />, role)
+  const queryClient = renderInGroup(<Page />, role)
   await screen.findByText(/de linha confirmado/)
-  return api
+  return { ...api, queryClient }
 }
 
 const rowOf = (name: string) => screen.getByText(name).closest<HTMLElement>('[data-slot="list-row"]')!
@@ -72,6 +72,7 @@ describe("a team with an open spot", () => {
     expect(screen.getByText("Abriu uma vaga no Time Amarelo.")).toBeDefined()
     expect(screen.getByText("Igor é o 1º da fila.")).toBeDefined()
     const button = promote()!
+    button.focus()
     fireEvent.click(button)
     fireEvent.click(button)
 
@@ -81,6 +82,19 @@ describe("a team with an open spot", () => {
     answer(Response.json({ ...withSpot, players: [rodrigo, placed, guga], openSpots: [] }))
     await waitFor(() => expect(promote()).toBeNull())
     expect(screen.queryByText("Abriu uma vaga no Time Amarelo.")).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Lista de presença" }))
+  })
+
+  test("a spot that goes away takes no focus that is somewhere else", async () => {
+    const { queryClient } = await open("drawn", "admin")
+    const back = screen.getByRole("button", { name: "Voltar" })
+    back.focus()
+    act(() => {
+      queryClient.setQueryData(["groups", SLUG, "sessions", "attendance", session.id], { ...withSpot, openSpots: [] })
+    })
+
+    await waitFor(() => expect(promote()).toBeNull())
+    expect(document.activeElement).toBe(back)
   })
 
   test("the player sees it, and has no action", async () => {

@@ -89,9 +89,12 @@ export function AttendanceList({ players, session, isOperator, onOpen, listRef }
         {sections.map((section) => (
           <PlayersSection key={section.title} {...section} onOpen={onOpen} onExpand={isShort ? expand : undefined} />
         ))}
-        {sections.length === 0 ? (
-          <PlayersMessage>{matching.length === 0 ? filter.empty : "Ninguém com esse nome."}</PlayersMessage>
-        ) : null}
+        {/* Always here, because a live region that arrives with its text is not read out. */}
+        <div role="status" className="empty:-mt-6">
+          {sections.length === 0 ? (
+            <PlayersMessage>{matching.length === 0 ? filter.empty : "Ninguém com esse nome."}</PlayersMessage>
+          ) : null}
+        </div>
       </section>
     </div>
   )

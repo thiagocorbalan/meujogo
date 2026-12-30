@@ -83,6 +83,8 @@ const rows = () => [...document.querySelectorAll('[data-slot="list-row"]')].map(
 const rowOf = (name: string) => screen.getByText(name).closest<HTMLElement>('[data-slot="list-row"]')!
 const chipOf = (name: string) => rowOf(name).querySelector('[data-slot="status-chip"]')?.textContent
 
+const result = () => within(screen.getByRole("region", { name: "Lista de presença" })).getByRole("status")
+
 function later() {
   let answer: (response: Response) => void = () => {}
   const response = new Promise<Response>((resolve) => {
@@ -377,7 +379,7 @@ describe("the list", () => {
     await open(attendanceOf({ players: [dudu] }))
     tap("Lesionados 0")
 
-    expect(screen.getByText("Ninguém lesionado.")).toBeDefined()
+    expect(within(result()).getByText("Ninguém lesionado.")).toBeDefined()
   })
 
   test("shows the player the first confirmed ones, and the rest when asked", async () => {
@@ -414,12 +416,14 @@ describe("who runs the game", () => {
 
   test.each(["owner", "admin", "moderator"] as const)("the %s finds a player by name or nickname", async (role) => {
     await open(all, { role })
+    // A region that is only born with the text is not read out.
+    expect(result().textContent).toBe("")
     const search = screen.getByRole("searchbox", { name: "Buscar jogador" })
     fireEvent.change(search, { target: { value: "eduardo" } })
     expect(rows()).toEqual(["DDuduELO 1176Confirmado"])
 
     fireEvent.change(search, { target: { value: "zico" } })
-    expect(screen.getByText("Ninguém com esse nome.")).toBeDefined()
+    expect(within(result()).getByText("Ninguém com esse nome.")).toBeDefined()
   })
 
   test("answers for themselves on their own row, not in the hero", async () => {
@@ -448,6 +452,21 @@ describe("who runs the game", () => {
     await waitFor(() => expect(chipOf("Dudu")).toBe("Não vai"))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     await waitFor(() => expect(rowOf("Dudu").contains(document.activeElement)).toBe(true))
+  })
+
+  test("the choices follow a change that arrives with the sheet open", async () => {
+    const { queryClient } = await open(all, { role: "moderator" })
+    const sheet = await openSheet("Dudu")
+    act(() => {
+      queryClient.setQueryData(["groups", SLUG, "sessions", "attendance", session.id], {
+        ...all,
+        players: [{ ...dudu, status: "injured" }, guga, marcao, rodrigo],
+      })
+    })
+
+    await waitFor(() =>
+      expect(sheet.getAllByRole("button").map(({ textContent }) => textContent)).toEqual(["Confirmado", "Fechar"])
+    )
   })
 
   test("the focus goes to the list when the player leaves the filter", async () => {

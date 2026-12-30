@@ -15,9 +15,10 @@ import {
 } from "@tanstack/react-query"
 import { apiGet, apiWrite, codeOf, errorText, isSessionOver, ApiError } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { confirmAccount } from "../access/access-query"
+import { accessQuery, confirmAccount } from "../access/access-query"
 import { isNotFound } from "../group-shell/group-queries"
 import { displayName } from "../players/player-names"
+import { refreshPlayers } from "../players/player-queries"
 import { expectedStatus, type AttendanceChange } from "./attendance-choices"
 import { refreshAfterRefusal, sessionQuery, sessionsKey, sessionsPath } from "./session-queries"
 
@@ -78,7 +79,13 @@ export function useSaveAttendance(slug: string, id: string, email: string): (wri
       return sendWrite(sessionPathOf(slug, id), write)
     },
     networkMode: "always",
-    onSuccess: (saved) => storeAttendance(queryClient, slug, id, saved),
+    onSuccess: async (saved) => {
+      await queryClient.cancelQueries({ queryKey: attendanceQuery(slug, id).queryKey })
+      if (!isStillSignedIn(queryClient, email)) return
+      storeAttendance(queryClient, slug, id, saved)
+      // An injury, and the end of one, also change the player.
+      refreshPlayers(queryClient, slug)
+    },
     onError: (error, { player }) => {
       toast.error(refusalText(error), { description: unchangedText(player) })
       refreshAfterRefusal(queryClient, slug, error)
@@ -104,17 +111,17 @@ function sendWrite(path: string, { player, change }: AttendanceWrite): Promise<A
 }
 
 /** Each answer has the whole list, so one that was overtaken by a newer one would undo it. */
-async function storeAttendance(
-  queryClient: QueryClient,
-  slug: string,
-  id: string,
-  saved: AttendanceResponse
-): Promise<void> {
+function storeAttendance(queryClient: QueryClient, slug: string, id: string, saved: AttendanceResponse): void {
   const { queryKey } = attendanceQuery(slug, id)
-  await queryClient.cancelQueries({ queryKey })
   const shown = queryClient.getQueryData(queryKey)
   const isOvertaken = shown !== undefined && Date.parse(shown.serverNow) > Date.parse(saved.serverNow)
   if (!isOvertaken) queryClient.setQueryData(queryKey, saved)
+}
+
+/** What the API answered to one person has their own answers, and is not for who signed in after them. */
+function isStillSignedIn(queryClient: QueryClient, email: string): boolean {
+  const access = queryClient.getQueryData(accessQuery.queryKey)
+  return access?.status === "signed_in" && access.account.email === email
 }
 
 function refusalText(error: Error): string {

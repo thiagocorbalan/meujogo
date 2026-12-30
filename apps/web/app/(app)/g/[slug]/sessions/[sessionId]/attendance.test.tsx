@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { AttendancePlayer, AttendanceResponse, GroupRole, Session } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
+import type { SettledAccess } from "../../../../../../features/access/resolve-redirect"
 import { SESSION } from "../../../../../../features/group-shell/testing"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
 import {
@@ -10,6 +11,7 @@ import {
   sessionOf,
   SESSIONS_PATH,
 } from "../../../../../../features/sessions/test-support"
+import { ACCESS_QUERY_KEY } from "../../../../../../lib/query-client"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -55,9 +57,9 @@ async function open(attendance: AttendanceResponse, { role = "player", game }: O
     [`GET ${PATH}`]: () => Response.json({ ...session, ...game }),
     [GET]: () => Response.json(attendance),
   })
-  renderInGroup(<Page />, role)
+  const queryClient = renderInGroup(<Page />, role)
   await screen.findByText(/de linha confirmado/)
-  return api
+  return { ...api, queryClient }
 }
 
 /** The attendance as the player Rodrigo reads it. */
@@ -206,6 +208,34 @@ describe("the player answers", () => {
     expect(button("Mudar").hasAttribute("disabled")).toBe(true)
     await Promise.resolve()
     expect(api.writes()).toHaveLength(1)
+  })
+
+  test("the injury makes the players of the group old, because it is of the player and not only of the game", async () => {
+    const { handlers, queryClient } = await open(asRodrigo())
+    const playersKey = ["groups", SLUG, "players", "all"]
+    queryClient.setQueryData(playersKey, { players: [] })
+    handlers[ANSWER] = () => Response.json(asRodrigo({ status: "injured" }, ["recovered"]))
+    tap("Estou lesionado")
+
+    await waitFor(() => expect(queryClient.getQueryState(playersKey)?.isInvalidated).toBe(true))
+  })
+
+  test("an answer that arrives after somebody else signed in is not shown to them", async () => {
+    const { handlers, queryClient, writes } = await open(asRodrigo())
+    const { response, answer } = later()
+    handlers[ANSWER] = () => response
+    tap("Vou jogar")
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    act(() => {
+      queryClient.setQueryData<SettledAccess>(ACCESS_QUERY_KEY, (access) =>
+        access?.status === "signed_in" ? { ...access, account: { ...access.account, email: "marta@email.com" } } : access
+      )
+    })
+    answer(Response.json(asRodrigo({ status: "confirmed" }, ["not_going"])))
+
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+    const kept = queryClient.getQueryData<AttendanceResponse>(["groups", SLUG, "sessions", "attendance", session.id])
+    expect(kept?.players.find(({ isMe }) => isMe)?.status).toBeNull()
   })
 
   test("sends nothing when somebody else signed in on another tab", async () => {

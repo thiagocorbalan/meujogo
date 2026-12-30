@@ -24,6 +24,15 @@ export type {
   DrawnTeam,
   TeamSummary,
 } from "./draw/types.ts"
+export { sessionElo } from "./elo/session-elo.ts"
+export type {
+  EloChange,
+  EloMatch,
+  EloParticipation,
+  MatchRole,
+  PlayerElo,
+  SessionEloInput,
+} from "./elo/types.ts"
 export type { FieldTeams } from "./field-teams.ts"
 export { assignGoalkeepers } from "./goalkeepers/assign-goalkeepers.ts"
 export type {

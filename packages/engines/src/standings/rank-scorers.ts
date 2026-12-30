@@ -1,3 +1,4 @@
+import { compareIds, firstTeamIn } from "../first-team-in.ts"
 import { groupTied, withPositions } from "./shared-positions.ts"
 import { recordOf } from "./team-record.ts"
 import type { Participation, ScorerMatch } from "./types.ts"
@@ -80,27 +81,8 @@ function matchesAndWinsOf(
   return { matches: played, wins }
 }
 
-/** The team that gives the result to who played for both in the same match. */
-function firstTeamIn(
-  participations: readonly Participation[]
-): string | undefined {
-  return [...participations].sort(byEntry).at(0)?.teamId
-}
-
-function byEntry(one: Participation, other: Participation): number {
-  // The id makes two entries at the same second independent of the data order.
-  return (
-    one.enteredAtS - other.enteredAtS || compareIds(one.teamId, other.teamId)
-  )
-}
-
 function byPlayerId(one: ScorerRecord, other: ScorerRecord): number {
   return compareIds(one.playerId, other.playerId)
-}
-
-function compareIds(one: string, other: string): number {
-  if (one === other) return 0
-  return one < other ? -1 : 1
 }
 
 function compareScorers(one: ScorerRecord, other: ScorerRecord): number {

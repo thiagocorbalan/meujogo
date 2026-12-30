@@ -1,0 +1,46 @@
+import { assertMatchScore } from "../standings/validation.ts"
+import { assertIntegerAtLeast, assertUniqueIds } from "../validation.ts"
+import type { EloMatch, PlayerElo } from "./types.ts"
+
+export function assertKFactor(kFactor: number): void {
+  if (!Number.isFinite(kFactor) || kFactor <= 0) {
+    throw new RangeError(
+      `kFactor must be a finite number above 0, got ${String(kFactor)}`
+    )
+  }
+}
+
+export function assertPlayerElos(players: readonly PlayerElo[]): void {
+  assertUniqueIds("players", players)
+  let magnitude = 0
+  for (const { id, elo } of players) {
+    if (!Number.isFinite(elo)) {
+      throw new RangeError(`elo of ${id} must be finite`)
+    }
+    magnitude += Math.abs(elo)
+  }
+  // Finite values can still overflow once the average adds them up.
+  if (!Number.isFinite(magnitude)) {
+    throw new RangeError("elo must add up to a finite total")
+  }
+}
+
+export function assertEloMatches(
+  matches: readonly EloMatch[],
+  players: readonly PlayerElo[]
+): void {
+  const playerIds = new Set(players.map(({ id }) => id))
+  for (const match of matches) {
+    const teamIds = [match.teamAId, match.teamBId]
+    assertMatchScore(match, teamIds)
+    for (const { playerId, teamId, enteredAtS } of match.participations) {
+      if (!playerIds.has(playerId)) {
+        throw new RangeError(`participant without an elo: ${playerId}`)
+      }
+      if (!teamIds.includes(teamId)) {
+        throw new RangeError(`${teamId} is not a team of the match`)
+      }
+      assertIntegerAtLeast(`enteredAtS of ${playerId}`, enteredAtS, 0)
+    }
+  }
+}

@@ -101,10 +101,19 @@ describe("matchSchema", () => {
       ...match,
       status: "finished",
       endedAt: "2026-12-29T23:10:00.000Z",
+      endedBy: { name: "Pedro", isMe: false },
       advancingTeamId: TEAM_B,
       lastFinishedAt: "2026-12-29T23:10:00.000Z",
     }
     expect(matchSchema.parse(over)).toEqual(over)
+  })
+
+  it("tells only the name of who ended it", () => {
+    const endedBy = { name: "Pedro", isMe: false }
+    const leaking = { ...endedBy, userId: "pedro", email: "pedro@example.com" }
+    expect(matchSchema.parse({ ...match, endedBy: leaking }).endedBy).toEqual(
+      endedBy
+    )
   })
 
   it("drops the attributes of the players and what is not of the contract (RN-216)", () => {

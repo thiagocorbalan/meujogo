@@ -279,6 +279,24 @@ export {
   type UpdatePlayerRequest,
 } from "./players.ts"
 export {
+  formTeamRequestSchema,
+  nextMatchReasonSchema,
+  nextMatchSchema,
+  nextMatchStepSchema,
+  queueTeamRequestSchema,
+  rotationRequestSchema,
+  tiebreakRequestSchema,
+  wrongLeavingCountErrorSchema,
+  type FormTeamRequest,
+  type NextMatch,
+  type NextMatchReason,
+  type NextMatchStep,
+  type QueueTeamRequest,
+  type RotationRequest,
+  type TiebreakRequest,
+  type WrongLeavingCountError,
+} from "./rotation.ts"
+export {
   createSessionRequestSchema,
   currentSessionResponseSchema,
   gameSessionStatusSchema,

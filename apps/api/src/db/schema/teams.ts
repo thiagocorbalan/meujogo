@@ -28,6 +28,8 @@ export const team = pgTable(
     colorName: text().notNull(),
     colorHex: text().notNull(),
     position: integer().notNull(),
+    /** How many had finished when the queue formed the team. Empty in a drawn one. */
+    matchesBeforeCreation: integer(),
     ...timestamps,
   },
   (table) => [
@@ -51,6 +53,10 @@ export const team = pgTable(
       foreignColumns: [gameSession.groupId, gameSession.id],
     }),
     check("team_color_hex_format", sql`${table.colorHex} ~ '^#[0-9A-F]{6}$'`),
+    check(
+      "team_matches_before_creation_min",
+      sql`${table.matchesBeforeCreation} >= 0`
+    ),
   ]
 )
 

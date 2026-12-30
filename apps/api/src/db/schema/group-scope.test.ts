@@ -68,6 +68,7 @@ describe("group scope (RN-002, RN-004)", () => {
         "invite",
         "player",
         "player_injury",
+        "rotation_move",
         "rules_ack",
         "season",
         "session_goalkeeper",
@@ -552,8 +553,11 @@ describe("attendance constraints", () => {
       ["sessionId", "colorHex"],
       ["sessionId", "position"],
     ])
-    expect(checksOf("team")).toEqual([`"team"."color_hex" ~ '^#[0-9A-F]{6}$'`])
-    expect(optionalOf("team")).toEqual([])
+    expect(checksOf("team")).toEqual([
+      `"team"."color_hex" ~ '^#[0-9A-F]{6}$'`,
+      `"team"."matches_before_creation" >= 0`,
+    ])
+    expect(optionalOf("team")).toEqual(["matchesBeforeCreation"])
   })
 
   it("tie the player of a team to the session of that team", () => {
@@ -677,6 +681,12 @@ describe("match constraints", () => {
   it("tie the match and its two teams to the same session and group (RN-002)", () => {
     expect(keysOf("match")).toEqual([
       {
+        columns: ["endedBy"],
+        target: "user",
+        targetColumns: ["id"],
+        onDelete: "set null",
+      },
+      {
         columns: ["groupId", "sessionId"],
         target: "game_session",
         targetColumns: ["groupId", "id"],
@@ -692,10 +702,48 @@ describe("match constraints", () => {
       `"match"."number" >= 1`,
       `"match"."team_a_id" <> "match"."team_b_id"`,
       `"match"."advancing_team_id" in ("match"."team_a_id", "match"."team_b_id")`,
+      `"match"."queue_team_id" in ("match"."team_a_id", "match"."team_b_id")`,
       `("match"."status" = 'in_progress') = ("match"."ended_at" is null)`,
       `"match"."ended_at" >= "match"."started_at"`,
+      `"match"."ended_by" is null or "match"."ended_at" is not null`,
     ])
-    expect(optionalOf("match")).toEqual(["advancingTeamId", "endedAt"])
+    expect(optionalOf("match")).toEqual([
+      "advancingTeamId",
+      "endedAt",
+      "endedBy",
+      "queueTeamId",
+    ])
+  })
+
+  it("let each player enter and leave once in the rotation of a match (RN-096)", () => {
+    expect(uniquesOf("rotation_move")).toEqual([
+      ["matchId", "playerInId"],
+      ["matchId", "playerOutId"],
+    ])
+    expect(checksOf("rotation_move")).toEqual([
+      `"rotation_move"."player_in_id" <> "rotation_move"."player_out_id"`,
+    ])
+    expect(optionalOf("rotation_move")).toEqual([])
+  })
+
+  it("tie the rotation to a match, a team and players of the same group (RN-002)", () => {
+    const playerKey = (column: string) => ({
+      columns: ["groupId", column],
+      target: "player",
+      targetColumns: ["groupId", "id"],
+      onDelete: "no action",
+    })
+    expect(keysOf("rotation_move")).toEqual([
+      {
+        columns: ["groupId", "sessionId", "matchId"],
+        target: "match",
+        targetColumns: ["groupId", "sessionId", "id"],
+        onDelete: "no action",
+      },
+      teamKey("teamId"),
+      playerKey("playerInId"),
+      playerKey("playerOutId"),
+    ])
   })
 
   it("allow a single open pause per match, each request once (RN-072, RN-181)", () => {

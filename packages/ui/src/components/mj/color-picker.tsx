@@ -72,12 +72,12 @@ function ColorPicker({
         <FieldTitle id={`${id}-label`}>{label}</FieldTitle>
         <div className={cn("grid grid-cols-2 gap-2", disabled && "opacity-45")}>
           {palette.map((color) => (
-            <PaletteColor
+            <ColorOption
               key={color.hex}
               color={color}
               swatch={swatch}
               isChosen={color.hex === hex}
-              isTaken={taken.includes(color.hex)}
+              takenNote={taken.includes(color.hex) ? "Na lista" : undefined}
               disabled={disabled}
               onChoose={() => onChange(color.hex)}
             />
@@ -139,21 +139,23 @@ function ColorPicker({
   )
 }
 
-type PaletteColorProps = {
+type ColorOptionProps = {
   color: NamedColor
   swatch: "vest" | "dot"
   isChosen: boolean
-  isTaken: boolean
-  disabled: boolean
+  /** Por que a cor não se escolhe, escrito junto do nome. */
+  takenNote?: string
+  disabled?: boolean
   onChoose: () => void
 }
 
-function PaletteColor({ color, swatch, isChosen, isTaken, disabled, onChoose }: PaletteColorProps) {
+/** Uma cor com o nome escrito, para um grid de duas colunas. */
+function ColorOption({ color, swatch, isChosen, takenNote, disabled = false, onChoose }: ColorOptionProps) {
   return (
     <button
       type="button"
       aria-pressed={isChosen}
-      disabled={isTaken || disabled}
+      disabled={takenNote !== undefined || disabled}
       onClick={onChoose}
       className={cn(
         "flex min-h-11 items-center gap-2 rounded-lg bg-surface-2 px-3 text-left text-sm font-semibold text-foreground transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring disabled:text-muted-foreground",
@@ -161,9 +163,11 @@ function PaletteColor({ color, swatch, isChosen, isTaken, disabled, onChoose }: 
       )}
     >
       {swatch === "dot" ? <Dot hex={color.hex} className="size-5" /> : <Vest hex={color.hex} size="lg" />}
-      <span className="min-w-0 flex-1 wrap-anywhere">{color.name}</span>
-      {isTaken ? <> <span className="shrink-0 text-xs font-medium">Na lista</span></> : null}
-      {isChosen && !isTaken ? <Icon path={iconPath("check")} className="size-[18px] text-ink" /> : null}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 py-1.5">
+        <span className="min-w-0 grow wrap-anywhere">{color.name}</span>
+        {takenNote ? <> <span className="min-w-0 text-xs font-medium wrap-anywhere">{takenNote}</span></> : null}
+      </span>
+      {isChosen && !takenNote ? <Icon path={iconPath("check")} className="size-[18px] text-ink" /> : null}
     </button>
   )
 }
@@ -180,5 +184,5 @@ function toHex(text: string): string {
   return HEX.test(hex) ? hex : text
 }
 
-export { ColorPicker, toHex }
+export { ColorOption, ColorPicker, toHex }
 export type { ColorPickerProps, NamedColor }

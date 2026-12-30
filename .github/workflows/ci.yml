@@ -14,9 +14,45 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  gate:
+  test:
+    name: test (${{ matrix.suite }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: api
+            command: pnpm exec turbo run test --filter=@meujogo/api
+          - suite: web
+            command: pnpm exec turbo run test --filter=@meujogo/web
+          # Filters by exclusion so that a new package is tested without being listed here.
+          - suite: rest
+            command: |
+              pnpm exec turbo run test '--filter=!@meujogo/api' '--filter=!@meujogo/web'
+              pnpm test:repo
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.14.0
+          cache: pnpm
+
+      - uses: actions/cache@v6
+        with:
+          path: .turbo/cache
+          key: turbo-test-${{ matrix.suite }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-test-${{ matrix.suite }}-${{ runner.os }}-
+
+      - run: pnpm install --frozen-lockfile
+      - run: ${{ matrix.command }}
+
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
 
@@ -35,11 +71,24 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-${{ runner.os }}-
+          key: turbo-static-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-static-${{ runner.os }}-
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
       - run: pnpm build
+
+  gate:
+    # Without always(), a failed dependency skips this job, and GitHub accepts a skipped required check.
+    if: always()
+    needs: [test, static]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to succeed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$NEEDS"

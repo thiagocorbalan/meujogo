@@ -74,7 +74,7 @@ function Question({ canBeInjured, onChoose }: { canBeInjured: boolean; onChoose:
   return (
     <>
       <p className="text-base font-bold">Você vai?</p>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 *:whitespace-nowrap max-[359px]:*:px-4">
         <HeroAction onClick={() => onChoose("going")}>
           <Icon path={iconPath("check")} />
           Vou jogar

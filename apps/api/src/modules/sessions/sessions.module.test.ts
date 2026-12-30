@@ -19,6 +19,7 @@ import {
 } from "../../kernel/domain-error.js"
 import { AUTHORIZE_GROUP_MEMBER } from "../../kernel/group-access.js"
 import { hasMinimumRole, type GroupRole } from "../../kernel/group-role.js"
+import { IMAGE_STORE } from "../../kernel/image-store.js"
 import {
   TRANSACTION_RUNNER,
   type TransactionRunner,
@@ -174,6 +175,7 @@ beforeEach(async () => {
   const shared = [
     { provide: DATABASE, useValue: null },
     { provide: TRANSACTION_RUNNER, useValue: null },
+    { provide: IMAGE_STORE, useValue: null },
     {
       provide: AUTHENTICATE_REQUEST,
       useValue: {

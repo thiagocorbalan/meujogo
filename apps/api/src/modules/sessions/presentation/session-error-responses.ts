@@ -1,7 +1,10 @@
 import { HttpStatus } from "@nestjs/common"
 import type { DomainErrorResponses } from "../../../http/domain-error-response.js"
 import {
+  AnswerDeadlinePassedError,
+  GoalkeeperLimitReachedError,
   InvalidTransitionError,
+  NoOpenSpotError,
   SessionAlreadyExistsError,
   SessionAlreadyStartedError,
   SessionBusyError,
@@ -33,5 +36,18 @@ export const SESSION_ERROR_RESPONSES: DomainErrorResponses = {
   [new SessionBusyError().code]: {
     status: HttpStatus.SERVICE_UNAVAILABLE,
     message: "Muita gente mexendo neste jogo agora. Tenta de novo.",
+  },
+  [new GoalkeeperLimitReachedError(0).code]: {
+    status: HttpStatus.CONFLICT,
+    message: (details) =>
+      `Máximo de ${String((details as GoalkeeperLimitReachedError["details"]).limit)} goleiros.`,
+  },
+  [new AnswerDeadlinePassedError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Falta pouco para o jogo. Fale com quem organiza.",
+  },
+  [new NoOpenSpotError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Esse time já está completo.",
   },
 }

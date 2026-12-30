@@ -2,13 +2,16 @@ import { hasClockStopped, serverTimeAt, type DeviceMoment } from "../../../lib/s
 import { buildMatchView, changeOf, type ServerState } from "./build-match-view"
 import { createCommandDelivery, type CommandDeliveryOptions, type Settlement } from "./command-delivery"
 import { createCommandIds } from "./command-ids"
-import { commandOf, isEventIntent, type EventIntent, type MatchIntent } from "./command-of"
+import { commandOf, isEventIntent, type MatchIntent } from "./command-of"
 import { createCommandStore, type CommandsSnapshot, type CommandStore, type FailedCommand, type GivenCommand } from "./command-store"
 import { CommandRefused, type GatewayCommand, type ReceivedMatch } from "./match-gateway"
 import { stateOf } from "./match-state"
 
 /** How long a second tap for the same player is taken as the same one. */
 export const REPEATED_TAP_MS = 1800
+
+/** Longer than the time between the taps of a double one. */
+export const DOUBLE_TAP_MS = 500
 
 export type MatchCommandsOptions = Pick<CommandDeliveryOptions, "gateway" | "storeMatch" | "onFailure"> & {
   /** Only differences are used. */
@@ -96,7 +99,7 @@ export function createMatchCommands(options: MatchCommandsOptions): MatchCommand
     onForgotten(failure)
   }
 
-  /** The second tap of a double one would undo the first. */
+  /** Until the answer, nobody knows what the button of the clock would do. */
   function isClockChanging(intent: MatchIntent): boolean {
     return isOfClock(intent) && store.getSnapshot().pending.some(({ command }) => isOfClock(command))
   }
@@ -117,17 +120,18 @@ function createTapFilter() {
   const lastTaps = new Map<string, number>()
   return {
     isRepeated(intent: MatchIntent, momentMs: number): boolean {
-      const lastMs = isEventIntent(intent) ? lastTaps.get(tapOf(intent)) : undefined
-      return lastMs !== undefined && momentMs - lastMs <= REPEATED_TAP_MS
+      const lastMs = lastTaps.get(tapOf(intent))
+      return lastMs !== undefined && momentMs - lastMs <= (isOfClock(intent) ? DOUBLE_TAP_MS : REPEATED_TAP_MS)
     },
     remember(intent: MatchIntent, momentMs: number): void {
-      if (isEventIntent(intent)) lastTaps.set(tapOf(intent), momentMs)
+      if (isEventIntent(intent) || isOfClock(intent)) lastTaps.set(tapOf(intent), momentMs)
     },
   }
 }
 
-/** A penalty is one, whatever came out of it. */
-function tapOf(intent: EventIntent): string {
+/** A penalty is one, whatever came out of it, and so is the button of the clock, which pauses and resumes. */
+function tapOf(intent: MatchIntent): string {
+  if (!isEventIntent(intent)) return isOfClock(intent) ? "clock" : intent.type
   const isPenalty = intent.type === "missed_penalty" || (intent.type === "goal" && intent.isPenalty)
   return `${isPenalty ? "penalty" : intent.type} ${intent.playerId}`
 }

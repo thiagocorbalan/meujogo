@@ -1,8 +1,6 @@
 import { useState } from "react"
 import { deviceNow } from "../../../lib/device-clock"
-
-/** Longer than the time between the taps of a double one. */
-const SETTLING_MS = 500
+import { DOUBLE_TAP_MS } from "../application/create-match-commands"
 
 /**
  * What shows up under the finger that just tapped would take the second tap of a double one. The actions that go
@@ -14,6 +12,6 @@ export function useSettled(content?: string) {
 
   return <Input extends unknown[]>(act: (...input: Input) => void) =>
     (...input: Input) => {
-      if (deviceNow() - shown.sinceMs >= SETTLING_MS) act(...input)
+      if (deviceNow() - shown.sinceMs >= DOUBLE_TAP_MS) act(...input)
     }
 }

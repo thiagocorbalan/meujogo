@@ -20,6 +20,7 @@ export function FieldPlayerPicker({ label, teams, onChoose }: FieldPlayerPickerP
         vestHex: colorHex,
         players: players.map(pickerPlayer),
       }))}
+      searchable={false}
       emptyMessage="Não tem ninguém em campo."
       onChoose={settled(onChoose)}
     />

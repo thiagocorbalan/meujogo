@@ -1,5 +1,5 @@
 import { useTheme } from "next-themes"
-import { Toaster as Sonner, toast, type ToasterProps } from "sonner"
+import { Toaster as Sonner, toast, type ExternalToast, type ToasterProps } from "sonner"
 import { Icon } from "@meujogo/ui/components/icon"
 import { mdiAlert, mdiCheckCircle, mdiCloseOctagon, mdiInformation, mdiLoading } from "@mdi/js"
 
@@ -9,7 +9,15 @@ const Toaster = (props: ToasterProps) => (
   <>
     <ThemedSonner {...props} />
     {/* Apart, because the others pile up with only the last one readable. */}
-    <ThemedSonner {...props} id={FAILURES} position="top-center" expand visibleToasts={5} containerAriaLabel="Falhas" />
+    <ThemedSonner
+      {...props}
+      id={FAILURES}
+      position="top-center"
+      expand
+      visibleToasts={5}
+      className="toaster-failures"
+      containerAriaLabel="Falhas"
+    />
   </>
 )
 
@@ -48,6 +56,35 @@ const ThemedSonner = (props: ToasterProps) => {
       {...props}
     />
   )
+}
+
+/** Quantos sheets estão na tela: embaixo deles, uma falha espera em vez de passar sem ser vista. */
+let covers = 0
+
+/** Deixa os avisos de lance embaixo do que abriu, até chamar o que ela devolve. */
+function coverToasts(): () => void {
+  covers += 1
+  renewFailures()
+  return () => {
+    covers -= 1
+    renewFailures()
+  }
+}
+
+/** O Sonner só recomeça a contar o tempo de um aviso que muda. */
+function renewFailures() {
+  for (const shown of toast.getToasts()) {
+    if ("title" in shown && shown.toasterId === FAILURES) showFailure(shown.title, shown.id)
+  }
+}
+
+function showFailure(title: ExternalToast["description"], id?: string | number) {
+  return toast.error(title, {
+    id,
+    duration: covers > 0 ? Infinity : 10_000,
+    toasterId: FAILURES,
+    className: "pointer-events-none!",
+  })
 }
 
 type SnackbarOptions = {
@@ -96,13 +133,8 @@ function toastNotice(message: string, { icon, duration = 5000, id }: NoticeToast
  * O que não deu certo, um por falha e todos legíveis, no topo da tela. O toque passa por ele, para não
  * travar o que está embaixo.
  */
-function toastFailure(message: string, { id, duration = 10_000 }: Omit<NoticeToastOptions, "icon"> = {}) {
-  return toast.error(<span role="alert">{message}</span>, {
-    id,
-    duration,
-    toasterId: FAILURES,
-    className: "pointer-events-none!",
-  })
+function toastFailure(message: string, { id }: Pick<NoticeToastOptions, "id"> = {}) {
+  return showFailure(<span role="alert">{message}</span>, id)
 }
 
 /**
@@ -133,5 +165,5 @@ function toastUndo(
   )
 }
 
-export { Toaster, toast, toastFailure, toastNotice, toastUndo }
+export { coverToasts, Toaster, toast, toastFailure, toastNotice, toastUndo }
 export type { NoticeToastOptions, UndoToastOptions }

@@ -627,7 +627,7 @@ const WAITING_PLAYERS: PickerSection[] = [
   },
 ]
 
-function GuestGoalkeeper(props: { sections?: PickerSection[]; disabled?: boolean }) {
+function GuestGoalkeeper(props: { sections?: PickerSection[]; disabled?: boolean; searchable?: boolean }) {
   return <PlayerPicker label="Goleiro convidado" sections={WAITING_PLAYERS} emptyMessage="Ninguém esperando." onChoose={() => {}} {...props} />
 }
 
@@ -1333,6 +1333,7 @@ export function ScreenPatterns() {
           </div>
           <div className="rounded-xl bg-surface p-4">
             <GuestGoalkeeper sections={WAITING_PLAYERS.slice(0, 1)} disabled />
+            <GuestGoalkeeper sections={WAITING_PLAYERS.slice(0, 1)} searchable={false} />
           </div>
           <div className="rounded-xl bg-surface p-4">
             <GuestGoalkeeper sections={[]} />

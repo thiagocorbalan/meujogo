@@ -86,7 +86,7 @@ function PlayerRow({ name, initials, photo, tone, goals = 0, goalkeeper, onScore
             {goals}
           </span>
         ) : null}
-        <span aria-hidden="true" className={cn("flex shrink-0 items-center text-ink", goals > 0 && "max-[379px]:hidden")}>
+        <span aria-hidden="true" className={cn("flex shrink-0 items-center text-ink", goals > 0 && "max-[429px]:hidden")}>
           <Icon path={iconPath("add")} className="size-3 max-[379px]:hidden" />
           <Icon path={iconPath("goal")} className="size-4" />
         </span>

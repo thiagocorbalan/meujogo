@@ -1,13 +1,35 @@
-import type { ReactNode } from "react"
+import { useRef, type ReactNode } from "react"
 import { Sheet, SheetContent } from "@meujogo/ui/components/ui/sheet"
+import { useSettled } from "./use-settled"
 
-type MatchSheetProps = { isOpen: boolean; onClose: () => void; children: ReactNode }
+type MatchSheetProps = {
+  isOpen: boolean
+  /** The question on the screen, when there is more than one. */
+  step?: string
+  onClose: () => void
+  children: ReactNode
+}
 
 /** A question about what happened on the field. Closed without an answer, it records nothing. */
-export function MatchSheet({ isOpen, onClose, children }: MatchSheetProps) {
+export function MatchSheet({ isOpen, step = "", onClose, children }: MatchSheetProps) {
+  const contentRef = useRef<HTMLDivElement>(null)
+  // The outside takes the place of the row that was tapped, when the next question is shorter.
+  const settled = useSettled(`${String(isOpen)} ${step}`)
+  const closeByTap = settled(onClose)
+
   return (
-    <Sheet open={isOpen} onOpenChange={(open) => (open ? undefined : onClose())}>
-      <SheetContent side="bottom" className="mx-auto max-h-[92dvh] w-full max-w-lg gap-0">
+    <Sheet
+      open={isOpen}
+      onOpenChange={(open, { reason }) => {
+        if (!open) (reason === "escape-key" ? onClose : closeByTap)()
+      }}
+    >
+      <SheetContent
+        ref={contentRef}
+        side="bottom"
+        initialFocus={() => contentRef.current?.querySelector<HTMLElement>("[data-slot=sheet-title]")}
+        className="mx-auto max-h-[92dvh] w-full max-w-lg gap-0"
+      >
         {children}
       </SheetContent>
     </Sheet>

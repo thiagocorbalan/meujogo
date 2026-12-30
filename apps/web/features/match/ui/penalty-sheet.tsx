@@ -19,26 +19,27 @@ type PenaltySheetProps = {
   onClose: () => void
 }
 
-export function PenaltySheet({ isOpen, onClose, ...steps }: PenaltySheetProps) {
+export function PenaltySheet({ isOpen, match, onRecord, onClose }: PenaltySheetProps) {
+  const [shown, setShown] = useState<{ isOpen: boolean; kickerId: string | null }>({ isOpen, kickerId: null })
+  // Back at who takes it when it opens, and not as it closes, while it can still be seen.
+  if (shown.isOpen !== isOpen) setShown({ isOpen, kickerId: isOpen ? null : shown.kickerId })
+  const { kickerId } = shown
+
   return (
-    <MatchSheet isOpen={isOpen} onClose={onClose}>
-      <PenaltySteps {...steps} />
+    <MatchSheet isOpen={isOpen} step={kickerId ?? ""} onClose={onClose}>
+      {kickerId === null ? (
+        <SheetStep key="kicker" title="Quem bate?">
+          <FieldPlayerPicker
+            label="Quem bate?"
+            teams={teamsOf(match)}
+            onChoose={(playerId) => setShown({ isOpen, kickerId: playerId })}
+          />
+        </SheetStep>
+      ) : (
+        <ResultStep key="result" match={match} kickerId={kickerId} onRecord={onRecord} />
+      )}
     </MatchSheet>
   )
-}
-
-/** Mounted again each time that the sheet opens, and so back at who takes it. */
-function PenaltySteps({ match, onRecord }: Omit<PenaltySheetProps, "isOpen" | "onClose">) {
-  const [kickerId, setKickerId] = useState<string | null>(null)
-
-  if (kickerId === null) {
-    return (
-      <SheetStep key="kicker" title="Quem bate?">
-        <FieldPlayerPicker label="Quem bate?" teams={teamsOf(match)} onChoose={setKickerId} />
-      </SheetStep>
-    )
-  }
-  return <ResultStep key="result" match={match} kickerId={kickerId} onRecord={onRecord} />
 }
 
 type ResultStepProps = { match: ReceivedMatch; kickerId: string; onRecord: (intent: PenaltyIntent) => void }

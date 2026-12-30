@@ -92,3 +92,33 @@ it("keeps every failure readable, for longer than a notice, without stopping the
   await act(() => vi.advanceTimersByTimeAsync(2_000))
   expect(screen.queryByRole("alert")).toBeNull()
 })
+
+it("does not cover the options of a sheet, and keeps the failures for when it closes", async () => {
+  const globals = readFileSync("src/styles/globals.css", "utf8")
+  const selector = /^(:root:has\([^{]*) \{\n\s+z-index/m.exec(globals)?.[1] ?? "none"
+  const covered = () => [...document.querySelectorAll(selector)].map((toaster) => toaster.textContent)
+  const sheet = (open: boolean) => (
+    <Sheet open={open}>
+      <SheetContent side="bottom">
+        <SheetTitle>Deu o quê?</SheetTitle>
+      </SheetContent>
+    </Sheet>
+  )
+  toastFailure("Gol de Guga não foi registrado.")
+  toastNotice("Gol de Rafa registrado")
+  await screen.findByText("Gol de Rafa registrado")
+  expect(covered()).toEqual([])
+  const { rerender } = render(sheet(true))
+  await screen.findByRole("dialog")
+  expect(covered().sort()).toEqual(["Gol de Guga não foi registrado.", "Gol de Rafa registrado"])
+  toastFailure("Gol de Dudu não foi registrado.")
+  await act(() => vi.advanceTimersByTimeAsync(30_000))
+  expect(screen.getAllByRole("alert")).toHaveLength(2)
+
+  rerender(sheet(false))
+  expect(covered()).toEqual([])
+  await act(() => vi.advanceTimersByTimeAsync(9_000))
+  expect(screen.getAllByRole("alert")).toHaveLength(2)
+  await act(() => vi.advanceTimersByTimeAsync(2_000))
+  expect(screen.queryByRole("alert")).toBeNull()
+})

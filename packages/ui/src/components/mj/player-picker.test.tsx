@@ -83,3 +83,10 @@ it("says the message of the screen, without a search, when there is nobody", () 
   expect(screen.queryByRole("searchbox")).toBeNull()
   expect(screen.queryByText("Time Azul")).toBeNull()
 })
+
+it("without the search, has only the people", () => {
+  open({ searchable: false })
+
+  expect(screen.queryByRole("searchbox")).toBeNull()
+  expect(shownNames()).toEqual(["JJoão", "DDudu", "MMarcão"])
+})

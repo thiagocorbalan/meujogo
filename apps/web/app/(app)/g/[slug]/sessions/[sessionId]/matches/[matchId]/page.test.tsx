@@ -332,12 +332,14 @@ describe("RN-072: pausing and resuming", () => {
       api.handlers[GET] = () => Response.json(answered)
       return Response.json(answered)
     }
+    pass(1)
     fireEvent.click(button("Pausar o cronômetro"))
     await waitFor(() => expect(api.writes()).toHaveLength(2))
     await settled(api)
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
     expect(idOf(1)).toBe(idOf(0))
 
+    pass(1)
     fireEvent.click(button("Pausar o cronômetro"))
     await waitFor(() => expect(api.writes()).toHaveLength(3))
     expect(idOf(2)).not.toBe(idOf(1))
@@ -753,6 +755,37 @@ describe("RN-066 and RN-067: own goal and penalty", () => {
     expect(await screen.findByText("Gol de pênalti de Caio registrado")).toBeDefined()
   })
 
+  test("the second tap on the player does not close the sheet from the outside", async () => {
+    await open()
+    const tapOutside = () => {
+      const outside = document.querySelector("[data-slot=sheet-overlay]")!
+      fireEvent.pointerDown(outside)
+      fireEvent.mouseDown(outside)
+      fireEvent.click(outside)
+    }
+    fireEvent.click(button("Pênalti"))
+    await choose("Quem bate?", "Caio")
+    pass(0.4)
+    tapOutside()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    expect(screen.getByRole("dialog", { name: "Deu o quê?" })).toBeDefined()
+
+    pass(0.2)
+    tapOutside()
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    fireEvent.click(button("Pênalti"))
+    expect(await screen.findByRole("group", { name: "Quem bate?" })).toBeDefined()
+  })
+
+  test.each(["Gol contra", "Pênalti"])("\"%s\" opens at the question, with nothing that brings the keyboard up", async (action) => {
+    await open()
+    fireEvent.click(button(action))
+    const title = await screen.findByRole("heading", { name: /^Quem/ })
+
+    await waitFor(() => expect(document.activeElement).toBe(title))
+    expect(screen.queryByRole("searchbox")).toBeNull()
+  })
+
   test("a save counts for nobody when the other team has no goalkeeper", async () => {
     await open()
     fireEvent.click(button("Pênalti"))
@@ -765,6 +798,7 @@ describe("RN-066 and RN-067: own goal and penalty", () => {
     const api = await open()
     fireEvent.click(button("Pênalti"))
     await choose("Quem bate?", "Ana")
+    settle()
     fireEvent.click(await screen.findByRole("button", { name: /Fechar/ }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 

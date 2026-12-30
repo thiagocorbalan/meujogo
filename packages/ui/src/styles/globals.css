@@ -398,3 +398,9 @@
     flex-basis: 8rem;
   }
 }
+
+/* What the match tells goes under a sheet, where it would cover the options. */
+:root:has([data-slot="sheet-content"][data-open]) [data-sonner-toaster][data-y-position="bottom"],
+:root:has([data-slot="sheet-content"][data-open]) [data-sonner-toaster].toaster-failures {
+  z-index: 40;
+}

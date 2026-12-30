@@ -368,6 +368,23 @@ describe("RN-072: pausing and resuming", () => {
     expect(shown().pauses).toEqual(pauses)
   })
 
+  test.each([120, 250])("a second tap %i ms later does not undo the first, even with its answer already here", async (gapMs) => {
+    const tapTwice = async (first: "pause" | "resume", second: "pause" | "resume") => {
+      const { settled } = submit({ type: first })
+      await arrive()
+      gateway.accept(matchWith(gateway.sent.at(-1)!, 60))
+      await settled
+      gateway.loaded = server.match
+      deviceMs += gapMs
+      expect(commands.submit({ type: second })).toEqual({ status: "ignored" })
+      deviceMs += 500
+    }
+    await tapTwice("pause", "resume")
+    await tapTwice("resume", "pause")
+
+    expect(gateway.sent.map(({ type }) => type)).toEqual(["pause", "resume"])
+  })
+
   test("one at a time, so that a double tap does not undo itself", async () => {
     const { settled } = submit({ type: "pause" })
     expect(commands.submit({ type: "pause" })).toEqual({ status: "ignored" })
@@ -377,6 +394,7 @@ describe("RN-072: pausing and resuming", () => {
     await settled
 
     expect(commands.submit({ type: "pause" })).toEqual({ status: "ignored" })
+    deviceMs += 501
     submit({ type: "resume" })
     expect(shown().pauses[0]?.resumedAt).toBe(instant(60))
   })

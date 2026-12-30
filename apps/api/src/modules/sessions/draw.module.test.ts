@@ -689,7 +689,7 @@ describe("canSave says what saving answers", () => {
           queue: replaceIn(opened.queue, late, first),
         })
       ).toBe(true)
-      await mark(first === late ? String(one[1]) : String(other[0]), "declined")
+      await mark(String(other[0]), "declined")
       expect(await canSave({ ...(await open()), keepTeams: true })).toBe(true)
     }
   )

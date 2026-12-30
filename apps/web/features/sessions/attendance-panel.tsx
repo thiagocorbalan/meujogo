@@ -75,7 +75,7 @@ function LoadedAttendance({ attendance, readAt, session, isOperator, savingIds, 
           onPromote={isOperator ? (player, teamId) => onSave(player, { teamId }) : undefined}
         />
       ) : null}
-      <AttendanceHero counter={counter} isOpen={isGameOpen}>
+      <AttendanceHero counter={counter} players={players} isOpen={isGameOpen}>
         {isOperator ? null : (
           <MyAttendanceAnswer
             attendance={attendance}

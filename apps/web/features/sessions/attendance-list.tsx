@@ -23,8 +23,6 @@ const FILTERS: readonly Filter[] = [
   { value: "declined", label: "Não vão", empty: "Ninguém disse que não vai." },
 ]
 
-const OUTFIELD = "Linha"
-
 /** How many confirmed players of a section are seen before the rest is asked for. */
 const CONFIRMED_SEEN = 4
 
@@ -46,7 +44,7 @@ export function AttendanceList({ players, session, isOperator, onOpen, listRef }
   const found = sortForList(matching.filter((player) => matchesSearch(player, search)))
   const sections = [
     { title: "Goleiros", players: found.filter((player) => isGoalkeeper(player, session)) },
-    { title: OUTFIELD, players: found.filter((player) => !isGoalkeeper(player, session)) },
+    { title: "Linha", players: found.filter((player) => !isGoalkeeper(player, session)) },
   ].filter((section) => section.players.length > 0)
   const isShort = !isOperator && !isExpanded && filter.value === "all"
 
@@ -123,25 +121,14 @@ function PlayersSection({ title, players, onOpen, onExpand }: PlayersSectionProp
             onClick={onExpand}
           />
         ) : hidden.includes(player) ? null : (
-          <PlayerRow
-            key={player.id}
-            player={player}
-            isGoalkeeperInField={title === OUTFIELD && player.position === "goalkeeper"}
-            onOpen={onOpen(player)}
-          />
+          <PlayerRow key={player.id} player={player} onOpen={onOpen(player)} />
         )
       )}
     </ListGroup>
   )
 }
 
-type PlayerRowProps = {
-  player: AttendancePlayer
-  isGoalkeeperInField: boolean
-  onOpen?: () => void
-}
-
-function PlayerRow({ player, isGoalkeeperInField, onOpen }: PlayerRowProps) {
+function PlayerRow({ player, onOpen }: { player: AttendancePlayer; onOpen?: () => void }) {
   return (
     <ListRow
       height="tall"
@@ -152,7 +139,6 @@ function PlayerRow({ player, isGoalkeeperInField, onOpen }: PlayerRowProps) {
         <>
           {player.isMe ? "Você · " : null}
           {player.type === "guest" ? "Convidado · " : null}
-          {isGoalkeeperInField ? "Goleiro · " : null}
           ELO <span className="font-num font-semibold">{player.elo}</span>
         </>
       }

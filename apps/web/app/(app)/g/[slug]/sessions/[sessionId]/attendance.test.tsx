@@ -114,6 +114,22 @@ describe("the hero", () => {
     expect(text).not.toContain("Goleiros")
   })
 
+  test("counts the queue and everybody who confirmed, out of the list", async () => {
+    const goalkeeper = { ...marcao, status: "confirmed" as const }
+    const queued = attendancePlayerOf({ name: "Igor", status: "queued", queuePosition: 1 })
+    await open(attendanceOf({ players: [dudu, guga, goalkeeper, queued] }))
+
+    const text = document.querySelector('[data-slot="hero"]')?.textContent
+    expect(text).toContain("para o próximo time · 1 na fila")
+    expect(text).toContain("Total 2 de 4")
+  })
+
+  test("does not speak of a queue that has nobody", async () => {
+    await open(attendanceOf({ players: [dudu] }))
+
+    expect(document.querySelector('[data-slot="hero"]')?.textContent).not.toContain("na fila")
+  })
+
   test("is the only one, and the day, the court and the way there stay on the screen", async () => {
     await open(attendanceOf())
 
@@ -338,7 +354,7 @@ describe("the list", () => {
 
     expect(screen.queryByRole("heading", { name: "Goleiros" })).toBeNull()
     expect(rows()).toHaveLength(4)
-    expect(rowOf("Marcão").textContent).toContain("Goleiro · ELO 1200")
+    expect(rowOf("Marcão").textContent).toBe("MMarcãoELO 1200Sem resposta")
   })
 
   test("filters by the answer", async () => {

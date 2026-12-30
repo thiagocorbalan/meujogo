@@ -382,6 +382,27 @@ it("limits the openings of an account to 60 a minute, the refused ones too", asy
   expect((await open("rui")).response.status).toBe(200)
 })
 
+it("refuses with 503 when the server is full, and logs only how many there are", async () => {
+  const warn = vi.spyOn(Logger.prototype, "warn")
+  for (let index = 0; index < 1000; index++) {
+    hub.open(
+      { groupId: "racha", sessionId: TONIGHT, userId: String(index) },
+      { receive: () => {}, end: () => {} },
+      async () => {}
+    )
+  }
+
+  for (const account of ["ana", "rui"]) {
+    const { response } = await open(account)
+    expect(response.status).toBe(503)
+    expect(await codeOf(response)).toBe("live_updates_unavailable")
+  }
+
+  expect(warn.mock.calls).toEqual([
+    ["Live updates are full (1000 connections)"],
+  ])
+})
+
 it("ends every channel when the server stops, and does not hold it", async () => {
   const listeners = [await open("ana"), await open("rui")]
   await Promise.all(listeners.map(({ until }) => until("ready")))

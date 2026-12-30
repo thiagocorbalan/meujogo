@@ -14,7 +14,10 @@ const REQUEST = {
 }
 
 function setUp({ exists = true, userId = "ana", groupId = "group_1" } = {}) {
-  const hub = new LiveHub(() => {})
+  const hub = new LiveHub(
+    () => {},
+    () => {}
+  )
   const authenticate = vi.fn(async () => ({ id: userId }) as AuthenticatedUser)
   const authorize = vi.fn(async () => ({ groupId }) as GroupAccess)
   const useCase = new ListenToSession(

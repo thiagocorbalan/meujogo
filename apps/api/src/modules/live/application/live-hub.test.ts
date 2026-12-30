@@ -10,11 +10,17 @@ const GOAL = { type: "update", changes: ["match"], matchId: "match_1" }
 
 let hub: LiveHub
 let failures: unknown[]
+/** How many connections there were when each fill was reported. */
+let refusals: number[]
 
 beforeEach(() => {
   vi.useFakeTimers()
   failures = []
-  hub = new LiveHub((error) => failures.push(error))
+  refusals = []
+  hub = new LiveHub(
+    (error) => failures.push(error),
+    (connections) => refusals.push(connections)
+  )
 })
 
 afterEach(() => {
@@ -232,6 +238,39 @@ describe("LiveHub", () => {
 
       channel.close()
       expect(() => listen({ userId: "rui" })).not.toThrow()
+    })
+
+    it("reports once that it is full, and again only after it had room", () => {
+      const channels = Array.from({ length: 1000 }, (_, index) =>
+        listen({ userId: `user_${String(index)}` })
+      )
+      const refuse = () =>
+        expect(() => listen({ userId: "rui" })).toThrow(
+          LiveUpdatesUnavailableError
+        )
+      const leave = (count: number) => {
+        for (const { channel } of channels.splice(0, count)) channel.close()
+      }
+      const enter = (count: number) => {
+        for (let index = 0; index < count; index++) {
+          channels.push(listen({ userId: `new_${String(index)}` }))
+        }
+      }
+      expect(refusals).toEqual([])
+
+      refuse()
+      refuse()
+      expect(refusals).toEqual([1000])
+
+      leave(1)
+      enter(1)
+      refuse()
+      expect(refusals).toEqual([1000])
+
+      leave(100)
+      enter(100)
+      refuse()
+      expect(refusals).toEqual([1000, 1000])
     })
 
     it("lets an account trade its oldest one for another", () => {

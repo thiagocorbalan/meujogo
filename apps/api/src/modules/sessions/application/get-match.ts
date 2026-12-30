@@ -45,6 +45,8 @@ export class GetMatch {
   ) {}
 
   async execute(ref: MatchRef): Promise<MatchView> {
+    // Before the first read: whoever has two answers keeps the later one, which must not know less.
+    const serverNow = this.now()
     const session = await this.sessions.find(ref)
     if (!session) throw new NotFoundError()
     const roster = await this.rosters.read(ref)
@@ -67,7 +69,7 @@ export class GetMatch {
       score: scoreOf(events, match),
       durationMin: session.config.matchDurationMin,
       lastFinishedAt,
-      serverNow: this.now(),
+      serverNow,
     }
   }
 }

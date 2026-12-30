@@ -31,11 +31,17 @@ const reportFailure = (error: unknown) =>
     `Live updates failed (${error instanceof Error ? error.name : typeof error})`
   )
 
+const reportFull = (connections: number) =>
+  logger.warn(`Live updates are full (${String(connections)} connections)`)
+
 @Global()
 @Module({
   controllers: [LiveController],
   providers: [
-    { provide: LiveHub, useFactory: () => new LiveHub(reportFailure) },
+    {
+      provide: LiveHub,
+      useFactory: () => new LiveHub(reportFailure, reportFull),
+    },
     {
       provide: LIVE_UPDATES,
       inject: [AFTER_COMMIT, LiveHub],

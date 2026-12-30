@@ -11,14 +11,21 @@ import {
 } from "./live-channel.js"
 
 const MAX_CONNECTIONS = 1000
+/** Down to here it had room, and the next time it is full is another one. */
+const CONNECTIONS_WITH_ROOM = 900
 const MAX_CONNECTIONS_PER_ACCOUNT = 10
 
 /** Who is listening now, in the memory of this server. */
 export class LiveHub implements LiveUpdates {
   private readonly channels = new Set<LiveChannel>()
   private isStopped = false
+  private isFullReported = false
 
-  constructor(private readonly reportFailure: (error: unknown) => void) {}
+  constructor(
+    private readonly reportFailure: (error: unknown) => void,
+    /** Called once for each time it fills up, at the first one refused. */
+    private readonly reportFull: (connections: number) => void
+  ) {}
 
   get connectionCount(): number {
     return this.channels.size
@@ -38,10 +45,11 @@ export class LiveHub implements LiveUpdates {
     const ofAccount = this.channelsOf(seat.userId)
     if (ofAccount.length >= MAX_CONNECTIONS_PER_ACCOUNT) ofAccount[0]?.end()
     if (this.channels.size >= MAX_CONNECTIONS) {
+      this.noteFull()
       throw new LiveUpdatesUnavailableError()
     }
     const channel = new LiveChannel(seat, listener, confirmAccess, {
-      closed: (closed) => this.channels.delete(closed),
+      closed: (closed) => this.giveBack(closed),
       failed: this.reportFailure,
     })
     this.channels.add(channel)
@@ -60,6 +68,17 @@ export class LiveHub implements LiveUpdates {
   closeAll(): void {
     this.isStopped = true
     for (const channel of this.channels) channel.end()
+  }
+
+  private noteFull(): void {
+    if (this.isFullReported) return
+    this.isFullReported = true
+    this.reportFull(this.channels.size)
+  }
+
+  private giveBack(channel: LiveChannel): void {
+    this.channels.delete(channel)
+    if (this.channels.size <= CONNECTIONS_WITH_ROOM) this.isFullReported = false
   }
 
   /** From the oldest to the latest. */

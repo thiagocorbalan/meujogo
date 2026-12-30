@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import { NotEnoughDefaultVestsError } from "../../../kernel/default-vests.js"
+import { VenueArchivedError } from "../../../kernel/venue-archived.error.js"
 import {
   DefaultVenueRequiredError,
-  VenueArchivedError,
   VenueHasSessionsError,
 } from "../domain/venue-errors.js"
 import type { NewVenue, Venue, VenueChanges } from "../domain/venue.js"

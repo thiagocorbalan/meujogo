@@ -1,4 +1,4 @@
-import { VenueArchivedError } from "../domain/venue-errors.js"
+import { VenueArchivedError } from "../../../kernel/venue-archived.error.js"
 import { requireVestPerTeam, type Venue } from "../domain/venue.js"
 import type { VenueRef, VenueRepository } from "./ports/venue-repository.js"
 import { requireVenue } from "./require-venue.js"

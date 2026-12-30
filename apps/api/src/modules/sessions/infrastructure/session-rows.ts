@@ -1,0 +1,57 @@
+import { and, eq, type SQL } from "drizzle-orm"
+import type { Database } from "../../../db/database.js"
+import { gameSession, groupSettings, venue } from "../../../db/schema/index.js"
+import type { SessionRef } from "../application/ports/session-finder.js"
+
+export const VENUE_COLUMNS = {
+  id: venue.id,
+  name: venue.name,
+  address: venue.address,
+  mapsUrl: venue.mapsUrl,
+}
+
+const SESSION_COLUMNS = {
+  id: gameSession.id,
+  startsAt: gameSession.startsAt,
+  status: gameSession.status,
+  plannedMatches: gameSession.plannedMatches,
+  venue: VENUE_COLUMNS,
+  config: configColumnsOf(gameSession),
+}
+
+export function selectSessions(db: Database) {
+  return db
+    .select(SESSION_COLUMNS)
+    .from(gameSession)
+    .innerJoin(venue, eq(venue.id, gameSession.venueId))
+}
+
+export function selectGroupConfig(db: Database, groupId: string) {
+  return db
+    .select(configColumnsOf(groupSettings))
+    .from(groupSettings)
+    .where(eq(groupSettings.groupId, groupId))
+}
+
+export function isSession({ groupId, sessionId }: SessionRef): SQL | undefined {
+  return and(eq(gameSession.groupId, groupId), eq(gameSession.id, sessionId))
+}
+
+function configColumnsOf<
+  Table extends typeof gameSession | typeof groupSettings,
+>(table: Table) {
+  return {
+    fieldPlayersPerTeam: table.fieldPlayersPerTeam,
+    maxTeams: table.maxTeams,
+    sessionDurationMin: table.sessionDurationMin,
+    matchDurationMin: table.matchDurationMin,
+    changeoverEnabled: table.changeoverEnabled,
+    changeoverMin: table.changeoverMin,
+    goalkeeperMode: table.goalkeeperMode,
+    rotationMode: table.rotationMode,
+    leftoverPolicy: table.leftoverPolicy,
+    assistsEnabled: table.assistsEnabled,
+    drawMode: table.drawMode,
+    eloKFactor: table.eloKFactor,
+  }
+}

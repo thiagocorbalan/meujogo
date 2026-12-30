@@ -59,7 +59,9 @@ function setup() {
   const change = (
     overrides: Partial<PlayerRef & { userId: string; role: GroupRole }> = {}
   ) =>
-    new ChangePlayerPhoto(players, images).execute({
+    new ChangePlayerPhoto(players, images, {
+      playersChanged: () => {},
+    }).execute({
       ...player,
       userId: "bia",
       role: "admin",

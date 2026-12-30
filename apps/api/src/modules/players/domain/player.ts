@@ -37,6 +37,12 @@ export interface Player extends NewPlayer {
   readonly removedAt: Date | null
 }
 
+/** The player before and after a write. */
+export interface PlayerUpdate {
+  readonly previous: Player
+  readonly current: Player
+}
+
 export type PlayerInput = Partial<PlayerProfile> & Pick<PlayerProfile, "name">
 
 export type PlayerChanges = Partial<
@@ -48,6 +54,14 @@ export interface OwnPlayerChanges {
   readonly name?: string | undefined
   readonly nickname?: string | null | undefined
 }
+
+const SHOWN_IN_GAMES = [
+  "name",
+  "nickname",
+  "position",
+  "type",
+  "status",
+] as const satisfies readonly (keyof Player)[]
 
 const PORTUGUESE_ORDER = new Intl.Collator("pt-BR")
 
@@ -68,6 +82,11 @@ export function playerChanges(
   now: Date
 ): PlayerChanges {
   return ratesAttributes(input) ? { ...input, attributesRatedAt: now } : input
+}
+
+/** Whether the write changed what every member sees in the games. */
+export function changesGames({ previous, current }: PlayerUpdate): boolean {
+  return SHOWN_IN_GAMES.some((field) => previous[field] !== current[field])
 }
 
 /** To decide by it, lock the player first. */

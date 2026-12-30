@@ -1,6 +1,7 @@
 import { Module, type Provider } from "@nestjs/common"
 import { DATABASE, type Database } from "../../db/database.js"
 import { IMAGE_STORE, type ImageStore } from "../../kernel/image-store.js"
+import { OPEN_GAMES, type OpenGames } from "../../kernel/open-games.js"
 import { PLAYER_GAMES, type PlayerGames } from "../../kernel/player-games.js"
 import {
   TRANSACTION_RUNNER,
@@ -49,23 +50,25 @@ const providers: Provider[] = [
   },
   {
     provide: CreatePlayer,
-    inject: [PLAYER_REPOSITORY],
-    useFactory: (players: PlayerRepository) => new CreatePlayer(players, now),
+    inject: [PLAYER_REPOSITORY, OPEN_GAMES],
+    useFactory: (players: PlayerRepository, openGames: OpenGames) =>
+      new CreatePlayer(players, openGames, now),
   },
   {
     provide: CreatePlayersBatch,
-    inject: [PLAYER_REPOSITORY],
-    useFactory: (players: PlayerRepository) =>
-      new CreatePlayersBatch(players, now),
+    inject: [PLAYER_REPOSITORY, OPEN_GAMES],
+    useFactory: (players: PlayerRepository, openGames: OpenGames) =>
+      new CreatePlayersBatch(players, openGames, now),
   },
   {
     provide: UpdatePlayer,
-    inject: [PLAYER_REPOSITORY, PLAYER_GAMES, TRANSACTION_RUNNER],
+    inject: [PLAYER_REPOSITORY, PLAYER_GAMES, TRANSACTION_RUNNER, OPEN_GAMES],
     useFactory: (
       players: PlayerRepository,
       games: PlayerGames,
-      transactions: TransactionRunner
-    ) => new UpdatePlayer(players, games, transactions, now),
+      transactions: TransactionRunner,
+      openGames: OpenGames
+    ) => new UpdatePlayer(players, games, transactions, openGames, now),
   },
   {
     provide: RatePlayers,
@@ -74,17 +77,19 @@ const providers: Provider[] = [
   },
   {
     provide: UpdateMyPlayer,
-    inject: [PLAYER_REPOSITORY],
-    useFactory: (players: PlayerRepository) => new UpdateMyPlayer(players),
+    inject: [PLAYER_REPOSITORY, OPEN_GAMES],
+    useFactory: (players: PlayerRepository, openGames: OpenGames) =>
+      new UpdateMyPlayer(players, openGames),
   },
   {
     provide: ChangePlayerStatus,
-    inject: [PLAYER_REPOSITORY, PLAYER_GAMES, TRANSACTION_RUNNER],
+    inject: [PLAYER_REPOSITORY, PLAYER_GAMES, TRANSACTION_RUNNER, OPEN_GAMES],
     useFactory: (
       players: PlayerRepository,
       games: PlayerGames,
-      transactions: TransactionRunner
-    ) => new ChangePlayerStatus(players, games, transactions),
+      transactions: TransactionRunner,
+      openGames: OpenGames
+    ) => new ChangePlayerStatus(players, games, transactions, openGames),
   },
   {
     provide: DeactivatePlayer,
@@ -98,15 +103,21 @@ const providers: Provider[] = [
   },
   {
     provide: DeletePlayer,
-    inject: [PLAYER_REPOSITORY, IMAGE_STORE],
-    useFactory: (players: PlayerRepository, images: ImageStore) =>
-      new DeletePlayer(players, images),
+    inject: [PLAYER_REPOSITORY, IMAGE_STORE, OPEN_GAMES],
+    useFactory: (
+      players: PlayerRepository,
+      images: ImageStore,
+      openGames: OpenGames
+    ) => new DeletePlayer(players, images, openGames),
   },
   {
     provide: ChangePlayerPhoto,
-    inject: [PLAYER_REPOSITORY, IMAGE_STORE],
-    useFactory: (players: PlayerRepository, images: ImageStore) =>
-      new ChangePlayerPhoto(players, images),
+    inject: [PLAYER_REPOSITORY, IMAGE_STORE, OPEN_GAMES],
+    useFactory: (
+      players: PlayerRepository,
+      images: ImageStore,
+      openGames: OpenGames
+    ) => new ChangePlayerPhoto(players, images, openGames),
   },
 ]
 

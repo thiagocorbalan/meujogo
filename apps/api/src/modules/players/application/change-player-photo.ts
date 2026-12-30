@@ -1,13 +1,15 @@
 import { ForbiddenError, NotFoundError } from "../../../kernel/domain-error.js"
 import { hasMinimumRole, type GroupRole } from "../../../kernel/group-role.js"
 import type { ImageStore } from "../../../kernel/image-store.js"
+import type { OpenGames } from "../../../kernel/open-games.js"
 import { requireNotRemoved } from "../domain/player.js"
 import type { PlayerRef, PlayerRepository } from "./ports/player-repository.js"
 
 export class ChangePlayerPhoto {
   constructor(
     private readonly players: Pick<PlayerRepository, "find" | "replaceAvatar">,
-    private readonly images: ImageStore
+    private readonly images: ImageStore,
+    private readonly openGames: Pick<OpenGames, "playersChanged">
   ) {}
 
   async execute(
@@ -20,6 +22,7 @@ export class ChangePlayerPhoto {
     await this.authorize(input)
     const key = await this.images.save(input.content)
     const previousKey = await this.replace(input, key)
+    this.openGames.playersChanged(input.groupId)
     if (previousKey) await this.images.delete(previousKey)
     return this.images.urlOf(key)
   }

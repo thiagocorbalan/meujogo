@@ -16,7 +16,10 @@ import { AUTHORIZE_GROUP_MEMBER } from "../kernel/group-access.js"
 import { hasMinimumRole, type GroupRole } from "../kernel/group-role.js"
 import { IMAGE_STORE } from "../kernel/image-store.js"
 import { LIVE_UPDATES } from "../kernel/live-updates.js"
-import { TRANSACTION_RUNNER } from "../kernel/transaction-runner.js"
+import {
+  AFTER_COMMIT,
+  TRANSACTION_RUNNER,
+} from "../kernel/transaction-runner.js"
 import { VENUE_VESTS } from "../kernel/venue-vests.js"
 import { AfterCommitLiveUpdates } from "../modules/live/infrastructure/after-commit-live-updates.js"
 import { ACCOUNT_ATTENDANCE } from "../modules/sessions/application/ports/account-attendance.js"
@@ -32,6 +35,7 @@ import {
   MATCH_READER,
   MATCH_WRITER,
 } from "../modules/sessions/application/ports/match-store.js"
+import { OPEN_GAMES_READER } from "../modules/sessions/application/ports/open-games-reader.js"
 import { PLAYER_ATTRIBUTES_READER } from "../modules/sessions/application/ports/player-attributes-reader.js"
 import { PLAYER_REGISTRY } from "../modules/sessions/application/ports/player-registry.js"
 import { SESSION_FINDER } from "../modules/sessions/application/ports/session-finder.js"
@@ -67,6 +71,7 @@ export async function openSessionsApp(
   const shared = [
     { provide: DATABASE, useValue: null },
     { provide: TRANSACTION_RUNNER, useValue: store },
+    { provide: AFTER_COMMIT, useValue: store },
     { provide: VENUE_VESTS, useValue: store.venueVests },
     {
       provide: LIVE_UPDATES,
@@ -139,6 +144,7 @@ export async function openSessionsApp(
     SESSION_FINDER,
     SESSION_LOCK,
     OPEN_SESSIONS_LOCK,
+    OPEN_GAMES_READER,
     ROSTER_READER,
     ATTENDANCE_WRITER,
     PLAYER_REGISTRY,

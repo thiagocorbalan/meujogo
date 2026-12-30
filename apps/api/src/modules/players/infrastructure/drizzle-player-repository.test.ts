@@ -251,7 +251,12 @@ describe("DrizzlePlayerRepository by id (RN-002)", () => {
   const verbsOf = (queries: Query[]) =>
     queries.map(({ text }) => text.split(" ")[0])
 
-  /** The lock reads only when the player was removed, last in every selection. */
+  const RENAMED = [...ROW.slice(0, 3), "Gu", ...ROW.slice(4)]
+  const beforeRenaming = (query: Query) => [
+    query.text.startsWith("select") ? RENAMED : ROW,
+  ]
+
+  /** When the player was removed comes last in every selection. */
   const answeringPlayer = (removedAt: string | null) =>
     repositoryAnswering(({ text }) => {
       if (!text.startsWith("select")) return [ROW]
@@ -268,9 +273,12 @@ describe("DrizzlePlayerRepository by id (RN-002)", () => {
   })
 
   it("locks the row and updates only what changed, only inside the group", async () => {
-    const { players, queries } = answeringPlayer(null)
+    const { players, queries } = repositoryAnswering(beforeRenaming)
 
-    await expect(players.update(ref, { nickname: null })).resolves.toEqual(guga)
+    await expect(players.update(ref, { nickname: null })).resolves.toEqual({
+      previous: { ...guga, nickname: "Gu" },
+      current: guga,
+    })
     expect(verbsOf(queries)).toEqual(["begin", "select", "update", "commit"])
     expect(queries[1]?.text).toContain(`${IN_GROUP} for no key update`)
     expect(queries[2]?.text).toContain(
@@ -312,18 +320,28 @@ describe("DrizzlePlayerRepository by id (RN-002)", () => {
   })
 
   it("updates the player of the account, without touching what did not come", async () => {
-    const { players, queries } = repositoryAnswering(() => [ROW])
+    const { players, queries } = repositoryAnswering(beforeRenaming)
 
-    await players.updateOwn(
-      { groupId: "group_1", userId: "user_1" },
-      { name: undefined, nickname: "Guga" }
+    await expect(
+      players.updateOwn(
+        { groupId: "group_1", userId: "user_1" },
+        { name: undefined, nickname: "Guga" }
+      )
+    ).resolves.toEqual({
+      previous: { ...guga, nickname: "Gu" },
+      current: guga,
+    })
+
+    expect(verbsOf(queries)).toEqual(["begin", "select", "update", "commit"])
+    expect(queries[1]?.text).toContain(
+      `where ("player"."group_id" = $1 and "player"."user_id" = $2) for no key update`
     )
-
-    expect(queries[0]?.text).toContain(
+    expect(queries[1]?.params).toEqual(["group_1", "user_1"])
+    expect(queries[2]?.text).toContain(
       `set "nickname" = $1, "updated_at" = $2 ` +
         `where ("player"."group_id" = $3 and "player"."user_id" = $4)`
     )
-    expect(queries[0]?.params.slice(2)).toEqual(["group_1", "user_1"])
+    expect(queries[2]?.params.slice(2)).toEqual(["group_1", "user_1"])
   })
 
   it("answers null when the group has no such player", async () => {

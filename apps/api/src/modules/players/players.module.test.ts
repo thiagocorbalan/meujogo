@@ -22,6 +22,7 @@ import {
 import { AUTHORIZE_GROUP_MEMBER } from "../../kernel/group-access.js"
 import { hasMinimumRole, type GroupRole } from "../../kernel/group-role.js"
 import { IMAGE_STORE } from "../../kernel/image-store.js"
+import { OPEN_GAMES } from "../../kernel/open-games.js"
 import {
   PLAYER_GAMES,
   type PlayerGoalChange,
@@ -106,8 +107,10 @@ class InMemoryPlayers implements PlayerRepository {
 
   async update(ref: PlayerRef, changes: PlayerChanges) {
     const row = await this.find(ref)
-    if (row) requireNotRemoved(row)
-    return row && Object.assign(row, changes)
+    if (!row) return null
+    requireNotRemoved(row)
+    const previous = { ...row }
+    return { previous, current: Object.assign(row, changes) }
   }
 
   async rate(
@@ -143,7 +146,10 @@ class InMemoryPlayers implements PlayerRepository {
     const changed = Object.entries(changes).filter(
       ([, value]) => value !== undefined
     )
-    return row ? Object.assign(row, Object.fromEntries(changed)) : null
+    if (!row) return null
+    const previous = { ...row }
+    const current = Object.assign(row, Object.fromEntries(changed))
+    return { previous, current }
   }
 
   async replaceAvatar(ref: PlayerRef, avatarKey: string) {
@@ -168,6 +174,8 @@ const inTransaction = <Result>(work: () => Promise<Result>) => work()
 
 let players: InMemoryPlayers
 let changes: (PlayerStatusChange | PlayerGoalChange)[]
+/** The group of each time that the open games were told. */
+let told: string[]
 let images: Set<string>
 let app: INestApplication
 let url: string
@@ -175,6 +183,7 @@ let url: string
 beforeEach(async () => {
   players = new InMemoryPlayers()
   changes = []
+  told = []
   images = new Set()
   const shared = [
     { provide: DATABASE, useValue: null },
@@ -182,11 +191,19 @@ beforeEach(async () => {
     {
       provide: PLAYER_GAMES,
       useValue: {
-        statusChanged: async (change: PlayerStatusChange) =>
-          void changes.push(change),
-        moveToGoal: async (change: PlayerGoalChange) =>
-          void changes.push(change),
+        statusChanged: async (change: PlayerStatusChange) => {
+          changes.push(change)
+          return false
+        },
+        moveToGoal: async (change: PlayerGoalChange) => {
+          changes.push(change)
+          return false
+        },
       },
+    },
+    {
+      provide: OPEN_GAMES,
+      useValue: { playersChanged: (groupId: string) => told.push(groupId) },
     },
     {
       provide: IMAGE_STORE,
@@ -864,6 +881,27 @@ describe("PATCH players/:id", () => {
     expect((await send("ana", "PATCH", `/${id}`, { elo: 3000 })).status).toBe(
       400
     )
+  })
+})
+
+describe("the open games", () => {
+  it("are told of each write, in the group of who wrote", async () => {
+    const { id } = await register("Pedro", { userId: "pedro" })
+    expect(told.splice(0)).toEqual(["racha"])
+
+    for (const [account, method, path, body] of [
+      ["ana", "POST", "/batch", { names: ["Um", "Dois"] }],
+      ["ana", "PATCH", `/${id}`, { type: "guest" }],
+      ["pedro", "PATCH", "/me", { nickname: "Pepê" }],
+      ["pedro", "PUT", `/${id}/photo`, photo()],
+      ["ana", "POST", `/${id}/deactivate`, undefined],
+      ["ana", "POST", `/${id}/reactivate`, undefined],
+      ["ana", "DELETE", `/${id}`, undefined],
+    ] as const) {
+      const { status } = await send(account, method, path, body)
+      expect(status).toBeLessThan(300)
+      expect([path, told.splice(0)]).toEqual([path, ["racha"]])
+    }
   })
 })
 

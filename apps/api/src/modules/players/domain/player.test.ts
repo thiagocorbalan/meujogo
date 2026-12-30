@@ -1,7 +1,47 @@
 import { describe, expect, it } from "vitest"
-import { compareForRating, newPlayer, playerChanges } from "./player.js"
+import {
+  changesGames,
+  compareForRating,
+  newPlayer,
+  playerChanges,
+  type Player,
+} from "./player.js"
 
 const now = new Date("2026-12-26T18:00:00Z")
+
+describe("changesGames", () => {
+  const previous: Player = {
+    ...newPlayer({ name: "Gustavo" }, { initialElo: 1200, now }),
+    id: "player_1",
+    userId: null,
+    avatarKey: null,
+    removedAt: null,
+  }
+  const isTold = (changes: Partial<Player>) =>
+    changesGames({ previous, current: { ...previous, ...changes } })
+
+  it.each([
+    { name: "Guga" },
+    { nickname: "Guga" },
+    { position: "goalkeeper" },
+    { type: "guest" },
+    { status: "inactive" },
+  ] as const)("sees %o", (changes) => {
+    expect(isTold(changes)).toBe(true)
+  })
+
+  it.each([
+    {},
+    {
+      skill: "high",
+      fieldPosition: "attack",
+      pace: "fast",
+      attributesRatedAt: now,
+    },
+  ] as const)("does not see %o", (changes) => {
+    expect(isTold(changes)).toBe(false)
+  })
+})
 
 describe("newPlayer (RN-151, RN-215)", () => {
   it("fills everything but the name", () => {

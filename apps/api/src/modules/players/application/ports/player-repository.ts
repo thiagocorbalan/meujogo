@@ -6,6 +6,7 @@ import type {
   PlayerChanges,
   PlayerRating,
   PlayerStatus,
+  PlayerUpdate,
 } from "../../domain/player.js"
 
 export const PLAYER_REPOSITORY = Symbol("PlayerRepository")
@@ -32,7 +33,7 @@ export interface PlayerRepository {
   create(groupId: string, players: readonly NewPlayer[]): Promise<Player[]>
   list(filter: { groupId: string; status?: PlayerStatus }): Promise<Player[]>
   find(ref: PlayerRef): Promise<Player | null>
-  update(ref: PlayerRef, changes: PlayerChanges): Promise<Player | null>
+  update(ref: PlayerRef, changes: PlayerChanges): Promise<PlayerUpdate | null>
   /** Saves all or none, in any order; `null` when the group misses one of them. */
   rate(
     groupId: string,
@@ -42,7 +43,7 @@ export interface PlayerRepository {
   updateOwn(
     owner: PlayerOwner,
     changes: OwnPlayerChanges
-  ): Promise<Player | null>
+  ): Promise<PlayerUpdate | null>
   /** Two calls at the same time never return the same previous key. */
   replaceAvatar(
     ref: PlayerRef,

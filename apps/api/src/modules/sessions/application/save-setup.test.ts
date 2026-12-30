@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { ForbiddenError, NotFoundError } from "../../../kernel/domain-error.js"
-import type { VenueVests, VestAddition } from "../../../kernel/venue-vests.js"
+import type { OpenGames } from "../../../kernel/open-games.js"
+import type {
+  VenueRef,
+  VenueVests,
+  VestAddition,
+} from "../../../kernel/venue-vests.js"
 import {
   GoalkeepersLockedError,
   InvalidSetupError,
@@ -54,7 +59,8 @@ class FakePorts
     SetupReader,
     SetupWriter,
     VenueVests,
-    LiveUpdates
+    LiveUpdates,
+    OpenGames
 {
   readonly steps: string[] = []
   status: SessionStatus = "drawn"
@@ -97,6 +103,14 @@ class FakePorts
 
   publish({ groupId, sessionId, changes }: SessionChange) {
     this.steps.push(`publish ${changes.join()} of ${sessionId}, ${groupId}`)
+  }
+
+  playersChanged() {
+    throw new Error("No player changes in the setup")
+  }
+
+  venueChanged({ groupId, venueId }: VenueRef) {
+    this.steps.push(`publish ${venueId} of ${groupId}`)
   }
 
   async saveVests() {
@@ -150,7 +164,9 @@ const newVest = (addToVenue: boolean) => ({
 })
 
 const save = (extra: Partial<SaveSetupOrder> = {}) =>
-  new SaveSetup(ports, ports, ports, ports, ports, ports, ports).execute({
+  new SaveSetup(
+    ...([ports, ports, ports, ports, ports, ports, ports, ports] as const)
+  ).execute({
     groupId: "group_1",
     sessionId: "tonight",
     role: "moderator",
@@ -232,7 +248,7 @@ describe("SaveSetup (UC-10)", () => {
         "save setup",
         "add Lima to arena of group_1",
         "commit",
-        "publish teams of tonight, group_1",
+        "publish arena of group_1",
       ])
     }
   )

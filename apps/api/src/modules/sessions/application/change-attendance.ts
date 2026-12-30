@@ -3,6 +3,7 @@ import type {
   LiveUpdates,
   SessionChange,
 } from "../../../kernel/live-updates.js"
+import type { OpenGames } from "../../../kernel/open-games.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import {
   resolveAttendance,
@@ -37,7 +38,8 @@ export class ChangeAttendance {
     private readonly registry: PlayerRegistry,
     private readonly recorder: AttendanceRecorder,
     private readonly now: () => Date,
-    private readonly updates: LiveUpdates
+    private readonly updates: LiveUpdates,
+    private readonly openGames: OpenGames
   ) {}
 
   /** `lockPlayer` runs with the sessions locked, and throws when there is no player. */
@@ -46,7 +48,7 @@ export class ChangeAttendance {
     lockPlayer: () => Promise<string>
   ): Promise<void> {
     const { groupId, sessionId } = order
-    const changed = await this.transactions.run(async () => {
+    const { changes, registration } = await this.transactions.run(async () => {
       const locked = await this.sessions.lockWithNotStarted({
         groupId,
         sessionId,
@@ -56,26 +58,18 @@ export class ChangeAttendance {
       const player = { groupId, playerId: await lockPlayer() }
       const author = { changedBy: order.changedBy, at: this.now() }
 
-      const { registration, changes } = await this.change(
-        order,
-        session,
-        player,
-        author
-      )
-      if (changes.length === 0) return []
-      const here = { groupId, sessionId, changes }
-      if (registration === null) return [here]
-      const others = locked.filter(({ id }) => id !== sessionId)
-      const elsewhere = await this.carryOver(
-        registration,
-        player,
-        others,
-        author
-      )
-      await this.follow(registration, player, sessionId, author)
-      return [here, ...elsewhere]
+      const changed = await this.change(order, session, player, author)
+      if (changed.registration !== null) {
+        const others = locked.filter(({ id }) => id !== sessionId)
+        await this.carryOver(changed.registration, player, others, author)
+        await this.follow(changed.registration, player, sessionId, author)
+      }
+      return changed
     })
-    for (const change of changed) this.updates.publish(change)
+    if (registration !== null) this.openGames.playersChanged(groupId)
+    else if (changes.length > 0) {
+      this.updates.publish({ groupId, sessionId, changes })
+    }
   }
 
   /** The new state of the player in the group is `null` when it stays. */

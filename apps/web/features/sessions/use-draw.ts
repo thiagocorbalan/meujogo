@@ -43,10 +43,13 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   const [drawCount, setDrawCount] = useState(0)
   const [news, setNews] = useState("")
   const [isSaved, setIsSaved] = useState(false)
+  /** The refusal of teams that are older than the attendance: only another draw solves it. */
+  const [outdated, setOutdated] = useState<Error | null>(null)
   const hasOpened = useRef(false)
   // A second tap can come before the screen is drawn again.
   const isAsking = useRef(false)
 
+  const canSave = board !== null && !outdated && canBeSaved(board, session)
   const isLocked = () => isAsking.current || isSaved || isSavingSession(queryClient, slug)
 
   function ask(request: DrawPreviewRequest, { onSuccess, onError }: Outcome) {
@@ -57,7 +60,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
       onError: (error) => {
         setNews("")
         onError?.()
-        dropOldAttendance(error)
+        noteOutdated(error)
       },
       onSettled: () => {
         isAsking.current = false
@@ -74,6 +77,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
       { mode: nextMode, teams, queue: [], keepTeams: false },
       {
         onSuccess: (drawn) => {
+          setOutdated(null)
           setBoard(boardOfPreview(drawn))
           setDrawCount((count) => count + 1)
           setNews(drawn.repeated ? REPEATED_TEXT : "Times sorteados.")
@@ -113,7 +117,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   }
 
   function save() {
-    if (!board?.attendanceVersion || !canBeSaved(board, session) || isLocked()) return
+    if (!board?.attendanceVersion || !canSave || isLocked()) return
     preview.reset()
     saving.mutate(
       { ...idsOf(board), attendanceVersion: board.attendanceVersion },
@@ -122,15 +126,13 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
           setIsSaved(true)
           onSaved()
         },
-        onError: dropOldAttendance,
+        onError: noteOutdated,
       }
     )
   }
 
-  /** The teams stay on the screen, and only another draw can be saved. */
-  function dropOldAttendance(error: Error) {
-    if (codeOf(error) !== "attendance_changed") return
-    setBoard((current) => current && { ...current, attendanceVersion: null })
+  function noteOutdated(error: Error) {
+    if (codeOf(error) === "attendance_changed") setOutdated(error)
   }
 
   function open() {
@@ -158,8 +160,8 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
     isAsking: preview.isPending,
     isDrawing: preview.isPending && !preview.variables.keepTeams,
     isSaving: saving.isPending || isSaved,
-    canSave: board !== null && canBeSaved(board, session),
-    failure: preview.error ?? saving.error,
+    canSave,
+    failure: preview.error ?? saving.error ?? outdated,
     draw,
     retry: open,
     move,

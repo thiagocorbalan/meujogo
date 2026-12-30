@@ -385,6 +385,19 @@ describe("saving", () => {
     await waitFor(() => expect(api.writes().at(-1)?.body).toMatchObject({ attendanceVersion: "v2" }))
   })
 
+  test("moving somebody does not make up for an attendance that changed", async () => {
+    const api = await open()
+    api.handlers[SAVE] = () => refusal(409, "attendance_changed", CHANGED)
+    fireEvent.click(save())
+    await screen.findByRole("alert")
+    api.handlers[PREVIEW] = () => Response.json({ ...first, attendanceVersion: "v2" })
+    await move("Ana", "Fila")
+    await waitFor(() => expect(news()).toContain("Ana foi"))
+
+    expect(isDisabled(save())).toBe(true)
+    expect(screen.getByRole("alert").textContent).toBe(CHANGED)
+  })
+
   test("after the 1st match started, says it and leaves nothing to save", async () => {
     const api = await open()
     api.handlers[SAVE] = () => refusal(409, "teams_locked", LOCKED)

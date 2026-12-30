@@ -3,7 +3,7 @@ export const PLAYER_GAMES = Symbol("PlayerGames")
 export interface PlayerStatusChange {
   readonly groupId: string
   readonly playerId: string
-  readonly status: "active" | "injured" | "inactive"
+  readonly status: "active" | "inactive"
   /** The account of who changed it. */
   readonly changedBy: string
 }

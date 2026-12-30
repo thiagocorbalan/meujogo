@@ -7,6 +7,7 @@ import {
   type TransactionRunner,
 } from "../../kernel/transaction-runner.js"
 import { ChangePlayerPhoto } from "./application/change-player-photo.js"
+import { ChangePlayerStatus } from "./application/change-player-status.js"
 import { CreatePlayer } from "./application/create-player.js"
 import { CreatePlayersBatch } from "./application/create-players-batch.js"
 import { DeactivatePlayer } from "./application/deactivate-player.js"
@@ -73,22 +74,23 @@ const providers: Provider[] = [
     useFactory: (players: PlayerRepository) => new UpdateMyPlayer(players),
   },
   {
-    provide: DeactivatePlayer,
+    provide: ChangePlayerStatus,
     inject: [PLAYER_REPOSITORY, PLAYER_GAMES, TRANSACTION_RUNNER],
     useFactory: (
       players: PlayerRepository,
       games: PlayerGames,
       transactions: TransactionRunner
-    ) => new DeactivatePlayer(players, games, transactions),
+    ) => new ChangePlayerStatus(players, games, transactions),
+  },
+  {
+    provide: DeactivatePlayer,
+    inject: [ChangePlayerStatus],
+    useFactory: (players: ChangePlayerStatus) => new DeactivatePlayer(players),
   },
   {
     provide: ReactivatePlayer,
-    inject: [PLAYER_REPOSITORY, PLAYER_GAMES, TRANSACTION_RUNNER],
-    useFactory: (
-      players: PlayerRepository,
-      games: PlayerGames,
-      transactions: TransactionRunner
-    ) => new ReactivatePlayer(players, games, transactions),
+    inject: [ChangePlayerStatus],
+    useFactory: (players: ChangePlayerStatus) => new ReactivatePlayer(players),
   },
   {
     provide: DeletePlayer,

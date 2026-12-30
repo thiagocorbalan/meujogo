@@ -184,7 +184,11 @@ describe("DrizzlePlayerRegistry (RN-002)", () => {
   it("keeps the injury that is already open, and closes only the open one", async () => {
     const { registry, queries } = using()
 
-    await registry.openInjury({ ...player, sessionId: null, injuredAt: AT })
+    await registry.openInjury({
+      ...player,
+      sessionId: "session_1",
+      injuredAt: AT,
+    })
     await registry.releaseInjury(player, AT)
 
     expect(queries[0]?.text).toMatch(

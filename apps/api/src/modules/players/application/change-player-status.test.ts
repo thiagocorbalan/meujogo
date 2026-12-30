@@ -3,6 +3,7 @@ import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { PlayerGames } from "../../../kernel/player-games.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import type { Player } from "../domain/player.js"
+import { ChangePlayerStatus } from "./change-player-status.js"
 import { DeactivatePlayer } from "./deactivate-player.js"
 import { ReactivatePlayer } from "./reactivate-player.js"
 
@@ -50,7 +51,7 @@ describe.each([
   ["ReactivatePlayer", ReactivatePlayer, "active"],
 ] as const)("%s (RN-034)", (_name, UseCase, status) => {
   const execute = () =>
-    new UseCase(players, games, transactions).execute({
+    new UseCase(new ChangePlayerStatus(players, games, transactions)).execute({
       ...ref,
       changedBy: "ana",
     })

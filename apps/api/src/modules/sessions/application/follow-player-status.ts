@@ -26,13 +26,6 @@ export class FollowPlayerStatus implements PlayerGames {
       const isFound = await this.registry.lock(player)
       if (!isFound) return
       const at = this.now()
-      if (status === "injured") {
-        await this.registry.openInjury({
-          ...player,
-          sessionId: null,
-          injuredAt: at,
-        })
-      }
       if (status === "active") await this.registry.releaseInjury(player, at)
       await this.recorder.carryOver(player, sessions, status, { changedBy, at })
     })

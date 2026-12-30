@@ -54,5 +54,4 @@ export function queueOf(players: readonly RosterPlayer[]): RosterPlayer[] {
     .toSorted((a, b) => (a.queuePosition ?? 0) - (b.queuePosition ?? 0))
 }
 
-/** Only a match puts a team on the field, and sessions have none. */
 export const NO_TEAM_ON_FIELD: readonly string[] = []

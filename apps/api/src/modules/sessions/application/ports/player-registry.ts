@@ -6,8 +6,7 @@ export interface PlayerRef {
 }
 
 export interface Injury extends PlayerRef {
-  /** `null` when it did not come from a session. */
-  readonly sessionId: string | null
+  readonly sessionId: string
   readonly injuredAt: Date
 }
 

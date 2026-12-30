@@ -2,7 +2,7 @@ import { useState } from "react"
 import { comparableVestName, VEST_PALETTE, type Vest as VenueVest } from "@meujogo/shared"
 import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
 import { Vest } from "@meujogo/ui/components/mj/vest"
-import { VestPicker } from "@meujogo/ui/components/mj/vest-picker"
+import { takenMessage, VestPicker } from "@meujogo/ui/components/mj/vest-picker"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@meujogo/ui/components/ui/sheet"
 import { checkVests } from "../courts/court-draft"
 import type { SetupErrors, SetupTeam, TeamVest } from "./setup-draft"
@@ -13,12 +13,14 @@ type SetupVestsProps = {
   vestSet: readonly VenueVest[]
   isAdmin: boolean
   errors: SetupErrors["vests"]
+  /** The name of the team that took the color chosen for each one. */
+  taken: Readonly<Record<string, string>>
   isBusy: boolean
   onChange: (teamId: string, vest: TeamVest) => void
 }
 
 /** The color of each team, which a tap changes. */
-export function SetupVests({ teams, vestSet, isAdmin, errors, isBusy, onChange }: SetupVestsProps) {
+export function SetupVests({ teams, vestSet, isAdmin, errors, taken, isBusy, onChange }: SetupVestsProps) {
   const [picking, setPicking] = useState({ teamId: "", isOpen: false })
   const team = teams.find(({ id }) => id === picking.teamId)
 
@@ -38,7 +40,7 @@ export function SetupVests({ teams, vestSet, isAdmin, errors, isBusy, onChange }
             title={name}
             end={<span className="text-sm font-semibold text-ink">Trocar</span>}
             disabled={isBusy}
-            error={errors[id]}
+            error={errors[id] ?? (taken[id] === undefined ? undefined : takenMessage(taken[id]))}
             onClick={() => setPicking({ teamId: id, isOpen: true })}
           />
         ))}

@@ -1,9 +1,9 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
-import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { Session, Setup } from "@meujogo/shared"
 import { SESSION } from "../../../../../../../features/group-shell/testing"
 import { FakeEventSource } from "../../../../../../../features/live/test-support"
-import { renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
+import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
 import {
   identityOf,
   later,
@@ -24,7 +24,7 @@ vi.mock("next/navigation", () => ({
 }))
 vi.mock("../../../../../../../lib/auth-client", () => ({ authClient: auth }))
 
-const [ana, caio, enzo] = [identityOf("Ana"), identityOf("Caio"), identityOf("Enzo")]
+const [ana, caio, enzo, gil] = [identityOf("Ana"), identityOf("Caio"), identityOf("Enzo"), identityOf("Gil")]
 const teams = sessionTeamsOf([ana], [caio], [enzo])
 const [yellow, red, black] = teams.map(({ id }) => id) as [string, string, string]
 const firstMatch = { teamAId: yellow, teamBId: red }
@@ -117,6 +117,105 @@ test("a choice that names a team that left goes with it, and the notice says so"
 
   expect(screen.getByRole("alert").textContent).toBe(TEAMS_CHANGED)
   expect(chosenIn("Time A")).toBeUndefined()
+})
+
+describe("a color that somebody else gave to another team", () => {
+  const blue = { name: "Time Azul", colorName: "Azul", colorHex: "#2F6FD6" }
+  const taken = (setup: Partial<Setup> = {}) =>
+    gameOf(setup, { teams: teams.map((team) => (team.id === black ? { ...team, ...blue } : team)) })
+  const row = (team: string) => screen.getByRole("button", { name: new RegExp(`^${team}\\s*Trocar$`) })
+
+  async function chooseBlue(team: string) {
+    fireEvent.click(row(team))
+    await pass(50)
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Azul" }))
+    await pass(50)
+  }
+
+  test("leaves the choice, and the row of the team says whose it is until another one", async () => {
+    const api = await open()
+    await chooseBlue("Time Amarelo")
+    const focused = document.activeElement
+    api.handlers[GET] = () => Response.json(taken())
+    await hear()
+
+    expect(vestRows()).toEqual(["Time AmareloTrocar", "Time VermelhoTrocar", "Time AzulTrocar"])
+    expect(screen.getByRole("alert").textContent).toBe("Essa cor já é do Time Azul.")
+    expect(row("Time Amarelo").getAttribute("aria-describedby")).toBe(screen.getByRole("alert").id)
+    expect(document.activeElement).toBe(focused)
+    tapTeam("Time A", "Time Vermelho")
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("while it was being saved is told once", async () => {
+    const api = await open(gameOf({ firstMatch }, { config: { ...base.config, goalkeeperMode: "none" } }))
+    await chooseBlue("Time Amarelo")
+    api.handlers[SAVE] = () => refusal(409, "vest_already_taken", "Essa cor já é do Time Azul.")
+    api.handlers[GET] = () => Response.json(taken({ firstMatch }))
+    fireEvent.click(button("Salvar preparo"))
+    await pass(50)
+
+    expect(screen.getAllByRole("alert").map(({ textContent }) => textContent)).toEqual(["Essa cor já é do Time Azul."])
+  })
+})
+
+test("who was improvised here, and cannot be in the goal of the match that somebody else saved, leaves with the notice", async () => {
+  const improvised = { slot: { side: "a" as const }, player: ana, replacement: gil, isImprovised: true }
+  const api = await open(gameOf({ firstMatch, goalkeepers: [improvised] }))
+  const keeper = () => screen.getByRole("combobox", { name: /^Lado A/ }).textContent
+  const choose = async (name: string) => {
+    fireEvent.click(screen.getByRole("combobox", { name: /^Lado A/ }))
+    await pass(50)
+    const option = screen.getByRole("option", { name })
+    // Base UI only takes the click of a pointer that was over the option.
+    fireEvent.pointerMove(option)
+    fireEvent.mouseMove(option)
+    fireEvent.click(option)
+    await pass(50)
+  }
+  await choose("Sem goleiro")
+  await choose("Ana")
+  expect(keeper()).toBe("Ana")
+  api.handlers[GET] = () => Response.json(gameOf({ firstMatch: { teamAId: black, teamBId: red } }))
+  await hear()
+
+  expect(keeper()).toBe("Sem goleiro")
+  expect(screen.getByRole("alert").textContent).toBe(TEAMS_CHANGED)
+  tapTeam("Time A", "Time Preto")
+  expect(screen.queryByRole("alert")).toBeNull()
+})
+
+describe("with the question about the empty goal open, to start the match", () => {
+  const drawnAgain = teams.map((team, index) => ({ ...team, id: `55555555-5555-4555-8555-00000000000${String(index)}` }))
+  const emptyIn = (side: "a" | "b") => ({
+    slot: { side },
+    fallbacks: { guestIds: [], fieldPlayerIds: [], replacementIds: [] },
+  })
+  const bothEmpty = [emptyIn("a"), emptyIn("b")]
+
+  async function openQuestion() {
+    const api = await open(gameOf({ firstMatch, missingGoalkeepers: bothEmpty }))
+    fireEvent.click(button("Começar a partida"))
+    await pass(50)
+    fireEvent.click(screen.getByRole("button", { name: /^Jogar assim/ }))
+    await pass(50)
+    expect(screen.getByRole("dialog", { name: "Time Vermelho está sem goleiro" })).toBeDefined()
+    return api
+  }
+
+  test.each([
+    ["another match", gameOf({ firstMatch: { teamAId: black, teamBId: red }, missingGoalkeepers: bothEmpty })],
+    ["the same teams on the other sides", gameOf({ firstMatch: { teamAId: red, teamBId: yellow }, missingGoalkeepers: bothEmpty })],
+    ["other teams", gameOf({}, { teams: drawnAgain })],
+  ])("%s saved by somebody else closes it with the notice, and nothing starts", async (_, changed) => {
+    const api = await openQuestion()
+    api.handlers[GET] = () => Response.json(changed)
+    await hear()
+
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(screen.getByRole("alert").textContent).toBe(TEAMS_CHANGED)
+    expect(api.writes()).toEqual([])
+  })
 })
 
 test("the question about the empty goal stays in the step where the person is", async () => {

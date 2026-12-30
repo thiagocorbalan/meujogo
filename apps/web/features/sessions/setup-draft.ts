@@ -84,6 +84,32 @@ export function withoutVenueColors(edits: SetupEdits): SetupEdits {
   return { ...edits, vests: Object.fromEntries(vests) }
 }
 
+/** The name of the team that has each color chosen here for another one, by the id of the team that lost it. */
+export function takenVests({ teams }: Session, { vests }: SetupEdits): Record<string, string> {
+  const kept = standingVests(teams, vests)
+  return Object.fromEntries(
+    teams.flatMap(({ id }) => {
+      const vest = vests[id]
+      if (!vest || kept[id]) return []
+      const owner = teams.find((other) => other.id !== id && isClash(vest, kept[other.id] ?? colorOf(other)))
+      return owner ? [[id, teamWith(owner, kept[owner.id]).name]] : []
+    })
+  )
+}
+
+export function withoutTakenVests(session: Session, edits: SetupEdits): SetupEdits {
+  const taken = takenVests(session, edits)
+  return { ...edits, vests: Object.fromEntries(Object.entries(edits.vests).filter(([teamId]) => !(teamId in taken))) }
+}
+
+/** Whether the game, as it is now, empties a goal that was chosen here. */
+export function losesGoal(before: DrawnSession, now: DrawnSession, edits: SetupEdits): boolean {
+  const { goals } = draftOf(now, edits)
+  return draftOf(before, edits).goals.some(
+    ({ key, choice }) => choice && edits.goals[key] && !goals.some((goal) => goal.key === key && goal.choice)
+  )
+}
+
 /** The same edits, or a copy without what was chosen for a team that left the game. */
 export function standingEdits({ teams }: Session, edits: SetupEdits): SetupEdits {
   const inGame = (id: string | null) => teams.some((team) => team.id === id)

@@ -115,6 +115,7 @@ function OpenSetup({ slug, role, session, email, starting }: OpenSetupProps) {
           vestSet={session.setup.vestSet}
           isAdmin={isAdminRole(role)}
           errors={errors.vests}
+          taken={setup.taken}
           isBusy={isSaving}
           onChange={setup.pickVest}
         />

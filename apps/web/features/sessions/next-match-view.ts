@@ -9,7 +9,7 @@ import {
   type VestColor,
 } from "@meujogo/shared"
 import { CHANGE_TEXTS } from "./next-match-texts"
-import { defenderId, goalKeyOf, type EmptyGoal } from "./setup-draft"
+import { defenderId, goalKeyOf, type OpenGoal } from "./setup-draft"
 
 /** The two teams that would play, in their sides. */
 export type Pair = StartMatchRequest
@@ -17,22 +17,16 @@ export type Pair = StartMatchRequest
 /** The session and what comes next in it, read apart. */
 export type Gap = { session: Session; next: NextMatch }
 
-/** What the person chose and did not save. */
-export type Unsaved = {
-  /** `null` while the suggestion stands. */
-  pair: Pair | null
-  /** Who would leave the team that receives the queue. */
-  leavingIds: readonly string[]
-}
-
 /** The team that the queue can form. */
 export type NewTeamOffer = NonNullable<NextMatch["newTeam"]>
 
-/** Nobody goes to a goal from here. */
-const NO_FALLBACKS = { guestIds: [], fieldPlayerIds: [], replacementIds: [] }
-
 export function teamsOf({ suggestion, waitingTeams }: NextMatch): TeamIdentity[] {
   return suggestion ? [suggestion.teamA, suggestion.teamB, ...waitingTeams] : waitingTeams
+}
+
+/** Also while a match is played, when no other is suggested. */
+export function teamsInGame({ session, next }: { session: Session; next: NextMatch | undefined }): readonly TeamIdentity[] {
+  return next?.suggestion ? teamsOf(next) : session.teams
 }
 
 /** The chosen teams or, without them, the suggested ones. */
@@ -54,21 +48,20 @@ export function isSamePair(one: Pair | null, other: Pair | null): boolean {
 }
 
 /** The goals of the match without anybody, the one of the Time A first. */
-export function emptyGoalsOf({ session, next }: Gap, pair: Pair): EmptyGoal[] {
+export function emptyGoalsOf({ session, next }: Gap, pair: Pair): OpenGoal[] {
   return [pair.teamAId, pair.teamBId].flatMap((teamId) => {
     const team = session.teams.find(({ id }) => id === teamId)
     const slot = next.missingGoalkeeperSlots.find((missing) => defenderId(missing, pair) === teamId)
-    return team && slot ? [{ key: goalKeyOf(slot), slot, team, fallbacks: NO_FALLBACKS }] : []
+    return team && slot ? [{ key: goalKeyOf(slot), slot, team }] : []
   })
 }
 
-/** What another device changed in what the person sees or chose, in sentences. */
-export function changesBetween(before: Gap, now: Gap, unsaved: Unsaved): string[] {
+/** What another device changed in the match to come, in sentences. `chosen` is `null` while the suggestion stands. */
+export function changesBetween(before: Gap, now: Gap, chosen: Pair | null): string[] {
   if (before.next.lastMatchId !== now.next.lastMatchId) return []
   return [
     ...(isSamePair(pairOf(before.next, null), pairOf(now.next, null)) ? [] : [CHANGE_TEXTS.suggestion]),
-    ...changedTeams(before, now, unsaved.pair).map(({ name }) => CHANGE_TEXTS.team(name)),
-    ...(unsaved.leavingIds.length > 0 ? rotationChanges(before.next.rotation, now.next.rotation) : []),
+    ...changedTeams(before, now, chosen).map(({ name }) => CHANGE_TEXTS.team(name)),
   ]
 }
 
@@ -92,7 +85,7 @@ function crewOf(gap: Gap, pair: Pair, teamId: string): string {
 export function offerChanges(before: NewTeamOffer, now: NewTeamOffer, ownVest: VestColor | null): string[] {
   const isAnotherTeam = !ownVest && comparableVestName(before.vest.name) !== comparableVestName(now.vest.name)
   return [
-    ...(idsOf(before.players) === idsOf(now.players) ? [] : [CHANGE_TEXTS.entering]),
+    ...(isSameList(before.players, now.players) ? [] : [CHANGE_TEXTS.entering]),
     ...(isAnotherTeam ? [CHANGE_TEXTS.newTeam(teamNameOf(now.vest))] : []),
   ]
 }
@@ -102,16 +95,21 @@ export function teamNameOf({ name }: Pick<VestColor, "name">): string {
   return `Time ${name}`
 }
 
-function rotationChanges(before: NextMatch["rotation"], now: NextMatch["rotation"]): string[] {
+/** For who had marked somebody to leave. */
+export function rotationChanges(before: NextMatch["rotation"], now: NextMatch["rotation"]): string[] {
   if (!before) return []
   if (!now) return [CHANGE_TEXTS.rotationGone]
   if (before.team.id !== now.team.id) return [CHANGE_TEXTS.queueTeam(now.team.name)]
   if (before.leavingCount !== now.leavingCount) return [CHANGE_TEXTS.leavingCount(now.leavingCount)]
-  return idsOf(before.entering) === idsOf(now.entering) ? [] : [CHANGE_TEXTS.entering]
+  return isSameList(before.entering, now.entering) ? [] : [CHANGE_TEXTS.entering]
 }
 
-function idsOf(players: readonly { id: string }[]): string {
-  return players.map(({ id }) => id).join()
+export function idsOf(players: readonly { id: string }[]): string[] {
+  return players.map(({ id }) => id)
+}
+
+function isSameList(before: readonly { id: string }[], now: readonly { id: string }[]): boolean {
+  return idsOf(before).join() === idsOf(now).join()
 }
 
 function isPlaying({ teamAId, teamBId }: Pair, teamId: string): boolean {

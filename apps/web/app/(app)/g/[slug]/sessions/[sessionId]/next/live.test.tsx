@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { OTHER_SESSION } from "../../../../../../../features/access/test-support"
 import { SESSION } from "../../../../../../../features/group-shell/testing"
 import { FakeEventSource } from "../../../../../../../features/live/test-support"
-import { renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
+import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
 import {
   ana,
   black,
@@ -17,6 +17,7 @@ import {
   hear,
   leaving,
   pass,
+  queueTeamMissing,
   red,
   rotated,
   ROUTES,
@@ -78,6 +79,15 @@ const notice = () => screen.queryByRole("alert")?.textContent
 const serve = (api: Awaited<ReturnType<typeof open>>, next: NextMatch, fields: Partial<Session> = {}) => {
   api.handlers[ROUTES.next] = () => Response.json(next)
   api.handlers[ROUTES.session] = () => Response.json({ ...session, ...fields })
+}
+
+/** What the person saw is not what the API has, which the screen reads next. The second request goes through. */
+function refuseOnce(api: Awaited<ReturnType<typeof open>>, route: string, code: string, change: () => void, saved: NextMatch) {
+  api.handlers[route] = () => {
+    change()
+    api.handlers[route] = () => Response.json(saved)
+    return refusal(409, code, "Outra pessoa já escolheu o time que recebe a fila.")
+  }
 }
 
 test("the screen has one channel of the session, which closes with it", async () => {
@@ -194,6 +204,20 @@ describe("a session that ended on another device", () => {
   })
 })
 
+test("the team that somebody else chose for the queue changes only with a second tap", async () => {
+  const api = await open(queueTeamMissing, twoTeams)
+  const chosen = leaving({ canChangeTeam: true })
+  refuseOnce(api, ROUTES.queueTeam, "queue_team_changed", () => serve(api, chosen, twoTeams), leaving({ team: red }))
+  await tap("Time Vermelho")
+  expect(notice()).toBe(`Outra pessoa já escolheu o time que recebe a fila. ${CHECK}`)
+
+  await tap("Time Vermelho")
+  expect(api.writes().map(({ body }) => body)).toEqual([
+    { teamId: red.id, currentTeamId: null },
+    { teamId: red.id, currentTeamId: yellow.id },
+  ])
+})
+
 describe("who was marked to leave", () => {
   const openMarked = async () => {
     const api = await open(leaving(), twoTeams)
@@ -212,17 +236,19 @@ describe("who was marked to leave", () => {
     expect((button("Confirmar quem sai") as HTMLElement).getAttribute("aria-disabled")).toBe("true")
   })
 
-  test("leaves only with a second tap, when who enters changed before the first got to the API", async () => {
+  test("leaves only with a second tap, when the API says that who enters is not who was shown", async () => {
     const api = await openMarked()
-    api.handlers[ROUTES.rotate] = () => Response.json(rotated)
-    serve(api, leaving({ entering: [gil] }), twoTeams)
+    refuseOnce(api, ROUTES.rotate, "entering_players_changed", () => serve(api, leaving({ entering: [gil] }), twoTeams), rotated)
     await tap("Confirmar quem sai")
     expect(notice()).toBe(`Quem entra mudou. ${CHECK}`)
-    expect(api.writes()).toEqual([])
+    expect(isMarked("Ana")).toBe("true")
 
     await pass(SETTLED_MS)
     await tap("Confirmar quem sai")
-    expect(api.writes()).toEqual([{ route: ROUTES.rotate, body: { leavingPlayerIds: [ana.id], enteringPlayerIds: [gil.id] } }])
+    expect(api.writes().map(({ body }) => body)).toEqual([
+      { leavingPlayerIds: [ana.id], enteringPlayerIds: [enzo.id] },
+      { leavingPlayerIds: [ana.id], enteringPlayerIds: [gil.id] },
+    ])
   })
 
   test("is told to be of no use when the queue goes to the other team", async () => {
@@ -269,42 +295,39 @@ describe("the team that was being formed", () => {
   })
 
   const FORM = "Formar Time Azul com a fila"
-  const openToForm = async (next = withNewTeam()) => {
-    const api = await open(next)
-    api.handlers[ROUTES.formTeam] = () => Response.json(nextMatchOf())
+  const openToForm = async () => {
+    const api = await open(withNewTeam())
     await tap(FORM)
     await pass(SETTLED_MS)
     return api
   }
   const sheetNotice = () => within(screen.getByRole("dialog")).getByRole("alert").textContent
-  const white = { name: "Branco", hex: "#FFFFFF" }
 
-  test.each([
-    ["who enters", { players: [gil, duda] }, "Quem entra mudou.", "Formar Time Azul", { name: "Azul", hex: "#2F6FD6" }],
-    ["the free color", { vest: white }, "Agora é o Time Branco.", "Formar Time Branco", white],
-  ])("%s, changed before the tap got to the API, forms it only with a second tap", async (_, offer, text, form, vest) => {
+  test("is formed only with a second tap, when the API says that who enters is not who was shown", async () => {
     const api = await openToForm()
-    serve(api, withNewTeam(offer))
+    const [first, second] = [withNewTeam(), withNewTeam({ players: [gil, duda] })]
+    refuseOnce(api, ROUTES.formTeam, "entering_players_changed", () => serve(api, second), nextMatchOf())
     await tap("Formar Time Azul")
-    expect(sheetNotice()).toBe(`${text} ${CHECK}`)
-    expect(api.writes()).toEqual([])
+    expect(sheetNotice()).toBe(`Quem entra mudou. ${CHECK}`)
 
     await pass(SETTLED_MS)
-    await tap(form)
-    const enteringPlayerIds = withNewTeam(offer).newTeam?.players.map(({ id }) => id)
-    expect(api.writes()).toEqual([{ route: ROUTES.formTeam, body: { vest, position: 4, enteringPlayerIds } }])
+    await tap("Formar Time Azul")
+    expect(api.writes().map(({ body }) => body)).toEqual(
+      [first, second].map(({ newTeam }) => ({
+        vest: { name: "Azul", hex: "#2F6FD6" },
+        position: 4,
+        enteringPlayerIds: newTeam?.players.map(({ id }) => id),
+      }))
+    )
   })
 
-  test("forms nothing in a color that another team took before the tap got to the API", async () => {
+  test("is told to have another color, when the free one is another", async () => {
     const api = await openToForm()
-    await tap("Branco")
-    await pass(SETTLED_MS)
-    const owner = { ...yellow, name: "Time Branco", colorName: "Branco", colorHex: "#FFFFFF" }
-    serve(api, { ...withNewTeam(), waitingTeams: [owner] })
-    await tap("Formar Time Branco")
+    serve(api, withNewTeam({ vest: { name: "Branco", hex: "#FFFFFF" } }))
+    await hear()
 
-    expect(screen.getByText("Essa cor já é do Time Branco.")).toBeDefined()
-    expect(api.writes()).toEqual([])
+    expect(sheetNotice()).toBe(`Agora é o Time Branco. ${CHECK}`)
+    expect(button("Formar Time Branco")).toBeDefined()
   })
 
   test("keeps the color chosen here, until another team has it", async () => {

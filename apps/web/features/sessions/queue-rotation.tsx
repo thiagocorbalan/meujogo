@@ -8,10 +8,11 @@ import { Panel } from "../forms/panel"
 import { SaveButton } from "../forms/save-button"
 import { displayName } from "../players/player-names"
 import { enteringText, ONLY_ADMIN_CHOOSES } from "./next-match-texts"
+import { idsOf } from "./next-match-view"
 import { PlayerRow } from "./player-row"
 import { SetupFailure } from "./setup-failure"
 import { TeamChoice } from "./team-choice"
-import type { NextMatchChoices } from "./use-next-match"
+import type { QueueRotationChoices } from "./use-queue-rotation"
 
 type Rotation = NonNullable<NextMatch["rotation"]>
 
@@ -21,13 +22,14 @@ type QueueRotationProps = {
   /** The two of the last match. */
   teams: readonly TeamIdentity[]
   isAdmin: boolean
-  choices: NextMatchChoices
+  choices: QueueRotationChoices
+  isBusy: boolean
 }
 
 /** The queue enters a team, and as many leave it. */
-export function QueueRotation({ rotation, teams, isAdmin, choices }: QueueRotationProps) {
+export function QueueRotation({ rotation, teams, isAdmin, choices, isBusy }: QueueRotationProps) {
   const titleId = useId()
-  const { queueTeamId, isSaving, rotationFailure, chooseQueueTeam } = choices
+  const { teamId: chosenId, failure, chooseTeam } = choices
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-3">
       <SectionTitle id={titleId} title="Rodízio da fila" />
@@ -36,10 +38,10 @@ export function QueueRotation({ rotation, teams, isAdmin, choices }: QueueRotati
           <TeamChoice
             label="Em qual time a fila entra?"
             teams={teams}
-            value={queueTeamId}
-            isBusy={isSaving}
+            value={chosenId}
+            isBusy={isBusy}
             onChange={(teamId) => {
-              if (teamId) chooseQueueTeam(teamId)
+              if (teamId) chooseTeam(teamId)
             }}
           />
         </Panel>
@@ -52,22 +54,24 @@ export function QueueRotation({ rotation, teams, isAdmin, choices }: QueueRotati
             ))}
           </ListGroup>
           {isAdmin ? (
-            <WhoLeaves rotation={rotation} choices={choices} />
+            <WhoLeaves rotation={rotation} choices={choices} isBusy={isBusy} />
           ) : (
             <p className="text-sm font-medium text-muted-foreground">{ONLY_ADMIN_CHOOSES}</p>
           )}
         </>
       ) : null}
-      {rotationFailure ? <SetupFailure error={rotationFailure} /> : null}
+      {failure ? <SetupFailure error={failure} /> : null}
     </section>
   )
 }
 
-function WhoLeaves({ rotation, choices }: { rotation: Rotation; choices: NextMatchChoices }) {
+type WhoLeavesProps = Pick<QueueRotationProps, "choices" | "isBusy"> & { rotation: Rotation }
+
+function WhoLeaves({ rotation, choices, isBusy }: WhoLeavesProps) {
   const countId = useId()
   const { team, entering, leavingCount, canLeave } = rotation
-  const { leavingIds, isSaving, isRotating, mark, rotate } = choices
-  const settled = useSettled([team.id, leavingCount, ...entering.map(({ id }) => id)].join())
+  const { leavingIds, isRotating, mark, rotate } = choices
+  const settled = useSettled([team.id, leavingCount, ...idsOf(entering)].join())
   return (
     <>
       <ListGroup title={`Quem sai? Escolha ${String(leavingCount)}`} aria-label="Quem sai?">
@@ -78,7 +82,7 @@ function WhoLeaves({ rotation, choices }: { rotation: Rotation; choices: NextMat
             initials={initialsOf(displayName(player))}
             photo={player.avatarUrl ?? undefined}
             isChecked={leavingIds.includes(player.id)}
-            isBusy={isSaving}
+            isBusy={isBusy}
             onChange={(isMarked) => mark(player.id, isMarked)}
           />
         ))}
@@ -88,7 +92,7 @@ function WhoLeaves({ rotation, choices }: { rotation: Rotation; choices: NextMat
       </p>
       <SaveButton
         isSaving={isRotating}
-        disabled={isSaving || leavingIds.length !== leavingCount}
+        disabled={isBusy || leavingIds.length !== leavingCount}
         focusableWhenDisabled
         aria-describedby={countId}
         onClick={settled(rotate)}

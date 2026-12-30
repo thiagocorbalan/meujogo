@@ -1,6 +1,6 @@
 import type { NextMatch, SessionTeam } from "@meujogo/shared"
 import { describe, expect, test } from "vitest"
-import { changesBetween, emptyGoalsOf, pairOf, withTeam, type Gap } from "./next-match-view"
+import { changesBetween, emptyGoalsOf, pairOf, rotationChanges, withTeam, type Gap } from "./next-match-view"
 import { identityOf, nextMatchOf, playedMatchOf, sessionOf, sessionTeamsOf } from "./test-support"
 
 const [ana, bia, caio, duda] = [identityOf("Ana"), identityOf("Bia"), identityOf("Caio"), identityOf("Duda")]
@@ -8,7 +8,6 @@ const teams = sessionTeamsOf([ana], [bia], [caio]) as [SessionTeam, SessionTeam,
 const [yellow, red, black] = teams
 const session = sessionOf({ status: "in_progress", teams, matches: [playedMatchOf()] })
 const suggested = { teamAId: red.id, teamBId: black.id }
-const NOTHING = { pair: null, leavingIds: [] }
 
 const gapOf = (next: Partial<NextMatch> = {}, now: SessionTeam[] = teams): Gap => ({
   session: { ...session, teams: now },
@@ -47,23 +46,23 @@ describe("what another device changed", () => {
   test("is nothing when only the hour, or a team that waits, is another", () => {
     const later = gapOf({ serverNow: "2026-11-10T23:20:00.000Z" }, [{ ...yellow, players: [ana, duda] }, red, black])
 
-    expect(changesBetween(gapOf(), later, NOTHING)).toEqual([])
+    expect(changesBetween(gapOf(), later, null)).toEqual([])
   })
 
   test("is the suggestion, also over the teams that the person chose", () => {
     const now = gapOf({ suggestion: { teamA: yellow, teamB: black, reason: "loser_leaves" }, waitingTeams: [red] })
 
-    expect(changesBetween(gapOf(), now, NOTHING)).toEqual(["A sugestão mudou."])
-    expect(changesBetween(gapOf(), now, { ...NOTHING, pair: { teamAId: black.id, teamBId: red.id } })).toEqual([
+    expect(changesBetween(gapOf(), now, null)).toEqual(["A sugestão mudou."])
+    expect(changesBetween(gapOf(), now, { teamAId: black.id, teamBId: red.id })).toEqual([
       "A sugestão mudou.",
     ])
   })
 
   test("is who plays for one of the two, or its goal", () => {
-    expect(changesBetween(gapOf(), gapOf({}, [yellow, red, { ...black, players: [caio, duda] }]), NOTHING)).toEqual([
+    expect(changesBetween(gapOf(), gapOf({}, [yellow, red, { ...black, players: [caio, duda] }]), null)).toEqual([
       "O Time Preto mudou.",
     ])
-    expect(changesBetween(gapOf(), gapOf({ missingGoalkeeperSlots: [{ side: "a" }] }), NOTHING)).toEqual([
+    expect(changesBetween(gapOf(), gapOf({ missingGoalkeeperSlots: [{ side: "a" }] }), null)).toEqual([
       "O Time Vermelho mudou.",
     ])
   })
@@ -75,9 +74,6 @@ describe("what another device changed", () => {
     ["the rotation, already done", null, ["Já não falta escolher quem sai."]],
     ["nothing", rotation, []],
   ])("is, for who marked who leaves, %s", (_, now, expected) => {
-    const [before, after] = [gapOf({ rotation }), gapOf({ rotation: now })]
-
-    expect(changesBetween(before, after, { ...NOTHING, leavingIds: [bia.id] })).toEqual(expected)
-    expect(changesBetween(before, after, NOTHING)).toEqual([])
+    expect(rotationChanges(rotation, now)).toEqual(expected)
   })
 })

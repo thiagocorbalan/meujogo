@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react"
-import { comparableVestName, type NextMatch, type VestColor } from "@meujogo/shared"
+import { comparableVestName, type NextMatch, type Session, type VestColor } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { codeOf, errorText } from "../../lib/api-client"
-import { NOT_FORMED_TEXT, useFormTeam, useRereadNextMatch } from "./next-match-queries"
-import { offerChanges, teamNameOf, teamsOf, type NewTeamOffer } from "./next-match-view"
+import { useFormTeam } from "./next-match-queries"
+import { CHANGE_TEXTS } from "./next-match-texts"
+import { idsOf, offerChanges, teamNameOf, teamsInGame } from "./next-match-view"
 import { isSavingSession } from "./session-queries"
-import type { OwnWrite } from "./use-next-match"
 
 /** The team can no longer be formed as it was offered. */
 const OFFER_GONE_CODES: readonly (string | null)[] = [
@@ -17,17 +17,24 @@ const OFFER_GONE_CODES: readonly (string | null)[] = [
   "invalid_transition",
 ]
 const ALREADY_FORMED_TEXT = "Outra pessoa já formou esse time."
+const NO_MATCH_TO_COME_TEXT = "As partidas de hoje acabaram. Falta encerrar a sessão."
 const QUEUE_TOO_SHORT_TEXT = "A fila ainda não completa um time."
 
-type NewTeamOptions = { slug: string; sessionId: string; email: string; next: NextMatch; ownWrite: OwnWrite }
+type NewTeamOptions = {
+  slug: string
+  session: Session
+  email: string
+  /** Missing until it is read. */
+  next: NextMatch | undefined
+}
 
-/** The team that the queue can form. It is only formed with who the person saw in it, and in the color that they saw. */
-export function useNewTeam({ slug, sessionId, email, next, ownWrite }: NewTeamOptions) {
+/** The team that the queue can form. The API is told who the person saw in it, and refuses to form it with others. */
+export function useNewTeam({ slug, session, email, next }: NewTeamOptions) {
   const queryClient = useQueryClient()
-  const rereading = useRereadNextMatch(slug, sessionId, email, NOT_FORMED_TEXT)
-  const forming = useFormTeam(slug, sessionId, email)
-  const { newTeam } = next
-  const teams = teamsOf(next)
+  const forming = useFormTeam(slug, session.id, email)
+  const teams = teamsInGame({ session, next })
+  const hasMatchToCome = session.matches.length < session.plannedMatches
+  const newTeam = hasMatchToCome && next ? next.newTeam : null
   const [chosenVest, setChosenVest] = useState<VestColor | null>(null)
   /** Of the offer that is open. */
   const [position, setPosition] = useState<number | null>(null)
@@ -42,7 +49,8 @@ export function useNewTeam({ slug, sessionId, email, next, ownWrite }: NewTeamOp
   const isOffered = newTeam !== null && newTeam.position === position
   if (position !== null && !isOffered && !isForming) {
     setPosition(null)
-    setLost({ text: newTeam || teams.length >= position ? ALREADY_FORMED_TEXT : QUEUE_TOO_SHORT_TEXT })
+    if (!hasMatchToCome) setLost({ text: NO_MATCH_TO_COME_TEXT })
+    else setLost({ text: newTeam || teams.length >= position ? ALREADY_FORMED_TEXT : QUEUE_TOO_SHORT_TEXT })
   }
   const owner = isForming ? undefined : chosenVest && teams.find((team) => isSameVest(chosenVest, team))
   const vest = owner ? null : chosenVest
@@ -51,7 +59,6 @@ export function useNewTeam({ slug, sessionId, email, next, ownWrite }: NewTeamOp
     const news = shown ? offerChanges(shown, newTeam, vest) : []
     if (news.length > 0) setChanges([...new Set([...changes, ...news])])
   }
-  const isBusy = rereading.isPending || isForming
 
   useEffect(() => {
     if (lost) toast.error(lost.text)
@@ -59,7 +66,6 @@ export function useNewTeam({ slug, sessionId, email, next, ownWrite }: NewTeamOp
 
   /** For every tap that decides something: whatever was told before it was already read. */
   function forgetNews() {
-    rereading.reset()
     forming.reset()
     setChanges([])
   }
@@ -72,7 +78,7 @@ export function useNewTeam({ slug, sessionId, email, next, ownWrite }: NewTeamOp
   }
 
   function close() {
-    if (!isBusy) setPosition(null)
+    if (!isForming) setPosition(null)
   }
 
   function chooseVest(color: VestColor) {
@@ -81,42 +87,31 @@ export function useNewTeam({ slug, sessionId, email, next, ownWrite }: NewTeamOp
     setChosenVest(color)
   }
 
-  /** Reads everything again first: it goes on only when nothing changed since the tap. */
   function form() {
     if (!shown || position === null || isSavingSession(queryClient, slug)) return
     forgetNews()
-    rereading.mutate(undefined, {
-      onSuccess: ({ next: latest }) => {
-        const offer = latest?.newTeam
-        if (!offer || offer.position !== position || offerChanges(shown, offer, vest).length > 0) return
-        if (vest && teamsOf(latest).some((team) => isSameVest(vest, team))) return
-        save(shown, position)
-      },
-    })
-  }
-
-  function save(offer: NewTeamOffer, position: number) {
-    const { name, hex } = vest ?? offer.vest
+    const { name, hex } = vest ?? shown.vest
     setIsForming(true)
-    ownWrite.begin()
     forming.mutate(
-      { vest: { name, hex }, position, enteringPlayerIds: offer.players.map(({ id }) => id) },
+      { vest: { name, hex }, position, enteringPlayerIds: idsOf(shown.players) },
       {
         onSuccess: (now) => {
           setPosition(null)
           setChosenVest(null)
-          setShown({ ...offer, vest: { name, hex } })
+          setShown({ ...shown, vest: { name, hex } })
           toast.success(formedText({ name, hex }, now))
         },
         onError: (error) => {
-          if (!OFFER_GONE_CODES.includes(codeOf(error))) return
-          setPosition(null)
-          toast.error(errorText(error))
+          const code = codeOf(error)
+          if (code === "entering_players_changed") {
+            setChanges([CHANGE_TEXTS.entering])
+            forming.reset()
+          } else if (OFFER_GONE_CODES.includes(code)) {
+            setPosition(null)
+            toast.error(errorText(error))
+          }
         },
-        onSettled: () => {
-          setIsForming(false)
-          ownWrite.end()
-        },
+        onSettled: () => setIsForming(false),
       }
     )
   }
@@ -130,8 +125,8 @@ export function useNewTeam({ slug, sessionId, email, next, ownWrite }: NewTeamOp
     takenBy: owner ? owner.name : null,
     hasChosenVest: vest !== null,
     changes,
-    failure: rereading.error ?? forming.error,
-    isForming: isBusy,
+    failure: forming.error,
+    isForming,
     open,
     close,
     chooseVest,

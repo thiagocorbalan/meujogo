@@ -15,6 +15,7 @@ import { isNotFound } from "../group-shell/group-queries"
 import {
   attendanceKey,
   nextMatchKey,
+  NOT_STARTED_TEXT,
   refreshAfterRefusal,
   sessionPathOf,
   sessionQuery,
@@ -59,13 +60,13 @@ function newestOf(shown: TimedNextMatch | undefined, arrived: TimedNextMatch): T
   return shown && Date.parse(arrived.serverNow) < Date.parse(shown.serverNow) ? shown : arrived
 }
 
-/** What comes next as it is now, for a decision that cannot rest on the one on the screen. Nothing is saved. */
-export function useRereadNextMatch(slug: string, id: string, email: string, unsaved: string) {
+/** What is about to be played as it is now, because it cannot start from the one on the screen. Nothing is saved. */
+export function useRereadNextMatch(slug: string, id: string, email: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: sessionsKey(slug),
     mutationFn: async (): Promise<NextMatchAnswers> => {
-      await confirmAccount(queryClient, email, unsaved)
+      await confirmAccount(queryClient, email, NOT_STARTED_TEXT)
       // A read that has already started can be from before what changed.
       await queryClient.cancelQueries({ queryKey: sessionQuery(slug, id).queryKey })
       await queryClient.cancelQueries({ queryKey: nextMatchKey(slug, id) })
@@ -80,9 +81,6 @@ export function useRereadNextMatch(slug: string, id: string, email: string, unsa
   })
 }
 
-export const NOT_ROTATED_TEXT = "O rodízio não foi feito."
-export const NOT_FORMED_TEXT = "O time não foi formado."
-
 /** After a draw, which team receives the queue. */
 export function useChooseQueueTeam(slug: string, id: string, email: string) {
   return useNextMatchWrite(slug, id, email, {
@@ -94,7 +92,7 @@ export function useChooseQueueTeam(slug: string, id: string, email: string) {
 
 export function useApplyRotation(slug: string, id: string, email: string) {
   return useNextMatchWrite(slug, id, email, {
-    unsaved: NOT_ROTATED_TEXT,
+    unsaved: "O rodízio não foi feito.",
     write: ({ matchId, ...request }: RotationRequest & OfMatch) =>
       apiWrite("POST", `${sessionPathOf(slug, id)}/matches/${matchId}/rotation`, timedNextMatchSchema, request),
   })
@@ -102,7 +100,7 @@ export function useApplyRotation(slug: string, id: string, email: string) {
 
 export function useFormTeam(slug: string, id: string, email: string) {
   return useNextMatchWrite(slug, id, email, {
-    unsaved: NOT_FORMED_TEXT,
+    unsaved: "O time não foi formado.",
     write: (request: FormTeamRequest) =>
       apiWrite("POST", `${sessionPathOf(slug, id)}/teams`, timedNextMatchSchema, request),
   })

@@ -22,7 +22,7 @@ import { NewTeamSheet } from "./new-team-sheet"
 import { lastTeamsOf, LastMatchHero, NextMatchHero } from "./next-match-hero"
 import { nextMatchQuery, type TimedNextMatch } from "./next-match-queries"
 import { CHOOSE_QUEUE_TEAM, CHOOSE_WHO_LEAVES, ONLY_ADMIN_CHOOSES } from "./next-match-texts"
-import { teamsOf } from "./next-match-view"
+import { teamsInGame } from "./next-match-view"
 import { NextMatchup } from "./next-matchup"
 import { NextQueue, WaitingTeams } from "./next-queue"
 import { QueueRotation } from "./queue-rotation"
@@ -32,8 +32,10 @@ import { useStartMatch } from "./session-queries"
 import { isOperatorRole } from "./session-roles"
 import { openMatchOf } from "./session-status"
 import { SetupFailure } from "./setup-failure"
+import { useGapNews } from "./use-gap-news"
 import { useNewTeam } from "./use-new-team"
 import { useNextMatch } from "./use-next-match"
+import { useQueueRotation } from "./use-queue-rotation"
 
 const TITLE = "Próxima partida"
 
@@ -159,13 +161,16 @@ type BetweenMatchesProps = OperatorProps & {
 function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedRef }: BetweenMatchesProps) {
   const { step, suggestion, rotation, waitingTeams } = next
   const isAdmin = isAdminRole(role)
-  const choices = useNextMatch({ slug, gap: { session, next }, email, starting })
-  const newTeam = useNewTeam({ slug, sessionId: session.id, email, next, ownWrite: choices.ownWrite })
-  const { pair, isSwapped, leavingIds, changes, startFailure, isSaving, isStarting } = choices
-  const isBusy = isSaving || newTeam.isForming
-  const hasUnsaved = isSwapped || leavingIds.length > 0 || newTeam.hasChosenVest
+  const gap = { session, next }
+  const news = useGapNews(slug, gap)
+  const choices = useNextMatch({ slug, gap, email, starting, news })
+  const queueRotation = useQueueRotation({ slug, gap, email, news, begin: choices.begin })
+  const newTeam = useNewTeam({ slug, session, email, next })
+  const { pair, isSwapped, failure, isStarting } = choices
+  const isBusy = isStarting || queueRotation.isSaving || newTeam.isForming
+  const hasUnsaved = isSwapped || queueRotation.leavingIds.length > 0 || newTeam.hasChosenVest
   const guard = useLeaveGuard(hasUnsaved)
-  const settled = useSettled([step, pair?.teamAId, pair?.teamBId, ...changes].join())
+  const settled = useSettled([step, pair?.teamAId, pair?.teamBId, ...news.texts].join())
   const formRef = useRef<HTMLButtonElement>(null)
   const lastTeams = lastTeamsOf(session)
   const isPending = step === "queue_team" || step === "leaving"
@@ -192,9 +197,17 @@ function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedR
           isBusy={isBusy}
           onStart={settled(choices.start)}
         />
-        <ChangeNotice changes={changes} />
-        {startFailure && !choices.emptyGoal ? <SetupFailure error={startFailure} /> : null}
-        {isPending ? <QueueRotation rotation={rotation} teams={lastTeams} isAdmin={isAdmin} choices={choices} /> : null}
+        <ChangeNotice changes={news.texts} />
+        {failure && !choices.emptyGoal ? <SetupFailure error={failure} /> : null}
+        {isPending ? (
+          <QueueRotation
+            rotation={rotation}
+            teams={lastTeams}
+            isAdmin={isAdmin}
+            choices={queueRotation}
+            isBusy={isBusy}
+          />
+        ) : null}
         {suggestion && pair ? (
           <NextMatchup
             next={next}
@@ -202,7 +215,7 @@ function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedR
             pair={pair}
             isSwapped={isSwapped}
             lastTeams={lastTeams}
-            changes={changes}
+            changes={news.texts}
             isBusy={isBusy}
             onPick={choices.pickTeam}
           />
@@ -213,16 +226,14 @@ function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedR
       <EmptyGoalSheet
         goal={choices.emptyGoal}
         session={session}
-        failure={startFailure}
+        failure={failure}
         isSaving={isBusy}
-        // Nobody can be chosen for a goal between two matches.
-        onFill={() => {}}
         onLeaveEmpty={choices.leaveEmpty}
         onDismiss={choices.dismissGoal}
       />
       <NewTeamSheet
         newTeam={newTeam}
-        teams={teamsOf(next)}
+        teams={teamsInGame(gap)}
         returnFocus={() => formRef.current ?? document.querySelector("h1")}
       />
       <LeaveDialog open={guard.isAsking} onStay={guard.stay} onLeave={guard.leave} />

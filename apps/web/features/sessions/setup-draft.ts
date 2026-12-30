@@ -67,7 +67,11 @@ export type SetupErrors = {
   other?: string
 }
 
-export type EmptyGoal = { key: string; slot: GoalkeeperSlot; team: SessionTeam; fallbacks: GoalkeeperFallbacks }
+/** A goal that nobody defends. */
+export type OpenGoal = { key: string; slot: GoalkeeperSlot; team: SessionTeam }
+
+/** With who can go to it. */
+export type EmptyGoal = OpenGoal & { fallbacks: GoalkeeperFallbacks }
 
 export const NO_EDITS: SetupEdits = { vests: {}, goals: {}, match: null, placedMatch: null }
 

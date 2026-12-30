@@ -434,6 +434,7 @@ describe("moving a player by hand", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1)
     expect(screen.queryByText(TEAM_SIZE)).toBeNull()
     expect(isDisabled(save())).toBe(true)
+    expect(reasonOfSave()).toBe(BUSY)
   })
 
   test.each([
@@ -446,6 +447,7 @@ describe("moving a player by hand", () => {
 
     expect((await screen.findByRole("alert")).textContent).toBe(message)
     expect(isDisabled(save())).toBe(true)
+    expect(reasonOfSave()).toBe(message)
   })
 
   test("a failure takes the player back, with the focus and the reason", async () => {
@@ -534,6 +536,7 @@ describe("saving", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(CHANGED)
     expect(namesIn("Time Amarelo")).toEqual(["Gil", "Ana", "Bia"])
     expect(isDisabled(save())).toBe(true)
+    expect(reasonOfSave()).toBe(CHANGED)
     expect(api.reads()).toHaveLength(2)
     api.handlers[PREVIEW] = () => Response.json(second)
     fireEvent.click(redraw())
@@ -577,6 +580,8 @@ describe("saving", () => {
     api.handlers[SAVE] = () => refusal(503, "session_busy", BUSY)
     fireEvent.click(save())
     expect((await screen.findByRole("alert")).textContent).toBe(BUSY)
+    expect(isDisabled(save())).toBe(false)
+    expect(reasonOfSave()).toBeUndefined()
 
     api.handlers[SAVE] = () => Response.json({ ...session, ...drawn })
     fireEvent.click(save())
@@ -753,6 +758,7 @@ describe("with the teams already saved", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1)
     expect(screen.queryByText("Ana")).toBeNull()
     expect(isDisabled(save())).toBe(true)
+    expect(reasonOfSave()).toBe(screen.getByText(reason).textContent)
     expect(isDisabled(redraw())).toBe(false)
     expect(closeTab()).toBe(false)
 
@@ -775,6 +781,17 @@ describe("with the teams already saved", () => {
     await waitFor(() => expect(isDisabled(save())).toBe(false))
     expect(api.writes()[1]?.body).toMatchObject({ teams: sentTeams(second), queue: [duda.id], keepTeams: true })
     expect(closeTab()).toBe(false)
+  })
+
+  test("after a failed opening, a draw without enough people says it, and so does the button", async () => {
+    const api = render({ game: drawn, preview: () => refusal(503, "session_busy", BUSY) })
+    await screen.findByText(BUSY)
+    api.handlers[PREVIEW] = () => refusal(409, "not_enough_players", "Faltam 3 jogadores.")
+    fireEvent.click(redraw())
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Faltam 3 jogadores." })).toBeDefined()
+    expect(isDisabled(save())).toBe(true)
+    expect(reasonOfSave()).toBe("Faltam 3 jogadores.")
   })
 
   test("after a failed opening, drawing again is a way out too", async () => {

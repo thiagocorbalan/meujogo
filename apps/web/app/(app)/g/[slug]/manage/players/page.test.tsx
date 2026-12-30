@@ -565,7 +565,7 @@ describe("editing a player", () => {
   })
 
   test.each([
-    [409, "goalkeeper_limit_in_game", "O jogo de 05/01 já tem 2 goleiros confirmados, que é o máximo."],
+    [409, "goalkeeper_limit_in_game", "O jogo de 05/01 às 20h já tem o máximo de 2 goleiros."],
     [503, "session_busy", "Muita gente mexendo neste jogo agora. Tenta de novo."],
   ])("RN-036: a goalkeeper refused with a %i %s keeps the sheet and what was typed", async (status, code, message) => {
     const { api } = openList("admin", everyone, { [PATCH]: () => refusal(status, code, message) })

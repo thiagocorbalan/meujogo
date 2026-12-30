@@ -58,6 +58,8 @@ const CLOSED_PATHS = [
   ...CLOSED_TWO_FACTOR_PATHS,
 ]
 
+const READ_SESSION_PATH = "/get-session"
+
 const CODE_ATTEMPTS_PER_IP: RateLimitRule = { window: 600, max: 10 }
 
 // Better Auth prunes rate_limit rows idle longer than its longest window, the per-address rows included.
@@ -119,7 +121,11 @@ export function createAuth({
     rateLimit: {
       enabled: true,
       storage: "database",
-      customRules: IP_RATE_LIMITS,
+      customRules: {
+        ...IP_RATE_LIMITS,
+        // A whole group on one Wi-Fi shares the address, and only who has the signed cookie reads anything.
+        [READ_SESSION_PATH]: false,
+      },
     },
     advanced: {
       ...cookieOptions(env),

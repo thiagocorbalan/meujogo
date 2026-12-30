@@ -186,6 +186,87 @@ function endpointsOf(pluginId: string): [string, "GET" | "POST"][] {
   )
 }
 
+describe("the limit of an address, shared by who is on the same Wi-Fi", () => {
+  const email = "player@example.com"
+  const readSession = (cookie?: string) =>
+    request("/get-session", { method: "GET", cookie })
+  const readMany = async (cookie: string) => {
+    for (let sent = 0; sent < 300; sent += 1) {
+      expect((await readSession(cookie)).status).toBe(200)
+    }
+  }
+
+  it("does not hold who reads the own session", async () => {
+    const cookie = cookieOf(await signIn(email))
+
+    await readMany(cookie)
+
+    expect(await (await readSession(cookie)).json()).toMatchObject({
+      user: { email },
+    })
+  })
+
+  it("gives no session to a token whose signature is not ours", async () => {
+    const cookie = cookieOf(await signIn(email))
+    const [name] = cookie.split("=")
+    const token = String(tables.session?.[0]?.token)
+
+    for (const forged of [token, `${token}.${"A".repeat(43)}=`]) {
+      const response = await readSession(
+        `${String(name)}=${encodeURIComponent(forged)}`
+      )
+      expect(await response.json()).toBeNull()
+    }
+  })
+
+  it.each([
+    [
+      "asking for a code",
+      "/email-otp/send-verification-otp",
+      { email, type: "sign-in" },
+      3,
+    ],
+    [
+      "signing in with a code",
+      "/sign-in/email-otp",
+      { email, otp: "000000" },
+      10,
+    ],
+    [
+      "checking a code",
+      "/email-otp/check-verification-otp",
+      { email, otp: "000000", type: "sign-in" },
+      10,
+    ],
+    ["checking the second factor", "/two-factor/verify-totp", {}, 100],
+  ])(
+    "still holds %s, whatever was read before",
+    async (_what, path, body, max) => {
+      const cookie = await signInAsSuperadmin()
+      tables.rateLimit = []
+      await readMany(cookie)
+
+      for (let sent = 0; sent < max; sent += 1) {
+        expect((await request(path, { cookie, body })).status).not.toBe(429)
+        // The second factor has a lower limit too, per account.
+        attempts.clear()
+      }
+
+      expect((await request(path, { cookie, body })).status).toBe(429)
+    }
+  )
+
+  it("still holds the other reads", async () => {
+    const cookie = cookieOf(await signIn(email))
+    const list = () => request("/list-sessions", { method: "GET", cookie })
+    for (let sent = 0; sent < 100; sent += 1) {
+      expect((await list()).status).toBe(200)
+    }
+
+    expect((await list()).status).toBe(429)
+  })
+})
+
 describe("deleting an account", () => {
   it.each([
     ["POST", "/delete-user"],

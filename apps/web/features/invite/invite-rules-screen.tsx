@@ -11,7 +11,7 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "next/navigation"
-import { errorText } from "../../lib/api-client"
+import { codeOf, errorText } from "../../lib/api-client"
 import { useAccess } from "../access/access-query"
 import { LoadingScreen } from "../access/loading-spinner"
 import { SaveButton } from "../forms/save-button"
@@ -22,7 +22,6 @@ import { InviteFrame } from "./invite-frame"
 import { invitePath } from "./invite-paths"
 import {
   closedReasonOf,
-  codeOf,
   inviteOptionsQuery,
   isJoining,
   openOptionsOf,

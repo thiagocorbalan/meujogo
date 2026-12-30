@@ -12,11 +12,11 @@ import {
 import { Button } from "@meujogo/ui/components/ui/button"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQueryClient } from "@tanstack/react-query"
-import { errorText } from "../../lib/api-client"
+import { codeOf, errorText } from "../../lib/api-client"
 import { SaveFailure } from "../courts/save-failure"
 import { SaveButton } from "../forms/save-button"
 import { weekday } from "./game-clock"
-import { codeOf, isSavingSession, useCancelSession } from "./session-queries"
+import { isSavingSession, useCancelSession } from "./session-queries"
 
 export function CancelSession({ slug, session }: { slug: string; session: Session }) {
   const queryClient = useQueryClient()

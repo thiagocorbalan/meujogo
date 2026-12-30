@@ -6,9 +6,8 @@ import {
   type Venue,
 } from "@meujogo/shared"
 import type { DateTimeFieldProps } from "@meujogo/ui/components/mj/date-time-field"
-import { ApiError, errorText, fieldErrorsOf } from "../../lib/api-client"
+import { ApiError, codeOf, errorText, fieldErrorsOf } from "../../lib/api-client"
 import { toClock, toInstant, type Clock } from "./game-clock"
-import { codeOf } from "./session-queries"
 
 export type NewSessionDraft = Clock & { venueId: string | null }
 export type NewSessionErrors = NonNullable<DateTimeFieldProps["errors"]> & { venueId?: string }

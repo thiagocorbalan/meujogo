@@ -113,6 +113,10 @@ export function mayHaveBeenWritten(error: Error): boolean {
   return !(error instanceof ApiError && error.code !== null)
 }
 
+export function codeOf(error: unknown): string | null {
+  return error instanceof ApiError ? error.code : null
+}
+
 export function isSessionOver(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401
 }

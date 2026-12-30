@@ -10,6 +10,7 @@ import {
   UnauthenticatedError,
   type DomainError,
 } from "../kernel/domain-error.js"
+import { VenueArchivedError } from "../kernel/venue-archived.error.js"
 import { ValidationFailedError } from "./validation-failed.error.js"
 
 export interface DomainErrorResponse {
@@ -42,6 +43,10 @@ const COMMON_RESPONSES: DomainErrorResponses = {
   [new NotEnoughDefaultVestsError({}).code]: {
     status: HttpStatus.BAD_REQUEST,
     message: "Faltam cores para o máximo de times do grupo.",
+  },
+  [new VenueArchivedError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Essa quadra está arquivada. Desarquive antes.",
   },
 }
 

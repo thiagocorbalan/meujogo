@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactNode, type RefObject } from "react"
+import { type ComponentProps, type FormEvent, type ReactNode, type RefObject } from "react"
 import { GROUP_SETTINGS_RANGES, type Venue } from "@meujogo/shared"
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
@@ -7,14 +7,14 @@ import { NumberStepper } from "@meujogo/ui/components/mj/number-stepper"
 import { OptionCard, OptionCardGroup } from "@meujogo/ui/components/mj/option-card"
 import { SwitchField } from "@meujogo/ui/components/mj/switch-field"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
-import { Field, FieldDescription, FieldLabel } from "@meujogo/ui/components/ui/field"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meujogo/ui/components/ui/select"
+import { FieldDescription } from "@meujogo/ui/components/ui/field"
 import { iconPath } from "@meujogo/ui/icons"
-import { courtName, courtsScreenPath } from "../courts/court-names"
+import { courtsScreenPath } from "../courts/court-names"
+import { CourtSelect } from "../courts/court-select"
 import { LeaveLink } from "../forms/leave-link"
 import { Panel } from "../forms/panel"
 import type { NumberSetting, SettingsEdits, SettingsErrors, SettingsFields } from "./settings-draft"
-import { DRAW_MODES, GOALKEEPER_MODES, LEFTOVER_POLICIES, NUMBER_LABELS, ROTATION_MODES } from "./settings-labels"
+import { DRAW_MODES, GOALKEEPER_MODES, LEFTOVER_POLICIES, NUMBER_LABELS, ROTATION_MODES, SETTING_LABELS } from "./settings-labels"
 
 const LEFTOVER_ICONS = { rotate_loser: "queue", substitution_only: "substitution", distribute: "group" } as const
 
@@ -87,7 +87,7 @@ export function SettingsForm({
           {stepper("sessionDurationMin")}
           {stepper("matchDurationMin")}
           <SwitchField
-            label="Tempo de troca"
+            label={SETTING_LABELS.changeover}
             description="Uma pausa para os times trocarem."
             isOn={fields.changeoverEnabled}
             onChange={(changeoverEnabled) => onEdit({ changeoverEnabled })}
@@ -157,7 +157,7 @@ export function SettingsForm({
             disabled={isSaving}
           />
           <SwitchField
-            label="Marcar assistência"
+            label={SETTING_LABELS.assistsEnabled}
             description="Pergunta quem deu o passe em cada gol."
             isOn={fields.assistsEnabled}
             onChange={(assistsEnabled) => onEdit({ assistsEnabled })}
@@ -183,7 +183,8 @@ export function SettingsForm({
 
       <Section title="Quadra">
         <Panel>
-          <CourtField
+          <DefaultCourtField
+            label="Quadra padrão"
             courts={courts}
             newCourtPath={`${courtsPath}/new`}
             onLeave={onLeave}
@@ -239,64 +240,22 @@ function Choice<Value extends string>({ options, value, ...props }: ChoiceProps<
   )
 }
 
-type CourtFieldProps = {
-  courts: readonly Venue[]
+type DefaultCourtFieldProps = ComponentProps<typeof CourtSelect> & {
   newCourtPath: string
   onLeave: (leave: () => void) => void
-  value: string | null
-  onChange: (id: string) => void
-  error: string | undefined
-  disabled: boolean
 }
 
-function CourtField({ courts, newCourtPath, onLeave, value, onChange, error, disabled }: CourtFieldProps) {
-  const id = useId()
+function DefaultCourtField({ courts, newCourtPath, onLeave, error, ...props }: DefaultCourtFieldProps) {
   const active = courts.filter(({ isArchived }) => !isArchived)
-  const chosenCourt = active.find((court) => court.id === value)
-  // When the value leaves the options, Base UI chooses the one it was mounted with, as if the person had.
-  // Mounted with none, it asks for `null`, which is ignored below.
-  const [trigger, setTrigger] = useState<HTMLElement | null>(null)
-
-  if (active.length === 0) {
-    return (
-      <div className="flex flex-col items-start gap-3">
-        <p className="text-sm text-fg-2">Nenhuma quadra ainda.</p>
-        <LeaveLink href={newCourtPath} onLeave={onLeave} className={buttonVariants({ variant: "secondary" })}>
-          Adicionar quadra
-        </LeaveLink>
-        {error ? <ErrorMessage>{error}</ErrorMessage> : null}
-      </div>
-    )
-  }
+  if (active.length > 0) return <CourtSelect courts={active} error={error} {...props} />
 
   return (
-    <Field role={undefined} data-invalid={error ? true : undefined}>
-      <FieldLabel htmlFor={id}>Quadra padrão</FieldLabel>
-      <Select
-        value={trigger ? value : null}
-        onValueChange={(chosen) => {
-          if (chosen !== null) onChange(chosen)
-        }}
-        disabled={disabled}
-      >
-        <SelectTrigger
-          ref={setTrigger}
-          id={id}
-          className="w-full"
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${id}-error` : undefined}
-        >
-          <SelectValue>{chosenCourt ? courtName(chosenCourt) : "Escolha a quadra"}</SelectValue>
-        </SelectTrigger>
-        <SelectContent alignItemWithTrigger={false}>
-          {active.map((court) => (
-            <SelectItem key={court.id} value={court.id} className="min-h-11 *:shrink *:whitespace-normal">
-              <span className="min-w-0 wrap-anywhere">{courtName(court)}</span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {error ? <ErrorMessage id={`${id}-error`}>{error}</ErrorMessage> : null}
-    </Field>
+    <div className="flex flex-col items-start gap-3">
+      <p className="text-sm text-fg-2">Nenhuma quadra ainda.</p>
+      <LeaveLink href={newCourtPath} onLeave={onLeave} className={buttonVariants({ variant: "secondary" })}>
+        Adicionar quadra
+      </LeaveLink>
+      {error ? <ErrorMessage>{error}</ErrorMessage> : null}
+    </div>
   )
 }

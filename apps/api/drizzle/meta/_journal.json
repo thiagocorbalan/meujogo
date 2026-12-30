@@ -120,6 +120,20 @@
       "when": 1798415350821,
       "tag": "0016_account_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798591818148,
+      "tag": "0017_season_venue_group_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798591819536,
+      "tag": "0018_game_sessions",
+      "breakpoints": true
     }
   ]
 }

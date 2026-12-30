@@ -51,6 +51,15 @@ export const DRAW_MODES: Options<"drawMode"> = [
   { value: "random", label: "Aleatório", description: "Os times saem na sorte, sem olhar a força." },
 ]
 
+/** The settings that are not a number, to read. */
+export const SETTING_LABELS = {
+  changeover: "Tempo de troca",
+  goalkeeperMode: "Como funciona o gol",
+  rotationMode: "Quem fica depois da 2ª partida",
+  leftoverPolicy: "Quem sobra",
+  assistsEnabled: "Marcar assistência",
+} as const
+
 interface NumberLabel {
   label: string
   description: string
@@ -68,6 +77,10 @@ export const NUMBER_LABELS: Record<NumberSetting, NumberLabel> = {
 
 export function optionLabel<Value extends string>(options: readonly Option<Value>[], value: Value): string {
   return options.find((option) => option.value === value)?.label ?? value
+}
+
+export function onOrOff(isOn: boolean): string {
+  return isOn ? "Ligado" : "Desligado"
 }
 
 function numberLabel(field: NumberSetting, label: string, { unit = "", help = "" } = {}): NumberLabel {

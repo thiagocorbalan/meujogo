@@ -8,12 +8,12 @@ import { iconPath } from "@meujogo/ui/icons"
 import { initialsOf } from "@meujogo/ui/lib/initials"
 import { useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "next/navigation"
-import { errorText } from "../../lib/api-client"
+import { codeOf, errorText } from "../../lib/api-client"
 import { displayName } from "../players/player-names"
 import { ChoiceSheet, playerDetail, type Candidate } from "./choice-sheet"
 import { useInviteFlow, type Choice } from "./invite-flow"
 import { inviteRulesPath } from "./invite-paths"
-import { codeOf, inviteOptionsQuery, isJoining, type OpenOptions, type useJoin } from "./invite-queries"
+import { inviteOptionsQuery, isJoining, type OpenOptions, type useJoin } from "./invite-queries"
 
 type PlayerChoiceProps = { token: string; options: OpenOptions; join: ReturnType<typeof useJoin> }
 

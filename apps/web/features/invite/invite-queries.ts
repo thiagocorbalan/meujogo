@@ -13,7 +13,7 @@ import {
 } from "@meujogo/shared"
 import { queryOptions, useMutation, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query"
 import { useState } from "react"
-import { ApiError, apiGet, apiWrite, isSessionOver, mayHaveBeenWritten } from "../../lib/api-client"
+import { ApiError, apiGet, apiWrite, codeOf, isSessionOver, mayHaveBeenWritten } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import { accessQuery, AccountNotConfirmedError, confirmAccount, rereadAccess } from "../access/access-query"
 
@@ -104,10 +104,6 @@ export function useJoin(token: string, email: string) {
 /** Read at the moment of a tap, because a second one can come before the screen is drawn again. */
 export function isJoining(queryClient: QueryClient, token: string): boolean {
   return queryClient.isMutating({ mutationKey: joinKey(token) }) > 0
-}
-
-export function codeOf(error: unknown): string | null {
-  return error instanceof ApiError ? error.code : null
 }
 
 export type Settled = JoinGroupResult

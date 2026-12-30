@@ -8,8 +8,10 @@ import {
   GOALKEEPER_MODES,
   LEFTOVER_POLICIES,
   NUMBER_LABELS,
+  onOrOff,
   optionLabel,
   ROTATION_MODES,
+  SETTING_LABELS,
 } from "./settings-labels"
 
 interface Row {
@@ -37,27 +39,27 @@ export function SettingsDetails({ settings, courts }: SettingsDetailsProps) {
         numberRow("sessionDurationMin"),
         numberRow("matchDurationMin"),
         settings.changeoverEnabled
-          ? numberRow("changeoverMin", "Tempo de troca")
-          : { label: "Tempo de troca", value: onOrOff(false) },
+          ? numberRow("changeoverMin", SETTING_LABELS.changeover)
+          : { label: SETTING_LABELS.changeover, value: onOrOff(false) },
       ],
     },
     {
       title: "Goleiros",
-      rows: [{ label: "Como funciona o gol", value: optionLabel(GOALKEEPER_MODES, settings.goalkeeperMode) }],
+      rows: [{ label: SETTING_LABELS.goalkeeperMode, value: optionLabel(GOALKEEPER_MODES, settings.goalkeeperMode) }],
     },
     {
       title: "Rotação",
-      rows: [{ label: "Quem fica depois da 2ª partida", value: optionLabel(ROTATION_MODES, settings.rotationMode) }],
+      rows: [{ label: SETTING_LABELS.rotationMode, value: optionLabel(ROTATION_MODES, settings.rotationMode) }],
     },
     {
       title: "Sobras",
-      rows: [{ label: "Quem sobra", value: optionLabel(LEFTOVER_POLICIES, settings.leftoverPolicy) }],
+      rows: [{ label: SETTING_LABELS.leftoverPolicy, value: optionLabel(LEFTOVER_POLICIES, settings.leftoverPolicy) }],
     },
     {
       title: "Sorteio",
       rows: [
         { label: "Modo padrão", value: optionLabel(DRAW_MODES, settings.drawMode) },
-        { label: "Marcar assistência", value: onOrOff(settings.assistsEnabled) },
+        { label: SETTING_LABELS.assistsEnabled, value: onOrOff(settings.assistsEnabled) },
       ],
     },
     {
@@ -80,8 +82,4 @@ export function SettingsDetails({ settings, courts }: SettingsDetailsProps) {
       </DetailList>
     </section>
   ))
-}
-
-function onOrOff(isOn: boolean): string {
-  return isOn ? "Ligado" : "Desligado"
 }

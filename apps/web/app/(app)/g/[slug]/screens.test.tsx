@@ -2,7 +2,6 @@ import { cleanup, fireEvent, screen } from "@testing-library/react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { RACHA, renderSignedIn } from "../../../../features/group-shell/testing"
 import { UpcomingScreen } from "../../../../features/group-shell/upcoming-screen"
-import GamePage from "./game/page"
 import ProfilePage from "./me/page"
 import HomePage from "./page"
 import RankingPage from "./ranking/page"
@@ -22,7 +21,6 @@ afterEach(() => {
 
 test.each([
   ["Início", HomePage, "Nenhuma sessão ainda"],
-  ["Jogo", GamePage, "Nenhum jogo marcado"],
   ["Ranking", RankingPage, "Nenhum jogo nesta temporada ainda."],
   ["Perfil", ProfilePage, "Ainda não jogou."],
 ])("the tab %s opens empty", (_, Page, title) => {

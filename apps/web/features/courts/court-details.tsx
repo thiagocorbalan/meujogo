@@ -6,6 +6,7 @@ import { Vest } from "@meujogo/ui/components/mj/vest"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { iconPath } from "@meujogo/ui/icons"
 import { courtName } from "./court-names"
+import { isWebLink } from "./web-link"
 
 /** The court for who does not manage the group. */
 export function CourtDetails({ court }: { court: Venue }) {
@@ -80,9 +81,4 @@ function VestList({ vests, isOrdered }: { vests: readonly VestInput[]; isOrdered
       ))}
     </List>
   )
-}
-
-/** Anything else, such as `javascript:`, would run as the person who taps it. */
-function isWebLink(url: string): boolean {
-  return /^https?:\/\//i.test(url)
 }

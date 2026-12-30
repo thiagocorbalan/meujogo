@@ -27,6 +27,7 @@ import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ColorPicker } from "@meujogo/ui/components/mj/color-picker"
 import { DetailList, DetailRow } from "@meujogo/ui/components/mj/detail-list"
 import { EmblemUpload } from "@meujogo/ui/components/mj/emblem-upload"
+import { DateTimeField, type DateTimeFieldProps, type DateTimeValue } from "@meujogo/ui/components/mj/date-time-field"
 import { TextField } from "@meujogo/ui/components/mj/text-field"
 import { GroupCrest } from "@meujogo/ui/components/mj/group-crest"
 import { IdentityPreview } from "@meujogo/ui/components/mj/identity-preview"
@@ -592,6 +593,11 @@ function GroupAddress({ initialValue, error }: { initialValue: string; error?: s
   return <TextField label="Endereço do grupo" leading="meujogo.app/g/" value={slug} onChange={setSlug} error={error} />
 }
 
+function GameTime({ initialValue, ...props }: { initialValue: DateTimeValue } & Pick<DateTimeFieldProps, "errors" | "disabled">) {
+  const [value, setValue] = React.useState(initialValue)
+  return <DateTimeField {...props} {...value} onChange={(change) => setValue({ ...value, ...change })} />
+}
+
 /** No app a conta do contraste, a sugestão e a cor das iniciais vêm de `@meujogo/engines`. */
 function GroupColor({ initialValue = "#F2C200", disabled }: { initialValue?: string; disabled?: boolean }) {
   const [color, setColor] = React.useState(initialValue)
@@ -1106,6 +1112,16 @@ export function ScreenPatterns() {
           <div className="flex flex-col gap-5 rounded-xl bg-surface p-4">
             <GroupAddress initialValue="racha-do-bolinha" />
             <GroupAddress initialValue="pelada-de-quinta" error="Esse endereço já tem dono. Tenta outro." />
+          </div>
+        </Demo>
+      </Block>
+
+      <Block title="Dia e hora" note="Os controles são os do navegador, com o teclado e o seletor de cada aparelho. No computador, o ícone abre o seletor. O erro fica embaixo dos dois e aponta para o campo dele. Na letra grande, a hora desce para a outra linha.">
+        <Demo>
+          <div className="flex flex-col gap-5 rounded-xl bg-surface p-4">
+            <GameTime initialValue={{ date: "", time: "" }} />
+            <GameTime initialValue={{ date: "2026-11-10", time: "20:30" }} errors={{ time: "Já tem um jogo marcado neste dia e hora." }} />
+            <GameTime initialValue={{ date: "2026-11-10", time: "20:30" }} disabled />
           </div>
         </Demo>
       </Block>

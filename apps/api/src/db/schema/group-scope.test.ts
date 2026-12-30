@@ -1,4 +1,4 @@
-import { MAX_GROUP_RULES } from "@meujogo/shared"
+import { MAX_GROUP_RULES, sessionConfigSchema } from "@meujogo/shared"
 import { SQL, is } from "drizzle-orm"
 import {
   PgDialect,
@@ -54,6 +54,7 @@ describe("group scope (RN-002, RN-004)", () => {
     expect(domainTables.map(({ name }) => name)).toEqual(
       expect.arrayContaining([
         "feature_flag_override",
+        "game_session",
         "group_audit_log",
         "group_member",
         "group_rules",
@@ -169,6 +170,7 @@ describe("deleted account (RN-235, RN-236, RN-238)", () => {
     ["player", "userId"],
     ["invite", "createdBy"],
     ["group_rules", "updatedBy"],
+    ["game_session", "voidedBy"],
     ["admin_audit_log", "actorId"],
     ["group_audit_log", "actorId"],
     ["group_audit_log", `("group_audit_log"."data" ->> 'userId')`],
@@ -345,6 +347,86 @@ describe("join request constraints (RN-231)", () => {
         `then num_nonnulls("requested_name", "requested_position") = 2 ` +
         `else num_nonnulls("requested_name", "requested_position") = 0 end`
     )
+  })
+})
+
+describe("session constraints", () => {
+  const namesOf = (columns: { name: string }[] = []) =>
+    columns.map(({ name }) => name)
+
+  it("allow a single session per start, apart from the canceled ones (RN-030)", () => {
+    expect(uniqueIndexes("game_session")).toContainEqual({
+      columns: ["groupId", "startsAt"],
+      where: `"game_session"."status" <> 'canceled'`,
+    })
+  })
+
+  it("allow a single session in progress per group (RN-021)", () => {
+    expect(uniqueIndexes("game_session")).toContainEqual({
+      columns: ["groupId"],
+      where: `"game_session"."status" = 'in_progress'`,
+    })
+  })
+
+  it.each([
+    ["venue", schema.venue, "venueId"],
+    ["season", schema.season, "seasonId"],
+  ])(
+    "tie the session to a %s of its own group, which it keeps from being deleted (RN-002, RN-013)",
+    (name, table, column) => {
+      const key = tableNamed("game_session").foreignKeys.find(
+        (candidate) => candidate.reference().foreignTable === table
+      )
+
+      expect(namesOf(key?.reference().columns)).toEqual(["groupId", column])
+      expect(namesOf(key?.reference().foreignColumns)).toEqual([
+        "groupId",
+        "id",
+      ])
+      expect(key?.onDelete).toBe("no action")
+      expect(
+        tableNamed(name).uniqueConstraints.map(({ columns }) =>
+          namesOf(columns)
+        )
+      ).toContainEqual(["groupId", "id"])
+    }
+  )
+
+  it("let the next tables point to a session of their own group", () => {
+    expect(
+      tableNamed("game_session").uniqueConstraints.map(({ columns }) =>
+        namesOf(columns)
+      )
+    ).toEqual([["groupId", "id"]])
+  })
+
+  it("copy every parameter of the configuration (RN-012)", () => {
+    const { columns } = tableNamed("game_session")
+
+    for (const field of Object.keys(sessionConfigSchema.shape)) {
+      const column = columns.find(({ name }) => name === field)
+      expect([field, column?.notNull]).toEqual([field, true])
+    }
+  })
+
+  it("plan at least one match (RN-031)", () => {
+    expect(
+      tableNamed("game_session").checks.map(
+        ({ value }) => dialect.sqlToQuery(value).sql
+      )
+    ).toEqual([`"game_session"."planned_matches" >= 1`])
+  })
+
+  it("make optional only what has not happened yet", () => {
+    const optional = tableNamed("game_session").columns.filter(
+      ({ notNull }) => !notNull
+    )
+    expect(namesOf(optional).sort()).toEqual([
+      "canceledAt",
+      "closedAt",
+      "voidedAt",
+      "voidedBy",
+    ])
   })
 })
 

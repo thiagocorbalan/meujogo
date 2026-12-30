@@ -39,6 +39,7 @@ import {
   ImageTooLargeError,
   InvalidImageError,
 } from "./kernel/image-errors.js"
+import { VenueArchivedError } from "./kernel/venue-archived.error.js"
 import {
   AccountBusyError,
   AccountDeletionChangedError,
@@ -83,8 +84,15 @@ import {
 } from "./modules/players/domain/player-errors.js"
 import { RulesBusyError } from "./modules/rules/domain/rules-errors.js"
 import {
+  InvalidTransitionError,
+  SessionAlreadyExistsError,
+  SessionAlreadyStartedError,
+  SessionBusyError,
+  SessionInProgressError,
+  SessionSameDayError,
+} from "./modules/sessions/domain/session-errors.js"
+import {
   DefaultVenueRequiredError,
-  VenueArchivedError,
   VenueHasSessionsError,
   VenuesBusyError,
 } from "./modules/venues/domain/venue-errors.js"
@@ -134,6 +142,23 @@ describe("AppModule venues", () => {
     failure = new UnauthenticatedError()
 
     const response = await fetch(new URL("/groups/racha/venues", url))
+
+    expect(response.status).toBe(401)
+  })
+})
+
+describe("AppModule sessions", () => {
+  it.each([
+    ["GET", "sessions/current"],
+    ["POST", "sessions"],
+    ["GET", "sessions/1"],
+    ["POST", "sessions/1/cancel"],
+  ])("asks for a session on %s %s of a group", async (method, path) => {
+    failure = new UnauthenticatedError()
+
+    const response = await fetch(new URL(`/groups/racha/${path}`, url), {
+      method,
+    })
 
     expect(response.status).toBe(401)
   })
@@ -268,6 +293,12 @@ describe("AppModule error filters", () => {
     [new FlagExistsError(), 409, "flag_exists"],
     [new FlagInUseError(), 409, "flag_in_use"],
     [new FlagsBusyError(), 503, "flags_busy"],
+    [new SessionSameDayError(new Date()), 409, "session_same_day"],
+    [new SessionAlreadyExistsError(), 409, "session_already_exists"],
+    [new SessionInProgressError(), 409, "session_in_progress"],
+    [new SessionAlreadyStartedError(), 409, "session_already_started"],
+    [new InvalidTransitionError(), 409, "invalid_transition"],
+    [new SessionBusyError(), 503, "session_busy"],
     [new Error("boom"), 500, "internal_error"],
   ])("answer %o with %i and %s", async (error, status, code) => {
     failure = error
@@ -303,6 +334,12 @@ describe("AppModule error filters", () => {
       "Não dá para alterar nem remover o dono. Antes, essa pessoa precisa passar o grupo.",
     ],
     [new OnlyOwnerManagesAdminsError(), "Só o dono mexe em admins."],
+    [new VenueArchivedError(), "Essa quadra está arquivada. Desarquive antes."],
+    [new InvalidTransitionError(), "Isso não dá mais para fazer neste jogo."],
+    [
+      new SessionBusyError(),
+      "Muita gente mexendo neste jogo agora. Tenta de novo.",
+    ],
     [
       new MembersBusyError(),
       "Muita coisa mudando nos membros agora. Tenta de novo.",

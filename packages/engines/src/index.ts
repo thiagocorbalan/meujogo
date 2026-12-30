@@ -86,7 +86,8 @@ export type {
 } from "./match/record-event.ts"
 export { remainingSeconds } from "./match/remaining-seconds.ts"
 export type { RemainingSecondsInput } from "./match/remaining-seconds.ts"
-export { scoreOf } from "./match/score-of.ts"
+export { SCORING_TYPES, scoreOf } from "./match/score-of.ts"
+export type { ScoringEvent } from "./match/score-of.ts"
 export type {
   ClockPause,
   GoalEvent,
@@ -101,9 +102,8 @@ export type {
   ReceivedClock,
   ReceivedPause,
   Score,
-  ScoringEvent,
 } from "./match/types.ts"
-export { validEvent } from "./match/valid-event.ts"
+export { findUnvoidedEvent } from "./match/find-unvoided-event.ts"
 export { applyLeftoverRotation } from "./rotation/apply-leftover-rotation.ts"
 export type {
   ApplyLeftoverRotationInput,

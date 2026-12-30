@@ -130,11 +130,11 @@ describe("DrizzleMatchEvents: reading", () => {
       [
         "m1",
         [
-          { type: "goal", teamId: "team_1", isVoided: false },
-          { type: "own_goal", teamId: "team_2", isVoided: false },
+          { type: "goal", teamId: "team_1" },
+          { type: "own_goal", teamId: "team_2" },
         ],
       ],
-      ["m2", [{ type: "own_goal", teamId: "team_1", isVoided: false }]],
+      ["m2", [{ type: "own_goal", teamId: "team_1" }]],
     ])
   })
 })

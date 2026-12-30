@@ -82,9 +82,6 @@ export interface MissedPenaltyEvent extends RecordedEvent {
 
 export type MatchEvent = GoalEvent | OwnGoalEvent | MissedPenaltyEvent
 
-/** What the score needs of an event. */
-export type ScoringEvent = Pick<MatchEvent, "type" | "teamId" | "isVoided">
-
 export interface MatchState {
   readonly teams: FieldTeams
   readonly stays: readonly MatchStay[]

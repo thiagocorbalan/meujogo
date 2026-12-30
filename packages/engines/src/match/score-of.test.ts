@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { scoreOf } from "./score-of.ts"
+import { SCORING_TYPES, scoreOf } from "./score-of.ts"
 import { TEAMS, goal, missedPenalty, ownGoal } from "./testing/states.ts"
+import type { MatchEvent } from "./types.ts"
 
 describe("scoreOf", () => {
   it("is zero to zero without events", () => {
@@ -26,6 +27,28 @@ describe("scoreOf", () => {
       missedPenalty({ result: "saved", relatedPlayerId: "keo" }),
     ]
     expect(scoreOf(events, TEAMS)).toEqual({ a: 1, b: 0 })
+  })
+
+  it("needs only the type and the team of what counts", () => {
+    const events = [
+      { type: "goal", teamId: "A" },
+      { type: "own_goal", teamId: "A" },
+    ] as const
+    expect(scoreOf(events, TEAMS)).toEqual({ a: 1, b: 1 })
+  })
+
+  it("has in the list exactly the types that change the score", () => {
+    const ofEachType: { [Type in MatchEvent["type"]]: MatchEvent } = {
+      goal: goal(),
+      own_goal: ownGoal(),
+      missed_penalty: missedPenalty(),
+    }
+    const changing = Object.values(ofEachType).filter((event) => {
+      const { a, b } = scoreOf([event], TEAMS)
+      return a + b > 0
+    })
+    expect(changing.map(({ type }) => type)).toEqual(["goal", "own_goal"])
+    expect(SCORING_TYPES).toEqual(["goal", "own_goal"])
   })
 
   it("refuses an event of a team that is not in the match", () => {

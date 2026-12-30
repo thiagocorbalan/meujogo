@@ -1,4 +1,4 @@
-import { applyMatchCommand, validEvent } from "@meujogo/engines"
+import { applyMatchCommand, findUnvoidedEvent } from "@meujogo/engines"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { GroupRole } from "../../../kernel/group-role.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
@@ -32,7 +32,7 @@ export class SetAssist {
   ): Promise<void> {
     return this.transactions.run(async () => {
       const { session, state, now } = await this.matches.load(ref)
-      const goal = validEvent(state.events, goalEventId)
+      const goal = findUnvoidedEvent(state.events, goalEventId)
       if (!goal) throw new NotFoundError()
       requireAssistAuthor(author, goal.recordedBy)
 

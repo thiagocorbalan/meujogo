@@ -1,6 +1,6 @@
 import {
   applyMatchCommand,
-  validEvent,
+  findUnvoidedEvent,
   type RecordEvent as RecordEventCommand,
 } from "@meujogo/engines"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
@@ -29,7 +29,7 @@ export class RecordEvent {
       )
       if (changed === state) return
       requireEventsWithinLimit(changed.events.length)
-      const recorded = validEvent(changed.events, command.clientEventId)
+      const recorded = findUnvoidedEvent(changed.events, command.clientEventId)
       if (!recorded) throw new Error("Accepted event was not recorded")
       await this.writer.recordEvent(ref, recorded, {
         recordedBy: userId,

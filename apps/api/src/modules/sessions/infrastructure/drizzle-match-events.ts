@@ -1,4 +1,8 @@
-import type { MatchEvent, ScoringEvent } from "@meujogo/engines"
+import {
+  SCORING_TYPES,
+  type MatchEvent,
+  type ScoringEvent,
+} from "@meujogo/engines"
 import { and, asc, eq, inArray, isNull, type SQL } from "drizzle-orm"
 import { z } from "zod"
 import type { Database } from "../../../db/database.js"
@@ -47,9 +51,6 @@ const READ_TYPES = [
   "missed_penalty",
 ] as const satisfies readonly MatchEvent["type"][]
 
-/** The ones that change the score. */
-const SCORING_TYPES = ["goal", "own_goal"] as const
-
 const scoringSchema = z.object({
   type: z.enum(SCORING_TYPES),
   teamId: z.string(),
@@ -84,7 +85,7 @@ export class DrizzleMatchEvents implements MatchEventReader, MatchEventWriter {
       )
     const byMatch = new Map<string, ScoringEvent[]>()
     for (const { matchId, ...row } of rows) {
-      const event = { ...scoringSchema.parse(row), isVoided: false }
+      const event = scoringSchema.parse(row)
       const events = byMatch.get(matchId)
       if (events) events.push(event)
       else byMatch.set(matchId, [event])

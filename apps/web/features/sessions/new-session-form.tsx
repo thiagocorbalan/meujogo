@@ -1,8 +1,9 @@
 import type { FormEvent, RefObject } from "react"
 import type { CurrentSessionResponse, Venue } from "@meujogo/shared"
 import { DateTimeField } from "@meujogo/ui/components/mj/date-time-field"
+import { iconPath } from "@meujogo/ui/icons"
+import { CourtSelect } from "../courts/court-select"
 import { Panel } from "../forms/panel"
-import { CourtField } from "./court-field"
 import type { NewSessionDraft, NewSessionErrors } from "./new-session-draft"
 
 type NewSessionFormProps = {
@@ -42,7 +43,9 @@ export function NewSessionForm({
           disabled={isLocked}
           readOnly={isSaving}
         />
-        <CourtField
+        <CourtSelect
+          label="Quadra"
+          icon={iconPath("court")}
           courts={courts}
           value={venueId}
           onChange={(picked) => onEdit({ venueId: picked })}

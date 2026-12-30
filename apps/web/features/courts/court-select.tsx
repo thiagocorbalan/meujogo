@@ -4,28 +4,31 @@ import { Icon } from "@meujogo/ui/components/icon"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { Field, FieldLabel } from "@meujogo/ui/components/ui/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meujogo/ui/components/ui/select"
-import { iconPath } from "@meujogo/ui/icons"
-import { courtName } from "../courts/court-names"
+import { courtName } from "./court-names"
 
-type CourtFieldProps = {
+type CourtSelectProps = {
+  label: string
+  /** MDI path of the icon on the left. */
+  icon?: string
+  /** What can be chosen. */
   courts: readonly Venue[]
   value: string | null
   onChange: (id: string) => void
   error: string | undefined
-  disabled: boolean
-  readOnly: boolean
+  disabled?: boolean
+  readOnly?: boolean
 }
 
-export function CourtField({ courts, value, onChange, error, disabled, readOnly }: CourtFieldProps) {
+export function CourtSelect({ label, icon, courts, value, onChange, error, disabled, readOnly }: CourtSelectProps) {
   const id = useId()
   const chosen = courts.find((court) => court.id === value)
-  // When the chosen court leaves the options, Base UI chooses the one it was mounted with, as if the person
-  // had. Mounted with none, it asks for `null`, which is ignored below.
+  // When the value leaves the options, Base UI chooses the one it was mounted with, as if the person had.
+  // Mounted with none, it asks for `null`, which is ignored below.
   const [trigger, setTrigger] = useState<HTMLElement | null>(null)
 
   return (
     <Field role={undefined} data-invalid={error ? true : undefined}>
-      <FieldLabel htmlFor={id}>Quadra</FieldLabel>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Select
         value={trigger ? value : null}
         onValueChange={(picked) => {
@@ -41,7 +44,7 @@ export function CourtField({ courts, value, onChange, error, disabled, readOnly 
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
         >
-          <Icon path={iconPath("court")} />
+          {icon ? <Icon path={icon} /> : null}
           <SelectValue>{chosen ? courtName(chosen) : "Escolha a quadra"}</SelectValue>
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false}>

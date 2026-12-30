@@ -273,6 +273,24 @@ describe("RN-072: pausing and resuming", () => {
   })
 })
 
+describe("the account that signs", () => {
+  test("another one that signs in while the match is read again sends nothing", async () => {
+    const api = await open()
+    const { response, answer } = later()
+    api.handlers[GET] = () => response
+    fireEvent.click(button("Pausar o cronômetro"))
+    await waitFor(() => expect(api.reads()).toHaveLength(2))
+    auth.getSession.mockResolvedValue({
+      data: { ...SESSION, user: { ...SESSION.user, email: "marta@email.com" } },
+      error: null,
+    })
+    answer(Response.json(matchOf()))
+    await settled(api)
+
+    expect(api.writes()).toEqual([])
+  })
+})
+
 describe("CA9: who can end it, and when", () => {
   test("the moderator only after the time, and is told why", async () => {
     await open({ serverNow: at("09:58") }, "moderator")

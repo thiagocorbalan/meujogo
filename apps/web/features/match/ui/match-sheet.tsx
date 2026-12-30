@@ -15,13 +15,13 @@ export function MatchSheet({ isOpen, step = "", onClose, children }: MatchSheetP
   const contentRef = useRef<HTMLDivElement>(null)
   // The outside takes the place of the row that was tapped, when the next question is shorter.
   const settled = useSettled(`${String(isOpen)} ${step}`)
-  const closeByTap = settled(onClose)
+  const closeFromOutside = settled(onClose)
 
   return (
     <Sheet
       open={isOpen}
       onOpenChange={(open, { reason }) => {
-        if (!open) (reason === "escape-key" ? onClose : closeByTap)()
+        if (!open) (reason === "outside-press" ? closeFromOutside : onClose)()
       }}
     >
       <SheetContent

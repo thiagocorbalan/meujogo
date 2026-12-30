@@ -37,3 +37,13 @@ it("empties the rail in the time of the step, and hides it from who asked for le
   expect(rail?.style.animationDuration).toBe("5000ms")
   expect(rail?.classList.contains("motion-reduce:hidden")).toBe(true)
 })
+
+it("waiting, ignores the tap", () => {
+  const onTap = vi.fn()
+  render(<AssistPicker hex="#D93636" players={PLAYERS} onChoose={onTap} onSkip={onTap} durationMs={5000} waiting />)
+  const buttons = screen.getAllByRole("button")
+  buttons.forEach((button) => fireEvent.click(button))
+
+  expect(onTap).not.toHaveBeenCalled()
+  expect(buttons.every((button) => button.getAttribute("aria-disabled") === "true")).toBe(true)
+})

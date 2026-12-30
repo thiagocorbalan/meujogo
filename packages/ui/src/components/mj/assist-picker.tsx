@@ -20,10 +20,12 @@ type AssistPickerProps = VestFill & {
   onSkip: () => void
   /** Em quanto tempo o trilho esvazia. Quem fecha o passo no fim é o chamador. */
   durationMs: number
+  /** Bloqueia o toque sem mudar o visual, para uma espera curta demais para se ver. */
+  waiting?: boolean
 }
 
 /** Ocupa o lugar do `TeamPanel` do time que marcou, logo depois do gol. */
-function AssistPicker({ players, onChoose, onSkip, durationMs, ...vest }: AssistPickerProps) {
+function AssistPicker({ players, onChoose, onSkip, durationMs, waiting, ...vest }: AssistPickerProps) {
   const titleId = React.useId()
   return (
     <section
@@ -45,14 +47,25 @@ function AssistPicker({ players, onChoose, onSkip, durationMs, ...vest }: Assist
       <ul className="divide-y divide-line">
         {players.map(({ id, name, initials, photo }) => (
           <li key={id}>
-            <button type="button" aria-label={`Assistência de ${name}`} onClick={() => onChoose(id)} className={rowClass}>
+            <button
+              type="button"
+              aria-label={`Assistência de ${name}`}
+              aria-disabled={waiting || undefined}
+              onClick={waiting ? undefined : () => onChoose(id)}
+              className={rowClass}
+            >
               <PlayerAvatar initials={initials} photo={photo} size={32} />
               <span className="line-clamp-2 min-w-0 wrap-break-word text-foreground">{name}</span>
             </button>
           </li>
         ))}
         <li>
-          <button type="button" onClick={onSkip} className={`${rowClass} text-ink`}>
+          <button
+            type="button"
+            aria-disabled={waiting || undefined}
+            onClick={waiting ? undefined : onSkip}
+            className={`${rowClass} text-ink`}
+          >
             Sem assistência
           </button>
         </li>

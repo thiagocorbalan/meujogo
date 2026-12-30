@@ -58,19 +58,23 @@ type PlayerRowProps = {
   onScore?: () => void
   /** Bloqueia o toque sem tirar o foco da linha. */
   disabled?: boolean
+  /** Bloqueia o toque sem mudar o visual, para uma espera curta demais para se ver. */
+  waiting?: boolean
   className?: string
 }
 
-function PlayerRow({ name, initials, photo, tone, goals = 0, goalkeeper, onScore, disabled, className }: PlayerRowProps) {
+function PlayerRow({ name, initials, photo, tone, goals = 0, goalkeeper, onScore, disabled, waiting, className }: PlayerRowProps) {
+  const isLocked = disabled || waiting
   return (
     <li className={cn("relative before:absolute before:top-0 before:right-0 before:left-3 before:h-px before:bg-line first:before:hidden", className)}>
       <button
         type="button"
-        onClick={disabled ? undefined : onScore}
-        aria-disabled={disabled || undefined}
+        onClick={isLocked ? undefined : onScore}
+        aria-disabled={isLocked || undefined}
         aria-label={`Marcar gol de ${name}${goalkeeper ? ", goleiro" : ""}${goals ? `, ${goals} ${goals === 1 ? "gol" : "gols"} na partida` : ""}`}
         className={cn(
-          "flex w-full items-center gap-2 pr-2.5 pl-3 text-left transition-colors duration-150 not-aria-disabled:hover:bg-tint-6 not-aria-disabled:active:bg-tint-10 aria-disabled:cursor-default aria-disabled:opacity-50",
+          "flex w-full items-center gap-2 pr-2.5 pl-3 text-left transition-colors duration-150 aria-disabled:cursor-default",
+          disabled ? "opacity-50" : "hover:bg-tint-6 active:bg-tint-10",
           goalkeeper ? "min-h-[52px]" : "min-h-12",
           focusRing,
           "focus-visible:ring-inset"

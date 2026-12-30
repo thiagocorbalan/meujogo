@@ -543,7 +543,7 @@ describe("RN-064 and RN-065: a goal with one tap", () => {
     const { clientEventId } = api.writes()[0]?.body as RecordEventRequest
     api.handlers[`${ASSIST}/events/${clientEventId}/assist`] = () =>
       Response.json(matchOf({ events: [goalOf(ana, { id: clientEventId, relatedPlayerId: keeper.id })], score: { a: 1, b: 0 }, serverNow: at("03:10") }))
-    settle()
+    await passTimers(500)
     fireEvent.click(step.getByRole("button", { name: "Assistência de Marcão" }))
     expect(asks()).toBe(false)
     expect(await screen.findByText("Gol de Ana, assistência de Marcão")).toBeDefined()
@@ -564,8 +564,35 @@ describe("RN-064 and RN-065: a goal with one tap", () => {
     fireEvent.click(button("Assistência de Marcão"))
     expect(asks()).toBe(false)
     await passTimers(300)
-    fireEvent.click(button("Marcar gol de Marcão, goleiro"))
+    const row = button("Marcar gol de Marcão, goleiro")
+    expect(row.getAttribute("aria-disabled")).toBe("true")
+    fireEvent.click(row)
     scoreIs(1, 0)
+
+    await passTimers(300)
+    expect(row.getAttribute("aria-disabled")).toBeNull()
+    fireEvent.click(row)
+    scoreIs(2, 0)
+  })
+
+  test("counts at once when the question went away by itself", async () => {
+    const api = await open({}, "admin", withAssists)
+    takeEvents(api)
+    tapGoal("Ana")
+    await passTimers(5001)
+    fireEvent.click(button("Marcar gol de Marcão, goleiro"))
+
+    scoreIs(2, 0)
+  })
+
+  test("counts at once when the tab opens", async () => {
+    const api = await open()
+    takeEvents(api)
+    fireEvent.click(screen.getByRole("tab", { name: "Tabela" }))
+    fireEvent.click(screen.getByRole("tab", { name: "Marcar" }))
+    tapGoal("Caio")
+
+    scoreIs(0, 1)
   })
 
   test("the question goes away after 5 s, without an assist", async () => {
@@ -604,7 +631,7 @@ describe("RN-064 and RN-065: a goal with one tap", () => {
     const side = () => document.activeElement?.contains(screen.getByRole("region", { name: /Assistência de|Amarelo/ }))
     expect(side()).toBe(true)
     button("Sem assistência").focus()
-    settle()
+    await passTimers(500)
     fireEvent.click(button("Sem assistência"))
 
     expect(side()).toBe(true)
@@ -732,10 +759,27 @@ describe("RN-066 and RN-067: own goal and penalty", () => {
     api.handlers[EVENTS] = never
     fireEvent.click(button("Gol contra"))
     await choose("Quem fez contra?", "Ana")
-    pass(0.4)
-    fireEvent.click(screen.getByRole("button", { name: "Marcar gol de Caio", hidden: true }))
-
+    const row = screen.getByRole("button", { name: "Marcar gol de Caio", hidden: true })
+    expect(row.getAttribute("aria-disabled")).toBe("true")
+    fireEvent.click(row)
     expect(screen.getByLabelText("Time Amarelo 0, Time Vermelho 1")).toBeDefined()
+
+    await waitFor(() => expect(row.getAttribute("aria-disabled")).toBeNull())
+    fireEvent.click(row)
+    expect(screen.getByLabelText("Time Amarelo 0, Time Vermelho 2")).toBeDefined()
+  })
+
+  test.each([
+    ["the X", () => fireEvent.click(screen.getByRole("button", { name: /Fechar/ }))],
+    ["Escape", () => fireEvent.keyDown(document.activeElement!, { key: "Escape" })],
+  ])("%s closes the sheet at any time", async (_, closeSheet) => {
+    await open()
+    fireEvent.click(button("Pênalti"))
+    await choose("Quem bate?", "Ana")
+    await screen.findByRole("dialog", { name: "Deu o quê?" })
+    closeSheet()
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
 
   test("the second tap on who takes the penalty does not choose its result", async () => {
@@ -798,7 +842,6 @@ describe("RN-066 and RN-067: own goal and penalty", () => {
     const api = await open()
     fireEvent.click(button("Pênalti"))
     await choose("Quem bate?", "Ana")
-    settle()
     fireEvent.click(await screen.findByRole("button", { name: /Fechar/ }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 

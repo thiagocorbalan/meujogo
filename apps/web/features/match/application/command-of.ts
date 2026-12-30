@@ -37,7 +37,12 @@ export function commandOf(intent: MatchIntent, { match, momentMs, clientEventId 
     case "resume":
       return resumeOf(match, momentMs)
     default:
-      return { ...intent, clientEventId, playedS: playedAt(match, momentMs) }
+      return {
+        ...intent,
+        clientEventId,
+        playedS: playedAt(match, momentMs),
+        seenPauses: match.pauses.map((pause) => pause.clientEventId),
+      }
   }
 }
 

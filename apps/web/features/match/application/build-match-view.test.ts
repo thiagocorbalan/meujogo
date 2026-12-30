@@ -8,7 +8,7 @@ const EXAMPLE: PendingCommand[] = EXAMPLE_MATCH.commands.map(({ at, command }) =
 const serverWith = (fields = {}) => ({ match: exampleMatch(fields), assistsEnabled: true })
 const pendingAt = (elapsed: number, command: GatewayCommand): PendingCommand => ({ command, givenAtMs: second(elapsed) })
 const goalOf = (playerId: string, playedS = 60) =>
-  ({ type: "goal", clientEventId: idOf(50), playedS, playerId, isPenalty: false }) as const
+  ({ type: "goal", clientEventId: idOf(50), playedS, seenPauses: [], playerId, isPenalty: false }) as const
 
 describe("the example that the API also runs", () => {
   test("ends with the same score", () => {

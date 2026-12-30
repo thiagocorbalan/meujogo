@@ -1,4 +1,4 @@
-import type { Match, MatchEvent, MatchTeam } from "@meujogo/shared"
+import type { Match, MatchEvent, MatchTeam, TiebreakRequest } from "@meujogo/shared"
 import { displayName } from "../../players/player-names"
 import type { EventIntent } from "../application/command-of"
 import type { FailedCommand } from "../application/command-store"
@@ -170,4 +170,21 @@ export function unchangedText({ type }: EventChange): string {
     case "late":
       return "O gol esquecido não foi registrado."
   }
+}
+
+/** For who operates the match, when it was not them. */
+export function endedText({ endedBy }: Pick<Match, "endedBy">): string {
+  return endedBy ? `A partida foi encerrada por ${endedBy.name}.` : "A partida foi encerrada."
+}
+
+/** What became of the draw that the person was still looking at. `null` while it waits. */
+export function settledElsewhereText({ status, advancingTeamId }: Pick<Match, "status" | "advancingTeamId">): string | null {
+  if (status === "awaiting_tiebreak") return null
+  if (status === "in_progress") return "Outra pessoa já voltou para a partida."
+  return advancingTeamId ? "Outra pessoa já escolheu quem fica." : "O placar mudou, e a partida já não está empatada."
+}
+
+/** For whoever signed in since then. */
+export function unsettledText({ action }: TiebreakRequest): string {
+  return action === "cancel" ? "A partida não voltou." : "Quem fica não foi escolhido."
 }

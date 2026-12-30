@@ -1,31 +1,29 @@
-import { useEffect, useRef } from "react"
-import { useRouter } from "next/navigation"
+import { useEffect, useRef, type RefObject } from "react"
 import type { GroupRole } from "@meujogo/shared"
 import { useMutation } from "@tanstack/react-query"
 import { clockLabel, deviceNow, useTimeReading } from "../../../lib/device-clock"
 import { isAdminRole } from "../../group-shell/roles"
-import { sessionPath } from "../../sessions/session-paths"
 import { sessionsKey } from "../../sessions/session-queries"
 import { SessionQuestion } from "../../sessions/session-question"
 import type { MatchCommands } from "../application/create-match-commands"
 import type { ReceivedMatch } from "../application/match-gateway"
 import { remainingAt } from "../application/match-time"
 import { toAppError } from "./match-errors"
-import type { MatchPlace } from "./match-queries"
 
-type FinishMatchProps = { place: MatchPlace; role: GroupRole; match: ReceivedMatch; submit: MatchCommands["submit"] }
+type FinishMatchProps = {
+  slug: string
+  role: GroupRole
+  match: ReceivedMatch
+  submit: MatchCommands["submit"]
+  /** What takes the focus when the end asks something else. */
+  outcomeRef: RefObject<HTMLElement | null>
+}
 
 /** Stays on the screen after the end, because the question closes only then. */
-export function FinishMatch({ place: { slug, sessionId }, role, match, submit }: FinishMatchProps) {
-  const router = useRouter()
+export function FinishMatch({ slug, role, match, submit, outcomeRef }: FinishMatchProps) {
   const finishing = useFinish(slug, submit)
   const remaining = useTimeReading(() => remainingAt(match, deviceNow()))
-  const hasFinished = finishing.data?.status === "finished"
   const isEarly = remaining > 0
-
-  useEffect(() => {
-    if (hasFinished) router.replace(sessionPath(slug, sessionId))
-  }, [hasFinished, router, slug, sessionId])
 
   return (
     <SessionQuestion
@@ -40,6 +38,7 @@ export function FinishMatch({ place: { slug, sessionId }, role, match, submit }:
       isAvailable={match.status === "in_progress"}
       blockedReason={isEarly && !isAdminRole(role) ? "Só o admin pode encerrar antes" : undefined}
       goneCode="match_not_running"
+      outcomeRef={outcomeRef}
     />
   )
 }

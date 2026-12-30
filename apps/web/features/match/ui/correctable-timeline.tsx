@@ -14,24 +14,36 @@ type CorrectableTimelineProps = Pick<ComponentProps<typeof TimelineTab>, "canCom
   view: OpenMatchView
   /** Whether the reader is the one who corrects, and still can. */
   canCorrect: boolean
+  /** While a correction is open, what is filled in would be lost with the screen. */
+  onCorrecting: (isCorrecting: boolean) => void
 }
 
 /** `number` is another one each time that something opens. */
 type Opened = { number: number; isOpen: boolean; event: MatchEvent | null }
 
 /** The timeline, with what the admin does to the events. */
-export function CorrectableTimeline({ place, email, view, canCorrect, ...timeline }: CorrectableTimelineProps) {
+export function CorrectableTimeline({ place, email, view, canCorrect, onCorrecting, ...timeline }: CorrectableTimelineProps) {
   const { match, confirmed, assistsEnabled = false } = view
   const [opened, setOpened] = useState<Opened | null>(null)
   const ref = useRef<HTMLDivElement>(null)
-  const open = (event: MatchEvent | null) => setOpened({ number: (opened?.number ?? 0) + 1, isOpen: true, event })
+
+  function open(event: MatchEvent | null) {
+    setOpened({ number: (opened?.number ?? 0) + 1, isOpen: true, event })
+    onCorrecting(true)
+  }
+
+  function close() {
+    setOpened((current) => current && { ...current, isOpen: false })
+    onCorrecting(false)
+  }
+
   const sheet = {
     place,
     email,
     confirmed,
     assistsEnabled,
     isOpen: opened?.isOpen ?? false,
-    onClose: () => setOpened((current) => current && { ...current, isOpen: false }),
+    onClose: close,
   }
 
   return (

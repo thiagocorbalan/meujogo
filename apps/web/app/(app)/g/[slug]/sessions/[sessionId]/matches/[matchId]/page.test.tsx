@@ -1111,7 +1111,7 @@ describe("CA9: who can end it, and when", () => {
     expect(screen.getAllByRole("button").map((one) => one.getAttribute("aria-label"))).toEqual(["Voltar"])
   })
 
-  test("ending leads back to the game, and a second tap sends nothing", async () => {
+  test("ending leads to the next match, and a second tap sends nothing", async () => {
     const api = await open(overtime)
     const { response, answer } = later()
     api.handlers[FINISH] = () => response
@@ -1123,7 +1123,7 @@ describe("CA9: who can end it, and when", () => {
     api.handlers[GET] = () => Response.json(finished)
     answer(Response.json(finished))
 
-    await waitFor(() => expect(navigation.replace.mock.calls).toEqual([[GAME_PATH]]))
+    await waitFor(() => expect(navigation.replace.mock.calls).toEqual([[`${GAME_PATH}/next`]]))
     expect(screen.getByText("Encerrada")).toBeDefined()
     expect(api.writes()).toEqual([{ route: FINISH, body: undefined }])
   })
@@ -1283,16 +1283,14 @@ describe("a match that is not played any more", () => {
   })
 
   test("one that waits for the tiebreak has the clock stopped and nothing to record", async () => {
-    await open({ status: "awaiting_tiebreak", endedAt: at("02:00") })
+    await open({ status: "awaiting_tiebreak", endedAt: at("02:00") }, "player")
     pass(60)
     await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
 
     expect(time()).toBe("08:00")
     expect(screen.queryByText("Ao vivo")).toBeNull()
-    expect(screen.getAllByRole("button").map((one) => one.getAttribute("aria-label"))).toEqual([
-      "Voltar",
-      "Mais opções",
-    ])
+    expect(screen.getByText("Partida 1 empatada. Falta escolher quem fica.")).toBeDefined()
+    expect(screen.getAllByRole("button").map((one) => one.getAttribute("aria-label"))).toEqual(["Voltar"])
   })
 })
 

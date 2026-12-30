@@ -85,6 +85,7 @@ export function attendanceOf(fields: Partial<AttendanceResponse> = {}): Attendan
       outfieldConfirmed: 12,
       teamCount: 2,
       missingForNextTeam: 3,
+      missingForDraw: 0,
       goalkeepersConfirmed: 1,
       goalkeeperLimit: 3,
     },

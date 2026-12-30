@@ -1,4 +1,4 @@
-import { drawBasisOf, drawPoolOf, type DrawPool } from "../domain/draw.js"
+import { drawBasisOf, type DrawPool } from "../domain/draw.js"
 import { AttendanceChangedError } from "../domain/session-errors.js"
 import type { Session } from "../domain/session.js"
 import type {
@@ -7,7 +7,7 @@ import type {
   RosterReader,
 } from "./ports/attendance-roster.js"
 import type { SessionRef } from "./session-ref.js"
-import { queueOf, teamsWithPlayers } from "./session-roster.js"
+import { poolOf, queueOf, teamsWithPlayers } from "./session-roster.js"
 
 /** Turns a text of any length into a short one that says nothing about it. */
 export type Digest = (text: string) => string
@@ -24,19 +24,12 @@ export class DrawPoolLoader {
     private readonly digest: Digest
   ) {}
 
-  async load(
-    ref: SessionRef,
-    { status, config }: Session
-  ): Promise<CurrentPool> {
+  async load(ref: SessionRef, session: Session): Promise<CurrentPool> {
     const roster = await this.rosters.read(ref)
-    const queue = queueOf(roster.players)
-    const pool = drawPoolOf(
-      { players: roster.players, queue },
-      { status, goalkeeperMode: config.goalkeeperMode }
-    )
+    const pool = poolOf(roster, session)
     const basis = drawBasisOf({
       pool,
-      queue,
+      queue: queueOf(roster.players),
       teams: teamsWithPlayers(roster),
     })
     return {

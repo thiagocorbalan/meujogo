@@ -50,6 +50,11 @@ export const attendanceCounterSchema = z.object({
   teamCount: z.int().min(0),
   /** `null` after the draw, or when the confirmed already fill the maximum of teams. */
   missingForNextTeam: z.int().min(1).nullable(),
+  /**
+   * How many players a draw needs beyond the ones it would divide now, who
+   * after the draw include the queue. 0 when there are enough.
+   */
+  missingForDraw: z.int().min(0),
   goalkeepersConfirmed: z.int().min(0),
   /** `null` when there is no limit. */
   goalkeeperLimit: z.int().min(1).nullable(),

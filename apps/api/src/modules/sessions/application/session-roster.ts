@@ -1,5 +1,6 @@
 import { goalkeeperLimit } from "@meujogo/engines"
 import { isGoalkeeper, type AttendanceSession } from "../domain/attendance.js"
+import { drawPoolOf, type DrawPool } from "../domain/draw.js"
 import type { Session } from "../domain/session.js"
 import type { TeamSize } from "../domain/team-spots.js"
 import type {
@@ -56,6 +57,17 @@ export function measureTeams(roster: Roster): (RosterTeam & TeamSize)[] {
 export function endOfQueue(players: readonly RosterPlayer[]): number {
   return (
     Math.max(0, ...players.map(({ queuePosition }) => queuePosition ?? 0)) + 1
+  )
+}
+
+/** Everyone who has a place in a draw made now. */
+export function poolOf(
+  { players }: Roster,
+  { status, config }: Pick<Session, "status" | "config">
+): DrawPool<RosterPlayer> {
+  return drawPoolOf(
+    { players, queue: queueOf(players) },
+    { status, goalkeeperMode: config.goalkeeperMode }
   )
 }
 

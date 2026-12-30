@@ -1167,6 +1167,22 @@ describe("the saved draw", () => {
     expect(session.teams.map(({ players }) => players.length)).toEqual([2, 3])
   })
 
+  it("counts who is missing to draw again, with who is in the queue", async () => {
+    confirm(7)
+    const { teams } = await saveNewDraw()
+    const missing = async () =>
+      (await send("pedro", "GET", "/attendance")).body.counter.missingForDraw
+    const [one, other] = teams.flat()
+
+    await mark(String(one), "declined")
+    expect(await missing()).toBe(0)
+    expect((await requestPreview()).status).toBe(200)
+
+    await mark(String(other), "declined")
+    expect(await missing()).toBe(1)
+    expect((await requestPreview()).body.details).toEqual({ missingPlayers: 1 })
+  })
+
   it("sets the counter of the attendance, whoever arrives or leaves", async () => {
     confirm(7)
     const { teams } = await saveNewDraw()

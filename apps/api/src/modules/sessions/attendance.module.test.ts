@@ -373,21 +373,29 @@ describe("counter (CALC-02)", () => {
   }
 
   it.each([
-    [0, 0, 3],
-    [2, 0, 1],
-    [3, 1, 3],
-    [8, 2, 1],
-    [9, 3, null],
-    [11, 3, null],
+    [0, 0, 3, 6],
+    [2, 0, 1, 4],
+    [3, 1, 3, 3],
+    [5, 1, 1, 1],
+    [6, 2, 3, 0],
+    [8, 2, 1, 0],
+    [9, 3, null, 0],
+    [11, 3, null, 0],
   ])(
-    "with %i outfield players there are %i teams, and %s missing for the next",
-    async (outfieldConfirmed, teamCount, missingForNextTeam) => {
+    "with %i outfield players there are %i teams, %s missing for the next and %i for a draw",
+    async (
+      outfieldConfirmed,
+      teamCount,
+      missingForNextTeam,
+      missingForDraw
+    ) => {
       confirm(outfieldConfirmed)
 
       expect((await list()).counter).toMatchObject({
         outfieldConfirmed,
         teamCount,
         missingForNextTeam,
+        missingForDraw,
       })
     }
   )
@@ -403,6 +411,7 @@ describe("counter (CALC-02)", () => {
       outfieldConfirmed: 4,
       teamCount: 1,
       missingForNextTeam: 2,
+      missingForDraw: 2,
       goalkeepersConfirmed: 1,
       goalkeeperLimit: 2,
     })

@@ -20,9 +20,11 @@ import type {
 import {
   countGoalkeepers,
   measureTeams,
+  poolOf,
   queueOf,
   toAttendanceSession,
 } from "./session-roster.js"
+import { countPoolTeams } from "./team-count.js"
 
 const MY_ANSWERS = Object.keys(REQUEST_OF_ANSWER) as MyAnswer[]
 
@@ -36,6 +38,7 @@ export interface AttendanceCounter {
   readonly outfieldConfirmed: number
   readonly teamCount: number
   readonly missingForNextTeam: number | null
+  readonly missingForDraw: number
   readonly goalkeepersConfirmed: number
   readonly goalkeeperLimit: number | null
 }
@@ -68,9 +71,11 @@ export function listPlayers({ players }: Roster): ListedPlayer[] {
 }
 
 export function countAttendance(
-  { players, teams }: Roster,
-  { config }: Session
+  roster: Roster,
+  session: Session
 ): AttendanceCounter {
+  const { players, teams } = roster
+  const { config } = session
   const { fieldPlayersPerTeam: playersPerTeam, goalkeeperMode: mode } = config
   const { maxTeams } = config
   const outfieldConfirmed = players.filter(
@@ -81,6 +86,8 @@ export function countAttendance(
     ...(teams.length > 0
       ? { teamCount: teams.length, missingForNextTeam: null }
       : countPossibleTeams(outfieldConfirmed, { playersPerTeam, maxTeams })),
+    missingForDraw: countPoolTeams(poolOf(roster, session), config)
+      .missingPlayers,
     goalkeepersConfirmed: countGoalkeepers(players, config),
     goalkeeperLimit: goalkeeperLimit({ mode, maxTeams }),
   }

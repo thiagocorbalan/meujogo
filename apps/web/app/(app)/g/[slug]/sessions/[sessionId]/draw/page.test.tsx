@@ -601,6 +601,68 @@ describe("somebody else signs in with a request on its way", () => {
   })
 })
 
+describe("opening while a save is still on its way", () => {
+  /** The screen starts over with the save pending, as when the person leaves and comes back. */
+  async function startOverWhileSaving(opening?: Opening) {
+    const api = await open(opening)
+    api.handlers[PREVIEW] = () => Response.json(second)
+    fireEvent.click(redraw())
+    await waitFor(() => expect(namesIn("Time Amarelo")).toEqual(["Gil", "Ana", "Caio"]))
+    const { response, answer } = later()
+    api.handlers[SAVE] = () => response
+    fireEvent.click(save())
+    await waitFor(() => expect(api.writes()).toHaveLength(3))
+    await changeAccess(api.queryClient, (access) => ({
+      ...access,
+      groups: access.groups.map((group) => ({ ...group, role: "moderator" })),
+    }))
+    // Long enough for a screen that does not wait to read the game and open.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(api.writes()).toHaveLength(3)
+    return { ...api, answer }
+  }
+
+  const justSaved = {
+    ...session,
+    status: "drawn" as const,
+    teams: sessionTeamsOf([gil, ana, caio], [hugo, bia, enzo]),
+    queue: [duda],
+  }
+
+  test.each([
+    ["the first teams", undefined],
+    ["other teams over the saved ones", { game: drawn }],
+  ])("%s: once saved, opens with them", async (_, opening) => {
+    const { handlers, writes, answer } = await startOverWhileSaving(opening)
+    handlers[`GET ${PATH}`] = () => Response.json(justSaved)
+    answer(Response.json(justSaved))
+
+    await waitFor(() => expect(namesIn("Time Amarelo")).toEqual(["Gil", "Ana", "Caio"]))
+    await waitFor(() => expect(writes()).toHaveLength(4))
+    expect(writes()[3]).toMatchObject({ route: PREVIEW, body: { teams: sentTeams(second), keepTeams: true } })
+    await waitFor(() => expect(isDisabled(save())).toBe(false))
+    expect(closeTab()).toBe(false)
+  })
+
+  test("the first teams: once refused, opens with a new draw", async () => {
+    const { handlers, writes, answer } = await startOverWhileSaving()
+    handlers[PREVIEW] = () => Response.json(first)
+    answer(refusal(503, "session_busy", BUSY))
+
+    await waitFor(() => expect(namesIn("Time Amarelo")).toEqual(["Gil", "Ana", "Bia"]))
+    expect(writes()[3]?.body).toMatchObject({ teams: [], keepTeams: false })
+  })
+
+  test("other teams over the saved ones: once refused, opens with the saved ones", async () => {
+    const { handlers, writes, answer } = await startOverWhileSaving({ game: drawn })
+    handlers[PREVIEW] = () => Response.json(first)
+    answer(refusal(503, "session_busy", BUSY))
+
+    await waitFor(() => expect(namesIn("Time Amarelo")).toEqual(["Gil", "Ana", "Bia"]))
+    await waitFor(() => expect(writes()[3]?.body).toMatchObject({ teams: sentTeams(first), keepTeams: true }))
+  })
+})
+
 describe("with the teams already saved", () => {
   test("opens with them, and only asks for the summary", async () => {
     const api = await open({ game: drawn })

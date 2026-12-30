@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import type { GroupSummary, Session } from "@meujogo/shared"
@@ -30,7 +30,7 @@ import { DrawTeams } from "./draw-teams"
 import { SessionLoading } from "./session-loading"
 import { SessionNotFound } from "./session-not-found"
 import { sessionPath } from "./session-paths"
-import { sessionQuery } from "./session-queries"
+import { sessionQuery, useIsSavingSession } from "./session-queries"
 import { isOperatorRole } from "./session-roles"
 import { isUpcoming } from "./session-status"
 import { REPEATED_TEXT, useDraw } from "./use-draw"
@@ -49,7 +49,24 @@ export function DrawScreen() {
   return <GameDraw key={`${email} ${group.role} ${sessionId}`} group={group} id={sessionId} email={email} />
 }
 
-function GameDraw({ group: { slug }, id, email }: { group: GroupSummary; id: string; email: string }) {
+type GameDrawProps = { group: GroupSummary; id: string; email: string }
+
+/** A save from before this screen opened decides which teams it opens with, so it ends first. */
+function GameDraw(props: GameDrawProps) {
+  const { group, id } = props
+  const isSaving = useIsSavingSession(group.slug)
+  const [canOpen, setCanOpen] = useState(!isSaving)
+  if (!canOpen && !isSaving) setCanOpen(true)
+
+  if (canOpen) return <OpenDraw {...props} />
+  return (
+    <DetailScreen title={TITLE} parentPath={sessionPath(group.slug, id)}>
+      <SessionLoading />
+    </DetailScreen>
+  )
+}
+
+function OpenDraw({ group: { slug }, id, email }: GameDrawProps) {
   const {
     data: session,
     error,

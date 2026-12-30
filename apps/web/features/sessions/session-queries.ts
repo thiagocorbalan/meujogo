@@ -5,7 +5,7 @@ import {
   type SaveDrawRequest,
   type Session,
 } from "@meujogo/shared"
-import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { ApiError, apiGet, apiWrite, codeOf } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import { AccountNotConfirmedError, confirmAccount, isStillSignedIn } from "../access/access-query"
@@ -133,6 +133,10 @@ async function storeSession(queryClient: QueryClient, slug: string, session: Ses
 /** Read at the moment of a tap, because a second one can come before the screen is drawn again. */
 export function isSavingSession(queryClient: QueryClient, slug: string): boolean {
   return queryClient.isMutating({ mutationKey: sessionsKey(slug) }) > 0
+}
+
+export function useIsSavingSession(slug: string): boolean {
+  return useIsMutating({ mutationKey: sessionsKey(slug) }) > 0
 }
 
 export function refreshAfterRefusal(queryClient: QueryClient, slug: string, error: Error): void {

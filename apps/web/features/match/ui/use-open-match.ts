@@ -12,6 +12,8 @@ import { matchQuery, type MatchPlace } from "./match-queries"
 export type OpenMatchView = {
   /** The match with what was given and has no answer yet. */
   match: ReceivedMatch
+  /** The match as the server last gave it. */
+  confirmed: ReceivedMatch
   /** Missing until the session is read. */
   assistsEnabled: boolean | undefined
   submit: MatchCommands["submit"]
@@ -41,7 +43,7 @@ export function useOpenMatch(place: MatchPlace, email: string) {
   }, [commands, snapshot.failures, match, assistsEnabled])
 
   function viewOf(server: ServerState): OpenMatchView {
-    return { match: buildMatchView(server, snapshot.pending), assistsEnabled, submit: commands.submit }
+    return { match: buildMatchView(server, snapshot.pending), confirmed: server.match, assistsEnabled, submit: commands.submit }
   }
 
   return { view: match && viewOf({ match, assistsEnabled }), night, error, reload: () => void refetch() }

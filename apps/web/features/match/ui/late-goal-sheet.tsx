@@ -1,0 +1,75 @@
+import { useState } from "react"
+import { TextField } from "@meujogo/ui/components/mj/text-field"
+import { fieldErrorsOf } from "../../../lib/api-client"
+import { SaveFailure } from "../../courts/save-failure"
+import { SaveButton } from "../../forms/save-button"
+import { lateGoalOf, minuteDigits, type EventDraft } from "../application/event-draft"
+import type { EventSheetProps } from "./correct-event-sheet"
+import { EventSteps, GOAL_CHOICE, type EventStep } from "./event-steps"
+import { MatchSheet } from "./match-sheet"
+import { useEventChange } from "./use-event-change"
+import { useSettled } from "./use-settled"
+
+/** Mounted again each time that it opens. */
+export function LateGoalSheet({ isOpen, assistsEnabled, onClose, ...props }: EventSheetProps) {
+  const [step, setStep] = useState<EventStep>("author")
+  const [draft, setDraft] = useState<EventDraft | null>(null)
+  const [minute, setMinute] = useState("")
+  const { submit, error, isPending } = useEventChange({ ...props, onDone: onClose })
+
+  return (
+    <MatchSheet isOpen={isOpen} step={step} onClose={() => (isPending ? undefined : onClose())}>
+      <EventSteps
+        title="Adicionar gol esquecido"
+        match={props.confirmed}
+        assistsEnabled={assistsEnabled}
+        choice={GOAL_CHOICE}
+        step={step}
+        onStep={setStep}
+        draft={draft}
+        onDraft={setDraft}
+        isSaving={isPending}
+      >
+        <LateGoalEnd
+          minute={minute}
+          onMinute={(typed) => setMinute(minuteDigits(typed))}
+          failure={error}
+          isSaving={isPending}
+          onSave={() => {
+            if (draft) submit({ type: "late", goal: lateGoalOf(draft, minute, assistsEnabled) })
+          }}
+        />
+      </EventSteps>
+    </MatchSheet>
+  )
+}
+
+type LateGoalEndProps = {
+  minute: string
+  onMinute: (typed: string) => void
+  failure: Error | null
+  isSaving: boolean
+  onSave: () => void
+}
+
+function LateGoalEnd({ minute, onMinute, failure, isSaving, onSave }: LateGoalEndProps) {
+  const settled = useSettled()
+  const { minuteS: minuteError } = fieldErrorsOf(failure)
+  return (
+    <>
+      <TextField
+        label="Minuto (opcional)"
+        inputMode="numeric"
+        className="font-num text-lg font-semibold"
+        value={minute}
+        onChange={onMinute}
+        error={minuteError}
+        readOnly={isSaving}
+      />
+      {failure && !minuteError ? <SaveFailure error={failure} /> : null}
+      <SaveButton isSaving={isSaving} onClick={settled(onSave)}>
+        Salvar
+      </SaveButton>
+    </>
+  )
+}

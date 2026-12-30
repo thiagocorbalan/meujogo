@@ -1,0 +1,150 @@
+import { useState } from "react"
+import type { MatchEvent } from "@meujogo/shared"
+import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@meujogo/ui/components/ui/alert-dialog"
+import { Button } from "@meujogo/ui/components/ui/button"
+import { SaveFailure } from "../../courts/save-failure"
+import { SaveButton } from "../../forms/save-button"
+import { correctionOf, draftOf, type EventCorrection } from "../application/event-draft"
+import type { ReceivedMatch } from "../application/match-gateway"
+import { EventSteps, GOAL_CHOICE, PENALTY_CHOICE, type EventStep } from "./event-steps"
+import type { MatchPlace } from "./match-queries"
+import { MatchSheet } from "./match-sheet"
+import { CHANGED_ELSEWHERE_TEXT, eventText, questionAbout } from "./match-texts"
+import { isStillThere, useEventChange } from "./use-event-change"
+import { useSettled } from "./use-settled"
+
+export type EventSheetProps = {
+  isOpen: boolean
+  place: MatchPlace
+  email: string
+  /** As the server last gave it. */
+  confirmed: ReceivedMatch
+  assistsEnabled: boolean
+  onClose: () => void
+}
+
+type CorrectEventSheetProps = EventSheetProps & {
+  /** As it was when the sheet opened. */
+  event: MatchEvent
+  /** Takes the focus when the event is gone. */
+  timelineOf: () => HTMLElement | null
+}
+
+/** Mounted again for each event that it opens. */
+export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, onClose, ...props }: CorrectEventSheetProps) {
+  const { confirmed: match } = props
+  const [step, setStep] = useState<EventStep>("form")
+  const [draft, setDraft] = useState(() => draftOf(event))
+  const [isDeleting, setIsDeleting] = useState(false)
+  const changing = useEventChange({
+    ...props,
+    onDone: () => {
+      setIsDeleting(false)
+      onClose()
+    },
+  })
+  const { isPending, isDone } = changing
+  const isGone = !isPending && !isDone && !isStillThere(match, event)
+  const correction = correctionOf(draft, assistsEnabled)
+  const failureOf = (type: "correct" | "delete") => (changing.change?.type === type ? changing.error : null)
+
+  return (
+    <MatchSheet
+      isOpen={isOpen}
+      step={step}
+      onClose={() => (isPending ? undefined : onClose())}
+      finalFocus={() => (match.events.some(({ id }) => id === event.id) ? null : timelineOf())}
+    >
+      <EventSteps
+        title="Corrigir lance"
+        description={eventText(match, event)}
+        match={match}
+        assistsEnabled={assistsEnabled}
+        choice={event.type === "missed_penalty" ? PENALTY_CHOICE : GOAL_CHOICE}
+        step={step}
+        onStep={setStep}
+        draft={draft}
+        onDraft={setDraft}
+        isSaving={isPending}
+      >
+        <CorrectionActions
+          failure={failureOf("correct")}
+          isGone={isGone}
+          isUnchanged={isSameCorrection(correction, correctionOf(draftOf(event), assistsEnabled))}
+          isSaving={isPending}
+          onSave={() => changing.submit({ type: "correct", event, correction })}
+          onDelete={() => setIsDeleting(true)}
+        />
+      </EventSteps>
+      <AlertDialog open={isDeleting} onOpenChange={(open) => (open || isPending ? undefined : setIsDeleting(false))}>
+        <AlertDialogContent>
+          <DeleteQuestion
+            title={questionAbout("Excluir", match, event)}
+            failure={failureOf("delete")}
+            isGone={isGone}
+            isSaving={isPending}
+            onConfirm={() => changing.submit({ type: "delete", event })}
+          />
+        </AlertDialogContent>
+      </AlertDialog>
+    </MatchSheet>
+  )
+}
+
+type ActionsState = { failure: Error | null; isGone: boolean; isSaving: boolean }
+
+type CorrectionActionsProps = ActionsState & { isUnchanged: boolean; onSave: () => void; onDelete: () => void }
+
+function CorrectionActions({ failure, isGone, isUnchanged, isSaving, onSave, onDelete }: CorrectionActionsProps) {
+  const settled = useSettled()
+  return (
+    <>
+      <Failure failure={failure} isGone={isGone} />
+      <SaveButton isSaving={isSaving} disabled={isGone || isUnchanged} onClick={settled(onSave)}>
+        Salvar
+      </SaveButton>
+      <Button variant="destructive" disabled={isGone || isSaving} onClick={settled(onDelete)}>
+        Excluir lance
+      </Button>
+    </>
+  )
+}
+
+type DeleteQuestionProps = ActionsState & { title: string; onConfirm: () => void }
+
+function DeleteQuestion({ title, failure, isGone, isSaving, onConfirm }: DeleteQuestionProps) {
+  const settled = useSettled()
+  return (
+    <>
+      <AlertDialogHeader>
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        <AlertDialogDescription>O placar e as estatísticas são recalculados.</AlertDialogDescription>
+      </AlertDialogHeader>
+      <Failure failure={failure} isGone={isGone} />
+      <AlertDialogFooter>
+        <AlertDialogCancel disabled={isSaving}>Cancelar</AlertDialogCancel>
+        <SaveButton variant="destructive" isSaving={isSaving} disabled={isGone} onClick={settled(onConfirm)}>
+          Excluir lance
+        </SaveButton>
+      </AlertDialogFooter>
+    </>
+  )
+}
+
+function Failure({ failure, isGone }: Pick<ActionsState, "failure" | "isGone">) {
+  if (isGone) return <ErrorMessage>{CHANGED_ELSEWHERE_TEXT}</ErrorMessage>
+  return failure ? <SaveFailure error={failure} /> : null
+}
+
+function isSameCorrection(one: EventCorrection, other: EventCorrection): boolean {
+  return JSON.stringify(one) === JSON.stringify(other)
+}

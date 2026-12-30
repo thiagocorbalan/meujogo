@@ -1,0 +1,18 @@
+import type { QueryClient } from "@tanstack/react-query"
+import type { MatchPlace } from "./match-queries"
+
+type KeptKey = { kind: string; place: MatchPlace; email: string }
+
+/**
+ * One of each kind for a match and an account, which outlives the screen of the match. It stays among the queries
+ * because those are thrown away when another account signs in.
+ */
+export function keptOf<Kept>(queryClient: QueryClient, { kind, place, email }: KeptKey, create: () => Kept): Kept {
+  const queryKey = [kind, email, place.slug, place.sessionId, place.matchId]
+  const kept = queryClient.getQueryData<Kept>(queryKey)
+  if (kept !== undefined) return kept
+  const created = create()
+  queryClient.setQueryDefaults([kind], { gcTime: Infinity })
+  queryClient.setQueryData<unknown>(queryKey, created)
+  return created
+}

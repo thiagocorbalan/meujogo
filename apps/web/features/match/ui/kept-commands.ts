@@ -9,23 +9,15 @@ import { refreshAfterRefusal, sessionQuery } from "../../sessions/session-querie
 import type { FailedCommand } from "../application/command-store"
 import { createMatchCommands, type MatchCommands } from "../application/create-match-commands"
 import { toAppError } from "./match-errors"
+import { keptOf } from "./kept-of"
 import { matchGateway, matchQuery, storeMatch, type MatchPlace } from "./match-queries"
 import { failureText, unsentText } from "./match-texts"
 
 const KEY = "match-commands"
 
-/**
- * The commands of a match outlive its screen, with what is on its way and the identity of what may have been written.
- * They stay among the queries because those are thrown away when another account signs in.
- */
+/** The commands of a match, with what is on its way and the identity of what may have been written. */
 export function keptCommands(queryClient: QueryClient, place: MatchPlace, email: string): MatchCommands {
-  const queryKey = [KEY, email, place.slug, place.sessionId, place.matchId]
-  const kept = queryClient.getQueryData<MatchCommands>(queryKey)
-  if (kept) return kept
-  const commands = commandsOf(queryClient, place, email)
-  queryClient.setQueryDefaults([KEY], { gcTime: Infinity })
-  queryClient.setQueryData(queryKey, commands)
-  return commands
+  return keptOf(queryClient, { kind: KEY, place, email }, () => commandsOf(queryClient, place, email))
 }
 
 function commandsOf(queryClient: QueryClient, place: MatchPlace, email: string): MatchCommands {

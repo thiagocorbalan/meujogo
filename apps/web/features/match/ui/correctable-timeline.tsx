@@ -1,0 +1,57 @@
+import { useRef, useState, type ComponentProps } from "react"
+import type { MatchEvent } from "@meujogo/shared"
+import { Button } from "@meujogo/ui/components/ui/button"
+import { CorrectEventSheet } from "./correct-event-sheet"
+import { LateGoalSheet } from "./late-goal-sheet"
+import type { MatchPlace } from "./match-queries"
+import { TimelineTab } from "./timeline-tab"
+import { isStillThere } from "./use-event-change"
+import type { OpenMatchView } from "./use-open-match"
+
+type CorrectableTimelineProps = Pick<ComponentProps<typeof TimelineTab>, "canComplete" | "onComplete"> & {
+  place: MatchPlace
+  email: string
+  view: OpenMatchView
+  /** Whether the reader is the one who corrects, and still can. */
+  canCorrect: boolean
+}
+
+/** `number` is another one each time that something opens. */
+type Opened = { number: number; isOpen: boolean; event: MatchEvent | null }
+
+/** The timeline, with what the admin does to the events. */
+export function CorrectableTimeline({ place, email, view, canCorrect, ...timeline }: CorrectableTimelineProps) {
+  const { match, confirmed, assistsEnabled = false } = view
+  const [opened, setOpened] = useState<Opened | null>(null)
+  const ref = useRef<HTMLDivElement>(null)
+  const open = (event: MatchEvent | null) => setOpened({ number: (opened?.number ?? 0) + 1, isOpen: true, event })
+  const sheet = {
+    place,
+    email,
+    confirmed,
+    assistsEnabled,
+    isOpen: opened?.isOpen ?? false,
+    onClose: () => setOpened((current) => current && { ...current, isOpen: false }),
+  }
+
+  return (
+    <div ref={ref} tabIndex={-1} role="group" aria-label="Lances da partida" className="flex flex-col gap-4 outline-none">
+      <TimelineTab
+        match={match}
+        // One that the server does not have like this yet would be refused.
+        canCorrect={(event) => canCorrect && isStillThere(confirmed, event)}
+        onCorrect={open}
+        {...timeline}
+      />
+      {canCorrect && match.status === "finished" ? (
+        <Button variant="secondary" onClick={() => open(null)}>
+          Adicionar gol esquecido
+        </Button>
+      ) : null}
+      {opened?.event ? (
+        <CorrectEventSheet key={opened.number} event={opened.event} timelineOf={() => ref.current} {...sheet} />
+      ) : null}
+      {opened && !opened.event ? <LateGoalSheet key={opened.number} {...sheet} /> : null}
+    </div>
+  )
+}

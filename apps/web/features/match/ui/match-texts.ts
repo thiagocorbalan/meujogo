@@ -2,6 +2,7 @@ import type { Match, MatchEvent, MatchTeam } from "@meujogo/shared"
 import { displayName } from "../../players/player-names"
 import type { EventIntent } from "../application/command-of"
 import type { FailedCommand } from "../application/command-store"
+import type { EventChange } from "../application/event-change"
 import type { GatewayCommand } from "../application/match-gateway"
 import { teamsOf } from "../application/on-field"
 import { chronological } from "../application/timeline-of"
@@ -137,5 +138,36 @@ function failedOf(match: ToldMatch, command: GatewayCommand) {
       return { subject: "A volta do cronômetro", done: "registrada", whereToCheck: "o cronômetro" }
     case "finish":
       return { subject: `A partida ${String(match.number)}`, done: "encerrada", whereToCheck: "a partida" }
+  }
+}
+
+export const CHANGED_ELSEWHERE_TEXT = "Esse lance já foi mexido em outro aparelho. Feche e confira a linha do tempo."
+/** Of what was asked before, got no answer and is in the match. */
+export const EARLIER_LANDED_TEXT = "O envio anterior deu certo. Feche e confira a linha do tempo."
+
+/** What the admin did to the events. */
+export function changedText(match: Pick<Match, "teams">, change: EventChange): string {
+  switch (change.type) {
+    case "correct":
+      return "Lance corrigido. Placar recalculado."
+    case "delete":
+      return "Lance excluído. Placar recalculado."
+    case "late": {
+      const { playerId, isPenalty, isOwnGoal } = change.goal
+      const goal: EventIntent = isOwnGoal ? { type: "own_goal", playerId } : { type: "goal", playerId, isPenalty }
+      return noticeOf(goal, playerNameIn(match, playerId))
+    }
+  }
+}
+
+/** For whoever signed in since then. */
+export function unchangedText({ type }: EventChange): string {
+  switch (type) {
+    case "correct":
+      return "O lance não foi corrigido."
+    case "delete":
+      return "O lance não foi excluído."
+    case "late":
+      return "O gol esquecido não foi registrado."
   }
 }

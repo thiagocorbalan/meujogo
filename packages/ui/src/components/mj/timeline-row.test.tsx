@@ -1,5 +1,5 @@
-import { cleanup, render, screen } from "@testing-library/react"
-import { afterEach, expect, it } from "vitest"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { afterEach, expect, it, vi } from "vitest"
 import { iconPath } from "@meujogo/ui/icons"
 import { TimelineRow } from "./timeline-row.tsx"
 
@@ -31,4 +31,27 @@ it("without a minute says so, and shows what can still be done", () => {
 
   expect(screen.getByText("sem minuto")).toBeTruthy()
   expect(screen.getByRole("button", { name: "Completar assistência" })).toBeTruthy()
+})
+
+it("opens what happened, apart from what can still be done with it", () => {
+  const onOpen = vi.fn()
+  const onComplete = vi.fn()
+  render(
+    <TimelineRow
+      color="red"
+      teamName="Vermelho"
+      icon={iconPath("goal")}
+      onOpen={onOpen}
+      openLabel="Corrigir lance: Gol de Rafa"
+      action={<button type="button" onClick={onComplete}>Completar assistência</button>}
+    >
+      Gol de Rafa
+    </TimelineRow>
+  )
+
+  fireEvent.click(screen.getByRole("button", { name: "Completar assistência" }))
+  expect(onComplete).toHaveBeenCalledOnce()
+  expect(onOpen).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole("button", { name: "Corrigir lance: Gol de Rafa" }))
+  expect(onOpen).toHaveBeenCalledOnce()
 })

@@ -1,5 +1,6 @@
 import * as React from "react"
 import { Icon } from "@meujogo/ui/components/icon"
+import { iconPath } from "@meujogo/ui/icons"
 import { Vest, type VestFill } from "@meujogo/ui/components/mj/vest"
 
 type TimelineRowProps = VestFill & {
@@ -15,13 +16,25 @@ type TimelineRowProps = VestFill & {
   action?: React.ReactNode
   /** O que aconteceu. */
   children: React.ReactNode
+  /** O toque na linha, fora da `action`. */
+  onOpen?: () => void
+  /** Nome acessível do toque, que diz também qual é o lance. */
+  openLabel?: string
 }
 
 /** Um lance da partida, para dentro do `ListGroup`. */
-function TimelineRow({ teamName, minute, icon, mark, action, children, ...vest }: TimelineRowProps) {
+function TimelineRow({ teamName, minute, icon, mark, action, onOpen, openLabel, children, ...vest }: TimelineRowProps) {
   return (
-    <li data-slot="timeline-row" className="group/row flex pl-4">
-      <span className="flex w-9 shrink-0 items-center self-start font-num text-lg leading-none font-bold text-ink min-h-row">
+    <li data-slot="timeline-row" className="group/row relative flex pl-4">
+      {onOpen ? (
+        <button
+          type="button"
+          aria-label={openLabel}
+          onClick={onOpen}
+          className="absolute inset-0 transition-colors duration-150 outline-none group-first/row:rounded-t-xl group-last/row:rounded-b-xl hover:bg-tint-6 focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset"
+        />
+      ) : null}
+      <span className="pointer-events-none relative flex w-9 shrink-0 items-center self-start font-num text-lg leading-none font-bold text-ink min-h-row">
         {minute ?? (
           <>
             <span aria-hidden="true">—</span>
@@ -29,7 +42,7 @@ function TimelineRow({ teamName, minute, icon, mark, action, children, ...vest }
           </>
         )}
       </span>
-      <div className="ml-2 min-w-0 flex-1 border-b border-line pr-4 group-last/row:border-b-0">
+      <div className="pointer-events-none relative ml-2 min-w-0 flex-1 border-b border-line pr-4 group-last/row:border-b-0">
         <div className="flex items-center gap-2 py-2 min-h-row">
           <Icon path={icon} className="size-[18px] shrink-0 text-ink" />
           <div className="flex min-w-0 flex-1 flex-col wrap-anywhere">
@@ -44,8 +57,9 @@ function TimelineRow({ teamName, minute, icon, mark, action, children, ...vest }
             <p className="text-[13px] leading-snug font-medium text-muted-foreground">{teamName}</p>
           </div>
           <Vest {...vest} size="lg" />
+          {onOpen ? <Icon path={iconPath("next")} className="size-5 shrink-0 text-muted-foreground" /> : null}
         </div>
-        {action ? <div className="-mt-2 ml-[26px] pb-1">{action}</div> : null}
+        {action ? <div className="pointer-events-auto -mt-2 ml-[26px] w-fit pb-1">{action}</div> : null}
       </div>
     </li>
   )

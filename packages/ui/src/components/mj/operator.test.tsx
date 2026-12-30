@@ -62,4 +62,17 @@ describe("OperatorActions", () => {
     rerender(<OperatorActions onOwnGoal={vi.fn()} onPenalty={vi.fn()} onUndo={vi.fn()} />)
     expect(names()).toEqual(["Gol contra", "Pênalti", "Desfazer último"])
   })
+
+  it("with nothing left to undo, ignores the tap and keeps the focus", () => {
+    const onUndo = vi.fn()
+    const { rerender } = render(<OperatorActions onUndo={onUndo} />)
+    const undo = screen.getByRole("button", { name: "Desfazer último" })
+    undo.focus()
+    rerender(<OperatorActions onUndo={onUndo} undoDisabled />)
+    fireEvent.click(undo)
+
+    expect(onUndo).not.toHaveBeenCalled()
+    expect(undo.getAttribute("aria-disabled")).toBe("true")
+    expect(document.activeElement).toBe(undo)
+  })
 })

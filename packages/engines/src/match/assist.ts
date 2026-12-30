@@ -7,6 +7,7 @@ import type {
   MatchRefusal,
   MatchState,
 } from "./types.ts"
+import { validEvent } from "./valid-event.ts"
 
 export interface CompleteAssist {
   /** The `clientEventId` of the goal. */
@@ -39,9 +40,7 @@ export function completeAssist(
   { goalEventId, assistPlayerId }: CompleteAssist,
   now: number
 ): MatchChange {
-  const goal = state.events.find(
-    ({ clientEventId, isVoided }) => clientEventId === goalEventId && !isVoided
-  )
+  const goal = validEvent(state.events, goalEventId)
   if (!goal) return refused("unknown_event")
   if (goal.type !== "goal") return refused("assist_not_allowed")
   if (goal.relatedPlayerId === assistPlayerId) return accepted(state)
@@ -63,5 +62,5 @@ function withinPlayedTime(
   { clock }: MatchState,
   now: number
 ): number | null {
-  return minuteS && Math.min(minuteS, playedSeconds(clock, now))
+  return minuteS === null ? null : Math.min(minuteS, playedSeconds(clock, now))
 }

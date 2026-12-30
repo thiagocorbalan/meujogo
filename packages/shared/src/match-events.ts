@@ -85,7 +85,6 @@ export const setAssistRequestSchema = z.object({
   assistPlayerId: playerIdSchema,
 })
 
-export type MatchEventType = z.infer<typeof matchEventTypeSchema>
 export type MatchEvent = z.infer<typeof matchEventSchema>
 export type Score = z.infer<typeof scoreSchema>
 export type RecordEventRequest = z.infer<typeof recordEventRequestSchema>

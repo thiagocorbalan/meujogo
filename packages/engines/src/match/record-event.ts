@@ -6,6 +6,7 @@ import { goalkeeperAgainst, stayAt } from "./stays.ts"
 import type {
   MatchChange,
   MatchEvent,
+  MatchRefusal,
   MatchState,
   MissedPenaltyEvent,
 } from "./types.ts"
@@ -34,6 +35,11 @@ export interface RecordMissedPenalty extends NewEvent {
 
 export type RecordEvent = RecordGoal | RecordOwnGoal | RecordMissedPenalty
 
+interface EventPlace {
+  readonly teamId: string
+  readonly minuteS: number
+}
+
 /** Already recorded, even if voided since then, the first one stays. */
 export function recordEvent(
   state: MatchState,
@@ -54,23 +60,31 @@ export function recordEvent(
   const minuteS = Math.min(playedS, playedSeconds(clock, now))
   const stay = stayAt(stays, playerId, minuteS)
   if (!stay) return refused("player_not_on_field")
-  const { teamId } = stay
-
-  if (command.type === "goal" && command.assistPlayerId !== undefined) {
-    const { isPenalty, assistPlayerId } = command
-    const goal = { playerId, teamId, isPenalty, minuteS }
-    const refusal = assistRefusal(state, goal, assistPlayerId)
-    if (refusal) return refused(refusal)
-  }
+  const place = { teamId: stay.teamId, minuteS }
+  const refusal = newAssistRefusal(command, place, state)
+  if (refusal) return refused(refusal)
   return accepted({
     ...state,
-    events: [...events, eventOf(command, { teamId, minuteS }, state)],
+    events: [...events, eventOf(command, place, state)],
   })
+}
+
+/** `null` also when the command brings no assist. */
+function newAssistRefusal(
+  command: RecordEvent,
+  place: EventPlace,
+  state: MatchState
+): MatchRefusal | null {
+  if (command.type !== "goal" || command.assistPlayerId === undefined) {
+    return null
+  }
+  const { playerId, isPenalty, assistPlayerId } = command
+  return assistRefusal(state, { playerId, isPenalty, ...place }, assistPlayerId)
 }
 
 function eventOf(
   command: RecordEvent,
-  { teamId, minuteS }: { readonly teamId: string; readonly minuteS: number },
+  { teamId, minuteS }: EventPlace,
   { stays }: MatchState
 ): MatchEvent {
   const { clientEventId, playerId } = command

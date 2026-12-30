@@ -1,5 +1,6 @@
 import {
   applyMatchCommand,
+  validEvent,
   type RecordEvent as RecordEventCommand,
 } from "@meujogo/engines"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
@@ -23,12 +24,13 @@ export class RecordEvent {
   ): Promise<void> {
     return this.transactions.run(async () => {
       const { state, now } = await this.matches.load(ref)
-      const { events } = requireAccepted(
+      const changed = requireAccepted(
         applyMatchCommand(state, command, now.getTime())
       )
-      const recorded = events.at(state.events.length)
-      if (!recorded) return
-      requireEventsWithinLimit(events.length)
+      if (changed === state) return
+      requireEventsWithinLimit(changed.events.length)
+      const recorded = validEvent(changed.events, command.clientEventId)
+      if (!recorded) throw new Error("Accepted event was not recorded")
       await this.writer.recordEvent(ref, recorded, {
         recordedBy: userId,
         recordedAt: now,

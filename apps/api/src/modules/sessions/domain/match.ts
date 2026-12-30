@@ -17,7 +17,7 @@ import type { Session } from "./session.js"
 const TEAMS_FOR_TIEBREAK = 3
 export const MAX_PAUSES = 100
 /** With the voided ones. */
-export const MAX_EVENTS = 300
+const MAX_EVENTS = 300
 
 export type MatchStatus = "in_progress" | "awaiting_tiebreak" | "finished"
 

@@ -98,13 +98,11 @@ import {
   type VestSetReader,
 } from "./application/ports/vest-set-reader.js"
 import { MatchGoalkeepers } from "./application/match-goalkeepers.js"
-import { PauseMatch } from "./application/pause-match.js"
 import { PreviewDraw } from "./application/preview-draw.js"
 import { PreviewLineup } from "./application/preview-lineup.js"
 import { PromoteFromQueue } from "./application/promote-from-queue.js"
 import { RecordEvent } from "./application/record-event.js"
 import { ReopenAttendance } from "./application/reopen-attendance.js"
-import { ResumeMatch } from "./application/resume-match.js"
 import { SaveDraw } from "./application/save-draw.js"
 import { SaveSetup } from "./application/save-setup.js"
 import { SetAssist } from "./application/set-assist.js"
@@ -468,28 +466,12 @@ const matchUseCases: Provider[] = [
   },
   {
     provide: ChangeMatchClock,
-    inject: [
-      SessionTransactionRunner,
-      SESSION_LOCK,
-      MATCH_READER,
-      MATCH_WRITER,
-    ],
+    inject: [SessionTransactionRunner, LockedMatchLoader, MATCH_WRITER],
     useFactory: (
       transactions: TransactionRunner,
-      sessions: SessionLock,
-      matches: MatchReader,
+      matches: LockedMatchLoader,
       writer: MatchWriter
-    ) => new ChangeMatchClock(transactions, sessions, matches, writer, now),
-  },
-  {
-    provide: PauseMatch,
-    inject: [ChangeMatchClock],
-    useFactory: (clock: ChangeMatchClock) => new PauseMatch(clock),
-  },
-  {
-    provide: ResumeMatch,
-    inject: [ChangeMatchClock],
-    useFactory: (clock: ChangeMatchClock) => new ResumeMatch(clock),
+    ) => new ChangeMatchClock(transactions, matches, writer),
   },
   {
     provide: FinishMatch,

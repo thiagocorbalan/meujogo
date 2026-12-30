@@ -176,7 +176,6 @@ export {
   scoreSchema,
   setAssistRequestSchema,
   type MatchEvent,
-  type MatchEventType,
   type RecordEventRequest,
   type Score,
   type SetAssistRequest,

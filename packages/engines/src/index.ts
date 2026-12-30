@@ -73,13 +73,8 @@ export type {
 } from "./goalkeepers/types.ts"
 export { sumGoals } from "./goals.ts"
 export { applyMatchCommand } from "./match/apply-match-command.ts"
-export type { MatchCommand } from "./match/apply-match-command.ts"
+export type { ClockCommand, MatchCommand } from "./match/apply-match-command.ts"
 export type { CompleteAssist } from "./match/assist.ts"
-export {
-  isPossiblePlayedSecond,
-  pauseAt,
-  resumeAfter,
-} from "./match/change-clock.ts"
 export type { PauseRequest, ResumeRequest } from "./match/change-clock.ts"
 export { confirmedPlayedSeconds } from "./match/confirmed-played-seconds.ts"
 export { instantOfPlayedSecond, playedSeconds } from "./match/played-seconds.ts"
@@ -93,9 +88,7 @@ export { remainingSeconds } from "./match/remaining-seconds.ts"
 export type { RemainingSecondsInput } from "./match/remaining-seconds.ts"
 export { scoreOf } from "./match/score-of.ts"
 export type {
-  ClockChange,
   ClockPause,
-  ClockRefusal,
   GoalEvent,
   MatchChange,
   MatchClock,
@@ -109,6 +102,7 @@ export type {
   ReceivedPause,
   Score,
 } from "./match/types.ts"
+export { validEvent } from "./match/valid-event.ts"
 export { applyLeftoverRotation } from "./rotation/apply-leftover-rotation.ts"
 export type {
   ApplyLeftoverRotationInput,

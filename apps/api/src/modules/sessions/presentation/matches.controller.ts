@@ -30,12 +30,11 @@ import { ZodValidationPipe } from "../../../http/zod-validation.pipe.js"
 import type { AuthenticatedUser } from "../../../kernel/authenticated-user.js"
 import type { GroupAccess } from "../../../kernel/group-access.js"
 import { IMAGE_STORE, type ImageStore } from "../../../kernel/image-store.js"
+import { ChangeMatchClock } from "../application/change-match-clock.js"
 import { FinishMatch } from "../application/finish-match.js"
 import { GetMatch } from "../application/get-match.js"
-import { PauseMatch } from "../application/pause-match.js"
 import type { MatchRef } from "../application/ports/match-store.js"
 import { RecordEvent } from "../application/record-event.js"
-import { ResumeMatch } from "../application/resume-match.js"
 import { SetAssist } from "../application/set-assist.js"
 import { StartMatch } from "../application/start-match.js"
 import { throwAsInvalidMatchField } from "./match-refusals.js"
@@ -46,8 +45,7 @@ export class MatchesController {
   constructor(
     private readonly startMatch: StartMatch,
     private readonly getMatch: GetMatch,
-    private readonly pauseMatch: PauseMatch,
-    private readonly resumeMatch: ResumeMatch,
+    private readonly changeClock: ChangeMatchClock,
     private readonly finishMatch: FinishMatch,
     private readonly recordEvent: RecordEvent,
     private readonly setAssist: SetAssist,
@@ -91,7 +89,9 @@ export class MatchesController {
     @Body(new ZodValidationPipe(pauseRequestSchema)) request: PauseRequest
   ): Promise<MatchResponse> {
     const ref = { groupId, sessionId, matchId }
-    await this.pauseMatch.execute(ref, request).catch(throwAsInvalidMatchField)
+    await this.changeClock
+      .execute(ref, { ...request, type: "pause" })
+      .catch(throwAsInvalidMatchField)
     return this.show(ref, user)
   }
 
@@ -106,7 +106,9 @@ export class MatchesController {
     @Body(new ZodValidationPipe(resumeRequestSchema)) request: ResumeRequest
   ): Promise<MatchResponse> {
     const ref = { groupId, sessionId, matchId }
-    await this.resumeMatch.execute(ref, request).catch(throwAsInvalidMatchField)
+    await this.changeClock
+      .execute(ref, { ...request, type: "resume" })
+      .catch(throwAsInvalidMatchField)
     return this.show(ref, user)
   }
 

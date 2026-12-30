@@ -9,11 +9,12 @@ import { accepted, refused } from "./match-change.ts"
 import { recordEvent, type RecordEvent } from "./record-event.ts"
 import type { ClockChange, MatchChange, MatchState } from "./types.ts"
 
-export type MatchCommand =
-  | RecordEvent
-  | ({ readonly type: "assist" } & CompleteAssist)
+export type ClockCommand =
   | ({ readonly type: "pause" } & PauseRequest)
   | ({ readonly type: "resume" } & ResumeRequest)
+
+export type MatchCommand =
+  RecordEvent | ({ readonly type: "assist" } & CompleteAssist) | ClockCommand
 
 /** The only one to say whether a command holds, and what it does to the match. */
 export function applyMatchCommand(

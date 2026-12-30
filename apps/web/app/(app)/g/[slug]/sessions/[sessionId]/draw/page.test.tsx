@@ -811,6 +811,24 @@ describe("the other states", () => {
     expect(await screen.findByRole("heading", { name: "Time Amarelo" })).toBeDefined()
   })
 
+  test.each([
+    ["the first draw", undefined, "Sorteando os times.", "Times sorteados."],
+    ["the saved teams", drawn, "Carregando os times.", "Times carregados."],
+  ])("a new try of %s keeps the focus and tells how it goes", async (_, game, going, done) => {
+    const api = render({ game, preview: () => refusal(503, "session_busy", BUSY) })
+    await screen.findByText(BUSY)
+    const { response, answer } = later()
+    api.handlers[PREVIEW] = () => response
+    button("Tentar de novo").focus()
+    fireEvent.click(button("Tentar de novo"))
+
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }))
+    expect(news()).toBe(going)
+    answer(Response.json(first))
+    await waitFor(() => expect(news()).toBe(done))
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }))
+  })
+
   test("the player is told who draws, and asks the API for nothing", async () => {
     const api = render({ role: "player" })
 

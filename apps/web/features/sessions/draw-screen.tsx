@@ -109,6 +109,12 @@ function Drawing({ slug, session, email }: { slug: string; session: Session; ema
     else router.replace(gamePath)
   }
 
+  function retry() {
+    drawing.retry()
+    // The button leaves the screen with the reason of the failure.
+    focusTitle()
+  }
+
   let content: ReactNode
   if (isOver) {
     content = <Closed title={overText(session)} gamePath={gamePath} />
@@ -137,7 +143,7 @@ function Drawing({ slug, session, email }: { slug: string; session: Session; ema
   } else if (codeOf(failure) === "not_enough_players") {
     content = <Closed title={errorText(failure)} gamePath={gamePath} />
   } else {
-    content = <LoadError reason={errorText(failure)} onRetry={drawing.retry} />
+    content = <LoadError reason={errorText(failure)} onRetry={retry} />
   }
 
   return (

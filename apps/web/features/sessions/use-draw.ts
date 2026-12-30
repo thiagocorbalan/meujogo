@@ -136,7 +136,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
     if (OUTDATED_CODES.has(codeOf(error))) setOutdated(error)
   }
 
-  function open() {
+  function open(onDone?: () => void) {
     if (!isUpcoming(session.status)) return
     if (session.teams.length === 0) {
       draw(mode)
@@ -146,7 +146,12 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
     setOutdated(null)
     setOpening(saved)
     setBoard(saved)
-    summarize(saved)
+    summarize(saved, { onDone })
+  }
+
+  function retry() {
+    setNews("Carregando os times.")
+    open(() => setNews("Times carregados."))
   }
 
   const openOnce = useEffectEvent(() => {
@@ -173,7 +178,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
     canSave,
     failure: preview.error ?? saving.error ?? outdated,
     draw,
-    retry: open,
+    retry,
     move,
     save,
   }

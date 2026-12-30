@@ -10,6 +10,7 @@ import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import { AccountNotConfirmedError, confirmAccount } from "../access/access-query"
 import { courtsKey } from "../courts/court-queries"
 import { groupQuery, isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
+import { isOpen } from "./session-status"
 
 const sessionsPath = (slug: string) => `/groups/${slug}/sessions`
 const sessionsKey = (slug: string) => ["groups", slug, "sessions"] as const
@@ -36,9 +37,12 @@ export function sessionQuery(slug: string, id: string) {
     queryKey: [...sessionsKey(slug), "detail", id],
     queryFn: async ({ client }) => {
       try {
-        return await apiGet(`${sessionsPath(slug)}/${id}`, sessionSchema)
+        const session = await apiGet(`${sessionsPath(slug)}/${id}`, sessionSchema)
+        if (!isOpen(session.status)) forgetCurrentSession(client, slug)
+        return session
       } catch (error) {
         if (!isNotFound(error)) throw error
+        forgetCurrentSession(client, slug)
         // The same answer comes when it is the group that is gone.
         void client.invalidateQueries({ queryKey: groupQuery(slug).queryKey, exact: true })
         return null
@@ -46,6 +50,11 @@ export function sessionQuery(slug: string, id: string) {
     },
     ...apiQueryDefaults,
   })
+}
+
+/** For a game that is over: an old answer, even while it is read again, would make the tab Jogo lead back to it. */
+function forgetCurrentSession(queryClient: QueryClient, slug: string): void {
+  queryClient.removeQueries({ queryKey: currentSessionQuery(slug).queryKey })
 }
 
 export function useCreateSession(slug: string, email: string) {
@@ -82,8 +91,7 @@ export function useCancelSession(slug: string, id: string, email: string) {
       const { queryKey } = sessionQuery(slug, id)
       await queryClient.cancelQueries({ queryKey })
       queryClient.setQueryData(queryKey, session)
-      // An old answer, even while it is read again, would make the tab Jogo lead back to this game.
-      queryClient.removeQueries({ queryKey: currentSessionQuery(slug).queryKey })
+      forgetCurrentSession(queryClient, slug)
     },
     onError: (error) => refreshAfterRefusal(queryClient, slug, error),
   })

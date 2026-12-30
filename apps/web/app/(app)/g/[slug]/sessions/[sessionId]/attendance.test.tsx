@@ -621,3 +621,39 @@ describe("reading the attendance", () => {
     expect(await screen.findByText("Você vai?")).toBeDefined()
   })
 })
+
+describe("the draw, in the hero of who runs the game", () => {
+  const counting = (teamCount: number, missingForNextTeam: number | null) =>
+    attendanceOf({ counter: { ...attendanceOf().counter, teamCount, missingForNextTeam } })
+
+  test.each(["owner", "admin", "moderator"] as const)("the %s goes to it", async (role) => {
+    await open(counting(2, 3), { role })
+    tap("Sortear times")
+
+    expect(navigation.push).toHaveBeenCalledExactlyOnceWith(`/g/${SLUG}/sessions/${session.id}/draw`)
+  })
+
+  test("the most teams that fit can be drawn too", async () => {
+    await open(counting(3, null), { role: "admin" })
+
+    expect(button("Sortear times").hasAttribute("disabled")).toBe(false)
+  })
+
+  test.each([
+    [1, 3, "Faltam 3 jogadores"],
+    [1, 1, "Falta 1 jogador"],
+    [0, 2, "Faltam 7 jogadores"],
+  ])("RN-041: with %i team and %i missing for the next, is off and says %s", async (teamCount, missing, label) => {
+    await open(counting(teamCount, missing), { role: "admin" })
+
+    expect(button(label).hasAttribute("disabled")).toBe(true)
+    expect(queryButton("Sortear times")).toBeNull()
+  })
+
+  test("the player has the answer instead", async () => {
+    await open(asRodrigo())
+
+    expect(screen.getByText("Você vai?")).toBeDefined()
+    expect(queryButton("Sortear times")).toBeNull()
+  })
+})

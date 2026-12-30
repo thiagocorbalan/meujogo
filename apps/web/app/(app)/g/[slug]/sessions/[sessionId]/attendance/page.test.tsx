@@ -1,13 +1,15 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import type { AttendanceResponse, GameSessionStatus, GroupRole } from "@meujogo/shared"
+import type { AttendanceResponse, GameSessionStatus, GroupRole, SessionTeam } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION } from "../../../../../../../features/group-shell/testing"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
 import {
   attendanceOf,
   attendancePlayerOf,
+  identityOf,
   sessionOf,
+  sessionTeamsOf,
   SESSIONS_PATH,
 } from "../../../../../../../features/sessions/test-support"
 import Page from "./page"
@@ -50,9 +52,9 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-async function open(status: GameSessionStatus, role: GroupRole, attendance: AttendanceResponse = withSpot) {
+async function open(status: GameSessionStatus, role: GroupRole, attendance: AttendanceResponse = withSpot, teams: SessionTeam[] = []) {
   const api = stubApi({
-    [`GET ${PATH}`]: () => Response.json({ ...session, status }),
+    [`GET ${PATH}`]: () => Response.json({ ...session, status, teams }),
     [`GET ${PATH}/attendance`]: () => Response.json(attendance),
   })
   const queryClient = renderInGroup(<Page />, role)
@@ -122,6 +124,16 @@ describe("a team with an open spot", () => {
 })
 
 describe("after the draw", () => {
+  test("the hero counts the teams of the draw, and nobody is missing for another", async () => {
+    const counter = { ...withSpot.counter, teamCount: 2, missingForNextTeam: null }
+    await open("drawn", "admin", { ...withSpot, counter }, sessionTeamsOf([identityOf("Rodrigo")], [identityOf("Bia")]))
+
+    const text = document.querySelector('[data-slot="hero"]')?.textContent
+    expect(text).toContain("2 times sorteados · 1 na fila")
+    expect(text).not.toMatch(/falta|fechado/i)
+    expect(screen.queryByRole("button", { name: "Sortear times" })).toBeNull()
+  })
+
   test("who confirms is told of the queue, and waits in it", async () => {
     const api = await open("drawn", "admin")
     api.handlers[`PUT ${PATH}/attendance/${guga.id}`] = () => new Promise(() => {})

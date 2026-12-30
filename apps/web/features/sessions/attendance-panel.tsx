@@ -1,4 +1,5 @@
 import { useRef, useState } from "react"
+import { useRouter } from "next/navigation"
 import type { AttendancePlayer, AttendanceResponse, GroupSummary, Session } from "@meujogo/shared"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { LoadError } from "../group-shell/load-error"
@@ -7,8 +8,10 @@ import { AttendanceHero } from "./attendance-hero"
 import { AttendanceList } from "./attendance-list"
 import { useAttendance, useSaveAttendance } from "./attendance-queries"
 import { AttendanceSheet } from "./attendance-sheet"
+import { DrawAction } from "./draw-action"
 import { MyAnswer } from "./my-answer"
 import { OpenSpots } from "./open-spots"
+import { drawPath } from "./session-paths"
 import { isOperatorRole } from "./session-roles"
 import { isOpen, isUpcoming } from "./session-status"
 import { useHasPassed } from "./use-has-passed"
@@ -17,6 +20,7 @@ type AttendancePanelProps = { group: GroupSummary; session: Session; email: stri
 
 /** Who goes to the game, and the answer of the reader. */
 export function AttendancePanel({ group: { slug, role }, session, email }: AttendancePanelProps) {
+  const router = useRouter()
   const { attendance, readAt, savingIds, error, reload } = useAttendance(slug, session)
   const save = useSaveAttendance(slug, session.id, email)
 
@@ -29,6 +33,7 @@ export function AttendancePanel({ group: { slug, role }, session, email }: Atten
       isOperator={isOperatorRole(role)}
       savingIds={savingIds}
       onSave={(player, change) => save({ player, change })}
+      onDraw={() => router.push(drawPath(slug, session.id))}
     />
   )
 }
@@ -40,6 +45,7 @@ type LoadedAttendanceProps = {
   isOperator: boolean
   savingIds: ReadonlySet<string>
   onSave: (player: AttendancePlayer, change: AttendanceChange) => void
+  onDraw: () => void
 }
 
 type Marking = {
@@ -48,7 +54,7 @@ type Marking = {
   leaving: AttendancePlayer | null
 }
 
-function LoadedAttendance({ attendance, readAt, session, isOperator, savingIds, onSave }: LoadedAttendanceProps) {
+function LoadedAttendance({ attendance, readAt, session, isOperator, savingIds, onSave, onDraw }: LoadedAttendanceProps) {
   const { players, counter, openSpots } = attendance
   const [marking, setMarking] = useState<Marking | null>(null)
   const listRef = useRef<HTMLElement>(null)
@@ -86,8 +92,10 @@ function LoadedAttendance({ attendance, readAt, session, isOperator, savingIds, 
           onFocusLost={focusList}
         />
       ) : null}
-      <AttendanceHero counter={counter} players={players} isOpen={isGameOpen}>
-        {isOperator ? null : (
+      <AttendanceHero counter={counter} players={players} session={session}>
+        {isOperator ? (
+          session.status === "preparing" ? <DrawAction counter={counter} session={session} onDraw={onDraw} /> : null
+        ) : (
           <MyAttendanceAnswer
             attendance={attendance}
             readAt={readAt}
@@ -124,7 +132,7 @@ function LoadedAttendance({ attendance, readAt, session, isOperator, savingIds, 
   )
 }
 
-type MyAttendanceAnswerProps = Omit<LoadedAttendanceProps, "isOperator">
+type MyAttendanceAnswerProps = Omit<LoadedAttendanceProps, "isOperator" | "onDraw">
 
 function MyAttendanceAnswer({ attendance, readAt, session, savingIds, onSave }: MyAttendanceAnswerProps) {
   const { me, players, serverNow } = attendance

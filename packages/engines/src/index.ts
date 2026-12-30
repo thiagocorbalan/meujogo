@@ -89,4 +89,7 @@ export type {
   RotationMode,
   RotationTeam,
 } from "./rotation/types.ts"
+export { rankTeams } from "./standings/rank-teams.ts"
+export type { RankTeamsInput, TeamStanding } from "./standings/rank-teams.ts"
+export type { MatchScore } from "./standings/types.ts"
 export { normalizeSlug } from "./text/normalize-slug.ts"

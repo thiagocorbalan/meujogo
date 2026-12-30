@@ -5,7 +5,7 @@ import { listenToChannel, type EventSourceLike, type SessionChannel } from "./se
 
 interface SessionStreamOptions {
   createSource: () => EventSourceLike
-  /** Asked before each channel. Rejects when the answer is not known, and then it is asked again later. */
+  /** Asked before each channel, and again later when the answer is not known. */
   confirmAccess: (opening: { isRetry: boolean }) => Promise<AccessAnswer>
   onReady: (opening: { isReconnection: boolean }) => void
   onUpdate: (update: LiveUpdate) => void
@@ -28,18 +28,25 @@ export function openSessionStream(options: SessionStreamOptions): SessionStream 
   const retryWait = createRetryWait(() => void connect())
   let state: State = { name: "confirming" }
   let isLost = false
-  /** The API answered, but not with a channel. It does not tell why, and one of the reasons is too many tries. */
+  /**
+   * The last channel ended before it was ready. The browser does not tell why, and it can be for too many tries: only
+   * a connection that is known to be gone rules that out.
+   */
   let isRefused = false
 
   const isClosed = () => state.name === "closed"
 
   async function connect(): Promise<void> {
     state = { name: "confirming" }
-    const answer = await options.confirmAccess({ isRetry: isLost }).catch(() => "unknown" as const)
+    const answer = await options.confirmAccess({ isRetry: isLost })
     if (isClosed()) return
-    if (answer === "allowed") state = { name: "open", channel: listen() }
-    else if (answer === "unknown") retryLater()
-    else giveUp()
+    if (answer === "denied") return giveUp()
+    if (answer === "allowed") {
+      state = { name: "open", channel: listen() }
+      return
+    }
+    if (answer === "unreachable") isRefused = false
+    retryLater()
   }
 
   function listen(): SessionChannel {

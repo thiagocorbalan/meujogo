@@ -334,6 +334,65 @@ describe("the network that comes back", () => {
     expect(FakeEventSource.open).toHaveLength(1)
   })
 
+  test("reads soon after the channel is back what waited for the login, in one burst", async () => {
+    await openScreen()
+    getSession.mockRejectedValue(new TypeError("Failed to fetch"))
+    channel().update({ changes: ["attendance"] })
+    act(() => channel().fail())
+    await pass(75_000)
+    expect(reads).toEqual([])
+    getSession.mockResolvedValue({ data: SESSION, error: null })
+    comeBack()
+    await pass(0)
+    getSession.mockClear()
+    reads = []
+
+    act(() => channel().send("ready"))
+    await pass(BURST_MS)
+    expect(reads.toSorted()).toEqual(EVERYTHING)
+    await pass(35_000)
+    expect(reads.toSorted()).toEqual(EVERYTHING)
+    expect(getSession).toHaveBeenCalledTimes(1)
+  })
+
+  test("does not read twice when the channel is back while the login is read", async () => {
+    await openScreen()
+    let answerLogin: (login: unknown) => void = () => {}
+    getSession.mockReturnValueOnce(new Promise((resolve) => (answerLogin = resolve)))
+    channel().update({ changes: ["attendance"] })
+    await pass(BURST_MS)
+    getSession.mockClear()
+    act(() => channel().send("ready"))
+    await pass(BURST_MS * 3)
+    expect(getSession).not.toHaveBeenCalled()
+    expect(reads).toEqual([])
+
+    answerLogin({ data: SESSION, error: null })
+    await pass(BURST_MS * 3)
+    expect(reads.toSorted()).toEqual(EVERYTHING)
+  })
+
+  test.each<[string, () => void, number]>([
+    ["was lost before the channel got ready, does not wait", () => getSession.mockRejectedValue(new TypeError("Failed to fetch")), 2],
+    ["was lost while the session was read, does not wait", () => (answers.session = () => Promise.reject(new TypeError("Failed to fetch"))), 2],
+    ["is there and the API has too many requests, waits", () => getSession.mockResolvedValue({ data: null, error: { status: 429 } }), 1],
+    ["is there and the API fails, waits", () => getSession.mockResolvedValue({ data: null, error: { status: 503 } }), 1],
+  ])("when it %s", async (_, breakAccess, opened) => {
+    const working = answers.session
+    render(inApp(<Screen sessionId={SESSION_ID} />))
+    await pass(0)
+    breakAccess()
+    act(() => channel().fail())
+    // Until the next try is far away.
+    await pass(18_000)
+    expect(FakeEventSource.opened).toHaveLength(1)
+    getSession.mockResolvedValue({ data: SESSION, error: null })
+    answers.session = working
+    comeBack()
+    await pass(0)
+    expect(FakeEventSource.opened).toHaveLength(opened)
+  })
+
   test("does nothing once the screen is closed", async () => {
     const view = await openScreen()
     act(() => channel().fail())

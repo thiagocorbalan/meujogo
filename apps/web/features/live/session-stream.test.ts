@@ -196,7 +196,7 @@ describe("the access", () => {
 
   test("that could not be read is asked again later, without a channel meanwhile", async () => {
     await open()
-    confirmAccess.mockRejectedValueOnce(new Error("offline"))
+    confirmAccess.mockResolvedValueOnce("unknown")
     FakeEventSource.last.fail()
     await pass(2_000)
     expect(FakeEventSource.opened).toHaveLength(1)
@@ -262,7 +262,7 @@ describe("wake", () => {
     const stream = await open()
     FakeEventSource.last.send("ready")
     FakeEventSource.last.fail()
-    confirmAccess.mockRejectedValue(new Error("offline"))
+    confirmAccess.mockResolvedValue("unreachable")
     await pass(14_000)
     stream.wake()
     await settle()
@@ -276,13 +276,13 @@ describe("wake", () => {
     const stream = await open()
     FakeEventSource.last.send("ready")
     FakeEventSource.last.fail()
-    confirmAccess.mockRejectedValue(new Error("offline"))
+    confirmAccess.mockResolvedValue("unreachable")
     await pass(6_000)
-    let failReading: (reason: Error) => void = () => {}
-    confirmAccess.mockReturnValueOnce(new Promise((_, reject) => (failReading = reject)))
+    let answerReading: (answer: AccessAnswer) => void = () => {}
+    confirmAccess.mockReturnValueOnce(new Promise((resolve) => (answerReading = resolve)))
     await pass(8_000)
     stream.wake()
-    failReading(new Error("offline"))
+    answerReading("unreachable")
     confirmAccess.mockResolvedValue("allowed")
     await pass(2_000)
     expect(FakeEventSource.opened).toHaveLength(2)
@@ -319,12 +319,9 @@ describe("close", () => {
     expect(FakeEventSource.opened).toHaveLength(1)
   })
 
-  test.each<[string, () => Promise<AccessAnswer>]>([
-    ["allowed", () => Promise.resolve("allowed")],
-    ["not known", () => Promise.reject(new Error("offline"))],
-  ])("while the access is read, does not reopen when it is %s", async (_, answer) => {
+  test.each<AccessAnswer>(["allowed", "unreachable", "unknown"])("while the access is read, does not reopen when it is %s", async (answer) => {
     const stream = await open()
-    confirmAccess.mockImplementation(answer)
+    confirmAccess.mockResolvedValue(answer)
     FakeEventSource.last.fail()
     stream.wake()
     stream.close()

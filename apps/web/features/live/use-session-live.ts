@@ -40,7 +40,7 @@ export function useSessionLive(
       confirmAccess: ({ isRetry }) => (isRetry ? confirmLiveAccess(queryClient, place) : confirmAccount()),
       onReady: ({ isReconnection }) => {
         setLostUrl(null)
-        refresh.request(allKeys(place))
+        refresh.resume(allKeys(place))
         if (isReconnection) tellReconnected()
       },
       onUpdate: (update) => refresh.request(changedKeys(place, update)),

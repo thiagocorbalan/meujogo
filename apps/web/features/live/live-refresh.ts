@@ -8,7 +8,7 @@ const BURST_MS = 300
 interface LiveRefreshOptions {
   client: QueryClient
   slug: string
-  /** Asked before each burst of reads. Rejects when the answer is not known, and then it is asked again later. */
+  /** Asked before each burst of reads, and again later when the answer is not known. */
   confirmAccount: () => Promise<AccessAnswer>
   onDenied: () => void
 }
@@ -16,21 +16,37 @@ interface LiveRefreshOptions {
 export interface LiveRefresh {
   /** Reads these again soon, each one once however many times it is asked for meanwhile. */
   request(queryKeys: QueryKey[]): void
+  /** The same, for when the API is known to answer again: a login that could not be read does not wait for its next try. */
+  resume(queryKeys: QueryKey[]): void
   /** Reads nothing more, and leaves what was still to be read to whichever screen uses it next. */
   stop(): void
 }
 
 export function createLiveRefresh({ client, slug, confirmAccount, onDenied }: LiveRefreshOptions): LiveRefresh {
   const pending = new Map<string, QueryKey>()
-  const retryWait = createRetryWait(() => void flush())
+  const retryWait = createRetryWait(() => {
+    isWaitingToRetry = false
+    void flush()
+  })
   let burstTimer: number | undefined
   /** From the first request until the reads that it led to start. */
   let isScheduled = false
+  let isWaitingToRetry = false
   let isStopped = false
 
   function request(queryKeys: QueryKey[]): void {
     for (const queryKey of queryKeys) pending.set(hashKey(queryKey), queryKey)
     if (!isScheduled) scheduleNext()
+  }
+
+  function resume(queryKeys: QueryKey[]): void {
+    retryWait.reset()
+    if (isWaitingToRetry) {
+      retryWait.cancel()
+      isWaitingToRetry = false
+      isScheduled = false
+    }
+    request(queryKeys)
   }
 
   function scheduleNext(): void {
@@ -40,10 +56,13 @@ export function createLiveRefresh({ client, slug, confirmAccount, onDenied }: Li
 
   async function flush(): Promise<void> {
     if (readyToRead().length === 0) return scheduleNext()
-    const answer = await confirmAccount().catch(() => "unknown" as const)
+    const answer = await confirmAccount()
     if (isStopped) return
     if (answer === "denied") return onDenied()
-    if (answer === "unknown") return retryWait.start()
+    if (answer !== "allowed") {
+      isWaitingToRetry = true
+      return retryWait.start()
+    }
     retryWait.reset()
     for (const [hash, queryKey] of readyToRead()) {
       pending.delete(hash)
@@ -66,7 +85,7 @@ export function createLiveRefresh({ client, slug, confirmAccount, onDenied }: Li
     pending.clear()
   }
 
-  return { request, stop }
+  return { request, resume, stop }
 }
 
 /**

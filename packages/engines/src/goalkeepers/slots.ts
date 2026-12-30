@@ -1,5 +1,10 @@
 import { assertUniqueIds } from "../draw/validation.ts"
-import type { GoalkeeperMode, GoalkeeperSlot } from "./types.ts"
+import type {
+  FieldTeams,
+  GoalkeeperAssignment,
+  GoalkeeperMode,
+  GoalkeeperSlot,
+} from "./types.ts"
 
 export function goalkeeperSlots(
   mode: GoalkeeperMode,
@@ -17,4 +22,28 @@ export function goalkeeperSlots(
     case "none":
       return []
   }
+}
+
+export function isSameSlot(
+  one: GoalkeeperSlot,
+  other: GoalkeeperSlot
+): boolean {
+  if ("side" in one) return "side" in other && one.side === other.side
+  return "teamId" in other && one.teamId === other.teamId
+}
+
+export function findAssignment(
+  assignments: readonly GoalkeeperAssignment[],
+  slot: GoalkeeperSlot
+): GoalkeeperAssignment | undefined {
+  return assignments.find((assignment) => isSameSlot(assignment.slot, slot))
+}
+
+/** The team the slot defends in this match, if it is playing. */
+export function teamDefendedBy(
+  slot: GoalkeeperSlot,
+  { teamAId, teamBId }: FieldTeams
+): string | undefined {
+  if ("side" in slot) return slot.side === "a" ? teamAId : teamBId
+  return [teamAId, teamBId].find((teamId) => teamId === slot.teamId)
 }

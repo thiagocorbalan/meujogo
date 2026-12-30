@@ -23,13 +23,34 @@ export type {
   DrawnTeam,
   TeamSummary,
 } from "./draw/types.ts"
+export { assignGoalkeepers } from "./goalkeepers/assign-goalkeepers.ts"
+export type {
+  AssignGoalkeepersInput,
+  GoalkeepersAssigned,
+} from "./goalkeepers/assign-goalkeepers.ts"
+export { goalkeeperFallbacks } from "./goalkeepers/goalkeeper-fallbacks.ts"
+export type {
+  GoalkeeperFallbacks,
+  GoalkeeperFallbacksInput,
+} from "./goalkeepers/goalkeeper-fallbacks.ts"
 export { goalkeeperLimit } from "./goalkeepers/goalkeeper-limit.ts"
 export type { GoalkeeperLimitInput } from "./goalkeepers/goalkeeper-limit.ts"
+export { goalkeepersOnField } from "./goalkeepers/goalkeepers-on-field.ts"
+export type {
+  GoalkeepersOnField,
+  GoalkeepersOnFieldInput,
+} from "./goalkeepers/goalkeepers-on-field.ts"
 export { goalkeeperSlots } from "./goalkeepers/slots.ts"
 export type {
   FieldSide,
+  FieldTeams,
+  GoalkeeperAssignment,
   GoalkeeperMode,
+  GoalkeeperRefusal,
+  GoalkeeperRefused,
+  GoalkeeperRequest,
   GoalkeeperSlot,
+  SessionPlayer,
 } from "./goalkeepers/types.ts"
 export { sumGoals } from "./goals.ts"
 export { normalizeSlug } from "./text/normalize-slug.ts"

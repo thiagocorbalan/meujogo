@@ -153,6 +153,31 @@ describe("after the draw", () => {
   })
 })
 
+describe("who gets there late", () => {
+  const ARRIVED = "Guga chegou e foi para o fim da fila."
+
+  async function confirmGuga(status: GameSessionStatus) {
+    const { handlers } = await open(status, "moderator")
+    const queued = { ...guga, status: "queued" as const, queuePosition: 2 }
+    handlers[`PUT ${PATH}/attendance/${guga.id}`] = () =>
+      Response.json({ ...withSpot, players: [rodrigo, igor, queued] })
+    fireEvent.click(within(rowOf("Guga")).getByRole("button"))
+    const sheet = within(await screen.findByRole("dialog", { name: "Presença de Guga" }))
+    fireEvent.click(sheet.getByRole("button", { name: "Confirmado" }))
+    await waitFor(() => expect(chipOf("Guga")).toBe("2º na fila"))
+  }
+
+  test("goes to the end of the queue, and a notice says so", async () => {
+    await confirmGuga("in_progress")
+    expect(await screen.findByText(ARRIVED)).toBeDefined()
+  })
+
+  test("is not late before the first match", async () => {
+    await confirmGuga("drawn")
+    expect(screen.queryByText(ARRIVED)).toBeNull()
+  })
+})
+
 describe("only reading", () => {
   test("the player, once the game started", async () => {
     await open("in_progress", "player", { ...withSpot, me: { ...withSpot.me!, answers: [] } })

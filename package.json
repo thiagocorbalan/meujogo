@@ -8,7 +8,8 @@
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
-    "test": "turbo run test && node --test \".claude/hooks/*.test.mjs\" \"infra/**/*.test.mjs\"",
+    "test": "turbo run test && node --run test:repo",
+    "test:repo": "node --test \".claude/hooks/*.test.mjs\" \"infra/**/*.test.mjs\"",
     "format": "prettier --write \"**/*.{ts,tsx,css,json,md}\""
   },
   "devDependencies": {

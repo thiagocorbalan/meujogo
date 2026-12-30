@@ -178,15 +178,22 @@ export {
   type LiveUpdate,
 } from "./live-updates.ts"
 export {
+  EVENT_FIELD_TEXTS,
+  correctEventRequestSchema,
+  lateGoalRequestSchema,
   matchEventSchema,
   matchEventTypeSchema,
   recordEventRequestSchema,
   scoreSchema,
   setAssistRequestSchema,
+  undoEventQuerySchema,
+  type CorrectEventRequest,
+  type LateGoalRequest,
   type MatchEvent,
   type RecordEventRequest,
   type Score,
   type SetAssistRequest,
+  type UndoEventQuery,
 } from "./match-events.ts"
 export {
   CLOCK_FIELD_TEXTS,

@@ -64,6 +64,10 @@ export const matchSchema = z.object({
   pauses: z.array(matchPauseSchema),
   /** In the order that the server recorded them, without the voided ones. */
   events: z.array(matchEventSchema),
+  /** What the match no longer counts, so that a device does not show again one that it still has to send. */
+  voidedEventIds: z.array(z.uuid()),
+  /** The last event of who asked, while that person can undo it. */
+  undoableEventId: z.uuid().nullable(),
   /** Always the sum of `events`. */
   score: scoreSchema,
   durationMin: editableGroupSettingsSchema.shape.matchDurationMin,

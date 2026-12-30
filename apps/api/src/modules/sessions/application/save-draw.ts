@@ -2,10 +2,13 @@ import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { isGoalkeeper } from "../domain/attendance.js"
 import { idsOf, playersOf, requireLineup, type Lineup } from "../domain/draw.js"
-import { AttendanceChangedError } from "../domain/session-errors.js"
 import { requireTeamsUnlocked } from "../domain/session-status.js"
 import type { Session, SessionConfig } from "../domain/session.js"
-import type { CurrentPool, DrawPoolLoader } from "./draw-pool-loader.js"
+import {
+  requireCurrentVersion,
+  type CurrentPool,
+  type DrawPoolLoader,
+} from "./draw-pool-loader.js"
 import type { DrawWriter, NewDraw } from "./ports/draw-writer.js"
 import type { SessionLock } from "./ports/session-lock.js"
 import type { VestSetReader } from "./ports/vest-set-reader.js"
@@ -43,9 +46,7 @@ export class SaveDraw {
       if (!session) throw new NotFoundError()
       requireTeamsUnlocked(session.status)
       const current = await this.pools.load(ref, session)
-      if (current.attendanceVersion !== attendanceVersion) {
-        throw new AttendanceChangedError()
-      }
+      requireCurrentVersion(current, attendanceVersion)
       requireSavable(lineup, current, session.config)
       const draw = await this.toDraw(ref, lineup)
       await this.writer.saveDraw(ref, draw, { changedBy, at: this.now() })

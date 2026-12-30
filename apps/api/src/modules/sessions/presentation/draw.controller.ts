@@ -60,11 +60,15 @@ export class DrawController {
     @CurrentUser() { id: userId }: AuthenticatedUser,
     @Param("sessionId", UuidParamPipe) sessionId: string,
     @Body(new ZodValidationPipe(drawPreviewRequestSchema))
-    { keepTeams, mode, teams, queue }: DrawPreviewRequest
+    { keepTeams, mode, teams, queue, attendanceVersion }: DrawPreviewRequest
   ): Promise<DrawPreviewResponse> {
     const ref = { groupId, sessionId }
     const preview = keepTeams
-      ? await this.previewLineup.execute(ref, role, { teams, queue })
+      ? await this.previewLineup.execute(ref, role, {
+          teams,
+          queue,
+          attendanceVersion,
+        })
       : await this.previewDraw.execute(ref, role, {
           mode,
           previousTeams: teams,

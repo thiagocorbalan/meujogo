@@ -40,6 +40,11 @@ const queueSchema = playerIdsSchema(MAX_DRAW_QUEUE, {
   tooMany: TOO_MANY_QUEUED,
 })
 
+const attendanceVersionSchema = z
+  .string(VERSION_INVALID)
+  .min(1, VERSION_INVALID)
+  .max(MAX_ATTENDANCE_VERSION, VERSION_INVALID)
+
 export const drawPreviewRequestSchema = z
   .object({
     mode: z.enum(drawModeSchema.enum, OPTION_REQUIRED),
@@ -49,6 +54,11 @@ export const drawPreviewRequestSchema = z
     queue: queueSchema.default([]),
     /** Draws nothing: answers the summary of the teams as they came. */
     keepTeams: z.boolean(KEEP_INVALID).default(false),
+    /**
+     * The one of the screen. Counts only with `keepTeams`, which refuses an old
+     * one. Absent when the screen opens with the saved teams.
+     */
+    attendanceVersion: attendanceVersionSchema.optional(),
   })
   .superRefine(rejectRepeatedPlayers)
 
@@ -61,10 +71,7 @@ export const saveDrawRequestSchema = z
     /** In order. */
     queue: queueSchema,
     /** The one of the preview. */
-    attendanceVersion: z
-      .string(VERSION_INVALID)
-      .min(1, VERSION_INVALID)
-      .max(MAX_ATTENDANCE_VERSION, VERSION_INVALID),
+    attendanceVersion: attendanceVersionSchema,
   })
   .superRefine(rejectRepeatedPlayers)
 

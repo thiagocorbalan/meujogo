@@ -79,6 +79,7 @@ describe("drawPreviewRequestSchema", () => {
       teams: [[idOf(1)], []],
       queue: [idOf(2)],
       keepTeams: true,
+      attendanceVersion: "abc",
     }
 
     expect(
@@ -97,6 +98,12 @@ describe("drawPreviewRequestSchema", () => {
     [{ mode: "random", teams: ["1"] }, "teams.0"],
     [{ mode: "random", teams: [["1"]] }, "teams.0.0"],
     [{ mode: "random", queue: [null] }, "queue.0"],
+    [{ mode: "random", attendanceVersion: null }, "attendanceVersion"],
+    [{ mode: "random", attendanceVersion: "" }, "attendanceVersion"],
+    [
+      { mode: "random", attendanceVersion: "a".repeat(101) },
+      "attendanceVersion",
+    ],
   ])("refuses %j", (request, field) => {
     expect(
       issuesOf(drawPreviewRequestSchema, request)?.map(([path]) => path)

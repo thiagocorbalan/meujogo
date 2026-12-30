@@ -1,4 +1,5 @@
 import { drawBasisOf, drawPoolOf, type DrawPool } from "../domain/draw.js"
+import { AttendanceChangedError } from "../domain/session-errors.js"
 import type { Session } from "../domain/session.js"
 import type {
   Roster,
@@ -44,4 +45,12 @@ export class DrawPoolLoader {
       attendanceVersion: this.digest(JSON.stringify(basis)),
     }
   }
+}
+
+/** `version` is the one that a screen received. */
+export function requireCurrentVersion(
+  { attendanceVersion }: CurrentPool,
+  version: string
+): void {
+  if (attendanceVersion !== version) throw new AttendanceChangedError()
 }

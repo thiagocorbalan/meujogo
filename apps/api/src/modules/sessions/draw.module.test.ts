@@ -561,7 +561,8 @@ describe("moving by hand (RN-046, RN-220)", () => {
     const [short = [], full = []] = screen.teams
 
     expect((await save(screen)).status).toBe(200)
-    const reopened = await drawOnScreen({ keepTeams: true, ...screen })
+    const { teams, queue } = screen
+    const reopened = await drawOnScreen({ keepTeams: true, teams, queue })
     const filled = { teams: [[...short, ...screen.queue], full], queue: [] }
     expect((await save({ ...reopened, ...filled })).status).toBe(200)
   })
@@ -635,6 +636,45 @@ describe("moving by hand (RN-046, RN-220)", () => {
     expect((await requestPreview({ keepTeams: true, teams })).status).toBe(200)
     await mark(String(teams[0]?.[0]), "declined")
     expect(await requestPreview({ keepTeams: true, teams })).toEqual(CHANGED)
+  })
+})
+
+describe("moving after another operator saved", () => {
+  it("is refused with the version of the screen, and the saved teams stay", async () => {
+    confirm(6)
+    await saveNewDraw()
+    const { teams, attendanceVersion } = await drawOnScreen()
+    expect((await save(await drawOnScreen(), "ana")).status).toBe(200)
+    const saved = await readSession()
+    const [one, other] = [String(teams[0]?.[0]), String(teams[1]?.[0])]
+    const moved = teams.map((team) =>
+      team.map((id) => (id === one ? other : id === other ? one : id))
+    )
+
+    expect(
+      await requestPreview({ keepTeams: true, teams: moved, attendanceVersion })
+    ).toEqual(CHANGED)
+    expect(await readSession()).toEqual(saved)
+  })
+
+  it("goes on with the current version, or without one, as who opens the saved teams", async () => {
+    confirm(6)
+    const { teams } = await saveNewDraw()
+
+    const opened = await drawOnScreen({ keepTeams: true, teams })
+    const moved = await drawOnScreen({ keepTeams: true, ...opened })
+
+    expect(moved).toEqual(opened)
+    expect((await save(moved)).status).toBe(200)
+  })
+
+  it("does not mind an old version when drawing again", async () => {
+    confirm(6)
+    const { teams, attendanceVersion } = await saveNewDraw()
+
+    expect((await requestPreview({ teams, attendanceVersion })).status).toBe(
+      200
+    )
   })
 })
 

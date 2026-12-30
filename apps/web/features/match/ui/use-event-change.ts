@@ -3,14 +3,13 @@ import { matchSchema, type Match } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { notifyManager, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { MAYBE_SAVED } from "../../../lib/account-errors"
-import { ApiError, apiWrite, mayHaveBeenWritten } from "../../../lib/api-client"
+import { ApiError, apiWrite, codeOf, mayHaveBeenWritten } from "../../../lib/api-client"
 import { received } from "../../../lib/device-clock"
 import { confirmAccount, isStillSignedIn } from "../../access/access-query"
 import { isSavingSession, refreshAfterRefusal, sessionsKey } from "../../sessions/session-queries"
-import { hasLanded, subjectOf, type AskedChange, type EventChange } from "../application/event-change"
-import { isSameEvent } from "../application/event-draft"
+import { hasLanded, readsFirst, standingOf, subjectOf, type AskedChange, type EventChange } from "../application/event-change"
 import type { ReceivedMatch } from "../application/match-gateway"
-import { createRequestIds, hasRecorded, type RequestIds } from "../application/request-ids"
+import { createRequestIds, type RequestIds } from "../application/request-ids"
 import { keptOf } from "./kept-of"
 import { REFUSAL_TEXTS } from "./match-errors"
 import { matchPathOf, matchQuery, storeMatch, type MatchPlace } from "./match-queries"
@@ -79,29 +78,24 @@ async function sendChange(
   const confirm = () => confirmAccount(queryClient, email, unsaved)
 
   await confirm()
-  if (change.type !== "late" || earlierIds.length > 0) {
-    const current = await readMatch(queryClient, place)
-    if (isRepeated && hasLanded(current, asking)) return
-    if (earlierIds.some((id) => hasRecorded(current, id))) throw refusal("earlier_landed", EARLIER_LANDED_TEXT)
-    if (change.type !== "late" && !isStillThere(current, change.event)) throw refusal("event_changed", CHANGED_ELSEWHERE_TEXT)
+  if (readsFirst(asking)) {
+    const standing = standingOf(await readMatch(queryClient, place), asking)
+    if (standing === "landed") return
+    if (standing === "earlier_landed") throw refusal(standing, EARLIER_LANDED_TEXT)
+    if (standing === "changed_elsewhere") throw refusal(standing, CHANGED_ELSEWHERE_TEXT)
     await confirm()
   }
-  await storeMatch(queryClient, place, received(await write(place, asking)), email)
+  await storeMatch(queryClient, place, received(await write(place, asking).catch(rethrowClearer(change))), email)
   // The screen gets it before the sheet closes, or the focus would go to a row that is about to leave.
   await new Promise<void>((resolve) => notifyManager.schedule(resolve))
 }
 
-/** The server takes a correction over an event that somebody else changed, so it is compared right before. */
 async function readMatch(queryClient: QueryClient, place: MatchPlace): Promise<ReceivedMatch> {
   const query = matchQuery(place)
   await queryClient.cancelQueries({ queryKey: query.queryKey })
   const match = await queryClient.fetchQuery({ ...query, staleTime: 0 })
   if (!match) throw refusal("not_found", REFUSAL_TEXTS.not_found)
   return match
-}
-
-export function isStillThere({ events }: Pick<Match, "events">, seen: Match["events"][number]): boolean {
-  return isSameEvent(seen, events.find(({ id }) => id === seen.id))
 }
 
 function write(place: MatchPlace, { change, asked: { id: clientEventId } }: AskedChange): Promise<Match> {
@@ -113,6 +107,15 @@ function write(place: MatchPlace, { change, asked: { id: clientEventId } }: Aske
       return apiWrite("DELETE", `${path}/${change.event.id}`, matchSchema)
     case "late":
       return apiWrite("POST", `${path}/late`, matchSchema, { ...change.goal, clientEventId })
+  }
+}
+
+/** An assist that nobody touched here can only be refused when another device has just given one. */
+function rethrowClearer(change: EventChange) {
+  const isAssistUntouched = change.type === "correct" && !("assistPlayerId" in change.correction)
+  return (error: unknown): never => {
+    if (isAssistUntouched && codeOf(error) === "assist_not_allowed") throw refusal("changed_elsewhere", CHANGED_ELSEWHERE_TEXT)
+    throw error
   }
 }
 

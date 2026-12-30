@@ -17,8 +17,8 @@ type TimelineTabProps = {
   /** Whether the reader is offered to complete a goal that has no assist. */
   canComplete: (event: MatchEvent) => boolean
   onComplete: (goal: MatchEvent, assistPlayerId: string) => void
-  canCorrect?: (event: MatchEvent) => boolean
-  onCorrect?: (event: MatchEvent) => void
+  canCorrect: (event: MatchEvent) => boolean
+  onCorrect: (event: MatchEvent) => void
 }
 
 export function TimelineTab({ match, canComplete, onComplete, canCorrect, onCorrect }: TimelineTabProps) {
@@ -36,7 +36,7 @@ export function TimelineTab({ match, canComplete, onComplete, canCorrect, onCorr
             match={match}
             event={event}
             onAsk={canComplete(event) ? () => setGoalId(event.id) : undefined}
-            onCorrect={canCorrect?.(event) ? () => onCorrect?.(event) : undefined}
+            onCorrect={canCorrect(event) ? () => onCorrect(event) : undefined}
           />
         ))}
       </ListGroup>

@@ -189,14 +189,11 @@ describe("correcting an event", () => {
 describe("an event that another device changed with the sheet open", () => {
   const TEXT = /^Esse lance já foi mexido em outro aparelho/
 
-  test.each([
-    ["voided it", matchWith([], { ...ENDED, voidedEventIds: [goal.id] })],
-    ["changed its assist", matchWith([{ ...goal, relatedPlayerId: null } as MatchEvent], ENDED)],
-  ])("says so when it %s, and does not let anybody save over it", async (_, changed) => {
+  test("is told at once, and nobody saves over it", async () => {
     const api = await openMatch(matchWith([goal], ENDED))
     await openSheet(GOAL_ROW)
     await chooseAuthor("Caio")
-    await changeElsewhere(api, { ...changed, serverNow: "2026-11-10T23:30:00.000Z" })
+    await changeElsewhere(api, matchWith([], { ...ENDED, voidedEventIds: [goal.id] }))
 
     expect(await screen.findByText(TEXT)).toBeDefined()
     expect(button("Salvar").hasAttribute("disabled")).toBe(true)
@@ -212,6 +209,22 @@ describe("an event that another device changed with the sheet open", () => {
 
     expect(await screen.findByText(TEXT)).toBeDefined()
     expect(api.writes()).toEqual([])
+  })
+
+  test("between the reading and the answer, is told even when the match cannot be read again", async () => {
+    const alone = { ...goal, relatedPlayerId: null } as MatchEvent
+    const api = await openMatch(matchWith([alone], ENDED))
+    api.handlers[CORRECT] = () => {
+      api.handlers[ROUTES.match] = lost
+      return refusal(409, "assist_not_allowed", "Esse lance não tem assistência.")
+    }
+    await openSheet("Corrigir lance: Gol de Ana")
+    await press("AutorAna")
+    await press("Marcão")
+    fireEvent.click(button("Salvar"))
+
+    expect(await screen.findByText(TEXT)).toBeDefined()
+    expect(bodies(api)[0]).not.toHaveProperty("assistPlayerId")
   })
 })
 

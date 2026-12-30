@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { isSameEvent } from "@meujogo/engines"
 import type { MatchEvent } from "@meujogo/shared"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import {
@@ -13,13 +14,14 @@ import {
 import { Button } from "@meujogo/ui/components/ui/button"
 import { SaveFailure } from "../../courts/save-failure"
 import { SaveButton } from "../../forms/save-button"
-import { correctionOf, draftOf, type EventCorrection } from "../application/event-draft"
+import { isStillThere } from "../application/event-change"
+import { correctionOf, draftOf } from "../application/event-draft"
 import type { ReceivedMatch } from "../application/match-gateway"
 import { EventSteps, GOAL_CHOICE, PENALTY_CHOICE, type EventStep } from "./event-steps"
 import type { MatchPlace } from "./match-queries"
 import { MatchSheet } from "./match-sheet"
 import { CHANGED_ELSEWHERE_TEXT, eventText, questionAbout } from "./match-texts"
-import { isStillThere, useEventChange } from "./use-event-change"
+import { useEventChange } from "./use-event-change"
 import { useSettled } from "./use-settled"
 
 export type EventSheetProps = {
@@ -54,7 +56,7 @@ export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, o
   })
   const { isPending, isDone } = changing
   const isGone = !isPending && !isDone && !isStillThere(match, event)
-  const correction = correctionOf(draft, assistsEnabled)
+  const correction = correctionOf(draft, { event, match, assistsEnabled })
   const failureOf = (type: "correct" | "delete") => (changing.change?.type === type ? changing.error : null)
 
   return (
@@ -79,7 +81,7 @@ export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, o
         <CorrectionActions
           failure={failureOf("correct")}
           isGone={isGone}
-          isUnchanged={isSameCorrection(correction, correctionOf(draftOf(event), assistsEnabled))}
+          isUnchanged={isSameEvent(event, correction)}
           isSaving={isPending}
           onSave={() => changing.submit({ type: "correct", event, correction })}
           onDelete={() => setIsDeleting(true)}
@@ -143,8 +145,4 @@ function DeleteQuestion({ title, failure, isGone, isSaving, onConfirm }: DeleteQ
 function Failure({ failure, isGone }: Pick<ActionsState, "failure" | "isGone">) {
   if (isGone) return <ErrorMessage>{CHANGED_ELSEWHERE_TEXT}</ErrorMessage>
   return failure ? <SaveFailure error={failure} /> : null
-}
-
-function isSameCorrection(one: EventCorrection, other: EventCorrection): boolean {
-  return JSON.stringify(one) === JSON.stringify(other)
 }

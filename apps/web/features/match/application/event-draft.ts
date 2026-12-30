@@ -38,18 +38,34 @@ export function draftAssistants(match: Pick<Match, "teams">, { playerId }: Pick<
   return team ? assistantsOf(match, { teamId: team.id, playerId }) : []
 }
 
-export function correctionOf(draft: EventDraft, assistsEnabled: boolean): EventCorrection {
+type Corrected = {
+  /** As the person saw it. */
+  readonly event: MatchEvent
+  readonly match: Pick<Match, "teams">
+  readonly assistsEnabled: boolean
+}
+
+export function correctionOf(draft: EventDraft, corrected: Corrected): EventCorrection {
   const { kind, playerId } = draft
   switch (kind) {
     case "goal":
     case "penalty_goal":
-      return { type: "goal", playerId, isPenalty: kind === "penalty_goal", assistPlayerId: assistOf(draft, assistsEnabled) }
+      return { type: "goal", playerId, isPenalty: kind === "penalty_goal", ...changedAssistOf(draft, corrected) }
     case "own_goal":
       return { type: "own_goal", playerId }
     case "saved":
     case "off_target":
       return { type: "missed_penalty", playerId, result: kind }
   }
+}
+
+/** An assist that was not touched is left out, so that one that got there meanwhile is not lost. */
+function changedAssistOf(draft: EventDraft, { event, match, assistsEnabled }: Corrected) {
+  const { kind, playerId, assistPlayerId } = draft
+  const isSameTeam = teamOfPlayer(match, playerId)?.id === event.teamId
+  const canStay = isSameTeam && (assistsEnabled || playerId === event.playerId)
+  const isUntouched = event.type === "goal" && kind === "goal" && assistPlayerId === event.relatedPlayerId
+  return isUntouched && canStay ? {} : { assistPlayerId: assistOf(draft, assistsEnabled) }
 }
 
 /** With the minute as it was typed, which can be empty. */
@@ -71,11 +87,4 @@ function assistOf({ kind, assistPlayerId }: EventDraft, assistsEnabled: boolean)
 
 export function minuteDigits(typed: string): string {
   return typed.replace(/\D/g, "").replace(/^0+/, "").slice(0, 3)
-}
-
-/** Whether nobody changed what can be corrected since the event was seen. */
-export function isSameEvent(seen: MatchEvent, current: MatchEvent | undefined): boolean {
-  if (!current || current.id !== seen.id) return false
-  const [one, other] = [seen, current].map((event) => JSON.stringify([correctionOf(draftOf(event), true), event.relatedPlayerId]))
-  return one === other
 }

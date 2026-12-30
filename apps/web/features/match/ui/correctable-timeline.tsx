@@ -1,11 +1,11 @@
 import { useRef, useState, type ComponentProps } from "react"
 import type { MatchEvent } from "@meujogo/shared"
 import { Button } from "@meujogo/ui/components/ui/button"
+import { isStillThere } from "../application/event-change"
 import { CorrectEventSheet } from "./correct-event-sheet"
 import { LateGoalSheet } from "./late-goal-sheet"
 import type { MatchPlace } from "./match-queries"
 import { TimelineTab } from "./timeline-tab"
-import { isStillThere } from "./use-event-change"
 import type { OpenMatchView } from "./use-open-match"
 
 type CorrectableTimelineProps = Pick<ComponentProps<typeof TimelineTab>, "canComplete" | "onComplete"> & {

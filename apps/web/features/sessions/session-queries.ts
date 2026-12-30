@@ -82,6 +82,16 @@ export function useReloadSession(slug: string, id: string): () => void {
   return () => void queryClient.invalidateQueries({ queryKey: sessionQuery(slug, id).queryKey })
 }
 
+/** The game as it is now, for a decision that cannot rest on the one on the screen. Nothing is saved meanwhile. */
+export function useRereadSession(slug: string, id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: sessionsKey(slug),
+    mutationFn: () => queryClient.fetchQuery({ ...sessionQuery(slug, id), staleTime: 0 }),
+    networkMode: "always",
+  })
+}
+
 /** For what changes the session without telling how it is now. */
 export function invalidateSession(queryClient: QueryClient, slug: string, id: string): void {
   for (const queryKey of [sessionQuery(slug, id).queryKey, attendanceKey(slug, id), currentSessionQuery(slug).queryKey]) {

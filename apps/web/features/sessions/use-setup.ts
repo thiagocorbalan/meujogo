@@ -10,7 +10,7 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { fieldErrorsOf } from "../../lib/api-client"
 import type { useStartMatch } from "./match-queries"
-import { isSavingSession, useSaveSetup } from "./session-queries"
+import { isSavingSession, useRereadSession, useSaveSetup } from "./session-queries"
 import {
   changeVest,
   chooseGoalkeeper,
@@ -65,10 +65,13 @@ type SetupOptions = {
 export function useSetup({ slug, session, email, canAddToVenue, starting }: SetupOptions) {
   const queryClient = useQueryClient()
   const saving = useSaveSetup(slug, session.id, email)
+  const rereading = useRereadSession(slug, session.id)
   const [chosen, setChosen] = useState<SetupEdits>(NO_EDITS)
   const [errors, setErrors] = useState<SetupErrors>(NO_ERRORS)
   const [news, setNews] = useState("")
   const [attempt, setAttempt] = useState(TO_SAVE)
+  /** Found out on the way to starting, so what was on the screen is not what would be played. */
+  const [hasMatchChanged, setHasMatchChanged] = useState(false)
 
   const standing = standingEdits(session, chosen)
   const edits = canAddToVenue ? standing : withoutVenueColors(standing)
@@ -79,24 +82,27 @@ export function useSetup({ slug, session, email, canAddToVenue, starting }: Setu
   // Otherwise the question would come back by itself, over what the person is doing by then.
   if (attempt.question === "shown" && !emptyGoal) closeQuestion()
   /** The teams were drawn again on another device, and what was chosen or sent named the old ones. */
-  const haveTeamsChanged = standing !== chosen || (saving.isError && namesOldTeam(session, saving.variables))
+  const haveTeamsChanged =
+    hasMatchChanged || standing !== chosen || (saving.isError && namesOldTeam(session, saving.variables))
 
   const isUnsaved = hasChanges(session, edits)
-  const isSaving = saving.isPending || starting.isPending
+  const isSaving = saving.isPending || rereading.isPending || starting.isPending
 
   function closeQuestion() {
     setAttempt({ ...attempt, question: "none" })
   }
 
-  function resetFailures() {
+  function resetOutcome() {
     saving.reset()
+    rereading.reset()
     starting.reset()
+    setHasMatchChanged(false)
   }
 
   function edit(next: SetupEdits, happened = "") {
     // A second tap can come before the screen is drawn again.
     if (isSavingSession(queryClient, slug)) return
-    resetFailures()
+    resetOutcome()
     setErrors(NO_ERRORS)
     setNews(happened)
     setAttempt(TO_SAVE)
@@ -122,11 +128,28 @@ export function useSetup({ slug, session, email, canAddToVenue, starting }: Setu
     })
   }
 
-  /** Asks about the next empty goal or, without any, does what the button was for. */
+  /** Asks about the next empty goal or, without any, does what the button was for. `game` is as the API has it now. */
   function settle(game: DrawnSession, current: Attempt) {
+    const hasQuestion = askNext(game, current)
+    if (!hasQuestion && current.intent === "start" && game.setup.firstMatch) startMatch(game.setup.firstMatch)
+  }
+
+  function askNext(game: DrawnSession, current: Attempt): boolean {
     const isMissing = firstEmpty(game, current.leftEmpty) !== null
     setAttempt({ ...current, question: isMissing ? "waiting" : "none" })
-    if (!isMissing && current.intent === "start" && game.setup.firstMatch) startMatch(game.setup.firstMatch)
+    return isMissing
+  }
+
+  /** Somebody can have left a goal, or started the match, since the game on the screen was read. */
+  function settleAsItIsNow(current: Attempt) {
+    setAttempt({ ...current, question: "none" })
+    rereading.mutate(undefined, {
+      onSuccess: (latest) => {
+        if (!latest || !isDrawn(latest)) return
+        if (isSameMatch(session, latest)) settle(latest, current)
+        else setHasMatchChanged(true)
+      },
+    })
   }
 
   function startMatch(teams: StartMatchRequest) {
@@ -134,7 +157,7 @@ export function useSetup({ slug, session, email, canAddToVenue, starting }: Setu
   }
 
   function submit(next: Attempt) {
-    resetFailures()
+    resetOutcome()
     setAttempt(next)
     setChosen(edits)
     const request = requestOf(session, edits)
@@ -152,9 +175,9 @@ export function useSetup({ slug, session, email, canAddToVenue, starting }: Setu
   function start() {
     if (isSavingSession(queryClient, slug)) return
     if (isUnsaved || !session.setup.firstMatch) return submit(TO_START)
-    resetFailures()
+    resetOutcome()
     setErrors(NO_ERRORS)
-    settle(session, TO_START)
+    settleAsItIsNow(TO_START)
   }
 
   /** Saves again, now with somebody in the empty goal. */
@@ -171,9 +194,10 @@ export function useSetup({ slug, session, email, canAddToVenue, starting }: Setu
   }
 
   function leaveEmpty({ key }: EmptyGoal) {
-    if (!isAsking) return
-    resetFailures()
-    settle(session, { ...attempt, leftEmpty: new Set([...attempt.leftEmpty, key]) })
+    if (!isAsking || isSavingSession(queryClient, slug)) return
+    resetOutcome()
+    const next = { ...attempt, leftEmpty: new Set([...attempt.leftEmpty, key]) }
+    if (!askNext(session, next) && next.intent === "start") settleAsItIsNow(next)
   }
 
   /** Whoever closes the question did not agree to start the match like that. */
@@ -186,7 +210,7 @@ export function useSetup({ slug, session, email, canAddToVenue, starting }: Setu
     draft,
     news,
     errors: haveTeamsChanged ? NO_ERRORS : errors,
-    failure: saving.error ?? starting.error,
+    failure: saving.error ?? rereading.error ?? starting.error,
     haveTeamsChanged,
     isUnsaved,
     isSaving,
@@ -205,6 +229,12 @@ export function useSetup({ slug, session, email, canAddToVenue, starting }: Setu
 
 function firstEmpty(session: DrawnSession, skipped: ReadonlySet<string>): EmptyGoal | null {
   return missingInMatch(session).find(({ key }) => !skipped.has(key)) ?? null
+}
+
+function isSameMatch({ setup: one }: DrawnSession, { setup: other }: DrawnSession): boolean {
+  return (
+    one.firstMatch?.teamAId === other.firstMatch?.teamAId && one.firstMatch?.teamBId === other.firstMatch?.teamBId
+  )
 }
 
 function namesOldTeam({ teams }: Session, request: SetupRequestDraft): boolean {

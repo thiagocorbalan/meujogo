@@ -816,6 +816,67 @@ describe("UC-11: starting the 1st match", () => {
     await leadsToTheMatch()
   })
 
+  test("a goalkeeper who gave up meanwhile is asked about before starting", async () => {
+    const api = await open(gameOf(bothIn))
+    api.handlers[GET] = () => Response.json(gameOf({ firstMatch, missingGoalkeepers: [emptySide("a")] }))
+    takesStart(api)
+    fireEvent.click(start())
+    const sheet = await sheetOf(YELLOW_EMPTY)
+    expect(api.writes()).toEqual([])
+    fireEvent.click(sheet.getByRole("button", { name: /^Jogar assim/ }))
+
+    await leadsToTheMatch()
+  })
+
+  test("one who gave up while the question was open is asked about too", async () => {
+    const api = await open(gameOf({ firstMatch, missingGoalkeepers: [emptySide("a")] }))
+    fireEvent.click(start())
+    const sheet = await sheetOf(YELLOW_EMPTY)
+    api.handlers[GET] = () => Response.json(gameOf({ firstMatch, missingGoalkeepers: [emptySide("a"), emptySide("b")] }))
+    fireEvent.click(sheet.getByRole("button", { name: /^Jogar assim/ }))
+
+    expect(await sheetOf("Time Vermelho está sem goleiro")).toBeDefined()
+    expect(api.writes()).toEqual([])
+  })
+
+  test("a game that cannot be read again does not start, and says why", async () => {
+    const api = await open(gameOf(bothIn))
+    api.handlers[GET] = () => Promise.reject(new TypeError("Failed to fetch"))
+    start().focus()
+    fireEvent.click(start())
+
+    expect((await screen.findByRole("alert", {}, { timeout: 3000 })).textContent).toMatch(/Sem conexão/)
+    expect(api.writes()).toEqual([])
+    expect(isDisabled(start())).toBe(false)
+  })
+
+  const drawnAgain = teams.map((team, index) => ({
+    ...team,
+    id: `55555555-5555-4555-8555-${String(index + 1).padStart(12, "0")}`,
+  }))
+  test.each([
+    ["drew again", gameOf({}, "none", { teams: drawnAgain })],
+    ["chose other teams for the match", gameOf({ firstMatch: { teamAId: yellow, teamBId: black } }, "none")],
+  ])("when another device %s, says it and starts nothing", async (_, changed) => {
+    const api = await open(gameOf({ firstMatch }, "none"))
+    api.handlers[GET] = () => Response.json(changed)
+    fireEvent.click(start())
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Os times mudaram. Confira o preparo e salve de novo.")
+    expect(api.writes()).toEqual([])
+    fireEvent.click(pills("Time A")[1]!)
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("when another device started meanwhile, leads to that match without sending anything", async () => {
+    const api = await open(gameOf(bothIn))
+    api.handlers[GET] = () => Response.json(started)
+    fireEvent.click(start())
+
+    await leadsToTheMatch()
+    expect(api.writes()).toEqual([])
+  })
+
   test("opened after another device started, leads to the match", async () => {
     render(started)
 

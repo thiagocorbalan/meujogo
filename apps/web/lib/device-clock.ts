@@ -1,13 +1,16 @@
 import { useSyncExternalStore } from "react"
-import { serverTimeAt, type Received } from "../match/application/server-clock"
-
-export type { Received }
+import { serverTimeAt, type DeviceMoment, type Received } from "./server-clock"
 
 /** Short enough for no second to be skipped on the screen. */
 const READ_EVERY_MS = 250
 
 export function received<Answer extends { serverNow: string }>(answer: Answer): Received<Answer> {
-  return { ...answer, receivedAtMs: deviceNow() }
+  const { ms, wallMs } = deviceMoment()
+  return { ...answer, receivedAtMs: ms, receivedAtWallMs: wallMs }
+}
+
+export function deviceMoment(): DeviceMoment {
+  return { ms: deviceNow(), wallMs: Date.now() }
 }
 
 /** The hour of the server, in milliseconds. */

@@ -1,7 +1,7 @@
 import { playedSeconds, remainingSeconds, type MatchClock } from "@meujogo/engines"
 import type { Match, MatchPause } from "@meujogo/shared"
+import { serverTimeAt } from "../../../lib/server-clock"
 import type { ReceivedMatch } from "./match-gateway"
-import { serverTimeAt } from "./server-clock"
 
 export function clockOf({ startedAt, endedAt, pauses }: Match): MatchClock {
   return {

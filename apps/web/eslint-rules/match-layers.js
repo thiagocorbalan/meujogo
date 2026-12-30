@@ -2,12 +2,13 @@ import path from "node:path"
 
 const WEB_ROOT = path.resolve(import.meta.dirname, "..")
 const MATCH_ROOT = path.join(WEB_ROOT, "features/match")
-const API_CLIENT = path.join(WEB_ROOT, "lib/api-client")
+/** Outside the feature, what some layer may import. */
+const SHARED_MODULES = ["lib/api-client", "lib/server-clock"]
 
 /** What each layer may import from the app. `ui` puts the others together, and may import anything. */
 const ALLOWED_TARGETS = {
-  application: ["application"],
-  adapters: ["application", "adapters", "lib/api-client"],
+  application: ["application", "lib/server-clock"],
+  adapters: ["application", "adapters", ...SHARED_MODULES],
 }
 
 /** Of `@meujogo/shared`, the use cases take only types: its schemas belong to the network. */
@@ -25,6 +26,12 @@ const BROWSER_GLOBALS = [
   "document",
   "navigator",
   "globalThis",
+  "self",
+  "XMLHttpRequest",
+  "localStorage",
+  "sessionStorage",
+  "EventSource",
+  "WebSocket",
 ]
 
 function layerOf(file) {
@@ -33,7 +40,8 @@ function layerOf(file) {
 }
 
 function targetOf(resolved) {
-  if (resolved.replace(/\.[jt]sx?$/, "") === API_CLIENT) return "lib/api-client"
+  const inWeb = path.relative(WEB_ROOT, resolved).replace(/\.[jt]sx?$/, "")
+  if (SHARED_MODULES.includes(inWeb)) return inWeb
   const [first, ...rest] = path.relative(MATCH_ROOT, resolved).split(path.sep)
   return first === ".." || rest.length === 0 ? "outside" : first
 }
@@ -71,6 +79,7 @@ const dependencyDirection = {
     messages: {
       layer: "{{from}} cannot import {{target}}: dependencies point inward.",
       package: "{{from}} cannot import {{source}}.",
+      dynamic: "{{from}} cannot import what is only known when it runs.",
       global: "{{from}} cannot use {{name}}: it has to come in as a parameter.",
     },
     schema: [],
@@ -96,6 +105,11 @@ const dependencyDirection = {
       }
     }
 
+    function checkDynamic(node) {
+      if (typeof node.source.value === "string") check(node.source, node)
+      else context.report({ node: node.source, messageId: "dynamic", data: { from } })
+    }
+
     function checkGlobals() {
       const { globalScope } = context.sourceCode.scopeManager
       const declared = globalScope.variables.flatMap(({ defs, references }) =>
@@ -115,8 +129,9 @@ const dependencyDirection = {
       ImportDeclaration: (node) => check(node.source, node),
       ExportNamedDeclaration: (node) => check(node.source, node),
       ExportAllDeclaration: (node) => check(node.source, node),
-      ImportExpression: (node) => check(node.source, node),
-      "Program:exit": checkGlobals,
+      ImportExpression: checkDynamic,
+      TSImportType: (node) => check(node.source, { importKind: "type" }),
+      ...(from === "application" ? { "Program:exit": checkGlobals } : {}),
     }
   },
 }

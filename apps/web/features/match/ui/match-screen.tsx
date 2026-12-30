@@ -3,24 +3,25 @@
 import type { ReactNode } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import type { GroupRole, GroupSummary, Match, MatchEvent } from "@meujogo/shared"
+import type { GroupSummary } from "@meujogo/shared"
 import { ImmersiveBlock, ImmersiveSheet } from "@meujogo/ui/components/mj/header"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
-import { SaveFailure } from "../../courts/save-failure"
 import { DetailScreen } from "../../group-shell/detail-screen"
 import { LoadError } from "../../group-shell/load-error"
 import { isAdminRole } from "../../group-shell/roles"
 import { useCurrentGroup } from "../../group-shell/use-current-group"
 import { SessionNotFound } from "../../sessions/session-not-found"
 import { sessionPath } from "../../sessions/session-paths"
-import type { TimedSession } from "../../sessions/session-queries"
 import { isOperatorRole } from "../../sessions/session-roles"
+import { canCompleteAssist } from "../application/can-complete-assist"
 import { openPauseOf } from "../application/match-time"
+import { CommandFailures } from "./command-failures"
 import { FinishMatch } from "./finish-match"
 import type { MatchPlace } from "./match-queries"
 import { MatchTabs, useMatchTab } from "./match-tabs"
 import { MatchHeader, MatchMenu, MatchTop } from "./match-top"
+import { NightPending } from "./night-pending"
 import { ScoreTab } from "./score-tab"
 import { TableTab } from "./table-tab"
 import { TimelineTab } from "./timeline-tab"
@@ -59,7 +60,7 @@ type LiveMatchProps = Omit<OpenMatchProps, "email"> & { view: OpenMatchView; nig
 
 function LiveMatch({ place, group: { name, role }, view, night }: LiveMatchProps) {
   const session = night.data
-  const { match, assistsEnabled, failure, submit } = view
+  const { match, assistsEnabled, failures, submit } = view
   const scoring = useScoring({ match, assistsEnabled, submit })
   const gamePath = sessionPath(place.slug, place.sessionId)
   const isOperator = isOperatorRole(role)
@@ -79,22 +80,35 @@ function LiveMatch({ place, group: { name, role }, view, night }: LiveMatchProps
   const timeline = (
     <TimelineTab
       match={match}
-      canComplete={(goal) => assistsEnabled && canCompleteAssist(goal, { role, match, session })}
+      canComplete={(event) =>
+        canCompleteAssist(event, {
+          match,
+          assistsEnabled,
+          sessionStatus: session?.status,
+          reader: { isAdmin: isAdminRole(role), isOperator },
+        })
+      }
       onComplete={({ id, playerId }, assistPlayerId) =>
         scoring.completeAssist({ goalEventId: id, scorerId: playerId }, assistPlayerId)
       }
     />
   )
+  const score =
+    assistsEnabled === undefined ? (
+      <NightPending night={night} label="Carregando os times" />
+    ) : (
+      <ScoreTab match={match} scoring={scoring} />
+    )
   const table = <TableTab match={match} night={night} />
 
   return (
     <MatchFrame top={<MatchTop match={match} header={header} onToggleClock={isOperated ? toggleClock : undefined} />}>
-      {failure ? <CommandFailure error={failure} /> : null}
+      <CommandFailures failures={failures} />
       <MatchTabs
         tab={tab}
         onOpen={open}
         panels={{
-          ...(isOperated ? { score: <ScoreTab match={match} scoring={scoring} /> } : {}),
+          ...(isOperated ? { score } : {}),
           timeline,
           table,
         }}
@@ -111,23 +125,6 @@ function LiveMatch({ place, group: { name, role }, view, night }: LiveMatchProps
         </div>
       ) : null}
     </MatchFrame>
-  )
-}
-
-type AssistOffer = { role: GroupRole; match: Match; session?: TimedSession | null }
-
-/** Who recorded the goal can complete it while the match is played, and the admin until the session ends. */
-function canCompleteAssist({ recordedByMe }: MatchEvent, { role, match, session }: AssistOffer): boolean {
-  if (isAdminRole(role)) return session?.status === "in_progress"
-  return isOperatorRole(role) && recordedByMe && match.status === "in_progress"
-}
-
-/** Follows the page, because the row that was tapped can be far from the top. */
-function CommandFailure({ error }: { error: Error }) {
-  return (
-    <div className="sticky top-2 z-20 flex flex-col gap-2 rounded-xl border border-line bg-surface p-3">
-      <SaveFailure error={error} />
-    </div>
   )
 }
 

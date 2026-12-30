@@ -1,7 +1,7 @@
 import type { RecordGoal, RecordMissedPenalty, RecordOwnGoal } from "@meujogo/engines"
+import { serverTimeAt } from "../../../lib/server-clock"
 import type { GatewayCommand, ReceivedMatch } from "./match-gateway"
 import { openPauseOf, playedAt } from "./match-time"
-import { serverTimeAt } from "./server-clock"
 
 /** What the operator asked for, before it has an identity and a time. */
 export type MatchIntent =
@@ -10,6 +10,12 @@ export type MatchIntent =
   | Pick<RecordMissedPenalty, "type" | "playerId" | "result">
   | { readonly type: "assist"; readonly goalEventId: string; readonly assistPlayerId: string }
   | { readonly type: "pause" | "resume" | "finish" }
+
+export type EventIntent = Extract<MatchIntent, { playerId: string }>
+
+export function isEventIntent(intent: MatchIntent): intent is EventIntent {
+  return "playerId" in intent
+}
 
 type AskedAt = {
   match: ReceivedMatch

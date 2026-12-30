@@ -5,8 +5,8 @@ import { stateOf, withState } from "./match-state"
 /** What the server last said about the match. */
 export type ServerState = {
   readonly match: ReceivedMatch
-  /** Of the session, and not of the match. */
-  readonly assistsEnabled: boolean
+  /** Of the session, and not of the match. Missing until the session is read. */
+  readonly assistsEnabled: boolean | undefined
 }
 
 export type PendingCommand = {

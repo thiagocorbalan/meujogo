@@ -13,9 +13,9 @@ import {
   DropdownMenuTrigger,
 } from "@meujogo/ui/components/ui/dropdown-menu"
 import { iconPath } from "@meujogo/ui/icons"
+import { deviceNow, useTimeReading } from "../../../lib/device-clock"
 import { useGoBack } from "../../group-shell/use-go-back"
 import { weekday } from "../../sessions/game-clock"
-import { deviceNow, useTimeReading } from "../../sessions/server-clock"
 import type { TimedSession } from "../../sessions/session-queries"
 import type { ReceivedMatch } from "../application/match-gateway"
 import { openPauseOf, remainingAt } from "../application/match-time"

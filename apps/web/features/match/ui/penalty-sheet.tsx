@@ -1,17 +1,19 @@
 import { useState } from "react"
 import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
 import { SheetStep } from "../../forms/sheet-step"
-import type { MatchIntent } from "../application/command-of"
+import type { EventIntent } from "../application/command-of"
 import type { ReceivedMatch } from "../application/match-gateway"
+import { hasGoalkeeperAgainst, teamsOf } from "../application/on-field"
 import { FieldPlayerPicker } from "./field-player-picker"
 import { MatchSheet } from "./match-sheet"
 import { playerNameIn } from "./match-texts"
 
-type PenaltyIntent = Extract<MatchIntent, { type: "goal" | "missed_penalty" }>
+type PenaltyIntent = Extract<EventIntent, { type: "goal" | "missed_penalty" }>
 
 type PenaltySheetProps = {
   isOpen: boolean
   match: ReceivedMatch
+  /** Closes the sheet too. */
   onRecord: (intent: PenaltyIntent) => void
   onClose: () => void
 }
@@ -19,28 +21,23 @@ type PenaltySheetProps = {
 export function PenaltySheet({ isOpen, onClose, ...steps }: PenaltySheetProps) {
   return (
     <MatchSheet isOpen={isOpen} onClose={onClose}>
-      <PenaltySteps {...steps} onClose={onClose} />
+      <PenaltySteps {...steps} />
     </MatchSheet>
   )
 }
 
 /** Mounted again each time that the sheet opens, and so back at who takes it. */
-function PenaltySteps({ match, onRecord, onClose }: Omit<PenaltySheetProps, "isOpen">) {
+function PenaltySteps({ match, onRecord }: Omit<PenaltySheetProps, "isOpen" | "onClose">) {
   const [kickerId, setKickerId] = useState<string | null>(null)
-
-  function record(intent: PenaltyIntent) {
-    onRecord(intent)
-    onClose()
-  }
 
   if (kickerId === null) {
     return (
       <SheetStep key="kicker" title="Quem bate?">
-        <FieldPlayerPicker label="Quem bate?" teams={[match.teams.a, match.teams.b]} onChoose={setKickerId} />
+        <FieldPlayerPicker label="Quem bate?" teams={teamsOf(match)} onChoose={setKickerId} />
       </SheetStep>
     )
   }
-  return <ResultStep key="result" match={match} kickerId={kickerId} onRecord={record} />
+  return <ResultStep key="result" match={match} kickerId={kickerId} onRecord={onRecord} />
 }
 
 type ResultStepProps = { match: ReceivedMatch; kickerId: string; onRecord: (intent: PenaltyIntent) => void }
@@ -61,9 +58,4 @@ function ResultStep({ match, kickerId, onRecord }: ResultStepProps) {
       </ListGroup>
     </SheetStep>
   )
-}
-
-function hasGoalkeeperAgainst({ teams: { a, b } }: ReceivedMatch, kickerId: string): boolean {
-  const other = a.players.some(({ id }) => id === kickerId) ? b : a
-  return other.players.some(({ role }) => role === "goalkeeper")
 }

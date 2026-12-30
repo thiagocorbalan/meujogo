@@ -1,18 +1,29 @@
 import { useState, useSyncExternalStore } from "react"
-import { useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query"
-import { deviceNow } from "../../sessions/server-clock"
-import { refreshAfterRefusal, sessionQuery, type TimedSession } from "../../sessions/session-queries"
+import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
+import { sessionQuery, type TimedSession } from "../../sessions/session-queries"
 import { buildMatchView, isInMatch, type ServerState } from "../application/build-match-view"
-import { createMatchCommands, type CommandsSnapshot, type MatchCommands } from "../application/create-match-commands"
+import type { FailedCommand } from "../application/command-store"
+import type { MatchCommands } from "../application/create-match-commands"
 import { GatewayUnavailable, type ReceivedMatch } from "../application/match-gateway"
+import { keptCommands } from "./kept-commands"
 import { toAppError } from "./match-errors"
-import { matchGateway, matchQuery, storeMatch, type MatchPlace } from "./match-queries"
+import { matchQuery, type MatchPlace } from "./match-queries"
+import { failureText } from "./match-texts"
+
+export type CommandFailure = {
+  key: string
+  /** What did not go into the match. */
+  text: string
+  error: Error
+  dismiss: () => void
+}
 
 export type OpenMatchView = {
   /** The match with what was given and has no answer yet. */
   match: ReceivedMatch
-  assistsEnabled: boolean
-  failure: Error | null
+  /** Missing until the session is read. */
+  assistsEnabled: boolean | undefined
+  failures: readonly CommandFailure[]
   submit: MatchCommands["submit"]
 }
 
@@ -25,39 +36,28 @@ export type OpenNight = Pick<UseQueryResult<TimedSession | null>, "data" | "erro
  */
 export function useOpenMatch(place: MatchPlace, email: string) {
   const queryClient = useQueryClient()
-  const [commands] = useState(() => commandsOf(queryClient, place, email))
+  const [commands] = useState(() => keptCommands(queryClient, place, email))
   const snapshot = useSyncExternalStore(commands.subscribe, commands.getSnapshot, commands.getSnapshot)
   const { data: match, error, refetch } = useQuery(matchQuery(place))
   const night = useQuery(sessionQuery(place.slug, place.sessionId))
-  const assistsEnabled = night.data?.config.assistsEnabled ?? false
+  const assistsEnabled = night.data?.config.assistsEnabled
 
   function viewOf(server: ServerState): OpenMatchView {
-    const view = buildMatchView(server, snapshot.pending)
-    return { match: view, assistsEnabled, failure: failureOf(snapshot, server), submit: commands.submit }
+    const failures = snapshot.failures
+      .filter((failure) => !hasWorked(failure, server))
+      .map((failure) => ({
+        key: `${failure.clientEventId} ${String(failure.momentMs)}`,
+        text: failureText(server.match, failure.command),
+        error: toAppError(failure.error),
+        dismiss: () => commands.dismiss(failure),
+      }))
+    return { match: buildMatchView(server, snapshot.pending), assistsEnabled, failures, submit: commands.submit }
   }
 
   return { view: match && viewOf({ match, assistsEnabled }), night, error, reload: () => void refetch() }
 }
 
-function commandsOf(queryClient: QueryClient, place: MatchPlace, email: string): MatchCommands {
-  const { slug, sessionId } = place
-  return createMatchCommands({
-    gateway: matchGateway(queryClient, place, email),
-    now: deviceNow,
-    newId: () => crypto.randomUUID(),
-    readServer: () => {
-      const match = queryClient.getQueryData(matchQuery(place).queryKey)
-      const session = queryClient.getQueryData(sessionQuery(slug, sessionId).queryKey)
-      return match ? { match, assistsEnabled: session?.config.assistsEnabled ?? false } : null
-    },
-    storeMatch: (match) => storeMatch(queryClient, place, match, email),
-    onFailure: (error) => refreshAfterRefusal(queryClient, slug, toAppError(error)),
-  })
-}
-
 /** The answer can get lost after the API did what was asked, and then there is nothing to tell. */
-function failureOf({ failure }: CommandsSnapshot, server: ServerState): Error | null {
-  if (!failure) return null
-  const hasWorked = failure.error instanceof GatewayUnavailable && isInMatch(server, failure)
-  return hasWorked ? null : toAppError(failure.error)
+function hasWorked(failure: FailedCommand, server: ServerState): boolean {
+  return failure.error instanceof GatewayUnavailable && isInMatch(server, failure)
 }

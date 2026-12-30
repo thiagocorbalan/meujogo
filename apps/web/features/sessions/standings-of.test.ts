@@ -1,7 +1,8 @@
 import type { SessionMatch, SessionTeam } from "@meujogo/shared"
 import { expect, test } from "vitest"
 import { standingsOf } from "./standings-of"
-import { idOf } from "./testing/example"
+
+const idOf = (number: number) => `9a9a9a9a-0000-4000-8000-${String(number).padStart(12, "0")}`
 
 const [yellow, red, black] = [1, 2, 3].map((position): SessionTeam => ({
   id: idOf(position),

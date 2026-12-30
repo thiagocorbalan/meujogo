@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react"
-import type { MatchTeam } from "@meujogo/shared"
 import { toast, toastNotice } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
-import type { MatchIntent } from "../application/command-of"
+import type { EventIntent } from "../application/command-of"
 import type { MatchCommands } from "../application/create-match-commands"
 import type { ReceivedMatch } from "../application/match-gateway"
+import { assistantsOf, teamOfPlayer } from "../application/on-field"
 import { noticeOf, playerNameIn } from "./match-texts"
 
 /** How long it waits for who gave the assist. */
@@ -13,11 +13,10 @@ export const ASSIST_STEP_MS = 5000
 type Notice = string | number
 type Goal = { goalEventId: string; scorerId: string; notice?: Notice }
 type AssistStep = Goal & { teamId: string }
-type EventIntent = Extract<MatchIntent, { playerId: string }>
 
 export type Scoring = ReturnType<typeof useScoring>
 
-type ScoringOptions = { match: ReceivedMatch; assistsEnabled: boolean; submit: MatchCommands["submit"] }
+type ScoringOptions = { match: ReceivedMatch; assistsEnabled: boolean | undefined; submit: MatchCommands["submit"] }
 
 /** Records what happens on the field, tells it, and asks for the assist of the last goal. */
 export function useScoring({ match, assistsEnabled, submit }: ScoringOptions) {
@@ -43,8 +42,8 @@ export function useScoring({ match, assistsEnabled, submit }: ScoringOptions) {
   function scoreGoal(playerId: string): boolean {
     const recorded = record({ type: "goal", playerId, isPenalty: false })
     if (!recorded) return false
-    const team = teamsOf(match).find(({ players }) => players.some(({ id }) => id === playerId))
-    if (assistsEnabled && team && team.players.length > 1) {
+    const team = teamOfPlayer(match, playerId)
+    if (assistsEnabled && team && assistantsOf(match, { teamId: team.id, playerId }).length > 0) {
       setStep({ goalEventId: recorded.eventId, scorerId: playerId, teamId: team.id, notice: recorded.notice })
     }
     return true
@@ -78,8 +77,4 @@ function showNotice(text: string, settled: Promise<{ isDone: boolean }>, id?: No
   const notice = toastNotice(text, { icon: iconPath("goal"), id })
   void settled.then(({ isDone }) => (isDone ? undefined : toast.dismiss(notice)))
   return notice
-}
-
-function teamsOf({ teams }: ReceivedMatch): MatchTeam[] {
-  return [teams.a, teams.b]
 }

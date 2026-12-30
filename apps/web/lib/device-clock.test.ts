@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { clockLabel, received, serverTimeNow } from "./server-clock"
+import { clockLabel, deviceMoment, received, serverTimeNow } from "./device-clock"
+import { hasClockStopped } from "./server-clock"
 
 const SERVER_NOW = "2026-11-10T23:05:00.000Z"
 
@@ -28,4 +29,13 @@ test.each([
   [600, "10:00"],
 ])("%i seconds are %s", (seconds, label) => {
   expect(clockLabel(seconds)).toBe(label)
+})
+
+test("knows that the clock stopped while the device slept, and not that time went by", () => {
+  const answer = received({ serverNow: SERVER_NOW })
+  vi.advanceTimersByTime(600_000)
+  expect(hasClockStopped(answer, deviceMoment())).toBe(false)
+
+  vi.setSystemTime(Date.now() + 60_000)
+  expect(hasClockStopped(answer, deviceMoment())).toBe(true)
 })

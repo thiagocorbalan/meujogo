@@ -5,7 +5,7 @@ import { AccountChangedError, AccountNotConfirmedError } from "../../access/acce
 import { CommandRefused, GatewayUnavailable, SignInRequired } from "../application/match-gateway"
 
 /** What the API says for each of them, for when the device refuses first. */
-const REFUSAL_TEXTS: Record<MatchRefusal, string> = {
+const REFUSAL_TEXTS: Record<MatchRefusal | "not_found", string> = {
   match_not_running: "Essa partida já acabou.",
   impossible_played_second: CLOCK_FIELD_TEXTS.playedS,
   impossible_pause_length: CLOCK_FIELD_TEXTS.pausedForS,
@@ -14,9 +14,8 @@ const REFUSAL_TEXTS: Record<MatchRefusal, string> = {
   assist_not_allowed: "Esse lance não tem assistência.",
   assist_already_set: "Esse gol já tem assistência. Só o admin muda.",
   unknown_event: "Não encontramos.",
+  not_found: "Não encontramos.",
 }
-
-const STATUSES: Readonly<Record<string, number>> = { not_found: 404, forbidden: 403, only_admin_before_time: 403 }
 
 /** In the words of the match, why the write was not sent. */
 export function toSenderError(error: unknown): unknown {
@@ -27,15 +26,13 @@ export function toSenderError(error: unknown): unknown {
 
 /** In the words of the rest of the app, which has a text and a way out for each error of the API. */
 export function toAppError(error: unknown): Error {
-  if (error instanceof CommandRefused) {
-    const { code, message } = error
-    return new ApiError(STATUSES[code] ?? 409, code, message || refusalText(code))
-  }
-  const isWrapped = error instanceof GatewayUnavailable || error instanceof SignInRequired
+  const isWrapped =
+    error instanceof CommandRefused || error instanceof GatewayUnavailable || error instanceof SignInRequired
   const cause = isWrapped ? (error.cause ?? error) : error
+  if (cause instanceof CommandRefused) return new ApiError(409, cause.code, refusalText(cause.code))
   return cause instanceof Error ? cause : new Error("Unknown failure", { cause })
 }
 
 function refusalText(code: string): string {
-  return code in REFUSAL_TEXTS ? REFUSAL_TEXTS[code as MatchRefusal] : ""
+  return code in REFUSAL_TEXTS ? REFUSAL_TEXTS[code as keyof typeof REFUSAL_TEXTS] : ""
 }

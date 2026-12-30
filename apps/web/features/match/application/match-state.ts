@@ -4,7 +4,7 @@ import type { ReceivedMatch } from "./match-gateway"
 import { clockOf } from "./match-time"
 
 /** A match as the engines read it. Who is in the contract is on the field since the start. */
-export function stateOf(match: Match, assistsEnabled: boolean): MatchState {
+export function stateOf(match: Match, assistsEnabled = false): MatchState {
   const { a, b } = match.teams
   return {
     teams: { teamAId: a.id, teamBId: b.id },

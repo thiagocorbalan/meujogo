@@ -1,11 +1,12 @@
-import { useLayoutEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState, type FocusEvent } from "react"
 import type { MatchTeam } from "@meujogo/shared"
 import { AssistPicker } from "@meujogo/ui/components/mj/assist-picker"
 import { OperatorActions, PlayerRow, TeamPanel } from "@meujogo/ui/components/mj/operator"
-import { initialsOf } from "@meujogo/ui/lib/initials"
-import { displayName } from "../../players/player-names"
+import { pickerPlayer } from "../../players/picker-player"
+import type { EventIntent } from "../application/command-of"
 import { REPEATED_TAP_MS } from "../application/create-match-commands"
 import type { ReceivedMatch } from "../application/match-gateway"
+import { assistantsOf } from "../application/on-field"
 import { OwnGoalSheet } from "./own-goal-sheet"
 import { PenaltySheet } from "./penalty-sheet"
 import { ASSIST_STEP_MS, type Scoring } from "./use-scoring"
@@ -16,37 +17,43 @@ export function ScoreTab({ match, scoring }: ScoreTabProps) {
   const [openSheet, setOpenSheet] = useState<"own_goal" | "penalty" | null>(null)
   const { a, b } = match.teams
   const close = () => setOpenSheet(null)
+  function recordOnce(intent: EventIntent): void {
+    // The sheet can still be tapped on its way out.
+    if (openSheet === null) return
+    scoring.record(intent)
+    close()
+  }
 
   return (
     <div className="flex flex-col gap-4">
       <p className="text-[13px] leading-tight font-medium text-muted-foreground">Toque no jogador para marcar o gol</p>
       <div className="grid grid-cols-2 items-start gap-3">
-        <TeamSide team={a} goals={match.score.a} events={match.events} scoring={scoring} />
-        <TeamSide team={b} goals={match.score.b} events={match.events} scoring={scoring} />
+        <TeamSide match={match} team={a} goals={match.score.a} scoring={scoring} />
+        <TeamSide match={match} team={b} goals={match.score.b} scoring={scoring} />
       </div>
       <OperatorActions onOwnGoal={() => setOpenSheet("own_goal")} onPenalty={() => setOpenSheet("penalty")} />
-      <OwnGoalSheet isOpen={openSheet === "own_goal"} match={match} onRecord={scoring.record} onClose={close} />
-      <PenaltySheet isOpen={openSheet === "penalty"} match={match} onRecord={scoring.record} onClose={close} />
+      <OwnGoalSheet isOpen={openSheet === "own_goal"} match={match} onRecord={recordOnce} onClose={close} />
+      <PenaltySheet isOpen={openSheet === "penalty"} match={match} onRecord={recordOnce} onClose={close} />
     </div>
   )
 }
 
-type TeamSideProps = { team: MatchTeam; goals: number; events: ReceivedMatch["events"]; scoring: Scoring }
+type TeamSideProps = { match: ReceivedMatch; team: MatchTeam; goals: number; scoring: Scoring }
 
-function TeamSide({ team, goals, events, scoring }: TeamSideProps) {
+function TeamSide({ match, team, goals, scoring }: TeamSideProps) {
   const { scoreGoal, chooseAssist, skipAssist, assistStep } = scoring
   const { lockedIds, lock } = useTapLock()
   const step = assistStep?.teamId === team.id ? assistStep : null
-  const sideRef = useFocusKeptIn(step?.goalEventId)
-  const goalsOf = (id: string) => events.filter(({ type, playerId }) => type === "goal" && playerId === id).length
+  const focusKept = useFocusKeptIn(step?.goalEventId)
+  const goalsOf = (id: string) => match.events.filter(({ type, playerId }) => type === "goal" && playerId === id).length
 
   return (
-    <div ref={sideRef} tabIndex={-1} className="min-w-0 rounded-xl outline-none">
+    <div {...focusKept} tabIndex={-1} className="min-w-0 rounded-xl outline-none">
       {step ? (
         <AssistPicker
           key={step.goalEventId}
           hex={team.colorHex}
-          players={team.players.filter(({ id }) => id !== step.scorerId).map(avatarOf)}
+          players={assistantsOf(match, { teamId: team.id, playerId: step.scorerId }).map(pickerPlayer)}
           onChoose={chooseAssist}
           onSkip={skipAssist}
           durationMs={ASSIST_STEP_MS}
@@ -56,7 +63,7 @@ function TeamSide({ team, goals, events, scoring }: TeamSideProps) {
           {team.players.map((player) => (
             <PlayerRow
               key={player.id}
-              {...avatarOf(player)}
+              {...pickerPlayer(player)}
               goalkeeper={player.role === "goalkeeper"}
               goals={goalsOf(player.id)}
               disabled={lockedIds.includes(player.id)}
@@ -88,22 +95,13 @@ function useFocusKeptIn(content: string | undefined) {
 
   useLayoutEffect(() => {
     if (hadFocus.current && document.activeElement === document.body) ref.current?.focus({ preventScroll: true })
-    const side = ref.current
-    const remember = () => (hadFocus.current = true)
-    const forget = (event: FocusEvent) => {
-      if (event.relatedTarget) hadFocus.current = false
-    }
-    side?.addEventListener("focusin", remember)
-    side?.addEventListener("focusout", forget)
-    return () => {
-      side?.removeEventListener("focusin", remember)
-      side?.removeEventListener("focusout", forget)
-    }
   }, [content])
-  return ref
-}
 
-function avatarOf(player: MatchTeam["players"][number]) {
-  const name = displayName(player)
-  return { id: player.id, name, initials: initialsOf(name), photo: player.avatarUrl ?? undefined }
+  const onFocus = () => {
+    hadFocus.current = true
+  }
+  const onBlur = ({ relatedTarget }: FocusEvent) => {
+    if (relatedTarget) hadFocus.current = false
+  }
+  return { ref, onFocus, onBlur }
 }

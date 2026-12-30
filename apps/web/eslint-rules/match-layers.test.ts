@@ -29,11 +29,27 @@ describe("the use cases", () => {
     `export { apiGet } from "../../../lib/api-client"`,
     `export * from "../ui/match-screen"`,
     `export const load = () => import("../../../lib/api-client")`,
+    "export const load = (name: string) => import(`../ui/${name}`)",
+    `export type Client = typeof import("../../../lib/api-client")`,
+    `export type Key = import("@tanstack/react-query").QueryKey`,
   ])("cannot have %s", async (code) => {
     expect(await violationsOf(code)).toHaveLength(1)
   })
 
-  test.each(["fetch('/')", "indexedDB.open('x')", "window.location", "document.title", "navigator.onLine", "globalThis.fetch"])(
+  test.each([
+    "fetch('/')",
+    "indexedDB.open('x')",
+    "window.location",
+    "document.title",
+    "navigator.onLine",
+    "globalThis.fetch",
+    "self.caches",
+    "new XMLHttpRequest()",
+    "localStorage.length",
+    "sessionStorage.length",
+    "new EventSource('/')",
+    "new WebSocket('/')",
+  ])(
     "cannot use the global %s",
     async (code) => {
       expect(await violationsOf(`export const read = () => ${code}`)).toHaveLength(1)
@@ -45,6 +61,8 @@ describe("the use cases", () => {
     `import type { Match } from "@meujogo/shared"`,
     `import { type Match } from "@meujogo/shared"`,
     `import { playedAt } from "./match-time"`,
+    `import { serverTimeAt } from "../../../lib/server-clock"`,
+    `export type Match = import("@meujogo/shared").Match`,
     `export const read = (window: string) => window`,
   ])("can have %s", async (code) => {
     expect(await violationsOf(code)).toEqual([])
@@ -63,6 +81,7 @@ describe("the adapters", () => {
     `import { GatewayUnavailable } from "../application/match-gateway"`,
     `import { apiGet } from "../../../lib/api-client"`,
     `import { matchSchema } from "@meujogo/shared"`,
+    `export const ask = () => fetch("/")`,
   ])("can have %s", async (code) => {
     expect(await violationsOf(code, "adapters/gateway.ts")).toEqual([])
   })

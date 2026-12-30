@@ -1,11 +1,9 @@
-import { matchSchema, type StartMatchRequest } from "@meujogo/shared"
-import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
-import { apiWrite } from "../../../lib/api-client"
+import { queryOptions, type QueryClient } from "@tanstack/react-query"
+import { received } from "../../../lib/device-clock"
 import { apiQueryDefaults } from "../../../lib/query-client"
 import { confirmAccount, isStillSignedIn } from "../../access/access-query"
 import { groupQuery } from "../../group-shell/group-queries"
-import { deviceNow, received } from "../../sessions/server-clock"
-import { invalidateSession, refreshAfterRefusal, sessionPathOf, sessionsKey } from "../../sessions/session-queries"
+import { invalidateSession, matchKey, sessionPathOf } from "../../sessions/session-queries"
 import { createHttpMatchGateway } from "../adapters/http-match-gateway"
 import type { MatchGateway, ReceivedMatch } from "../application/match-gateway"
 import { newestMatch } from "../application/newest-match"
@@ -17,7 +15,7 @@ export type MatchPlace = { slug: string; sessionId: string; matchId: string }
 export function matchQuery(place: MatchPlace) {
   const { slug, sessionId, matchId } = place
   return queryOptions({
-    queryKey: [...sessionsKey(slug), "match", sessionId, matchId],
+    queryKey: matchKey(slug, sessionId, matchId),
     queryFn: async ({ client }) => {
       const match = await gatewayOf(place, () => Promise.resolve())
         .load()
@@ -49,23 +47,8 @@ export function matchGateway(queryClient: QueryClient, place: MatchPlace, email:
 function gatewayOf({ slug, sessionId, matchId }: MatchPlace, confirmSender: () => Promise<void>): MatchGateway {
   return createHttpMatchGateway({
     path: `${sessionPathOf(slug, sessionId)}/matches/${matchId}`,
-    now: deviceNow,
+    receive: received,
     confirmSender,
-  })
-}
-
-export function useStartMatch(slug: string, sessionId: string, email: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationKey: sessionsKey(slug),
-    mutationFn: async (teams: StartMatchRequest) => {
-      await confirmAccount(queryClient, email)
-      const match = received(await apiWrite("POST", `${sessionPathOf(slug, sessionId)}/matches`, matchSchema, teams))
-      await storeMatch(queryClient, { slug, sessionId, matchId: match.id }, match, email)
-      return match
-    },
-    networkMode: "always",
-    onError: (error) => refreshAfterRefusal(queryClient, slug, error),
   })
 }
 

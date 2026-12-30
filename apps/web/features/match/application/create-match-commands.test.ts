@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { buildMatchView } from "./build-match-view"
+import { idIn } from "./command-ids"
 import { createMatchCommands, REPEATED_TAP_MS, type MatchCommands } from "./create-match-commands"
 import type { MatchIntent } from "./command-of"
 import { CommandRefused, GatewayUnavailable, SignInRequired, type GatewayCommand, type ReceivedMatch } from "./match-gateway"
@@ -10,7 +11,9 @@ import { FakeGateway } from "./testing/fake-gateway"
 const { ANA, BIA, CAIO } = PLAYERS
 
 let deviceMs: number
-let server: { match: ReceivedMatch; assistsEnabled: boolean }
+/** How long the clock that can stop was stopped. */
+let sleptMs: number
+let server: { match: ReceivedMatch; assistsEnabled: boolean | undefined }
 let gateway: FakeGateway
 let commands: MatchCommands
 const onFailure = vi.fn()
@@ -18,11 +21,12 @@ const onFailure = vi.fn()
 beforeEach(() => {
   let created = 0
   deviceMs = 60_000
+  sleptMs = 0
   server = { match: exampleMatch(), assistsEnabled: true }
   gateway = new FakeGateway(server.match)
   commands = createMatchCommands({
     gateway,
-    now: () => deviceMs,
+    now: () => ({ ms: deviceMs, wallMs: deviceMs + sleptMs }),
     newId: () => idOf((created += 1) + 100),
     readServer: () => server,
     storeMatch: async (match) => {
@@ -38,6 +42,7 @@ afterEach(() => {
 
 const goalOf = (playerId: string): MatchIntent => ({ type: "goal", playerId, isPenalty: false })
 const shown = () => buildMatchView(server, commands.getSnapshot().pending)
+const errors = () => commands.getSnapshot().failures.map(({ error }) => error)
 const arrive = () => new Promise((resolve) => setTimeout(resolve))
 
 function submit(intent: MatchIntent) {
@@ -46,10 +51,15 @@ function submit(intent: MatchIntent) {
   return submission
 }
 
+function submitLater(intent: MatchIntent) {
+  deviceMs += REPEATED_TAP_MS + 1
+  return submit(intent).command
+}
+
 /** What the server has once it took the command, `elapsed` seconds after the start. */
 function matchWith(command: GatewayCommand, elapsed: number): ReceivedMatch {
   const match = buildMatchView(server, [{ command, givenAtMs: Date.parse(instant(elapsed)) }])
-  return { ...match, serverNow: instant(elapsed), receivedAtMs: deviceMs }
+  return { ...match, serverNow: instant(elapsed), receivedAtMs: deviceMs, receivedAtWallMs: deviceMs + sleptMs }
 }
 
 describe("a command", () => {
@@ -91,7 +101,7 @@ describe("a command", () => {
   test("without a match on the screen, does nothing", () => {
     commands = createMatchCommands({
       gateway,
-      now: () => 0,
+      now: () => ({ ms: 0, wallMs: 0 }),
       newId: () => idOf(1),
       readServer: () => null,
       storeMatch: async () => {},
@@ -112,6 +122,22 @@ describe("RN-064: the second tap on who just scored", () => {
     deviceMs += 1
     submit(goalOf(ANA))
     expect(shown().score).toEqual({ a: 2, b: 0 })
+  })
+
+  test.each<[string, MatchIntent, MatchIntent]>([
+    ["own goal", { type: "own_goal", playerId: ANA }, { type: "own_goal", playerId: ANA }],
+    [
+      "penalty, with another result",
+      { type: "goal", playerId: ANA, isPenalty: true },
+      { type: "missed_penalty", playerId: ANA, result: "saved" },
+    ],
+  ])("is ignored for the %s too", (_, first, second) => {
+    submit(first)
+    expect(commands.submit(second)).toEqual({ status: "ignored" })
+    deviceMs += REPEATED_TAP_MS + 1
+    submit(second)
+
+    expect(shown().events).toHaveLength(2)
   })
 
   test("does not hold anybody else", () => {
@@ -143,9 +169,9 @@ describe("a command that did not work", () => {
 
     expect(await settled).toMatchObject({ isDone: false })
     expect(shown().score).toEqual({ a: 0, b: 0 })
-    const { failure } = commands.getSnapshot()
-    expect(failure).toMatchObject({ error: { code: "match_not_running", message: LATE } })
-    expect(onFailure).toHaveBeenCalledExactlyOnceWith(failure?.error)
+    const { failures } = commands.getSnapshot()
+    expect(failures).toMatchObject([{ error: { code: "match_not_running", message: LATE } }])
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith(failures[0], false)
   })
 
   test.each([
@@ -160,7 +186,7 @@ describe("a command that did not work", () => {
     await arrive()
 
     expect(shown().score).toEqual({ a: 0, b: 1 })
-    expect(commands.getSnapshot().failure?.error).toBe(error)
+    expect(errors()).toEqual([error])
     expect(gateway.sent).toHaveLength(2)
     expect(gateway.sent[1]).toEqual(next.command)
   })
@@ -171,7 +197,7 @@ describe("a command that did not work", () => {
     await arrive()
 
     expect(gateway.sent).toEqual([])
-    expect(commands.getSnapshot().failure?.error).toEqual(new CommandRefused("match_not_running"))
+    expect(errors()).toEqual([new CommandRefused("match_not_running")])
   })
 
   test("takes with it the assist that was waiting for it", async () => {
@@ -205,6 +231,54 @@ describe("a command that did not work", () => {
     expect(another).not.toMatchObject({ clientEventId: idOf(101) })
   })
 
+  const lose = async (intent: MatchIntent) => {
+    deviceMs += REPEATED_TAP_MS + 1
+    const { command, settled } = submit(intent)
+    await arrive()
+    gateway.answer(new GatewayUnavailable())
+    await settled
+    return command
+  }
+
+  test("stays with the next ones until each is asked again or dismissed", async () => {
+    await lose(goalOf(ANA))
+    await lose(goalOf(CAIO))
+    await lose(goalOf(BIA))
+    const scorers = () => commands.getSnapshot().failures.map(({ intent }) => "playerId" in intent && intent.playerId)
+    expect(scorers()).toEqual([ANA, CAIO, BIA])
+
+    commands.dismiss(commands.getSnapshot().failures[1]!)
+    deviceMs += REPEATED_TAP_MS + 1
+    submit(goalOf(ANA))
+    expect(scorers()).toEqual([BIA])
+  })
+
+  test("two of the same player keep both identities", async () => {
+    const lost = [await lose(goalOf(ANA)), submitLater(goalOf(ANA))]
+    expect(lost[1]).toMatchObject({ clientEventId: idOf(101) })
+    const other = submitLater(goalOf(ANA))
+    await arrive()
+    gateway.answer(new GatewayUnavailable())
+    await arrive()
+    gateway.answer(new GatewayUnavailable())
+    await arrive()
+
+    expect([submitLater(goalOf(ANA)), submitLater(goalOf(ANA))].map(idIn)).toEqual([idOf(101), idIn(other)])
+  })
+
+  test("with the end of the match waiting for it, tells both to who is not looking", async () => {
+    submit(goalOf(ANA))
+    submit({ type: "finish" })
+    await arrive()
+    gateway.answer(new GatewayUnavailable())
+    await arrive()
+
+    expect(onFailure.mock.calls.map(([{ command }, isWatched]) => [command.type, isWatched])).toEqual([
+      ["goal", false],
+      ["finish", false],
+    ])
+  })
+
   test("written after all, does not lend its identity to the next one", async () => {
     const { command, settled } = submit(goalOf(ANA))
     await arrive()
@@ -216,6 +290,49 @@ describe("a command that did not work", () => {
 
     expect(shown().score).toEqual({ a: 2, b: 0 })
   })
+})
+
+describe("after the phone slept", () => {
+  const awake = () => exampleMatch({ serverNow: instant(300), receivedAtMs: deviceMs, receivedAtWallMs: deviceMs + sleptMs })
+
+  test.each<MatchIntent>([
+    goalOf(ANA),
+    { type: "own_goal", playerId: ANA },
+    { type: "missed_penalty", playerId: ANA, result: "saved" },
+  ])("%o has the second of the tap by the clock of the server", async (intent) => {
+    sleptMs = 240_000
+    gateway.loaded = awake()
+    submit(intent)
+    deviceMs += 5_000
+    await arrive()
+
+    expect(gateway.sent).toEqual([{ ...intent, clientEventId: idOf(101), playedS: 300 }])
+  })
+
+  test("without a way to read the match, the goal fails instead of going with the wrong second", async () => {
+    sleptMs = 240_000
+    gateway.loaded = new GatewayUnavailable()
+
+    expect(await submit(goalOf(ANA)).settled).toMatchObject({ isDone: false })
+    expect(gateway.sent).toEqual([])
+  })
+
+  test("awake all along, the goal does not read the match", async () => {
+    const load = vi.spyOn(gateway, "load")
+    submit(goalOf(ANA))
+    await arrive()
+
+    expect(load).not.toHaveBeenCalled()
+    expect(gateway.sent).toHaveLength(1)
+  })
+})
+
+test("before the rules of the session are known, only the clock and the end can be asked", () => {
+  server = { ...server, assistsEnabled: undefined }
+  expect(commands.submit(goalOf(ANA))).toEqual({ status: "ignored" })
+
+  submit({ type: "pause" })
+  submit({ type: "finish" })
 })
 
 describe("RN-072: pausing and resuming", () => {
@@ -300,7 +417,7 @@ describe("the end of the match", () => {
     gateway.answer({ status: "rejected", code: "only_admin_before_time", message: "Só o admin pode encerrar antes." })
 
     expect(await settled).toMatchObject({ isDone: false, error: { code: "only_admin_before_time" } })
-    expect(commands.getSnapshot().failure).toBeNull()
+    expect(commands.getSnapshot().failures).toEqual([])
   })
 })
 

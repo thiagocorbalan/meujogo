@@ -1,6 +1,6 @@
 import type { MatchCommand } from "@meujogo/engines"
 import type { Match } from "@meujogo/shared"
-import type { Received } from "./server-clock"
+import type { Received } from "../../../lib/server-clock"
 
 export type ReceivedMatch = Received<Match>
 
@@ -9,7 +9,7 @@ export type GatewayCommand = MatchCommand | { readonly type: "finish" }
 
 export type SendResult =
   | { readonly status: "accepted"; readonly match: ReceivedMatch }
-  | { readonly status: "rejected"; readonly code: string; readonly message: string }
+  | { readonly status: "rejected"; readonly code: string; readonly message: string; readonly cause?: unknown }
 
 /** Both throw `GatewayUnavailable` or `SignInRequired` when there is no answer about the match itself. */
 export interface MatchGateway {
@@ -18,7 +18,7 @@ export interface MatchGateway {
   send(command: GatewayCommand): Promise<SendResult>
 }
 
-/** Nobody answered, so what was sent may have been written. Trying later can work. */
+/** Nobody gave an answer that says what happened, so what was sent may have been written. Trying later can work. */
 export class GatewayUnavailable extends Error {
   constructor(cause?: unknown) {
     super("The match could not be reached", { cause })
@@ -38,8 +38,8 @@ export class SignInRequired extends Error {
 export class CommandRefused extends Error {
   readonly code: string
 
-  constructor(code: string, message = "") {
-    super(message)
+  constructor(code: string, message = "", cause?: unknown) {
+    super(message, { cause })
     this.name = "CommandRefused"
     this.code = code
   }

@@ -1,6 +1,6 @@
-import { useSyncExternalStore } from "react"
+import { useState, useSyncExternalStore } from "react"
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest"
 import type { GroupRole, Match, MatchEvent, PauseRequest, RecordEventRequest, ResumeRequest, SessionMatch } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION } from "../../../../../../../../features/group-shell/testing"
@@ -415,7 +415,7 @@ describe("RN-072: pausing and resuming", () => {
     fireEvent.click(button("Pausar o cronômetro"))
     await showsTime("06:00")
 
-    expect(screen.getByRole("alert").textContent).toBe("Tempo de jogo inválido.")
+    expect(screen.getByRole("alert").textContent).toBe("A pausa não foi registrada. Tempo de jogo inválido.")
   })
 
   test("does not send what another device already did", async () => {
@@ -432,7 +432,7 @@ describe("RN-072: pausing and resuming", () => {
     api.handlers[PAUSE] = () => refusal(409, "match_not_running", "Essa partida já acabou.")
     fireEvent.click(button("Pausar o cronômetro"))
 
-    expect((await screen.findByRole("alert")).textContent).toBe("Essa partida já acabou.")
+    expect((await screen.findByRole("alert")).textContent).toBe("A pausa não foi registrada. Essa partida já acabou.")
   })
 
   test("what one person changed is not stored for the next one", async () => {
@@ -643,6 +643,43 @@ describe("RN-066 and RN-067: own goal and penalty", () => {
     expect(await sentBy(api)).toMatchObject({ ...body, playerId: caio.id })
   })
 
+  /** jsdom has no animations, and without them the sheet is gone at once. */
+  const keepLeaving = () => {
+    Element.prototype.getAnimations = () => [{ finished: new Promise(() => {}) } as unknown as Animation]
+    onTestFinished(() => void Reflect.deleteProperty(Element.prototype, "getAnimations"))
+  }
+
+  test("one tap is one own goal, even with the sheet still on its way out", async () => {
+    keepLeaving()
+    const api = await open()
+    api.handlers[EVENTS] = never
+    fireEvent.click(button("Gol contra"))
+    const names = within(await screen.findByRole("group", { name: "Quem fez contra?" }))
+    const [first, second] = ["Ana", "Marcão"].map((name) => names.getByRole("button", { name }))
+    fireEvent.click(first!)
+    fireEvent.click(first!)
+    fireEvent.click(second!)
+
+    expect(screen.getByLabelText("Time Amarelo 0, Time Vermelho 1")).toBeDefined()
+  })
+
+  test("one tap is one result of the penalty", async () => {
+    keepLeaving()
+    const api = await open()
+    api.handlers[EVENTS] = never
+    fireEvent.click(button("Pênalti"))
+    await choose("Quem bate?", "Caio")
+    const saved = await screen.findByRole("button", { name: "Defendido" })
+    const scored = screen.getByRole("button", { name: "Gol" })
+    fireEvent.click(saved)
+    fireEvent.click(saved)
+    fireEvent.click(scored)
+    fireEvent.click(screen.getByRole("tab", { name: "Linha do tempo", hidden: true }))
+
+    expect(await screen.findAllByText(/^Pênalti de Caio defendido por/)).toHaveLength(1)
+    expect(screen.queryByText(/Gol de pênalti/)).toBeNull()
+  })
+
   test("a save counts for nobody when the other team has no goalkeeper", async () => {
     await open()
     fireEvent.click(button("Pênalti"))
@@ -659,6 +696,140 @@ describe("RN-066 and RN-067: own goal and penalty", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 
     expect(api.writes()).toEqual([])
+  })
+})
+
+describe("a command that does not work", () => {
+  const lost = () => Promise.reject(new TypeError("Failed to fetch"))
+  const alerts = () => screen.queryAllByRole("alert").map((one) => one.textContent)
+  const tapGoal = (name: string) => fireEvent.click(button(`Marcar gol de ${name}`))
+  const eventIds = (api: Api) => api.writes().map(({ body }) => (body as RecordEventRequest).clientEventId)
+
+  test("says which one, and the next failure does not take it away", async () => {
+    const api = await open()
+    api.handlers[EVENTS] = lost
+    tapGoal("Ana")
+    await waitFor(() => expect(alerts()).toHaveLength(1))
+    await settled(api)
+    tapGoal("Caio")
+    await waitFor(() => expect(alerts()).toHaveLength(2))
+
+    expect(alerts()).toEqual([
+      expect.stringMatching(/^Gol de Ana não foi registrado\. Sem conexão/),
+      expect.stringMatching(/^Gol de Caio não foi registrado\. Sem conexão/),
+    ])
+    fireEvent.click(button("Fechar aviso: Gol de Ana não foi registrado."))
+    expect(alerts()).toEqual([expect.stringMatching(/^Gol de Caio/)])
+  })
+
+  test("a refusal that only the API knows reads the access again", async () => {
+    const api = await open()
+    const before = api.queryClient.getQueryState(["access"])?.dataUpdateCount ?? 0
+    api.handlers[EVENTS] = () => refusal(403, "not_a_member", "Você saiu do grupo.")
+    tapGoal("Ana")
+
+    await waitFor(() => expect(alerts()).toEqual(["Gol de Ana não foi registrado. Você saiu do grupo."]))
+    await waitFor(() => {
+      const access = api.queryClient.getQueryState(["access"])
+      expect(access?.isInvalidated || (access?.dataUpdateCount ?? 0) > before || access?.fetchStatus === "fetching").toBe(true)
+    })
+  })
+
+  describe("with the screen already closed", () => {
+    function Leavable() {
+      const [isOpen, setIsOpen] = useState(true)
+      return (
+        <>
+          <button type="button" onClick={() => setIsOpen(!isOpen)}>
+            Ir e vir
+          </button>
+          {isOpen ? <Page /> : null}
+        </>
+      )
+    }
+    async function leaveWithGoal() {
+      const { response, answer } = later()
+      const api = stubApi({ [GET]: () => Response.json(match), [GET_SESSION]: () => Response.json(session), [EVENTS]: () => response })
+      const queryClient = renderInGroup(<Leavable />, "admin")
+      await screen.findByRole("button", { name: "Marcar gol de Ana" })
+      tapGoal("Ana")
+      await waitFor(() => expect(api.writes()).toHaveLength(1))
+      fireEvent.click(button("Ir e vir"))
+      return { ...api, queryClient, answer }
+    }
+
+    test("still says so, and the retry on coming back has the same identity", async () => {
+      const api = await leaveWithGoal()
+      api.answer(new Response(null, { status: 502 }))
+      expect(await screen.findByText(/^Gol de Ana não foi registrado\. Sem conexão/)).toBeDefined()
+
+      pass(2)
+      fireEvent.click(button("Ir e vir"))
+      await screen.findByRole("button", { name: "Marcar gol de Ana" })
+      expect(alerts()).toHaveLength(1)
+      tapGoal("Ana")
+      await waitFor(() => expect(api.writes()).toHaveLength(2))
+      const [first, second] = eventIds(api)
+      expect(second).toBe(first)
+    })
+
+    test("a goal on its way is still on the score on coming back", async () => {
+      await leaveWithGoal()
+      fireEvent.click(button("Ir e vir"))
+
+      expect(await screen.findByLabelText("Time Amarelo 1, Time Vermelho 0")).toBeDefined()
+    })
+
+    test("tells nothing to who signed in after", async () => {
+      const api = await leaveWithGoal()
+      await signInAsMarta(api.queryClient)
+      api.answer(new Response(null, { status: 502 }))
+      await settled(api)
+
+      expect(screen.queryByText(/não foi registrado/)).toBeNull()
+    })
+  })
+})
+
+describe("a goal after the phone slept with the page open", () => {
+  test("has the second of the tap by the clock of the server", async () => {
+    const api = await open()
+    api.handlers[EVENTS] = () => new Promise(() => {})
+    vi.setSystemTime(Date.now() + 240_000)
+    api.handlers[GET] = () => Response.json(matchOf({ serverNow: at("07:00") }))
+    fireEvent.click(button("Marcar gol de Ana"))
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+
+    expect(api.writes()[0]?.body).toMatchObject({ playedS: 420 })
+  })
+
+  test("without sleeping, reads nothing before it", async () => {
+    const api = await open()
+    api.handlers[EVENTS] = () => new Promise(() => {})
+    const before = matchReads(api).length
+    pass(30)
+    fireEvent.click(button("Marcar gol de Ana"))
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+
+    expect(matchReads(api)).toHaveLength(before)
+  })
+})
+
+describe("until the rules of the session are known", () => {
+  test("does not let anybody score, and offers a new try", async () => {
+    const { response, answer } = later()
+    const api = stubApi({ [GET]: () => Response.json(match), [GET_SESSION]: () => response })
+    renderInGroup(<Page />, "admin")
+    expect(await screen.findByRole("status", { name: "Carregando os times" })).toBeDefined()
+    expect(screen.queryByRole("button", { name: /Marcar gol/ })).toBeNull()
+    expect(button("Pausar o cronômetro")).toBeDefined()
+    answer(refusal(403, "forbidden", "Você não pode fazer isso."))
+    const retry = await screen.findByRole("button", { name: "Tentar de novo" })
+    api.handlers[GET_SESSION] = () => Response.json(withAssists)
+    fireEvent.click(retry)
+    fireEvent.click(await screen.findByRole("button", { name: "Marcar gol de Ana" }))
+
+    expect(screen.getByRole("region", { name: "Assistência de?" })).toBeDefined()
   })
 })
 
@@ -770,12 +941,12 @@ describe("CA9: the timeline", () => {
 
     const rows = within(screen.getByRole("tabpanel")).getAllByRole("listitem")
     expect(rows.map((row) => row.textContent)).toEqual([
-      "6'Pênalti de Ana pra fora",
-      "5'Pênalti de Ana defendido",
-      "4'Pênalti de Caio defendido por Marcão",
-      "3'Gol de pênalti de Caiopen",
-      "2'Gol contra de Ana",
-      "1'Gol de Ana · assist. Marcão",
+      "6'Pênalti de Ana pra foraTime Amarelo",
+      "5'Pênalti de Ana defendidoTime Amarelo",
+      "4'Pênalti de Caio defendido por MarcãoTime Vermelho",
+      "3'Gol de pênalti de CaiopenTime Vermelho",
+      "2'Gol contra de AnaTime Amarelo",
+      "1'Gol de Ana · assist. MarcãoTime Amarelo",
     ])
   })
 

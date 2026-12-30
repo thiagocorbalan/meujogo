@@ -7,7 +7,7 @@ import {
   type ResumeRequest,
   type SetAssistRequest,
 } from "@meujogo/shared"
-import { ApiError, apiGet, apiWrite, NetworkError } from "../../../lib/api-client"
+import { ApiError, apiGet, apiWrite } from "../../../lib/api-client"
 import {
   GatewayUnavailable,
   SignInRequired,
@@ -20,17 +20,15 @@ import {
 type HttpMatchGatewayOptions = {
   /** `/groups/:slug/sessions/:sessionId/matches/:matchId` */
   path: string
-  /** The clock of the device, in milliseconds. */
-  now: () => number
+  /** Marks when a match got here. */
+  receive: (match: Match) => ReceivedMatch
   /** Runs right before each write, and rejects when it would not be signed by who gave the command. */
   confirmSender: () => Promise<void>
 }
 
 type Write = { method: "POST" | "PUT"; path: string; body?: unknown }
 
-export function createHttpMatchGateway({ path, now, confirmSender }: HttpMatchGatewayOptions): MatchGateway {
-  const receive = (match: Match): ReceivedMatch => ({ ...match, receivedAtMs: now() })
-
+export function createHttpMatchGateway({ path, receive, confirmSender }: HttpMatchGatewayOptions): MatchGateway {
   async function load(): Promise<ReceivedMatch | null> {
     try {
       return receive(await apiGet(path, matchSchema))
@@ -49,7 +47,7 @@ export function createHttpMatchGateway({ path, now, confirmSender }: HttpMatchGa
     } catch (error) {
       const failure = toGatewayError(error)
       if (!(failure instanceof ApiError) || failure.code === null) throw failure
-      return { status: "rejected", code: failure.code, message: failure.message }
+      return { status: "rejected", code: failure.code, message: failure.message, cause: failure }
     }
   }
 
@@ -88,8 +86,9 @@ function sendable(seconds: number): number {
 
 /** Leaves alone what the API itself said about the request. */
 function toGatewayError(error: unknown): unknown {
-  if (error instanceof NetworkError) return new GatewayUnavailable(error)
-  if (!(error instanceof ApiError)) return error
+  if (error instanceof GatewayUnavailable || error instanceof SignInRequired) return error
+  // It did answer, but with something that is not a match.
+  if (!(error instanceof ApiError)) return new GatewayUnavailable(error)
   if (error.status === 401) return new SignInRequired(error)
   // Without a code, it was not the API that answered.
   return error.status >= 500 || error.code === null ? new GatewayUnavailable(error) : error

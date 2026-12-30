@@ -1,4 +1,4 @@
-import { matchSchema } from "@meujogo/shared"
+import { matchSchema, type Match } from "@meujogo/shared"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { GatewayUnavailable, SignInRequired, type GatewayCommand } from "../application/match-gateway"
 import { exampleMatch, idOf, PLAYERS } from "../application/testing/example"
@@ -8,7 +8,9 @@ const PATH = "/groups/racha/sessions/s1/matches/m1"
 const match = matchSchema.parse(exampleMatch())
 const fetchStub = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>()
 const confirmSender = vi.fn<() => Promise<void>>()
-const gateway = createHttpMatchGateway({ path: PATH, now: () => 1234, confirmSender })
+const received = { receivedAtMs: 1234, receivedAtWallMs: 5678 }
+const receive = (match: Match) => ({ ...match, ...received })
+const gateway = createHttpMatchGateway({ path: PATH, receive, confirmSender })
 
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchStub)
@@ -54,16 +56,17 @@ describe("sending", () => {
 
     expect(`${init?.method ?? ""} ${url.split(PATH)[1] ?? ""}`).toBe(route)
     expect(init?.body ? JSON.parse(init.body as string) : null).toEqual(body)
-    expect(result).toEqual({ status: "accepted", match: { ...match, receivedAtMs: 1234 } })
+    expect(result).toEqual({ status: "accepted", match: { ...match, ...received } })
   })
 
   test("a refusal of the API brings its code and its words", async () => {
     refuse(409, { code: "match_not_running", message: "Essa partida já acabou." })
 
-    expect(await gateway.send(FINISH)).toEqual({
+    expect(await gateway.send(FINISH)).toMatchObject({
       status: "rejected",
       code: "match_not_running",
       message: "Essa partida já acabou.",
+      cause: { status: 409 },
     })
   })
 
@@ -85,6 +88,8 @@ describe.each([
     ["with the API busy", () => refuse(503, { code: "session_busy", message: "Tenta de novo." })],
     ["at a gateway in the way", () => refuse(502, null)],
     ["when who refuses is not the API", () => refuse(403, null)],
+    ["when the answer is not a match", () => refuse(200, { score: "1 x 0" })],
+    ["when the answer is cut short", () => fetchStub.mockImplementation(async () => new Response('{"id":'))],
   ])("%s, it is unavailable", async (__, prepare) => {
     prepare()
 
@@ -100,7 +105,7 @@ describe.each([
 
 describe("reading", () => {
   test("marks when the match got here, by the clock of the device", async () => {
-    expect(await gateway.load()).toEqual({ ...match, receivedAtMs: 1234 })
+    expect(await gateway.load()).toEqual({ ...match, ...received })
   })
 
   test("a match that does not exist is none", async () => {

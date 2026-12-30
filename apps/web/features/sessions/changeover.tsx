@@ -1,6 +1,6 @@
 import { HeroPill } from "@meujogo/ui/components/mj/hero"
+import { clockLabel, serverTimeNow, useTimeReading } from "../../lib/device-clock"
 import { HeroNum } from "./hero-num"
-import { clockLabel, serverTimeNow, useTimeReading } from "./server-clock"
 import type { TimedSession } from "./session-queries"
 
 type ChangeoverProps = { changeover: NonNullable<TimedSession["changeover"]>; minutes: number }

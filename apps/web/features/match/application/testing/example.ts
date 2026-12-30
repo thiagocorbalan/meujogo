@@ -60,6 +60,7 @@ export function exampleMatch(fields: Partial<ReceivedMatch> = {}): ReceivedMatch
     serverNow: instant(0),
     lastFinishedAt: null,
     receivedAtMs: 0,
+    receivedAtWallMs: 0,
     ...fields,
   }
 }

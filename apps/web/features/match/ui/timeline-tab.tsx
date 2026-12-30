@@ -5,8 +5,8 @@ import { TimelineRow } from "@meujogo/ui/components/mj/timeline-row"
 import { Button } from "@meujogo/ui/components/ui/button"
 import { iconPath } from "@meujogo/ui/icons"
 import { SheetStep } from "../../forms/sheet-step"
-import { assistantsOf } from "../application/assistants-of"
 import type { ReceivedMatch } from "../application/match-gateway"
+import { assistantsOf, teamsOf } from "../application/on-field"
 import { timelineOf } from "../application/timeline-of"
 import { FieldPlayerPicker } from "./field-player-picker"
 import { MatchSheet } from "./match-sheet"
@@ -33,7 +33,7 @@ export function TimelineTab({ match, canComplete, onComplete }: TimelineTabProps
             key={event.id}
             match={match}
             event={event}
-            onAsk={canComplete(event) && assistantsOf(match, event).length > 0 ? () => setGoalId(event.id) : undefined}
+            onAsk={canComplete(event) ? () => setGoalId(event.id) : undefined}
           />
         ))}
       </ListGroup>
@@ -48,7 +48,7 @@ export function TimelineTab({ match, canComplete, onComplete }: TimelineTabProps
 }
 
 function EventRow({ match, event, onAsk }: { match: ReceivedMatch; event: MatchEvent; onAsk?: () => void }) {
-  const { a, b } = match.teams
+  const [a, b] = teamsOf(match)
   const team = event.teamId === a.id ? a : b
   const text = eventText(match, event)
   return (
@@ -83,17 +83,18 @@ function AssistSheet({ match, goal, onChoose, onClose }: AssistSheetProps) {
   const [shown, setShown] = useState(goal)
   // Stays on the way out.
   if (goal && goal !== shown) setShown(goal)
-  const team = [match.teams.a, match.teams.b].find(({ id }) => id === shown?.teamId)
+  const team = teamsOf(match).find(({ id }) => id === shown?.teamId)
 
   return (
     <MatchSheet isOpen={goal !== undefined} onClose={onClose}>
       {shown && team ? (
-        <SheetStep title="Assistência de?" description={eventText(match, { ...shown, relatedPlayerId: null } as MatchEvent)}>
+        <SheetStep title="Assistência de?" description={eventText(match, shown)}>
           <FieldPlayerPicker
             label="Assistência de?"
-            teams={[{ ...team, players: team.players.filter(({ id }) => id !== shown.playerId) }]}
+            teams={[{ ...team, players: assistantsOf(match, shown) }]}
             onChoose={(playerId) => {
-              onChoose(shown, playerId)
+              if (!goal) return
+              onChoose(goal, playerId)
               onClose()
             }}
           />

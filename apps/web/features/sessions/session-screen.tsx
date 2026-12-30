@@ -1,5 +1,6 @@
 "use client"
 
+import { useRef, type RefObject } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import type { GroupSummary, Session } from "@meujogo/shared"
@@ -37,13 +38,14 @@ export function SessionScreen() {
 type GameProps = { group: GroupSummary; id: string; email: string }
 
 function Game({ group: { slug, role }, id, email }: GameProps) {
+  const canceledRef = useRef<HTMLDivElement>(null)
   const { data: session, error, refetch } = useQuery(sessionQuery(slug, id))
 
   if (session === undefined) return error ? <LoadError onRetry={() => void refetch()} /> : <SessionLoading />
   if (session === null) return <NotFound slug={slug} />
   return (
     <div className="flex flex-col gap-6">
-      {session.status === "canceled" ? <CanceledNotice /> : null}
+      {session.status === "canceled" ? <CanceledNotice ref={canceledRef} /> : null}
       <WhenAndWhere session={session} />
       <SessionDetails session={session} />
       {isUpcoming(session.status) && isOperatorRole(role) ? (
@@ -51,7 +53,7 @@ function Game({ group: { slug, role }, id, email }: GameProps) {
           Marcar outro jogo
         </Link>
       ) : null}
-      {isAdminRole(role) ? <CancelSession slug={slug} session={session} email={email} /> : null}
+      {isAdminRole(role) ? <CancelSession slug={slug} session={session} email={email} noticeRef={canceledRef} /> : null}
     </div>
   )
 }
@@ -79,9 +81,14 @@ function WhenAndWhere({ session: { startsAt, venue } }: { session: Session }) {
   )
 }
 
-function CanceledNotice() {
+function CanceledNotice({ ref }: { ref: RefObject<HTMLDivElement | null> }) {
   return (
-    <Alert role="status">
+    <Alert
+      ref={ref}
+      role="status"
+      tabIndex={-1}
+      className="outline-none focus-visible:ring-3 focus-visible:ring-ring"
+    >
       <Icon path={iconPath("info")} />
       <AlertTitle>Este jogo foi cancelado.</AlertTitle>
       <AlertDescription>Ele saiu da agenda.</AlertDescription>

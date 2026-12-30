@@ -22,6 +22,7 @@ const GET = `GET ${SESSIONS_PATH}/${session.id}`
 const CANCEL = `POST ${SESSIONS_PATH}/${session.id}/cancel`
 const CURRENT_KEY = ["groups", SLUG, "sessions", "current"]
 
+const scrollTo = vi.fn()
 const stillSignedIn = { data: SESSION, error: null }
 const signedInAsMarta = { data: { ...SESSION, user: { ...SESSION.user, email: "marta@email.com" } }, error: null }
 
@@ -29,6 +30,7 @@ beforeEach(() => {
   auth.getSession.mockResolvedValue(stillSignedIn)
   navigation.slug = SLUG
   navigation.sessionId = session.id
+  vi.stubGlobal("scrollTo", scrollTo)
 })
 
 afterEach(() => {
@@ -202,11 +204,12 @@ describe("canceling", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Cancelar o jogo" }))
 
     expect(await screen.findByText("Este jogo foi cancelado.")).toBeDefined()
-    expect(await screen.findByText("Jogo cancelado.")).toBeDefined()
     expect(api.writes().map(({ route }) => route)).toEqual([CANCEL])
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
     expect(cancelButton()).toBeNull()
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("status")))
+    expect(document.activeElement?.textContent).toContain("Este jogo foi cancelado.")
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
     // Or the tab Jogo would lead back here.
     expect(queryClient.getQueryData(CURRENT_KEY)).toBeUndefined()
   })
@@ -218,6 +221,7 @@ describe("canceling", () => {
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
     await waitFor(() => expect(document.activeElement).toBe(cancelButton()))
+    expect(scrollTo).not.toHaveBeenCalled()
     expect(api.writes()).toEqual([])
   })
 
@@ -245,6 +249,7 @@ describe("canceling", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
     await waitFor(() => expect(cancelButton()).toBeNull())
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })))
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
   })
 })
 
@@ -253,6 +258,13 @@ describe("the other states", () => {
     await open({ status: "canceled" }, "player")
 
     expect(screen.getByRole("status").textContent).toContain("Este jogo foi cancelado.")
+  })
+
+  test("opening a canceled game moves neither the page nor the focus", async () => {
+    await open({ status: "canceled" })
+
+    expect(scrollTo).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(document.body)
   })
 
   test("a game that is not of this group is not found", async () => {

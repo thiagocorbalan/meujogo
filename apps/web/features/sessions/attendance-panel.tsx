@@ -126,7 +126,7 @@ function MyAttendanceAnswer({ attendance, readAt, session, savingIds, onSave }: 
     <MyAnswer
       player={player}
       answers={me.answers}
-      isTooLate={isDeadlinePast && isUpcoming(session.status)}
+      isTooLate={isDeadlinePast && isUpcoming(session.status) && player.status === "declined"}
       isSaving={savingIds.has(player.id)}
       onAnswer={(answer) => onSave(player, { answer })}
     />

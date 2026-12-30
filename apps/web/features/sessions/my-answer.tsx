@@ -56,7 +56,7 @@ export function MyAnswer({ player, answers, isTooLate, isSaving, onAnswer }: MyA
               </HeroAction>
             ) : null}
           </div>
-          {isTooLate && status === "declined" ? (
+          {isTooLate ? (
             <p className="text-sm text-white/90">Falta pouco para o jogo. Fale com quem organiza.</p>
           ) : null}
           {can("recovered") ? (

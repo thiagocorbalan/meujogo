@@ -252,6 +252,19 @@ describe("until 15 minutes before the game, by the clock of the server", () => {
     expect(screen.queryByText(TOO_LATE)).toBeNull()
   })
 
+  test.each([
+    ["the first answer", {}, ["going", "not_going", "injured"], "Vou jogar", "going"],
+    ["the end of an injury", { status: "injured" }, ["recovered"], "Já posso jogar", "recovered"],
+  ] as const)("does not hold %s, which is sent after it", async (_what, mine, answers, label, answer) => {
+    const serverNow = "2026-11-10T22:50:00.000Z"
+    const api = await open(asRodrigo(mine, [...answers], { serverNow }))
+    api.handlers[ANSWER] = () => Response.json(asRodrigo({ status: "confirmed" }, ["not_going"], { serverNow }))
+    tap(label)
+
+    expect(await screen.findByText("Você vai jogar")).toBeDefined()
+    await waitFor(() => expect(api.writes()).toEqual([{ route: ANSWER, body: { answer } }]))
+  })
+
   test("when the API refuses, the list is read again and the text is there", async () => {
     const api = await open(declinedAt("2026-11-10T22:44:00.000Z"))
     api.handlers[ANSWER] = () => refusal(409, "answer_deadline_passed", TOO_LATE)

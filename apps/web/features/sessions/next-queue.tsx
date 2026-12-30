@@ -2,7 +2,8 @@ import type { Ref } from "react"
 import type { NextMatch, TeamIdentity } from "@meujogo/shared"
 import { ListGroup, ListRow, SectionTitle } from "@meujogo/ui/components/mj/list"
 import { Vest } from "@meujogo/ui/components/mj/vest"
-import { teamNameOf, teamsOf, type Pair } from "./next-match-view"
+import { NewTeamRow } from "./new-team-row"
+import { teamsOf, type Pair } from "./next-match-view"
 import { PlayerRow } from "./player-row"
 
 type NextQueueProps = {
@@ -33,15 +34,7 @@ export function NextQueue({ next: { queue, newTeam }, isRotated, isBusy, formRef
       ) : null}
       {newTeam ? (
         <ListGroup>
-          <ListRow
-            height="auto"
-            start={<Vest hex={newTeam.vest.hex} size="lg" />}
-            title={`Formar ${teamNameOf(newTeam.vest)} com a fila`}
-            chevron
-            disabled={isBusy}
-            buttonRef={formRef}
-            onClick={onForm}
-          />
+          <NewTeamRow offer={newTeam} isBusy={isBusy} buttonRef={formRef} onClick={onForm} />
         </ListGroup>
       ) : null}
     </section>

@@ -35,9 +35,11 @@ export function SessionScreen() {
   ) : null
 }
 
-function SessionTop({ slug, role, session }: { slug: string; role: GroupRole; session: TimedSession }) {
+type SessionTopProps = { slug: string; role: GroupRole; session: TimedSession; email: string }
+
+function SessionTop({ slug, role, session, email }: SessionTopProps) {
   if (isUpcoming(session.status)) return <WhenAndWhere session={session} />
-  if (session.status === "in_progress") return <NightPanel slug={slug} role={role} session={session} />
+  if (session.status === "in_progress") return <NightPanel slug={slug} role={role} session={session} email={email} />
   return <GameHero session={session} />
 }
 
@@ -54,7 +56,7 @@ function Game({ group, id, email }: GameProps) {
   return (
     <div className="flex flex-col gap-6">
       {session.status === "canceled" ? <CanceledNotice ref={canceledRef} /> : null}
-      <SessionTop slug={slug} role={role} session={session} />
+      <SessionTop slug={slug} role={role} session={session} email={email} />
       {session.status === "preparing" ? <AttendancePanel group={group} session={session} email={email} /> : null}
       {session.status === "drawn" ? <DrawnGame group={group} session={session} email={email} /> : null}
       <DrawnActions group={group} session={session} email={email} />

@@ -17,7 +17,7 @@ const OFFER_GONE_CODES: readonly (string | null)[] = [
   "invalid_transition",
 ]
 const ALREADY_FORMED_TEXT = "Outra pessoa já formou esse time."
-const NO_MATCH_TO_COME_TEXT = "As partidas de hoje acabaram. Falta encerrar a sessão."
+const NO_MATCH_TO_COME_TEXT = "A última partida já começou."
 const QUEUE_TOO_SHORT_TEXT = "A fila ainda não completa um time."
 
 type NewTeamOptions = {
@@ -108,7 +108,7 @@ export function useNewTeam({ slug, session, email, next }: NewTeamOptions) {
             forming.reset()
           } else if (OFFER_GONE_CODES.includes(code)) {
             setPosition(null)
-            toast.error(errorText(error))
+            toast.error(code === "match_limit_reached" ? NO_MATCH_TO_COME_TEXT : errorText(error))
           }
         },
         onSettled: () => setIsForming(false),
@@ -117,6 +117,8 @@ export function useNewTeam({ slug, session, email, next }: NewTeamOptions) {
   }
 
   return {
+    /** What can be formed now. */
+    available: newTeam,
     /** Stays on the way out. */
     offer: shown,
     isOpen: position !== null,

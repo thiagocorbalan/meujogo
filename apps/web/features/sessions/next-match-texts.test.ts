@@ -11,7 +11,7 @@ test.each<[NextMatchReason, string]>([
   ["chosen_stays", "Empate: Vermelho fica."],
   ["two_in_a_row", "Amarelo completou 2 seguidas e sai."],
   ["winner_stays", "Vencedor fica: Vermelho fica."],
-  ["longest_on_field", "Amarelo está há mais tempo em campo e sai."],
+  ["longest_on_field", "Amarelo sai: ninguém está há mais tempo em campo."],
 ])("%s, when the yellow gives its place to the black", (reason, text) => {
   expect(reasonText({ teamA: red, teamB: black, reason }, [yellow, red])).toBe(text)
 })

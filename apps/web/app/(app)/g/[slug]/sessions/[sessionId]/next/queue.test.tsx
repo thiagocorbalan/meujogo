@@ -143,7 +143,7 @@ describe("in a draw, the team that receives the queue", () => {
 
   test.each(["admin", "moderator"] as const)("is chosen by the %s, who can change it", async (role) => {
     const api = await open(queueTeamMissing, twoTeams, role)
-    expect([isOff(start()), reasonOf(start())]).toEqual([true, "Escolha quem sai"])
+    expect([isOff(start()), reasonOf(start())]).toEqual([true, "Escolha em qual time a fila entra"])
     const chosen = leaving({ team: red, canChangeTeam: true })
     api.handlers[ROUTES.queueTeam] = () => {
       api.handlers[ROUTES.next] = () => Response.json(chosen)

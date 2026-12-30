@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type RefObject } from "react"
 import { useParams, useRouter } from "next/navigation"
-import type { GroupRole, Session } from "@meujogo/shared"
+import type { GroupRole, NextMatch, Session } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQuery, type UseQueryResult } from "@tanstack/react-query"
 import { useSettled } from "../../lib/use-settled"
@@ -21,7 +21,7 @@ import { FreshGame } from "./fresh-game"
 import { NewTeamSheet } from "./new-team-sheet"
 import { lastTeamsOf, LastMatchHero, NextMatchHero } from "./next-match-hero"
 import { nextMatchQuery, type TimedNextMatch } from "./next-match-queries"
-import { CHOOSE_WHO_LEAVES, ONLY_ADMIN_CHOOSES } from "./next-match-texts"
+import { CHOOSE_QUEUE_TEAM, CHOOSE_WHO_LEAVES, ONLY_ADMIN_CHOOSES } from "./next-match-texts"
 import { teamsOf } from "./next-match-view"
 import { NextMatchup } from "./next-matchup"
 import { NextQueue, WaitingTeams } from "./next-queue"
@@ -187,7 +187,7 @@ function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedR
         <NextMatchHero
           session={session}
           next={next}
-          blockedReason={isPending ? (step === "leaving" && !isAdmin ? ONLY_ADMIN_CHOOSES : CHOOSE_WHO_LEAVES) : null}
+          blockedReason={blockedReasonOf(step, isAdmin)}
           isStarting={isStarting}
           isBusy={isBusy}
           onStart={settled(choices.start)}
@@ -228,6 +228,12 @@ function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedR
       <LeaveDialog open={guard.isAsking} onStay={guard.stay} onLeave={guard.leave} />
     </DetailScreen>
   )
+}
+
+function blockedReasonOf(step: NextMatch["step"], isAdmin: boolean): string | null {
+  if (step === "queue_team") return CHOOSE_QUEUE_TEAM
+  if (step === "leaving") return isAdmin ? CHOOSE_WHO_LEAVES : ONLY_ADMIN_CHOOSES
+  return null
 }
 
 /** What was pending leaves the screen, and would take the focus of the button that settled it. */

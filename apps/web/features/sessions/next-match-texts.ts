@@ -2,6 +2,7 @@ import type { NextMatch, SessionMatch, TeamIdentity } from "@meujogo/shared"
 
 /** Only the first match waits for who stays. */
 export const TIEBREAK_TEXT = "Partida 1 empatada. Falta escolher quem fica."
+export const CHOOSE_QUEUE_TEAM = "Escolha em qual time a fila entra"
 export const CHOOSE_WHO_LEAVES = "Escolha quem sai"
 export const ONLY_ADMIN_CHOOSES = "Só o admin escolhe quem sai"
 
@@ -36,7 +37,8 @@ export function reasonText({ teamA, teamB, reason }: Suggestion, lastTeams: read
     case "both_leave":
       return "O vencedor completou 2 seguidas, e saem os dois."
     case "longest_on_field":
-      return leaving ? `${leaving} está há mais tempo em campo e sai.` : "Sai quem está há mais tempo em campo."
+      // The two can have been there for the same time.
+      return leaving ? `${leaving} sai: ninguém está há mais tempo em campo.` : "Sai quem está há mais tempo em campo."
   }
 }
 

@@ -39,6 +39,7 @@ import { SwitchField } from "@meujogo/ui/components/mj/switch-field"
 import { ImageUpload } from "@meujogo/ui/components/mj/image-upload"
 import { NumberStepper } from "@meujogo/ui/components/mj/number-stepper"
 import { OptionCard, OptionCardGroup } from "@meujogo/ui/components/mj/option-card"
+import { PlayerPicker, type PickerSection } from "@meujogo/ui/components/mj/player-picker"
 import { PlayerRatingRow } from "@meujogo/ui/components/mj/player-rating-row"
 import { VestPicker } from "@meujogo/ui/components/mj/vest-picker"
 import { VestSetEditor, type VestItem, type VestSetErrors } from "@meujogo/ui/components/mj/vest-set-editor"
@@ -561,6 +562,27 @@ function TeamVest({ initialValue, addLabel }: { initialValue: { name: string; he
       onAdd={setColor}
     />
   )
+}
+
+const WAITING_PLAYERS: PickerSection[] = [
+  {
+    title: "Time Azul",
+    vestHex: "#2F6FD6",
+    players: [
+      { id: "jo", name: "João", initials: "J" },
+      { id: "du", name: "Dudu", fullName: "Eduardo Conceição", initials: "D" },
+      { id: "sa", name: "Sandro", initials: "S", unavailableReason: "Já está no gol do lado B" },
+    ],
+  },
+  {
+    title: "Time Creme do colete velho que o Sandro trouxe em 2019",
+    vestHex: "#FFF6D6",
+    players: [{ id: "lo", name: "Zé do Churrasco da Vila Madalena 2026", initials: "ZM" }],
+  },
+]
+
+function GuestGoalkeeper(props: { sections?: PickerSection[]; disabled?: boolean }) {
+  return <PlayerPicker label="Goleiro convidado" sections={WAITING_PLAYERS} emptyMessage="Ninguém esperando." onChoose={() => {}} {...props} />
 }
 
 function Address({ initialValue, errors }: { initialValue: { address: string; mapsUrl: string }; errors?: { mapsUrl: string } }) {
@@ -1259,6 +1281,20 @@ export function ScreenPatterns() {
           </div>
           <div className="rounded-xl bg-surface p-4">
             <TeamVest initialValue={FREE_VESTS[1]} addLabel="Adicionar cor à quadra" />
+          </div>
+        </Demo>
+      </Block>
+
+      <Block title="Escolha de jogador" note="Uma pessoa com um toque, em seções. A busca ignora acento e maiúscula e também acha pelo nome completo. Quem não pode ser escolhido traz o motivo na linha e continua com o foco do teclado. Durante o envio, todas as linhas esperam.">
+        <Demo>
+          <div className="rounded-xl bg-surface p-4">
+            <GuestGoalkeeper />
+          </div>
+          <div className="rounded-xl bg-surface p-4">
+            <GuestGoalkeeper sections={WAITING_PLAYERS.slice(0, 1)} disabled />
+          </div>
+          <div className="rounded-xl bg-surface p-4">
+            <GuestGoalkeeper sections={[]} />
           </div>
         </Demo>
       </Block>

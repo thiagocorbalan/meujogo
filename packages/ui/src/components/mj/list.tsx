@@ -76,15 +76,17 @@ type ListRowProps = {
   /** Link do roteador do app, para navegar sem recarregar a página. */
   linkComponent?: React.ElementType
   onClick?: () => void
+  /** Bloqueia o toque da linha com `onClick` sem tirar o foco: o motivo, no `meta`, continua ao alcance do teclado. */
+  disabled?: boolean
   /** O botão da linha com `onClick`, para dar o foco a ele. */
   buttonRef?: React.Ref<HTMLButtonElement>
   className?: string
 }
 
-function ListRow({ start, title, meta, end, chevron, self, selected, height = "default", href, linkComponent: Link = "a", onClick, buttonRef, className }: ListRowProps) {
+function ListRow({ start, title, meta, end, chevron, self, selected, height = "default", href, linkComponent: Link = "a", onClick, disabled, buttonRef, className }: ListRowProps) {
   const body = (
     <>
-      {start ? <span className="flex shrink-0 items-center">{start}</span> : null}
+      {start ? <span className="flex shrink-0 items-center group-has-aria-disabled/row:opacity-45">{start}</span> : null}
       <span
         className={cn(
           "flex h-full min-w-0 flex-1 items-center justify-between gap-3 border-b border-line pr-4 group-last/row:border-b-0",
@@ -92,7 +94,7 @@ function ListRow({ start, title, meta, end, chevron, self, selected, height = "d
         )}
       >
         <span className="flex min-w-0 flex-col gap-0.5 text-left">
-          <span className="truncate text-[15px] leading-snug font-bold text-foreground">{title}</span>
+          <span className="truncate text-[15px] leading-snug font-bold text-foreground group-has-aria-disabled/row:text-muted-foreground">{title}</span>
           {meta ? <span className="truncate text-[13px] leading-tight font-medium text-muted-foreground">{meta}</span> : null}
         </span>
         {end || chevron || selected ? (
@@ -106,7 +108,7 @@ function ListRow({ start, title, meta, end, chevron, self, selected, height = "d
     </>
   )
   const rowClass = cn("flex w-full items-center pl-4", HEIGHTS[height], (self || selected) && "bg-tint-6")
-  const interactiveClass = cn(rowClass, "outline-none transition-colors duration-150 hover:bg-tint-6 focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset")
+  const interactiveClass = cn(rowClass, "outline-none transition-colors duration-150 not-aria-disabled:hover:bg-tint-6 focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset")
 
   return (
     <li data-slot="list-row" data-self={self || undefined} className={cn("group/row", className)}>
@@ -115,7 +117,14 @@ function ListRow({ start, title, meta, end, chevron, self, selected, height = "d
           {body}
         </Link>
       ) : onClick ? (
-        <button ref={buttonRef} type="button" aria-current={selected || undefined} onClick={onClick} className={interactiveClass}>
+        <button
+          ref={buttonRef}
+          type="button"
+          aria-current={selected || undefined}
+          aria-disabled={disabled || undefined}
+          onClick={disabled ? undefined : onClick}
+          className={cn(interactiveClass, "aria-disabled:cursor-default")}
+        >
           {body}
         </button>
       ) : (

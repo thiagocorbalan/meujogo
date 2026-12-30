@@ -1,6 +1,6 @@
 import type * as React from "react"
-import { cleanup, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { ListRow, StatusChip } from "./list.tsx"
 
 afterEach(cleanup)
@@ -41,5 +41,18 @@ describe("ListRow", () => {
     const row = screen.getByRole("button", { name: /^Dudu/ })
     expect(row.getAttribute("aria-current")).toBe("true")
     expect(screen.getByRole("img", { name: "Sua escolha" })).toBeDefined()
+  })
+
+  it("does nothing while disabled, but keeps the focus so that the reason can be read", () => {
+    const onClick = vi.fn()
+    render(<ListRow title="Dudu" meta="Lesionado" disabled onClick={onClick} />)
+
+    const row = screen.getByRole("button", { name: /^Dudu/ })
+    row.focus()
+    fireEvent.click(row)
+
+    expect(row.getAttribute("aria-disabled")).toBe("true")
+    expect(document.activeElement).toBe(row)
+    expect(onClick).not.toHaveBeenCalled()
   })
 })

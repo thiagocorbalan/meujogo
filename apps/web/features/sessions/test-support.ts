@@ -1,4 +1,4 @@
-import type { CurrentSessionResponse, Session } from "@meujogo/shared"
+import type { AttendancePlayer, AttendanceResponse, CurrentSessionResponse, Session } from "@meujogo/shared"
 import { SLUG } from "../players/test-support"
 
 export const SESSIONS_PATH = `/groups/${SLUG}/sessions`
@@ -42,6 +42,44 @@ export function currentOf(fields: Partial<CurrentSessionResponse> = {}): Current
     session: null,
     suggestedStartsAt: null,
     newSession: { plannedMatches: 6, matchDurationMin: 10 },
+    ...fields,
+  }
+}
+
+let listed = 0
+
+export function attendancePlayerOf(fields: Partial<AttendancePlayer> = {}): AttendancePlayer {
+  listed += 1
+  return {
+    id: `11111111-1111-4111-8111-${String(listed).padStart(12, "0")}`,
+    name: "Lucas Andrade",
+    nickname: null,
+    avatarUrl: null,
+    position: "outfield",
+    type: "regular",
+    elo: 1200,
+    isMe: false,
+    status: null,
+    queuePosition: null,
+    teamId: null,
+    ...fields,
+  }
+}
+
+/** Read at noon of the day of `sessionOf`, long before the deadline. */
+export function attendanceOf(fields: Partial<AttendanceResponse> = {}): AttendanceResponse {
+  return {
+    players: [],
+    counter: {
+      outfieldConfirmed: 12,
+      teamCount: 2,
+      missingForNextTeam: 3,
+      goalkeepersConfirmed: 1,
+      goalkeeperLimit: 3,
+    },
+    openSpots: [],
+    me: null,
+    serverNow: "2026-11-10T15:00:00.000Z",
     ...fields,
   }
 }

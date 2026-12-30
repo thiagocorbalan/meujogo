@@ -31,6 +31,34 @@ describe("pickCurrentSession", () => {
     expect(pickCurrentSession([nextWeek, today], now)).toBe(today)
   })
 
+  describe.each(["preparing", "drawn"] as const)(
+    "with a %s one that never started",
+    (status) => {
+      const missed = session("2026-12-29T20:00:00-03:00", status)
+      const lastSecond = new Date("2026-12-29T23:59:59-03:00")
+      const midnight = new Date("2026-12-30T00:00:00-03:00")
+
+      it("keeps it until the last second of its day in São Paulo", () => {
+        expect(pickCurrentSession([missed, nextWeek], lastSecond)).toBe(missed)
+      })
+
+      it("gives way to the next one as soon as its day is over", () => {
+        expect(pickCurrentSession([missed, nextWeek], midnight)).toBe(nextWeek)
+      })
+
+      it("keeps it while there is no next one", () => {
+        expect(pickCurrentSession([missed], midnight)).toBe(missed)
+      })
+
+      it("gives way to the one in progress", () => {
+        expect(pickCurrentSession([missed, nextWeek, rolling], midnight)).toBe(
+          rolling
+        )
+        expect(pickCurrentSession([missed, rolling], lastSecond)).toBe(rolling)
+      })
+    }
+  )
+
   it("answers null without any", () => {
     expect(pickCurrentSession([], now)).toBeNull()
   })

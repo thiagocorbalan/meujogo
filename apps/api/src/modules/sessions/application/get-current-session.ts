@@ -1,5 +1,5 @@
 import { pickCurrentSession } from "../domain/current-session.js"
-import { oneWeekAfter } from "../domain/game-day.js"
+import { nextWeeklyDate } from "../domain/game-day.js"
 import { countPlannedMatches } from "../domain/planned-matches.js"
 import type { Session } from "../domain/session.js"
 import type { CurrentSessionReader } from "./ports/current-session-reader.js"
@@ -28,7 +28,7 @@ export class GetCurrentSession {
     ])
     return {
       session: pickCurrentSession(candidates, now),
-      suggestedStartsAt: latestStart && oneWeekAfter(latestStart),
+      suggestedStartsAt: latestStart && nextWeeklyDate(latestStart, now),
       newSession: {
         plannedMatches: countPlannedMatches(config),
         matchDurationMin: config.matchDurationMin,

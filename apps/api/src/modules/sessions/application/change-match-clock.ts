@@ -1,5 +1,5 @@
 import { applyMatchCommand, type ClockCommand } from "@meujogo/engines"
-import { MAX_PAUSES } from "@meujogo/shared"
+import { MAX_REQUESTED_PAUSES } from "@meujogo/shared"
 import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { requirePausesWithinLimit } from "../domain/match.js"
@@ -27,7 +27,7 @@ export class ChangeMatchClock {
         (pause) => !state.clock.pauses.includes(pause)
       )
       if (changed.length === 0) return false
-      requirePausesWithinLimit(clock.pauses.length, MAX_PAUSES)
+      requirePausesWithinLimit(clock.pauses.length, MAX_REQUESTED_PAUSES)
       for (const pause of changed) {
         await this.writer.savePause(ref, toPause(pause, now.getTime()))
       }

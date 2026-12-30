@@ -3,6 +3,7 @@ import {
   nextMatchSchema,
   type NextMatch as NextMatchResponse,
 } from "@meujogo/shared"
+import type { GroupRole } from "../../../kernel/group-role.js"
 import { IMAGE_STORE, type ImageStore } from "../../../kernel/image-store.js"
 import { GetNextMatch } from "../application/get-next-match.js"
 import type { RosterPlayer } from "../application/ports/attendance-roster.js"
@@ -17,8 +18,11 @@ export class NextMatchPresenter {
   ) {}
 
   /** The schema is what keeps the account and the attributes from leaving. */
-  async show(ref: SessionRef, userId: string): Promise<NextMatchResponse> {
-    const view = await this.getNextMatch.execute(ref)
+  async show(
+    ref: SessionRef,
+    { userId, role }: { readonly userId: string; readonly role: GroupRole }
+  ): Promise<NextMatchResponse> {
+    const view = await this.getNextMatch.execute({ ...ref, role })
     const { rotation, newTeam } = view
     const toResponse = (player: RosterPlayer) =>
       toPlayerResponse(player, { userId, images: this.images })

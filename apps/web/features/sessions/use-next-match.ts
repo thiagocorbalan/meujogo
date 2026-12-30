@@ -1,5 +1,5 @@
 import { useState } from "react"
-import type { FieldSide, NextMatch } from "@meujogo/shared"
+import type { FieldSide, NextMatch, PlayerIdentity } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { codeOf, errorText } from "../../lib/api-client"
@@ -120,7 +120,7 @@ export function useNextMatch({ slug, gap, email, starting }: NextMatchOptions) {
   function chooseQueueTeam(teamId: string) {
     if (lastMatchId === null || teamId === rotation?.team.id || !begin()) return
     ownWrite.begin()
-    queueing.mutate({ matchId: lastMatchId, teamId }, { onSettled: ownWrite.end })
+    queueing.mutate({ matchId: lastMatchId, teamId, currentTeamId: rotation?.team.id ?? null }, { onSettled: ownWrite.end })
   }
 
   /** What was read again, when it is still what the person saw when they tapped. */
@@ -136,15 +136,15 @@ export function useNextMatch({ slug, gap, email, starting }: NextMatchOptions) {
     if (lastMatchId === null || leavingIds.length !== rotation?.leavingCount || !begin()) return
     checking.mutate(undefined, {
       onSuccess: (answers) => {
-        if (unchanged(answers)) saveRotation(lastMatchId)
+        if (unchanged(answers)) saveRotation(lastMatchId, rotation.entering)
       },
     })
   }
 
-  function saveRotation(matchId: string) {
+  function saveRotation(matchId: string, entering: readonly PlayerIdentity[]) {
     ownWrite.begin()
     rotating.mutate(
-      { matchId, leavingPlayerIds: [...leavingIds] },
+      { matchId, leavingPlayerIds: [...leavingIds], enteringPlayerIds: entering.map(({ id }) => id) },
       {
         onSuccess: () => {
           setMarked([])

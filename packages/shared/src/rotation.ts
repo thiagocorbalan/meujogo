@@ -6,7 +6,7 @@ import { GROUP_SETTINGS_RANGES } from "./group-settings.ts"
 import { goalkeeperSlotSchema } from "./setup.ts"
 import { vestColorInputSchema, vestSchema } from "./venues.ts"
 
-const MAX_LEAVING = GROUP_SETTINGS_RANGES.fieldPlayersPerTeam.max
+const MAX_EXCHANGED = GROUP_SETTINGS_RANGES.fieldPlayersPerTeam.max
 /** After the two that every session has. */
 const FIRST_NEW_TEAM = GROUP_SETTINGS_RANGES.maxTeams.min + 1
 
@@ -14,7 +14,8 @@ const TEAM_INVALID = "Time inválido."
 const PLAYER_INVALID = "Jogador inválido."
 const PLAYER_REPEATED = "Este jogador está repetido."
 const LEAVING_REQUIRED = "Escolha quem sai."
-const TOO_MANY_LEAVING = `São no máximo ${String(MAX_LEAVING)} jogadores.`
+const ENTERING_INVALID = "Quem entra é inválido."
+const TOO_MANY_PLAYERS = `São no máximo ${String(MAX_EXCHANGED)} jogadores.`
 const ACTION_REQUIRED = "Escolha quem fica ou cancele."
 const VEST_REQUIRED = "Escolha a cor do time."
 const POSITION_INVALID = "Time novo inválido."
@@ -71,7 +72,10 @@ export const nextMatchSchema = z.object({
       canLeave: z.array(playerIdentitySchema),
     })
     .nullable(),
-  /** `null` when the queue does not fill a team or the session has all of its teams. */
+  /**
+   * Also while a match is played. `null` for who cannot form it, and when the
+   * queue does not fill a team, the session has all of them or no match is to come.
+   */
   newTeam: z
     .object({
       /** Goes back in the request, so that two operators form a single team. */
@@ -106,21 +110,25 @@ export const tiebreakRequestSchema = z.discriminatedUnion(
   }
 )
 
-export const queueTeamRequestSchema = z.object({ teamId: teamIdSchema })
+export const queueTeamRequestSchema = z.object({
+  teamId: teamIdSchema,
+  /** The one that the screen had as chosen. `null` when it had none. */
+  currentTeamId: teamIdSchema.nullable(),
+})
+
+/** Who the screen showed as entering, in order. */
+const enteringPlayerIdsSchema = playersSchema(ENTERING_INVALID)
 
 export const rotationRequestSchema = z.object({
-  leavingPlayerIds: z
-    .array(z.unknown(), LEAVING_REQUIRED)
-    .min(1, LEAVING_REQUIRED)
-    // Before the items, so that a huge list does not answer with an error per item.
-    .max(MAX_LEAVING, TOO_MANY_LEAVING)
-    .pipe(z.array(playerIdSchema).superRefine(rejectRepeated)),
+  leavingPlayerIds: playersSchema(LEAVING_REQUIRED),
+  enteringPlayerIds: enteringPlayerIdsSchema,
 })
 
 export const formTeamRequestSchema = z.object({
   vest: z.object(vestColorInputSchema.shape, VEST_REQUIRED),
   /** The one that `newTeam` had on the screen. */
   position: positionSchema,
+  enteringPlayerIds: enteringPlayerIdsSchema,
 })
 
 export const wrongLeavingCountErrorSchema = apiErrorSchema.extend({
@@ -138,6 +146,17 @@ export type FormTeamRequest = z.infer<typeof formTeamRequestSchema>
 export type WrongLeavingCountError = z.infer<
   typeof wrongLeavingCountErrorSchema
 >
+
+function playersSchema(required: string) {
+  return (
+    z
+      .array(z.unknown(), required)
+      .min(1, required)
+      // Before the items, so that a huge list does not answer with an error per item.
+      .max(MAX_EXCHANGED, TOO_MANY_PLAYERS)
+      .pipe(z.array(playerIdSchema).superRefine(rejectRepeated))
+  )
+}
 
 function rejectRepeated(
   playerIds: readonly string[],

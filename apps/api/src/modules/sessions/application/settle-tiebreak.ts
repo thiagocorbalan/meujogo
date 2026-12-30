@@ -1,8 +1,9 @@
+import { MAX_PAUSES } from "@meujogo/shared"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { InvalidMatchRequestError } from "../domain/match-errors.js"
-import type { Match } from "../domain/match.js"
+import { requireReopeningWithinLimit, type Match } from "../domain/match.js"
 import { NotAwaitingTiebreakError } from "../domain/rotation-errors.js"
 import { toClock, toPause } from "./match-clock.js"
 import type { MatchCloser } from "./match-closer.js"
@@ -66,6 +67,7 @@ export class SettleTiebreak {
     await this.writer.reopenMatch(ref)
     if (match.pauses.some(({ resumedAt }) => resumedAt === null)) return true
 
+    requireReopeningWithinLimit(match.pauses.length, MAX_PAUSES)
     // What went by since the end was not played.
     const resumedAt = Math.max(endedAt, this.now().getTime())
     await this.writer.savePause(

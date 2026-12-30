@@ -9,6 +9,7 @@ import {
   SameTeamError,
   TooManyEventsError,
   TooManyPausesError,
+  TooManyReopeningsError,
 } from "./match-errors.js"
 import { InvalidTransitionError } from "./session-errors.js"
 import { takesIntoTeams, type SessionStatus } from "./session-status.js"
@@ -85,6 +86,14 @@ export function requirePlayersInTeams(
 
 export function requirePausesWithinLimit(count: number, limit: number): void {
   if (count > limit) throw new TooManyPausesError()
+}
+
+/** Each one adds a pause, and every device reads all of them. */
+export function requireReopeningWithinLimit(
+  pauseCount: number,
+  limit: number
+): void {
+  if (pauseCount >= limit) throw new TooManyReopeningsError()
 }
 
 export function requireEventsWithinLimit(count: number): void {

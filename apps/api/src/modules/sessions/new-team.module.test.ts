@@ -38,11 +38,19 @@ async function played(config: Partial<SessionConfig> = {}): Promise<string> {
   return night.play(teamIds, team(0))
 }
 
-const form = (vest: object = BLACK, position = 3, account = "mila") =>
-  night.send(account, "POST", "/teams", { vest, position })
+/** By default, with who is in front of the queue now. */
+const form = (
+  vest: object = BLACK,
+  { account = "mila", enteringPlayerIds = night.queue().slice(0, 3) } = {}
+) =>
+  night.send(account, "POST", "/teams", {
+    vest,
+    position: 3,
+    enteringPlayerIds,
+  })
 
-async function read(): Promise<NextMatch> {
-  const { body } = await night.send("mila", "GET", "/next-match")
+async function read(account = "mila"): Promise<NextMatch> {
+  const { body } = await night.send(account, "GET", "/next-match")
   return nextMatchSchema.parse(body)
 }
 
@@ -56,7 +64,7 @@ async function expectRefused(
   expect(store.tables).toEqual(before)
 }
 
-describe("POST /teams (UC-21, RN-098)", () => {
+describe("POST /teams", () => {
   it("offers the first ones of the queue with the next free color", async () => {
     await played()
     expect((await read()).newTeam).toBeNull()
@@ -122,7 +130,11 @@ describe("POST /teams (UC-21, RN-098)", () => {
     await played({ maxTeams: 6 })
     night.enqueue(["Two", "Three", "Four", "Five", "Six"])
 
-    const answers = await Promise.all([form(BLUE), form(BLACK, 3, "ana")])
+    const enteringPlayerIds = night.queue().slice(0, 3)
+    const answers = await Promise.all([
+      form(BLUE),
+      form(BLACK, { account: "ana" }),
+    ])
 
     expect(answers.map(({ status }) => status).toSorted()).toEqual([200, 409])
     expect(answers.find(({ status }) => status === 409)?.body).toEqual({
@@ -130,9 +142,49 @@ describe("POST /teams (UC-21, RN-098)", () => {
       message: "Outra pessoa já formou esse time.",
     })
     const saved = structuredClone(store.tables)
-    const [first, second] = [await form(BLUE), await form(BLACK)]
+    const [first, second] = [
+      await form(BLUE, { enteringPlayerIds }),
+      await form(BLACK, { enteringPlayerIds }),
+    ]
     expect([first.status, second.status].toSorted()).toEqual([200, 409])
     expect(store.tables).toEqual(saved)
+  })
+
+  it("refuses when the queue is not the one that the person saw", async () => {
+    await played()
+    const [two = "", three = "", four = ""] = night.enqueue([
+      "Two",
+      "Three",
+      "Four",
+    ])
+    const seen = [
+      [queued, two],
+      [two, queued, three],
+      [queued, two, four],
+    ]
+    for (const enteringPlayerIds of seen) {
+      await expectRefused(() => form(BLUE, { enteringPlayerIds }), 409, {
+        code: "entering_players_changed",
+        message: "Quem entra mudou. Confira de novo.",
+      })
+    }
+    await form(BLUE)
+    await expectRefused(
+      () => form(BLUE, { enteringPlayerIds: [two, three, four] }),
+      409,
+      { code: "team_already_formed" }
+    )
+  })
+
+  it("is offered during a match, and only to who can form it", async () => {
+    await played({ leftoverPolicy: "substitution_only" })
+    night.enqueue(["Two", "Three"])
+    await night.send("mila", "POST", "/matches", {
+      teamAId: team(0),
+      teamBId: team(1),
+    })
+    expect(await read()).toMatchObject({ step: null, newTeam: { position: 3 } })
+    expect((await read("pedro")).newTeam).toBeNull()
   })
 
   it("refuses a color that looks like the one of another team", async () => {

@@ -73,7 +73,7 @@ describe("what is chosen between two matches", () => {
     await expectToldOnce("saveQueueTeam", {
       method: "PUT",
       path: `/matches/${matchId}/queue-team`,
-      body: { teamId: teamIds[0] },
+      body: { teamId: teamIds[0], currentTeamId: null },
       changes: ["session"],
     })
   })
@@ -85,7 +85,7 @@ describe("what is chosen between two matches", () => {
     await expectToldOnce("saveMoves", {
       method: "POST",
       path: `/matches/${matchId}/rotation`,
-      body: { leavingPlayerIds: leaving },
+      body: { leavingPlayerIds: leaving, enteringPlayerIds: night.queue() },
       changes: ["attendance", "teams"],
     })
   })
@@ -97,7 +97,11 @@ describe("what is chosen between two matches", () => {
     await expectToldOnce("joinTeam", {
       method: "POST",
       path: "/teams",
-      body: { vest: { name: "Azul", hex: "#2F6FD6" }, position: 3 },
+      body: {
+        vest: { name: "Azul", hex: "#2F6FD6" },
+        position: 3,
+        enteringPlayerIds: night.queue(),
+      },
       changes: ["attendance", "teams"],
     })
   })

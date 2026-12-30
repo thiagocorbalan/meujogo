@@ -1,7 +1,9 @@
 import { HttpStatus } from "@nestjs/common"
 import type { DomainErrorResponses } from "../../../http/domain-error-response.js"
 import {
+  EnteringPlayersChangedError,
   NotAwaitingTiebreakError,
+  QueueTeamChangedError,
   QueueTeamMissingError,
   QueueTooShortError,
   RotationAlreadyAppliedError,
@@ -27,6 +29,14 @@ export const ROTATION_ERROR_RESPONSES: DomainErrorResponses = {
   [new QueueTeamMissingError().code]: {
     status: HttpStatus.CONFLICT,
     message: "Escolha primeiro em qual time a fila entra.",
+  },
+  [new QueueTeamChangedError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Outra pessoa já escolheu o time que recebe a fila.",
+  },
+  [new EnteringPlayersChangedError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Quem entra mudou. Confira de novo.",
   },
   [new WrongLeavingCountError(0).code]: {
     status: HttpStatus.CONFLICT,

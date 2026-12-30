@@ -222,7 +222,7 @@ describe("who was marked to leave", () => {
 
     await pass(SETTLED_MS)
     await tap("Confirmar quem sai")
-    expect(api.writes()).toEqual([{ route: ROUTES.rotate, body: { leavingPlayerIds: [ana.id] } }])
+    expect(api.writes()).toEqual([{ route: ROUTES.rotate, body: { leavingPlayerIds: [ana.id], enteringPlayerIds: [gil.id] } }])
   })
 
   test("is told to be of no use when the queue goes to the other team", async () => {
@@ -291,7 +291,8 @@ describe("the team that was being formed", () => {
 
     await pass(SETTLED_MS)
     await tap(form)
-    expect(api.writes()).toEqual([{ route: ROUTES.formTeam, body: { vest, position: 4 } }])
+    const enteringPlayerIds = withNewTeam(offer).newTeam?.players.map(({ id }) => id)
+    expect(api.writes()).toEqual([{ route: ROUTES.formTeam, body: { vest, position: 4, enteringPlayerIds } }])
   })
 
   test("forms nothing in a color that another team took before the tap got to the API", async () => {

@@ -86,9 +86,14 @@ describe("the choices between two matches", () => {
     expect(
       tiebreakRequestSchema.parse({ action: "advance", teamId: id })
     ).toEqual({ action: "advance", teamId: idOf(1) })
-    expect(queueTeamRequestSchema.parse({ teamId: id }).teamId).toBe(idOf(1))
     expect(
-      issuesOf(rotationRequestSchema, { leavingPlayerIds: [id, idOf(1)] })
+      queueTeamRequestSchema.parse({ teamId: id, currentTeamId: id })
+    ).toEqual({ teamId: idOf(1), currentTeamId: idOf(1) })
+    expect(
+      issuesOf(rotationRequestSchema, {
+        leavingPlayerIds: [id, idOf(1)],
+        enteringPlayerIds: [idOf(2)],
+      })
     ).toEqual([["leavingPlayerIds.1", "Este jogador está repetido."]])
   })
 
@@ -111,11 +116,47 @@ describe("the choices between two matches", () => {
   ])(
     "refuses a list of who leaves that is not one",
     (leavingPlayerIds, text) => {
-      expect(issuesOf(rotationRequestSchema, { leavingPlayerIds })).toEqual([
-        ["leavingPlayerIds", text],
-      ])
+      const enteringPlayerIds = [idOf(2)]
+      expect(
+        issuesOf(rotationRequestSchema, { leavingPlayerIds, enteringPlayerIds })
+      ).toEqual([["leavingPlayerIds", text]])
     }
   )
+})
+
+describe("what the person saw", () => {
+  const vest = { name: "Lima", hex: "#AADD00" }
+
+  it.each([
+    [undefined, "enteringPlayerIds", "Quem entra é inválido."],
+    [[], "enteringPlayerIds", "Quem entra é inválido."],
+    [
+      Array(5000).fill("junk"),
+      "enteringPlayerIds",
+      "São no máximo 11 jogadores.",
+    ],
+    [["junk"], "enteringPlayerIds.0", "Jogador inválido."],
+    [[idOf(2), idOf(2)], "enteringPlayerIds.1", "Este jogador está repetido."],
+  ])("refuses a list of who enters that is not one", (entering, path, text) => {
+    const leavingPlayerIds = [idOf(1)]
+    for (const [schema, request] of [
+      [rotationRequestSchema, { leavingPlayerIds }],
+      [formTeamRequestSchema, { vest, position: 3 }],
+    ] as const) {
+      expect(
+        issuesOf(schema, { ...request, enteringPlayerIds: entering })
+      ).toEqual([[path, text]])
+    }
+  })
+
+  it("takes no team as chosen, but not a request that does not tell it", () => {
+    const teamId = idOf(1)
+    const none = { teamId, currentTeamId: null }
+    expect(queueTeamRequestSchema.parse(none)).toEqual(none)
+    expect(issuesOf(queueTeamRequestSchema, { teamId })).toEqual([
+      ["currentTeamId", "Time inválido."],
+    ])
+  })
 })
 
 describe("formTeamRequestSchema", () => {
@@ -124,14 +165,19 @@ describe("formTeamRequestSchema", () => {
       formTeamRequestSchema.parse({
         position: 3,
         vest: { name: " Lima ", hex: "#aadd00" },
-      })
-    ).toEqual({ position: 3, vest: { name: "Lima", hex: "#AADD00" } })
+        enteringPlayerIds: [idOf(1)],
+      }).vest
+    ).toEqual({ name: "Lima", hex: "#AADD00" })
   })
 
   it.each([2, 7, 3.5, undefined])("refuses the position %s", (position) => {
     const vest = { name: "Lima", hex: "#AADD00" }
-    expect(issuesOf(formTeamRequestSchema, { vest, position })).toEqual([
-      ["position", "Time novo inválido."],
-    ])
+    expect(
+      issuesOf(formTeamRequestSchema, {
+        vest,
+        position,
+        enteringPlayerIds: [idOf(1)],
+      })
+    ).toEqual([["position", "Time novo inválido."]])
   })
 })

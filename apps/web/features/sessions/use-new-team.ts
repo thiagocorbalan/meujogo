@@ -100,7 +100,7 @@ export function useNewTeam({ slug, sessionId, email, next, ownWrite }: NewTeamOp
     setIsForming(true)
     ownWrite.begin()
     forming.mutate(
-      { vest: { name, hex }, position },
+      { vest: { name, hex }, position, enteringPlayerIds: offer.players.map(({ id }) => id) },
       {
         onSuccess: (now) => {
           setPosition(null)

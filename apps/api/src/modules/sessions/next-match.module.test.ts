@@ -55,10 +55,28 @@ async function read(account = "mila"): Promise<NextMatch> {
 
 const start = () =>
   send("mila", "POST", "/matches", { teamAId: team(0), teamBId: team(1) })
-const rotate = (matchId: string, leavingPlayerIds: string[], account = "ana") =>
-  send(account, "POST", `/matches/${matchId}/rotation`, { leavingPlayerIds })
-const chooseTeam = (matchId: string, teamId: string, account = "mila") =>
-  send(account, "PUT", `/matches/${matchId}/queue-team`, { teamId })
+/** By default, with who is in front of the queue now. */
+const rotate = (
+  matchId: string,
+  leavingPlayerIds: string[],
+  {
+    account = "ana",
+    enteringPlayerIds = night.queue().slice(0, leavingPlayerIds.length),
+  } = {}
+) =>
+  send(account, "POST", `/matches/${matchId}/rotation`, {
+    leavingPlayerIds,
+    enteringPlayerIds,
+  })
+const chooseTeam = (
+  matchId: string,
+  teamId: string,
+  currentTeamId: string | null = null
+) =>
+  send("mila", "PUT", `/matches/${matchId}/queue-team`, {
+    teamId,
+    currentTeamId,
+  })
 
 /** Refused, and nothing was written. */
 async function expectRefused(
@@ -82,18 +100,28 @@ describe("access to what comes between two matches (RN-001, RN-002)", () => {
   const vest = { name: "Azul", hex: "#2F6FD6" }
   const routes = [
     ["GET", "/next-match", undefined, "player"],
-    ["POST", "/teams", { vest, position: 3 }, "moderator"],
+    [
+      "POST",
+      "/teams",
+      { vest, position: 3, enteringPlayerIds: [UNKNOWN_ID] },
+      "moderator",
+    ],
     [
       "POST",
       "/matches/:id/tiebreak",
       { action: "advance", teamId: UNKNOWN_ID },
       "moderator",
     ],
-    ["PUT", "/matches/:id/queue-team", { teamId: UNKNOWN_ID }, "moderator"],
+    [
+      "PUT",
+      "/matches/:id/queue-team",
+      { teamId: UNKNOWN_ID, currentTeamId: null },
+      "moderator",
+    ],
     [
       "POST",
       "/matches/:id/rotation",
-      { leavingPlayerIds: [UNKNOWN_ID] },
+      { leavingPlayerIds: [UNKNOWN_ID], enteringPlayerIds: [UNKNOWN_ID] },
       "admin",
     ],
   ] as const
@@ -131,7 +159,7 @@ describe("access to what comes between two matches (RN-001, RN-002)", () => {
   )
 })
 
-describe("GET /next-match (UC-20)", () => {
+describe("GET /next-match", () => {
   it("awaits nothing before the first match nor during one", async () => {
     drawn()
     const nothing = {
@@ -208,7 +236,7 @@ describe("GET /next-match (UC-20)", () => {
     expect((await start()).status).toBe(201)
   })
 
-  it("asks nothing after the last planned match (RN-070)", async () => {
+  it("asks nothing after the last planned match", async () => {
     drawn()
     planned(1)
     const matchId = await night.play(teamIds, team(0))
@@ -271,15 +299,22 @@ describe("POST /rotation (RN-095, RN-096)", () => {
     night.enqueue(["Second"])
     const matchId = await night.play(teamIds, team(0))
     const [a = "", b = "", c = ""] = members(1)
+    const enteringPlayerIds = night.queue()
     await rotate(matchId, [a, b])
     const saved = structuredClone(store.tables)
 
-    expect((await rotate(matchId, [b, a])).status).toBe(200)
+    const again = await rotate(matchId, [b, a], { enteringPlayerIds })
+    expect(again.status).toBe(200)
     expect(store.tables).toEqual(saved)
-    await expectRefused(() => rotate(matchId, [a, c]), 409, ALREADY_APPLIED)
+    for (const another of [
+      () => rotate(matchId, [a, c], { enteringPlayerIds }),
+      () => rotate(matchId, [a, b], { enteringPlayerIds: [queued, c] }),
+    ]) {
+      await expectRefused(another, 409, ALREADY_APPLIED)
+    }
 
     await start()
-    expect(await rotate(matchId, [a, b])).toMatchObject({
+    expect(await rotate(matchId, [a, b], { enteringPlayerIds })).toMatchObject({
       status: 200,
       body: { step: null },
     })
@@ -308,6 +343,23 @@ describe("POST /rotation (RN-095, RN-096)", () => {
     }
   })
 
+  it("refuses when the queue is not the one that the person saw", async () => {
+    drawn()
+    const [second = ""] = night.enqueue(["Second"])
+    const matchId = await night.play(teamIds, team(0))
+    const leaving = members(1).slice(0, 2)
+    for (const seen of [[queued], [second, queued], [queued, UNKNOWN_ID]]) {
+      await expectRefused(
+        () => rotate(matchId, leaving, { enteringPlayerIds: seen }),
+        409,
+        {
+          code: "entering_players_changed",
+          message: "Quem entra mudou. Confira de novo.",
+        }
+      )
+    }
+  })
+
   it("two admins at once apply only one choice", async () => {
     drawn()
     const matchId = await night.play(teamIds, team(0))
@@ -315,7 +367,7 @@ describe("POST /rotation (RN-095, RN-096)", () => {
 
     const answers = await Promise.all([
       rotate(matchId, [a]),
-      rotate(matchId, [b], "olga"),
+      rotate(matchId, [b], { account: "olga" }),
     ])
 
     expect(answers.map(({ status }) => status).toSorted()).toEqual([200, 409])
@@ -406,8 +458,9 @@ describe("PUT /queue-team (RN-095)", () => {
       message: "Escolha primeiro em qual time a fila entra.",
     })
 
-    for (const teamId of teamIds) {
-      expect(await chooseTeam(matchId, teamId)).toMatchObject({
+    for (const [index, teamId] of teamIds.entries()) {
+      const current = teamIds[index - 1] ?? null
+      expect(await chooseTeam(matchId, teamId, current)).toMatchObject({
         status: 200,
         body: {
           step: "leaving",
@@ -417,10 +470,23 @@ describe("PUT /queue-team (RN-095)", () => {
     }
     await rotate(matchId, members(1).slice(0, 1))
     await expectRefused(
-      () => chooseTeam(matchId, team(0)),
+      () => chooseTeam(matchId, team(0), team(1)),
       409,
       ALREADY_APPLIED
     )
+  })
+
+  it("does not write over what another operator chose meanwhile", async () => {
+    drawn()
+    const matchId = await night.play(teamIds)
+    await chooseTeam(matchId, team(0))
+
+    await expectRefused(() => chooseTeam(matchId, team(1)), 409, {
+      code: "queue_team_changed",
+      message: "Outra pessoa já escolheu o time que recebe a fila.",
+    })
+    expect((await chooseTeam(matchId, team(0))).status).toBe(200)
+    expect((await read()).rotation?.team.id).toBe(team(0))
   })
 
   it("refuses a team of another match, and any team when the score chose it", async () => {

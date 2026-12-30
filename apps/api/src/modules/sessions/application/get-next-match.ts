@@ -6,6 +6,7 @@ import {
 } from "@meujogo/engines"
 import { VEST_PALETTE, comparableVestName } from "@meujogo/shared"
 import { NotFoundError } from "../../../kernel/domain-error.js"
+import { hasMinimumRole, type GroupRole } from "../../../kernel/group-role.js"
 import { lastFinishedAtOf } from "../domain/match.js"
 import { hasMatchToCome } from "../domain/new-team.js"
 import { awaitsNextMatch, type NextMatchStep } from "../domain/next-match.js"
@@ -52,6 +53,7 @@ export interface NextMatchView {
     readonly leavingCount: number
     readonly canLeave: readonly RosterPlayer[]
   } | null
+  /** Only for who can form it, also while a match is played. */
   readonly newTeam: {
     readonly position: number
     readonly vest: TeamColor
@@ -72,7 +74,10 @@ export class GetNextMatch {
     private readonly now: () => Date
   ) {}
 
-  async execute(ref: SessionRef): Promise<NextMatchView> {
+  async execute({
+    role,
+    ...ref
+  }: SessionRef & { readonly role: GroupRole }): Promise<NextMatchView> {
     // Before the first read: whoever has two answers keeps the later one, which must not know less.
     const serverNow = this.now()
     const session = await this.sessions.find(ref)
@@ -95,7 +100,9 @@ export class GetNextMatch {
         next?.waitingTeamIds.map((id) => valueOf(teamsById, id)) ?? [],
       queue: queueOf(roster.players),
       rotation: describeRotation(between),
-      newTeam: await this.offerTeam(ref, session, between),
+      newTeam: hasMinimumRole(role, "moderator")
+        ? await this.offerTeam(ref, session, between)
+        : null,
       missingGoalkeeperSlots: next
         ? await this.listMissingGoalkeepers(ref, session, roster, next)
         : [],

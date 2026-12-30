@@ -50,11 +50,11 @@ export class RotationController {
   @Get("next-match")
   @RequireGroupRole("player")
   get(
-    @CurrentGroup() { groupId }: GroupAccess,
+    @CurrentGroup() { groupId, role }: GroupAccess,
     @CurrentUser() { id: userId }: AuthenticatedUser,
     @Param("sessionId", UuidParamPipe) sessionId: string
   ): Promise<NextMatchResponse> {
-    return this.nextMatch.show({ groupId, sessionId }, userId)
+    return this.nextMatch.show({ groupId, sessionId }, { userId, role })
   }
 
   @Post("matches/:matchId/tiebreak")
@@ -77,37 +77,37 @@ export class RotationController {
   @Put("matches/:matchId/queue-team")
   @RequireGroupRole("moderator")
   async chooseTeam(
-    @CurrentGroup() { groupId }: GroupAccess,
+    @CurrentGroup() { groupId, role }: GroupAccess,
     @CurrentUser() { id: userId }: AuthenticatedUser,
     @Param("sessionId", UuidParamPipe) sessionId: string,
     @Param("matchId", UuidParamPipe) matchId: string,
     @Body(new ZodValidationPipe(queueTeamRequestSchema))
-    { teamId }: QueueTeamRequest
+    { teamId, currentTeamId }: QueueTeamRequest
   ): Promise<NextMatchResponse> {
     await this.chooseQueueTeam
-      .execute({ groupId, sessionId, matchId }, teamId)
+      .execute({ groupId, sessionId, matchId }, { teamId, currentTeamId })
       .catch(throwAsInvalidMatchField)
-    return this.nextMatch.show({ groupId, sessionId }, userId)
+    return this.nextMatch.show({ groupId, sessionId }, { userId, role })
   }
 
   @Post("matches/:matchId/rotation")
   @HttpCode(HttpStatus.OK)
   @RequireGroupRole("admin")
   async rotate(
-    @CurrentGroup() { groupId }: GroupAccess,
+    @CurrentGroup() { groupId, role }: GroupAccess,
     @CurrentUser() { id: userId }: AuthenticatedUser,
     @Param("sessionId", UuidParamPipe) sessionId: string,
     @Param("matchId", UuidParamPipe) matchId: string,
     @Body(new ZodValidationPipe(rotationRequestSchema))
-    { leavingPlayerIds }: RotationRequest
+    { leavingPlayerIds, enteringPlayerIds }: RotationRequest
   ): Promise<NextMatchResponse> {
     await this.applyRotation
       .execute(
         { groupId, sessionId, matchId },
-        { leavingPlayerIds, changedBy: userId }
+        { leavingPlayerIds, enteringPlayerIds, changedBy: userId }
       )
       .catch(throwAsInvalidMatchField)
-    return this.nextMatch.show({ groupId, sessionId }, userId)
+    return this.nextMatch.show({ groupId, sessionId }, { userId, role })
   }
 
   /** 200 and not 201: a repeated request forms nothing, and has the same answer. */
@@ -115,14 +115,19 @@ export class RotationController {
   @HttpCode(HttpStatus.OK)
   @RequireGroupRole("moderator")
   async form(
-    @CurrentGroup() { groupId }: GroupAccess,
+    @CurrentGroup() { groupId, role }: GroupAccess,
     @CurrentUser() { id: userId }: AuthenticatedUser,
     @Param("sessionId", UuidParamPipe) sessionId: string,
     @Body(new ZodValidationPipe(formTeamRequestSchema))
-    { vest, position }: FormTeamRequest
+    { vest, position, enteringPlayerIds }: FormTeamRequest
   ): Promise<NextMatchResponse> {
     const ref = { groupId, sessionId }
-    await this.formTeam.execute(ref, { vest, position, changedBy: userId })
-    return this.nextMatch.show(ref, userId)
+    await this.formTeam.execute(ref, {
+      vest,
+      position,
+      enteringPlayerIds,
+      changedBy: userId,
+    })
+    return this.nextMatch.show(ref, { userId, role })
   }
 }

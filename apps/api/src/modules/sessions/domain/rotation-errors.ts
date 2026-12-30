@@ -16,6 +16,16 @@ export class QueueTeamMissingError extends DomainError {
   readonly code = "queue_team_missing"
 }
 
+/** Someone else chose the team that receives the queue. */
+export class QueueTeamChangedError extends DomainError {
+  readonly code = "queue_team_changed"
+}
+
+/** The queue is not the one that the person saw. */
+export class EnteringPlayersChangedError extends DomainError {
+  readonly code = "entering_players_changed"
+}
+
 export class WrongLeavingCountError extends DomainError {
   readonly code = "wrong_leaving_count"
   override readonly details: { readonly leavingCount: number }
@@ -34,7 +44,7 @@ export class TeamLimitReachedError extends DomainError {
   readonly code = "team_limit_reached"
 }
 
-/** By someone else, with another color. */
+/** By someone else, with another color or other players. */
 export class TeamAlreadyFormedError extends DomainError {
   readonly code = "team_already_formed"
 }

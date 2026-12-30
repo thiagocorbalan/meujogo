@@ -23,7 +23,7 @@ function form(
     )
 }
 
-describe("requireNewTeam (RN-098)", () => {
+describe("requireNewTeam", () => {
   it("accepts a full team in the next place", () => {
     expect(form({})).not.toThrow()
     expect(form({ matchCount: 5, teamCount: 3 }, 4)).not.toThrow()

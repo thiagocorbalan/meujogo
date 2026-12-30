@@ -1,5 +1,6 @@
 import { openMatchOf, type MatchSummary } from "./match.js"
 import {
+  EnteringPlayersChangedError,
   RotationAlreadyAppliedError,
   RotationPendingError,
 } from "./rotation-errors.js"
@@ -58,4 +59,15 @@ export function requireLastMatch(
   const last = matches.at(-1)
   if (last?.id !== matchId) throw new RotationAlreadyAppliedError()
   return last
+}
+
+/** Nobody enters a team without having been seen by who confirms it. */
+export function requireSeenEntering(
+  entering: readonly string[],
+  seen: readonly string[]
+): void {
+  const isSame =
+    entering.length === seen.length &&
+    entering.every((playerId, index) => playerId === seen[index])
+  if (!isSame) throw new EnteringPlayersChangedError()
 }

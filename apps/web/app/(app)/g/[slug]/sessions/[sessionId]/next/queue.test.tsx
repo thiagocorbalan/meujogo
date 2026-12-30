@@ -93,7 +93,7 @@ describe("who leaves the team that receives the queue", () => {
     fireEvent.click(button(CONFIRM))
     await pass(50)
 
-    expect(api.writes()).toEqual([{ route: ROUTES.rotate, body: { leavingPlayerIds: [ana.id] } }])
+    expect(api.writes()).toEqual([{ route: ROUTES.rotate, body: { leavingPlayerIds: [ana.id], enteringPlayerIds: [enzo.id] } }])
     expect(screen.getByText("Rodízio feito.")).toBeDefined()
     expect(screen.queryByRole("alert")?.textContent).toBeUndefined()
     expect(isOff(start())).toBe(false)
@@ -156,8 +156,8 @@ describe("in a draw, the team that receives the queue", () => {
     await tap("Time Vermelho")
     await tap("Time Amarelo")
     expect(api.writes()).toEqual([
-      { route: ROUTES.queueTeam, body: { teamId: red.id } },
-      { route: ROUTES.queueTeam, body: { teamId: yellow.id } },
+      { route: ROUTES.queueTeam, body: { teamId: red.id, currentTeamId: null } },
+      { route: ROUTES.queueTeam, body: { teamId: yellow.id, currentTeamId: red.id } },
     ])
   })
 })
@@ -193,7 +193,7 @@ describe("the queue", () => {
     await pass(300)
 
     expect(api.writes()).toEqual([
-      { route: ROUTES.formTeam, body: { vest: { name: "Branco", hex: "#FFFFFF" }, position: 4 } },
+      { route: ROUTES.formTeam, body: { vest: { name: "Branco", hex: "#FFFFFF" }, position: 4, enteringPlayerIds: [enzo.id, gil.id] } },
     ])
     expect(screen.getByText("Time Branco formado. Joga depois do Time Amarelo.")).toBeDefined()
     expect(screen.queryByRole("dialog")).toBeNull()

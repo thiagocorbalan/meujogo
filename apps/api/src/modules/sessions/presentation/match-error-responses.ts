@@ -14,6 +14,7 @@ import {
   SessionClosedError,
   TooManyEventsError,
   TooManyPausesError,
+  TooManyReopeningsError,
 } from "../domain/match-errors.js"
 
 export const MATCH_ERROR_RESPONSES: DomainErrorResponses = {
@@ -41,6 +42,10 @@ export const MATCH_ERROR_RESPONSES: DomainErrorResponses = {
   [new TooManyPausesError().code]: {
     status: HttpStatus.CONFLICT,
     message: "Essa partida já teve pausas demais.",
+  },
+  [new TooManyReopeningsError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Essa partida já voltou vezes demais. Escolha quem fica.",
   },
   [new TooManyEventsError().code]: {
     status: HttpStatus.CONFLICT,

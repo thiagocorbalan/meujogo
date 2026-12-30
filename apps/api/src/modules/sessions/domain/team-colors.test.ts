@@ -81,7 +81,7 @@ describe("requireDifferentColors (RN-048)", () => {
   })
 })
 
-describe("nextFreeColor (RN-098)", () => {
+describe("nextFreeColor", () => {
   const next = (
     inUse: readonly { name: string; hex: string }[],
     vestSet = [

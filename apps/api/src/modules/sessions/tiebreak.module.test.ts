@@ -1,4 +1,4 @@
-import { matchSchema, type Match } from "@meujogo/shared"
+import { MAX_PAUSES, matchSchema, type Match } from "@meujogo/shared"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { InMemoryAttendance } from "../../testing/in-memory-attendance.js"
 import {
@@ -81,7 +81,7 @@ const NOT_AWAITING = {
   message: "Essa partida não está esperando desempate.",
 }
 
-describe("choosing who stays (UC-19, RN-093)", () => {
+describe("choosing who stays", () => {
   it("finishes the match as it was when it ended, and the chosen team plays next", async () => {
     const matchId = await drawnMatch({ paused: true })
     const goalkeepers = [
@@ -161,7 +161,7 @@ describe("choosing who stays (UC-19, RN-093)", () => {
   })
 })
 
-describe("cancelling the end (UC-19)", () => {
+describe("cancelling the end", () => {
   it("goes on from the time of the end, as if nobody had ended it", async () => {
     const matchId = await drawnMatch()
     goTo(900)
@@ -202,18 +202,34 @@ describe("cancelling the end (UC-19)", () => {
     expect(store.tables).toEqual(saved)
   })
 
-  it("is not stopped by the limit of pauses", async () => {
+  it("goes beyond the pauses that people can make, up to a limit of its own", async () => {
     const matchId = await drawnMatch()
-    const closed = { resumedAt: at(1), resumeReceivedAt: at(1) }
-    store.tables.matches = store.tables.matches.map((match) => ({
-      ...match,
-      pauses: Array.from({ length: 100 }, (_, index) => ({
-        ...closed,
-        clientEventId: idOf(2000 + index),
-        pausedAt: at(1),
-      })),
-    }))
-    expect(matchIn(await cancel(matchId)).pauses).toHaveLength(101)
+    const paused = (length: number) => {
+      store.tables.matches = store.tables.matches.map((match) => ({
+        ...match,
+        pauses: Array.from({ length }, (_, index) => ({
+          clientEventId: idOf(2000 + index),
+          pausedAt: at(1),
+          resumedAt: at(1),
+          resumeReceivedAt: at(1),
+        })),
+      }))
+    }
+
+    paused(MAX_PAUSES)
+    await expectRefused(() => cancel(matchId), 409, {
+      code: "too_many_reopenings",
+      message: "Essa partida já voltou vezes demais. Escolha quem fica.",
+    })
+    paused(MAX_PAUSES - 1)
+    expect(matchIn(await cancel(matchId)).pauses).toHaveLength(MAX_PAUSES)
+    const { status, body } = await night.send(
+      "mila",
+      "POST",
+      `/matches/${matchId}/pause`,
+      { clientEventId: PAUSE, playedS: 600 }
+    )
+    expect([status, body.code]).toEqual([409, "too_many_pauses"])
   })
 })
 

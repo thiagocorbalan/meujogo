@@ -7,7 +7,7 @@ import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { InvalidMatchRequestError } from "../domain/match-errors.js"
-import { requireLastMatch } from "../domain/next-match.js"
+import { requireLastMatch, requireSeenEntering } from "../domain/next-match.js"
 import {
   QueueTeamMissingError,
   RotationAlreadyAppliedError,
@@ -24,6 +24,8 @@ import type { TeamMoves } from "./team-moves.js"
 
 export interface RotationChoice {
   readonly leavingPlayerIds: readonly string[]
+  /** Who the person saw entering, in order. */
+  readonly enteringPlayerIds: readonly string[]
   readonly changedBy: string
 }
 
@@ -42,8 +44,9 @@ export class ApplyRotation {
 
   async execute(
     { groupId, sessionId, matchId }: MatchRef,
-    { leavingPlayerIds, changedBy }: RotationChoice
+    choice: RotationChoice
   ): Promise<void> {
+    const { leavingPlayerIds, enteringPlayerIds, changedBy } = choice
     const sessionRef = { groupId, sessionId }
     const ref = { ...sessionRef, matchId }
     const hasChanged = await this.transactions.run(async () => {
@@ -55,13 +58,14 @@ export class ApplyRotation {
       }
       const applied = await this.reader.listMoves(ref)
       if (applied.length > 0) {
-        if (isSameChoice(applied, leavingPlayerIds)) return false
+        if (isSameChoice(applied, choice)) return false
         throw new RotationAlreadyAppliedError()
       }
       requireLastMatch(between.matches, matchId)
 
       const { roster } = between
       const rotation = requireReady(between)
+      requireSeenEntering(rotation.enteringPlayerIds, enteringPlayerIds)
       const moves = movesOf(rotation, roster, leavingPlayerIds)
       const author = { changedBy, at: this.now() }
       await this.teamMoves.enter(
@@ -88,11 +92,16 @@ export class ApplyRotation {
 
 function isSameChoice(
   applied: readonly LeftoverMove[],
-  leavingPlayerIds: readonly string[]
+  { leavingPlayerIds, enteringPlayerIds }: RotationChoice
 ): boolean {
   return (
     applied.length === leavingPlayerIds.length &&
-    applied.every(({ playerOutId }) => leavingPlayerIds.includes(playerOutId))
+    applied.length === enteringPlayerIds.length &&
+    applied.every(
+      ({ playerInId, playerOutId }) =>
+        enteringPlayerIds.includes(playerInId) &&
+        leavingPlayerIds.includes(playerOutId)
+    )
   )
 }
 

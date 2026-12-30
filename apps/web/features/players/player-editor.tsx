@@ -18,14 +18,14 @@ import { useQueryClient } from "@tanstack/react-query"
 import { AccountChangedError } from "../../lib/account-errors"
 import { ApiError, errorText, mayHaveBeenWritten } from "../../lib/api-client"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
-import type { ConfirmAccount } from "../access/access-query"
+import { useAccountEmail, type ConfirmAccount } from "../access/access-query"
 import { attributesOf } from "./player-attributes"
 import { PlayerExit } from "./player-exit"
 import { displayName, POSITIONS, readNames, type NameTexts } from "./player-names"
 import {
   createPlayer,
   isPlayerRemoved,
-  refreshPlayers,
+  storePlayer,
   updatePlayer,
   uploadPlayerPhoto,
   useIsSavingPlayers,
@@ -112,6 +112,7 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
   const nicknameRef = useRef<HTMLInputElement>(null)
   const isSaving = useIsSavingPlayers(slug)
   const queryClient = useQueryClient()
+  const email = useAccountEmail()
   const save = usePlayersMutation(slug, {
     unsaved: ({ details }: Saving) =>
       player && !hasChanges(changesOf(player, details)) ? UNSAVED_PHOTO_TEXT : "O cadastro não foi salvo.",
@@ -122,10 +123,11 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
   const hasUnsavedRating = player !== null && !sameAttributes(attributes, attributesOf(player))
 
   /** With the photo still to go, so that the next try goes on from this player instead of creating another. */
-  function keep(saved: PlayerWithAttributes) {
+  async function keep(saved: PlayerWithAttributes) {
     setPlayer(saved)
     if (!player) setAttributes(attributesOf(saved))
-    refreshPlayers(queryClient, slug)
+    // The session is of somebody else, who may not be in the group: reading the list could take the screen away.
+    await storePlayer(queryClient, slug, saved, email)
   }
 
   function updateThisPlayer(changes: UpdatePlayerRequest) {
@@ -308,7 +310,7 @@ const UNSAVED_PHOTO_TEXT = "A foto não foi salva."
 type SavingSteps = {
   confirm: ConfirmAccount
   /** Takes what was saved when the photo was not sent. */
-  keep: (saved: PlayerWithAttributes) => void
+  keep: (saved: PlayerWithAttributes) => Promise<void>
 }
 
 /** The photo goes last, because it needs the player to exist; its failure does not undo the rest. */
@@ -329,7 +331,7 @@ async function savePlayer(
   } catch (photoFailure) {
     // It says nothing about the photo, and whoever reads it is another person.
     if (photoFailure instanceof AccountChangedError) {
-      keep(saved)
+      await keep(saved)
       throw photoFailure
     }
     return { player: saved, photoFailure }

@@ -18,6 +18,8 @@ const identityKey = (id: string) => ["identity", id] as const
 /** What was done to the emblem: another image, `null` to take it away, or nothing. */
 export type EmblemChange = File | null | undefined
 
+const UNSAVED_EMBLEM_TEXT = "O emblema não foi salvo."
+
 type Saving = { changes: UpdateGroupIdentityRequest | null; emblem: EmblemChange }
 
 /** The emblem goes after the rest, so it can fail with the rest saved. */
@@ -45,7 +47,7 @@ export function useSaveIdentity({ group: { id, slug }, email, onDetailsSaved }: 
   return useMutation({
     mutationKey: identityKey(id),
     mutationFn: async ({ changes, emblem }: Saving): Promise<void> => {
-      await confirmAccount(queryClient, email, "A identidade não foi salva.")
+      await confirmAccount(queryClient, email, changes ? "A identidade não foi salva." : UNSAVED_EMBLEM_TEXT)
       if (changes) {
         const saved = await writeIdentity(slug, changes)
         if (isStillSignedIn(queryClient, email)) await storeIdentity(queryClient, slug, saved)
@@ -53,7 +55,7 @@ export function useSaveIdentity({ group: { id, slug }, email, onDetailsSaved }: 
       }
       if (emblem === undefined) return
       try {
-        if (changes) await confirmAccount(queryClient, email, "O emblema não foi salvo.")
+        if (changes) await confirmAccount(queryClient, email, UNSAVED_EMBLEM_TEXT)
         const emblemUrl = emblem ? await uploadEmblem(slug, emblem) : await removeEmblem(slug)
         if (isStillSignedIn(queryClient, email)) await storeEmblem(queryClient, { id, slug }, emblemUrl)
       } catch (error) {

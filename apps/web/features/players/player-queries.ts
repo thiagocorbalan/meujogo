@@ -122,7 +122,7 @@ export function usePlayersMutation<Input, Output>(slug: string, { unsaved, write
     },
     networkMode: "always",
     onSettled: (_output, error) => {
-      // Not sent. A write in steps refreshes by itself what it saved before the one that was not.
+      // Not sent. A write in steps puts by itself in the lists what it saved before the one that was not.
       if (error instanceof AccountNotConfirmedError) return
       void queryClient.invalidateQueries({ queryKey: playersKey(slug) })
       if (isAccessRefused(error)) void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
@@ -171,6 +171,20 @@ async function storePlayers(queryClient: QueryClient, slug: string, saved: reado
   )
   queryClient.setQueryData(playerAttributesQuery(slug).queryKey, (list) =>
     list && { players: list.players.map((player) => savedById.get(player.id) ?? player).toSorted(compareForRating) }
+  )
+}
+
+/** Puts a player that was just created or changed in the lists, without reading them again. */
+export async function storePlayer(
+  queryClient: QueryClient,
+  slug: string,
+  saved: PlayerWithAttributes,
+  sender: string
+): Promise<void> {
+  if (!isStillSignedIn(queryClient, sender)) return
+  await storePlayers(queryClient, slug, [saved])
+  queryClient.setQueryData(playersQuery(slug, true).queryKey, (list) =>
+    !list || list.players.some(({ id }) => id === saved.id) ? list : { players: [...list.players, saved] }
   )
 }
 

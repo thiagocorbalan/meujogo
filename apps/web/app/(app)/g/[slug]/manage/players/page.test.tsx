@@ -5,7 +5,7 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
 import { groupsAs, SESSION } from "../../../../../../features/group-shell/testing"
 import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
-import { expectChangeNotice, OTHER_SESSION, settle, signInOnAnotherTab } from "../../../../../../features/access/test-support"
+import { comeBackToTab, expectChangeNotice, OTHER_SESSION, settle, signInOnAnotherTab } from "../../../../../../features/access/test-support"
 import { ACCESS_QUERY_KEY } from "../../../../../../lib/query-client"
 import Page from "./page"
 
@@ -835,11 +835,9 @@ describe("between saving the player and the photo", () => {
   })
 
   test("the next try sends only the photo when the screen stays, without a connection to read who signed in", async () => {
-    const players = [...everyone]
     const PHOTO = `PUT ${PLAYERS_PATH}/${dudu.id}/photo`
-    const { api, queryClient } = openList("admin", players, {
+    const { api, queryClient } = openList("admin", everyone, {
       [CREATE]: () => {
-        players.push(dudu)
         auth.getSession.mockResolvedValue(OTHER_SESSION)
         return Response.json(dudu, { status: 201 })
       },
@@ -850,6 +848,8 @@ describe("between saving the player and the photo", () => {
     const sheet = await openNewPlayer()
     type("Nome", "Dudu")
     choosePhoto(sheet)
+    const listReads = () => api.reads().filter(({ route }) => route === LIST).length
+    const readsBefore = listReads()
     click("Adicionar")
     await expectChangeNotice("A foto não foi salva.")
     expect(await screen.findByRole("button", { name: /^Dudu/, hidden: true })).toBeDefined()
@@ -858,6 +858,7 @@ describe("between saving the player and the photo", () => {
     await act(settle)
     await waitFor(() => expect(screen.getByRole("button", { name: "Salvar" }).getAttribute("aria-busy")).toBeNull())
     await expectChangeNotice("A foto não foi salva.")
+    expect(listReads()).toBe(readsBefore)
 
     auth.getSession.mockResolvedValue({ data: SESSION, error: null })
     click("Salvar")
@@ -865,6 +866,28 @@ describe("between saving the player and the photo", () => {
     expect(await screen.findByText("Cadastro de Dudu atualizado.")).toBeDefined()
     expect(api.writes().map(({ route }) => route)).toEqual([CREATE, PHOTO])
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  })
+
+  test("a player created late does not get in the list of who signed in meanwhile", async () => {
+    let answer: (response: Response) => void = () => {}
+    const creating = new Promise<Response>((resolve) => (answer = resolve))
+    const { api, queryClient } = openList("admin", everyone, { [CREATE]: () => creating })
+    const sheet = await openNewPlayer()
+    type("Nome", "Dudu")
+    choosePhoto(sheet)
+    await signInOnAnotherTab({ queryClient, ...api, ...auth })
+    auth.getSession.mockResolvedValueOnce({ data: SESSION, error: null })
+    click("Adicionar")
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    await comeBackToTab(queryClient)
+    await screen.findByRole("button", { name: /^Lucão/ })
+
+    answer(Response.json(dudu, { status: 201 }))
+    await act(settle)
+
+    expect(screen.getByRole("button", { name: /^Lucão/ })).toBeDefined()
+    expect(screen.queryByRole("button", { name: /^Dudu/ })).toBeNull()
+    expect(api.writes().map(({ route }) => route)).toEqual([CREATE])
   })
 
   test("somebody else that signs in after the player is changed sends no photo", async () => {

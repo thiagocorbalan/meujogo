@@ -554,6 +554,16 @@ test("another account that took the browser saves nothing", async () => {
   expect(api.writes()).toEqual([])
 })
 
+test("another account that took the browser does not trade the emblem, and is told only of it", async () => {
+  const { api } = await openIdentity()
+  await chooseEmblem()
+  session.getSession.mockResolvedValue(signedInAs("outra@email.com"))
+  save()
+
+  await expectChangeNotice("O emblema não foi salvo.")
+  expect(api.writes()).toEqual([])
+})
+
 describe("between the rest and the emblem", () => {
   async function saveThen(next: unknown) {
     const { api } = await openIdentity()

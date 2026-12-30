@@ -42,6 +42,7 @@ type CourtSavingOptions = {
 }
 
 const UNSAVED_COURT_TEXT = "A quadra não foi salva."
+const UNSAVED_DEFAULT_TEXT = "A quadra padrão não mudou."
 
 /** Saves the court and then, on its own, that it is the default one: the second can fail with the first saved. */
 export function useCourtSaving({ slug, courts, keep, onDetailsSaved }: CourtSavingOptions) {
@@ -50,7 +51,11 @@ export function useCourtSaving({ slug, courts, keep, onDetailsSaved }: CourtSavi
   const creation = useCreation(slug)
   const [wasPartlySaved, setWasPartlySaved] = useState(false)
   const save = useCourtsMutation(slug, {
-    unsaved: () => (creation.isLost() ? MAYBE_SAVED : UNSAVED_COURT_TEXT),
+    unsaved: ({ court, request }: Saving) => {
+      if (creation.isLost()) return MAYBE_SAVED
+      const isOnlyDefaultMissing = court !== null && Object.keys(differencesFrom(court, request)).length === 0
+      return isOnlyDefaultMissing ? UNSAVED_DEFAULT_TEXT : UNSAVED_COURT_TEXT
+    },
     write,
   })
 
@@ -72,7 +77,7 @@ export function useCourtSaving({ slug, courts, keep, onDetailsSaved }: CourtSavi
     }
     onDetailsSaved()
     if (!current || current.isDefault || !shouldBeDefault) return
-    await confirm("A quadra padrão não mudou.")
+    await confirm(UNSAVED_DEFAULT_TEXT)
     await storeCourt(queryClient, slug, await makeCourtDefault(slug, current.id), email)
   }
 

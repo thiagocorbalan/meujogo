@@ -333,6 +333,21 @@ describe("when the answer of the creation is lost", () => {
     expect(routes(api)).toEqual([CREATE])
   })
 
+  test("tells only of the default one when the next try created it, and somebody else signs in", async () => {
+    const { api } = await loseTheAnswer({ wasCreated: false })
+    api.handlers[CREATE] = () => Response.json(sesc, { status: 201 })
+    api.handlers[DEFAULT] = () => refusal(500, "internal_error", "Algo deu errado do nosso lado.")
+    fireEvent.click(byDefault())
+    save()
+    await screen.findByText(/^A quadra foi salva, mas não virou a padrão\./)
+
+    auth.getSession.mockResolvedValue(OTHER_SESSION)
+    save()
+
+    await expectChangeNotice("A quadra padrão não mudou.")
+    expect(routes(api)).toEqual([CREATE, CREATE, DEFAULT])
+  })
+
   test("sends nothing while the list cannot be read", async () => {
     const { api } = await loseTheAnswer({ wasCreated: true })
     api.handlers[LIST] = () => Promise.reject(new TypeError("Failed to fetch"))

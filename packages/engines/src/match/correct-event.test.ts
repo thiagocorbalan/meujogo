@@ -144,6 +144,54 @@ describe("correcting an event", () => {
     expect(correct(state, corrected)).toEqual(refusedAs("assist_not_allowed"))
   })
 
+  describe("when it does not say the assist", () => {
+    const untouched = { ...OWN_GOAL, type: "goal", isPenalty: false } as const
+    const assisted = withGoal({ relatedPlayerId: "bia" })
+
+    it("keeps the one that the goal has, or none", () => {
+      const corrected = { ...untouched, playerId: "kai" }
+      const assistAfter = (state: MatchState) =>
+        stateOf(correct(state, corrected)).events.at(-1)?.relatedPlayerId
+      expect(assistAfter(assisted)).toBe("bia")
+      expect(assistAfter(withGoal())).toBeNull()
+    })
+
+    it("creates nothing when the rest stays as it is", () => {
+      expect(stateOf(correct(assisted, untouched))).toBe(assisted)
+    })
+
+    it.each([
+      ["who assisted is now the author", { playerId: "bia" }],
+      ["the author is now an opponent", { playerId: "caio" }],
+      ["the goal is now of a penalty", { isPenalty: true }],
+    ])("is refused when %s", (_when, change) => {
+      expect(correct(assisted, { ...untouched, ...change })).toEqual(
+        refusedAs("assist_not_allowed")
+      )
+    })
+
+    it("does not take the goalkeeper of a saved penalty for who assisted", () => {
+      const saved = missedPenalty({
+        ...{ clientEventId: "goal-1", result: "saved" },
+        relatedPlayerId: "keo",
+      })
+      const state = stateWith({ events: [saved] })
+      expect(stateOf(correct(state, untouched)).events.at(-1)).toMatchObject({
+        type: "goal",
+        relatedPlayerId: null,
+      })
+    })
+  })
+
+  it("takes the assist away when asked to, or when the type has none", () => {
+    const assisted = withGoal({ relatedPlayerId: "bia" })
+    for (const corrected of [GOAL, OWN_GOAL]) {
+      expect(
+        stateOf(correct(assisted, corrected)).events.at(-1)?.relatedPlayerId
+      ).toBeNull()
+    }
+  })
+
   it("finds who was there when a late pause left the event after the played time", () => {
     const left = { leftAtS: 60 }
     const state = stateWith({

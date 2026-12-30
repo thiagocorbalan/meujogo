@@ -72,11 +72,12 @@ describe("correctEventRequestSchema (RN-068)", () => {
     ).toEqual(ownGoal)
   })
 
-  it("asks for the whole goal, so that no assist is lost in silence", () => {
-    const withoutAssist = { ...goal, assistPlayerId: undefined }
-    expect(issuesOf(correctEventRequestSchema, withoutAssist)).toEqual([
-      ["assistPlayerId", "Jogador inválido."],
-    ])
+  it("tells an assist that was not touched from one that was taken away", () => {
+    const untouched = { ...ownGoal, type: "goal", isPenalty: false }
+    expect(correctEventRequestSchema.parse(untouched)).toEqual(untouched)
+    expect(
+      issuesOf(correctEventRequestSchema, { ...goal, assistPlayerId: "" })
+    ).toEqual([["assistPlayerId", "Jogador inválido."]])
   })
 
   it.each([

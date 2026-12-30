@@ -113,14 +113,15 @@ const correctedEventSchema = z.object({
   playerId: playerIdSchema,
 })
 
-/** The whole event as it has to be. The minute and the match stay the same. */
+/** The event as it has to be. The minute and the match stay the same. */
 export const correctEventRequestSchema = z.discriminatedUnion(
   "type",
   [
     correctedEventSchema.extend({
       type: z.literal("goal"),
       isPenalty: isPenaltySchema,
-      assistPlayerId: playerIdSchema.nullable(),
+      /** Left out, it stays as the server has it. `null` takes it away. */
+      assistPlayerId: playerIdSchema.nullable().optional(),
     }),
     correctedEventSchema.extend({ type: z.literal("own_goal") }),
     correctedEventSchema.extend({

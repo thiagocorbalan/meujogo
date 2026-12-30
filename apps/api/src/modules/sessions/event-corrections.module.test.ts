@@ -227,6 +227,20 @@ describe("PATCH /events/:eventId (UC-15)", () => {
     expect(history().some(({ isVoided }) => isVoided)).toBe(false)
   })
 
+  it("keeps the assist that came in while the admin was changing the author", async () => {
+    await playing()
+    const assist = { assistPlayerId: bia }
+    await match.send("mila", "PUT", `/events/${GOAL}/assist`, assist)
+
+    const { body } = await correct(
+      goalOf(match.player(0, 2), { assistPlayerId: undefined })
+    )
+
+    expect(body.events).toMatchObject([
+      { id: NEW, playerId: match.player(0, 2), relatedPlayerId: bia },
+    ])
+  })
+
   it("creates nothing when nothing changes", async () => {
     await playing()
     const { status, body } = await correct(goalOf(ana))

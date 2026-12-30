@@ -1,5 +1,6 @@
 import { findUnvoidedEvent } from "./find-unvoided-event.ts"
 import { accepted, refused } from "./match-change.ts"
+import { isSameEvent } from "./is-same-event.ts"
 import { eventAt, type NewEvent } from "./new-event.ts"
 import type { MatchChange, MatchEvent, MatchState } from "./types.ts"
 import { withoutEvent } from "./without-event.ts"
@@ -7,7 +8,7 @@ import { withoutEvent } from "./without-event.ts"
 export interface EventCorrection {
   /** The `clientEventId` of the event as it was recorded. */
   readonly eventId: string
-  /** The whole event as it has to be, in the same minute. */
+  /** The event as it has to be, in the same minute. A goal that does not say its assist keeps the one it has. */
   readonly corrected: NewEvent
 }
 
@@ -24,9 +25,10 @@ export function correctEvent(
   }
   const event = findUnvoidedEvent(events, eventId)
   if (!event) return refused("unknown_event")
-  if (isAlready(event, corrected)) return accepted(state)
+  if (isSameEvent(event, corrected)) return accepted(state)
 
-  const result = eventAt(state, corrected, event.minuteS, now)
+  const settled = withKeptAssist(event, corrected)
+  const result = eventAt(state, settled, event.minuteS, now)
   if (!result.accepted) return result
   const voided = withoutEvent(state, eventId)
   return accepted({ ...voided, events: [...voided.events, result.event] })
@@ -41,20 +43,11 @@ export function deleteEvent(state: MatchState, eventId: string): MatchChange {
   return accepted(event.isVoided ? state : withoutEvent(state, eventId))
 }
 
-function isAlready(event: MatchEvent, corrected: NewEvent): boolean {
-  if (event.playerId !== corrected.playerId) return false
-  switch (corrected.type) {
-    case "goal":
-      return (
-        event.type === "goal" &&
-        event.isPenalty === corrected.isPenalty &&
-        event.relatedPlayerId === (corrected.assistPlayerId ?? null)
-      )
-    case "own_goal":
-      return event.type === "own_goal"
-    case "missed_penalty":
-      return (
-        event.type === "missed_penalty" && event.result === corrected.result
-      )
+function withKeptAssist(event: MatchEvent, corrected: NewEvent): NewEvent {
+  if (corrected.type !== "goal" || corrected.assistPlayerId !== undefined) {
+    return corrected
   }
+  // In a missed penalty, the related player is the goalkeeper.
+  const assistPlayerId = event.type === "goal" ? event.relatedPlayerId : null
+  return { ...corrected, assistPlayerId }
 }

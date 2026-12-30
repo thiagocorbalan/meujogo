@@ -59,7 +59,13 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
   const save = useRatePlayers(slug, email)
   // A second tap can come before the screen is drawn again.
   const isSending = useRef(false)
-  const { board, setBoard, wereMarksLost } = useRatingBoard({ groupId: group.id, email, canRate, players: data?.players })
+  const { board, setBoard, wereMarksLost } = useRatingBoard({
+    groupId: group.id,
+    email,
+    canRate,
+    players: data?.players,
+    isSaving: save.isPending,
+  })
   const touchedCount = countTouched(board)
   const guard = useLeaveGuard(touchedCount > 0)
   const [wasEmptySave, setWasEmptySave] = useState(false)

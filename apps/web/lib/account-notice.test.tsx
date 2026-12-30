@@ -2,7 +2,7 @@ import { Toaster, toast } from "@meujogo/ui/components/ui/sonner"
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { AccountChangedError } from "./account-errors"
-import { dismissNoticesOfOthers, warnAccountChanged } from "./account-notice"
+import { dismissNoticesOfOthers, warnAccountChanged, warnAccountChangedMidWrite } from "./account-notice"
 import { NetworkError } from "./api-client"
 import { createQueryClient } from "./query-client"
 
@@ -46,6 +46,20 @@ test("two of them are a single notice", async () => {
   })
 
   await waitFor(() => expect(screen.getByText(NOTICE).textContent).toContain("O jogo não foi cancelado."))
+  expect(screen.getAllByText(NOTICE)).toHaveLength(1)
+})
+
+test.each([
+  ["before", [warnAccountChangedMidWrite, () => warnAccountChanged("O jogo não foi marcado.")]],
+  ["after", [() => warnAccountChanged("O jogo não foi marcado."), warnAccountChangedMidWrite]],
+])("a write on its way that is told %s does not hide what was not saved", async (_, notices) => {
+  for (const warn of notices) {
+    warn()
+    // Sonner shows each one a moment later.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  }
+
+  expect(screen.getByText(NOTICE).textContent).toContain("O jogo não foi marcado.")
   expect(screen.getAllByText(NOTICE)).toHaveLength(1)
 })
 

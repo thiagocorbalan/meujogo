@@ -17,7 +17,7 @@ import { isBlankRules } from "@meujogo/ui/lib/rules-markdown"
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { warnAccountChanged } from "../../lib/account-notice"
+import { warnAccountChanged, warnAccountChangedMidWrite } from "../../lib/account-notice"
 import { fieldErrorsOf } from "../../lib/api-client"
 import { isAnotherSignedIn, useAccess } from "../access/access-query"
 import { SaveFailure } from "../courts/save-failure"
@@ -87,7 +87,9 @@ function GroupRulesEditing({ group: { slug, role }, email }: { group: GroupSumma
   const readingPath = rulesPath(slug)
 
   const warnLostText = useEffectEvent((writer: string) => {
-    if (isChanged && isAnotherSignedIn(queryClient, writer)) warnAccountChanged(UNSAVED_RULES_TEXT)
+    if (!isChanged || !isAnotherSignedIn(queryClient, writer)) return
+    if (save.isPending) warnAccountChangedMidWrite()
+    else warnAccountChanged(UNSAVED_RULES_TEXT)
   })
   // Another account takes this screen away, with what was typed on it.
   useEffect(() => () => warnLostText(email), [email])

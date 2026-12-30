@@ -43,6 +43,15 @@ export function requireTransition(from: SessionStatus, to: SessionStatus) {
   if (!NEXT_STATUSES[from].includes(to)) throw new InvalidTransitionError()
 }
 
+export function hasNotStarted(status: SessionStatus): boolean {
+  return NOT_STARTED_STATUSES.some((notStarted) => notStarted === status)
+}
+
+export function requireNotStarted(status: SessionStatus) {
+  if (STARTED_STATUSES.includes(status)) throw new SessionAlreadyStartedError()
+  if (!hasNotStarted(status)) throw new InvalidTransitionError()
+}
+
 export function requireCancelable(status: SessionStatus) {
   if (STARTED_STATUSES.includes(status)) throw new SessionAlreadyStartedError()
   requireTransition(status, "canceled")

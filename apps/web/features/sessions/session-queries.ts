@@ -7,6 +7,7 @@ import {
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { ApiError, apiGet, apiWrite, codeOf } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
+import { AccountNotConfirmedError, confirmAccount } from "../access/access-query"
 import { courtsKey } from "../courts/court-queries"
 import { groupQuery, isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
 
@@ -47,12 +48,14 @@ export function sessionQuery(slug: string, id: string) {
   })
 }
 
-export function useCreateSession(slug: string) {
+export function useCreateSession(slug: string, email: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: sessionsKey(slug),
-    mutationFn: (request: CreateSessionRequest): Promise<Session> =>
-      apiWrite("POST", sessionsPath(slug), sessionSchema, request),
+    mutationFn: async (request: CreateSessionRequest): Promise<Session> => {
+      await confirmAccount(queryClient, email)
+      return apiWrite("POST", sessionsPath(slug), sessionSchema, request)
+    },
     networkMode: "always",
     onSuccess: (session) => {
       queryClient.setQueryData(sessionQuery(slug, session.id).queryKey, session)
@@ -66,11 +69,14 @@ export function useCreateSession(slug: string) {
   })
 }
 
-export function useCancelSession(slug: string, id: string) {
+export function useCancelSession(slug: string, id: string, email: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: sessionsKey(slug),
-    mutationFn: (): Promise<Session> => apiWrite("POST", `${sessionsPath(slug)}/${id}/cancel`, sessionSchema),
+    mutationFn: async (): Promise<Session> => {
+      await confirmAccount(queryClient, email)
+      return apiWrite("POST", `${sessionsPath(slug)}/${id}/cancel`, sessionSchema)
+    },
     networkMode: "always",
     onSuccess: async (session) => {
       const { queryKey } = sessionQuery(slug, id)
@@ -89,6 +95,8 @@ export function isSavingSession(queryClient: QueryClient, slug: string): boolean
 }
 
 function refreshAfterRefusal(queryClient: QueryClient, slug: string, error: Error): void {
+  // Nothing was sent.
+  if (error instanceof AccountNotConfirmedError) return
   const status = error instanceof ApiError ? error.status : null
   // Without the session of the person, reading would be refused too, and that takes the screen away.
   if (status === 401) return

@@ -31,13 +31,13 @@ import { useNewSession } from "./use-new-session"
 const TITLE = "Novo jogo"
 
 export function NewSessionScreen() {
-  const { group } = useCurrentGroup()
-  if (!group) return null
+  const { group, signedIn } = useCurrentGroup()
+  if (!group || !signedIn) return null
 
-  return isOperatorRole(group.role) ? <Scheduling group={group} /> : <Refused slug={group.slug} />
+  return isOperatorRole(group.role) ? <Scheduling group={group} email={signedIn.account.email} /> : <Refused slug={group.slug} />
 }
 
-function Scheduling({ group: { slug } }: { group: GroupSummary }) {
+function Scheduling({ group: { slug }, email }: { group: GroupSummary; email: string }) {
   const formId = useId()
   const { reload: reloadAccess } = useAccess()
   const current = useQuery(currentSessionQuery(slug))
@@ -46,6 +46,7 @@ function Scheduling({ group: { slug } }: { group: GroupSummary }) {
   const running = current.data?.session?.status === "in_progress" ? current.data.session : null
   const { formRef, draft, errors, edit, submit, isLocked, isSaving, failure, sameDay } = useNewSession({
     slug,
+    email,
     defaults: defaultDraft(current.data, activeCourts),
     isBlocked: running !== null,
   })

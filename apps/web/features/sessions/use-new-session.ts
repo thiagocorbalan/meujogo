@@ -17,13 +17,15 @@ import { isSavingSession, useCreateSession } from "./session-queries"
 
 type NewSessionOptions = {
   slug: string
+  /** Of the account that fills the form. */
+  email: string
   /** What fills the form until the person changes it. */
   defaults: NewSessionDraft
   /** There is a game in progress. */
   isBlocked: boolean
 }
 
-export function useNewSession({ slug, defaults, isBlocked }: NewSessionOptions) {
+export function useNewSession({ slug, email, defaults, isBlocked }: NewSessionOptions) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const formRef = useRef<HTMLFormElement>(null)
@@ -32,7 +34,7 @@ export function useNewSession({ slug, defaults, isBlocked }: NewSessionOptions) 
   const [question, setQuestion] = useState<SameDayQuestion | null>(null)
   const [isAsking, setIsAsking] = useState(false)
   const [isLeaving, setIsLeaving] = useState(false)
-  const creation = useCreateSession(slug)
+  const creation = useCreateSession(slug, email)
 
   const draft = { ...defaults, ...edits }
   const isLocked = isBlocked && !isLeaving

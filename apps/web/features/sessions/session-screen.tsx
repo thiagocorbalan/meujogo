@@ -23,12 +23,16 @@ import { sessionQuery } from "./session-queries"
 
 export function SessionScreen() {
   const { sessionId } = useParams<{ sessionId: string }>()
-  const { group } = useCurrentGroup()
+  const { group, signedIn } = useCurrentGroup()
 
-  return group ? <Game key={sessionId} group={group} id={sessionId} /> : null
+  return group && signedIn ? (
+    <Game key={sessionId} group={group} id={sessionId} email={signedIn.account.email} />
+  ) : null
 }
 
-function Game({ group: { slug, role }, id }: { group: GroupSummary; id: string }) {
+type GameProps = { group: GroupSummary; id: string; email: string }
+
+function Game({ group: { slug, role }, id, email }: GameProps) {
   const { data: session, error, refetch } = useQuery(sessionQuery(slug, id))
 
   if (session === undefined) return error ? <LoadError onRetry={() => void refetch()} /> : <SessionLoading />
@@ -38,7 +42,7 @@ function Game({ group: { slug, role }, id }: { group: GroupSummary; id: string }
       {session.status === "canceled" ? <CanceledNotice /> : null}
       <WhenAndWhere session={session} />
       <SessionDetails session={session} />
-      {isAdminRole(role) ? <CancelSession slug={slug} session={session} /> : null}
+      {isAdminRole(role) ? <CancelSession slug={slug} session={session} email={email} /> : null}
     </div>
   )
 }

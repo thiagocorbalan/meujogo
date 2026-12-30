@@ -18,9 +18,11 @@ import { SaveButton } from "../forms/save-button"
 import { weekday } from "./game-clock"
 import { isSavingSession, useCancelSession } from "./session-queries"
 
-export function CancelSession({ slug, session }: { slug: string; session: Session }) {
+type CancelSessionProps = { slug: string; session: Session; email: string }
+
+export function CancelSession({ slug, session, email }: CancelSessionProps) {
   const queryClient = useQueryClient()
-  const cancellation = useCancelSession(slug, session.id)
+  const cancellation = useCancelSession(slug, session.id, email)
   const [isAsking, setIsAsking] = useState(false)
   const isDone = useRef(false)
   const canCancel = session.status === "preparing" || session.status === "drawn"

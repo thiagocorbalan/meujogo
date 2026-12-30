@@ -190,6 +190,8 @@ test("the teams of the draw are asked about once the person is signed in again",
   await comeBackToTab()
   act(() => FakeEventSource.last.send("ready"))
   await pass(350)
+  // The check before this one was a moment ago.
+  await pass(6_000)
 
   expect(api.writes().slice(before).map(({ body }) => (body as DrawPreviewRequest).keepTeams)).toEqual([true])
 })

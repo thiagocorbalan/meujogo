@@ -84,6 +84,15 @@ export async function hear() {
   await pass(0)
 }
 
+/** The least time between two checks. */
+export const GAP_MS = 6_000
+
+/** Long enough since the last check for the next one to be made at once. */
+export async function passGap() {
+  await pass(GAP_MS)
+  await pass(0)
+}
+
 /** Before each test. The file of the test is the one that replaces `lib/auth-client`. */
 export function signInToDraw() {
   vi.useFakeTimers()

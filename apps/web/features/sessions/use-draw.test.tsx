@@ -15,6 +15,7 @@ import {
   duda,
   enzo,
   first,
+  GAP_MS,
   hear,
   leaveDraw,
   missing,
@@ -22,6 +23,7 @@ import {
   openDraw,
   other,
   pass,
+  passGap,
   PREVIEW,
   SAVE,
   signInToDraw,
@@ -102,6 +104,7 @@ describe("teams that are not saved, when somebody else changes the game", () => 
     await pass(0)
     expect(result.current.failure).toBeNull()
     answerPreview(changed)
+    await passGap()
     await hear()
     expect(result.current.failure?.message).toBe(CHANGED)
   })
@@ -163,6 +166,7 @@ describe("teams with nothing to save, when somebody else changes the game", () =
     const { response, answer } = later()
     serve(drawnWith(first))
     answerPreview(() => response)
+    await passGap()
     await hear()
     expect(result.current.news).toBe("Carregando os times.")
     answer(Response.json(first))
@@ -240,6 +244,8 @@ describe("a request on its way when somebody else changes the game", () => {
     answerPreview(() => Response.json(other))
     drawing.answer(Response.json(other))
     await pass(0)
+    expect(writes()).toHaveLength(3)
+    await passGap()
     expect(namesOnScreen()).toEqual(namesOf(other))
     expect(result.current.canSave).toBe(true)
     expect(writes()).toHaveLength(4)
@@ -271,7 +277,7 @@ describe("a request on its way when somebody else changes the game", () => {
     handlers[SAVE] = busy
     answerPreview(changed)
     act(() => result.current.save())
-    await pass(0)
+    await passGap()
 
     expect(result.current.failure?.message).toBe(CHANGED)
   })
@@ -296,7 +302,7 @@ describe("a check that fails for now", () => {
     expect(result.current.failure).toBeNull()
 
     answerPreview(changed)
-    await pass(1_999)
+    await pass(GAP_MS - 1)
     expect(writes()).toHaveLength(2)
     await pass(1)
     await pass(0)
@@ -312,15 +318,18 @@ describe("a check that fails for now", () => {
       await pass(0)
       return writes().length - 2
     }
-    expect(await checksAfter(2_000)).toBe(1)
-    expect(await checksAfter(3_999)).toBe(1)
-    expect(await checksAfter(1)).toBe(2)
+    expect(await checksAfter(GAP_MS)).toBe(1)
+    expect(await checksAfter(GAP_MS)).toBe(2)
+    expect(await checksAfter(7_999)).toBe(2)
+    expect(await checksAfter(1)).toBe(3)
+    expect(await checksAfter(15_999)).toBe(3)
+    expect(await checksAfter(1)).toBe(4)
     // In steps, because each check waits for the screen to be drawn.
     for (let time = 0; time < 20; time++) await checksAfter(10_000)
     expect(await checksAfter(0)).toBe(5)
 
     await hear()
-    expect(await checksAfter(2_000)).toBe(7)
+    expect(await checksAfter(GAP_MS)).toBe(7)
   })
 
   test("is not made again when it is refused for good", async () => {
@@ -387,6 +396,7 @@ describe("without teams on the screen", () => {
 
     handlers[ATTENDANCE] = attendanceMissing(0)
     answerPreview(() => Response.json(first))
+    await passGap()
     await hear()
     expect(namesOnScreen()).toEqual(namesOf(first))
   })

@@ -21,6 +21,7 @@ import {
   openDraw,
   other,
   pass,
+  passGap,
   signInToDraw,
 } from "./draw-test-support"
 
@@ -96,8 +97,7 @@ describe("a request that the screen makes by itself, when the login changes righ
     expect(screen.result.current.failure).toBeNull()
 
     vi.mocked(authClient.getSession).mockResolvedValue({ data: SESSION, error: null } as never)
-    await pass(2_000)
-    await pass(0)
+    await passGap()
     expect(screen.result.current.failure?.message).toBe(CHANGED)
   })
 })

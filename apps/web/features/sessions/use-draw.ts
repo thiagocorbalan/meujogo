@@ -198,16 +198,21 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   })
   useEffect(() => openOnce(), [])
 
-  /** The game was read again: takes what somebody else saved, or asks whether what is on the screen still stands. */
-  function check() {
+  /**
+   * The game was read again: takes what somebody else saved, or asks whether what is on the screen still stands.
+   * Returns whether there was something to ask.
+   */
+  function check(): boolean {
     // The game of the last render can be from before the read.
     const latest = queryClient.getQueryData(sessionQuery(slug, session.id).queryKey)
-    if (!latest || hasFailedToOpen || !isUpcoming(latest.status)) return
+    if (!latest || hasFailedToOpen || !isUpcoming(latest.status)) return false
     const saved = latest.teams.length > 0 ? savedBoard(latest) : null
     if (saved && board && hasSamePlaces(saved, board)) confirmTeams(board, { saved })
     else if (saved && !isUnsaved) replaceWithSaved(latest)
     else if (board?.attendanceVersion && !outdated) confirmTeams(board, { attendanceVersion: board.attendanceVersion })
     else if (isShort && hasMissingChanged()) drawInstead()
+    else return false
+    return true
   }
 
   function replaceWithSaved(latest: Session) {

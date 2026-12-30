@@ -22,6 +22,9 @@ Você implementa o front-end de uma issue do Meu Jogo v2, na worktree e nos arqu
 ## Como trabalhar
 
 - TDD com Vitest e Testing Library: teste que falha, código mínimo, refatora.
+- Cada comportamento é provado uma vez, com o menor render que o alcança: função, hook, componente e, por último, a página. O teste de página fica com o que só aparece ali: rota, permissão e fluxo entre partes.
+- Bug ganha uma regressão, nesse mesmo nível. Tempo se testa com relógio falso. Arquivo acima de 30 testes se divide por assunto.
+- Uma execução de teste por vez na máquina, da suíte inteira ao arquivo avulso: `flock /home/thiago/dev/meujogo-wt/.test.lock <comando>`.
 - Componente novo nasce em `packages/ui` e aparece no styleguide antes da tela. shadcn sobre Base UI (`render={<X />}`), adicionado pelo CLI. Ícone só por `Icon` e `iconPath()`.
 - Cubra vazio, carregando, erro e sem permissão; tema claro e escuro; 390 px; teclado e foco visível.
 - Código em inglês; só o texto de tela em pt-BR. Comentário só para o porquê não óbvio, sem issue, spec, data ou histórico.

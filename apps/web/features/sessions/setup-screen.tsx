@@ -14,6 +14,7 @@ import { DetailScreen } from "../group-shell/detail-screen"
 import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
 import { useCurrentGroup } from "../group-shell/use-current-group"
+import { useSessionLive } from "../live/use-session-live"
 import { useLeaveGuard } from "../navigation/use-leave-guard"
 import { ClosedGame, useTitleFocusWhenOver } from "./closed-game"
 import { EmptyGoalSheet } from "./empty-goal-sheet"
@@ -64,6 +65,7 @@ function GameSetup({ session, ...props }: GameSetupProps) {
   const gamePath = sessionPath(props.slug, session.id)
   const isOver = session.status !== "drawn"
   useTitleFocusWhenOver(isOver)
+  useSessionLive(props.slug, session.id)
 
   if (startedId) return <LeadToMatch path={matchPath(props.slug, session.id, startedId)} gamePath={gamePath} />
   if (isDrawn(session)) return <OpenSetup {...props} session={session} starting={starting} />

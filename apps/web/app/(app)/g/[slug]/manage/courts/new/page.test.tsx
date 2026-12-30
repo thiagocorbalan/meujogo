@@ -4,18 +4,20 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { COURTS_PATH, courtOf } from "../../../../../../../features/courts/test-support"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
-import { groupsAs } from "../../../../../../../features/group-shell/testing"
+import { groupsAs, SESSION } from "../../../../../../../features/group-shell/testing"
 import { ACCESS_QUERY_KEY } from "../../../../../../../lib/query-client"
+import { expectChangeNotice, signInOnAnotherTab } from "../../../../../../../features/access/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
+const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ slug: navigation.slug }),
   useRouter: () => navigation,
   useSelectedLayoutSegments: () => ["manage", "courts", "new"],
 }))
-vi.mock("../../../../../../../lib/auth-client", () => ({ authClient: { getSession: vi.fn() } }))
+vi.mock("../../../../../../../lib/auth-client", () => ({ authClient: auth }))
 
 const LIST = `GET ${COURTS_PATH}`
 const CREATE = `POST ${COURTS_PATH}`
@@ -28,6 +30,7 @@ const DEFAULT = `POST ${COURTS_PATH}/${sesc.id}/default`
 
 beforeEach(() => {
   navigation.slug = SLUG
+  auth.getSession.mockResolvedValue({ data: SESSION, error: null })
 })
 
 afterEach(() => {
@@ -364,4 +367,15 @@ test("waits for the list, and offers to read it again when it fails", async () =
   click("Tentar de novo")
 
   expect(await screen.findByRole("textbox", { name: "Nome" })).toBeDefined()
+})
+
+test("registers nothing when somebody else signed in on another tab", async () => {
+  const { api, queryClient } = await open()
+  await signInOnAnotherTab({ queryClient, ...api, ...auth })
+  type("Nome", "Sesc Pompeia")
+  save()
+
+  await expectChangeNotice("A quadra não foi salva.")
+  expect(api.writes()).toEqual([])
+  expect(navigation.replace).not.toHaveBeenCalled()
 })

@@ -17,7 +17,8 @@ import { useEffect } from "react"
 import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { apiDelete, ApiError, apiGet, apiUpload, apiWrite } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { AccountNotConfirmedError, confirmAccount } from "../access/access-query"
+import { AccountNotConfirmedError, withoutAccountChange } from "../../lib/account-errors"
+import { confirmAccount, isStillSignedIn, useAccountEmail } from "../access/access-query"
 import { isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
 import { compareForRating } from "./player-attributes"
 import type { RatingBoard } from "./rating-board"
@@ -102,19 +103,34 @@ export function refreshPlayers(queryClient: QueryClient, slug: string): void {
   void queryClient.invalidateQueries({ queryKey: playersKey(slug) })
 }
 
+type PlayersMutation<Input, Output> = {
+  /** For the notice that another account signed in. */
+  unsaved: string
+  write: (input: Input) => Promise<Output>
+}
+
 /** A write on the players of the group: refreshes the lists and, when refused by role, the access. */
-export function usePlayersMutation<Input, Output>(slug: string, write: (input: Input) => Promise<Output>) {
+export function usePlayersMutation<Input, Output>(slug: string, { unsaved, write }: PlayersMutation<Input, Output>) {
   const queryClient = useQueryClient()
-  return useMutation({
+  const email = useAccountEmail()
+  const mutation = useMutation({
     mutationKey: playersKey(slug),
-    mutationFn: write,
+    mutationFn: async (input: Input) => {
+      await confirmAccount(queryClient, email, unsaved)
+      return write(input)
+    },
     networkMode: "always",
     onSettled: (_output, error) => {
+      // Nothing was sent.
+      if (error instanceof AccountNotConfirmedError) return
       void queryClient.invalidateQueries({ queryKey: playersKey(slug) })
       if (isAccessRefused(error)) void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
     },
   })
+  return withoutAccountChange(mutation)
 }
+
+export const UNSAVED_RATINGS_TEXT = "O que estava marcado não foi salvo."
 
 /** Rates many players at once, all or none, and only as the account that marked them. */
 export function useRatePlayers(slug: string, email: string) {
@@ -122,9 +138,9 @@ export function useRatePlayers(slug: string, email: string) {
   return useMutation({
     mutationKey: playersKey(slug),
     mutationFn: async (ratings: PlayerRating[]) => {
-      await confirmAccount(queryClient, email)
+      await confirmAccount(queryClient, email, UNSAVED_RATINGS_TEXT)
       const { players } = await apiWrite("PUT", attributesPath(slug), playerWithAttributesListSchema, { ratings })
-      await storePlayers(queryClient, slug, players)
+      if (isStillSignedIn(queryClient, email)) await storePlayers(queryClient, slug, players)
       return players
     },
     networkMode: "always",

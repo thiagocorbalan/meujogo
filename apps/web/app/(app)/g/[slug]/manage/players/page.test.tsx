@@ -3,18 +3,20 @@ import type { GroupRole, PlayerWithAttributes } from "@meujogo/shared"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
-import { groupsAs } from "../../../../../../features/group-shell/testing"
+import { groupsAs, SESSION } from "../../../../../../features/group-shell/testing"
 import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
+import { expectChangeNotice, signInOnAnotherTab } from "../../../../../../features/access/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
+const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ slug: navigation.slug }),
   useRouter: () => navigation,
   useSelectedLayoutSegments: () => ["manage", "players"],
 }))
-vi.mock("../../../../../../lib/auth-client", () => ({ authClient: { getSession: vi.fn() } }))
+vi.mock("../../../../../../lib/auth-client", () => ({ authClient: auth }))
 
 const LIST = `GET ${PLAYERS_PATH}`
 const OFFLINE = "Sem conexão. Tenta de novo em instantes."
@@ -28,6 +30,7 @@ const everyone = [caio, igor, lucao, marcao, rodrigo]
 
 beforeEach(() => {
   navigation.slug = SLUG
+  auth.getSession.mockResolvedValue({ data: SESSION, error: null })
   URL.createObjectURL = vi.fn(() => "blob:preview")
   URL.revokeObjectURL = vi.fn()
 })
@@ -151,7 +154,7 @@ describe("the list", () => {
     const { api } = openList("owner", everyone, { [elsewhere]: () => refusal(404, "not_found", "Não encontramos o que você procurou.") })
     expect(await screen.findByRole("heading", { name: "Este grupo está indisponível." })).toBeDefined()
     expect(screen.getByRole("button", { name: "Ver meus grupos" })).toBeDefined()
-    expect(api.reads().map(({ route }) => route)).toEqual([elsewhere])
+    expect(api.reads().map(({ route }) => route).filter((route) => route !== "GET /groups")).toEqual([elsewhere])
   })
 
   test("shows a person in place of the initials when the name has none", async () => {
@@ -738,6 +741,64 @@ describe("leaving the lists", () => {
     await startDeleting()
 
     expect((await confirm().findByRole("alert")).textContent).toBe(OFFLINE)
+  })
+})
+
+describe("when somebody else signed in on another tab", () => {
+  const confirmWith = (action: string) => async () => {
+    await openPlayer(/^Lucão/)
+    click(action)
+    const question = within(await screen.findByRole("alertdialog", { name: `${action} Lucão?` }))
+    fireEvent.click(question.getByRole("button", { name: action }))
+  }
+
+  test.each([
+    [
+      "creates",
+      async () => {
+        await openNewPlayer()
+        type("Nome", "Dudu")
+        click("Adicionar")
+      },
+      "O cadastro não foi salvo.",
+    ],
+    [
+      "edits",
+      async () => {
+        await openPlayer(/^Lucão/)
+        type("Apelido", "Lucaço")
+        click("Salvar")
+      },
+      "O cadastro não foi salvo.",
+    ],
+    [
+      "rates",
+      async () => {
+        await openPlayer(/^Lucão/)
+        click("Salvar atributos")
+      },
+      "Os atributos não foram salvos.",
+    ],
+    ["deactivates", confirmWith("Inativar"), "O cadastro não foi inativado."],
+    ["deletes", confirmWith("Excluir"), "O cadastro não foi excluído."],
+    [
+      "reactivates",
+      async () => {
+        fireEvent.click(await screen.findByRole("button", { name: "Inativos 1" }))
+        await openPlayer(/^Caio/)
+        click("Reativar")
+      },
+      "O cadastro não foi reativado.",
+    ],
+  ])("%s nobody", async (_, write, unsaved) => {
+    const { api, queryClient } = openList("admin")
+    await screen.findByText("Marcão")
+    await signInOnAnotherTab({ queryClient, ...api, ...auth })
+    await write()
+
+    await expectChangeNotice(unsaved)
+    expect(api.writes()).toEqual([])
+    expect(screen.queryByRole("alert")).toBeNull()
   })
 })
 

@@ -57,6 +57,11 @@ beforeEach(() => {
   })
 })
 
+vi.mock("../../lib/auth-client", async () => {
+  const { SESSION } = await import("./testing")
+  return { authClient: { getSession: () => Promise.resolve({ data: SESSION, error: null }) } }
+})
+
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
@@ -97,7 +102,7 @@ describe("the players of the group", () => {
     const { queryClient } = renderSignedIn(<GroupHome />)
     await waitFor(() => expect(hero()?.textContent).toContain("19jogadores"))
     const { result } = renderHook(
-      () => ({ list: useQuery(playersQuery(RACHA, true)), creation: usePlayersMutation(RACHA, async () => list.push(...players(1, 0))) }),
+      () => ({ list: useQuery(playersQuery(RACHA, true)), creation: usePlayersMutation(RACHA, { unsaved: "", write: async () => list.push(...players(1, 0)) }) }),
       { wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider> }
     )
     expect(result.current.list.data?.players).toHaveLength(19)

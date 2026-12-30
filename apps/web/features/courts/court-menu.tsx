@@ -23,6 +23,7 @@ import {
 import { iconPath } from "@meujogo/ui/icons"
 import { useQueryClient } from "@tanstack/react-query"
 import { ApiError } from "../../lib/api-client"
+import { useAccountEmail } from "../access/access-query"
 import { SaveButton } from "../forms/save-button"
 import { courtsScreenPath } from "./court-names"
 import { archiveCourt, deleteCourt, isSavingCourts, storeCourt, useCourtsMutation, useIsSavingCourts } from "./court-queries"
@@ -46,8 +47,15 @@ export function CourtMenu({ slug, court, onDeleted }: CourtMenuProps) {
   const [question, setQuestion] = useState<Question>("archive")
   const [isAsking, setIsAsking] = useState(false)
   const isSaving = useIsSavingCourts(slug)
-  const archiving = useCourtsMutation(slug, async () => storeCourt(queryClient, slug, await archiveCourt(slug, court.id)))
-  const deletion = useCourtsMutation(slug, () => deleteCourt(slug, court.id))
+  const email = useAccountEmail()
+  const archiving = useCourtsMutation(slug, {
+    unsaved: "A quadra não foi arquivada.",
+    write: async () => storeCourt(queryClient, slug, await archiveCourt(slug, court.id), email),
+  })
+  const deletion = useCourtsMutation(slug, {
+    unsaved: "A quadra não foi excluída.",
+    write: () => deleteCourt(slug, court.id),
+  })
   const failure = question === "delete" ? deletion.error : question === "is-default" ? null : archiving.error
   const isStuck = question === "is-default" || (question === "has-sessions" && court.isArchived)
 

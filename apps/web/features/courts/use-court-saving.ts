@@ -2,6 +2,7 @@ import { useRef, useState } from "react"
 import type { CreateVenueRequest, UpdateVenueRequest, Venue } from "@meujogo/shared"
 import { useQueryClient } from "@tanstack/react-query"
 import { mayHaveBeenWritten } from "../../lib/api-client"
+import { useAccountEmail } from "../access/access-query"
 import { differencesFrom } from "./court-draft"
 import { createCourt, listCourts, makeCourtDefault, storeCourt, updateCourt, useCourtsMutation } from "./court-queries"
 
@@ -11,12 +12,13 @@ import { createCourt, listCourts, makeCourtDefault, storeCourt, updateCourt, use
  */
 export function useCourt(slug: string, courts: Venue[] | undefined, id: string | null) {
   const queryClient = useQueryClient()
+  const email = useAccountEmail()
   const [last, setLast] = useState<Venue | null>(null)
   const live = courts?.find((court) => court.id === (id ?? last?.id))
   if (live && live !== last) setLast(live)
 
   async function keep(saved: Venue) {
-    await storeCourt(queryClient, slug, saved)
+    await storeCourt(queryClient, slug, saved, email)
     setLast(saved)
   }
 
@@ -41,9 +43,10 @@ type CourtSavingOptions = {
 /** Saves the court and then, on its own, that it is the default one: the second can fail with the first saved. */
 export function useCourtSaving({ slug, courts, keep, onDetailsSaved }: CourtSavingOptions) {
   const queryClient = useQueryClient()
+  const email = useAccountEmail()
   const creation = useCreation(slug)
   const [wasPartlySaved, setWasPartlySaved] = useState(false)
-  const save = useCourtsMutation(slug, write)
+  const save = useCourtsMutation(slug, { unsaved: "A quadra não foi salva.", write })
 
   async function write({ court: known, request, shouldBeDefault }: Saving): Promise<void> {
     setWasPartlySaved(false)
@@ -61,7 +64,7 @@ export function useCourtSaving({ slug, courts, keep, onDetailsSaved }: CourtSavi
     }
     onDetailsSaved()
     if (!current || current.isDefault || !shouldBeDefault) return
-    await storeCourt(queryClient, slug, await makeCourtDefault(slug, current.id))
+    await storeCourt(queryClient, slug, await makeCourtDefault(slug, current.id), email)
   }
 
   return { save, wasPartlySaved }

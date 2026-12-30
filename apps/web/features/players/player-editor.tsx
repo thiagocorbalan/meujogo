@@ -107,8 +107,11 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
   const nameRef = useRef<HTMLInputElement>(null)
   const nicknameRef = useRef<HTMLInputElement>(null)
   const isSaving = useIsSavingPlayers(slug)
-  const save = usePlayersMutation(slug, (saving: Saving) => savePlayer(slug, player, saving))
-  const rate = usePlayersMutation(slug, updateThisPlayer)
+  const save = usePlayersMutation(slug, {
+    unsaved: "O cadastro não foi salvo.",
+    write: (saving: Saving) => savePlayer(slug, player, saving),
+  })
+  const rate = usePlayersMutation(slug, { unsaved: "Os atributos não foram salvos.", write: updateThisPlayer })
   const isUnsure = !player && save.error !== null && mayHaveBeenWritten(save.error)
   const hasUnsavedRating = player !== null && !sameAttributes(attributes, attributesOf(player))
 

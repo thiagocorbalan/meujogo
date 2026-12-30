@@ -299,18 +299,41 @@ describe("who is missing in the goal", () => {
   })
 })
 
-test("each refused field goes to its place on the screen", () => {
+describe("the refused fields", () => {
   const request = {
     vests: [{ teamId: red, ...blue, addToVenue: false }],
     goalkeepers: [{ slot: { side: "b" as const }, playerId: marcao.id }],
   }
+  const none = { teamAId: null, teamBId: null }
 
-  expect(
-    errorsByPlace(request, {
+  test("each one goes to its place on the screen", () => {
+    const fields = {
       "vests.0.name": "Nome.",
       "goalkeepers.0.replacementPlayerId": "Goleiro.",
-      "firstMatch.teamBId": "Times.",
+      "firstMatch.teamAId": "Time A.",
+      "firstMatch.teamBId": "Time B.",
+      other: "?",
+    }
+
+    expect(errorsByPlace(request, fields, none)).toEqual({
+      vests: { [red]: "Nome." },
+      goals: { b: "Goleiro." },
+      sides: { a: "Time A.", b: "Time B." },
       other: "?",
     })
-  ).toEqual({ vests: { [red]: "Nome." }, goals: { b: "Goleiro." }, match: "Times.", other: "?" })
+  })
+
+  test.each([
+    [none, { a: "Escolha." }],
+    [{ teamAId: null, teamBId: red }, { a: "Escolha." }],
+    [{ teamAId: yellow, teamBId: null }, { b: "Escolha." }],
+  ])("the missing match is told on the first side without a team: %j", (match, sides) => {
+    expect(errorsByPlace(request, { firstMatch: "Escolha." }, match).sides).toEqual(sides)
+  })
+
+  test("the same text on both sides is told once", () => {
+    const fields = { "firstMatch.teamBId": "Saiu.", "firstMatch.teamAId": "Saiu." }
+
+    expect(errorsByPlace(request, fields, saved).sides).toEqual({ a: "Saiu." })
+  })
 })

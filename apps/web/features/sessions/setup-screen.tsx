@@ -46,9 +46,9 @@ export function SetupScreen() {
       </DetailScreen>
     )
   }
-  // What is on the screen belongs to who chose it, in the role they had: not every role adds a color to the court.
+  // What is on the screen belongs to who chose it, and outlives a change between the roles that operate the game.
   return (
-    <FreshGame key={`${email} ${role} ${sessionId}`} title={TITLE} slug={slug} id={sessionId}>
+    <FreshGame key={`${email} ${sessionId}`} title={TITLE} slug={slug} id={sessionId}>
       {(session) => <GameSetup slug={slug} role={role} session={session} email={email} />}
     </FreshGame>
   )
@@ -71,7 +71,7 @@ function GameSetup({ session, ...props }: GameSetupProps) {
 }
 
 function OpenSetup({ slug, role, session, email }: GameSetupProps<DrawnSession>) {
-  const setup = useSetup({ slug, session, email })
+  const setup = useSetup({ slug, session, email, canAddToVenue: isAdminRole(role) })
   const { draft, errors, isSaving, emptyGoal } = setup
   const guard = useLeaveGuard(setup.isUnsaved)
   const contentRef = useErrorFocus(errors)
@@ -89,7 +89,7 @@ function OpenSetup({ slug, role, session, email }: GameSetupProps<DrawnSession>)
         {setup.news}
       </p>
       {/* The margins keep what has the focus clear of the header and of the action bar, which stay over it. */}
-      <div ref={contentRef} className="flex flex-col gap-6 [&_button]:scroll-mt-20 [&_button]:scroll-mb-48">
+      <div ref={contentRef} className="flex flex-col gap-6 [&_:is(button,[data-invalid])]:scroll-mt-20 [&_:is(button,[data-invalid])]:scroll-mb-48">
         <SetupVests
           teams={draft.teams}
           vestSet={session.setup.vestSet}
@@ -107,7 +107,7 @@ function OpenSetup({ slug, role, session, email }: GameSetupProps<DrawnSession>)
             onChange={setup.pickGoalkeeper}
           />
         ) : null}
-        <SetupMatch draft={draft} error={errors.match} isBusy={isSaving} onChange={setup.pickTeam} />
+        <SetupMatch draft={draft} errors={errors.sides} isBusy={isSaving} onChange={setup.pickTeam} />
       </div>
       <EmptyGoalSheet
         goal={emptyGoal}
@@ -152,14 +152,17 @@ function useErrorFocus(errors: SetupErrors) {
   const contentRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!hasErrors(errors)) return
-    contentRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"] button')?.focus()
+    const invalid = contentRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"] button')
+    invalid?.focus({ preventScroll: true })
+    // The whole field, because the text is under what gets the focus.
+    invalid?.closest('[data-invalid="true"]')?.scrollIntoView({ block: "nearest" })
   }, [errors])
   return contentRef
 }
 
 /** On the fields, where the text is next to what is wrong. */
-function hasErrors({ vests, goals, match }: SetupErrors): boolean {
-  return match !== undefined || Object.keys(vests).length > 0 || Object.keys(goals).length > 0
+function hasErrors({ vests, goals, sides }: SetupErrors): boolean {
+  return [vests, goals, sides].some((errors) => Object.keys(errors).length > 0)
 }
 
 function overText({ status }: Session): string {

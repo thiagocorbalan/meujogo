@@ -61,7 +61,8 @@ export type GoalkeeperRequest = SaveSetupRequest["goalkeepers"][number]
 export type SetupErrors = {
   vests: Readonly<Record<string, string>>
   goals: Readonly<Record<string, string>>
-  match?: string
+  /** Of the 1st match. */
+  sides: Readonly<Partial<Record<FieldSide, string>>>
   /** Without a place on the screen. */
   other?: string
 }
@@ -75,6 +76,12 @@ const { compare } = new Intl.Collator("pt-BR")
 
 export function isDrawn(session: Session): session is DrawnSession {
   return session.status === "drawn" && session.setup !== null
+}
+
+/** What an admin chose for the court is for the game only once they cannot change the court. */
+export function withoutVenueColors(edits: SetupEdits): SetupEdits {
+  const vests = Object.entries(edits.vests).map(([teamId, vest]) => [teamId, { ...vest, addToVenue: false }])
+  return { ...edits, vests: Object.fromEntries(vests) }
 }
 
 /** The same edits, or a copy without what was chosen for a team that left the game. */
@@ -205,10 +212,14 @@ export function waitingTeams({ teams, match }: SetupDraft): SetupTeam[] {
 }
 
 /** `fields` by the path in the body, as the API and the contract tell them. */
-export function errorsByPlace(request: SetupRequestDraft, fields: Readonly<Record<string, string>>): SetupErrors {
+export function errorsByPlace(
+  request: SetupRequestDraft,
+  fields: Readonly<Record<string, string>>,
+  chosen: MatchTeams
+): SetupErrors {
   const vests: Record<string, string> = {}
   const goals: Record<string, string> = {}
-  let match: string | undefined
+  const sides: Partial<Record<FieldSide, string>> = {}
   let other: string | undefined
   for (const [path, text] of Object.entries(fields)) {
     const [field, position] = path.split(".")
@@ -216,10 +227,18 @@ export function errorsByPlace(request: SetupRequestDraft, fields: Readonly<Recor
     const slot = field === "goalkeepers" ? request.goalkeepers[Number(position)]?.slot : undefined
     if (teamId) vests[teamId] ??= text
     else if (slot) goals[goalKeyOf(slot)] ??= text
-    else if (field === "firstMatch") match ??= text
+    else if (field === "firstMatch") sides[sideOf(position, chosen)] ??= text
     else other ??= text
   }
-  return { vests, goals, ...(match === undefined ? {} : { match }), ...(other === undefined ? {} : { other }) }
+  if (sides.a === sides.b) delete sides.b
+  return { vests, goals, sides, ...(other === undefined ? {} : { other }) }
+}
+
+/** What is wrong with the match as a whole goes to the first side that misses a team. */
+function sideOf(field: string | undefined, { teamAId }: MatchTeams): FieldSide {
+  if (field === "teamAId") return "a"
+  if (field === "teamBId") return "b"
+  return teamAId === null ? "a" : "b"
 }
 
 /** Every team that a request names. */

@@ -69,7 +69,14 @@ const emptySide = (side: "a" | "b", fallbacks = {}) => ({
   },
 })
 
+/** What was brought to view: the DOM of the tests does not scroll. */
+const scrolled: Element[] = []
+
 beforeEach(() => {
+  scrolled.length = 0
+  Element.prototype.scrollIntoView = function (this: Element) {
+    scrolled.push(this)
+  }
   auth.getSession.mockResolvedValue({ data: SESSION, error: null })
   navigation.slug = SLUG
   navigation.sessionId = base.id
@@ -541,14 +548,58 @@ describe("CA7: the teams of the 1st match", () => {
     expect(screen.getByRole("list", { name: "Times que esperam" }).textContent).toBe("Time PretoAguardando")
   })
 
-  test("without both teams, says so and sends nothing", async () => {
+  const MATCH_REQUIRED = "Escolha os times da 1ª partida."
+  const describedBy = (element: HTMLElement) =>
+    document.getElementById(element.getAttribute("aria-describedby") ?? "")?.textContent
+
+  /** The error is on this side only, tied to what has the focus, and both come to view together. */
+  async function expectErrorOn(side: string, text: string) {
+    const other = side === "Time A" ? "Time B" : "Time A"
+    const alert = await screen.findByRole("alert")
+    expect(alert.textContent).toBe(text)
+    const [first] = pills(side)
+    expect(document.activeElement).toBe(first)
+    expect(describedBy(first!)).toBe(text)
+    expect(pills(other)[0]!.hasAttribute("aria-describedby")).toBe(false)
+    const shown = scrolled.at(-1)
+    expect(shown?.contains(alert)).toBe(true)
+    expect(shown?.contains(first!)).toBe(true)
+    expect(shown?.contains(pills(other)[0]!)).toBe(false)
+  }
+
+  test.each([
+    ["any team", null, "Time A"],
+    ["the Time B", "Time A", "Time B"],
+    ["the Time A", "Time B", "Time A"],
+  ])("without %s, says so on the first side that misses one, and sends nothing", async (_, chosen, side) => {
     const api = await open()
-    tapTeam("Time A", "Time Amarelo")
+    if (chosen) tapTeam(chosen, "Time Amarelo")
     fireEvent.click(save())
 
-    expect((await screen.findByRole("alert")).textContent).toBe("Escolha os times da 1ª partida.")
-    expect(document.activeElement).toBe(pills("Time A")[0])
+    await expectErrorOn(side, MATCH_REQUIRED)
     expect(api.writes()).toEqual([])
+  })
+
+  test("the error goes to the side that is still missing at the next try, and leaves with the choice", async () => {
+    await open()
+    fireEvent.click(save())
+    await expectErrorOn("Time A", MATCH_REQUIRED)
+    tapTeam("Time A", "Time Amarelo")
+    expect(screen.queryByRole("alert")).toBeNull()
+    fireEvent.click(save())
+
+    await expectErrorOn("Time B", MATCH_REQUIRED)
+  })
+
+  test.each([
+    ["teamAId", "Time A"],
+    ["teamBId", "Time B"],
+  ])("a %s that the API refuses is told on its side", async (field, side) => {
+    const api = await open(gameOf({ firstMatch }, "none"))
+    api.handlers[SAVE] = () => refusedFields({ [`firstMatch.${field}`]: ["Esse time não pode jogar."] })
+    fireEvent.click(save())
+
+    await expectErrorOn(side, "Esse time não pode jogar.")
   })
 
   test("trading the teams trades the goalkeepers of the sides", async () => {
@@ -755,18 +806,58 @@ describe("who is reading", () => {
     expect(api.writes()).toEqual([])
   })
 
-  test("the admin who became a moderator starts over, and cannot add to the court", async () => {
-    const { queryClient } = await open(gameOf(available, "none"))
-    await pickColor("Time Vermelho", "Azul")
-    await changeAccess(queryClient, (access) => ({
-      ...access,
-      groups: access.groups.map((group) => ({ ...group, role: "moderator" })),
-    }))
+  const changeRole = (queryClient: QueryClient, role: GroupRole) =>
+    changeAccess(queryClient, (access) => ({ ...access, groups: access.groups.map((group) => ({ ...group, role })) }))
 
-    await waitFor(() => expect(vestRows()).toContain("Time VermelhoTrocar"))
+  test("the admin who became a moderator keeps what was chosen, and the color is for this game only", async () => {
+    const api = await open(gameOf(available))
     fireEvent.click(teamRow("Time Amarelo"))
     const sheet = within(await screen.findByRole("dialog", { name: "Cor do Time Amarelo" }))
-    expect(sheet.queryByRole("button", { name: "Adicionar cor à quadra" })).toBeNull()
+    fireEvent.click(sheet.getByRole("button", { name: "Adicionar cor à quadra" }))
+    const form = within(await screen.findByRole("dialog", { name: "Adicionar cor à quadra" }))
+    fireEvent.change(form.getByRole("textbox", { name: "Cor personalizada" }), { target: { value: "#AADD00" } })
+    fireEvent.change(form.getByRole("textbox", { name: "Nome da cor" }), { target: { value: "Lima" } })
+    fireEvent.click(form.getByRole("button", { name: "Adicionar cor à quadra" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await pickGoalkeeper("Lado A", "Marcão")
+    tapTeam("Time A", "Time Lima")
+    tapTeam("Time B", "Time Vermelho")
+    api.handlers[SAVE] = () => refusal(403, "forbidden", "Você não pode fazer isso.")
+    save().focus()
+    fireEvent.click(save())
+    await screen.findByRole("alert")
+    expect(bodyOf(api).vests[0]?.addToVenue).toBe(true)
+    await changeRole(api.queryClient, "moderator")
+
+    expect(screen.getByRole("alert").textContent).toBe("Você não pode fazer isso.")
+    expect(document.activeElement).toBe(save())
+    expect(goal("Lado A · Time Lima").textContent).toBe("Marcão")
+    fireEvent.click(teamRow("Time Vermelho"))
+    const moderatorSheet = within(await screen.findByRole("dialog", { name: "Cor do Time Vermelho" }))
+    expect(moderatorSheet.getByRole("button", { name: "Usar outra cor" })).toBeDefined()
+    fireEvent.click(moderatorSheet.getByRole("button", { name: "Fechar" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    api.handlers[SAVE] = () => Response.json(gameOf(bothIn))
+    fireEvent.click(save())
+    await screen.findByText("Preparo salvo.")
+    expect(bodyOf(api)).toEqual({
+      vests: [{ teamId: yellow, name: "Lima", hex: "#AADD00", addToVenue: false }],
+      goalkeepers: [{ slot: { side: "a" }, playerId: marcao.id }],
+      firstMatch,
+    })
+  })
+
+  test.each([
+    ["who no longer operates the game", (client: QueryClient) => changeRole(client, "player")],
+    ["another account", signInAsMarta],
+  ])("what was chosen is not kept for %s", async (_, change) => {
+    const { queryClient } = await open(gameOf(available, "none"))
+    await pickColor("Time Vermelho", "Azul")
+    await change(queryClient)
+    await changeRole(queryClient, "admin")
+
+    await waitFor(() => expect(vestRows()).toContain("Time VermelhoTrocar"))
+    expect(closeTab()).toBe(false)
   })
 
   test("what one person saved is not stored for the next one", async () => {

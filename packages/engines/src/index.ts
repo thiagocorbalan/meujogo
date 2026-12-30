@@ -24,6 +24,18 @@ export type {
   DrawnTeam,
   TeamSummary,
 } from "./draw/types.ts"
+export { DEFAULT_TIER_CUTS, eloTier } from "./elo/elo-tier.ts"
+export { sessionElo } from "./elo/session-elo.ts"
+export type {
+  EloChange,
+  EloMatch,
+  EloParticipation,
+  EloTier,
+  MatchRole,
+  PlayerElo,
+  SessionEloInput,
+  TierCuts,
+} from "./elo/types.ts"
 export type { FieldTeams } from "./field-teams.ts"
 export { assignGoalkeepers } from "./goalkeepers/assign-goalkeepers.ts"
 export type {

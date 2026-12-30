@@ -9,6 +9,12 @@ import { openSessionStream } from "./session-stream"
 
 export type LiveStatus = "connected" | "reconnecting"
 
+type SessionLiveOptions = {
+  onReconnected?: () => void
+  /** After what may have changed was read again, for a screen that keeps more than what is cached. */
+  onRead?: () => void
+}
+
 /**
  * Keeps what is cached of a session up to date while the screen is open. Use it once per screen: each use is a
  * connection. It is `connected` until the channel is lost, also while the first one opens.
@@ -16,12 +22,13 @@ export type LiveStatus = "connected" | "reconnecting"
 export function useSessionLive(
   slug: string,
   sessionId: string,
-  { onReconnected }: { onReconnected?: () => void } = {}
+  { onReconnected, onRead }: SessionLiveOptions = {}
 ): LiveStatus {
   const queryClient = useQueryClient()
   const url = `${API_URL}${sessionPathOf(slug, sessionId)}/events`
   const [lostUrl, setLostUrl] = useState<string | null>(null)
   const tellReconnected = useEffectEvent(() => onReconnected?.())
+  const tellRead = useEffectEvent(() => onRead?.())
 
   useEffect(() => {
     const place = { slug, sessionId }
@@ -34,6 +41,7 @@ export function useSessionLive(
         disconnect()
         setLostUrl(url)
       },
+      onRead: () => tellRead(),
     })
     const stream = openSessionStream({
       createSource: () => new EventSource(url, { withCredentials: true }),

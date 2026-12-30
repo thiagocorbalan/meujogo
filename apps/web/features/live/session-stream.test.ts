@@ -210,6 +210,7 @@ describe("the access", () => {
 describe("wake", () => {
   test("does not wait for the next try", async () => {
     const stream = await open()
+    FakeEventSource.last.send("ready")
     FakeEventSource.last.fail()
     stream.wake()
     await settle()
@@ -239,8 +240,57 @@ describe("wake", () => {
     expect(listener.onLost).not.toHaveBeenCalled()
   })
 
+  test("does not shorten the wait after the API refused the channel, which can be for too many tries", async () => {
+    const stream = await open()
+    FakeEventSource.last.fail()
+    await pass(2_000)
+    FakeEventSource.last.fail()
+    await pass(3_999)
+    stream.wake()
+    await settle()
+    expect(FakeEventSource.opened).toHaveLength(2)
+
+    await pass(1)
+    expect(FakeEventSource.opened).toHaveLength(3)
+    stream.wake()
+    FakeEventSource.last.fail()
+    await pass(7_999)
+    expect(FakeEventSource.opened).toHaveLength(3)
+  })
+
+  test("makes the next wait short again, for when the network is not quite back", async () => {
+    const stream = await open()
+    FakeEventSource.last.send("ready")
+    FakeEventSource.last.fail()
+    confirmAccess.mockRejectedValue(new Error("offline"))
+    await pass(14_000)
+    stream.wake()
+    await settle()
+
+    confirmAccess.mockResolvedValue("allowed")
+    await pass(2_000)
+    expect(FakeEventSource.opened).toHaveLength(2)
+  })
+
+  test("while the access is read, makes the wait after it short", async () => {
+    const stream = await open()
+    FakeEventSource.last.send("ready")
+    FakeEventSource.last.fail()
+    confirmAccess.mockRejectedValue(new Error("offline"))
+    await pass(6_000)
+    let failReading: (reason: Error) => void = () => {}
+    confirmAccess.mockReturnValueOnce(new Promise((_, reject) => (failReading = reject)))
+    await pass(8_000)
+    stream.wake()
+    failReading(new Error("offline"))
+    confirmAccess.mockResolvedValue("allowed")
+    await pass(2_000)
+    expect(FakeEventSource.opened).toHaveLength(2)
+  })
+
   test("does not ask for the access twice at the same time", async () => {
     const stream = await open()
+    FakeEventSource.last.send("ready")
     FakeEventSource.last.fail()
     stream.wake()
     stream.wake()

@@ -55,8 +55,10 @@ export function useSessionLive(
       if (document.visibilityState === "visible") stream.wake()
     }
     document.addEventListener("visibilitychange", wakeWhenSeen)
+    window.addEventListener("online", stream.wake)
     return () => {
       document.removeEventListener("visibilitychange", wakeWhenSeen)
+      window.removeEventListener("online", stream.wake)
       disconnect()
     }
   }, [queryClient, slug, sessionId, url])

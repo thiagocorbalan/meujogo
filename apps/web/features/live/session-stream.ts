@@ -13,7 +13,7 @@ interface SessionStreamOptions {
 }
 
 export interface SessionStream {
-  /** For when the screen is seen again: a dead channel does not wait for its next try. */
+  /** For when the screen or the network is back: a channel that they took away does not wait for its next try. */
   wake(): void
   close(): void
 }
@@ -28,6 +28,8 @@ export function openSessionStream(options: SessionStreamOptions): SessionStream 
   const retryWait = createRetryWait(() => void connect())
   let state: State = { name: "confirming" }
   let isLost = false
+  /** The API answered, but not with a channel. It does not tell why, and one of the reasons is too many tries. */
+  let isRefused = false
 
   const isClosed = () => state.name === "closed"
 
@@ -41,16 +43,22 @@ export function openSessionStream(options: SessionStreamOptions): SessionStream 
   }
 
   function listen(): SessionChannel {
+    let hasOpened = false
     return listenToChannel({
       source: options.createSource(),
       onReady: () => {
         const isReconnection = isLost
         isLost = false
+        isRefused = false
+        hasOpened = true
         options.onReady({ isReconnection })
       },
       onStay: retryWait.reset,
       onUpdate: options.onUpdate,
-      onEnd: retryLater,
+      onEnd: () => {
+        isRefused = !hasOpened
+        retryLater()
+      },
     })
   }
 
@@ -73,6 +81,9 @@ export function openSessionStream(options: SessionStreamOptions): SessionStream 
 
   function wake(): void {
     if (state.name === "open") state.channel.endIfSilent()
+    if (state.name === "open" || isRefused) return
+    // The first try can still be too early.
+    retryWait.reset()
     if (state.name !== "waiting") return
     retryWait.cancel()
     void connect()

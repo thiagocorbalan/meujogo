@@ -273,6 +273,79 @@ describe("the connection", () => {
   })
 })
 
+describe("the network that comes back", () => {
+  const comeBack = () => act(() => window.dispatchEvent(new Event("online")))
+  const look = () => act(() => document.dispatchEvent(new Event("visibilitychange")))
+
+  /** Long enough for the next try to be far away. */
+  async function loseNetwork() {
+    getSession.mockRejectedValue(new TypeError("Failed to fetch"))
+    act(() => channel().fail())
+    await pass(75_000)
+    expect(FakeEventSource.opened).toHaveLength(1)
+    getSession.mockResolvedValue({ data: SESSION, error: null })
+  }
+
+  test("reopens the channel at once, also with the tab hidden", async () => {
+    const view = await openScreen()
+    await loseNetwork()
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+    comeBack()
+    await pass(0)
+    expect(FakeEventSource.open).toHaveLength(1)
+    act(() => channel().send("ready"))
+    expect(statusOf(view)).toBe("connected")
+  })
+
+  test.each([
+    ["the network and then the screen", [comeBack, look]],
+    ["the screen and then the network", [look, comeBack]],
+  ])("with %s, opens only one", async (_, events) => {
+    await openScreen()
+    await loseNetwork()
+    getSession.mockClear()
+    for (const happen of events) happen()
+    await pass(0)
+    for (const happen of events) happen()
+    await pass(0)
+    expect(FakeEventSource.opened).toHaveLength(2)
+    expect(getSession).toHaveBeenCalledTimes(1)
+  })
+
+  test("leaves a channel that is alive as it is", async () => {
+    await openScreen()
+    getSession.mockClear()
+    comeBack()
+    await pass(0)
+    expect(FakeEventSource.opened).toHaveLength(1)
+    expect(FakeEventSource.open).toHaveLength(1)
+    expect(getSession).not.toHaveBeenCalled()
+  })
+
+  test("a channel that died without telling is noticed 70 s after its last sign", async () => {
+    await openScreen()
+    channel().send("ping")
+    await pass(40_000)
+    comeBack()
+    await pass(29_999)
+    expect(FakeEventSource.opened).toHaveLength(1)
+    await pass(1 + 2_000)
+    expect(FakeEventSource.opened).toHaveLength(2)
+    expect(FakeEventSource.open).toHaveLength(1)
+  })
+
+  test("does nothing once the screen is closed", async () => {
+    const view = await openScreen()
+    act(() => channel().fail())
+    const removed = vi.spyOn(window, "removeEventListener")
+    view.unmount()
+    comeBack()
+    await pass(60_000)
+    expect(FakeEventSource.opened).toHaveLength(1)
+    expect(removed).toHaveBeenCalledWith("online", expect.any(Function))
+  })
+})
+
 const isAccessOld = () => queryClient.getQueryState(ACCESS_QUERY_KEY)?.isInvalidated
 
 /** What the browser is by now, after what was done on another tab. */

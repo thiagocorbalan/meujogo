@@ -5,7 +5,8 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
 import { groupsAs, SESSION } from "../../../../../../features/group-shell/testing"
 import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
-import { expectChangeNotice, OTHER_SESSION, signInOnAnotherTab } from "../../../../../../features/access/test-support"
+import { expectChangeNotice, OTHER_SESSION, settle, signInOnAnotherTab } from "../../../../../../features/access/test-support"
+import { ACCESS_QUERY_KEY } from "../../../../../../lib/query-client"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -831,6 +832,39 @@ describe("between saving the player and the photo", () => {
     expect(api.writes().map(({ route }) => route)).toEqual([CREATE])
     expect(screen.queryByText(/não subiu/)).toBeNull()
     expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("the next try sends only the photo when the screen stays, without a connection to read who signed in", async () => {
+    const players = [...everyone]
+    const PHOTO = `PUT ${PLAYERS_PATH}/${dudu.id}/photo`
+    const { api, queryClient } = openList("admin", players, {
+      [CREATE]: () => {
+        players.push(dudu)
+        auth.getSession.mockResolvedValue(OTHER_SESSION)
+        return Response.json(dudu, { status: 201 })
+      },
+      "GET /groups": () => Promise.reject(new TypeError("Failed to fetch")),
+      [PHOTO]: () => Response.json({ avatarUrl: "https://cdn.test/dudu.webp" }),
+    })
+    queryClient.setQueryDefaults(ACCESS_QUERY_KEY, { retryDelay: 0 })
+    const sheet = await openNewPlayer()
+    type("Nome", "Dudu")
+    choosePhoto(sheet)
+    click("Adicionar")
+    await expectChangeNotice("A foto não foi salva.")
+    expect(await screen.findByRole("button", { name: /^Dudu/, hidden: true })).toBeDefined()
+
+    click("Salvar")
+    await act(settle)
+    await waitFor(() => expect(screen.getByRole("button", { name: "Salvar" }).getAttribute("aria-busy")).toBeNull())
+    await expectChangeNotice("A foto não foi salva.")
+
+    auth.getSession.mockResolvedValue({ data: SESSION, error: null })
+    click("Salvar")
+
+    expect(await screen.findByText("Cadastro de Dudu atualizado.")).toBeDefined()
+    expect(api.writes().map(({ route }) => route)).toEqual([CREATE, PHOTO])
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
 
   test("somebody else that signs in after the player is changed sends no photo", async () => {

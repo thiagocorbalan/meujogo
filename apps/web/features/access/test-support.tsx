@@ -41,9 +41,9 @@ export function settle() {
   return new Promise((resolve) => setTimeout(resolve, 20))
 }
 
-/** The only thing that the screen says about the write. */
-export async function expectChangeNotice(unsaved: string) {
-  await screen.findByText(`Outra conta entrou neste navegador. ${unsaved}`)
+/** The only thing that the screen says about the write. Without `unsaved`, that something was lost is not said. */
+export async function expectChangeNotice(unsaved?: string) {
+  await screen.findByText(["Outra conta entrou neste navegador.", unsaved].filter(Boolean).join(" "))
   await act(settle)
   expect(screen.getAllByText(/Outra conta entrou/)).toHaveLength(1)
   expect(screen.queryByText(/Sem conexão|Sua sessão acabou|Tenta de novo/)).toBeNull()

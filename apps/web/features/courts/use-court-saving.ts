@@ -1,6 +1,7 @@
 import { useRef, useState } from "react"
 import type { CreateVenueRequest, UpdateVenueRequest, Venue } from "@meujogo/shared"
 import { useQueryClient } from "@tanstack/react-query"
+import { MAYBE_SAVED } from "../../lib/account-errors"
 import { mayHaveBeenWritten } from "../../lib/api-client"
 import { useAccountEmail, type ConfirmAccount } from "../access/access-query"
 import { differencesFrom } from "./court-draft"
@@ -48,7 +49,10 @@ export function useCourtSaving({ slug, courts, keep, onDetailsSaved }: CourtSavi
   const email = useAccountEmail()
   const creation = useCreation(slug)
   const [wasPartlySaved, setWasPartlySaved] = useState(false)
-  const save = useCourtsMutation(slug, { unsaved: UNSAVED_COURT_TEXT, write })
+  const save = useCourtsMutation(slug, {
+    unsaved: () => (creation.isLost() ? MAYBE_SAVED : UNSAVED_COURT_TEXT),
+    write,
+  })
 
   async function write({ court: known, request, shouldBeDefault }: Saving, confirm: ConfirmAccount): Promise<void> {
     setWasPartlySaved(false)
@@ -59,7 +63,7 @@ export function useCourtSaving({ slug, courts, keep, onDetailsSaved }: CourtSavi
 
     const missing = current ? differencesFrom(current, request) : request
     if (Object.keys(missing).length > 0) {
-      if (isLooking) await confirm(current ? "A última mudança não foi salva." : UNSAVED_COURT_TEXT)
+      if (isLooking) await confirm(current ? "A última mudança não foi salva." : MAYBE_SAVED)
       current = current
         ? await updateCourt(slug, current.id, missing)
         : await creation.create(request as CreateVenueRequest, courts ?? [])
@@ -87,14 +91,18 @@ function useCreation(slug: string) {
     if (!lost.current) return null
     const { request, knownIds } = lost.current
     const courts = await listCourts(slug)
-    lost.current = null
     const isTheLostOne = (court: Venue) => Object.keys(differencesFrom(court, request)).length === 0
-    return courts.find((court) => !knownIds.has(court.id) && isTheLostOne(court)) ?? null
+    const found = courts.find((court) => !knownIds.has(court.id) && isTheLostOne(court)) ?? null
+    // One that is not there yet can still arrive.
+    if (found) lost.current = null
+    return found
   }
 
   async function create(request: CreateVenueRequest, known: readonly Venue[]): Promise<Venue> {
     try {
-      return await createCourt(slug, request)
+      const created = await createCourt(slug, request)
+      lost.current = null
+      return created
     } catch (error) {
       if (error instanceof Error && mayHaveBeenWritten(error)) {
         lost.current = { request, knownIds: new Set(known.map(({ id }) => id)) }

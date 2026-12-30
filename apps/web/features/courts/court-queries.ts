@@ -37,8 +37,8 @@ export async function listCourts(slug: string): Promise<Venue[]> {
 }
 
 type CourtsMutation<Input, Output> = {
-  /** For the notice that another account signed in. */
-  unsaved: string
+  /** For the notice that another account signed in. A function is read when the write is asked for. */
+  unsaved: string | (() => string)
   write: (input: Input, confirm: ConfirmAccount) => Promise<Output>
 }
 
@@ -50,7 +50,7 @@ export function useCourtsMutation<Input, Output>(slug: string, { unsaved, write 
     mutationKey: courtsKey(slug),
     mutationFn: async (input: Input) => {
       const confirm: ConfirmAccount = (left) => confirmAccount(queryClient, email, left)
-      await confirm(unsaved)
+      await confirm(typeof unsaved === "function" ? unsaved() : unsaved)
       return write(input, confirm)
     },
     networkMode: "always",

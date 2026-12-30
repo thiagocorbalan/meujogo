@@ -2,7 +2,7 @@ import { Toaster, toast } from "@meujogo/ui/components/ui/sonner"
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { AccountChangedError } from "./account-errors"
-import { dismissNoticesOfOthers, warnAccountChanged, warnAccountChangedMidWrite } from "./account-notice"
+import { dismissNoticesOfOthers, warnAccountChanged, warnMaybeSaved } from "./account-notice"
 import { NetworkError } from "./api-client"
 import { createQueryClient } from "./query-client"
 
@@ -50,8 +50,8 @@ test("two of them are a single notice", async () => {
 })
 
 test.each([
-  ["before", [warnAccountChangedMidWrite, () => warnAccountChanged("O jogo não foi marcado.")]],
-  ["after", [() => warnAccountChanged("O jogo não foi marcado."), warnAccountChangedMidWrite]],
+  ["before", [warnMaybeSaved, () => warnAccountChanged("O jogo não foi marcado.")]],
+  ["after", [() => warnAccountChanged("O jogo não foi marcado."), warnMaybeSaved]],
 ])("a write on its way that is told %s does not hide what was not saved", async (_, notices) => {
   for (const warn of notices) {
     warn()

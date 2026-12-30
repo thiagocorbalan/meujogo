@@ -267,8 +267,7 @@ describe("the session", () => {
     expect(api.writes().map(({ route }) => route)).toEqual(["PATCH /me"])
   })
 
-  /** The answer of a first try is lost, and the session changes while the next one looks for the group. */
-  async function lookThen(next: unknown) {
+  async function loseTheAnswer() {
     const { api } = await openFlow({
       me: NAMELESS,
       handlers: {
@@ -280,7 +279,12 @@ describe("the session", () => {
     await goToGoalkeeper()
     click("Pular")
     await screen.findByRole("button", { name: "Tentar de novo" })
-    const sent = api.writes().length
+    return { api, sent: api.writes().length }
+  }
+
+  /** The answer of a first try is lost, and the session changes while the next one looks for the group. */
+  async function lookThen(next: unknown) {
+    const { api, sent } = await loseTheAnswer()
     api.handlers["GET /groups"] = () => {
       session.getSession.mockResolvedValue(next)
       return Response.json({ groups: [] })
@@ -294,7 +298,17 @@ describe("the session", () => {
 
     // The notice of the first try takes a moment to go away.
     await waitFor(() => expect(screen.queryByText(/Sem conexão/)).toBeNull())
-    await expectChangeNotice("O grupo não foi criado.")
+    await expectChangeNotice()
+    expect(api.writes()).toHaveLength(sent)
+  })
+
+  test("that changes hands after a lost answer does not say that there is no group", async () => {
+    const { api, sent } = await loseTheAnswer()
+    session.getSession.mockResolvedValue(OTHER_SESSION)
+    click("Tentar de novo")
+
+    await waitFor(() => expect(screen.queryByText(/Sem conexão/)).toBeNull())
+    await expectChangeNotice()
     expect(api.writes()).toHaveLength(sent)
   })
 

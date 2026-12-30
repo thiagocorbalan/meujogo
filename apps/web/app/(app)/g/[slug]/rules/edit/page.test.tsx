@@ -267,6 +267,19 @@ describe("who saves", () => {
     expect(screen.queryByText(/não foi salvo|Regras salvas/)).toBeNull()
   })
 
+  test("the text already saved is not said to be lost while the next screen does not open", async () => {
+    const api = await open(NO_RULES)
+    api.handlers["GET /groups"] = () => Response.json({ groups: groupsAs("admin") })
+    write("Digitado")
+    fireEvent.click(save())
+    await screen.findByText(SAVED, {}, SLOW)
+    session.getSession.mockResolvedValue(OTHER_SESSION)
+    await comeBackToTab(api.queryClient)
+
+    expect(api.queryClient.getQueryData(ACCESS_QUERY_KEY)).toMatchObject({ account: { email: OTHER_SESSION.data.user.email } })
+    expect(screen.queryByText(/Outra conta/)).toBeNull()
+  })
+
   test("the text that nobody was saving is said to be lost when another account comes in", async () => {
     const api = await open(NO_RULES)
     api.handlers["GET /groups"] = () => Response.json({ groups: groupsAs("admin") })

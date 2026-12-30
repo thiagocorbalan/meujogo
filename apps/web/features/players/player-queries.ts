@@ -105,7 +105,7 @@ export function refreshPlayers(queryClient: QueryClient, slug: string): void {
 
 type PlayersMutation<Input, Output> = {
   /** For the notice that another account signed in. */
-  unsaved: string
+  unsaved: string | ((input: Input) => string)
   write: (input: Input, confirm: ConfirmAccount) => Promise<Output>
 }
 
@@ -117,12 +117,12 @@ export function usePlayersMutation<Input, Output>(slug: string, { unsaved, write
     mutationKey: playersKey(slug),
     mutationFn: async (input: Input) => {
       const confirm: ConfirmAccount = (left) => confirmAccount(queryClient, email, left)
-      await confirm(unsaved)
+      await confirm(typeof unsaved === "function" ? unsaved(input) : unsaved)
       return write(input, confirm)
     },
     networkMode: "always",
     onSettled: (_output, error) => {
-      // Not sent, and the lists are not of whoever asked any more.
+      // Not sent. A write in steps refreshes by itself what it saved before the one that was not.
       if (error instanceof AccountNotConfirmedError) return
       void queryClient.invalidateQueries({ queryKey: playersKey(slug) })
       if (isAccessRefused(error)) void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })

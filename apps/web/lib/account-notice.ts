@@ -9,8 +9,8 @@ export function warnAccountChanged(unsaved: string): void {
   toast.error(`${ACCOUNT_CHANGED_TEXT} ${unsaved}`, { id: NOTICE_ID })
 }
 
-/** For a write that is on its way, and nobody knows yet whether it will be saved. One that was not sent tells more. */
-export function warnAccountChangedMidWrite(): void {
+/** When nobody knows whether it was, or will be, saved. A notice that says what was not saved tells more, and stays. */
+export function warnMaybeSaved(): void {
   const isAlreadyTold = toast.getToasts().some(({ id }) => id === NOTICE_ID)
   if (!isAlreadyTold) toast.error(ACCOUNT_CHANGED_TEXT, { id: NOTICE_ID })
 }

@@ -8,6 +8,7 @@ import {
   type Me,
 } from "@meujogo/shared"
 import { queryOptions, type QueryClient } from "@tanstack/react-query"
+import { MAYBE_SAVED } from "../../lib/account-errors"
 import { ApiError, apiGet, apiWrite, fieldErrorsOf, mayHaveBeenWritten } from "../../lib/api-client"
 import { apiQueryDefaults } from "../../lib/query-client"
 import { accessQuery, confirmAccount, isStillSignedIn } from "../access/access-query"
@@ -61,11 +62,12 @@ function keepUnanswered(queryClient: QueryClient, unanswered: Unanswered | null)
 /** Creates the group, or finds the one a request without an answer created. */
 export async function createGroup(queryClient: QueryClient, email: string, creation: Creation): Promise<CreatedGroup> {
   const { accountName, request } = creation
-  const confirm = () => confirmAccount(queryClient, email, NOT_CREATED_TEXT)
-  await confirm()
-
   const unanswered = readUnanswered(queryClient)
   const earlier = unanswered?.creation.request.requestId === request.requestId ? unanswered : null
+  // Not even when the search finds nothing, because the earlier request can still arrive.
+  const confirm = () => confirmAccount(queryClient, email, earlier ? MAYBE_SAVED : NOT_CREATED_TEXT)
+  await confirm()
+
   const isChanged = earlier !== null && JSON.stringify(earlier.creation) !== JSON.stringify(creation)
   const found = earlier && (await findGroup(request.requestId))
   if (found) return finish(queryClient, email, { group: found, hasEarlierAnswers: isChanged })

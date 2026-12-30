@@ -1,6 +1,6 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query"
-import { AccountChangedError } from "./account-errors"
-import { warnAccountChanged } from "./account-notice"
+import { AccountChangedError, MAYBE_SAVED } from "./account-errors"
+import { warnAccountChanged, warnMaybeSaved } from "./account-notice"
 import { ApiError, ApiTimeoutError, isSessionOver, NetworkError } from "./api-client"
 
 export const ACCESS_QUERY_KEY = ["access"]
@@ -32,7 +32,9 @@ export function createQueryClient(): QueryClient {
     mutationCache: new MutationCache({
       // Here, because the screen that asked is taken away with its account before it could tell.
       onError: (error) => {
-        if (error instanceof AccountChangedError && error.unsaved !== null) warnAccountChanged(error.unsaved)
+        if (!(error instanceof AccountChangedError) || error.unsaved === null) return
+        if (error.unsaved === MAYBE_SAVED) warnMaybeSaved()
+        else warnAccountChanged(error.unsaved)
       },
     }),
   })

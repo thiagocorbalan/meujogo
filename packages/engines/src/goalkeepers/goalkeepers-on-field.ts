@@ -1,10 +1,7 @@
+import { assertDifferentTeams, type FieldTeams } from "../field-teams.ts"
 import { teamDefendedBy } from "./slots.ts"
-import type {
-  FieldTeams,
-  GoalkeeperAssignment,
-  GoalkeeperMode,
-} from "./types.ts"
-import { assertDifferentTeams, assertSlotsOfMode } from "./validation.ts"
+import type { GoalkeeperAssignment, GoalkeeperMode } from "./types.ts"
+import { assertSlotsOfMode } from "./validation.ts"
 
 export interface GoalkeepersOnFieldInput {
   readonly mode: GoalkeeperMode

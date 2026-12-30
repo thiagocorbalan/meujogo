@@ -1,3 +1,4 @@
+import { assertDifferentTeams } from "../field-teams.ts"
 import { assertUniqueIds } from "../validation.ts"
 import { isPlaying } from "./finished-match.ts"
 import type { FinishedMatch, RotationMode, RotationTeam } from "./types.ts"
@@ -27,22 +28,9 @@ export function assertTeams(
   }
 }
 
-export function assertMatchOfTeams(
-  match: FinishedMatch,
-  teams: readonly RotationTeam[]
-): void {
-  for (const teamId of [match.teamAId, match.teamBId]) {
-    if (!teams.some(({ id }) => id === teamId)) {
-      throw new RangeError(`team of a match is not in teams: ${teamId}`)
-    }
-  }
-}
-
 export function assertFinishedMatch(match: FinishedMatch): void {
-  const { teamAId, teamBId, winnerId, stayingTeamId } = match
-  if (teamAId === teamBId) {
-    throw new RangeError(`a team cannot play against itself: ${teamAId}`)
-  }
+  assertDifferentTeams(match)
+  const { winnerId, stayingTeamId } = match
   if (winnerId !== null) assertPlayedIn(match, "winnerId", winnerId)
   if (stayingTeamId !== undefined) {
     assertPlayedIn(match, "stayingTeamId", stayingTeamId)

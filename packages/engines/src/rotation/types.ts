@@ -1,3 +1,5 @@
+import type { FieldTeams } from "../field-teams.ts"
+
 export type RotationMode = "two_in_a_row" | "winner_stays"
 
 export interface RotationTeam {
@@ -6,9 +8,7 @@ export interface RotationTeam {
   readonly matchesBeforeCreation: number
 }
 
-export interface FinishedMatch {
-  readonly teamAId: string
-  readonly teamBId: string
+export interface FinishedMatch extends FieldTeams {
   /** Null in a draw. */
   readonly winnerId: string | null
   /** Who was chosen to stay after a draw, which only the first match asks. */

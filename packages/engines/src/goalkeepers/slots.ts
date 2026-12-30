@@ -1,6 +1,6 @@
+import type { FieldTeams } from "../field-teams.ts"
 import { assertUniqueIds } from "../validation.ts"
 import type {
-  FieldTeams,
   GoalkeeperAssignment,
   GoalkeeperMode,
   GoalkeeperSlot,

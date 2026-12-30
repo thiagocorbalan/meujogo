@@ -24,6 +24,7 @@ export type {
   DrawnTeam,
   TeamSummary,
 } from "./draw/types.ts"
+export type { FieldTeams } from "./field-teams.ts"
 export { assignGoalkeepers } from "./goalkeepers/assign-goalkeepers.ts"
 export type {
   AssignGoalkeepersInput,
@@ -50,7 +51,6 @@ export type {
 export { goalkeeperSlots } from "./goalkeepers/slots.ts"
 export type {
   FieldSide,
-  FieldTeams,
   GoalkeeperAssignment,
   GoalkeeperMode,
   GoalkeeperRefusal,

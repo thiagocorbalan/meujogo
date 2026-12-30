@@ -1,16 +1,16 @@
+import { assertTeamsOfTheSession, type FieldTeams } from "../field-teams.ts"
 import { assertUniqueIds } from "../validation.ts"
 import { placeGoalkeeper } from "./place-goalkeeper.ts"
 import { refused } from "./refused.ts"
 import { findAssignment, goalkeeperSlots, includesSlot } from "./slots.ts"
 import type {
-  FieldTeams,
   GoalkeeperAssignment,
   GoalkeeperMode,
   GoalkeeperRefused,
   GoalkeeperSlot,
   SessionPlayer,
 } from "./types.ts"
-import { assertAssignments, assertTeamsOfTheSession } from "./validation.ts"
+import { assertAssignments } from "./validation.ts"
 
 export interface ChangeGoalkeeperInput {
   readonly mode: GoalkeeperMode

@@ -165,6 +165,12 @@ export class InMemoryAttendance
     | "saveDraw"
     | "saveSetup"
     | "startMatch"
+    | "discardDraw"
+    | "joinTeam"
+    | "savePause"
+    | "endMatch"
+    | "recordEvent"
+    | "saveAssist"
     | null = null
   /** What reached who follows the sessions. */
   published: SessionChange[] = []
@@ -308,6 +314,7 @@ export class InMemoryAttendance
       teamId,
       leftAt: null,
     })
+    if (this.failOn === "joinTeam") throw new Error("refused")
   }
 
   async leaveTeam(ref: PlayerInSession, leftAt: Date) {
@@ -461,6 +468,7 @@ export class InMemoryAttendance
         : row
     )
     this.replaceStatus({ sessionId, groupId }, "preparing")
+    if (this.failOn === "discardDraw") throw new Error("refused")
   }
 
   async listMatches({ groupId, sessionId }: SessionRef) {
@@ -538,10 +546,12 @@ export class InMemoryAttendance
         pause,
       ],
     })
+    if (this.failOn === "savePause") throw new Error("refused")
   }
 
   async endMatch(ref: MatchRef, end: MatchEnd) {
     this.changeMatch(ref, end)
+    if (this.failOn === "endMatch") throw new Error("refused")
   }
 
   async closeParticipations({ matchId }: MatchRef, leftAtS: number) {
@@ -591,6 +601,7 @@ export class InMemoryAttendance
       matchId,
       event: { ...event, recordedBy },
     })
+    if (this.failOn === "recordEvent") throw new Error("refused")
   }
 
   async saveAssist(ref: MatchRef, goalEventId: string, assistPlayerId: string) {
@@ -602,6 +613,7 @@ export class InMemoryAttendance
         ? { ...row, event: { ...row.event, relatedPlayerId: assistPlayerId } }
         : row
     )
+    if (this.failOn === "saveAssist") throw new Error("refused")
   }
 
   async listTallies() {

@@ -1,10 +1,6 @@
 import { DomainError } from "../../../kernel/domain-error.js"
 
-export class TooManyLiveConnectionsError extends DomainError {
-  readonly code = "too_many_live_connections"
-}
-
-/** The server is stopping. */
+/** The server is stopping, or has no place left. */
 export class LiveUpdatesUnavailableError extends DomainError {
   readonly code = "live_updates_unavailable"
 }

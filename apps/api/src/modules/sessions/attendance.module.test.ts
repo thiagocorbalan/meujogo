@@ -1000,3 +1000,34 @@ describe("AccountGames: an account in a game in progress", () => {
     expect(answerOf(pedro)).toBe("confirmed")
   })
 })
+
+describe("the limit of answers of an account", () => {
+  const LIMITED = { status: 429, body: { code: "rate_limited" } }
+
+  it("is 30 a minute, adding up the sessions", async () => {
+    night.schedule(ANOTHER_SESSION)
+    const pedro = night.register("Pedro", { userId: "pedro" })
+    night.register("Rui", { userId: "rui" })
+    for (let sent = 0; sent < 30; sent++) {
+      const { status } = await answer(
+        "pedro",
+        sent % 2 === 0 ? "going" : "not_going",
+        sent % 3 === 0 ? ANOTHER_SESSION : TONIGHT
+      )
+      expect(status).toBe(200)
+    }
+
+    expect(await answer("pedro", "going")).toMatchObject(LIMITED)
+    expect((await answer("rui", "going")).status).toBe(200)
+    expect((await send("pedro", "GET", "/attendance")).status).toBe(200)
+    expect((await set(pedro, "confirmed")).status).toBe(200)
+  })
+
+  it("does not reach what the operator answers for the others", async () => {
+    const mila = night.register("Mila", { userId: "mila" })
+    for (let sent = 0; sent < 30; sent++) await answer("mila", "going")
+
+    expect(await answer("mila", "going")).toMatchObject(LIMITED)
+    expect((await set(mila, "declined")).status).toBe(200)
+  })
+})

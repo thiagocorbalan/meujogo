@@ -65,7 +65,7 @@ describe("KeepSessionVests (RN-013, RN-014)", () => {
   })
 
   it("adds the color as an extra, after the ones of the venue", async () => {
-    await expect(keep.addExtra(arena, LIME)).resolves.toBe(null)
+    await expect(keep.addExtra(arena, LIME)).resolves.toBe("added")
 
     expect(venues.changes).toEqual([
       { vestSet: [BLUE, { ...LIME, isDefault: false }] },
@@ -75,7 +75,7 @@ describe("KeepSessionVests (RN-013, RN-014)", () => {
   it("leaves a color that the venue already has as it is", async () => {
     await expect(
       keep.addExtra(arena, { name: "Azul royal", hex: BLUE.hex })
-    ).resolves.toBe(null)
+    ).resolves.toBe("kept")
 
     expect(venues.changes).toEqual([])
   })
@@ -94,7 +94,7 @@ describe("KeepSessionVests (RN-013, RN-014)", () => {
   it("fills the vest set up to 30 colors", async () => {
     venues.venue = { ...venues.venue, vestSet: vests(29) }
 
-    await expect(keep.addExtra(arena, LIME)).resolves.toBe(null)
+    await expect(keep.addExtra(arena, LIME)).resolves.toBe("added")
     await expect(
       keep.addExtra(arena, { name: "Vinho", hex: "#660022" })
     ).resolves.toBe("vest_set_full")
@@ -104,7 +104,7 @@ describe("KeepSessionVests (RN-013, RN-014)", () => {
   it("adds to an archived venue, which the game may still use", async () => {
     venues.venue = { ...venues.venue, isDefault: false, archivedAt: new Date() }
 
-    await expect(keep.addExtra(arena, LIME)).resolves.toBe(null)
+    await expect(keep.addExtra(arena, LIME)).resolves.toBe("added")
     expect(venues.venue.vestSet).toHaveLength(2)
   })
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { ForbiddenError, NotFoundError } from "../../../kernel/domain-error.js"
-import type { VenueVests, VestRefusal } from "../../../kernel/venue-vests.js"
+import type { VenueVests, VestAddition } from "../../../kernel/venue-vests.js"
 import {
   GoalkeepersLockedError,
   InvalidSetupError,
@@ -58,7 +58,7 @@ class FakePorts
 {
   readonly steps: string[] = []
   status: SessionStatus = "drawn"
-  refusal: VestRefusal | null = null
+  addition: VestAddition = "added"
   saved: Setup | null = null
 
   async run<Result>(work: () => Promise<Result>): Promise<Result> {
@@ -111,7 +111,7 @@ class FakePorts
     ...[{ groupId, venueId }, { name }]: Parameters<VenueVests["addExtra"]>
   ) {
     this.steps.push(`add ${name} to ${venueId} of ${groupId}`)
-    return this.refusal
+    return this.addition
   }
 
   private session(): Session {
@@ -191,7 +191,12 @@ describe("SaveSetup (UC-10)", () => {
       0,
     ],
     ["the color changes", newVest(false), 1],
-    ["the goalkeeper changes", { goalkeepers: [] }, 1],
+    ["the goalkeeper leaves", { goalkeepers: [] }, 1],
+    [
+      "the goalkeeper changes side",
+      { goalkeepers: [{ slot: { side: "b" }, playerId: "keeper" }] },
+      1,
+    ],
     [
       "the sides change",
       { firstMatch: { teamAId: "team_2", teamBId: "team_1" } },
@@ -262,7 +267,7 @@ describe("SaveSetup (UC-10)", () => {
   ] as const)(
     "undoes the saved setup when the venue refuses with %s",
     async (refusal, field) => {
-      ports.refusal = refusal
+      ports.addition = refusal
 
       const error = await save({ role: "admin", ...newVest(true) }).catch(
         (reason: unknown) => reason

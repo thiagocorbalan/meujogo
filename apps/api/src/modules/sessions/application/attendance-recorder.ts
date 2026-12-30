@@ -25,6 +25,11 @@ export interface Author {
   readonly at: Date
 }
 
+export interface AttendanceState {
+  readonly answer: Answer
+  readonly registration: RosterPlayer["registration"]
+}
+
 export interface PlayerInRoster {
   readonly player: RosterPlayer
   readonly roster: Roster
@@ -47,13 +52,19 @@ export class AttendanceRecorder {
     return { player, roster }
   }
 
+  /**
+   * Call it before saving the registration: a new one shows in the list of the
+   * session, even where the answer stays.
+   */
   async record(
     { groupId, sessionId }: { groupId: string; sessionId: string },
     { player, roster }: PlayerInRoster,
-    answer: Answer,
+    { answer, registration }: AttendanceState,
     { changedBy, at }: Author
   ): Promise<readonly LiveSubject[]> {
-    if (answer === player.answer) return []
+    if (answer === player.answer) {
+      return registration === player.registration ? [] : ["attendance"]
+    }
     const ref = { groupId, sessionId, playerId: player.id }
     const isLeaving = leavesTeam(player, answer)
     if (isLeaving) await this.writer.leaveTeam(ref, at)
@@ -61,10 +72,6 @@ export class AttendanceRecorder {
     return isLeaving ? ["attendance", "teams"] : ["attendance"]
   }
 
-  /**
-   * Call it before saving the registration: a new one shows in every session,
-   * even where the answer stays.
-   */
   async carryOver(
     ref: PlayerRef,
     sessions: readonly Session[],
@@ -80,11 +87,8 @@ export class AttendanceRecorder {
         otherGoalkeepers: countOtherGoalkeepers(found, session),
       })
       const sessionRef = { groupId: ref.groupId, sessionId: session.id }
-      const recorded = await this.record(sessionRef, found, answer, author)
-      const changes =
-        registration === found.player.registration
-          ? recorded
-          : withAttendance(recorded)
+      const state = { answer, registration }
+      const changes = await this.record(sessionRef, found, state, author)
       if (changes.length > 0) changed.push({ ...sessionRef, changes })
     }
     return changed
@@ -105,13 +109,6 @@ export class AttendanceRecorder {
       changedBy,
     })
   }
-}
-
-/** The registration shows in the list of the session. */
-export function withAttendance(
-  changes: readonly LiveSubject[]
-): readonly LiveSubject[] {
-  return changes.includes("attendance") ? changes : ["attendance", ...changes]
 }
 
 export function countOtherGoalkeepers(

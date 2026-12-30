@@ -11,6 +11,7 @@ import type { SessionLock } from "./ports/session-lock.js"
 import type { Setup, SetupReader, SetupWriter } from "./ports/setup-store.js"
 import type { SessionRef } from "./session-ref.js"
 import { requireSetup } from "./setup-goalkeepers.js"
+import { isSameSetup } from "./same-setup.js"
 import { changeTeamVests, hasNewVest, type VestChange } from "./team-vests.js"
 
 const VENUE_REFUSED_FIELDS: Readonly<
@@ -66,12 +67,17 @@ export class SaveSetup {
       const saved = await this.reader.readSetup(ref)
       await this.writer.saveVests(ref, teamVests)
       await this.writer.saveSetup(ref, setup)
-      await this.keepInVenue(ref.groupId, session.venue.id, vests)
+      const isVenueChanged = await this.keepInVenue(
+        ref.groupId,
+        session.venue.id,
+        vests
+      )
       return {
         session,
         hasChanged:
-          changesVenue ||
+          isVenueChanged ||
           hasNewVest(roster.teams, teamVests) ||
+          saved === null ||
           !isSameSetup(saved, setup),
       }
     })
@@ -79,41 +85,29 @@ export class SaveSetup {
     return session
   }
 
+  /** Whether the venue got a color that it did not have. */
   private async keepInVenue(
     groupId: string,
     venueId: string,
     vests: readonly NewTeamVest[]
-  ): Promise<void> {
+  ): Promise<boolean> {
+    let isChanged = false
     for (const [index, { name, hex, addToVenue }] of vests.entries()) {
       if (!addToVenue) continue
-      const refusal = await this.venues.addExtra(
+      const addition = await this.venues.addExtra(
         { groupId, venueId },
         { name, hex }
       )
-      if (refusal) {
+      if (addition === "added") isChanged = true
+      else if (addition !== "kept") {
         throw new InvalidSetupError(
-          `vests.${String(index)}.${VENUE_REFUSED_FIELDS[refusal]}`,
-          refusal
+          `vests.${String(index)}.${VENUE_REFUSED_FIELDS[addition]}`,
+          addition
         )
       }
     }
+    return isChanged
   }
-}
-
-function isSameSetup(saved: Setup | null, setup: Setup): boolean {
-  return saved !== null && describeSetup(saved) === describeSetup(setup)
-}
-
-/** The goalkeepers have no order. */
-function describeSetup({ firstMatch, goalkeepers }: Setup): string {
-  const places = goalkeepers.map(({ slot, playerId, replacementId }) =>
-    [
-      "side" in slot ? slot.side : slot.teamId,
-      playerId,
-      replacementId ?? "",
-    ].join(" ")
-  )
-  return [firstMatch.teamAId, firstMatch.teamBId, ...places.sort()].join()
 }
 
 /** The same answer to a player of another group and to one that does not exist. */

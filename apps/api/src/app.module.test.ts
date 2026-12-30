@@ -72,10 +72,7 @@ import {
   RequestAlreadyAnsweredError,
   RulesChangedError,
 } from "./modules/invites/domain/invite-errors.js"
-import {
-  LiveUpdatesUnavailableError,
-  TooManyLiveConnectionsError,
-} from "./modules/live/domain/live-errors.js"
+import { LiveUpdatesUnavailableError } from "./modules/live/domain/live-errors.js"
 import {
   AlreadyOwnsGroupError,
   MembersBusyError,
@@ -365,7 +362,6 @@ describe("AppModule error filters", () => {
     [new TooManyPausesError(), 409, "too_many_pauses"],
     [new MatchNotRunningError(), 409, "match_not_running"],
     [new OnlyAdminBeforeTimeError(), 403, "only_admin_before_time"],
-    [new TooManyLiveConnectionsError(), 429, "too_many_live_connections"],
     [new LiveUpdatesUnavailableError(), 503, "live_updates_unavailable"],
     [new Error("boom"), 500, "internal_error"],
   ])("answer %o with %i and %s", async (error, status, code) => {

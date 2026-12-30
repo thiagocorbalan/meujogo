@@ -7,7 +7,7 @@ import {
   type MessageEvent,
 } from "@nestjs/common"
 import { Throttle, seconds } from "@nestjs/throttler"
-import { liveUpdateSchema } from "@meujogo/shared"
+import { liveUpdateSchema, type LiveUpdate } from "@meujogo/shared"
 import type { IncomingMessage } from "node:http"
 import { Observable } from "rxjs"
 import { AccountThrottlerGuard } from "../../../http/account-throttler.guard.js"
@@ -68,6 +68,9 @@ function messagesOf(open: OpenChannel): Observable<MessageEvent> {
 }
 
 /** Always with data: the browser does not deliver an event without it. */
-function toEvent({ type, ...data }: LiveMessage): MessageEvent {
-  return { type, data: type === "update" ? liveUpdateSchema.parse(data) : {} }
+function toEvent(message: LiveMessage): MessageEvent {
+  if (message.type !== "update") return { type: message.type, data: {} }
+  const { type, changes, matchId } = message
+  const update: LiveUpdate = { changes: [...changes], matchId }
+  return { type, data: liveUpdateSchema.parse(update) }
 }

@@ -14,7 +14,6 @@ import { hasNotStarted } from "../domain/session-status.js"
 import type { Session } from "../domain/session.js"
 import {
   countOtherGoalkeepers,
-  withAttendance,
   type AttendanceRecorder,
   type Author,
 } from "./attendance-recorder.js"
@@ -63,19 +62,18 @@ export class ChangeAttendance {
         player,
         author
       )
+      if (changes.length === 0) return []
       const here = { groupId, sessionId, changes }
-      if (registration === null) return changes.length > 0 ? [here] : []
-      const others = locked.filter(
-        ({ id, status }) => id !== sessionId && hasNotStarted(status)
-      )
-      const elsewhere = await this.recorder.carryOver(
+      if (registration === null) return [here]
+      const others = locked.filter(({ id }) => id !== sessionId)
+      const elsewhere = await this.carryOver(
+        registration,
         player,
         others,
-        registration,
         author
       )
       await this.follow(registration, player, sessionId, author)
-      return [{ ...here, changes: withAttendance(changes) }, ...elsewhere]
+      return [here, ...elsewhere]
     })
     for (const change of changed) this.updates.publish(change)
   }
@@ -100,9 +98,24 @@ export class ChangeAttendance {
       session: toAttendanceSession(session),
       otherGoalkeepers: countOtherGoalkeepers(found, session),
     })
-    const changes = await this.recorder.record(ref, found, answer, author)
+    const changes = await this.recorder.record(
+      ref,
+      found,
+      { answer, registration },
+      author
+    )
     const isKept = registration === found.player.registration
     return { changes, registration: isKept ? null : registration }
+  }
+
+  private carryOver(
+    registration: Registration,
+    player: PlayerRef,
+    others: readonly Session[],
+    author: Author
+  ): Promise<SessionChange[]> {
+    const notStarted = others.filter(({ status }) => hasNotStarted(status))
+    return this.recorder.carryOver(player, notStarted, registration, author)
   }
 
   private async follow(

@@ -114,15 +114,17 @@ describe("the attendance", () => {
     expect(told()).toEqual([])
   })
 
-  it("tells who left the queue for a team", async () => {
+  it("tells who left the queue for a team, unless it fails", async () => {
     const { teamIds, queued } = night.drawTeams()
     store.tables.members.shift()
+    const promotion = { playerId: queued, teamId: teamIds[0] }
 
-    await send("POST", "/queue/promote", {
-      playerId: queued,
-      teamId: teamIds[0],
-    })
+    store.failOn = "joinTeam"
+    await send("POST", "/queue/promote", promotion, { expected: 500 })
+    expect(told()).toEqual([])
 
+    store.failOn = null
+    await send("POST", "/queue/promote", promotion)
     expect(told()).toEqual([here(["attendance", "teams"])])
   })
 })
@@ -184,6 +186,16 @@ describe("what comes from other modules", () => {
 })
 
 describe("the teams", () => {
+  /** The setup refuses two teams of the same color. */
+  function drawInColors() {
+    const drawn = night.drawTeams()
+    store.tables.teams = store.tables.teams.map((team, index) => ({
+      ...team,
+      colorHex: `#00000${String(index)}`,
+    }))
+    return drawn
+  }
+
   const everything = here(["session", "attendance", "teams"])
 
   async function draw() {
@@ -222,9 +234,14 @@ describe("the teams", () => {
     expect(told()).toEqual([])
   })
 
-  it("tells that the attendance was opened again, once", async () => {
+  it("tells that the attendance was opened again, once, unless it fails", async () => {
     night.drawTeams()
 
+    store.failOn = "discardDraw"
+    await send("POST", "/reopen", undefined, { expected: 500 })
+    expect(told()).toEqual([])
+
+    store.failOn = null
     await send("POST", "/reopen")
     expect(told()).toEqual([everything])
 
@@ -233,11 +250,7 @@ describe("the teams", () => {
   })
 
   it("tells the setup, once", async () => {
-    const { teamIds, keepers } = night.drawTeams()
-    store.tables.teams = store.tables.teams.map((team, index) => ({
-      ...team,
-      colorHex: `#00000${String(index)}`,
-    }))
+    const { teamIds, keepers } = drawInColors()
     const setup = {
       vests: [],
       firstMatch: { teamAId: teamIds[0], teamBId: teamIds[1] },
@@ -248,6 +261,25 @@ describe("the teams", () => {
     expect(told()).toEqual([here(["teams"])])
 
     await send("PUT", "/setup", setup)
+    expect(told()).toEqual([])
+  })
+
+  it("tells the color that the venue gains, once", async () => {
+    const { teamIds } = drawInColors()
+    const vest = { teamId: teamIds[0], name: "Lima", hex: "#AADD00" }
+    const save = (addToVenue: boolean) =>
+      send("PUT", "/setup", {
+        vests: [{ ...vest, addToVenue }],
+        firstMatch: { teamAId: teamIds[0], teamBId: teamIds[1] },
+        goalkeepers: [],
+      })
+    await save(false)
+    told()
+
+    await save(true)
+    expect(told()).toEqual([here(["teams"])])
+
+    await save(true)
     expect(told()).toEqual([])
   })
 })
@@ -283,11 +315,12 @@ describe("the match", () => {
     expect(told()).toEqual([])
   })
 
-  it("tells each command once, however many times it is sent", async () => {
+  it("tells each command once, and only when it is saved", async () => {
     const { id, path, scorer, passer } = await start()
     told()
     const commands = [
       [
+        "recordEvent",
         "POST",
         "/events",
         {
@@ -298,23 +331,36 @@ describe("the match", () => {
           playerId: scorer,
         },
       ],
-      ["PUT", `/events/${GOAL}/assist`, { assistPlayerId: passer }],
-      ["POST", "/pause", { clientEventId: PAUSE, playedS: 60 }],
-      ["POST", "/resume", { clientEventId: PAUSE, playedS: 60, pausedForS: 0 }],
+      [
+        "saveAssist",
+        "PUT",
+        `/events/${GOAL}/assist`,
+        { assistPlayerId: passer },
+      ],
+      ["savePause", "POST", "/pause", { clientEventId: PAUSE, playedS: 60 }],
+      [
+        "savePause",
+        "POST",
+        "/resume",
+        { clientEventId: PAUSE, playedS: 60, pausedForS: 0 },
+      ],
+      ["endMatch", "POST", "/finish", undefined],
     ] as const
     goTo(60)
 
-    for (const [method, action, body] of commands) {
+    for (const [write, method, action, body] of commands) {
+      if (action === "/finish") goTo(600)
+      store.failOn = write
+      await send(method, `${path}${action}`, body, { expected: 500 })
+      expect(told()).toEqual([])
+
+      store.failOn = null
       await send(method, `${path}${action}`, body)
-      expect(told()).toEqual([here(["match"], { matchId: id })])
+      const changes = action === "/finish" ? ["session", "match"] : ["match"]
+      expect(told()).toEqual([here(changes, { matchId: id })])
+
       await send(method, `${path}${action}`, body)
       expect(told()).toEqual([])
     }
-
-    goTo(600)
-    await send("POST", `${path}/finish`)
-    expect(told()).toEqual([here(["session", "match"], { matchId: id })])
-    await send("POST", `${path}/finish`)
-    expect(told()).toEqual([])
   })
 })

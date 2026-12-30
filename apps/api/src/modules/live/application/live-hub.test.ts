@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { NotFoundError } from "../../../kernel/domain-error.js"
-import {
-  LiveUpdatesUnavailableError,
-  TooManyLiveConnectionsError,
-} from "../domain/live-errors.js"
+import { LiveUpdatesUnavailableError } from "../domain/live-errors.js"
 import type { ConfirmAccess, LiveMessage, LiveSeat } from "./live-channel.js"
 import { LiveHub } from "./live-hub.js"
 
@@ -183,33 +180,65 @@ describe("LiveHub", () => {
         })
       )
 
-    it("adds up the groups and the sessions, and leaves the others alone", () => {
-      fill()
+    it("ends the oldest one, adding up the groups and the sessions", () => {
+      const other = listen({ userId: "rui" })
+      const [first, second, ...others] = fill()
 
-      expect(() => listen()).toThrow(TooManyLiveConnectionsError)
-      expect(() => listen({ userId: "rui" })).not.toThrow()
+      const latest = listen()
+
+      expect(first?.state.hasEnded).toBe(true)
+      for (const { state } of [other, ...others, latest]) {
+        expect(state.hasEnded).toBe(false)
+      }
+      expect(second?.state.hasEnded).toBe(false)
       expect(hub.connectionCount).toBe(11)
       expect(vi.getTimerCount()).toBe(11)
+
+      listen()
+      expect(second?.state.hasEnded).toBe(true)
+      expect(hub.connectionCount).toBe(11)
     })
 
-    it("gives the place back when one leaves", () => {
-      const [first] = fill()
+    it("ends nobody after one leaves", () => {
+      const [first, second] = fill()
 
       first?.channel.close()
       first?.channel.close()
+      listen()
 
-      expect(() => listen()).not.toThrow()
-      expect(() => listen()).toThrow(TooManyLiveConnectionsError)
+      expect(second?.state.hasEnded).toBe(false)
+      expect(hub.connectionCount).toBe(10)
     })
+  })
 
-    it("gives the place back when the access is lost", async () => {
-      for (let count = 0; count < 10; count++) {
-        listen({}, () => Promise.reject(new NotFoundError()))
+  describe("limit of 1000 connections of the server", () => {
+    const fill = () => {
+      for (let index = 0; index < 1000; index++) {
+        listen({ userId: `user_${String(index % 100)}` })
+      }
+    }
+
+    it("refuses one more, until a place is given back", () => {
+      const { channel } = listen()
+      for (let index = 0; index < 999; index++) {
+        listen({ userId: `user_${String(index)}` })
       }
 
-      await vi.advanceTimersByTimeAsync(30_000)
+      expect(() => listen({ userId: "rui" })).toThrow(
+        LiveUpdatesUnavailableError
+      )
+      expect(hub.connectionCount).toBe(1000)
+      expect(vi.getTimerCount()).toBe(1000)
 
-      expect(() => listen()).not.toThrow()
+      channel.close()
+      expect(() => listen({ userId: "rui" })).not.toThrow()
+    })
+
+    it("lets an account trade its oldest one for another", () => {
+      fill()
+
+      expect(() => listen({ userId: "user_1" })).not.toThrow()
+      expect(hub.connectionCount).toBe(1000)
     })
   })
 

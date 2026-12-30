@@ -350,6 +350,8 @@ describe("the place of who listens", () => {
   })
 
   it("is one of 10, even when they are asked for at once", async () => {
+    const oldest = await open("ana")
+    await oldest.until("ready")
     const opened = await Promise.all(
       Array.from({ length: 15 }, (_, index) =>
         open(
@@ -359,20 +361,11 @@ describe("the place of who listens", () => {
       )
     )
 
-    const accepted = opened.filter(({ response }) => response.status === 200)
-    const refused = opened.filter(({ response }) => response.status !== 200)
-    expect(accepted).toHaveLength(10)
+    for (const { response } of opened) expect(response.status).toBe(200)
     expect(hub.connectionCount).toBe(10)
-    for (const { response } of refused) {
-      expect(response.status).toBe(429)
-      expect(await codeOf(response)).toBe("too_many_live_connections")
-    }
+    expect(await oldest.rest()).toContain("ready")
     expect((await open("rui")).response.status).toBe(200)
-
-    accepted[0]?.leave()
-    // Nine of this account and the one of the other.
-    await vi.waitFor(() => expect(hub.connectionCount).toBe(10))
-    expect((await open("ana")).response.status).toBe(200)
+    expect(hub.connectionCount).toBe(11)
   })
 })
 

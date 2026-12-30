@@ -149,6 +149,7 @@ describe("the channel", () => {
     expect(statusOf(view)).toBe("reconnecting")
 
     view.rerender(inApp(<Screen sessionId="another" />))
+    await pass(0)
     expect(statusOf(view)).toBe("connected")
     expect(FakeEventSource.open.map(({ url }) => url)).toEqual([expect.stringContaining("/sessions/another/events")])
   })
@@ -272,9 +273,79 @@ describe("the connection", () => {
   })
 })
 
-describe("a channel that is refused", () => {
-  const isAccessOld = () => queryClient.getQueryState(ACCESS_QUERY_KEY)?.isInvalidated
+const isAccessOld = () => queryClient.getQueryState(ACCESS_QUERY_KEY)?.isInvalidated
 
+/** What the browser is by now, after what was done on another tab. */
+const OTHER_LOGINS: [string, unknown][] = [
+  ["another account", { ...SESSION, user: { ...SESSION.user, email: "marta@email.com" } }],
+  ["nobody", null],
+]
+
+describe("with the login of another tab", () => {
+  test.each(OTHER_LOGINS)("of %s, no channel is opened", async (_, login) => {
+    getSession.mockResolvedValue({ data: login, error: null })
+    render(inApp(<Screen sessionId={SESSION_ID} />))
+    await pass(0)
+    expect(isAccessOld()).toBe(true)
+    await pass(600_000)
+    expect(FakeEventSource.opened).toHaveLength(0)
+  })
+
+  test.each(OTHER_LOGINS)("of %s, an update reads nothing and closes the channel", async (_, login) => {
+    const view = await openScreen()
+    getSession.mockResolvedValue({ data: login, error: null })
+    channel().update({ changes: ["session", "match"] })
+    await pass(BURST_MS)
+    expect(isAccessOld()).toBe(true)
+    await pass(600_000)
+    expect(reads).toEqual([])
+    expect(FakeEventSource.open).toHaveLength(0)
+    expect(FakeEventSource.opened).toHaveLength(1)
+    expect(statusOf(view)).toBe("reconnecting")
+  })
+
+  test("the login is read once for each burst", async () => {
+    await openScreen()
+    getSession.mockClear()
+    for (let time = 0; time < 5; time++) {
+      channel().update({ changes: ["session", "match"] })
+      await pass(50)
+    }
+    await pass(50)
+    expect(reads).toHaveLength(5)
+    expect(getSession).toHaveBeenCalledTimes(1)
+  })
+
+  test("while the login cannot be read, an update waits for it, with the channel open", async () => {
+    await openScreen()
+    getSession.mockRejectedValue(new TypeError("Failed to fetch"))
+    channel().update({ changes: ["attendance"] })
+    await pass(BURST_MS)
+    expect(reads).toEqual([])
+
+    getSession.mockResolvedValue({ data: SESSION, error: null })
+    await pass(4_000)
+    expect(reads.toSorted()).toEqual(["attendance", "session"])
+    expect(FakeEventSource.open).toHaveLength(1)
+  })
+
+  test("an update that comes while the login is read is not lost", async () => {
+    await openScreen()
+    let answerLogin: (login: unknown) => void = () => {}
+    getSession.mockReturnValueOnce(new Promise((resolve) => (answerLogin = resolve)))
+    channel().update({ changes: ["attendance"] })
+    await pass(BURST_MS)
+    channel().update({ changes: ["match"], matchId: MATCH_ID })
+    await pass(BURST_MS)
+    expect(reads).toEqual([])
+
+    answerLogin({ data: SESSION, error: null })
+    await pass(BURST_MS)
+    expect(reads.toSorted()).toEqual(["attendance", "match", "session"])
+  })
+})
+
+describe("a channel that is refused", () => {
   async function expectNoMoreTries() {
     await pass(600_000)
     expect(FakeEventSource.opened).toHaveLength(1)
@@ -317,6 +388,7 @@ describe("a channel that is refused", () => {
     await openScreen()
     act(() => channel().fail())
     act(() => forgetSignedOutAccount(queryClient))
+    getSession.mockClear()
     await expectNoMoreTries()
     expect(getSession).not.toHaveBeenCalled()
   })

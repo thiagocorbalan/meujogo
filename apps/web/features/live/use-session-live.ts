@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { API_URL } from "../../lib/api-url"
 import { sessionPathOf } from "../sessions/session-queries"
-import { confirmLiveAccess } from "./live-access"
+import { confirmLiveAccess, confirmLiveAccount } from "./live-access"
 import { allKeys, changedKeys } from "./live-query-keys"
 import { createLiveRefresh } from "./live-refresh"
 import { openSessionStream } from "./session-stream"
@@ -25,10 +25,19 @@ export function useSessionLive(
 
   useEffect(() => {
     const place = { slug, sessionId }
-    const refresh = createLiveRefresh(queryClient, slug)
+    const confirmAccount = () => confirmLiveAccount(queryClient)
+    const refresh = createLiveRefresh({
+      client: queryClient,
+      slug,
+      confirmAccount,
+      onDenied: () => {
+        disconnect()
+        setLostUrl(url)
+      },
+    })
     const stream = openSessionStream({
       createSource: () => new EventSource(url, { withCredentials: true }),
-      confirmAccess: () => confirmLiveAccess(queryClient, place),
+      confirmAccess: ({ isRetry }) => (isRetry ? confirmLiveAccess(queryClient, place) : confirmAccount()),
       onReady: ({ isReconnection }) => {
         setLostUrl(null)
         refresh.request(allKeys(place))
@@ -38,14 +47,17 @@ export function useSessionLive(
       onLost: () => setLostUrl(url),
     })
 
+    function disconnect() {
+      stream.close()
+      refresh.stop()
+    }
     function wakeWhenSeen() {
       if (document.visibilityState === "visible") stream.wake()
     }
     document.addEventListener("visibilitychange", wakeWhenSeen)
     return () => {
       document.removeEventListener("visibilitychange", wakeWhenSeen)
-      stream.close()
-      refresh.stop()
+      disconnect()
     }
   }, [queryClient, slug, sessionId, url])
 

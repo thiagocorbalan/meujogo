@@ -1,7 +1,17 @@
 import { hashKey, type QueryClient, type QueryKey } from "@tanstack/react-query"
 import { groupQuery } from "../group-shell/group-queries"
+import type { AccessAnswer } from "./live-access"
+import { createRetryWait } from "./retry-wait"
 
 const BURST_MS = 300
+
+interface LiveRefreshOptions {
+  client: QueryClient
+  slug: string
+  /** Asked before each burst of reads. Rejects when the answer is not known, and then it is asked again later. */
+  confirmAccount: () => Promise<AccessAnswer>
+  onDenied: () => void
+}
 
 export interface LiveRefresh {
   /** Reads these again soon, each one once however many times it is asked for meanwhile. */
@@ -10,29 +20,48 @@ export interface LiveRefresh {
   stop(): void
 }
 
-export function createLiveRefresh(client: QueryClient, slug: string): LiveRefresh {
+export function createLiveRefresh({ client, slug, confirmAccount, onDenied }: LiveRefreshOptions): LiveRefresh {
   const pending = new Map<string, QueryKey>()
-  let timer: number | undefined
+  const retryWait = createRetryWait(() => void flush())
+  let burstTimer: number | undefined
+  /** From the first request until the reads that it led to start. */
+  let isScheduled = false
+  let isStopped = false
 
   function request(queryKeys: QueryKey[]): void {
     for (const queryKey of queryKeys) pending.set(hashKey(queryKey), queryKey)
-    if (pending.size > 0) timer ??= window.setTimeout(flush, BURST_MS)
+    if (!isScheduled) scheduleNext()
   }
 
-  function flush(): void {
-    timer = undefined
-    const queryKeys = [...pending.values()]
-    pending.clear()
-    // The answer of the write goes to the screen, and could be older than what is read before it.
-    const mustWait = isWriting(client, slug) ? () => true : (queryKey: QueryKey) => isFirstRead(client, queryKey)
-    for (const queryKey of queryKeys) {
-      if (!mustWait(queryKey)) void client.invalidateQueries({ queryKey })
+  function scheduleNext(): void {
+    isScheduled = pending.size > 0
+    if (isScheduled) burstTimer = window.setTimeout(() => void flush(), BURST_MS)
+  }
+
+  async function flush(): Promise<void> {
+    if (readyToRead().length === 0) return scheduleNext()
+    const answer = await confirmAccount().catch(() => "unknown" as const)
+    if (isStopped) return
+    if (answer === "denied") return onDenied()
+    if (answer === "unknown") return retryWait.start()
+    retryWait.reset()
+    for (const [hash, queryKey] of readyToRead()) {
+      pending.delete(hash)
+      void client.invalidateQueries({ queryKey })
     }
-    request(queryKeys.filter(mustWait))
+    scheduleNext()
+  }
+
+  function readyToRead(): [string, QueryKey][] {
+    // The answer of the write goes to the screen, and could be older than what is read before it.
+    if (isWriting(client, slug)) return []
+    return [...pending].filter(([, queryKey]) => !isFirstRead(client, queryKey))
   }
 
   function stop(): void {
-    window.clearTimeout(timer)
+    isStopped = true
+    window.clearTimeout(burstTimer)
+    retryWait.cancel()
     for (const queryKey of pending.values()) void client.invalidateQueries({ queryKey, refetchType: "none" })
     pending.clear()
   }

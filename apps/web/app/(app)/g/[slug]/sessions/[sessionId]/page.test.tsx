@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import type { GroupRole, Session } from "@meujogo/shared"
+import type { GroupRole, Session, SessionMatch } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION } from "../../../../../../features/group-shell/testing"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
@@ -296,6 +296,65 @@ describe("the other states", () => {
     fireEvent.click(retry)
 
     expect(await screen.findByText("Terça, 10/11")).toBeDefined()
+  })
+})
+
+describe("a game in progress", () => {
+  const [yellow, red] = sessionTeamsOf([], []).map(({ id }) => id) as [string, string]
+  const matchIn = (number: number, status: SessionMatch["status"]): SessionMatch => ({
+    id: `77777777-7777-4777-8777-${String(number).padStart(12, "0")}`,
+    number,
+    status,
+    teamAId: yellow,
+    teamBId: red,
+    advancingTeamId: null,
+  })
+  const between = {
+    status: "in_progress" as const,
+    matches: [matchIn(1, "finished")],
+    changeover: { lastFinishedAt: "2026-11-10T23:10:00.000Z", serverNow: "2026-11-10T23:10:18.000Z" },
+  }
+
+  const hero = () => document.querySelector('[data-slot="hero"]')?.textContent
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: Date.UTC(2031, 0), toFake: ["Date", "performance"] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  test.each([
+    ["admin", "in_progress"],
+    ["player", "awaiting_tiebreak"],
+  ] as const)("leads the %s to the match that is %s", async (role, status) => {
+    await open({ status: "in_progress", matches: [matchIn(1, "finished"), matchIn(2, status)] }, role)
+
+    expect(hero()).toContain("Partida 2 em andamento")
+    fireEvent.click(screen.getByRole("button", { name: "Ver ao vivo" }))
+    expect(navigation.push).toHaveBeenCalledWith(
+      `/g/${SLUG}/sessions/${session.id}/matches/${matchIn(2, status).id}`
+    )
+  })
+
+  test("CA12: between matches, counts the changeover by the clock of the server, until it is over", async () => {
+    await open(between)
+    expect(hero()).toContain("Troca 1:42")
+    expect(screen.queryByRole("button", { name: "Ver ao vivo" })).toBeNull()
+
+    vi.setSystemTime(Date.UTC(2001, 0))
+    vi.advanceTimersByTime(100_000)
+    await waitFor(() => expect(hero()).toContain("Troca 0:02"))
+    vi.advanceTimersByTime(2_000)
+    await waitFor(() => expect(hero()).not.toContain("Troca"))
+  })
+
+  test("CA12: without a changeover, or with one of no time, shows none", async () => {
+    await open({ ...between, changeover: null })
+    expect(hero()).not.toContain("Troca")
+    cleanup()
+    await open({ ...between, config: { ...session.config, changeoverMin: 0 } })
+    expect(hero()).not.toContain("Troca")
   })
 })
 

@@ -185,6 +185,19 @@ describe("who was marked to leave", () => {
     expect((button("Confirmar quem sai") as HTMLElement).getAttribute("aria-disabled")).toBe("true")
   })
 
+  test("leaves only with a second tap, when who enters changed before the first got to the API", async () => {
+    const api = await openMarked()
+    api.handlers[ROUTES.rotate] = () => Response.json(rotated)
+    serve(api, leaving({ entering: [gil] }), twoTeams)
+    await tap("Confirmar quem sai")
+    expect(notice()).toBe(`Quem entra mudou. ${CHECK}`)
+    expect(api.writes()).toEqual([])
+
+    await pass(SETTLED_MS)
+    await tap("Confirmar quem sai")
+    expect(api.writes()).toEqual([{ route: ROUTES.rotate, body: { leavingPlayerIds: [ana.id] } }])
+  })
+
   test("is told to be of no use when the queue goes to the other team", async () => {
     const api = await openMarked()
     serve(api, leaving({ team: red, canLeave: [caio] }), twoTeams)

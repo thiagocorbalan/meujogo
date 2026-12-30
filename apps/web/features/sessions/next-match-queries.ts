@@ -80,6 +80,7 @@ export function useRereadNextMatch(slug: string, id: string, email: string, unsa
   })
 }
 
+export const NOT_ROTATED_TEXT = "O rodízio não foi feito."
 export const NOT_FORMED_TEXT = "O time não foi formado."
 
 /** After a draw, which team receives the queue. */
@@ -93,7 +94,7 @@ export function useChooseQueueTeam(slug: string, id: string, email: string) {
 
 export function useApplyRotation(slug: string, id: string, email: string) {
   return useNextMatchWrite(slug, id, email, {
-    unsaved: "O rodízio não foi feito.",
+    unsaved: NOT_ROTATED_TEXT,
     write: ({ matchId, ...request }: RotationRequest & OfMatch) =>
       apiWrite("POST", `${sessionPathOf(slug, id)}/matches/${matchId}/rotation`, timedNextMatchSchema, request),
   })

@@ -3,7 +3,14 @@ import type { FieldSide, NextMatch } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { codeOf, errorText } from "../../lib/api-client"
-import { nextMatchQuery, useApplyRotation, useChooseQueueTeam, useRereadNextMatch } from "./next-match-queries"
+import {
+  nextMatchQuery,
+  NOT_ROTATED_TEXT,
+  useApplyRotation,
+  useChooseQueueTeam,
+  useRereadNextMatch,
+  type NextMatchAnswers,
+} from "./next-match-queries"
 import { changesBetween, emptyGoalsOf, isSamePair, pairOf, withTeam, type Gap, type Pair } from "./next-match-view"
 import { isSavingSession, NOT_STARTED_TEXT, sessionQuery, type useStartMatch } from "./session-queries"
 import type { EmptyGoal } from "./setup-draft"
@@ -41,6 +48,7 @@ export function useNextMatch({ slug, gap, email, starting }: NextMatchOptions) {
   const queryClient = useQueryClient()
   const { session, next } = gap
   const rereading = useRereadNextMatch(slug, session.id, email, NOT_STARTED_TEXT)
+  const checking = useRereadNextMatch(slug, session.id, email, NOT_ROTATED_TEXT)
   const queueing = useChooseQueueTeam(slug, session.id, email)
   const rotating = useApplyRotation(slug, session.id, email)
   const [chosen, setChosen] = useState<Pair | null>(null)
@@ -56,7 +64,7 @@ export function useNextMatch({ slug, gap, email, starting }: NextMatchOptions) {
   const { rotation, lastMatchId } = next
   const pair = pairOf(next, chosen)
   const leavingIds = whoCanLeave(marked, rotation)
-  const isSaving = [rereading, queueing, rotating, starting].some(({ isPending }) => isPending)
+  const isSaving = [rereading, checking, queueing, rotating, starting].some(({ isPending }) => isPending)
   const emptyGoal = question.isOpen && pair ? firstEmpty(gap, pair, question.leftEmpty) : null
 
   if (seen.session !== session || seen.next !== next) {
@@ -80,7 +88,7 @@ export function useNextMatch({ slug, gap, email, starting }: NextMatchOptions) {
   function begin(): boolean {
     // A second tap can come before the screen is drawn again.
     if (isSavingSession(queryClient, slug)) return false
-    for (const { reset } of [rereading, queueing, rotating, starting]) reset()
+    for (const { reset } of [rereading, checking, queueing, rotating, starting]) reset()
     setChanges([])
     return true
   }
@@ -115,11 +123,28 @@ export function useNextMatch({ slug, gap, email, starting }: NextMatchOptions) {
     queueing.mutate({ matchId: lastMatchId, teamId }, { onSettled: ownWrite.end })
   }
 
+  /** What was read again, when it is still what the person saw when they tapped. */
+  function unchanged({ session: latest, next: latestNext }: NextMatchAnswers): Gap | null {
+    if (!latest || !latestNext) return null
+    const now = { session: latest, next: latestNext }
+    const isSame = now.next.step === next.step && now.next.lastMatchId === lastMatchId && awaitsNextMatch(latest)
+    return isSame && changesBetween(gap, now, { pair: chosen, leavingIds }).length === 0 ? now : null
+  }
+
+  /** The API refuses another count or another team, but does not know who the person saw entering. */
   function rotate() {
     if (lastMatchId === null || leavingIds.length !== rotation?.leavingCount || !begin()) return
+    checking.mutate(undefined, {
+      onSuccess: (answers) => {
+        if (unchanged(answers)) saveRotation(lastMatchId)
+      },
+    })
+  }
+
+  function saveRotation(matchId: string) {
     ownWrite.begin()
     rotating.mutate(
-      { matchId: lastMatchId, leavingPlayerIds: [...leavingIds] },
+      { matchId, leavingPlayerIds: [...leavingIds] },
       {
         onSuccess: () => {
           setMarked([])
@@ -142,10 +167,9 @@ export function useNextMatch({ slug, gap, email, starting }: NextMatchOptions) {
     if (next.step !== "ready" || !pair || !begin()) return
     setQuestion(NO_QUESTION)
     rereading.mutate(undefined, {
-      onSuccess: ({ session: latest, next: latestNext }) => {
-        if (!latest || !latestNext) return
-        const now = { session: latest, next: latestNext }
-        if (!isStillReady(gap, now) || changesBetween(gap, now, { pair: chosen, leavingIds }).length > 0) return
+      onSuccess: (answers) => {
+        const now = unchanged(answers)
+        if (!now) return
         if (firstEmpty(now, pair, leftEmpty)) setQuestion({ isOpen: true, leftEmpty })
         else starting.mutate(pair)
       },
@@ -169,11 +193,11 @@ export function useNextMatch({ slug, gap, email, starting }: NextMatchOptions) {
     emptyGoal,
     isSaving,
     isStarting: rereading.isPending || starting.isPending,
-    isRotating: rotating.isPending,
+    isRotating: checking.isPending || rotating.isPending,
     /** Shown as chosen while it is saved. */
     queueTeamId: queueing.isPending ? queueing.variables.teamId : (rotation?.team.id ?? null),
     startFailure: rereading.error ?? starting.error,
-    rotationFailure: queueing.error ?? rotating.error,
+    rotationFailure: queueing.error ?? checking.error ?? rotating.error,
     pickTeam,
     mark,
     chooseQueueTeam,
@@ -194,8 +218,4 @@ function whoCanLeave(marked: readonly string[], rotation: NextMatch["rotation"])
 
 function firstEmpty(gap: Gap, pair: Pair, leftEmpty: ReadonlySet<string>): EmptyGoal | null {
   return emptyGoalsOf(gap, pair).find(({ key }) => !leftEmpty.has(key)) ?? null
-}
-
-function isStillReady(before: Gap, now: Gap): boolean {
-  return now.next.step === "ready" && now.next.lastMatchId === before.next.lastMatchId && awaitsNextMatch(now.session)
 }

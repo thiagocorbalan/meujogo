@@ -17,6 +17,7 @@ import { SaveFailure } from "../courts/save-failure"
 import { SaveButton } from "../forms/save-button"
 import { weekday } from "./game-clock"
 import { isSavingSession, useCancelSession } from "./session-queries"
+import { isUpcoming } from "./session-status"
 
 type CancelSessionProps = { slug: string; session: Session; email: string }
 
@@ -25,7 +26,6 @@ export function CancelSession({ slug, session, email }: CancelSessionProps) {
   const cancellation = useCancelSession(slug, session.id, email)
   const [isAsking, setIsAsking] = useState(false)
   const isDone = useRef(false)
-  const canCancel = session.status === "preparing" || session.status === "drawn"
 
   function ask() {
     cancellation.reset()
@@ -55,10 +55,12 @@ export function CancelSession({ slug, session, email }: CancelSessionProps) {
 
   return (
     <>
-      {canCancel ? (
-        <Button variant="destructive" onClick={ask}>
-          Cancelar o jogo
-        </Button>
+      {isUpcoming(session.status) ? (
+        <div className="flex flex-col border-t border-line pt-6">
+          <Button variant="destructive" onClick={ask}>
+            Cancelar o jogo
+          </Button>
+        </div>
       ) : null}
       <AlertDialog open={isAsking} onOpenChange={(open) => (open || cancellation.isPending ? undefined : setIsAsking(false))}>
         <AlertDialogContent

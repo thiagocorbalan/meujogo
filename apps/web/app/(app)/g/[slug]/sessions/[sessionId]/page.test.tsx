@@ -2,25 +2,31 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { GroupRole, Session } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
+import { SESSION } from "../../../../../../features/group-shell/testing"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
 import { currentOf, sessionOf, SESSIONS_PATH } from "../../../../../../features/sessions/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
+const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ slug: navigation.slug, sessionId: navigation.sessionId }),
   useRouter: () => navigation,
   useSelectedLayoutSegments: () => ["sessions", navigation.sessionId],
 }))
-vi.mock("../../../../../../lib/auth-client", () => ({ authClient: { getSession: vi.fn() } }))
+vi.mock("../../../../../../lib/auth-client", () => ({ authClient: auth }))
 
 const session = sessionOf()
 const GET = `GET ${SESSIONS_PATH}/${session.id}`
 const CANCEL = `POST ${SESSIONS_PATH}/${session.id}/cancel`
 const CURRENT_KEY = ["groups", SLUG, "sessions", "current"]
 
+const stillSignedIn = { data: SESSION, error: null }
+const signedInAsMarta = { data: { ...SESSION, user: { ...SESSION.user, email: "marta@email.com" } }, error: null }
+
 beforeEach(() => {
+  auth.getSession.mockResolvedValue(stillSignedIn)
   navigation.slug = SLUG
   navigation.sessionId = session.id
 })
@@ -126,7 +132,66 @@ describe("RN-142: who can cancel, and until when", () => {
   })
 })
 
+describe("UC-06: scheduling another game", () => {
+  const another = () => screen.queryByRole("link", { name: "Marcar outro jogo" })
+
+  test.each([
+    ["owner", "preparing", true],
+    ["admin", "drawn", true],
+    ["moderator", "preparing", true],
+    ["moderator", "drawn", true],
+    ["player", "preparing", false],
+    ["admin", "in_progress", false],
+    ["admin", "closed", false],
+    ["admin", "canceled", false],
+    ["admin", "voided", false],
+  ] as const)("the %s in a game that is %s: %s", async (role, status, canSchedule) => {
+    await open({ status }, role)
+
+    expect(another()?.getAttribute("href") ?? null).toBe(canSchedule ? `/g/${SLUG}/sessions/new` : null)
+  })
+})
+
+describe("the tab Jogo after a game that is over", () => {
+  const readCurrent = (queryClient: { getQueryData: (key: string[]) => unknown }) => queryClient.getQueryData(CURRENT_KEY)
+
+  test.each(["canceled", "closed", "voided"] as const)("forgets one that is %s, and reads it once", async (status) => {
+    const { api, queryClient } = render(() => Response.json({ ...session, status }))
+    queryClient.setQueryData(CURRENT_KEY, currentOf({ session }))
+    await screen.findByText("Terça, 10/11")
+
+    expect(readCurrent(queryClient)).toBeUndefined()
+    expect(api.reads()).toHaveLength(1)
+  })
+
+  test("forgets one that the group does not have", async () => {
+    const { queryClient } = render(() => refusal(404, "not_found", "Não encontramos."))
+    queryClient.setQueryData(CURRENT_KEY, currentOf({ session }))
+    await screen.findByText("Não encontramos esse jogo.")
+
+    expect(readCurrent(queryClient)).toBeUndefined()
+  })
+
+  test("keeps one that is still open", async () => {
+    const { queryClient } = render(() => Response.json(session))
+    queryClient.setQueryData(CURRENT_KEY, currentOf({ session }))
+    await screen.findByText("Terça, 10/11")
+
+    expect(readCurrent(queryClient)).toBeDefined()
+  })
+})
+
 describe("canceling", () => {
+  test("sends nothing when somebody else signed in on another tab", async () => {
+    const { api } = await open()
+    auth.getSession.mockResolvedValue(signedInAsMarta)
+    const dialog = await askToCancel()
+    fireEvent.click(dialog.getByRole("button", { name: "Cancelar o jogo" }))
+
+    expect(await dialog.findByRole("alert")).toBeDefined()
+    expect(api.writes()).toEqual([])
+  })
+
   test("only after the confirmation", async () => {
     const { api, queryClient } = await open()
     queryClient.setQueryData(CURRENT_KEY, currentOf({ session }))

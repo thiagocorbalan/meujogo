@@ -20,7 +20,10 @@ import { CancelSession } from "./cancel-session"
 import { dayLabel, hourLabel } from "./game-clock"
 import { SessionDetails } from "./session-details"
 import { SessionLoading } from "./session-loading"
+import { newSessionPath } from "./session-paths"
 import { sessionQuery } from "./session-queries"
+import { isOperatorRole } from "./session-roles"
+import { isUpcoming } from "./session-status"
 
 export function SessionScreen() {
   const { sessionId } = useParams<{ sessionId: string }>()
@@ -43,6 +46,11 @@ function Game({ group: { slug, role }, id, email }: GameProps) {
       {session.status === "canceled" ? <CanceledNotice /> : null}
       <WhenAndWhere session={session} />
       <SessionDetails session={session} />
+      {isUpcoming(session.status) && isOperatorRole(role) ? (
+        <Link href={newSessionPath(slug)} className={buttonVariants({ variant: "secondary" })}>
+          Marcar outro jogo
+        </Link>
+      ) : null}
       {isAdminRole(role) ? <CancelSession slug={slug} session={session} email={email} /> : null}
     </div>
   )

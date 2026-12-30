@@ -3,18 +3,20 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { CurrentSessionResponse, GroupRole, Venue } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { COURTS_PATH, courtOf } from "../../../../../../features/courts/test-support"
+import { SESSION } from "../../../../../../features/group-shell/testing"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
 import { currentOf, sessionOf, SESSIONS_PATH } from "../../../../../../features/sessions/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
+const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ slug: navigation.slug }),
   useRouter: () => navigation,
   useSelectedLayoutSegments: () => ["sessions", "new"],
 }))
-vi.mock("../../../../../../lib/auth-client", () => ({ authClient: { getSession: vi.fn() } }))
+vi.mock("../../../../../../lib/auth-client", () => ({ authClient: auth }))
 
 const CURRENT = `GET ${SESSIONS_PATH}/current`
 const COURTS = `GET ${COURTS_PATH}`
@@ -33,7 +35,11 @@ const sameDay = () =>
 const inProgress = () => refusal(409, "session_in_progress", "Tem um jogo rolando agora.")
 const accept = () => Response.json(created, { status: 201 })
 
+const stillSignedIn = { data: SESSION, error: null }
+const signedInAsMarta = { data: { ...SESSION, user: { ...SESSION.user, email: "marta@email.com" } }, error: null }
+
 beforeEach(() => {
+  auth.getSession.mockResolvedValue(stillSignedIn)
   navigation.slug = SLUG
 })
 
@@ -197,6 +203,40 @@ describe("scheduling", () => {
     api.handlers[CREATE] = accept
     submit()
     expect(await screen.findByText("Jogo marcado. Agora é a turma confirmar.")).toBeDefined()
+  })
+
+  test("sends nothing when somebody else signed in on another tab", async () => {
+    const api = await open({ handlers: { [CREATE]: accept } })
+    auth.getSession.mockResolvedValue(signedInAsMarta)
+    submit()
+
+    expect(await screen.findByRole("alert")).toBeDefined()
+    expect(api.writes()).toEqual([])
+    expect(navigation.replace).not.toHaveBeenCalled()
+  })
+
+  test("sends nothing when the session is over, and keeps the form to sign in and try again", async () => {
+    const api = await open({ handlers: { [CREATE]: accept } })
+    set(hour(), "21:15")
+    auth.getSession.mockResolvedValue({ data: null, error: null })
+    submit()
+
+    expect(await screen.findByRole("link", { name: "Entrar em outra aba" })).toBeDefined()
+    expect(api.writes()).toEqual([])
+    expect(hour().value).toBe("21:15")
+  })
+
+  test("points at the court that was deleted meanwhile", async () => {
+    const api = await open({ handlers: { [CREATE]: () => refusal(404, "not_found", "Não encontramos.") } })
+    await openCourts()
+    chooseCourt("Sesc Pompeia")
+    api.handlers[COURTS] = () => Response.json({ venues: [arena] })
+    submit()
+
+    await waitFor(() => expect(errorOf(court())).toBe("Escolha uma das quadras ativas do grupo."))
+    expect(screen.getAllByRole("alert")).toHaveLength(1)
+    expect(document.activeElement).toBe(court())
+    await waitFor(() => expect(court().textContent).toContain("Escolha a quadra"))
   })
 
   test("points at the court that was archived meanwhile, and does not pick another by itself", async () => {

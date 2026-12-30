@@ -1,4 +1,4 @@
-import { assertIntegerAtLeast, assertUniqueIds } from "./validation.ts"
+import { assertIntegerAtLeast, assertUniqueIds } from "../validation.ts"
 
 const MIN_MATCHES_FOR_OWN_AVERAGE = 5
 

@@ -59,4 +59,15 @@ export type {
   SessionPlayer,
 } from "./goalkeepers/types.ts"
 export { sumGoals } from "./goals.ts"
+export { suggestNextMatch } from "./rotation/suggest-next-match.ts"
+export type {
+  NextMatch,
+  SuggestNextMatchInput,
+} from "./rotation/suggest-next-match.ts"
+export type {
+  FinishedMatch,
+  NextMatchReason,
+  RotationMode,
+  RotationTeam,
+} from "./rotation/types.ts"
 export { normalizeSlug } from "./text/normalize-slug.ts"

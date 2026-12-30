@@ -1,4 +1,4 @@
-import { assertUniqueIds } from "../draw/validation.ts"
+import { assertUniqueIds } from "../validation.ts"
 import { placeGoalkeeper } from "./place-goalkeeper.ts"
 import { refused } from "./refused.ts"
 import { findAssignment, goalkeeperSlots, includesSlot } from "./slots.ts"

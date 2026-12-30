@@ -1,15 +1,11 @@
+import { assertIntegerAtLeast, assertUniqueIds } from "../validation.ts"
 import { balancedDivision } from "./balanced-division.ts"
 import { drawOrder } from "./draw-order.ts"
 import { DEFAULT_DRAW_WEIGHTS } from "./imbalance-cost.ts"
 import { seededRandom } from "./seeded-random.ts"
 import { summarizeTeam } from "./summarize-team.ts"
 import type { DrawInput, DrawPlayer, DrawResult } from "./types.ts"
-import {
-  assertIntegerAtLeast,
-  assertPlayers,
-  assertUniqueIds,
-  assertWeights,
-} from "./validation.ts"
+import { assertPlayers, assertWeights } from "./validation.ts"
 
 export function drawTeams<P extends DrawPlayer>(
   input: DrawInput<P>

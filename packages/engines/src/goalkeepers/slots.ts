@@ -1,4 +1,4 @@
-import { assertUniqueIds } from "../draw/validation.ts"
+import { assertUniqueIds } from "../validation.ts"
 import type {
   FieldTeams,
   GoalkeeperAssignment,

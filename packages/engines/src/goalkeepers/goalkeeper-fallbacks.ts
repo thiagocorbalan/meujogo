@@ -1,4 +1,4 @@
-import { assertUniqueIds } from "../draw/validation.ts"
+import { assertUniqueIds } from "../validation.ts"
 import { canBeGuest, canLeaveTheLine, canTakeTheLine } from "./eligibility.ts"
 import { peopleIn } from "./people.ts"
 import { findAssignment, teamDefendedBy } from "./slots.ts"

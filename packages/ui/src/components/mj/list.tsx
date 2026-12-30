@@ -76,10 +76,12 @@ type ListRowProps = {
   /** Link do roteador do app, para navegar sem recarregar a página. */
   linkComponent?: React.ElementType
   onClick?: () => void
+  /** O botão da linha com `onClick`, para dar o foco a ele. */
+  buttonRef?: React.Ref<HTMLButtonElement>
   className?: string
 }
 
-function ListRow({ start, title, meta, end, chevron, self, selected, height = "default", href, linkComponent: Link = "a", onClick, className }: ListRowProps) {
+function ListRow({ start, title, meta, end, chevron, self, selected, height = "default", href, linkComponent: Link = "a", onClick, buttonRef, className }: ListRowProps) {
   const body = (
     <>
       {start ? <span className="flex shrink-0 items-center">{start}</span> : null}
@@ -113,7 +115,7 @@ function ListRow({ start, title, meta, end, chevron, self, selected, height = "d
           {body}
         </Link>
       ) : onClick ? (
-        <button type="button" aria-current={selected || undefined} onClick={onClick} className={interactiveClass}>
+        <button ref={buttonRef} type="button" aria-current={selected || undefined} onClick={onClick} className={interactiveClass}>
           {body}
         </button>
       ) : (

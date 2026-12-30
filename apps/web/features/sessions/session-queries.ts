@@ -2,18 +2,21 @@ import {
   currentSessionResponseSchema,
   sessionSchema,
   type CreateSessionRequest,
+  type SaveDrawRequest,
   type Session,
 } from "@meujogo/shared"
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { ApiError, apiGet, apiWrite, codeOf } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { AccountNotConfirmedError, confirmAccount } from "../access/access-query"
+import { AccountNotConfirmedError, confirmAccount, isStillSignedIn } from "../access/access-query"
 import { courtsKey } from "../courts/court-queries"
 import { groupQuery, isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
 import { isOpen } from "./session-status"
 
 export const sessionsPath = (slug: string) => `/groups/${slug}/sessions`
+export const sessionPathOf = (slug: string, id: string) => `${sessionsPath(slug)}/${id}`
 export const sessionsKey = (slug: string) => ["groups", slug, "sessions"] as const
+export const attendanceKey = (slug: string, id: string) => [...sessionsKey(slug), "attendance", id] as const
 
 /** The game of the tab Jogo, and what a new one would have. */
 export function currentSessionQuery(slug: string) {
@@ -37,7 +40,7 @@ export function sessionQuery(slug: string, id: string) {
     queryKey: [...sessionsKey(slug), "detail", id],
     queryFn: async ({ client }) => {
       try {
-        const session = await apiGet(`${sessionsPath(slug)}/${id}`, sessionSchema)
+        const session = await apiGet(sessionPathOf(slug, id), sessionSchema)
         if (!isOpen(session.status)) forgetCurrentSession(client, slug)
         return session
       } catch (error) {
@@ -49,6 +52,8 @@ export function sessionQuery(slug: string, id: string) {
       }
     },
     ...apiQueryDefaults,
+    // Whoever gives up leaves a team, and that happens all the time until the game starts.
+    staleTime: ({ state }) => (state.data?.status === "drawn" ? 0 : apiQueryDefaults.staleTime),
   })
 }
 
@@ -79,22 +84,47 @@ export function useCreateSession(slug: string, email: string) {
 }
 
 export function useCancelSession(slug: string, id: string, email: string) {
+  return useSessionWrite(slug, email, () => apiWrite("POST", `${sessionPathOf(slug, id)}/cancel`, sessionSchema))
+}
+
+export function useSaveDraw(slug: string, id: string, email: string) {
+  return useSessionWrite(slug, email, (request: SaveDrawRequest) =>
+    apiWrite("PUT", `${sessionPathOf(slug, id)}/draw`, sessionSchema, request)
+  )
+}
+
+/** Throws the teams away, and the session goes back to taking the attendance. */
+export function useReopenSession(slug: string, id: string, email: string) {
+  return useSessionWrite(slug, email, () => apiWrite("POST", `${sessionPathOf(slug, id)}/reopen`, sessionSchema))
+}
+
+/** A write that the API answers with the whole session. */
+function useSessionWrite<Input = void>(slug: string, email: string, write: (input: Input) => Promise<Session>) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: sessionsKey(slug),
-    mutationFn: async (): Promise<Session> => {
+    mutationFn: async (input: Input) => {
       await confirmAccount(queryClient, email)
-      return apiWrite("POST", `${sessionsPath(slug)}/${id}/cancel`, sessionSchema)
+      const session = await write(input)
+      // Not in `onSuccess`, which would have the account of the last render.
+      await storeSession(queryClient, slug, session, email)
+      return session
     },
     networkMode: "always",
-    onSuccess: async (session) => {
-      const { queryKey } = sessionQuery(slug, id)
-      await queryClient.cancelQueries({ queryKey })
-      queryClient.setQueryData(queryKey, session)
-      forgetCurrentSession(queryClient, slug)
-    },
     onError: (error) => refreshAfterRefusal(queryClient, slug, error),
   })
+}
+
+async function storeSession(queryClient: QueryClient, slug: string, session: Session, sender: string): Promise<void> {
+  const { queryKey } = sessionQuery(slug, session.id)
+  // Canceling would stop what the next account is reading.
+  if (!isStillSignedIn(queryClient, sender)) return
+  await queryClient.cancelQueries({ queryKey })
+  if (!isStillSignedIn(queryClient, sender)) return
+  queryClient.setQueryData(queryKey, session)
+  void queryClient.invalidateQueries({ queryKey: attendanceKey(slug, session.id) })
+  if (isOpen(session.status)) void queryClient.invalidateQueries({ queryKey: currentSessionQuery(slug).queryKey })
+  else forgetCurrentSession(queryClient, slug)
 }
 
 /** Read at the moment of a tap, because a second one can come before the screen is drawn again. */

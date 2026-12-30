@@ -1,4 +1,13 @@
-import type { AttendancePlayer, AttendanceResponse, CurrentSessionResponse, Session } from "@meujogo/shared"
+import type {
+  AttendancePlayer,
+  AttendanceResponse,
+  CurrentSessionResponse,
+  DrawPreviewResponse,
+  PlayerIdentity,
+  Session,
+  SessionTeam,
+  TeamSummary,
+} from "@meujogo/shared"
 import { SLUG } from "../players/test-support"
 
 export const SESSIONS_PATH = `/groups/${SLUG}/sessions`
@@ -82,6 +91,43 @@ export function attendanceOf(fields: Partial<AttendanceResponse> = {}): Attendan
     openSpots: [],
     me: null,
     serverNow: "2026-11-10T15:00:00.000Z",
+    ...fields,
+  }
+}
+
+const VESTS = [
+  { name: "Time Amarelo", colorName: "Amarelo", colorHex: "#F2C200" },
+  { name: "Time Vermelho", colorName: "Vermelho", colorHex: "#D93636" },
+  { name: "Time Preto", colorName: "Preto", colorHex: "#1C1426" },
+] as const
+
+/** A player as the draw and the teams show it, without the answer. */
+export function identityOf(name: string, fields: Partial<PlayerIdentity> = {}): PlayerIdentity {
+  const { id, nickname, avatarUrl, position, type, elo, isMe } = attendancePlayerOf(fields)
+  return { id, name, nickname, avatarUrl, position, type, elo, isMe }
+}
+
+export function sessionTeamsOf(...teams: PlayerIdentity[][]): SessionTeam[] {
+  return teams.map((players, index) => ({
+    id: `44444444-4444-4444-8444-${String(index + 1).padStart(12, "0")}`,
+    ...VESTS[index]!,
+    position: index + 1,
+    players,
+  }))
+}
+
+export function previewOf(
+  teams: PlayerIdentity[][],
+  {
+    summaryOf = () => ({ averageElo: 1200, goalsPerMatch: 0 }),
+    ...fields
+  }: Partial<DrawPreviewResponse> & { summaryOf?: (index: number) => TeamSummary } = {}
+): DrawPreviewResponse {
+  return {
+    teams: teams.map((players, index) => ({ ...VESTS[index]!, players, summary: summaryOf(index) })),
+    queue: [],
+    repeated: false,
+    attendanceVersion: "v1",
     ...fields,
   }
 }

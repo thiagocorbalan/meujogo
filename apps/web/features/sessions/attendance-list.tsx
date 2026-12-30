@@ -3,14 +3,13 @@ import type { AttendancePlayer, AttendanceStatus, Session } from "@meujogo/share
 import { Icon } from "@meujogo/ui/components/icon"
 import { FilterPills } from "@meujogo/ui/components/mj/filter-pills"
 import { ListGroup, ListRow, StatusChip } from "@meujogo/ui/components/mj/list"
-import { PlayerAvatar } from "@meujogo/ui/components/mj/player-avatar"
 import { Input } from "@meujogo/ui/components/ui/input"
 import { iconPath } from "@meujogo/ui/icons"
-import { initialsOf } from "@meujogo/ui/lib/initials"
-import { displayName, matchesSearch } from "../players/player-names"
+import { matchesSearch } from "../players/player-names"
 import { PlayersMessage } from "../players/players-message"
 import { isGoalkeeper } from "./attendance-choices"
 import { sortForList } from "./attendance-order"
+import { PlayerRow } from "./player-row"
 
 type Filter = { value: AttendanceStatus | "all" | "no_answer"; label: string; empty: string }
 
@@ -124,30 +123,10 @@ function PlayersSection({ title, players, onOpen, onExpand }: PlayersSectionProp
             onClick={onExpand}
           />
         ) : hidden.includes(player) ? null : (
-          <PlayerRow key={player.id} player={player} onOpen={onOpen(player)} />
+          <PlayerRow key={player.id} player={player} end={<AttendanceChip player={player} />} onOpen={onOpen(player)} />
         )
       )}
     </ListGroup>
-  )
-}
-
-function PlayerRow({ player, onOpen }: { player: AttendancePlayer; onOpen?: () => void }) {
-  return (
-    <ListRow
-      height="tall"
-      self={player.isMe}
-      start={<PlayerAvatar initials={initialsOf(displayName(player))} photo={player.avatarUrl ?? undefined} />}
-      title={displayName(player)}
-      meta={
-        <>
-          {player.isMe ? "Você · " : null}
-          {player.type === "guest" ? "Convidado · " : null}
-          ELO <span className="font-num font-semibold">{player.elo}</span>
-        </>
-      }
-      end={<AttendanceChip player={player} />}
-      onClick={onOpen}
-    />
   )
 }
 

@@ -6,10 +6,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vi
 import { ACCESS_QUERY_KEY } from "../../../../../../lib/query-client"
 import { courtsKey, refreshAfterWrite } from "../../../../../../features/courts/court-queries"
 import { COURTS_PATH, courtOf } from "../../../../../../features/courts/test-support"
-import { groupsAs } from "../../../../../../features/group-shell/testing"
+import { groupsAs, SESSION } from "../../../../../../features/group-shell/testing"
 import { answerLeaving, closeTab, isAskingToLeave } from "../../../../../../features/navigation/test-support"
 import { announceTraversals } from "../../../../../../features/navigation/traversal"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
+import { comeBackToTab, expectChangeNotice, settle, signInOnAnotherTab } from "../../../../../../features/access/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -80,7 +81,7 @@ const otherSwitches = {
 
 beforeEach(() => {
   navigation.slug = SLUG
-  session.getSession.mockReturnValue(new Promise(() => {}))
+  session.getSession.mockResolvedValue({ data: SESSION, error: null })
 })
 
 afterEach(() => {
@@ -785,6 +786,23 @@ describe("saving", () => {
     await screen.findByText(SAVED)
   })
 
+  test("a session that ended before sending reads nothing again, and keeps what was typed", async () => {
+    const { api } = await open()
+    const readsBefore = api.reads().length
+    session.getSession.mockResolvedValue({ data: null, error: null })
+    type("Fator K", "40")
+    save()
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Sua sessão acabou. Entre em outra aba e volte aqui para tentar de novo."
+    )
+    await act(settle)
+    expect(number("Fator K").value).toBe("40")
+    expect(api.writes()).toEqual([])
+    // Refused as well, it would take the person to the sign-in, and the form with it.
+    expect(api.reads()).toHaveLength(readsBefore)
+  })
+
   test("CA4: says that the role is gone, and keeps what was typed", async () => {
     const { queryClient } = await open()
     type("Fator K", "40")
@@ -1021,4 +1039,46 @@ describe.each(["moderator", "player"] as const)("CA4: the %s", (role) => {
     expect([valueOf("Tempo de troca"), valueOf("Quadra padrão")]).toEqual(["Desligado", "Nenhuma"])
     expect(screen.queryByRole("link", { name: "Adicionar quadra" })).toBeNull()
   })
+})
+
+test("saves nothing when somebody else signed in on another tab", async () => {
+  const { api, queryClient } = await open()
+  await signInOnAnotherTab({ queryClient, ...api, ...session })
+  type("Máximo de times", "4")
+  save()
+
+  await expectChangeNotice("A configuração não foi salva.")
+  expect(api.writes()).toEqual([])
+})
+
+test("a save on its way does not hold the one of who signed in after", async () => {
+  const { api, queryClient } = await open({ handlers: { [PUT]: () => new Promise(() => {}) } })
+  await signInOnAnotherTab({ queryClient, ...api, ...session })
+  session.getSession.mockResolvedValueOnce({ data: SESSION, error: null })
+  type("Máximo de times", "4")
+  save()
+  await waitFor(() => expect(api.writes()).toHaveLength(1))
+  await comeBackToTab(queryClient)
+  await waitFor(() => expect(number("Máximo de times").value).toBe("3"))
+  type("Máximo de times", "5")
+  save()
+
+  await waitFor(() => expect(api.writes().map(({ body }) => body)).toEqual([{ maxTeams: 4 }, { maxTeams: 5 }]))
+})
+
+test("what one person saved is not stored for who signed in while it was on its way", async () => {
+  let answer: (response: Response) => void = () => {}
+  const saved = new Promise<Response>((resolve) => (answer = resolve))
+  const { api, queryClient } = await open({ handlers: { [PUT]: () => saved } })
+  await signInOnAnotherTab({ queryClient, ...api, ...session })
+  session.getSession.mockResolvedValueOnce({ data: SESSION, error: null })
+  type("Máximo de times", "4")
+  save()
+  await waitFor(() => expect(api.writes()).toHaveLength(1))
+  await comeBackToTab(queryClient)
+  answer(Response.json({ ...settings, maxTeams: 4 }))
+  await act(settle)
+
+  expect(queryClient.getQueryData<GroupSettings>(SETTINGS_KEY)?.maxTeams).toBe(3)
+  expect(screen.queryByText(SAVED)).toBeNull()
 })

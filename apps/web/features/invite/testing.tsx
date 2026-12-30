@@ -6,9 +6,10 @@ import {
   type JoinGroupRequest,
 } from "@meujogo/shared"
 import { Toaster } from "@meujogo/ui/components/ui/sonner"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { expect, vi } from "vitest"
+import { createQueryClient } from "../../lib/query-client"
 import { AccessGate } from "../access/access-gate"
 import { groupsAs, RACHA, SESSION } from "../group-shell/testing"
 import { refusal, stubApi } from "../players/test-support"
@@ -98,9 +99,9 @@ export function openInvite({ address = INVITE, options = visitor(), name = ME.na
     },
     ...handlers,
   })
-  const queryClient = new QueryClient()
+  const queryClient = createQueryClient()
   const app = (key: string) => (
-    <QueryClientProvider key={key} client={key === "first" ? queryClient : new QueryClient()}>
+    <QueryClientProvider key={key} client={key === "first" ? queryClient : createQueryClient()}>
       <AccessGate>
         <InviteFlowProvider>
           <Screen />

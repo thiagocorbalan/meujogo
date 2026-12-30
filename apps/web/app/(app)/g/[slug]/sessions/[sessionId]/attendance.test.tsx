@@ -12,6 +12,7 @@ import {
   signInAsMarta,
   SESSIONS_PATH,
 } from "../../../../../../features/sessions/test-support"
+import { comeBackToTab, expectChangeNotice, settle, signInOnAnotherTab } from "../../../../../../features/access/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -250,7 +251,7 @@ describe("the player answers", () => {
     const saving = later()
     const reading = later()
     handlers[ANSWER] = () => saving.response
-    handlers[GET] = () => reading.response
+    handlers[GET] = () => reading.response.then((response) => response.clone())
     tap("Vou jogar")
     await waitFor(() => expect(writes()).toHaveLength(1))
     await signInAsMarta(queryClient)
@@ -265,28 +266,84 @@ describe("the player answers", () => {
     expect(await screen.findByText("Guga")).toBeDefined()
   })
 
-  test("a refusal that arrives after somebody else signed in does not speak of whose answer it was", async () => {
-    const { handlers, queryClient, writes } = await open(asRodrigo())
-    const { response, answer } = later()
-    handlers[ANSWER] = () => response
-    tap("Vou jogar")
-    await waitFor(() => expect(writes()).toHaveLength(1))
-    await signInAsMarta(queryClient)
-    answer(refusal(409, "invalid_transition", "Não dá para fazer isso agora."))
+  test.each([
+    ["a refusal", () => refusal(409, "invalid_transition", "Não dá para fazer isso agora.")],
+    ["the end of the session", () => refusal(401, "unauthenticated", "Entre para continuar.")],
+    ["no answer", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("%s that arrives after somebody else signed in is not told to them", async (_, answerLate) => {
+    const { release } = await answerAndLeave(answerLate)
+    release()
+    await act(settle)
 
-    expect(await screen.findByText("Não dá para fazer isso agora.")).toBeDefined()
-    expect(screen.queryByText(/não mudou/)).toBeNull()
+    expect(screen.queryByText(/Não dá para|sessão acabou|Sem conexão|não mudou/)).toBeNull()
+  })
+
+  test("an answer on its way is not shown to who signed in, nor holds theirs", async () => {
+    const { api, release } = await answerAndLeave(() => Response.json(asRodrigo({ status: "confirmed" }, ["not_going"])))
+    expect(await screen.findByText("Você vai?")).toBeDefined()
+    expect(chipOf("Rodrigo Ferraz")).not.toBe("Confirmado")
+    api.handlers[ANSWER] = () => later().response
+    tap("Não vou")
+
+    await waitFor(() => expect(api.writes().map(({ body }) => body)).toEqual([{ answer: "going" }, { answer: "not_going" }]))
+    release()
+    await act(settle)
+    expect(chipOf("Rodrigo Ferraz")).not.toBe("Confirmado")
   })
 
   test("sends nothing when somebody else signed in on another tab", async () => {
     const api = await open(asRodrigo())
-    auth.getSession.mockResolvedValue({ data: { ...SESSION, user: { ...SESSION.user, email: "marta@email.com" } }, error: null })
+    await signInOnAnotherTab({ ...api, ...auth })
     tap("Vou jogar")
 
-    expect(await screen.findByText("Sua presença não mudou.")).toBeDefined()
+    await expectChangeNotice("A presença não mudou.")
+    expect(api.writes()).toEqual([])
+    expect(screen.getByText("Você vai?")).toBeDefined()
+  })
+
+  test("a failure on the screen goes away when somebody else signs in", async () => {
+    const api = await open(asRodrigo())
+    api.handlers[ANSWER] = () => refusal(409, "invalid_transition", "Não dá para fazer isso agora.")
+    tap("Vou jogar")
+    await screen.findByText("Não dá para fazer isso agora.")
+    await signInOnAnotherTab({ ...api, ...auth })
+    await comeBackToTab(api.queryClient)
+
+    await waitFor(() => expect(screen.queryByText("Não dá para fazer isso agora.")).toBeNull())
+  })
+
+  test("a session that is over says so", async () => {
+    await open(asRodrigo())
+    auth.getSession.mockResolvedValue({ data: null, error: null })
+    tap("Vou jogar")
+
+    expect(await screen.findByText("Sua sessão acabou. Entre de novo.")).toBeDefined()
+  })
+
+  test("without a connection says so", async () => {
+    const api = await open(asRodrigo())
+    auth.getSession.mockRejectedValue(new TypeError("Failed to fetch"))
+    tap("Vou jogar")
+
+    expect(await screen.findByText("Sem conexão. Tenta de novo em instantes.")).toBeDefined()
+    expect(screen.getByText("Sua presença não mudou.")).toBeDefined()
     expect(api.writes()).toEqual([])
   })
 })
+
+/** Rodrigo answers, and Marta signs in before the API does. */
+async function answerAndLeave(answerLate: () => Response | Promise<Response>) {
+  const api = await open(asRodrigo())
+  await signInOnAnotherTab({ ...api, ...auth })
+  auth.getSession.mockResolvedValueOnce({ data: SESSION, error: null })
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  api.handlers[ANSWER] = () => released.then(answerLate)
+  tap("Vou jogar")
+  await waitFor(() => expect(api.writes()).toHaveLength(1))
+  await comeBackToTab(api.queryClient)
+  return { api, release }
+}
 
 describe("until 15 minutes before the game, by the clock of the server", () => {
   const TOO_LATE = "Falta pouco para o jogo. Fale com quem organiza."

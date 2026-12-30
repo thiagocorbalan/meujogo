@@ -48,6 +48,7 @@ test("tells who has an invite where to open it", async () => {
 })
 
 test("signs out from the header", async () => {
+  vi.mocked(authClient.getSession).mockResolvedValue({ data: SESSION, error: null })
   vi.mocked(authClient.signOut).mockResolvedValue({ data: { success: true }, error: null })
   renderSignedIn(<Page />)
 

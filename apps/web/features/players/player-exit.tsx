@@ -41,9 +41,18 @@ export function PlayerExit({ slug, player, onDone }: PlayerExitProps) {
   const [isAsking, setIsAsking] = useState(false)
   const isDone = useRef(false)
   const isSaving = useIsSavingPlayers(slug)
-  const deactivation = usePlayersMutation(slug, () => deactivatePlayer(slug, player.id))
-  const reactivation = usePlayersMutation(slug, () => reactivatePlayer(slug, player.id))
-  const deletion = usePlayersMutation(slug, () => deletePlayer(slug, player.id))
+  const deactivation = usePlayersMutation(slug, {
+    unsaved: "O cadastro não foi inativado.",
+    write: () => deactivatePlayer(slug, player.id),
+  })
+  const reactivation = usePlayersMutation(slug, {
+    unsaved: "O cadastro não foi reativado.",
+    write: () => reactivatePlayer(slug, player.id),
+  })
+  const deletion = usePlayersMutation(slug, {
+    unsaved: "O cadastro não foi excluído.",
+    write: () => deletePlayer(slug, player.id),
+  })
   const name = displayName(player)
   const isInactive = player.status === "inactive"
   const isDeleting = question === "delete"

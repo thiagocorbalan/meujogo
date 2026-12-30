@@ -13,6 +13,7 @@ import { groupsAs, SESSION } from "../../../../../../../features/group-shell/tes
 import { answerLeaving, closeTab, isAskingToLeave } from "../../../../../../../features/navigation/test-support"
 import { announceTraversals } from "../../../../../../../features/navigation/traversal"
 import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
+import { comeBackToTab, OTHER_SESSION, settle } from "../../../../../../../features/access/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -804,6 +805,37 @@ describe("when the session is over", () => {
     await act(async () => void queryClient.setQueryData(ACCESS_QUERY_KEY, { ...signedIn, account: marta }))
 
     expect(screen.queryByText(CHANGED)).toBeNull()
+  })
+
+  const asAdmin = { "GET /groups": () => Response.json({ groups: groupsAs("admin") }) }
+
+  test("marks being saved when another account signs in are not said to be lost", async () => {
+    let answer: (response: Response) => void = () => {}
+    const saving = new Promise<Response>((resolve) => (answer = resolve))
+    const { api, queryClient } = openRatings({ handlers: { ...asAdmin, [SAVE]: () => saving } })
+    await loaded()
+    tap("Dudu", "Alta")
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    session.getSession.mockResolvedValue(OTHER_SESSION)
+    await comeBackToTab(queryClient)
+
+    expect(await screen.findByText("Outra conta entrou neste navegador.")).toBeDefined()
+    answer(Response.json({ players: everyone }))
+    await act(settle)
+    expect(screen.getAllByText(/Outra conta/)).toHaveLength(1)
+    expect(screen.queryByText(/não foi salvo|avaliado\./)).toBeNull()
+  })
+
+  test("marks that nobody was saving are said to be lost when another account signs in", async () => {
+    const { api, queryClient } = openRatings({ handlers: asAdmin })
+    await loaded()
+    tap("Dudu", "Alta")
+    session.getSession.mockResolvedValue(OTHER_SESSION)
+    await comeBackToTab(queryClient)
+
+    expect(await screen.findAllByText(CHANGED)).toHaveLength(1)
+    expect(api.writes()).toEqual([])
   })
 
   test("does not save as somebody else who signed in on another tab", async () => {

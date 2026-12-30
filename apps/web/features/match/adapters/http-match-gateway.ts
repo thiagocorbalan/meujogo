@@ -24,7 +24,7 @@ type HttpMatchGatewayOptions = {
   path: string
   /** Marks when a match got here. */
   receive: (match: Match) => ReceivedMatch
-  /** Runs right before each write, and rejects when it would not be signed by who gave the command. */
+  /** Runs right before each read and each write, and rejects when it would not be signed by who asked for it. */
   confirmSender: () => Promise<void>
 }
 
@@ -32,6 +32,7 @@ type Write = { method: "POST" | "PUT"; path: string; body?: unknown }
 
 export function createHttpMatchGateway({ path, receive, confirmSender }: HttpMatchGatewayOptions): MatchGateway {
   async function load(): Promise<ReceivedMatch | null> {
+    await confirmSender()
     try {
       return receive(await apiGet(path, matchSchema))
     } catch (error) {

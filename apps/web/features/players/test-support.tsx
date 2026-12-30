@@ -3,7 +3,7 @@ import { Toaster } from "@meujogo/ui/components/ui/sonner"
 import type { ReactNode } from "react"
 import { vi } from "vitest"
 import { GroupShell } from "../group-shell/group-shell"
-import { groupDetail, RACHA, renderSignedIn } from "../group-shell/testing"
+import { groupDetail, OfAccount, RACHA, renderSignedIn } from "../group-shell/testing"
 import { FakeEventSource } from "../live/test-support"
 
 export const SLUG = RACHA
@@ -46,7 +46,9 @@ export function renderInGroup(page: ReactNode, role: GroupRole) {
   window.matchMedia ??= vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as never
   const { queryClient } = renderSignedIn(
     <>
-      <GroupShell>{page}</GroupShell>
+      <OfAccount>
+        <GroupShell>{page}</GroupShell>
+      </OfAccount>
       <Toaster />
     </>,
     { role }

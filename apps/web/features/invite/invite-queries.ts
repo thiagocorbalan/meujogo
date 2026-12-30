@@ -15,7 +15,8 @@ import { queryOptions, useMutation, useQueryClient, type QueryClient, type Query
 import { useState } from "react"
 import { ApiError, apiGet, apiWrite, codeOf, isSessionOver, mayHaveBeenWritten } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { accessQuery, AccountNotConfirmedError, confirmAccount, rereadAccess } from "../access/access-query"
+import { AccountNotConfirmedError, withoutAccountChange } from "../../lib/account-errors"
+import { accessQuery, confirmAccount, isStillSignedIn, rereadAccess } from "../access/access-query"
 
 /** Why an invite does not open, in the words of the API. */
 export type ClosedReason = "invite_expired" | "group_unavailable"
@@ -64,11 +65,12 @@ export const accountQuery = queryOptions({
 
 export function useSaveAccountName(email: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  const mutation = useMutation({
     mutationFn: async (typed: string) => {
       const request = updateMeRequestSchema.parse({ name: typed })
-      await confirmAccount(queryClient, email)
+      await confirmAccount(queryClient, email, "O nome não foi salvo.")
       const account = await apiWrite("PATCH", "/me", meSchema, request)
+      if (!isStillSignedIn(queryClient, email)) return
       // A read from before the name could still arrive and ask for it again.
       await queryClient.cancelQueries({ queryKey: ACCOUNT_KEY })
       queryClient.setQueryData(accountQuery.queryKey, account)
@@ -77,6 +79,7 @@ export function useSaveAccountName(email: string) {
     networkMode: "always",
     onError: (error) => leaveIfSessionIsOver(queryClient, error),
   })
+  return withoutAccountChange(mutation)
 }
 
 const joinKey = (token: string) => ["join", token] as const
@@ -84,10 +87,10 @@ const joinKey = (token: string) => ["join", token] as const
 /** Sends the choice. When it fails, it only ends after the invite was read again: the choice may be in already. */
 export function useJoin(token: string, email: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  const mutation = useMutation({
     mutationKey: joinKey(token),
     mutationFn: async (request: JoinGroupRequest): Promise<JoinGroupResult> => {
-      await confirmAccount(queryClient, email)
+      await confirmAccount(queryClient, email, "A entrada no grupo não foi enviada.")
       return apiWrite("POST", `${apiPath(token)}/join`, joinGroupResultSchema, request)
     },
     networkMode: "always",
@@ -99,6 +102,7 @@ export function useJoin(token: string, email: string) {
       if (isRefusedByState || mayHaveBeenWritten(error)) await queryClient.invalidateQueries({ queryKey: optionsKey(token) })
     },
   })
+  return withoutAccountChange(mutation)
 }
 
 /** Read at the moment of a tap, because a second one can come before the screen is drawn again. */

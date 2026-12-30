@@ -1,8 +1,9 @@
 import { memberListSchema, memberSchema, type AssignableRole, type Member } from "@meujogo/shared"
 import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { apiDelete, ApiError, apiGet, apiWrite, mayHaveBeenWritten } from "../../lib/api-client"
+import { AccountNotConfirmedError, withoutAccountChange } from "../../lib/account-errors"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { accessQuery } from "../access/access-query"
+import { accessQuery, confirmAccount, isStillSignedIn, useAccountEmail } from "../access/access-query"
 import { groupQuery, isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
 import { refreshPlayers } from "../players/player-queries"
 
@@ -44,6 +45,14 @@ const SIDE_EFFECTS: Record<MemberAction["type"], { players: boolean; access: boo
   transfer: { players: false, access: true },
 }
 
+/** For whoever signed in since then, so without the name of the member. */
+const UNSAVED: Record<MemberAction["type"], string> = {
+  role: "O papel não mudou.",
+  unlink: "O vínculo não foi desfeito.",
+  remove: "Ninguém foi removido do grupo.",
+  transfer: "O grupo não foi transferido.",
+}
+
 /** The person left the group before the write got there. */
 export class MemberGoneError extends Error {
   constructor() {
@@ -54,12 +63,19 @@ export class MemberGoneError extends Error {
 
 export function useMemberAction(slug: string) {
   const queryClient = useQueryClient()
-  return useMutation({
+  const email = useAccountEmail()
+  const mutation = useMutation({
     mutationKey: membersKey(slug),
-    mutationFn: (action: MemberAction) => write(queryClient, slug, action),
+    mutationFn: async (action: MemberAction) => {
+      await confirmAccount(queryClient, email, UNSAVED[action.type])
+      await write(queryClient, slug, action)
+      // Not in `onSuccess`, which would have the account of the last render.
+      if (isStillSignedIn(queryClient, email)) storeAction(queryClient, slug, action)
+    },
     networkMode: "always",
-    onSuccess: (_output, action) => storeAction(queryClient, slug, action),
     onSettled: (_output, error, { type }) => {
+      // Nothing was sent.
+      if (error instanceof AccountNotConfirmedError) return
       const status = error instanceof ApiError ? error.status : null
       void queryClient.invalidateQueries({ queryKey: membersKey(slug) })
       if (SIDE_EFFECTS[type].players) refreshPlayers(queryClient, slug)
@@ -67,6 +83,7 @@ export function useMemberAction(slug: string) {
       if (SIDE_EFFECTS[type].access || status === 403) refreshAccess(queryClient, slug, status)
     },
   })
+  return withoutAccountChange(mutation)
 }
 
 function refreshAccess(queryClient: QueryClient, slug: string, status: number | null): void {

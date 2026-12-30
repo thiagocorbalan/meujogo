@@ -1,7 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query"
 import { isSessionOver, NetworkError } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY } from "../../lib/query-client"
-import { AccountChangedError, AccountNotConfirmedError, accessQuery, confirmAccount, isStillSignedIn } from "../access/access-query"
+import { AccountChangedError, AccountNotConfirmedError } from "../../lib/account-errors"
+import { accessQuery, confirmAccount, isStillSignedIn } from "../access/access-query"
 import { sessionQuery } from "../sessions/session-queries"
 import type { LivePlace } from "./live-query-keys"
 
@@ -48,7 +49,7 @@ function isUnreachable(error: unknown): boolean {
 async function isSameAccount(client: QueryClient): Promise<boolean> {
   const access = client.getQueryData(accessQuery.queryKey)
   if (access?.status !== "signed_in") return false
-  await confirmAccount(client, access.account.email)
+  await confirmAccount(client, access.account.email, null)
   // A sign-out on this tab meanwhile emptied the cache, which a read would fill again.
   return isStillSignedIn(client, access.account.email)
 }

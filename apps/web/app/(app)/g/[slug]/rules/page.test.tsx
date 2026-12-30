@@ -1,10 +1,12 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import { ROLES } from "../../../../../features/group-shell/testing"
+import { OTHER_SESSION, settle } from "../../../../../features/access/test-support"
+import { ROLES, SESSION } from "../../../../../features/group-shell/testing"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../features/players/test-support"
 import { NO_RULES, RULES_PATH, rulesOf } from "../../../../../features/rules/test-support"
 import Page from "./page"
 
+const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
 
 vi.mock("next/navigation", () => ({
@@ -12,13 +14,17 @@ vi.mock("next/navigation", () => ({
   useRouter: () => router,
   useSelectedLayoutSegments: () => ["rules"],
 }))
+vi.mock("../../../../../lib/auth-client", () => ({ authClient: auth }))
 
 const GET = `GET ${RULES_PATH}`
 const SEEN = `POST ${RULES_PATH}/seen`
 const KEY = ["groups", SLUG, "rules"]
 const noContent = () => new Response(null, { status: 204 })
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  auth.getSession.mockResolvedValue({ data: SESSION, error: null })
+})
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
@@ -130,6 +136,21 @@ describe("RN-017: the notice of a new version", () => {
     renderInGroup(<Page />, "player")
     await screen.findByText("visto")
     expect(writes()).toEqual([])
+  })
+
+  test.each([
+    ["is of somebody else", OTHER_SESSION],
+    ["is over", { data: null, error: null }],
+  ])("marks nothing, and says nothing, when the session %s", async (_, session) => {
+    auth.getSession.mockResolvedValue(session)
+    const { writes } = stubApi({ [GET]: () => Response.json(rulesOf("Chegar cedo.", { isNew: true })), [SEEN]: noContent })
+    renderInGroup(<Page />, "player")
+    await screen.findByText("Chegar cedo.")
+    await waitFor(() => expect(auth.getSession).toHaveBeenCalled())
+    await act(settle)
+
+    expect(writes()).toEqual([])
+    expect(screen.queryByText(/Outra conta|sessão acabou/)).toBeNull()
   })
 
   test("failing to mark does not disturb who reads", async () => {

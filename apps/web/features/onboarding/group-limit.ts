@@ -33,6 +33,6 @@ async function rereadGroups(client: QueryClient): Promise<void> {
 }
 
 export async function joinProWaitlist(client: QueryClient, email: string): Promise<void> {
-  await confirmAccount(client, email)
+  await confirmAccount(client, email, "O pedido de aviso não foi enviado.")
   await apiPost("/pro-waitlist")
 }

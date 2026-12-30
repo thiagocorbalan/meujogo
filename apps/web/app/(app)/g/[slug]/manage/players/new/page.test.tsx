@@ -2,23 +2,27 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { toast } from "@meujogo/ui/components/ui/sonner"
+import { SESSION } from "../../../../../../../features/group-shell/testing"
 import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
+import { expectChangeNotice, signInOnAnotherTab } from "../../../../../../../features/access/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
+const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ slug: navigation.slug }),
   useRouter: () => navigation,
   useSelectedLayoutSegments: () => ["manage", "players", "new"],
 }))
-vi.mock("../../../../../../../lib/auth-client", () => ({ authClient: { getSession: vi.fn() } }))
+vi.mock("../../../../../../../lib/auth-client", () => ({ authClient: auth }))
 
 const LIST = `GET ${PLAYERS_PATH}`
 const BATCH = `POST ${PLAYERS_PATH}/batch`
 
 beforeEach(() => {
   navigation.slug = SLUG
+  auth.getSession.mockResolvedValue({ data: SESSION, error: null })
 })
 
 afterEach(() => {
@@ -430,4 +434,31 @@ test("goes back to the group management", () => {
   add("Voltar")
 
   expect(navigation.replace).toHaveBeenCalledWith(`/g/${SLUG}/manage`)
+})
+
+test("adds nobody when somebody else signed in on another tab", async () => {
+  const api = stubApi({})
+  const queryClient = renderInGroup(<Page />, "admin")
+  await signInOnAnotherTab({ queryClient, ...api, ...auth })
+  write("Guga")
+  add("Adicionar 1 jogador")
+
+  await expectChangeNotice("Os jogadores não foram adicionados.")
+  expect(api.writes()).toEqual([])
+  expect(navigation.replace).not.toHaveBeenCalled()
+})
+
+test("says that the session is over, and not that there is no connection, before it adds anybody", async () => {
+  const api = stubApi({})
+  renderInGroup(<Page />, "admin")
+  // The next read, of the access, takes the screen away.
+  auth.getSession.mockResolvedValueOnce({ data: null, error: null }).mockReturnValue(new Promise(() => {}))
+  write("Guga")
+  add("Adicionar 1 jogador")
+
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Sua sessão acabou. Entre em outra aba e volte aqui para tentar de novo."
+  )
+  expect(field()).toHaveProperty("value", "Guga")
+  expect(api.writes()).toEqual([])
 })

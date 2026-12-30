@@ -3,17 +3,20 @@ import type { GroupRole, Venue } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { COURTS_PATH, courtOf } from "../../../../../../../features/courts/test-support"
+import { SESSION } from "../../../../../../../features/group-shell/testing"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
+import { expectChangeNotice, signInOnAnotherTab } from "../../../../../../../features/access/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", id: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
+const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ slug: navigation.slug, id: navigation.id }),
   useRouter: () => navigation,
   useSelectedLayoutSegments: () => ["manage", "courts", navigation.id],
 }))
-vi.mock("../../../../../../../lib/auth-client", () => ({ authClient: { getSession: vi.fn() } }))
+vi.mock("../../../../../../../lib/auth-client", () => ({ authClient: auth }))
 
 const LIST = `GET ${COURTS_PATH}`
 const LIST_KEY = ["groups", SLUG, "courts", "list"]
@@ -28,6 +31,7 @@ const ARCHIVE = routeOf("POST", sesc, "/archive")
 
 beforeEach(() => {
   navigation.slug = SLUG
+  auth.getSession.mockResolvedValue({ data: SESSION, error: null })
 })
 
 afterEach(() => {
@@ -321,6 +325,33 @@ describe("archiving and deleting", () => {
     expect(screen.queryByText("Quadra arquivada")).toBeNull()
     expect(routes(api)).toEqual([UNARCHIVE])
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }))
+  })
+})
+
+describe("when somebody else signed in on another tab", () => {
+  const confirmWith = (name: string) => async () => {
+    await choose(name)
+    fireEvent.click(dialog().getByRole("button", { name }))
+  }
+  const rename = () => {
+    type("Nome", "Sesc")
+    click("Salvar")
+  }
+
+  test.each([
+    ["saves", sesc, rename, "A quadra não foi salva."],
+    ["archives", sesc, confirmWith("Arquivar"), "A quadra não foi arquivada."],
+    ["deletes", sesc, confirmWith("Excluir"), "A quadra não foi excluída."],
+    ["unarchives", { ...sesc, isArchived: true }, () => click("Desarquivar"), "A quadra não foi desarquivada."],
+  ])("%s nothing", async (_, court, write, unsaved) => {
+    const { api, queryClient } = await open(court)
+    await signInOnAnotherTab({ queryClient, ...api, ...auth })
+    await write()
+
+    await expectChangeNotice(unsaved)
+    expect(api.writes()).toEqual([])
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(navigation.replace).not.toHaveBeenCalled()
   })
 })
 

@@ -1,3 +1,4 @@
+import { expectChangeNotice } from "../access/test-support"
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
@@ -200,6 +201,14 @@ describe("asking to be told", () => {
     expect(api.writes()).toEqual([])
     expect(screen.queryByText(JOINED)).toBeNull()
   })
+})
+
+test("tells who signed in on another tab that nobody was signed up", async () => {
+  await openBlocked()
+  session.getSession.mockResolvedValue({ data: { user: { name: "Bia", email: "bia@email.com" } }, error: null })
+  click(JOIN)
+
+  await expectChangeNotice("O pedido de aviso não foi enviado.")
 })
 
 describe("the group created in another tab, or with its answer lost before a reload", () => {

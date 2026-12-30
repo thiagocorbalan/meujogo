@@ -14,8 +14,9 @@ import {
   type QueryClient,
 } from "@tanstack/react-query"
 import { apiGet, apiWrite, codeOf, errorText, isSessionOver, ApiError } from "../../lib/api-client"
+import { AccountChangedError } from "../../lib/account-errors"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { confirmAccount, isStillSignedIn } from "../access/access-query"
+import { confirmAccount, isAnotherSignedIn, isStillSignedIn } from "../access/access-query"
 import { isNotFound } from "../group-shell/group-queries"
 import { displayName } from "../players/player-names"
 import { refreshPlayers } from "../players/player-queries"
@@ -47,11 +48,15 @@ export function attendanceQuery(slug: string, id: string) {
   })
 }
 
-/** The list as the API gave it, with each change still on its way already on the row of its player. */
-export function useAttendance(slug: string, session: Session) {
+/** The list as the API gave it, with each change that `email` has still on its way already on the row of its player. */
+export function useAttendance(slug: string, session: Session, email: string) {
   const { data, dataUpdatedAt, error, refetch } = useQuery(attendanceQuery(slug, session.id))
   const writes = useMutationState({
-    filters: { mutationKey: writesKey(slug, session.id), status: "pending" },
+    filters: {
+      mutationKey: writesKey(slug, session.id),
+      status: "pending",
+      predicate: ({ state }) => (state.variables as SignedWrite).sender === email,
+    },
     select: ({ state }) => state.variables as AttendanceWrite,
   })
   const changes = new Map(writes.map(({ player, change }) => [player.id, change]))
@@ -77,7 +82,7 @@ export function useSaveAttendance(slug: string, id: string, email: string): (wri
   const { mutate } = useMutation({
     mutationKey,
     mutationFn: async (write: SignedWrite) => {
-      await confirmAccount(queryClient, write.sender)
+      await confirmAccount(queryClient, write.sender, "A presença não mudou.")
       return sendWrite(sessionPathOf(slug, id), write)
     },
     networkMode: "always",
@@ -92,6 +97,7 @@ export function useSaveAttendance(slug: string, id: string, email: string): (wri
       refreshTeams(queryClient, slug, id)
     },
     onError: (error, { player, sender }) => {
+      if (error instanceof AccountChangedError || isAnotherSignedIn(queryClient, sender)) return
       const description = isStillSignedIn(queryClient, sender) ? unchangedText(player) : undefined
       toast.error(refusalText(error), { description })
       refreshAfterRefusal(queryClient, slug, error)
@@ -102,7 +108,10 @@ export function useSaveAttendance(slug: string, id: string, email: string): (wri
   return (write) => {
     const isSaving = queryClient.isMutating({
       mutationKey,
-      predicate: ({ state }) => (state.variables as AttendanceWrite).player.id === write.player.id,
+      predicate: ({ state }) => {
+        const { player, sender } = state.variables as SignedWrite
+        return player.id === write.player.id && sender === email
+      },
     })
     if (!isSaving) mutate({ ...write, sender: email })
   }

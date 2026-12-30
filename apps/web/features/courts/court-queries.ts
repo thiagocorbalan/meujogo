@@ -6,8 +6,10 @@ import {
   type Venue,
 } from "@meujogo/shared"
 import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { AccountNotConfirmedError } from "../../lib/account-errors"
 import { apiDelete, ApiError, apiGet, apiWrite } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
+import { confirmAccount, isStillSignedIn, useAccountEmail, type ConfirmAccount } from "../access/access-query"
 import { isNotFound, markGroupUnavailable, settingsKey } from "../group-shell/group-queries"
 
 const courtsPath = (slug: string) => `/groups/${slug}/venues`
@@ -34,18 +36,31 @@ export async function listCourts(slug: string): Promise<Venue[]> {
   return venues
 }
 
+type CourtsMutation<Input, Output> = {
+  /** For the notice that another account signed in. */
+  unsaved: string | ((input: Input) => string)
+  write: (input: Input, confirm: ConfirmAccount) => Promise<Output>
+}
+
 /** A write on the courts of the group: refreshes the list and, when refused by role, the access. */
-export function useCourtsMutation<Input, Output>(slug: string, write: (input: Input) => Promise<Output>) {
+export function useCourtsMutation<Input, Output>(slug: string, { unsaved, write }: CourtsMutation<Input, Output>) {
   const queryClient = useQueryClient()
+  const email = useAccountEmail()
   return useMutation({
     mutationKey: courtsKey(slug),
-    mutationFn: write,
+    mutationFn: async (input: Input) => {
+      const confirm: ConfirmAccount = (left) => confirmAccount(queryClient, email, left)
+      await confirm(typeof unsaved === "function" ? unsaved(input) : unsaved)
+      return write(input, confirm)
+    },
     networkMode: "always",
     onSettled: (_output, error) => refreshAfterWrite(queryClient, slug, error),
   })
 }
 
 export function refreshAfterWrite(queryClient: QueryClient, slug: string, error: unknown): void {
+  // Not sent, and what was saved before it is already in the list.
+  if (error instanceof AccountNotConfirmedError) return
   const status = error instanceof ApiError ? error.status : null
   // Reading again would be refused too, and that takes the screen away with what was typed on it.
   const isScreenAtRisk = status === 401 || status === 404
@@ -65,7 +80,9 @@ export function isSavingCourts(queryClient: QueryClient, slug: string): boolean 
 }
 
 /** Puts what the API answered in the list, so the screen does not go back to the old values while it reads again. */
-export async function storeCourt(queryClient: QueryClient, slug: string, saved: Venue): Promise<void> {
+export async function storeCourt(queryClient: QueryClient, slug: string, saved: Venue, sender: string): Promise<void> {
+  // Canceling would stop what the next account is reading.
+  if (!isStillSignedIn(queryClient, sender)) return
   const { queryKey } = courtsQuery(slug)
   await queryClient.cancelQueries({ queryKey })
   queryClient.setQueryData(queryKey, (courts) => {

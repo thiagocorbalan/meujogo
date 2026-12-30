@@ -8,9 +8,10 @@ import {
   type Me,
 } from "@meujogo/shared"
 import { queryOptions, type QueryClient } from "@tanstack/react-query"
+import { MAYBE_SAVED } from "../../lib/account-errors"
 import { ApiError, apiGet, apiWrite, fieldErrorsOf, mayHaveBeenWritten } from "../../lib/api-client"
 import { apiQueryDefaults } from "../../lib/query-client"
-import { accessQuery, confirmAccount } from "../access/access-query"
+import { accessQuery, confirmAccount, isStillSignedIn } from "../access/access-query"
 import { clearLastGroup, readLastGroup, saveLastGroup } from "../access/last-group"
 
 /** Read once each time the flow opens: only then it decides whether to ask for the name. */
@@ -33,6 +34,8 @@ export type CreatedGroup = {
   /** It came from an earlier try, whose answer was lost, and not from the answers of this one. */
   hasEarlierAnswers: boolean
 }
+
+const NOT_CREATED_TEXT = "O grupo não foi criado."
 
 type Unanswered = {
   creation: Creation
@@ -59,15 +62,22 @@ function keepUnanswered(queryClient: QueryClient, unanswered: Unanswered | null)
 /** Creates the group, or finds the one a request without an answer created. */
 export async function createGroup(queryClient: QueryClient, email: string, creation: Creation): Promise<CreatedGroup> {
   const { accountName, request } = creation
-  await confirmAccount(queryClient, email)
-
   const unanswered = readUnanswered(queryClient)
   const earlier = unanswered?.creation.request.requestId === request.requestId ? unanswered : null
+  // Not even when the search finds nothing, because the earlier request can still arrive.
+  const confirm = () => confirmAccount(queryClient, email, earlier ? MAYBE_SAVED : NOT_CREATED_TEXT)
+  await confirm()
+
   const isChanged = earlier !== null && JSON.stringify(earlier.creation) !== JSON.stringify(creation)
   const found = earlier && (await findGroup(request.requestId))
-  if (found) return finish(queryClient, { group: found, hasEarlierAnswers: isChanged })
+  if (found) return finish(queryClient, email, { group: found, hasEarlierAnswers: isChanged })
 
-  if (accountName !== null) await renameAccount(accountName)
+  // Again before each write, because what comes before it takes long enough for somebody else to sign in.
+  if (earlier) await confirm()
+  if (accountName !== null) {
+    await renameAccount(accountName)
+    await confirm()
+  }
   const lastGroup = readLastGroup()
   // After an earlier try, the last group is the one of the request itself.
   const previousGroup = earlier && lastGroup === request.requestId ? earlier.previousGroup : lastGroup
@@ -77,13 +87,13 @@ export async function createGroup(queryClient: QueryClient, email: string, creat
   saveLastGroup(request.requestId)
   const group = await sendGroup(request).catch((error: Error) => {
     if (!mayHaveBeenWritten(error)) {
-      keepUnanswered(queryClient, earlier)
+      if (isStillSignedIn(queryClient, email)) keepUnanswered(queryClient, earlier)
       restoreLastGroup(request.requestId, previousGroup)
     }
     throw error
   })
   // The earlier request can still arrive after the search, and the API answers with the group it made.
-  return finish(queryClient, { group, hasEarlierAnswers: isChanged && group.name !== request.name })
+  return finish(queryClient, email, { group, hasEarlierAnswers: isChanged && group.name !== request.name })
 }
 
 function restoreLastGroup(requestId: string, previousGroup: string | null): void {
@@ -110,7 +120,8 @@ async function findGroup(requestId: string): Promise<GroupSummary | null> {
   return groups.find(({ id }) => id === requestId) ?? null
 }
 
-async function finish(queryClient: QueryClient, created: CreatedGroup): Promise<CreatedGroup> {
+async function finish(queryClient: QueryClient, email: string, created: CreatedGroup): Promise<CreatedGroup> {
+  if (!isStillSignedIn(queryClient, email)) return created
   keepUnanswered(queryClient, null)
   await addToAccess(queryClient, created.group)
   saveLastGroup(created.group.id)

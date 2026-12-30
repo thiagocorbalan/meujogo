@@ -17,6 +17,7 @@ import {
   setupOf,
   signInAsMarta,
 } from "../../../../../../../features/sessions/test-support"
+import { expectChangeNotice, signInOnAnotherTab } from "../../../../../../../features/access/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -1090,6 +1091,46 @@ describe("who is reading", () => {
 
     await waitFor(() => expect(vestRows()).toContain("Time VermelhoTrocar"))
     expect(closeTab()).toBe(false)
+  })
+
+  test("saves nothing when somebody else signed in on another tab", async () => {
+    const api = await open(gameOf(bothIn))
+    await signInOnAnotherTab({ ...api, ...auth })
+    fireEvent.click(save())
+
+    await expectChangeNotice("O preparo não foi salvo.")
+    expect(api.writes()).toEqual([])
+  })
+
+  test("starts nothing when somebody else signed in on another tab", async () => {
+    const api = await open(gameOf(bothIn))
+    await signInOnAnotherTab({ ...api, ...auth })
+    fireEvent.click(button(/^Começar/))
+
+    await expectChangeNotice("A partida não começou.")
+    expect(api.writes()).toEqual([])
+  })
+
+  test("starts nothing when who signed in is not in the group, which the API does not show them", async () => {
+    const api = await open(gameOf(bothIn))
+    await signInOnAnotherTab({ ...api, ...auth })
+    api.handlers["GET /groups"] = () => Response.json({ groups: [] })
+    api.handlers[GET] = () => refusal(404, "not_found", "Não encontramos.")
+    fireEvent.click(button(/^Começar/))
+
+    await expectChangeNotice("A partida não começou.")
+    expect(api.writes()).toEqual([])
+  })
+
+  test("starting with the session over says so, and stays", async () => {
+    const api = await open(gameOf(bothIn))
+    const readsBefore = api.reads().length
+    auth.getSession.mockResolvedValue({ data: null, error: null })
+    fireEvent.click(button(/^Começar/))
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^Sua sessão acabou\./)
+    expect(api.reads()).toHaveLength(readsBefore)
+    expect(api.writes()).toEqual([])
   })
 
   test("what one person saved is not stored for the next one", async () => {

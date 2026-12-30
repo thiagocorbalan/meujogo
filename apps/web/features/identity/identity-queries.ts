@@ -6,9 +6,10 @@ import {
   type UpdateGroupIdentityRequest,
 } from "@meujogo/shared"
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { AccountChangedError } from "../../lib/account-errors"
 import { apiDelete, ApiError, apiGet, apiUpload, apiWrite, isSessionOver, mayHaveBeenWritten } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY } from "../../lib/query-client"
-import { confirmAccount, storeGroup } from "../access/access-query"
+import { confirmAccount, isStillSignedIn, storeGroup } from "../access/access-query"
 import { groupQuery } from "../group-shell/group-queries"
 import { forgetInvitedGroups } from "../invite/invite-queries"
 
@@ -16,6 +17,8 @@ const identityKey = (id: string) => ["identity", id] as const
 
 /** What was done to the emblem: another image, `null` to take it away, or nothing. */
 export type EmblemChange = File | null | undefined
+
+const UNSAVED_EMBLEM_TEXT = "O emblema não foi salvo."
 
 type Saving = { changes: UpdateGroupIdentityRequest | null; emblem: EmblemChange }
 
@@ -44,15 +47,19 @@ export function useSaveIdentity({ group: { id, slug }, email, onDetailsSaved }: 
   return useMutation({
     mutationKey: identityKey(id),
     mutationFn: async ({ changes, emblem }: Saving): Promise<void> => {
-      await confirmAccount(queryClient, email)
+      await confirmAccount(queryClient, email, changes ? "A identidade não foi salva." : UNSAVED_EMBLEM_TEXT)
       if (changes) {
-        await storeIdentity(queryClient, slug, await writeIdentity(slug, changes))
+        const saved = await writeIdentity(slug, changes)
+        if (isStillSignedIn(queryClient, email)) await storeIdentity(queryClient, slug, saved)
         onDetailsSaved()
       }
       if (emblem === undefined) return
       try {
-        await storeEmblem(queryClient, { id, slug }, emblem ? await uploadEmblem(slug, emblem) : await removeEmblem(slug))
+        if (changes) await confirmAccount(queryClient, email, UNSAVED_EMBLEM_TEXT)
+        const emblemUrl = emblem ? await uploadEmblem(slug, emblem) : await removeEmblem(slug)
+        if (isStillSignedIn(queryClient, email)) await storeEmblem(queryClient, { id, slug }, emblemUrl)
       } catch (error) {
+        if (error instanceof AccountChangedError) throw error
         throw new EmblemNotSavedError(error, { wasRemoval: emblem === null, wereDetailsSaved: changes !== null })
       }
     },

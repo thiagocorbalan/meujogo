@@ -1,3 +1,4 @@
+import { expectChangeNotice, OTHER_SESSION } from "../access/test-support"
 import { stubImages } from "@meujogo/ui/lib/testing"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import type { QueryClient } from "@tanstack/react-query"
@@ -549,8 +550,50 @@ test("another account that took the browser saves nothing", async () => {
   session.getSession.mockResolvedValue(signedInAs("outra@email.com"))
   save()
 
-  await waitFor(() => expect(session.getSession).toHaveBeenCalled())
-  await waitFor(() => expect(saveButton()?.getAttribute("aria-busy") ?? null).toBeNull())
+  await expectChangeNotice("A identidade não foi salva.")
   expect(api.writes()).toEqual([])
 })
 
+test("another account that took the browser does not trade the emblem, and is told only of it", async () => {
+  const { api } = await openIdentity()
+  await chooseEmblem()
+  session.getSession.mockResolvedValue(signedInAs("outra@email.com"))
+  save()
+
+  await expectChangeNotice("O emblema não foi salvo.")
+  expect(api.writes()).toEqual([])
+})
+
+describe("between the rest and the emblem", () => {
+  async function saveThen(next: unknown) {
+    const { api } = await openIdentity()
+    const works = api.handlers[PATCH]!
+    api.handlers[PATCH] = (call) => {
+      session.getSession.mockResolvedValue(next)
+      return works(call)
+    }
+    type(NAME, "Racha do Zé")
+    await chooseEmblem()
+    save()
+    return api
+  }
+
+  test("another account that signs in sends no emblem, and is told only of it", async () => {
+    const api = await saveThen(OTHER_SESSION)
+
+    await expectChangeNotice("O emblema não foi salvo.")
+    expect(api.writes().map(({ route }) => route)).toEqual([PATCH])
+    expect(screen.queryByText(/O resto foi salvo/)).toBeNull()
+  })
+
+  test("a session that is over is not another account", async () => {
+    const api = await saveThen({ data: null, error: null })
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /^O resto foi salvo, mas o emblema não subiu\. Sua sessão acabou\./
+    )
+    expect(screen.getByRole("link", { name: "Entrar em outra aba" })).toBeDefined()
+    expect(screen.queryByText(/Outra conta/)).toBeNull()
+    expect(api.writes().map(({ route }) => route)).toEqual([PATCH])
+  })
+})

@@ -115,6 +115,13 @@ describe("reading", () => {
     expect(await gateway.load()).toEqual({ ...match, ...received })
   })
 
+  test("asks nothing as another account, which can be told that there is no such match", async () => {
+    confirmSender.mockRejectedValue(new SignInRequired())
+
+    await expect(gateway.load()).rejects.toBeInstanceOf(SignInRequired)
+    expect(fetchStub).not.toHaveBeenCalled()
+  })
+
   test("a match that does not exist is none", async () => {
     refuse(404, { code: "not_found", message: "Não encontramos." })
 

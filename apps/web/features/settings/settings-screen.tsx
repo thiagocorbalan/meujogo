@@ -37,12 +37,14 @@ import { SettingsForm } from "./settings-form"
 import { isSavingSettings, settingsQuery, useSaveSettings } from "./settings-queries"
 
 export function SettingsScreen() {
-  const { group } = useCurrentGroup()
+  const { group, signedIn } = useCurrentGroup()
 
-  return group ? <GroupSettingsEditor key={group.slug} group={group} /> : null
+  return group && signedIn ? (
+    <GroupSettingsEditor key={group.slug} group={group} email={signedIn.account.email} />
+  ) : null
 }
 
-function GroupSettingsEditor({ group: { slug, role } }: { group: GroupSummary }) {
+function GroupSettingsEditor({ group: { slug, role }, email }: { group: GroupSummary; email: string }) {
   const queryClient = useQueryClient()
   const { reload: reloadAccess } = useAccess()
   const {
@@ -57,7 +59,7 @@ function GroupSettingsEditor({ group: { slug, role } }: { group: GroupSummary })
   const [edits, setEdits] = useState<SettingsEdits>({})
   const [errors, setErrors] = useState<SettingsErrors>({})
   const [isLackingVests, setIsLackingVests] = useState(false)
-  const save = useSaveSettings(slug)
+  const save = useSaveSettings(slug, email)
 
   const canManage = isAdminRole(role)
   const changes = settings ? realEdits(settings, edits) : edits

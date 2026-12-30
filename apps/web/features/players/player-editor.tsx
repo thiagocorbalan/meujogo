@@ -14,14 +14,18 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@meujogo/ui/compon
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
 import { initialsOf } from "@meujogo/ui/lib/initials"
+import { useQueryClient } from "@tanstack/react-query"
+import { AccountChangedError } from "../../lib/account-errors"
 import { ApiError, errorText, mayHaveBeenWritten } from "../../lib/api-client"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
+import { useAccountEmail, type ConfirmAccount } from "../access/access-query"
 import { attributesOf } from "./player-attributes"
 import { PlayerExit } from "./player-exit"
 import { displayName, POSITIONS, readNames, type NameTexts } from "./player-names"
 import {
   createPlayer,
   isPlayerRemoved,
+  storePlayer,
   updatePlayer,
   uploadPlayerPhoto,
   useIsSavingPlayers,
@@ -107,10 +111,24 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
   const nameRef = useRef<HTMLInputElement>(null)
   const nicknameRef = useRef<HTMLInputElement>(null)
   const isSaving = useIsSavingPlayers(slug)
-  const save = usePlayersMutation(slug, (saving: Saving) => savePlayer(slug, player, saving))
-  const rate = usePlayersMutation(slug, updateThisPlayer)
+  const queryClient = useQueryClient()
+  const email = useAccountEmail()
+  const save = usePlayersMutation(slug, {
+    unsaved: ({ details }: Saving) =>
+      player && !hasChanges(changesOf(player, details)) ? UNSAVED_PHOTO_TEXT : "O cadastro não foi salvo.",
+    write: (saving: Saving, confirm) => savePlayer(slug, player, saving, { confirm, keep }),
+  })
+  const rate = usePlayersMutation(slug, { unsaved: "Os atributos não foram salvos.", write: updateThisPlayer })
   const isUnsure = !player && save.error !== null && mayHaveBeenWritten(save.error)
   const hasUnsavedRating = player !== null && !sameAttributes(attributes, attributesOf(player))
+
+  /** With the photo still to go, so that the next try goes on from this player instead of creating another. */
+  async function keep(saved: PlayerWithAttributes) {
+    setPlayer(saved)
+    if (!player) setAttributes(attributesOf(saved))
+    // The session is of somebody else, who may not be in the group: reading the list could take the screen away.
+    await storePlayer(queryClient, slug, saved, email)
+  }
 
   function updateThisPlayer(changes: UpdatePlayerRequest) {
     if (!player) throw new Error("There is no player to update")
@@ -287,20 +305,35 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
   )
 }
 
+const UNSAVED_PHOTO_TEXT = "A foto não foi salva."
+
+type SavingSteps = {
+  confirm: ConfirmAccount
+  /** Takes what was saved when the photo was not sent. */
+  keep: (saved: PlayerWithAttributes) => Promise<void>
+}
+
 /** The photo goes last, because it needs the player to exist; its failure does not undo the rest. */
 async function savePlayer(
   slug: string,
   player: PlayerWithAttributes | null,
-  { details, attributes, photo }: Saving
+  { details, attributes, photo }: Saving,
+  { confirm, keep }: SavingSteps
 ): Promise<{ player: PlayerWithAttributes; photoFailure: unknown }> {
   const saved = player
     ? await saveChanges(slug, player, changesOf(player, details))
     : await createPlayer(slug, { ...details, ...attributes })
   if (!photo) return { player: saved, photoFailure: null }
   try {
+    if (saved !== player) await confirm(UNSAVED_PHOTO_TEXT)
     const avatarUrl = await uploadPlayerPhoto(slug, saved.id, photo)
     return { player: { ...saved, avatarUrl }, photoFailure: null }
   } catch (photoFailure) {
+    // It says nothing about the photo, and whoever reads it is another person.
+    if (photoFailure instanceof AccountChangedError) {
+      await keep(saved)
+      throw photoFailure
+    }
     return { player: saved, photoFailure }
   }
 }

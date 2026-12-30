@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import type { DrawMode, DrawPreviewRequest, DrawPreviewResponse, PlayerIdentity, Session } from "@meujogo/shared"
 import { useQueryClient } from "@tanstack/react-query"
+import { AccountChangedError } from "../../lib/account-errors"
 import { codeOf } from "../../lib/api-client"
 import { displayName } from "../players/player-names"
 import {
@@ -51,6 +52,8 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
   const isAsking = useRef(false)
 
   const failure = preview.error ?? saving.error ?? outdated
+  // Of a change of account, a notice tells it.
+  const hasFailureText = failure !== null && !(failure instanceof AccountChangedError)
   const canSave = board?.saveRefusal === null && !outdated && !preview.isPending
   const isLocked = () => isAsking.current || isSaved || isSavingSession(queryClient, slug)
 
@@ -179,7 +182,7 @@ export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
     canSave,
     failure,
     /** Why the teams cannot be saved, when no failure has something to say first. */
-    saveRefusal: failure || preview.isPending ? null : (board?.saveRefusal ?? null),
+    saveRefusal: hasFailureText || preview.isPending ? null : (board?.saveRefusal ?? null),
     draw,
     retry,
     move,

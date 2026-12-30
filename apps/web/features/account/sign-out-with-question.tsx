@@ -10,12 +10,11 @@ import {
   AlertDialogTitle,
 } from "@meujogo/ui/components/ui/alert-dialog"
 import { Button } from "@meujogo/ui/components/ui/button"
-import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { CONNECTION_ERROR_TEXT, isSessionOver } from "../../lib/api-client"
-import { AccountChangedError, confirmAccount } from "../access/access-query"
-import { forgetAccount, signOut } from "../access/sign-out"
+import { CONNECTION_ERROR_TEXT } from "../../lib/api-client"
+import { AccountChangedError } from "../../lib/account-errors"
+import { signOut } from "../access/sign-out"
 import { SaveButton } from "../forms/save-button"
 
 /** Its message is for the person. */
@@ -27,22 +26,13 @@ export function SignOutWithQuestion({ email }: { email: string }) {
   const queryClient = useQueryClient()
   const leaving = useMutation({
     mutationFn: async () => {
-      try {
-        await confirmAccount(queryClient, email)
-      } catch (error) {
-        if (!isSessionOver(error)) throw error
-        forgetAccount()
-        return
-      }
-      const failure = await signOut()
+      const failure = await signOut(queryClient, email)
+      if (failure?.kind === "account_changed") throw new AccountChangedError(null)
       if (failure) throw new SignOutFailedError(failure.kind === "refused" ? failure.text : CONNECTION_ERROR_TEXT)
     },
     networkMode: "always",
     onError: (error) => {
-      if (error instanceof AccountChangedError) {
-        toast.error("Outra conta entrou neste navegador. A sessão dela continua aberta.")
-        setIsAsking(false)
-      }
+      if (error instanceof AccountChangedError) setIsAsking(false)
     },
   })
   // The browser still takes a moment to open the sign-in.

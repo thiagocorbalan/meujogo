@@ -50,7 +50,10 @@ function BatchForm({ slug }: { slug: string }) {
   const isLeaving = useRef(false)
   const [text, setText] = useState("")
   const [wasSubmitted, setWasSubmitted] = useState(false)
-  const creation = usePlayersMutation(slug, (names: string[]) => createPlayersBatch(slug, { names }))
+  const creation = usePlayersMutation(slug, {
+    unsaved: "Os jogadores não foram adicionados.",
+    write: (names: string[]) => createPlayersBatch(slug, { names }),
+  })
   // Still locked after the success, or a second tap on the way out would create everyone twice.
   const isLocked = creation.isPending || creation.isSuccess
 

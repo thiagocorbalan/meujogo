@@ -1,13 +1,15 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { authClient } from "../../lib/auth-client"
+import { AccessGate } from "../access/access-gate"
+import { comeBackToTab, settle } from "../access/test-support"
 import { SESSION } from "../group-shell/testing"
 import { playersQuery } from "../players/player-queries"
 import { playerOf, refusal } from "../players/test-support"
 import { accountOf, click, inPelada, inRacha, lostAnswer, openAccount } from "./test-support"
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), back: vi.fn() }) }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), back: vi.fn() }), usePathname: () => "/account" }))
 vi.mock("../../lib/auth-client", () => ({ authClient: { getSession: vi.fn(), signOut: vi.fn() } }))
 
 const getSession = vi.mocked(authClient.getSession) as unknown as ReturnType<typeof vi.fn>
@@ -281,6 +283,26 @@ describe("what goes wrong", () => {
     expect(await screen.findByText("Outra conta entrou neste navegador. Nada foi salvo.")).toBeDefined()
     expect(screen.queryByRole("alert")).toBeNull()
     expect(api.writes()).toEqual([])
+  })
+
+  test("a refusal that comes after another account signed in is not told to them", async () => {
+    let release: (response: Response) => void = () => {}
+    const saved = new Promise<Response>((resolve) => (release = resolve))
+    const { api, queryClient } = openAccount(
+      accountOf(),
+      { [PATCH]: () => saved, "GET /groups": () => Response.json({ groups: [] }) },
+      (page) => <AccessGate>{page}</AccessGate>
+    )
+    await openPlayer()
+    type("Nome", "Rodrigo Neto")
+    click("Salvar")
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    getSession.mockResolvedValue(OTHER)
+    await comeBackToTab(queryClient)
+    release(refusal(404, "not_found", "Não encontramos o que você procurou."))
+    await act(settle)
+
+    expect(screen.queryByText(GONE)).toBeNull()
   })
 
   test("does not write the name when the account changed while the photo went up", async () => {

@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import type { GroupRole, GroupSettings, Member } from "@meujogo/shared"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { toast } from "@meujogo/ui/components/ui/sonner"
+import { accessQuery } from "../../../../../../features/access/access-query"
+import { comeBackToTab, expectChangeNotice, settle, signInOnAnotherTab } from "../../../../../../features/access/test-support"
 import { groupsAs, SESSION } from "../../../../../../features/group-shell/testing"
 import { linkedPlayer, memberOf, MEMBERS_PATH } from "../../../../../../features/members/test-support"
 import { playersQuery } from "../../../../../../features/players/player-queries"
@@ -842,4 +844,61 @@ describe("handing the group over", () => {
       dialog.getByText("Essa pessoa passa a ter a posse do Racha do Bolinha, e você fica como admin. Só ela pode devolver.")
     ).toBeDefined()
   })
+})
+
+describe("when somebody else signed in on another tab", () => {
+  const confirm = async (question: Promise<Awaited<ReturnType<typeof ask>>>, label: string) =>
+    fireEvent.click((await question).getByRole("button", { name: label }))
+
+  test.each([
+    ["changes no role", () => openSheet("Bia").then(() => pickRole("Admin")), "O papel não mudou."],
+    ["unlinks nobody", () => confirm(ask("Igor", "Desfazer vínculo com o jogador"), "Desvincular"), "O vínculo não foi desfeito."],
+    ["removes nobody", () => confirm(ask("Igor", "Remover do grupo"), "Remover"), "Ninguém foi removido do grupo."],
+    ["transfers to nobody", () => confirm(askTransferTo("Guga"), "Passar o grupo"), "O grupo não foi transferido."],
+  ])("%s", async (_, tap, unsaved) => {
+    const { api, queryClient } = open("owner")
+    await screen.findByText("Bia")
+    await signInOnAnotherTab({ queryClient, ...api, getSession: authClient.getSession })
+    await tap()
+
+    await expectChangeNotice(unsaved)
+    expect(api.writes()).toEqual([])
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("a transfer on its way does not change the role that they have", async () => {
+    let answer: (response: Response) => void = () => {}
+    const { api, queryClient } = open("owner", everyone, { [TRANSFER]: () => new Promise((resolve) => (answer = resolve)) })
+    await screen.findByText("Bia")
+    await signInOnAnotherTab({ queryClient, ...api, getSession: authClient.getSession })
+    vi.mocked(authClient.getSession).mockResolvedValueOnce({ data: SESSION, error: null })
+    await confirm(askTransferTo("Guga"), "Passar o grupo")
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    await comeBackToTab(queryClient)
+    api.handlers[GROUPS] = () => new Promise(() => {})
+    answer(Response.json({ ...guga, role: "owner" }))
+    await act(settle)
+
+    const access = queryClient.getQueryData(accessQuery.queryKey)
+    expect(access?.status === "signed_in" && access.groups.find(({ slug }) => slug === SLUG)?.role).toBe("owner")
+    expect(screen.queryByText(/O grupo passou/)).toBeNull()
+  })
+})
+
+test.each([
+  ["the role", () => openSheet("Bia").then(() => pickRole("Admin"))],
+  [
+    "the removal",
+    async () => fireEvent.click((await ask("Igor", "Remover do grupo")).getByRole("button", { name: "Remover" })),
+  ],
+])("with the session over before %s is sent, says so and changes nothing", async (_, tap) => {
+  const { api } = open("owner")
+  await screen.findByText("Bia")
+  vi.mocked(authClient.getSession).mockResolvedValue({ data: null, error: null })
+  await tap()
+
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Sua sessão acabou. Entre em outra aba e volte aqui para tentar de novo."
+  )
+  expect(api.writes()).toEqual([])
 })

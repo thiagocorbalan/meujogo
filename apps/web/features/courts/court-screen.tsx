@@ -15,7 +15,7 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { fieldErrorsOf, mayHaveBeenWritten } from "../../lib/api-client"
-import { useAccess } from "../access/access-query"
+import { useAccess, useAccountEmail } from "../access/access-query"
 import { SaveButton } from "../forms/save-button"
 import { DetailScreen } from "../group-shell/detail-screen"
 import { EmptyScreen } from "../group-shell/empty-screen"
@@ -65,6 +65,7 @@ function CourtEditor({ group: { slug, role }, id }: { group: GroupSummary; id: s
   const router = useRouter()
   const queryClient = useQueryClient()
   const { reload: reloadAccess } = useAccess()
+  const email = useAccountEmail()
   const { data: courts, error: loadError, refetch } = useQuery(courtsQuery(slug))
   const formId = useId()
   const formRef = useRef<HTMLFormElement>(null)
@@ -74,9 +75,10 @@ function CourtEditor({ group: { slug, role }, id }: { group: GroupSummary; id: s
   const [errors, setErrors] = useState<CourtErrors>({})
   const [isLeaving, setIsLeaving] = useState(false)
   const { save, wasPartlySaved } = useCourtSaving({ slug, courts, keep, onDetailsSaved: () => setEdits({}) })
-  const unarchiving = useCourtsMutation(slug, async (archived: Venue) =>
-    storeCourt(queryClient, slug, await unarchiveCourt(slug, archived.id))
-  )
+  const unarchiving = useCourtsMutation(slug, {
+    unsaved: "A quadra não foi desarquivada.",
+    write: async (archived: Venue) => storeCourt(queryClient, slug, await unarchiveCourt(slug, archived.id), email),
+  })
   const isSaving = useIsSavingCourts(slug) || isLeaving
 
   // An archived court cannot be the default, and must not become it by surprise when it comes back.

@@ -17,7 +17,8 @@ import { useEffect } from "react"
 import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { apiDelete, ApiError, apiGet, apiUpload, apiWrite } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { AccountNotConfirmedError, confirmAccount } from "../access/access-query"
+import { AccountNotConfirmedError, withoutAccountChange } from "../../lib/account-errors"
+import { confirmAccount, isStillSignedIn, useAccountEmail, type ConfirmAccount } from "../access/access-query"
 import { isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
 import { compareForRating } from "./player-attributes"
 import type { RatingBoard } from "./rating-board"
@@ -102,19 +103,35 @@ export function refreshPlayers(queryClient: QueryClient, slug: string): void {
   void queryClient.invalidateQueries({ queryKey: playersKey(slug) })
 }
 
+type PlayersMutation<Input, Output> = {
+  /** For the notice that another account signed in. */
+  unsaved: string | ((input: Input) => string)
+  write: (input: Input, confirm: ConfirmAccount) => Promise<Output>
+}
+
 /** A write on the players of the group: refreshes the lists and, when refused by role, the access. */
-export function usePlayersMutation<Input, Output>(slug: string, write: (input: Input) => Promise<Output>) {
+export function usePlayersMutation<Input, Output>(slug: string, { unsaved, write }: PlayersMutation<Input, Output>) {
   const queryClient = useQueryClient()
-  return useMutation({
+  const email = useAccountEmail()
+  const mutation = useMutation({
     mutationKey: playersKey(slug),
-    mutationFn: write,
+    mutationFn: async (input: Input) => {
+      const confirm: ConfirmAccount = (left) => confirmAccount(queryClient, email, left)
+      await confirm(typeof unsaved === "function" ? unsaved(input) : unsaved)
+      return write(input, confirm)
+    },
     networkMode: "always",
     onSettled: (_output, error) => {
+      // Not sent. A write in steps puts by itself in the lists what it saved before the one that was not.
+      if (error instanceof AccountNotConfirmedError) return
       void queryClient.invalidateQueries({ queryKey: playersKey(slug) })
       if (isAccessRefused(error)) void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
     },
   })
+  return withoutAccountChange(mutation)
 }
+
+export const UNSAVED_RATINGS_TEXT = "O que estava marcado não foi salvo."
 
 /** Rates many players at once, all or none, and only as the account that marked them. */
 export function useRatePlayers(slug: string, email: string) {
@@ -122,9 +139,9 @@ export function useRatePlayers(slug: string, email: string) {
   return useMutation({
     mutationKey: playersKey(slug),
     mutationFn: async (ratings: PlayerRating[]) => {
-      await confirmAccount(queryClient, email)
+      await confirmAccount(queryClient, email, UNSAVED_RATINGS_TEXT)
       const { players } = await apiWrite("PUT", attributesPath(slug), playerWithAttributesListSchema, { ratings })
-      await storePlayers(queryClient, slug, players)
+      if (isStillSignedIn(queryClient, email)) await storePlayers(queryClient, slug, players)
       return players
     },
     networkMode: "always",
@@ -155,6 +172,26 @@ async function storePlayers(queryClient: QueryClient, slug: string, saved: reado
   queryClient.setQueryData(playerAttributesQuery(slug).queryKey, (list) =>
     list && { players: list.players.map((player) => savedById.get(player.id) ?? player).toSorted(compareForRating) }
   )
+}
+
+/** Puts a player that was just created or changed in the lists, without reading them again. */
+export async function storePlayer(
+  queryClient: QueryClient,
+  slug: string,
+  saved: PlayerWithAttributes,
+  sender: string
+): Promise<void> {
+  if (!isStillSignedIn(queryClient, sender)) return
+  const { queryKey } = playersQuery(slug, true)
+  // Without a list, canceling its first read would leave the screen loading for good.
+  if (queryClient.getQueryData(queryKey)) {
+    await storePlayers(queryClient, slug, [saved])
+    queryClient.setQueryData(queryKey, (list) =>
+      !list || list.players.some(({ id }) => id === saved.id) ? list : { players: [...list.players, saved] }
+    )
+  }
+  // The lists of the other screens are read again when they open, and not now.
+  void queryClient.invalidateQueries({ queryKey: playersKey(slug), type: "inactive", refetchType: "none" })
 }
 
 /** Puts what the person changed in their own player in the lists of the group, whoever reads them. */

@@ -1,14 +1,32 @@
 import type { QueryClient } from "@tanstack/react-query"
+import { AccountChangedError } from "../../lib/account-errors"
+import { warnAccountChanged } from "../../lib/account-notice"
+import { isSessionOver } from "../../lib/api-client"
 import { authClient } from "../../lib/auth-client"
 import { clearPendingCode } from "../sign-in/pending-code"
-import { accessQuery } from "./access-query"
+import { accessQuery, confirmAccount } from "./access-query"
 import { clearLastGroup } from "./last-group"
 import { leaveApp } from "./leave-app"
 
-export type SignOutFailure = { kind: "no_answer" } | { kind: "refused"; text: string }
+export type SignOutFailure =
+  | { kind: "no_answer" }
+  | { kind: "refused"; text: string }
+  /** A notice already tells it, and the session of the other account goes on. */
+  | { kind: "account_changed" }
 
-/** Leaves the app once the session is over; otherwise tells why it is not. */
-export async function signOut(): Promise<SignOutFailure | null> {
+/** Leaves the app once the session of this account is over; otherwise tells why it is not. */
+export async function signOut(client: QueryClient, email: string): Promise<SignOutFailure | null> {
+  try {
+    await confirmAccount(client, email, null)
+  } catch (error) {
+    if (error instanceof AccountChangedError) {
+      warnAccountChanged("A sessão dela continua aberta.")
+      return { kind: "account_changed" }
+    }
+    if (!isSessionOver(error)) return { kind: "no_answer" }
+    forgetAccount()
+    return null
+  }
   const failure = await endSession()
   if (failure === null) forgetAccount()
   return failure

@@ -6,6 +6,7 @@ import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { AccountChangedError } from "../../lib/account-errors"
 import { errorText, isSessionOver } from "../../lib/api-client"
 import { accessQuery } from "../access/access-query"
 import { readLastGroup } from "../access/last-group"
@@ -70,7 +71,7 @@ function ProWaitlist({ email, hasJoined }: { email: string; hasJoined: boolean }
         isJoining.current = false
         // There is nothing here to lose, so the person goes to the sign-in and comes back.
         if (isSessionOver(error)) void queryClient.invalidateQueries({ queryKey: accessQuery.queryKey })
-        else toast.error(errorText(error))
+        else if (!(error instanceof AccountChangedError)) toast.error(errorText(error))
       },
     })
   }

@@ -2,7 +2,8 @@ import { groupJoinRequestsSchema, joinRequestAnswerSchema, type GroupJoinRequest
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { ApiError, apiGet, apiWrite, mayHaveBeenWritten } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { AccountNotConfirmedError, confirmAccount } from "../access/access-query"
+import { AccountNotConfirmedError } from "../../lib/account-errors"
+import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { groupQuery, isNotFound } from "../group-shell/group-queries"
 import { refreshPlayers } from "../players/player-queries"
 import { membersQuery } from "./member-queries"
@@ -46,8 +47,9 @@ export function useAnswerJoinRequest(slug: string, email: string) {
   return useMutation({
     mutationKey: requestsKey(slug),
     mutationFn: async (answer: Answer) => {
-      await confirmAccount(queryClient, email)
+      await confirmAccount(queryClient, email, "O pedido não foi respondido.")
       await send(slug, answer)
+      if (!isStillSignedIn(queryClient, email)) return
       // A read from before the answer could still arrive and bring the request back.
       await queryClient.cancelQueries({ queryKey: requestsKey(slug) })
       queryClient.setQueryData(joinRequestsQuery(slug).queryKey, (requests) =>

@@ -1,3 +1,4 @@
+import { expectChangeNotice, OTHER_SESSION } from "../access/test-support"
 import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
@@ -230,8 +231,93 @@ describe("the session", () => {
     await waitFor(() =>
       expect(queryClient.getQueryData(ACCESS_QUERY_KEY)).toMatchObject({ account: { email: "bia@email.com" } })
     )
+    await expectChangeNotice("O grupo não foi criado.")
     expect(api.writes()).toEqual([])
     expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  const over = { data: null, error: null }
+
+  /** The session changes while the name of the person is written. */
+  async function renameThen(next: unknown) {
+    const flow = await openFlow({ me: NAMELESS })
+    const works = flow.api.handlers["PATCH /me"]!
+    flow.api.handlers["PATCH /me"] = (call) => {
+      session.getSession.mockResolvedValue(next)
+      return works(call)
+    }
+    type("Como te chamam?", "Digão")
+    await goToGoalkeeper()
+    click("Pular")
+    return flow.api
+  }
+
+  test("that changes hands after the name creates no group", async () => {
+    const api = await renameThen(OTHER_SESSION)
+
+    await expectChangeNotice("O grupo não foi criado.")
+    expect(api.writes().map(({ route }) => route)).toEqual(["PATCH /me"])
+  })
+
+  test("that ends after the name is not another account", async () => {
+    const api = await renameThen(over)
+
+    expect(await screen.findByRole("link", { name: "Entrar em outra aba" })).toBeDefined()
+    expect(screen.queryByText(/Outra conta/)).toBeNull()
+    expect(api.writes().map(({ route }) => route)).toEqual(["PATCH /me"])
+  })
+
+  async function loseTheAnswer() {
+    const { api } = await openFlow({
+      me: NAMELESS,
+      handlers: {
+        "POST /groups": () => Promise.reject(new TypeError("Failed to fetch")),
+        "GET /groups": () => Response.json({ groups: [] }),
+      },
+    })
+    type("Como te chamam?", "Digão")
+    await goToGoalkeeper()
+    click("Pular")
+    await screen.findByRole("button", { name: "Tentar de novo" })
+    return { api, sent: api.writes().length }
+  }
+
+  /** The answer of a first try is lost, and the session changes while the next one looks for the group. */
+  async function lookThen(next: unknown) {
+    const { api, sent } = await loseTheAnswer()
+    api.handlers["GET /groups"] = () => {
+      session.getSession.mockResolvedValue(next)
+      return Response.json({ groups: [] })
+    }
+    click("Tentar de novo")
+    return { api, sent }
+  }
+
+  test("that changes hands while the group is looked for writes neither the name nor the group", async () => {
+    const { api, sent } = await lookThen(OTHER_SESSION)
+
+    // The notice of the first try takes a moment to go away.
+    await waitFor(() => expect(screen.queryByText(/Sem conexão/)).toBeNull())
+    await expectChangeNotice()
+    expect(api.writes()).toHaveLength(sent)
+  })
+
+  test("that changes hands after a lost answer does not say that there is no group", async () => {
+    const { api, sent } = await loseTheAnswer()
+    session.getSession.mockResolvedValue(OTHER_SESSION)
+    click("Tentar de novo")
+
+    await waitFor(() => expect(screen.queryByText(/Sem conexão/)).toBeNull())
+    await expectChangeNotice()
+    expect(api.writes()).toHaveLength(sent)
+  })
+
+  test("that ends while the group is looked for is not another account", async () => {
+    const { api, sent } = await lookThen(over)
+
+    expect(await screen.findByRole("link", { name: "Entrar em outra aba" })).toBeDefined()
+    expect(screen.queryByText(/Outra conta/)).toBeNull()
+    expect(api.writes()).toHaveLength(sent)
   })
 
   test("that is over keeps the answers, with the sign-in in another tab", async () => {

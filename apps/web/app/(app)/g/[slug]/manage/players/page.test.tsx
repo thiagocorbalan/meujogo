@@ -3,18 +3,22 @@ import type { GroupRole, PlayerWithAttributes } from "@meujogo/shared"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
-import { groupsAs } from "../../../../../../features/group-shell/testing"
+import { groupsAs, SESSION } from "../../../../../../features/group-shell/testing"
 import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
+import { comeBackToTab, expectChangeNotice, OTHER_SESSION, settle, signInOnAnotherTab } from "../../../../../../features/access/test-support"
+import { playerAttributesQuery } from "../../../../../../features/players/player-queries"
+import { ACCESS_QUERY_KEY } from "../../../../../../lib/query-client"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
+const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ slug: navigation.slug }),
   useRouter: () => navigation,
   useSelectedLayoutSegments: () => ["manage", "players"],
 }))
-vi.mock("../../../../../../lib/auth-client", () => ({ authClient: { getSession: vi.fn() } }))
+vi.mock("../../../../../../lib/auth-client", () => ({ authClient: auth }))
 
 const LIST = `GET ${PLAYERS_PATH}`
 const OFFLINE = "Sem conexão. Tenta de novo em instantes."
@@ -28,6 +32,7 @@ const everyone = [caio, igor, lucao, marcao, rodrigo]
 
 beforeEach(() => {
   navigation.slug = SLUG
+  auth.getSession.mockResolvedValue({ data: SESSION, error: null })
   URL.createObjectURL = vi.fn(() => "blob:preview")
   URL.revokeObjectURL = vi.fn()
 })
@@ -151,7 +156,7 @@ describe("the list", () => {
     const { api } = openList("owner", everyone, { [elsewhere]: () => refusal(404, "not_found", "Não encontramos o que você procurou.") })
     expect(await screen.findByRole("heading", { name: "Este grupo está indisponível." })).toBeDefined()
     expect(screen.getByRole("button", { name: "Ver meus grupos" })).toBeDefined()
-    expect(api.reads().map(({ route }) => route)).toEqual([elsewhere])
+    expect(api.reads().map(({ route }) => route).filter((route) => route !== "GET /groups")).toEqual([elsewhere])
   })
 
   test("shows a person in place of the initials when the name has none", async () => {
@@ -738,6 +743,215 @@ describe("leaving the lists", () => {
     await startDeleting()
 
     expect((await confirm().findByRole("alert")).textContent).toBe(OFFLINE)
+  })
+})
+
+describe("when somebody else signed in on another tab", () => {
+  const confirmWith = (action: string) => async () => {
+    await openPlayer(/^Lucão/)
+    click(action)
+    const question = within(await screen.findByRole("alertdialog", { name: `${action} Lucão?` }))
+    fireEvent.click(question.getByRole("button", { name: action }))
+  }
+
+  test.each([
+    [
+      "creates",
+      async () => {
+        await openNewPlayer()
+        type("Nome", "Dudu")
+        click("Adicionar")
+      },
+      "O cadastro não foi salvo.",
+    ],
+    [
+      "edits",
+      async () => {
+        await openPlayer(/^Lucão/)
+        type("Apelido", "Lucaço")
+        click("Salvar")
+      },
+      "O cadastro não foi salvo.",
+    ],
+    [
+      "rates",
+      async () => {
+        await openPlayer(/^Lucão/)
+        click("Salvar atributos")
+      },
+      "Os atributos não foram salvos.",
+    ],
+    ["deactivates", confirmWith("Inativar"), "O cadastro não foi inativado."],
+    ["deletes", confirmWith("Excluir"), "O cadastro não foi excluído."],
+    [
+      "reactivates",
+      async () => {
+        fireEvent.click(await screen.findByRole("button", { name: "Inativos 1" }))
+        await openPlayer(/^Caio/)
+        click("Reativar")
+      },
+      "O cadastro não foi reativado.",
+    ],
+  ])("%s nobody", async (_, write, unsaved) => {
+    const { api, queryClient } = openList("admin")
+    await screen.findByText("Marcão")
+    await signInOnAnotherTab({ queryClient, ...api, ...auth })
+    await write()
+
+    await expectChangeNotice(unsaved)
+    expect(api.writes()).toEqual([])
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+})
+
+describe("between saving the player and the photo", () => {
+  const dudu = playerOf({ name: "Dudu" })
+  const CREATE = `POST ${PLAYERS_PATH}`
+  const PATCH = `PATCH ${PLAYERS_PATH}/${lucao.id}`
+  const PHOTO_FAILED = "Dudu está no grupo, mas a foto não subiu."
+  const choosePhoto = (sheet: ReturnType<typeof within>) =>
+    fireEvent.change(sheet.getByLabelText(/^Foto/), { target: { files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] } })
+
+  async function createThen(session: unknown) {
+    const { api } = openList("admin", everyone, {
+      [CREATE]: () => {
+        auth.getSession.mockResolvedValue(session)
+        return Response.json(dudu, { status: 201 })
+      },
+    })
+    const sheet = await openNewPlayer()
+    type("Nome", "Dudu")
+    choosePhoto(sheet)
+    click("Adicionar")
+    return api
+  }
+
+  test("somebody else that signs in after the player is created sends no photo", async () => {
+    const api = await createThen(OTHER_SESSION)
+
+    await expectChangeNotice("A foto não foi salva.")
+    expect(api.writes().map(({ route }) => route)).toEqual([CREATE])
+    expect(screen.queryByText(/não subiu/)).toBeNull()
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("the next try sends only the photo when the screen stays, without a connection to read who signed in", async () => {
+    const PHOTO = `PUT ${PLAYERS_PATH}/${dudu.id}/photo`
+    const { api, queryClient } = openList("admin", everyone, {
+      [CREATE]: () => {
+        auth.getSession.mockResolvedValue(OTHER_SESSION)
+        return Response.json(dudu, { status: 201 })
+      },
+      "GET /groups": () => Promise.reject(new TypeError("Failed to fetch")),
+      [PHOTO]: () => Response.json({ avatarUrl: "https://cdn.test/dudu.webp" }),
+    })
+    queryClient.setQueryDefaults(ACCESS_QUERY_KEY, { retryDelay: 0 })
+    const sheet = await openNewPlayer()
+    type("Nome", "Dudu")
+    choosePhoto(sheet)
+    const listReads = () => api.reads().filter(({ route }) => route === LIST).length
+    const readsBefore = listReads()
+    click("Adicionar")
+    await expectChangeNotice("A foto não foi salva.")
+    expect(await screen.findByRole("button", { name: /^Dudu/, hidden: true })).toBeDefined()
+
+    click("Salvar")
+    await act(settle)
+    await waitFor(() => expect(screen.getByRole("button", { name: "Salvar" }).getAttribute("aria-busy")).toBeNull())
+    await expectChangeNotice("A foto não foi salva.")
+    expect(listReads()).toBe(readsBefore)
+
+    auth.getSession.mockResolvedValue({ data: SESSION, error: null })
+    click("Salvar")
+
+    expect(await screen.findByText("Cadastro de Dudu atualizado.")).toBeDefined()
+    expect(api.writes().map(({ route }) => route)).toEqual([CREATE, PHOTO])
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  })
+
+  /** The photo is not sent, and the screen stays because who signed in cannot be read. */
+  async function createWithoutConnection(list: () => Response | Promise<Response>) {
+    const { api, queryClient } = openList("admin", everyone, {
+      [LIST]: list,
+      [CREATE]: () => {
+        auth.getSession.mockResolvedValue(OTHER_SESSION)
+        return Response.json(dudu, { status: 201 })
+      },
+      "GET /groups": () => Promise.reject(new TypeError("Failed to fetch")),
+    })
+    queryClient.setQueryDefaults(ACCESS_QUERY_KEY, { retryDelay: 0 })
+    queryClient.setQueryData(playerAttributesQuery(SLUG).queryKey, { players: everyone })
+    fireEvent.click(await screen.findByRole("button", { name: "Novo jogador" }))
+    const sheet = within(await screen.findByRole("dialog", { name: "Novo jogador" }))
+    type("Nome", "Dudu")
+    choosePhoto(sheet)
+    click("Adicionar")
+    await expectChangeNotice("A foto não foi salva.")
+    return { api, queryClient }
+  }
+
+  test("the first read of the list goes on when the player is created before it ends", async () => {
+    let answer: (response: Response) => void = () => {}
+    const reading = new Promise<Response>((resolve) => (answer = resolve))
+    await createWithoutConnection(() => reading)
+
+    answer(Response.json({ players: [...everyone, dudu] }))
+
+    expect(await screen.findByRole("button", { name: /^Dudu/, hidden: true })).toBeDefined()
+  })
+
+  test("the list to rate is only read again when its screen opens", async () => {
+    const { api, queryClient } = await createWithoutConnection(() => Response.json({ players: everyone }))
+
+    expect(queryClient.getQueryState(playerAttributesQuery(SLUG).queryKey)?.isInvalidated).toBe(true)
+    expect(api.reads().map(({ route }) => route)).not.toContain(`GET ${PLAYERS_PATH}/attributes`)
+  })
+
+  test("a player created late does not get in the list of who signed in meanwhile", async () => {
+    let answer: (response: Response) => void = () => {}
+    const creating = new Promise<Response>((resolve) => (answer = resolve))
+    const { api, queryClient } = openList("admin", everyone, { [CREATE]: () => creating })
+    const sheet = await openNewPlayer()
+    type("Nome", "Dudu")
+    choosePhoto(sheet)
+    await signInOnAnotherTab({ queryClient, ...api, ...auth })
+    auth.getSession.mockResolvedValueOnce({ data: SESSION, error: null })
+    click("Adicionar")
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    await comeBackToTab(queryClient)
+    await screen.findByRole("button", { name: /^Lucão/ })
+
+    answer(Response.json(dudu, { status: 201 }))
+    await act(settle)
+
+    expect(screen.getByRole("button", { name: /^Lucão/ })).toBeDefined()
+    expect(screen.queryByRole("button", { name: /^Dudu/ })).toBeNull()
+    expect(api.writes().map(({ route }) => route)).toEqual([CREATE])
+  })
+
+  test("somebody else that signs in after the player is changed sends no photo", async () => {
+    const { api } = openList("admin", everyone, {
+      [PATCH]: () => {
+        auth.getSession.mockResolvedValue(OTHER_SESSION)
+        return Response.json({ ...lucao, nickname: "Lucaço" })
+      },
+    })
+    const sheet = await openPlayer(/^Lucão/)
+    type("Apelido", "Lucaço")
+    choosePhoto(sheet)
+    click("Salvar")
+
+    await expectChangeNotice("A foto não foi salva.")
+    expect(api.writes().map(({ route }) => route)).toEqual([PATCH])
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("a session that is over is still a photo that did not go up", async () => {
+    const api = await createThen({ data: null, error: null })
+
+    expect(await screen.findByText(PHOTO_FAILED)).toBeDefined()
+    expect(screen.queryByText(/Outra conta/)).toBeNull()
+    expect(api.writes().map(({ route }) => route)).toEqual([CREATE])
   })
 })
 

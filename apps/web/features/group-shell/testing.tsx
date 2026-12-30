@@ -1,9 +1,10 @@
 import { groupListSchema, groupRoleSchema, type GroupRole } from "@meujogo/shared"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { QueryClientProvider } from "@tanstack/react-query"
 import { render } from "@testing-library/react"
-import type { ReactNode } from "react"
+import { Fragment, type ReactNode } from "react"
 import { vi } from "vitest"
-import { ACCESS_QUERY_KEY } from "../../lib/query-client"
+import { ACCESS_QUERY_KEY, createQueryClient } from "../../lib/query-client"
+import { useAccountEmail } from "../access/access-query"
 
 const API_URL = "http://localhost:5000"
 
@@ -50,8 +51,13 @@ export function groupDetail(slug: string, seasonName: string) {
   }
 }
 
+/** Starts the screens over for another account, as the gate of the app does. */
+export function OfAccount({ children }: { children: ReactNode }) {
+  return <Fragment key={useAccountEmail()}>{children}</Fragment>
+}
+
 export function renderSignedIn(children: ReactNode, { role = "owner" }: { role?: GroupRole } = {}) {
-  const queryClient = new QueryClient()
+  const queryClient = createQueryClient()
   queryClient.setQueryData(ACCESS_QUERY_KEY, {
     status: "signed_in",
     account: { name: "Rodrigo Ferraz", email: "rodrigo@email.com", image: null },

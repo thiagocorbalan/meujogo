@@ -1,14 +1,15 @@
-import type { AttendanceCounter, Session } from "@meujogo/shared"
 import { Icon } from "@meujogo/ui/components/icon"
 import { HeroAction } from "@meujogo/ui/components/mj/hero"
 import { iconPath } from "@meujogo/ui/icons"
 
-type DrawActionProps = { counter: AttendanceCounter; session: Session; onDraw: () => void }
+type DrawActionProps = {
+  /** How many players a draw still needs. */
+  missing: number
+  onDraw: () => void
+}
 
 /** Leads to the draw, or says how many are missing for one. */
-export function DrawAction({ counter, session, onDraw }: DrawActionProps) {
-  const missing = missingForDraw(counter, session)
-
+export function DrawAction({ missing, onDraw }: DrawActionProps) {
   return (
     <div className="flex">
       {missing > 0 ? (
@@ -21,10 +22,4 @@ export function DrawAction({ counter, session, onDraw }: DrawActionProps) {
       )}
     </div>
   )
-}
-
-/** The counter says how many are missing for the next team, and a draw needs two. */
-function missingForDraw({ teamCount, missingForNextTeam }: AttendanceCounter, { config }: Session): number {
-  if (teamCount >= 2 || missingForNextTeam === null) return 0
-  return missingForNextTeam + (1 - teamCount) * config.fieldPlayersPerTeam
 }

@@ -94,7 +94,7 @@ function LoadedAttendance({ attendance, readAt, session, isOperator, savingIds, 
       ) : null}
       <AttendanceHero counter={counter} players={players} session={session}>
         {isOperator ? (
-          session.status === "preparing" ? <DrawAction counter={counter} session={session} onDraw={onDraw} /> : null
+          session.status === "preparing" ? <DrawAction missing={counter.missingForDraw} onDraw={onDraw} /> : null
         ) : (
           <MyAttendanceAnswer
             attendance={attendance}

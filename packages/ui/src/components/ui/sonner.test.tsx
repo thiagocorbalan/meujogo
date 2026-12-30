@@ -5,6 +5,8 @@ import { Sheet, SheetContent, SheetTitle } from "./sheet.tsx"
 import { Toaster, toast } from "./sonner.tsx"
 
 beforeEach(() => {
+  // Sonner takes a toast away with timers that it never cancels, and that would outlive the DOM of this file.
+  vi.useFakeTimers({ shouldAdvanceTime: true })
   // Sonner reads the system theme.
   window.matchMedia ??= vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as never
   render(<Toaster position="top-center" />)
@@ -13,6 +15,8 @@ beforeEach(() => {
 afterEach(() => {
   toast.dismiss()
   cleanup()
+  vi.clearAllTimers()
+  vi.useRealTimers()
 })
 
 it("gives the action of a toast 36 px and a touch area of 44 px", async () => {

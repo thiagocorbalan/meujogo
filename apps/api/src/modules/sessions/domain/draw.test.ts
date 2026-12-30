@@ -79,8 +79,9 @@ describe("drawPoolOf (RN-040)", () => {
 describe("drawBasisOf", () => {
   const basisOf = (
     drawable: readonly Player[],
-    queue: readonly Player[] = []
-  ) => drawBasisOf({ pool: { drawable, waiting: queue }, queue })
+    queue: readonly Player[] = [],
+    teams: Parameters<typeof drawBasisOf>[0]["teams"] = []
+  ) => drawBasisOf({ pool: { drawable, waiting: queue }, queue, teams })
   const [a, b] = [outfield("a", "confirmed"), outfield("b", "confirmed")]
   const [p, q] = [outfield("p", "queued"), outfield("q", "queued")]
 
@@ -94,6 +95,16 @@ describe("drawBasisOf", () => {
     expect(basisOf([a], [p, q])).not.toEqual(basis)
     expect(basisOf([a, b], [p])).not.toEqual(basis)
     expect(basisOf([a, b], [q, p])).not.toEqual(basis)
+  })
+
+  it("changes with the saved teams and who is in them, in any order", () => {
+    const one = { id: "one", players: [a, b] }
+    const basis = basisOf([a, b], [], [one])
+
+    expect(basisOf([a, b])).not.toEqual(basis)
+    expect(basisOf([a, b], [], [{ ...one, id: "other" }])).not.toEqual(basis)
+    expect(basisOf([a, b], [], [{ ...one, players: [a] }])).not.toEqual(basis)
+    expect(basisOf([a, b], [], [{ ...one, players: [b, a] }])).toEqual(basis)
   })
 })
 

@@ -30,13 +30,25 @@ export function countGoalkeepers(
   ).length
 }
 
-export function measureTeams({
+export interface TeamWithPlayers extends RosterTeam {
+  readonly players: readonly RosterPlayer[]
+}
+
+/** Without who left the team. */
+export function teamsWithPlayers({
   players,
   teams,
-}: Roster): (RosterTeam & TeamSize)[] {
+}: Roster): TeamWithPlayers[] {
   return teams.map((team) => ({
     ...team,
-    size: players.filter(({ teamId }) => teamId === team.id).length,
+    players: players.filter(({ teamId }) => teamId === team.id),
+  }))
+}
+
+export function measureTeams(roster: Roster): (RosterTeam & TeamSize)[] {
+  return teamsWithPlayers(roster).map(({ players, ...team }) => ({
+    ...team,
+    size: players.length,
   }))
 }
 

@@ -777,19 +777,41 @@ describe("PUT draw (UC-08)", () => {
     expect((await save(screen)).status).toBe(200)
   })
 
-  it("of two at the same time, keeps one of them whole", async () => {
-    confirm(7)
-    const screens = [await drawOnScreen(), await drawOnScreen()]
+  it.each([
+    ["with nobody in the queue", "rotate_loser", 6],
+    ["distributing", "distribute", 7],
+  ] as const)(
+    "does not erase the teams that another operator saved, %s",
+    async (_name, leftoverPolicy, amount) => {
+      turnInto("preparing", { leftoverPolicy })
+      confirm(amount)
+      await saveNewDraw()
+      const mine = await drawOnScreen()
+      const theirs = await drawOnScreen()
+      expect((await save(theirs, "ana")).status).toBe(200)
+      const saved = await readSession()
 
-    const responses = await Promise.all(screens.map((screen) => save(screen)))
+      expect(await save(mine)).toEqual(CHANGED)
+      expect(await readSession()).toEqual(saved)
+    }
+  )
 
-    const winner = responses.findIndex(({ status }) => status === 200)
-    expect(responses[1 - winner]).toEqual(CHANGED)
-    expect(lineupOf(await readSession())).toEqual({
-      teams: divisionOf(screens[winner]?.teams ?? []),
-      queue: screens[winner]?.queue,
-    })
-  })
+  it.each([6, 7])(
+    "of two at the same time, with %i players, keeps one whole",
+    async (amount) => {
+      confirm(amount)
+      const screens = [await drawOnScreen(), await drawOnScreen()]
+
+      const responses = await Promise.all(screens.map((screen) => save(screen)))
+
+      const winner = responses.findIndex(({ status }) => status === 200)
+      expect(responses[1 - winner]).toEqual(CHANGED)
+      expect(lineupOf(await readSession())).toEqual({
+        teams: divisionOf(screens[winner]?.teams ?? []),
+        queue: screens[winner]?.queue,
+      })
+    }
+  )
 
   it("changes nothing when the database fails halfway", async () => {
     confirm(7)

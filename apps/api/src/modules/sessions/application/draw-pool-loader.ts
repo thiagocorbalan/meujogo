@@ -6,7 +6,7 @@ import type {
   RosterReader,
 } from "./ports/attendance-roster.js"
 import type { SessionRef } from "./session-ref.js"
-import { queueOf } from "./session-roster.js"
+import { queueOf, teamsWithPlayers } from "./session-roster.js"
 
 /** Turns a text of any length into a short one that says nothing about it. */
 export type Digest = (text: string) => string
@@ -33,7 +33,11 @@ export class DrawPoolLoader {
       { players: roster.players, queue },
       { status, goalkeeperMode: config.goalkeeperMode }
     )
-    const basis = drawBasisOf({ pool, queue })
+    const basis = drawBasisOf({
+      pool,
+      queue,
+      teams: teamsWithPlayers(roster),
+    })
     return {
       roster,
       pool,

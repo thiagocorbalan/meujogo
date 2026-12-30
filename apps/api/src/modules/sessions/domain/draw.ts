@@ -82,14 +82,24 @@ export function idsOf(players: readonly { readonly id: string }[]): string[] {
 export function drawBasisOf({
   pool,
   queue,
+  teams,
 }: {
   readonly pool: DrawPool<Pick<AttendancePlayer, "answer"> & { id: string }>
   readonly queue: readonly { readonly id: string }[]
+  /** The saved ones, which another operator may replace with the same people. */
+  readonly teams: readonly {
+    readonly id: string
+    readonly players: readonly { readonly id: string }[]
+  }[]
 }): readonly unknown[] {
   const confirmed = playersOf(pool).filter(
     ({ answer }) => answer === "confirmed"
   )
-  return [idsOf(confirmed).toSorted(), idsOf(queue)]
+  return [
+    idsOf(confirmed).toSorted(),
+    idsOf(queue),
+    teams.map(({ id, players }) => [id, idsOf(players).toSorted()]),
+  ]
 }
 
 export function requireTeamCount({

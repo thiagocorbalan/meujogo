@@ -141,7 +141,8 @@ export function createCommandSender(options: CommandSenderOptions) {
     clearTimeout(timer)
     try {
       await sendInOrder()
-      failures = 0
+      if (view.answeredKeys().length > 0) tryLater()
+      else failures = 0
       stops.emptied()
     } catch (error) {
       stop(error, isRepeated)
@@ -185,6 +186,7 @@ export function createCommandSender(options: CommandSenderOptions) {
   async function sendOne(one: QueuedCommand, left: readonly QueuedCommand[]): Promise<void> {
     try {
       const match = await deliver(await doubtful.settled(one))
+      failures = 0
       if (match) await store(match)
       else land(one)
       // The server takes a repeated event as done, also when another device voided it after the try that got no answer.
@@ -193,6 +195,7 @@ export function createCommandSender(options: CommandSenderOptions) {
       await settle([one], { isDone: true, match })
     } catch (error) {
       if (!(error instanceof CommandRefused)) throw error
+      failures = 0
       await reject(one, error, left)
     }
   }
@@ -227,7 +230,7 @@ export function createCommandSender(options: CommandSenderOptions) {
       await queue.settle(keys)
       view.forget(keys)
     } catch {
-      // Tried again in the next round.
+      // Tried again later, as what did not get there.
     }
   }
 

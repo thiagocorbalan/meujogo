@@ -2,7 +2,7 @@ import { EXAMPLE_MATCH } from "@meujogo/engines/testing"
 import { applyMatchCommand, scoreOf } from "@meujogo/engines"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { MatchIntent } from "./command-of"
-import { AnswerLost, GatewayUnavailable, SignInRequired } from "./match-gateway"
+import { AnswerLost, GatewayUnavailable, SignInRequired, type SendResult } from "./match-gateway"
 import { stateOf, withState } from "./match-state"
 import { arrive, Device } from "./testing/device"
 import { exampleMatch, idOf, instant, PLAYERS, second } from "./testing/example"
@@ -71,6 +71,25 @@ describe("a command that did not get there", () => {
 
     expect(waits).toEqual([2, 4, 8, 16, 32, 60, 60, 60])
     expect(device.told.stops.map(({ isRepeated }) => isRepeated)).toEqual([false, ...Array<boolean>(7).fill(true)])
+  })
+
+  test.each<[string, SendResult]>([
+    ["took", { status: "accepted", match: null }],
+    ["refused", { status: "rejected", code: "place_taken", message: "" }],
+  ])("is tried after 2 s again once the server %s the one before it", async (_, answer) => {
+    device.submit(goalOf(ANA))
+    device.submit(goalOf(CAIO))
+    await arrive()
+    for (const wait of [2_000, 4_000]) {
+      device.gateway.answer(OFFLINE)
+      await pass(wait)
+    }
+    device.gateway.answer(answer)
+    await arrive()
+    device.gateway.answer(OFFLINE)
+    await pass(2_000)
+
+    expect(device.gateway.sent.map((command) => "playerId" in command && command.playerId)).toEqual([ANA, ANA, ANA, CAIO, CAIO])
   })
 
   test.each([
@@ -246,6 +265,24 @@ describe("what the device keeps", () => {
       await arrive()
       expect(device.queue.pending).toEqual([])
       expect(device.gateway.sent).toHaveLength(2)
+    })
+
+    test("it is taken out later by itself, with the same waits, and nothing is sent or told", async () => {
+      const settle = vi.spyOn(device.queue, "settle")
+      await answerWithBrokenQueue()
+      expect(settle).toHaveBeenCalledTimes(1)
+      await pass(2_000)
+      expect(settle).toHaveBeenCalledTimes(2)
+      await pass(3_000)
+      expect(settle).toHaveBeenCalledTimes(2)
+      device.queue.failing.clear()
+      await pass(1_000)
+
+      expect(device.queue.pending).toEqual([])
+      expect(device.gateway.sent).toHaveLength(1)
+      expect(device.told).toMatchObject({ stops: [], emptied: [], rejections: [] })
+      await pass(600_000)
+      expect(settle).toHaveBeenCalledTimes(3)
     })
 
     test("the match opened again sends it with the same id, and it still counts once", async () => {

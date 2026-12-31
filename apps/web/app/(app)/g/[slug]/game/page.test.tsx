@@ -42,6 +42,19 @@ describe("without a game", () => {
     expect(navigation.replace).not.toHaveBeenCalled()
   })
 
+  test.each([
+    ["owner", 1],
+    ["admin", 1],
+    ["moderator", 0],
+    ["player", 0],
+  ] as const)("the %s has %i ways to simulate a match", async (role, count) => {
+    open(() => Response.json(currentOf()), role)
+    await screen.findByRole("heading", { level: 2, name: "Nenhum jogo marcado" })
+
+    const links = screen.queryAllByRole("link", { name: "Simular uma partida" })
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(Array(count).fill(`/g/${SLUG}/simulation`))
+  })
+
   test("the player only learns where the game will appear", async () => {
     open(() => Response.json(currentOf()), "player")
 

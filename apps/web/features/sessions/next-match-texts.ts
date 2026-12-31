@@ -21,10 +21,10 @@ export const CHANGE_TEXTS = {
 } as const
 export const CHECK_AGAIN_TEXT = "Confira antes de continuar."
 
-/** For who had chosen something when the session ended on another device. */
 export const sessionOverText = (status: GameSessionStatus) =>
   `A sessão foi ${status === "canceled" ? "cancelada" : "encerrada"}.`
 
+/** For who had chosen something when the session ended on another device. */
 export function lostChoiceText(status: GameSessionStatus): string {
   return `${sessionOverText(status)} O que você escolheu não foi salvo.`
 }

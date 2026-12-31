@@ -146,7 +146,7 @@ function ClosingQuestion({ slug, session, closing }: ClosingQuestionProps) {
           </>
         ) : isError ? null : (
           <div role="status" aria-label="Carregando a classificação" className="flex flex-col gap-3">
-            <Skeleton className="h-40 rounded-xl" />
+            <Skeleton className="h-53 rounded-xl" />
             <Skeleton className="h-5 w-48" />
           </div>
         )}

@@ -5,7 +5,7 @@ import { EmptyScreen } from "../features/group-shell/empty-screen"
 import { lexend, manrope, rajdhani } from "./fonts"
 import "./globals.css"
 
-/** Takes the place of the root layout, and may be all that is left on the page: it has to work without scripts. */
+/** Takes the place of the root layout. The link reloads the page without the help of the router, which may have failed. */
 export default function GlobalError() {
   return (
     <html lang="pt-BR" className={`${lexend.variable} ${manrope.variable} ${rajdhani.variable}`}>

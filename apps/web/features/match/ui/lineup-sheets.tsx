@@ -75,8 +75,6 @@ export function SubstitutionSheet({ place, email, squad: known, isOpen, match, t
           isComingBack={(playerId) => isOfTeamOnField(match, squad, playerId)}
           isSaving={false}
           onSubmit={(exchange) => {
-            // The sheet can still be tapped on its way out.
-            if (!isOpen) return
             if (onChange(intentOf(exchange))) onClose()
             else setDraft(NO_EXCHANGE)
           }}
@@ -135,8 +133,6 @@ export function GoalkeeperSheet({ place, email, squad: known, isOpen, match, tea
           canPlayShort
           isSaving={false}
           onSubmit={({ goal, inPlayerId, replacementPlayerId }) => {
-            // The sheet can still be tapped on its way out.
-            if (!isOpen) return
             if (onChange(change(goal, inPlayerId, replacementPlayerId))) onClose()
             else setDraft({})
           }}

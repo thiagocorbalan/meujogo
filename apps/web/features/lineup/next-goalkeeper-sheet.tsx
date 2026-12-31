@@ -99,8 +99,7 @@ export function NextGoalkeeperSheet({
   if (isRead && error && !saving.isLastLost && draft.goalKey !== undefined && keeperNow?.id !== draft.keeper?.id) setDraft({})
 
   function submit({ goal, inPlayerId, replacementPlayerId }: GoalkeeperChange) {
-    // The sheet can still be tapped on its way out.
-    if (!isOpen || !begin()) return
+    if (!begin()) return
     const { slot, keeper } = goal
     saving.write(
       {

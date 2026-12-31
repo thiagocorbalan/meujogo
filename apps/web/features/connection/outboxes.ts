@@ -1,13 +1,14 @@
 import type { QueryClient } from "@tanstack/react-query"
+import type { SendingState } from "../../lib/sending-state"
 
-/** What a match has that did not get to the server. `held` waits for the connection, and `signed_out` for the account. */
-export type Outbox = { readonly count: number; readonly state: "flowing" | "held" | "signed_out" | "resumed" }
+/** How much of a match, or of a whole session, did not get to the server. */
+export type UnsentCount = { readonly count: number; readonly state: SendingState }
 
 type Place = { sessionId: string; matchId: string }
 
-const EMPTY: Outbox = { count: 0, state: "flowing" }
+const EMPTY: UnsentCount = { count: 0, state: "flowing" }
 /** What speaks for the session, when its matches are not in the same state. */
-const BY_WEIGHT: readonly Outbox["state"][] = ["signed_out", "held", "resumed", "flowing"]
+const BY_WEIGHT: readonly SendingState[] = ["signed_out", "held", "resumed", "flowing"]
 
 export type Outboxes = ReturnType<typeof createOutboxes>
 
@@ -23,13 +24,13 @@ export function outboxesOf(queryClient: QueryClient): Outboxes {
 }
 
 function createOutboxes() {
-  const matches = new Map<string, Map<string, Outbox>>()
-  const sessions = new Map<string, Outbox>()
+  const matches = new Map<string, Map<string, UnsentCount>>()
+  const sessions = new Map<string, UnsentCount>()
   const listeners = new Map<string, Set<() => void>>()
   const screens = new Map<string, number>()
 
-  function update(sessionId: string, change: (matches: Map<string, Outbox>) => void): void {
-    const ofSession = matches.get(sessionId) ?? new Map<string, Outbox>()
+  function update(sessionId: string, change: (matches: Map<string, UnsentCount>) => void): void {
+    const ofSession = matches.get(sessionId) ?? new Map<string, UnsentCount>()
     matches.set(sessionId, ofSession)
     change(ofSession)
     const next = summaryOf([...ofSession.values()])
@@ -40,8 +41,8 @@ function createOutboxes() {
   }
 
   return {
-    get: (sessionId: string): Outbox => sessions.get(sessionId) ?? EMPTY,
-    set: ({ sessionId, matchId }: Place, outbox: Outbox) => update(sessionId, (ofSession) => ofSession.set(matchId, outbox)),
+    get: (sessionId: string): UnsentCount => sessions.get(sessionId) ?? EMPTY,
+    set: ({ sessionId, matchId }: Place, outbox: UnsentCount) => update(sessionId, (ofSession) => ofSession.set(matchId, outbox)),
     remove: ({ sessionId, matchId }: Place) => update(sessionId, (ofSession) => ofSession.delete(matchId)),
     subscribe(sessionId: string, listener: () => void): () => void {
       const ofSession = listeners.get(sessionId) ?? new Set()
@@ -58,7 +59,7 @@ function createOutboxes() {
   }
 }
 
-function summaryOf(outboxes: readonly Outbox[]): Outbox {
+function summaryOf(outboxes: readonly UnsentCount[]): UnsentCount {
   const full = outboxes.filter(({ count }) => count > 0)
   const count = full.reduce((sum, one) => sum + one.count, 0)
   return { count, state: BY_WEIGHT.find((state) => full.some((one) => one.state === state)) ?? "flowing" }

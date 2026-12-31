@@ -147,9 +147,12 @@ test("who stays after a draw waits for the connection too", async () => {
   }
 })
 
-test("who only watches is told of the connection alone", async () => {
+test.each([
+  ["who only watches", "player", {}],
+  ["who operates a match that is over", "admin", ENDED],
+] as const)("%s is told of the connection alone", async (_, role, fields) => {
   auth.getSession.mockImplementation(lost)
-  startMatch(matchWith([]), { role: "player" })
+  startMatch(matchWith([], fields), { role })
 
   await waitFor(() => expect(band()).toBe("Sem conexão. O placar volta quando a internet voltar."))
   expect(screen.queryByText(BLOCKED)).toBeNull()

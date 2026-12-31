@@ -1,3 +1,4 @@
+import type { SendingState } from "../../../lib/sending-state"
 import type { GivenCommand } from "./command-queue"
 import { SignInRequired } from "./match-gateway"
 
@@ -14,12 +15,6 @@ export type SendingStopsOptions = {
   /** Nothing is left to send of what waited, here or since before the app was closed. Of it, all may have been refused. */
   onEmptied: (outcome: { readonly hasSent: boolean }) => void
 }
-
-/**
- * Whether what is left goes on its way: `held` without a connection, `signed_out` until the person is back, and
- * `resumed` when it goes after having been held.
- */
-export type SendingState = "flowing" | "held" | "signed_out" | "resumed"
 
 /** What the person knows about what waits to be sent. */
 export function createSendingStops({ onStopped, onEmptied }: SendingStopsOptions) {

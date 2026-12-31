@@ -70,7 +70,7 @@ function Game({ group, id, accountId }: GameProps) {
   const isUnsavedRef = useRef(false)
   const live = useSessionLive(slug, id)
   const isPlaying = session?.status === "in_progress"
-  const { band, closingBlock } = useConnection({ sessionId: id, live, isOperator: isOperatorRole(role), isShown: isPlaying })
+  const { band, closingBlock } = useConnection({ sessionId: id, live, isShown: isPlaying })
   useAttributesCleanup(group, isAdminRole(role))
   useLostChoice(session?.status, isUnsavedRef)
   const hasClosedNow = useHasClosedNow(session?.status)

@@ -796,22 +796,9 @@ describe("RN-066 and RN-067: own goal and penalty", () => {
 })
 
 describe("a command that does not work", () => {
-  const lost = () => Promise.reject(new TypeError("Failed to fetch"))
   const alerts = () => screen.queryAllByRole("alert").map((one) => one.textContent)
   const tapGoal = (name: string) => fireEvent.click(button(`Marcar gol de ${name}`))
   const eventIds = (api: Api) => api.writes().map(({ body }) => (body as RecordEventRequest).clientEventId)
-
-  test("without a connection, the band says how many wait, and no notice repeats it", async () => {
-    const api = await open()
-    api.handlers[EVENTS] = lost
-    tapGoal("Ana")
-    await waitFor(() => expect(connection()).toBe("Sem conexão · 1 lance para enviar"))
-    await settled(api)
-    tapGoal("Caio")
-
-    await waitFor(() => expect(connection()).toBe("Sem conexão · 2 lances para enviar"))
-    expect(alerts()).toEqual([])
-  })
 
   test("a refusal that only the API knows reads the access again", async () => {
     const api = await open()

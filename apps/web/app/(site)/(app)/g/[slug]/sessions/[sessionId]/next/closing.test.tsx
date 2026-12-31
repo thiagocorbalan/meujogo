@@ -98,7 +98,7 @@ describe("without a connection", () => {
   ])("closing %s says that it waits, and does not ask", async (_, next) => {
     auth.getSession.mockRejectedValue(new TypeError("Failed to fetch"))
     await open("admin", next)
-    expect(screen.getByRole("status", { name: "Conexão" }).textContent).toContain("Sem conexão.")
+    expect(screen.getByRole("status", { name: "Conexão" }).textContent).toBe("Sem conexão. O placar volta quando a internet voltar.")
     expect(button("Encerrar a sessão").getAttribute("aria-disabled")).toBe("true")
     expect(document.getElementById(button("Encerrar a sessão").getAttribute("aria-describedby") ?? "")?.textContent).toBe(BLOCKED)
     await tap("Encerrar a sessão")

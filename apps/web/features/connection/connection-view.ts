@@ -1,18 +1,20 @@
 import type { ConnectionStatusProps } from "@meujogo/ui/components/mj/connection-status"
-import type { LiveStatus } from "../live/use-session-live"
-import type { Outbox } from "./outboxes"
+import { SESSION_OVER_TEXT } from "../../lib/api-client"
+import type { LiveStatus } from "./live-status"
+import type { UnsentCount } from "./outboxes"
 
 export const NEEDS_INTERNET = "Precisa de internet para encerrar."
 
-const OFFLINE_OPERATOR = "Sem conexão. Pode marcar: os lances vão quando a internet voltar."
-const OFFLINE_SPECTATOR = "Sem conexão. O placar volta quando a internet voltar."
+const OFFLINE_MARKING = "Sem conexão. Pode marcar: os lances vão quando a internet voltar."
+const OFFLINE_WATCHING = "Sem conexão. O placar volta quando a internet voltar."
 
 export type ConnectionFacts = {
   live: LiveStatus
-  outbox: Outbox
+  outbox: UnsentCount
   /** What was marked is on its way for longer than a connection usually takes. */
   isLate: boolean
-  isOperator: boolean
+  /** There is a match on the screen for the person to mark. */
+  canMark: boolean
 }
 
 export type ConnectionView = {
@@ -22,20 +24,24 @@ export type ConnectionView = {
 }
 
 export function connectionView(facts: ConnectionFacts): ConnectionView {
-  const { count, state } = facts.outbox
   const band = bandOf(facts)
-  const isWaiting = count > 0 && (state !== "flowing" || facts.isLate)
-  return { band, closingBlock: isWaiting || band.kind === "offline" ? NEEDS_INTERNET : undefined }
+  return { band, closingBlock: closingBlockOf(facts, band) }
 }
 
-function bandOf({ live, outbox: { count, state }, isLate, isOperator }: ConnectionFacts): ConnectionStatusProps {
+function closingBlockOf({ outbox: { count, state }, isLate }: ConnectionFacts, { kind }: ConnectionStatusProps): string | undefined {
+  if (count > 0 && state === "signed_out") return SESSION_OVER_TEXT
+  const isWaiting = count > 0 && (state !== "flowing" || isLate)
+  return isWaiting || kind === "offline" ? NEEDS_INTERNET : undefined
+}
+
+function bandOf({ live, outbox: { count, state }, isLate, canMark }: ConnectionFacts): ConnectionStatusProps {
   const isOffline = live === "offline"
   if (count > 0) {
     if (state === "signed_out") return {}
     if (state === "held" || (state === "flowing" && isOffline)) return { kind: "offline", children: heldText(count) }
     if (state === "resumed" || isLate) return { kind: "sending", children: `Enviando ${commandsText(count)}…` }
   }
-  if (isOffline) return { kind: "offline", children: isOperator ? OFFLINE_OPERATOR : OFFLINE_SPECTATOR }
+  if (isOffline) return { kind: "offline", children: canMark ? OFFLINE_MARKING : OFFLINE_WATCHING }
   return live === "reconnecting" ? { kind: "reconnecting", children: "Reconectando…" } : {}
 }
 

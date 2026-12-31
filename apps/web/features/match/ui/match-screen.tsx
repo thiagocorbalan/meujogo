@@ -7,11 +7,11 @@ import type { GroupSummary } from "@meujogo/shared"
 import { ImmersiveBlock } from "@meujogo/ui/components/mj/header"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
+import type { LiveStatus } from "../../connection/live-status"
 import { useConnection } from "../../connection/use-connection"
 import { DetailScreen } from "../../group-shell/detail-screen"
 import { LoadError } from "../../group-shell/load-error"
 import { useCurrentGroup } from "../../group-shell/use-current-group"
-import type { LiveStatus } from "../../live/use-session-live"
 import { SessionNotFound } from "../../sessions/session-not-found"
 import { sessionPath } from "../../sessions/session-paths"
 import { isOperatorRole } from "../../sessions/session-roles"
@@ -58,7 +58,7 @@ type SessionMatchProps = OpenMatchProps & { view: OpenMatchView<InSession>; nigh
 function SessionMatch({ place, group, accountId, view, night, live }: SessionMatchProps) {
   const { confirmed, isRead } = view
   const isOperator = isOperatorRole(group.role)
-  const connection = useConnection({ sessionId: place.sessionId, live, isOperator })
+  const connection = useConnection({ sessionId: place.sessionId, live, canMark: isOperator && view.match.status === "in_progress" })
   const gamePath = sessionPath(place.slug, place.sessionId)
   const [isHeld, setIsHeld] = useState(false)
   const tiebreakRef = useRef<HTMLDivElement>(null)

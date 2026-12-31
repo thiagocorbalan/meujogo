@@ -92,7 +92,7 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
   const isLimitReached = isCurrent && next.step === "limit_reached"
   const isOver = startedId !== undefined || session.status !== "in_progress"
   const live = useSessionLive(slug, session.id, { staysWhenSessionIsOver: true })
-  const { band, closingBlock } = useConnection({ sessionId: session.id, live, isOperator: true, isShown: isCurrent })
+  const { band, closingBlock } = useConnection({ sessionId: session.id, live, isShown: isCurrent })
   const closing = useClosing({ ...props, session, closingBlock })
   // Or it would come back by itself after the match.
   if (closing.isAsking && isOver) closing.dismiss()

@@ -1,6 +1,6 @@
+import type { SendingState } from "../../../lib/sending-state"
 import type { GivenCommand, QueuedCommand, QueuedCommands } from "./command-queue"
 import type { ReceivedMatch } from "./match-gateway"
-import type { SendingState } from "./sending-stops"
 
 /** Until it is `ready`, the score can be missing what was given before. */
 export type QueueStatus = "reading" | "ready" | "failed"

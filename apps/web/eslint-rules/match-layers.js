@@ -7,6 +7,7 @@ const SHARED_MODULES = [
   "lib/account-errors",
   "lib/api-client",
   "lib/double-tap",
+  "lib/sending-state",
   "lib/server-clock",
   "features/lineup/lineup-since-start",
   "features/lineup/squad",

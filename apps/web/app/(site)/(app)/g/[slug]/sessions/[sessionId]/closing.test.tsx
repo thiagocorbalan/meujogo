@@ -61,16 +61,14 @@ const open = (opening?: Opening) => openSession(<Page />, opening)
 const ask = (opening?: Opening) => askToClose(<Page />, opening)
 
 describe("without a connection", () => {
+  const SCORE_ONLY = "Sem conexão. O placar volta quando a internet voltar."
   const OFFLINE = new TypeError("Failed to fetch")
 
-  test.each([
-    ["player", "Sem conexão. O placar volta quando a internet voltar."],
-    ["admin", "Sem conexão. Pode marcar: os lances vão quando a internet voltar."],
-  ] as const)("the %s is told at the top of the game", async (role, text) => {
+  test("the operator, who has nothing to mark here, is told what who watches is", async () => {
     auth.getSession.mockRejectedValue(OFFLINE)
-    await open({ role })
+    await open()
 
-    expect(screen.getByRole("status", { name: "Conexão" }).textContent).toBe(text)
+    expect(screen.getByRole("status", { name: "Conexão" }).textContent).toBe(SCORE_ONLY)
   })
 
   test("what a match still has to send holds the closing", async () => {

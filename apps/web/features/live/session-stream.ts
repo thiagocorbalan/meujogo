@@ -1,10 +1,8 @@
 import type { LiveUpdate } from "@meujogo/shared"
+import type { LostChannel } from "../connection/live-status"
 import type { AccessAnswer } from "./live-access"
 import { createRetryWait } from "./retry-wait"
 import { listenToChannel, type EventSourceLike, type SessionChannel } from "./session-channel"
-
-/** `offline` once the API could not be reached, and `closed` when nothing else is tried. */
-export type LostChannel = "reconnecting" | "offline" | "closed"
 
 interface SessionStreamOptions {
   createSource: () => EventSourceLike

@@ -2,14 +2,13 @@ import { useEffect, useEffectEvent, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { API_URL } from "../../lib/api-url"
 import { ACCESS_QUERY_KEY } from "../../lib/query-client"
+import type { LiveStatus, LostChannel } from "../connection/live-status"
 import { outboxesOf } from "../connection/outboxes"
 import { sessionPathOf } from "../sessions/session-queries"
 import { confirmLiveAccess, confirmLiveAccount } from "./live-access"
 import { allKeys, changedKeys } from "./live-query-keys"
 import { createLiveRefresh } from "./live-refresh"
-import { openSessionStream, type LostChannel } from "./session-stream"
-
-export type LiveStatus = "connected" | LostChannel
+import { openSessionStream } from "./session-stream"
 
 type SessionLiveOptions = {
   onReconnected?: () => void

@@ -1,6 +1,7 @@
 import { useEffect } from "react"
 import type { AttendancePlayer } from "@meujogo/shared"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { readAgain } from "../../lib/read-again"
 import { confirmAccount } from "../access/access-query"
 import { attendanceQuery } from "../sessions/attendance-queries"
 
@@ -32,9 +33,7 @@ export function useSquadReading({ slug, sessionId, email, unsaved, readMore }: S
   } = useMutation({
     mutationFn: async () => {
       await confirmAccount(queryClient, email, unsaved)
-      // A read that has already started can be from before what changed.
-      await queryClient.cancelQueries({ queryKey: query.queryKey })
-      await Promise.all([queryClient.fetchQuery(query), readMore?.()])
+      await Promise.all([readAgain(queryClient, query), readMore?.()])
     },
     networkMode: "always",
   })

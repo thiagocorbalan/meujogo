@@ -1,9 +1,11 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { expectChangeNotice, signInOnAnotherTab } from "../access/test-support"
 import { SESSION as ACCOUNT } from "../group-shell/testing"
-import { refusal } from "../players/test-support"
+import { refusal, SLUG } from "../players/test-support"
+import { attendanceQuery } from "../sessions/attendance-queries"
+import { attendanceOf } from "../sessions/test-support"
 import { button, changeSession, openNextLineup, pass, PEOPLE, readBefore, ROUTES, saveAs, tap, TEAMS } from "./next-lineup-testing"
 import { offered } from "./testing"
 
@@ -28,7 +30,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-const { CAIO, BIA, GIL, DUDA, KIM } = PEOPLE
+const { CAIO, BIA, GIL, DUDA, KIM, REY } = PEOPLE
 const [yellow, red, black] = TEAMS
 const isOpen = () => screen.queryByRole("dialog") !== null
 const lostAnswer = () => Promise.reject(new TypeError("Failed to fetch"))
@@ -174,6 +176,21 @@ test("who went to another team meanwhile is asked to leave the one that the pers
   const sheet = within(screen.getByRole("dialog", { name: "Quem sai?" }))
   expect(sheet.getByText("Essa pessoa não pode entrar agora.")).toBeDefined()
   expect(offered()).toMatchObject({ "Time Preto": ["Duda", "Caio"] })
+})
+
+test("what changes while everybody is being read is not lost", async () => {
+  const api = await openNextLineup()
+  let answer: () => void = () => {}
+  api.handlers[ROUTES.attendance] = () => new Promise<Response>((resolve) => {
+    answer = () => resolve(Response.json(attendanceOf({ players: [KIM] })))
+  })
+  await tap("Substituir jogador")
+  await act(() => api.queryClient.invalidateQueries({ queryKey: attendanceQuery(SLUG, api.session.id).queryKey }))
+  api.handlers[ROUTES.attendance] = () => Response.json(attendanceOf({ players: [REY] }))
+  answer()
+  await pass(50)
+
+  expect(offered()).toMatchObject({ Goleiros: ["Rey"] })
 })
 
 test("nobody is offered from what was read before the account is confirmed and they are read again", async () => {

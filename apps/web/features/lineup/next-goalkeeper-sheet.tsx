@@ -2,6 +2,7 @@ import { useState } from "react"
 import { teamDefendedBy } from "@meujogo/engines"
 import type { AttendancePlayer } from "@meujogo/shared"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { readAgain } from "../../lib/read-again"
 import { QuestionSheet } from "../forms/question-sheet"
 import {
   isInNextGoal,
@@ -51,7 +52,7 @@ function GoalkeepersOfPair(props: GoalkeepersOfPairProps) {
     sessionId: session.id,
     email,
     unsaved: "O goleiro não mudou.",
-    readMore: () => queryClient.fetchQuery(goalsQuery),
+    readMore: () => readAgain(queryClient, goalsQuery),
   })
   const { players } = reading
   const { data } = useQuery({ ...goalsQuery, enabled: players !== undefined, staleTime: Infinity })

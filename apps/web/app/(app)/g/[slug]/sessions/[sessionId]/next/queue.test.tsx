@@ -6,6 +6,7 @@ import { SESSION } from "../../../../../../../features/group-shell/testing"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
 import {
   ana,
+  black,
   button,
   caio,
   enzo,
@@ -220,6 +221,51 @@ describe("the queue", () => {
     expect(screen.getByText("Time Branco formado. Joga depois do Time Amarelo.")).toBeDefined()
     expect(screen.queryByRole("dialog")).toBeNull()
     expect(screen.queryByText(/Outra pessoa/)).toBeNull()
+  })
+
+  describe("that makes the third team", () => {
+    const pair: Partial<Session> = { teams: [yellow, red], queue: [enzo, gil] }
+    const offer = { ...withNewTeam().newTeam!, position: 3, vest: { name: "Preto", hex: "#1C1426" } }
+    const upcoming = nextMatchOf({
+      suggestion: { teamA: yellow, teamB: red, reason: "same_teams" },
+      waitingTeams: [],
+      queue: [enzo, gil],
+      newTeam: offer,
+    })
+    const formed = nextMatchOf()
+    const formWith = async (answer: () => Response | Promise<Response>, crew = red.players) => {
+      const api = await open(upcoming, pair)
+      api.handlers[ROUTES.formTeam] = () => {
+        api.handlers[ROUTES.next] = () => Response.json(formed)
+        const now = [yellow, { ...red, players: crew }, { ...black, players: [enzo, gil] }]
+        api.handlers[ROUTES.session] = () => Response.json({ ...session, teams: now })
+        return answer()
+      }
+      await tap("Formar Time Preto com a fila")
+      await pass(SETTLED_MS)
+      await tap("Formar Time Preto")
+      await pass(300)
+    }
+    const notice = () => screen.queryByRole("alert")?.textContent
+
+    test("tells nothing else to who made it, whose team plays next", async () => {
+      await formWith(() => Response.json(formed))
+
+      expect(screen.getByText("Time Preto formado.")).toBeDefined()
+      expect(notice()).toBeUndefined()
+    })
+
+    test("tells what somebody else changed meanwhile", async () => {
+      await formWith(() => Response.json(formed), [caio, ana])
+
+      expect(notice()).toBe("O Time Vermelho mudou. Confira antes de continuar.")
+    })
+
+    test("tells what changed when the try got no answer", async () => {
+      await formWith(() => Promise.reject(new TypeError("Failed to fetch")))
+
+      expect(notice()).toContain("A sugestão mudou.")
+    })
   })
 
   test.each([

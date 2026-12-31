@@ -22,7 +22,7 @@ import { NewTeamSheet } from "./new-team-sheet"
 import { lastTeamsOf, LastMatchHero, NextMatchHero } from "./next-match-hero"
 import { nextMatchQuery, type TimedNextMatch } from "./next-match-queries"
 import { CHOOSE_QUEUE_TEAM, CHOOSE_WHO_LEAVES, lostChoiceText, ONLY_ADMIN_CHOOSES } from "./next-match-texts"
-import { teamsInGame } from "./next-match-view"
+import { changesBetween, changesWhileForming, teamsInGame } from "./next-match-view"
 import { NextMatchup } from "./next-matchup"
 import { NextQueue, WaitingTeams } from "./next-queue"
 import { QueueRotation } from "./queue-rotation"
@@ -164,8 +164,8 @@ function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedR
   const news = useGapNews(slug, gap)
   const choices = useNextMatch({ slug, gap, email, starting, news })
   const queueRotation = useQueueRotation({ slug, gap, email, news, begin: choices.begin })
-  const newTeam = useNewTeam({ slug, session, email, next })
   const { pair, isSwapped, failure, isStarting } = choices
+  const newTeam = useNewTeam({ slug, session, email, next, onForming: followForming })
   const isBusy = isStarting || queueRotation.isSaving || newTeam.isForming
   const hasUnsaved = isSwapped || queueRotation.leavingIds.length > 0 || newTeam.hasChosenVest
   const guard = useLeaveGuard(hasUnsaved)
@@ -175,6 +175,14 @@ function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedR
   const isPending = step === "queue_team" || step === "leaving"
   const isRotated = waitingTeams.length === 0 && session.config.leftoverPolicy === "rotate_loser"
   useTitleFocusAfter(isPending)
+
+  function followForming() {
+    news.beginWrite()
+    return (isFormed: boolean) => {
+      const changesOf = isFormed ? changesWhileForming : changesBetween
+      news.tell(changesOf(gap, news.endWrite(), isSwapped ? pair : null))
+    }
+  }
 
   useEffect(() => {
     isUnsavedRef.current = hasUnsaved

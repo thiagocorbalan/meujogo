@@ -1,6 +1,6 @@
 import type { NextMatch, SessionTeam } from "@meujogo/shared"
 import { describe, expect, test } from "vitest"
-import { changesBetween, emptyGoalsOf, pairOf, rotationChanges, withTeam, type Gap } from "./next-match-view"
+import { changesBetween, changesWhileForming, emptyGoalsOf, pairOf, rotationChanges, withTeam, type Gap } from "./next-match-view"
 import { identityOf, nextMatchOf, playedMatchOf, sessionOf, sessionTeamsOf } from "./test-support"
 
 const [ana, bia, caio, duda] = [identityOf("Ana"), identityOf("Bia"), identityOf("Caio"), identityOf("Duda")]
@@ -47,6 +47,14 @@ describe("what another device changed", () => {
     const later = gapOf({ serverNow: "2026-11-10T23:20:00.000Z" }, [{ ...yellow, players: [ana, duda] }, red, black])
 
     expect(changesBetween(gapOf(), later, null)).toEqual([])
+  })
+
+  test("while the person forms a team is the suggestion only when there was a choice of teams to play", () => {
+    const now = gapOf({ suggestion: { teamA: yellow, teamB: black, reason: "loser_leaves" }, waitingTeams: [red] })
+    const pair = gapOf({ suggestion: { teamA: yellow, teamB: red, reason: "same_teams" } }, [yellow, red])
+
+    expect(changesWhileForming(gapOf(), now, null)).toEqual(["A sugestão mudou."])
+    expect(changesWhileForming(pair, now, null)).toEqual([])
   })
 
   test("is the suggestion, also over the teams that the person chose", () => {

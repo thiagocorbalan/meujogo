@@ -28,10 +28,12 @@ type NewTeamOptions = {
   email: string
   /** Missing until it is read. */
   next: NextMatch | undefined
+  /** Called as the team is sent. What it gives back is called after the answer. */
+  onForming?: () => (isFormed: boolean) => void
 }
 
 /** The team that the queue can form. The API is told who the person saw in it, and refuses to form it with others. */
-export function useNewTeam({ slug, session, email, next }: NewTeamOptions) {
+export function useNewTeam({ slug, session, email, next, onForming }: NewTeamOptions) {
   const queryClient = useQueryClient()
   const forming = useFormTeam(slug, session.id, email)
   const teams = teamsInGame({ session, next })
@@ -61,7 +63,9 @@ export function useNewTeam({ slug, session, email, next }: NewTeamOptions) {
   if (lostPosition !== null && !isReadingSession) {
     setLostPosition(null)
     if (!hasMatchToCome) setLost({ text: NO_MATCH_TO_COME_TEXT })
-    else setLost({ text: newTeam || teams.length >= lostPosition ? alreadyFormedText : QUEUE_TOO_SHORT_TEXT })
+    else if (newTeam || teams.length >= lostPosition) setLost({ text: alreadyFormedText })
+    // With the same people still there, it is the person who can no longer form it.
+    else if (!isStillQueued(shown, next)) setLost({ text: QUEUE_TOO_SHORT_TEXT })
   }
   // Not before the session is read, which may have ended and has to tell that the color was lost.
   if (chosen && newTeam?.position !== chosen.position && !isForming && !isReadingSession) setChosen(null)
@@ -106,6 +110,7 @@ export function useNewTeam({ slug, session, email, next }: NewTeamOptions) {
     forgetNews()
     const { name, hex } = vest ?? shown.vest
     setIsForming(true)
+    const endForming = onForming?.()
     forming.mutate(
       { vest: { name, hex }, position, enteringPlayerIds: idsOf(shown.players) },
       {
@@ -126,7 +131,10 @@ export function useNewTeam({ slug, session, email, next }: NewTeamOptions) {
             else toast.error(code === "team_already_formed" ? alreadyFormedText : errorText(error))
           }
         },
-        onSettled: () => setIsForming(false),
+        onSettled: (_, error) => {
+          setIsForming(false)
+          endForming?.(error === null)
+        },
       }
     )
   }
@@ -158,6 +166,13 @@ function formedText(vest: VestColor, { waitingTeams }: NextMatch): string {
   const place = waitingTeams.findIndex((team) => isSameVest(vest, team))
   const before = waitingTeams[place - 1]
   return `${teamNameOf(vest)} formado.${before ? ` Joga depois do ${before.name}.` : ""}`
+}
+
+function isStillQueued(offer: NextMatch["newTeam"], next: NextMatch | undefined): boolean {
+  if (!next || !offer) return true
+  return offer.players.every(({ id, position }) =>
+    next.queue.some((queued) => queued.id === id && queued.position === position)
+  )
 }
 
 function isSameVest(vest: VestColor, { colorName, colorHex }: { colorName: string; colorHex: string }): boolean {

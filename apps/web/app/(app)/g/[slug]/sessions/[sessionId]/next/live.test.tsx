@@ -295,6 +295,25 @@ describe("the team that was being formed", () => {
     expect(api.writes()).toEqual([])
   })
 
+  test("goes away from who can no longer form it, without a word about a queue that is still full", async () => {
+    const api = await open(withNewTeam(), {}, "moderator")
+    await tap("Formar Time Azul com a fila")
+    serve(api, { ...withNewTeam(), newTeam: null })
+    await hear()
+
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(screen.queryByText("A fila ainda não completa um time.")).toBeNull()
+  })
+
+  test("goes away when who would enter becomes a goalkeeper, who keeps the place in the queue", async () => {
+    const api = await open(withNewTeam())
+    await tap("Formar Time Azul com a fila")
+    serve(api, nextMatchOf({ queue: [enzo, { ...gil, position: "goalkeeper" }] }))
+    await hear()
+
+    expect(screen.getByText("A fila ainda não completa um time.")).toBeDefined()
+  })
+
   test("goes away with who left the queue, and does not come back by itself, nor its color", async () => {
     const api = await open(withNewTeam())
     await tap("Formar Time Azul com a fila")

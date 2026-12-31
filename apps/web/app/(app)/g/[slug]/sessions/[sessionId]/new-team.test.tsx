@@ -2,8 +2,9 @@ import type { GroupRole, NextMatch, Session } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { cleanup, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import type { SettledAccess } from "../../../../../../features/access/resolve-redirect"
 import { SESSION } from "../../../../../../features/group-shell/testing"
-import { renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
+import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../features/players/test-support"
 import {
   enzo,
   gil,
@@ -17,6 +18,7 @@ import {
   withNewTeam,
 } from "../../../../../../features/sessions/next-match-test-support"
 import { later, matchOf, playedMatchOf } from "../../../../../../features/sessions/test-support"
+import { ACCESS_QUERY_KEY } from "../../../../../../lib/query-client"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -65,9 +67,9 @@ async function open(role: GroupRole, fields: Partial<Session> = {}) {
     [ROUTES.session]: () => Response.json({ ...session, ...playing, ...fields }),
     [ROUTES.next]: () => Response.json(offered),
   })
-  renderInGroup(<Page />, role)
+  const queryClient = renderInGroup(<Page />, role)
   await pass(50)
-  return api
+  return { ...api, queryClient }
 }
 
 test.each(["admin", "moderator"] as const)("while a match is played, the %s makes a team of the queue", async (role) => {
@@ -87,6 +89,7 @@ test.each(["admin", "moderator"] as const)("while a match is played, the %s make
     { vest: { name: "Azul", hex: "#2F6FD6" }, position: 4, enteringPlayerIds: [enzo.id, gil.id] },
   ])
   expect(screen.getByText("Time Azul formado.")).toBeDefined()
+  expect(screen.queryByRole("alert")).toBeNull()
   expect(screen.queryByRole("dialog")).toBeNull()
   expect(screen.queryByRole("button", { name: FORM })).toBeNull()
 })
@@ -97,6 +100,28 @@ test("the player is not offered to, and does not even ask", async () => {
   expect(screen.getByRole("link", { name: /Presença e fila/ })).toBeDefined()
   expect(screen.queryByRole("button", { name: FORM })).toBeNull()
   expect(api.reads().some(({ route }) => route === ROUTES.next)).toBe(false)
+})
+
+test("who becomes a player with the sheet open is not told that the queue is short, not even by confirming", async () => {
+  const api = await open("moderator")
+  api.handlers[ROUTES.formTeam] = () => {
+    api.handlers[ROUTES.next] = () => Response.json(during(null))
+    return refusal(403, "forbidden", "Você não pode fazer isso.")
+  }
+  await tap(FORM)
+  await pass(SETTLED_MS)
+  await tap("Formar Time Azul")
+  const { queryClient } = api
+  queryClient.setQueryData<SettledAccess>(ACCESS_QUERY_KEY, (access) =>
+    access?.status === "signed_in"
+      ? { ...access, groups: access.groups.map((group) => ({ ...group, role: "player" as const })) }
+      : access
+  )
+  await pass(300)
+
+  expect(api.writes()).toHaveLength(1)
+  expect(screen.queryByRole("dialog")).toBeNull()
+  expect(screen.queryByText("A fila ainda não completa um time.")).toBeNull()
 })
 
 test("the team that was being formed is of no use once the last match starts", async () => {

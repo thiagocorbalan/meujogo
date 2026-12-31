@@ -35,12 +35,15 @@ export function useGapNews(slug: string, gap: Gap) {
     },
     forget: () => setTexts([]),
     beginWrite: () => setIsWriting(true),
-    endWrite() {
+    /** Gives what the write left, for who tells what else changed meanwhile. */
+    endWrite(): Gap {
+      const left = {
+        session: queryClient.getQueryData(sessionQuery(slug, session.id).queryKey) ?? session,
+        next: queryClient.getQueryData(nextMatchQuery(slug, session.id).queryKey) ?? next,
+      }
       setIsWriting(false)
-      setWritten({
-        session: queryClient.getQueryData(sessionQuery(slug, session.id).queryKey) ?? undefined,
-        next: queryClient.getQueryData(nextMatchQuery(slug, session.id).queryKey),
-      })
+      setWritten(left)
+      return left
     },
   }
 }

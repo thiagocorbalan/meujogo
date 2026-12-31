@@ -65,6 +65,12 @@ export function changesBetween(before: Gap, now: Gap, chosen: Pair | null): stri
   ]
 }
 
+/** The same, without what the new team does by itself: two teams that always play each other become a choice. */
+export function changesWhileForming(before: Gap, now: Gap, chosen: Pair | null): string[] {
+  const hadChoice = before.session.teams.length > 2
+  return changesBetween(before, now, chosen).filter((text) => hadChoice || text !== CHANGE_TEXTS.suggestion)
+}
+
 function changedTeams(before: Gap, now: Gap, chosen: Pair | null): SessionTeam[] {
   const [pairBefore, pairNow] = [pairOf(before.next, chosen), pairOf(now.next, chosen)]
   if (!pairBefore || !pairNow) return []

@@ -8,7 +8,7 @@ import { lateGoalOf, minuteDigits, type EventDraft } from "../application/event-
 import { matchAt } from "../application/on-field"
 import type { EventSheetProps } from "./correct-event-sheet"
 import { EventSteps, GOAL_CHOICE, type EventStep } from "./event-steps"
-import { MatchSheet } from "./match-sheet"
+import { QuestionSheet } from "../../forms/question-sheet"
 import { useEventChange } from "./use-event-change"
 
 /** Mounted again each time that it opens. */
@@ -19,7 +19,7 @@ export function LateGoalSheet({ isOpen, assistsEnabled, onClose, ...props }: Eve
   const { submit, error, isPending } = useEventChange({ ...props, onDone: onClose })
 
   return (
-    <MatchSheet isOpen={isOpen} step={step} onClose={() => (isPending ? undefined : onClose())}>
+    <QuestionSheet isOpen={isOpen} step={step} onClose={() => (isPending ? undefined : onClose())}>
       <EventSteps
         title="Adicionar gol esquecido"
         match={matchAt(props.confirmed, null)}
@@ -41,7 +41,7 @@ export function LateGoalSheet({ isOpen, assistsEnabled, onClose, ...props }: Eve
           }}
         />
       </EventSteps>
-    </MatchSheet>
+    </QuestionSheet>
   )
 }
 

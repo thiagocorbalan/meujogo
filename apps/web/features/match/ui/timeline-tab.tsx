@@ -11,7 +11,7 @@ import { assistantsOf, matchAt, teamsOf } from "../application/on-field"
 import { timelineOf } from "../application/timeline-of"
 import { FieldPlayerPicker } from "./field-player-picker"
 import { eventIcon } from "./event-icon"
-import { MatchSheet } from "./match-sheet"
+import { QuestionSheet } from "../../forms/question-sheet"
 import { eventText, isPenaltyGoal, minuteLabel } from "./match-texts"
 
 type TimelineTabProps = {
@@ -105,7 +105,7 @@ function AssistSheet({ match, goal, onChoose, onClose }: AssistSheetProps) {
   const team = teamsOf(match).find(({ id }) => id === shown?.teamId)
 
   return (
-    <MatchSheet isOpen={goal !== undefined} onClose={onClose}>
+    <QuestionSheet isOpen={goal !== undefined} onClose={onClose}>
       {shown && team ? (
         <SheetStep title="Assistência de?" description={eventText(match, shown)}>
           <FieldPlayerPicker
@@ -119,6 +119,6 @@ function AssistSheet({ match, goal, onChoose, onClose }: AssistSheetProps) {
           />
         </SheetStep>
       ) : null}
-    </MatchSheet>
+    </QuestionSheet>
   )
 }

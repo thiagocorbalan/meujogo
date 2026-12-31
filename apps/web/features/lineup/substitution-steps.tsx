@@ -74,7 +74,7 @@ export function stepOf({
 
 /** Who leaves, who comes in, and why. */
 export function SubstitutionSteps(props: SubstitutionStepsProps) {
-  const { draft, onDraft, leaving, enteringFor } = props
+  const { draft, onDraft, leaving, enteringFor, failure } = props
   const { outPlayerId } = draft
   const step = stepOf(props)
   const settled = useSettled(step)
@@ -83,6 +83,7 @@ export function SubstitutionSteps(props: SubstitutionStepsProps) {
   if (step === "leaving" || outPlayerId === undefined) {
     return (
       <SheetStep key="leaving" title="Quem sai?">
+        {failure}
         <Picker
           label="Quem sai?"
           sections={leaving}
@@ -95,6 +96,7 @@ export function SubstitutionSteps(props: SubstitutionStepsProps) {
   if (step === "entering") {
     return (
       <SheetStep key="entering" title="Quem entra?" description={`Sai ${nameAmong(leaving, outPlayerId)}`}>
+        {failure}
         <Picker
           label="Quem entra?"
           sections={enteringFor(outPlayerId)}

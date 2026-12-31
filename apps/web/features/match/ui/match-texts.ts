@@ -1,4 +1,5 @@
 import type { Match, MatchEvent, MatchTeam, TiebreakRequest } from "@meujogo/shared"
+import { enteredText, inGoalText, injuredText } from "../../lineup/lineup-texts"
 import { displayName } from "../../players/player-names"
 import { isOfLineup, type EventIntent, type LineupIntent } from "../application/command-of"
 import type { FailedCommand } from "../application/command-store"
@@ -66,10 +67,6 @@ export function goalNameOf(match: Pick<Match, "teams">, { slot }: Goal): string 
   return teamsOf(match).find(({ id }) => id === slot.teamId)?.name ?? "time"
 }
 
-const inGoalText = (name: string, goalName: string) => `${name} no gol do ${goalName}`
-
-export const enteredText = (entered: string, left: string) => `${entered} entrou no lugar de ${left}.`
-
 type Named = EventIntent | LineupIntent | MatchEvent
 
 /** "Gol contra", for what is said about an event, whether it was recorded or only asked for. */
@@ -129,7 +126,7 @@ export function lineupNoticeOf(match: Told, intent: LineupIntent): string {
   const nameOf = (playerId: string) => playerNameIn(match, playerId)
   if (intent.type === "goalkeeper_change") return `${inGoalText(nameOf(intent.inPlayerId), goalNameOf(match, intent))}.`
   const { outPlayerId, inPlayerId } = intent
-  return inPlayerId === undefined ? `${nameOf(outPlayerId)} se machucou.` : enteredText(nameOf(inPlayerId), nameOf(outPlayerId))
+  return inPlayerId === undefined ? injuredText(nameOf(outPlayerId)) : enteredText(nameOf(inPlayerId), nameOf(outPlayerId))
 }
 
 const VOIDED_BY_ADMIN_TEXT = "Esse lance já foi mexido pelo admin."

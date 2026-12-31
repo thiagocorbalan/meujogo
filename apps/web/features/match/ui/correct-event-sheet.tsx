@@ -21,7 +21,7 @@ import type { ReceivedMatch } from "../application/match-gateway"
 import { matchAt } from "../application/on-field"
 import { EventSteps, GOAL_CHOICE, PENALTY_CHOICE, type EventStep } from "./event-steps"
 import type { MatchPlace } from "./match-queries"
-import { MatchSheet } from "./match-sheet"
+import { QuestionSheet } from "../../forms/question-sheet"
 import { CHANGED_ELSEWHERE_TEXT, EARLIER_LANDED_TEXT, eventText, questionAbout } from "./match-texts"
 import { useEventChange } from "./use-event-change"
 
@@ -65,7 +65,7 @@ export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, o
   const failureOf = (type: "correct" | "delete") => (changing.change?.type === type ? changing.error : null)
 
   return (
-    <MatchSheet
+    <QuestionSheet
       isOpen={isOpen}
       step={step}
       onClose={() => (isPending ? undefined : onClose())}
@@ -103,7 +103,7 @@ export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, o
           />
         </AlertDialogContent>
       </AlertDialog>
-    </MatchSheet>
+    </QuestionSheet>
   )
 }
 

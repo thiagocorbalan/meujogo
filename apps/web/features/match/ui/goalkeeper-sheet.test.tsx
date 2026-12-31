@@ -4,7 +4,8 @@ import type { ChangeGoalkeeperRequest } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { expectChangeNotice, signInOnAnotherTab } from "../../access/test-support"
 import { SESSION as ACCOUNT } from "../../group-shell/testing"
-import { choose, offered, openLineup, openMenu, OUTSIDE, settle, tap } from "./lineup-testing"
+import { offered } from "../../lineup/testing"
+import { choose, openLineup, openMenu, OUTSIDE, settle, tap } from "./lineup-testing"
 import { button, matchWith, PLACE, PLAYERS, ROUTES } from "./testing"
 
 const { KEEPER, ANA, CAIO } = PLAYERS

@@ -11,6 +11,7 @@ import { DetailScreen } from "../group-shell/detail-screen"
 import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
 import { useCurrentGroup } from "../group-shell/use-current-group"
+import { NextLineup } from "../lineup/next-lineup"
 import { useSessionLive } from "../live/use-session-live"
 import { focusTitle } from "../navigation/focus-title"
 import { useLeaveGuard } from "../navigation/use-leave-guard"
@@ -164,9 +165,9 @@ function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedR
   const news = useGapNews(slug, gap)
   const choices = useNextMatch({ slug, gap, email, starting, news })
   const queueRotation = useQueueRotation({ slug, gap, email, news, begin: choices.begin })
-  const { pair, isSwapped, failure, isStarting } = choices
+  const { pair, isSwapped, failure, isStarting, isFilling } = choices
   const newTeam = useNewTeam({ slug, session, email, next, onForming: followForming })
-  const isBusy = isStarting || queueRotation.isSaving || newTeam.isForming
+  const isBusy = isStarting || isFilling || queueRotation.isSaving || newTeam.isForming
   const hasUnsaved = isSwapped || queueRotation.leavingIds.length > 0 || newTeam.hasChosenVest
   const guard = useLeaveGuard(hasUnsaved)
   const settled = useSettled([step, pair?.teamAId, pair?.teamBId, ...news.texts].join())
@@ -227,6 +228,15 @@ function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedR
             onPick={choices.pickTeam}
           />
         ) : null}
+        <NextLineup
+          slug={slug}
+          session={session}
+          email={email}
+          pair={suggestion && pair}
+          isBusy={isBusy}
+          begin={choices.begin}
+          follow={choices.follow}
+        />
         <NextQueue next={next} isRotated={isRotated} isBusy={isBusy} formRef={formRef} onForm={newTeam.open} />
         {pair ? <WaitingTeams next={next} pair={pair} /> : null}
       </div>
@@ -235,6 +245,7 @@ function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedR
         session={session}
         failure={failure}
         isSaving={isBusy}
+        onFill={choices.fill}
         onLeaveEmpty={choices.leaveEmpty}
         onDismiss={choices.dismissGoal}
       />

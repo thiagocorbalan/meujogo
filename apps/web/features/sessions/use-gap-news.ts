@@ -19,10 +19,17 @@ export function useGapNews(slug: string, gap: Gap) {
   if (seen.session !== session || seen.next !== next) {
     setSeen(gap)
     if (!isWriting) {
+      const isSessionNew = seen.session !== session
+      const isNextNew = seen.next !== next
+      // What the write left can also be read over before it gets to the screen.
       before = {
-        session: written.session === session ? session : seen.session,
-        next: written.next === next ? next : seen.next,
+        session: isSessionNew ? (written.session ?? seen.session) : session,
+        next: isNextNew ? (written.next ?? seen.next) : next,
       }
+      setWritten({
+        session: isSessionNew ? undefined : written.session,
+        next: isNextNew ? undefined : written.next,
+      })
     }
   }
 

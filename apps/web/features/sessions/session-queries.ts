@@ -32,7 +32,7 @@ import { isOpen } from "./session-status"
 export type TimedSession = Session & { changeover: Received<NonNullable<Session["changeover"]>> | null }
 
 /** Reads a session at the moment that it gets here. */
-const timedSessionSchema = {
+export const timedSessionSchema = {
   parse(value: unknown): TimedSession {
     const session = sessionSchema.parse(value)
     return { ...session, changeover: session.changeover && received(session.changeover) }
@@ -236,7 +236,7 @@ function useSessionWrite<Input = void>(slug: string, email: string, { unsaved, w
   })
 }
 
-async function storeSession(queryClient: QueryClient, slug: string, session: TimedSession, sender: string): Promise<void> {
+export async function storeSession(queryClient: QueryClient, slug: string, session: TimedSession, sender: string): Promise<void> {
   const { queryKey } = sessionQuery(slug, session.id)
   // Canceling would stop what the next account is reading.
   if (!isStillSignedIn(queryClient, sender)) return

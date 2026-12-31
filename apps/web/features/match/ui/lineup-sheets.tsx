@@ -15,7 +15,7 @@ import type { ReceivedMatch } from "../application/match-gateway"
 import { teamOfPlayer, teamsOf } from "../application/on-field"
 import { squadOf, type NightSquad } from "../application/squad"
 import type { MatchPlace } from "./match-queries"
-import { MatchSheet } from "./match-sheet"
+import { QuestionSheet } from "../../forms/question-sheet"
 import { goalNameOf } from "./match-texts"
 
 type LineupSheetProps = {
@@ -61,9 +61,9 @@ type PendingProps = Pick<LineupSheetProps, "isOpen" | "onClose" | "finalFocus"> 
 
 function Pending({ isOpen, onClose, finalFocus, ...pending }: PendingProps): ReactNode {
   return (
-    <MatchSheet isOpen={isOpen} step="pending" onClose={onClose} finalFocus={finalFocus}>
+    <QuestionSheet isOpen={isOpen} step="pending" onClose={onClose} finalFocus={finalFocus}>
       <SquadPending {...pending} />
-    </MatchSheet>
+    </QuestionSheet>
   )
 }
 
@@ -87,7 +87,7 @@ function Substitution({ isOpen, match, teams, squad, onChange, onClose, finalFoc
     )
 
   return (
-    <MatchSheet isOpen={isOpen} step={stepOf(steps)} onClose={onClose} finalFocus={finalFocus}>
+    <QuestionSheet isOpen={isOpen} step={stepOf(steps)} onClose={onClose} finalFocus={finalFocus}>
       <SubstitutionSteps
         {...steps}
         onDraft={setDraft}
@@ -100,7 +100,7 @@ function Substitution({ isOpen, match, teams, squad, onChange, onClose, finalFoc
           onClose()
         }}
       />
-    </MatchSheet>
+    </QuestionSheet>
   )
 }
 
@@ -133,7 +133,7 @@ function GoalkeeperChange({ isOpen, match, teams, squad, onChange, onClose, fina
   }
 
   return (
-    <MatchSheet
+    <QuestionSheet
       isOpen={isOpen}
       step={`${draft.goalKey ?? ""} ${goalkeeperStepOf(steps)}`}
       onClose={onClose}
@@ -151,7 +151,7 @@ function GoalkeeperChange({ isOpen, match, teams, squad, onChange, onClose, fina
           onClose()
         }}
       />
-    </MatchSheet>
+    </QuestionSheet>
   )
 }
 

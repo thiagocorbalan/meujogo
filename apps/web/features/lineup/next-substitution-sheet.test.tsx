@@ -1,0 +1,173 @@
+import { cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { toast } from "@meujogo/ui/components/ui/sonner"
+import { expectChangeNotice, signInOnAnotherTab } from "../access/test-support"
+import { SESSION as ACCOUNT } from "../group-shell/testing"
+import { refusal } from "../players/test-support"
+import { button, openNextLineup, pass, PEOPLE, ROUTES, saveAs, tap, TEAMS } from "./next-lineup-testing"
+import { offered } from "./testing"
+
+const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ slug: "racha-do-bolinha" }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+  useSelectedLayoutSegments: () => ["sessions", "s", "next"],
+}))
+vi.mock("../../lib/auth-client", () => ({ authClient: auth }))
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  auth.getSession.mockResolvedValue({ data: ACCOUNT, error: null })
+})
+
+afterEach(() => {
+  toast.dismiss()
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.clearAllMocks()
+})
+
+const { CAIO, BIA, GIL, DUDA, KIM } = PEOPLE
+const [yellow, red, black] = TEAMS
+const isOpen = () => screen.queryByRole("dialog") !== null
+const lostAnswer = () => Promise.reject(new TypeError("Failed to fetch"))
+
+async function open() {
+  const api = await openNextLineup()
+  await tap("Substituir jogador")
+  const teams = [yellow, { ...red, players: [BIA, GIL] }, black]
+  return { ...api, changed: { ...api.session, teams } }
+}
+
+async function chooseGilForCaio() {
+  await tap(/Caio$/)
+  await tap(/Gil$/)
+}
+
+test("anybody of a team can leave, and a goalkeeper; who comes in is of another place", async () => {
+  await open()
+  expect(offered()).toEqual({
+    "Time Amarelo": ["Ana"],
+    "Time Vermelho": ["Caio", "Bia"],
+    "Time Preto": ["Duda"],
+    Goleiros: ["Kim", "Rey"],
+  })
+  await tap(/Caio$/)
+
+  expect(offered()).toMatchObject({
+    "Na fila": ["Gil"],
+    "Times esperando": ["AnaTime Amarelo", "DudaTime Preto"],
+    "Do grupo": ["Ivo"],
+  })
+})
+
+test("a change is always for good, so its type is not asked", async () => {
+  const api = await open()
+  saveAs(api, ROUTES.substitutions, api.changed)
+  await chooseGilForCaio()
+  expect(screen.queryByRole("group", { name: "Tipo" })).toBeNull()
+  await tap("Cansaço")
+  await tap("Substituir")
+
+  expect(api.writes().map(({ body }) => body)).toEqual([
+    { outPlayerId: CAIO.id, inPlayerId: GIL.id, reason: "fatigue", teamId: red.id },
+  ])
+  expect(screen.getByText("Gil entrou no lugar de Caio.")).toBeDefined()
+  expect(isOpen()).toBe(false)
+  expect(api.follow).toHaveBeenCalledWith([red.id, null])
+  expect(api.follow.mock.results[0]?.value).toHaveBeenCalledTimes(1)
+})
+
+test("two teams trade a player, and both are followed", async () => {
+  const api = await open()
+  saveAs(api, ROUTES.substitutions, api.changed)
+  await tap(/Caio$/)
+  await tap(/DudaTime Preto$/)
+  await tap("Substituir")
+
+  expect(api.writes()[0]?.body).toMatchObject({ outPlayerId: CAIO.id, inPlayerId: DUDA.id })
+  expect(api.follow).toHaveBeenCalledWith([red.id, black.id])
+})
+
+test("an injured goalkeeper leaves without a team and without anybody to come in", async () => {
+  const api = await open()
+  saveAs(api, ROUTES.substitutions, api.session)
+  await tap(/Kim$/)
+  expect(screen.getByText("Kim fica como lesionado daqui para a frente.")).toBeDefined()
+  await tap("Substituir")
+
+  expect(api.writes().map(({ body }) => body)).toEqual([{ outPlayerId: KIM.id, reason: "injury", teamId: null }])
+  expect(screen.getByText("Kim se machucou.")).toBeDefined()
+})
+
+test("a double tap changes once", async () => {
+  const api = await open()
+  api.handlers[ROUTES.substitutions] = () => new Promise<Response>(() => {})
+  await chooseGilForCaio()
+  await pass(500)
+  const save = button("Substituir")
+  fireEvent.click(save)
+  fireEvent.click(save)
+  await pass(50)
+
+  expect(api.writes()).toHaveLength(1)
+})
+
+test("refused, tells why and says nothing as done", async () => {
+  const api = await open()
+  api.handlers[ROUTES.substitutions] = () => refusal(409, "player_not_available", "Essa pessoa não pode entrar agora.")
+  await chooseGilForCaio()
+  await tap("Substituir")
+
+  expect(within(screen.getByRole("dialog")).getByText("Essa pessoa não pode entrar agora.")).toBeDefined()
+  expect(screen.queryByText(/entrou no lugar/)).toBeNull()
+})
+
+test("saved without an answer, is told as done once the teams are read", async () => {
+  const api = await open()
+  saveAs(api, ROUTES.substitutions, api.changed, lostAnswer)
+  await chooseGilForCaio()
+  await tap("Substituir")
+  await pass(50)
+
+  expect(screen.getByText("Gil entrou no lugar de Caio.")).toBeDefined()
+  expect(isOpen()).toBe(false)
+})
+
+test("tried again after a lost answer, is looked for before it is sent", async () => {
+  const api = await open()
+  api.handlers[ROUTES.substitutions] = lostAnswer
+  await chooseGilForCaio()
+  await tap("Substituir")
+  expect(isOpen()).toBe(true)
+  api.handlers[ROUTES.session] = () => Response.json(api.changed)
+  await tap("Substituir")
+
+  expect(api.writes()).toHaveLength(1)
+  expect(screen.getByText("Gil entrou no lugar de Caio.")).toBeDefined()
+})
+
+test("reads nobody as who signed in on another tab from outside of the group", async () => {
+  const api = await openNextLineup()
+  vi.useRealTimers()
+  await signInOnAnotherTab({ ...api, ...auth })
+  api.handlers["GET /groups"] = () => Response.json({ groups: [] })
+  fireEvent.click(button("Substituir jogador"))
+
+  await expectChangeNotice("Ninguém foi substituído.")
+  expect(api.reads().map(({ route }) => route)).not.toContain(ROUTES.attendance)
+})
+
+test("sends nothing as who signed in on another tab from outside of the group", async () => {
+  const api = await open()
+  await chooseGilForCaio()
+  await pass(500)
+  vi.useRealTimers()
+  await signInOnAnotherTab({ ...api, ...auth })
+  api.handlers["GET /groups"] = () => Response.json({ groups: [] })
+  fireEvent.click(button("Substituir"))
+
+  await expectChangeNotice("Ninguém foi substituído.")
+  expect(api.writes()).toEqual([])
+})

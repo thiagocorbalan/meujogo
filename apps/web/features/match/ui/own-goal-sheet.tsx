@@ -3,7 +3,7 @@ import type { EventIntent } from "../application/command-of"
 import type { ReceivedMatch } from "../application/match-gateway"
 import { teamsOf } from "../application/on-field"
 import { FieldPlayerPicker } from "./field-player-picker"
-import { MatchSheet } from "./match-sheet"
+import { QuestionSheet } from "../../forms/question-sheet"
 
 type OwnGoalSheetProps = {
   isOpen: boolean
@@ -17,10 +17,10 @@ export function OwnGoalSheet({ isOpen, match, onRecord, onClose }: OwnGoalSheetP
   const title = "Quem fez contra?"
 
   return (
-    <MatchSheet isOpen={isOpen} onClose={onClose}>
+    <QuestionSheet isOpen={isOpen} onClose={onClose}>
       <SheetStep title={title} description="O gol vai para o outro time e não conta na artilharia.">
         <FieldPlayerPicker label={title} teams={teamsOf(match)} onChoose={(playerId) => onRecord({ type: "own_goal", playerId })} />
       </SheetStep>
-    </MatchSheet>
+    </QuestionSheet>
   )
 }

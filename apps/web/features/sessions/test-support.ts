@@ -94,6 +94,20 @@ export function playedMatchOf(fields: Partial<SessionMatch> = {}): SessionMatch 
 }
 
 /** After `playedMatchOf`, with nothing to choose: the red stays and the black enters. */
+type Goals = NonNullable<NextMatch["goals"]>
+type MissingGoalkeeper = Goals["missingGoalkeepers"][number]
+
+export function goalsOf(fields: Partial<Goals> = {}): Goals {
+  return { goalkeepers: [], missingGoalkeepers: [], availableGoalkeepers: [], ...fields }
+}
+
+export function missingGoalkeeperOf(
+  slot: MissingGoalkeeper["slot"],
+  fallbacks: Partial<MissingGoalkeeper["fallbacks"]> = {}
+): MissingGoalkeeper {
+  return { slot, fallbacks: { guestIds: [], fieldPlayerIds: [], replacementIds: [], ...fallbacks } }
+}
+
 export function nextMatchOf(fields: Partial<NextMatch> = {}): NextMatch {
   const [yellow, red, black] = sessionTeamsOf([], [], []) as [SessionTeam, SessionTeam, SessionTeam]
   return {
@@ -105,7 +119,7 @@ export function nextMatchOf(fields: Partial<NextMatch> = {}): NextMatch {
     rotation: null,
     newTeam: null,
     missingGoalkeeperSlots: [],
-    goals: { goalkeepers: [], missingGoalkeepers: [], availableGoalkeepers: [] },
+    goals: goalsOf({ missingGoalkeepers: (fields.missingGoalkeeperSlots ?? []).map((slot) => missingGoalkeeperOf(slot)) }),
     changeoverEndsAt: null,
     serverNow: "2026-11-10T23:12:00.000Z",
     ...fields,

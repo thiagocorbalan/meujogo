@@ -6,3 +6,11 @@
   --mj-font-body: var(--font-manrope), system-ui, -apple-system, "Segoe UI", sans-serif;
   --mj-font-num: var(--font-rajdhani), system-ui, -apple-system, "Segoe UI", sans-serif;
 }
+
+/* What Base UI would add in a `<style>`, which the Content Security Policy refuses. */
+.base-ui-disable-scrollbar {
+  scrollbar-width: none;
+}
+.base-ui-disable-scrollbar::-webkit-scrollbar {
+  display: none;
+}

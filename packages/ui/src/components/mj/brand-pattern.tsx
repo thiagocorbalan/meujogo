@@ -17,8 +17,8 @@ const SOURCES: Record<PatternName, { viewBox: string; points: string[]; aspect?:
 }
 
 const MASKS = {
-  corner: "radial-gradient(circle at 100% 0%, #000 35%, transparent 75%)",
-  diagonal: "linear-gradient(225deg, #000 30%, transparent 72%)",
+  corner: "mask-[radial-gradient(circle_at_100%_0%,#000_35%,transparent_75%)]",
+  diagonal: "mask-[linear-gradient(225deg,#000_30%,transparent_72%)]",
 } as const
 
 type BrandPatternProps = Omit<React.ComponentProps<"svg">, "children" | "opacity"> & {
@@ -31,9 +31,8 @@ type BrandPatternProps = Omit<React.ComponentProps<"svg">, "children" | "opacity
   position?: string
 }
 
-function BrandPattern({ pattern, opacity = 0.1, fade = "corner", position, className, style, ...props }: BrandPatternProps) {
+function BrandPattern({ pattern, opacity = 0.1, fade = "corner", position, className, ...props }: BrandPatternProps) {
   const source = SOURCES[pattern]
-  const mask = MASKS[fade]
   return (
     <svg
       aria-hidden="true"
@@ -41,8 +40,9 @@ function BrandPattern({ pattern, opacity = 0.1, fade = "corner", position, class
       viewBox={source.viewBox}
       preserveAspectRatio={source.aspect}
       data-slot="brand-pattern"
-      className={cn("pointer-events-none absolute", position ?? source.position, className)}
-      style={{ opacity, maskImage: mask, WebkitMaskImage: mask, ...style }}
+      className={cn("pointer-events-none absolute", position ?? source.position, MASKS[fade], className)}
+      // An attribute, because a Content Security Policy refuses `style` in the HTML of the server.
+      opacity={opacity}
       {...props}
     >
       <g fill="#FFFFFF">

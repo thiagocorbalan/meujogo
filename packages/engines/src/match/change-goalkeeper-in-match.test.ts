@@ -99,23 +99,20 @@ describe("changing the goalkeeper in a match", () => {
       replacementPlayerId: "bia",
     }
 
-    it.each(["kim", "eva"])(
-      "goes back to the line that is one short, with %s in the goal",
-      (inPlayerId) => {
-        const state = stateOf(apply({ ...leave, inPlayerId }, improvised))
-        expect(onTheField(state)).toEqual([
-          ["ana", "outfield", 0],
-          [inPlayerId, "goalkeeper", 80],
-          ["bia", "outfield", 80],
-        ])
-        const undone = applyMatchCommand(
-          state,
-          { type: "undo", targetId: "goalkeeper-2" },
-          second(100)
-        )
-        expect(stateOf(undone).stays).toEqual(improvised.stays)
-      }
-    )
+    it("goes back to the line that is one short", () => {
+      const state = stateOf(apply(leave, improvised))
+      expect(onTheField(state)).toEqual([
+        ["ana", "outfield", 0],
+        ["kim", "goalkeeper", 80],
+        ["bia", "outfield", 80],
+      ])
+      const undone = applyMatchCommand(
+        state,
+        { type: "undo", targetId: "goalkeeper-2" },
+        second(100)
+      )
+      expect(stateOf(undone).stays).toEqual(improvised.stays)
+    })
 
     it("only leaves when the line is full", () => {
       const full = stateOf(

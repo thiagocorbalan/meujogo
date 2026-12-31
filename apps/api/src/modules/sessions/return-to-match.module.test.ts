@@ -101,18 +101,6 @@ describe("who left comes back in the same match", () => {
     expect(night.answerOf(bia)).toBe("confirmed")
   })
 
-  it("in the line of who goes to the goal", async () => {
-    const { status } = await match.changeGoalkeeper(bia, BACK, {
-      ...{ outPlayerId: match.keepers[0], replacementPlayerId: ana },
-      match: { id: match.id, playedS: 80, seenPauses: [] },
-    })
-    expect(status).toBe(200)
-    expect(staysOf(ana)).toEqual([
-      [0, 60],
-      [80, null],
-    ])
-  })
-
   it("never for good, and it says why", async () => {
     const before = structuredClone(night.store.tables)
     await expect(

@@ -147,7 +147,7 @@ test("a goalkeeper changed on another device meanwhile is not taken out unseen",
   await screen.findByRole("button", { name: /^Marcar gol de Kim/, hidden: true })
   tap(/EvaTime Preto$/)
 
-  await screen.findByText(/^Troca de goleiro não foi registrada/)
+  await screen.findByText("Troca de goleiro não foi registrada. O goleiro mudou. Confira e escolha de novo.")
   expect(api.writes()).toEqual([])
   tap("Lado A")
   expect(screen.getByText("Sai Kim")).toBeDefined()

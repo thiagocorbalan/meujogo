@@ -1,6 +1,8 @@
 import { useState } from "react"
 import { teamDefendedBy } from "@meujogo/engines"
+import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { codeOf } from "../../lib/api-client"
 import { readAgain } from "../../lib/read-again"
 import { QuestionSheet } from "../forms/question-sheet"
 import {
@@ -21,7 +23,7 @@ import {
   type GoalkeeperDraft,
   type GoalOption,
 } from "./goalkeeper-steps"
-import { inGoalText } from "./lineup-texts"
+import { GOALKEEPER_CHANGED_TEXT, inGoalText } from "./lineup-texts"
 import type { LineupDialogProps } from "./next-lineup"
 import { squadOf } from "./squad"
 import { SquadPending } from "./squad-pending"
@@ -85,6 +87,12 @@ export function NextGoalkeeperSheet({
   useLanded(saving, (request) => isInNextGoal(goals, pair, request), onClose)
 
   const { error, isPending } = saving
+  const failure =
+    codeOf(error) === "second_goalkeeper" ? (
+      <ErrorMessage>{GOALKEEPER_CHANGED_TEXT}</ErrorMessage>
+    ) : error ? (
+      <SetupFailure error={error} />
+    ) : null
   const keeperNow = steps.goals.find(({ key }) => key === draft.goalKey)?.keeper
   // Refused because it is no longer who the person saw: the goal is chosen again, with who is in it now.
   if (isRead && error && !saving.isLastLost && draft.goalKey !== undefined && keeperNow?.id !== draft.keeper?.id) setDraft({})
@@ -122,7 +130,7 @@ export function NextGoalkeeperSheet({
           // A match does not start with the line one short.
           canPlayShort={false}
           isSaving={isPending}
-          failure={error ? <SetupFailure error={error} /> : null}
+          failure={failure}
           onSubmit={submit}
         />
       ) : (

@@ -2,6 +2,9 @@ import type { GoalkeeperSlot } from "@meujogo/shared"
 
 export const enteredText = (entered: string, left: string) => `${entered} entrou no lugar de ${left}.`
 
+/** For who was changing the goalkeeper, instead of the way to where they already are. */
+export const GOALKEEPER_CHANGED_TEXT = "O goleiro mudou. Confira e escolha de novo."
+
 export const injuredText = (name: string) => `${name} se machucou.`
 
 /** `goalName` as `goalNameOf` gives it. */

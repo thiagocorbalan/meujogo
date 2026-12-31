@@ -121,11 +121,12 @@ test("changed on another device meanwhile, takes out only who the person saw, an
   api.handlers[ROUTES.next] = () => Response.json(nextMatchOf({ goals }))
   await act(() => api.queryClient.invalidateQueries({ queryKey: nextMatchKey(SLUG, api.session.id) }))
   await pass(50)
-  api.handlers[ROUTES.goalkeeperChanges] = () => refusal(409, "slot_taken", "Esse gol já tem goleiro.")
+  api.handlers[ROUTES.goalkeeperChanges] = () =>
+    refusal(409, "second_goalkeeper", "Esse time já tem goleiro. Use Trocar goleiro.")
   await tap(/AnaTime Amarelo$/)
 
   expect(api.writes()[0]?.body).toMatchObject({ outPlayerId: KIM.id, inPlayerId: ANA.id })
-  expect(screen.getByText("Esse gol já tem goleiro.")).toBeDefined()
+  expect(screen.getByText("O goleiro mudou. Confira e escolha de novo.")).toBeDefined()
   await tap("Lado A")
   expect(screen.getByText("Sai Rey")).toBeDefined()
 })

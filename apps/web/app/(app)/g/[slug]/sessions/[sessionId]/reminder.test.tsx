@@ -1,24 +1,27 @@
-import type { ClosingPreview, GroupRole } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { SettledAccess } from "../../../../../../features/access/resolve-redirect"
 import { groupsAs, SESSION } from "../../../../../../features/group-shell/testing"
-import { refusal, renderInGroup, SLUG, type stubApi } from "../../../../../../features/players/test-support"
+import { refusal, SLUG } from "../../../../../../features/players/test-support"
 import { unratedPlayersQuery } from "../../../../../../features/sessions/closing-queries"
 import {
+  ASK,
+  askToClose,
   champion,
   closed,
   CLOSING_ROUTES as ROUTES,
-  inQuestion,
+  confirm,
+  openSession,
   ranking,
   reminder,
-  stubClosing,
+  seven,
   unrated,
   wait,
+  type Opening,
 } from "../../../../../../features/sessions/closing-test-support"
 import { hear, pass, session, tap } from "../../../../../../features/sessions/next-match-test-support"
-import { later, nextMatchOf } from "../../../../../../features/sessions/test-support"
+import { later } from "../../../../../../features/sessions/test-support"
 import { ACCESS_QUERY_KEY } from "../../../../../../lib/query-client"
 import Page from "./page"
 
@@ -32,9 +35,6 @@ vi.mock("next/navigation", () => ({
 }))
 vi.mock("../../../../../../lib/auth-client", () => ({ authClient: auth }))
 
-const ASK = "Encerrar a sessão"
-const CONFIRM = "Encerrar sessão"
-const seven = { ...ranking, unratedPlayers: unrated("Ana", "Bia", "Caio", "Duda", "Enzo", "Gil", "Hugo") }
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -52,29 +52,11 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-type Options = { role?: GroupRole; preview?: ClosingPreview; handlers?: Parameters<typeof stubApi>[0] }
-
-async function open({ role = "admin", preview, handlers }: Options = {}) {
-  const api = stubClosing(preview, { [ROUTES.next]: () => Response.json(nextMatchOf()), ...handlers })
-  const queryClient = renderInGroup(<Page />, role)
-  await wait()
-  return { ...api, queryClient }
-}
-
-async function ask(options?: Options) {
-  const api = await open(options)
-  await tap(ASK)
-  await wait()
-  return api
-}
-
-async function confirm() {
-  fireEvent.click(inQuestion(CONFIRM))
-  await pass(50)
-}
+const open = (opening?: Opening) => openSession(<Page />, opening)
+const ask = (opening?: Opening) => askToClose(<Page />, opening)
 
 describe("the reminder of who is not rated", () => {
-  async function close(options?: Options) {
+  async function close(options?: Opening) {
     const api = await ask({ preview: seven, ...options })
     await confirm()
     await wait()
@@ -126,7 +108,7 @@ describe("the reminder of who is not rated", () => {
     expect(reminder()).not.toBeNull()
   })
 
-  test.each<[string, Options]>([
+  test.each<[string, Opening]>([
     ["the moderator", { role: "moderator" }],
     ["who closed it with everybody rated", { preview: { ...ranking, unratedPlayers: [] } }],
   ])("is not for %s", async (_, { role, preview = seven }) => {

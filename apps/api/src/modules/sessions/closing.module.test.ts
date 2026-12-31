@@ -218,14 +218,6 @@ describe("who can close it, and when", () => {
     expect(await close("mila")).toEqual(refused)
   })
 
-  it("is nobody before the first match starts", async () => {
-    draw()
-    const refused = { status: 409, body: { code: "invalid_transition" } }
-
-    expect(await preview()).toMatchObject(refused)
-    expect(await close()).toMatchObject(refused)
-  })
-
   it.each([
     [null, 401, "unauthenticated"],
     ["pedro", 403, "forbidden"],

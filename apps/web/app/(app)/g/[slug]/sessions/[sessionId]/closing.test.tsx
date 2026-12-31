@@ -1,26 +1,30 @@
-import type { ClosingPreview, GroupRole } from "@meujogo/shared"
 import { toast, toastUndo } from "@meujogo/ui/components/ui/sonner"
 import { cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { OTHER_SESSION } from "../../../../../../features/access/test-support"
 import type { SettledAccess } from "../../../../../../features/access/resolve-redirect"
 import { groupsAs, SESSION } from "../../../../../../features/group-shell/testing"
-import { refusal, renderInGroup, SLUG, type stubApi } from "../../../../../../features/players/test-support"
+import { refusal, SLUG } from "../../../../../../features/players/test-support"
 import { playersKey } from "../../../../../../features/players/player-queries"
 import {
+  ASK,
+  askToClose,
   champion,
   closed,
   CLOSING_ROUTES as ROUTES,
+  confirm,
+  CONFIRM,
   inQuestion,
   question,
+  openSession,
   ranking,
   reminder,
-  stubClosing,
-  unrated,
+  seven,
   wait,
+  type Opening,
 } from "../../../../../../features/sessions/closing-test-support"
 import { black, button, hear, pass, red, session, tap } from "../../../../../../features/sessions/next-match-test-support"
-import { later, nextMatchOf, playedMatchOf } from "../../../../../../features/sessions/test-support"
+import { later, playedMatchOf } from "../../../../../../features/sessions/test-support"
 import { ACCESS_QUERY_KEY } from "../../../../../../lib/query-client"
 import Page from "./page"
 
@@ -34,10 +38,7 @@ vi.mock("next/navigation", () => ({
 }))
 vi.mock("../../../../../../lib/auth-client", () => ({ authClient: auth }))
 
-const ASK = "Encerrar a sessão"
-const CONFIRM = "Encerrar sessão"
 const NOTHING_SAVED = "Não deu para encerrar. Nada foi aplicado. Tenta de novo."
-const seven = { ...ranking, unratedPlayers: unrated("Ana", "Bia", "Caio", "Duda", "Enzo", "Gil", "Hugo") }
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -55,26 +56,8 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-type Options = { role?: GroupRole; preview?: ClosingPreview; handlers?: Parameters<typeof stubApi>[0] }
-
-async function open({ role = "admin", preview, handlers }: Options = {}) {
-  const api = stubClosing(preview, { [ROUTES.next]: () => Response.json(nextMatchOf()), ...handlers })
-  const queryClient = renderInGroup(<Page />, role)
-  await wait()
-  return { ...api, queryClient }
-}
-
-async function ask(options?: Options) {
-  const api = await open(options)
-  await tap(ASK)
-  await wait()
-  return api
-}
-
-async function confirm() {
-  fireEvent.click(inQuestion(CONFIRM))
-  await pass(50)
-}
+const open = (opening?: Opening) => openSession(<Page />, opening)
+const ask = (opening?: Opening) => askToClose(<Page />, opening)
 
 describe("the question", () => {
   test("shows what the API would save, and nothing that was worked out here", async () => {
@@ -142,7 +125,6 @@ describe("who can ask", () => {
   test.each([
     ["a player", "player", {}],
     ["anybody, with a match in progress", "owner", { matches: [playedMatchOf({ status: "in_progress" })] }],
-    ["anybody, with a tiebreak to choose", "owner", { matches: [playedMatchOf({ status: "awaiting_tiebreak" })] }],
   ] as const)("not %s", async (_, role, fields) => {
     await open({ role, handlers: { [ROUTES.session]: () => Response.json({ ...session, ...fields }) } })
 

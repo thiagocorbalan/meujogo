@@ -1,8 +1,9 @@
-import type { ClosingPreview, Session, SessionResult } from "@meujogo/shared"
-import { screen, within } from "@testing-library/react"
-import { refusal, stubApi } from "../players/test-support"
-import { pass, session, teams } from "./next-match-test-support"
-import { identityOf, SESSIONS_PATH } from "./test-support"
+import type { ClosingPreview, GroupRole, Session, SessionResult } from "@meujogo/shared"
+import { fireEvent, screen, within } from "@testing-library/react"
+import type { ReactNode } from "react"
+import { refusal, renderInGroup, stubApi } from "../players/test-support"
+import { pass, session, tap, teams } from "./next-match-test-support"
+import { identityOf, nextMatchOf, SESSIONS_PATH } from "./test-support"
 
 const [yellow, red, black] = teams
 const PATH = `${SESSIONS_PATH}/${session.id}`
@@ -35,6 +36,11 @@ export const ranking: ClosingPreview = {
 }
 
 export const unrated = (...names: string[]) => names.map((name) => identityOf(name))
+
+export const seven: ClosingPreview = {
+  ...ranking,
+  unratedPlayers: unrated("Ana", "Bia", "Caio", "Duda", "Enzo", "Gil", "Hugo"),
+}
 
 export const result: SessionResult = {
   ...ranking,
@@ -71,3 +77,29 @@ export const inQuestion = (name: string) => within(question()!).getByRole<HTMLBu
 export const reminder = () => screen.queryByRole("dialog", { name: /sem avaliação/ })
 /** Also with the reminder over it. */
 export const champion = () => screen.queryByRole("region", { name: /ampe/, hidden: true })
+
+export const ASK = "Encerrar a sessão"
+export const CONFIRM = "Encerrar sessão"
+
+export type Opening = { role?: GroupRole; preview?: ClosingPreview; handlers?: Parameters<typeof stubApi>[0] }
+
+/** The page of a session between two matches. */
+export async function openSession(page: ReactNode, { role = "admin", preview, handlers }: Opening = {}) {
+  const api = stubClosing(preview, { [CLOSING_ROUTES.next]: () => Response.json(nextMatchOf()), ...handlers })
+  const queryClient = renderInGroup(page, role)
+  await wait()
+  return { ...api, queryClient }
+}
+
+/** The same, with the question open and ready to be confirmed. */
+export async function askToClose(page: ReactNode, opening?: Opening) {
+  const api = await openSession(page, opening)
+  await tap(ASK)
+  await wait()
+  return api
+}
+
+export async function confirm() {
+  fireEvent.click(inQuestion(CONFIRM))
+  await pass(50)
+}

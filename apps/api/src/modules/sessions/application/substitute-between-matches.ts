@@ -41,10 +41,10 @@ export class SubstituteBetweenMatches {
     exchange: ExchangeBetweenMatches
   ): Promise<void> {
     const record = await this.transactions.run(async () => {
-      const { session, notStarted } =
-        exchange.kind === "injury"
-          ? await this.squads.lockForInjury(ref)
-          : await this.squads.lock(ref)
+      const { session, notStarted } = await this.squads.lockFor(
+        exchange.kind,
+        ref
+      )
       requireBetweenMatches(session, await this.matches.listMatches(ref))
       const moves = movesOf(exchange, await this.rosters.read(ref), session)
       const made = await this.ledger.make({ ref, session, notStarted }, moves, {

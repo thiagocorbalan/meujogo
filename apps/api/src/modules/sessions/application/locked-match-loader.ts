@@ -47,10 +47,7 @@ export class LockedMatchLoader {
     type: MatchEvent["type"] | undefined,
     ref: MatchRef
   ): Promise<MatchWithGames> {
-    const locked =
-      type === "injury"
-        ? await this.squads.lockForInjury(ref)
-        : await this.squads.lock(ref)
+    const locked = await this.squads.lockFor(type, ref)
     const { notStarted } = locked
     return { ...(await this.read(ref, locked)), notStarted }
   }

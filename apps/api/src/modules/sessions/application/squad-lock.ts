@@ -1,3 +1,4 @@
+import type { MatchEvent } from "@meujogo/engines"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import { hasNotStarted } from "../domain/session-status.js"
 import type { Session } from "../domain/session.js"
@@ -23,7 +24,14 @@ export class SquadLock {
     return { session, notStarted: [] }
   }
 
-  async lockForInjury(ref: SessionRef): Promise<SessionWithGames> {
+  lockFor(
+    change: MatchEvent["type"] | "permanent" | undefined,
+    ref: SessionRef
+  ): Promise<SessionWithGames> {
+    return change === "injury" ? this.lockWithGames(ref) : this.lock(ref)
+  }
+
+  private async lockWithGames(ref: SessionRef): Promise<SessionWithGames> {
     const locked = await this.openSessions.lockWithNotStarted(ref)
     const session = locked.find(({ id }) => id === ref.sessionId)
     if (!session) throw new NotFoundError()

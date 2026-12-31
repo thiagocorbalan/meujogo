@@ -100,7 +100,8 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
     if (!isKnown(intent, server) || taps.isRepeated(intent, moment.ms)) return IGNORED
 
     const clientEventId = newId()
-    const pending = sender.getPending()
+    const isTimeInDoubt = isInDoubt(server.match, moment)
+    const pending = sender.getSettled(isTimeInDoubt ? null : server.match)
     /** The same command, as it is by what `answer` says of the time. */
     const commandBy = (answer: ReceivedMatch, before: readonly GivenCommand[]) => {
       const recorded = recordedMatch(server, before)
@@ -122,9 +123,8 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
       const undone = recorded.events.find(({ id }) => id === intent.targetId)
       if (undone && !isOfLineup(undone)) taps.forget(undone)
     }
-    const correct: Correction = (match, corrected) => commandBy(match, pending.map(corrected)).given ?? given
-    const isTimeInDoubt = "playedS" in command && isInDoubt(server.match, moment)
-    return { status: "sent", command, settled: sender.add(given, isTimeInDoubt ? correct : undefined) }
+    const correct: Correction = (match, settled) => commandBy(match, pending.map(settled)).given ?? given
+    return { status: "sent", command, settled: sender.add(given, isTimeInDoubt && "playedS" in command ? correct : undefined) }
   }
 
   return {

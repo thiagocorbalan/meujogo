@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { MatchIntent } from "./command-of"
-import { CommandRefused, GatewayUnavailable, SignInRequired, type ReceivedMatch } from "./match-gateway"
+import { AnswerLost, CommandRefused, GatewayUnavailable, SignInRequired, type ReceivedMatch } from "./match-gateway"
 import { arrive, Device } from "./testing/device"
 import { exampleMatch, idOf, instant, PLAYERS } from "./testing/example"
 
@@ -79,6 +79,71 @@ describe("what is given after the clocks of the device came apart", () => {
       { type: "goal", playedS: 95 },
     ])
     expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  describe.each([
+    ["had its clock put 1 h ahead with the page hidden", 3600, 60],
+    ["slept with the page on the screen", 0, 300],
+  ])("goes by the pause that was given in doubt, when it %s", (_, countedS, elapsedS) => {
+    const readAgain = (passedS: number) => {
+      device.ms += passedS * 1000
+      device.read(serverSays(elapsedS + passedS))
+    }
+
+    test.each<[string, () => Promise<void>]>([
+      ["before the server was reached", async () => void isOffline()],
+      [
+        "whose answer was lost",
+        async () => {
+          serverSays(elapsedS)
+          await arrive()
+          device.gateway.answer(new AnswerLost())
+        },
+      ],
+    ])("%s, also once the match on the screen was read again", async (_, fail) => {
+      jump(countedS)
+      isOffline()
+      device.submit({ type: "pause" })
+      await fail()
+      await arrive()
+      readAgain(30)
+      device.submit(goalOf(ANA))
+      device.ms += 10_000
+      device.submit({ type: "resume" })
+      device.ms += 5_000
+      device.submit(goalOf(CAIO))
+      await arrive()
+      while (device.commands.getPending().length > 0) {
+        device.gateway.accept(device.matchWith(device.gateway.sent.at(-1)!, elapsedS + 50))
+        await arrive()
+      }
+
+      expect(device.gateway.sent.slice(-4)).toMatchObject([
+        { type: "pause", playedS: elapsedS },
+        { type: "goal", playedS: elapsedS },
+        { type: "resume", playedS: elapsedS, pausedForS: 40 },
+        { type: "goal", playedS: elapsedS + 5 },
+      ])
+    })
+  })
+
+  test.each([
+    ["is gone", null],
+    ["cannot be read by this person", new CommandRefused("forbidden")],
+  ])("keeps the second that it went with when the match %s, even if it can be read later", async (_, loaded) => {
+    jump(240)
+    device.gateway.loaded = loaded
+    device.submit(goalOf(ANA))
+    await arrive()
+    device.gateway.answer(new AnswerLost())
+    serverSays(60)
+    device.read(serverSays(60))
+    device.submit(goalOf(CAIO))
+    await arrive()
+
+    const [first, second] = device.gateway.sent
+    expect(first).toMatchObject({ playedS: 300 })
+    expect(second).toEqual(first)
   })
 
   test("goes the same way each time that it is tried", async () => {

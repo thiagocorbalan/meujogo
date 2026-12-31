@@ -64,6 +64,7 @@ export function createCommandSender(options: CommandSenderOptions) {
 
   /** With a `correction`, it only goes after the hour of the server is known again. */
   function add(given: GivenCommand, correction?: Correction): Promise<Settlement> {
+    if (correction) doubtful.add(given, correction)
     view.give(given)
     return new Promise((resolve) => {
       const appended = queue.append(given)
@@ -71,7 +72,6 @@ export function createCommandSender(options: CommandSenderOptions) {
       appended.then(
         (one) => {
           if (isClosed) return
-          if (correction) doubtful.add(one.key, correction)
           view.keep(given, one, resolve)
           send()
         },
@@ -185,7 +185,7 @@ export function createCommandSender(options: CommandSenderOptions) {
 
   async function sendOne(one: QueuedCommand, left: readonly QueuedCommand[]): Promise<void> {
     try {
-      const match = await deliver(await doubtful.settled(one))
+      const match = await deliver(await doubtful.settle(one))
       failures = 0
       if (match) await store(match)
       else land(one)
@@ -276,6 +276,11 @@ export function createCommandSender(options: CommandSenderOptions) {
     close,
     getStatus: view.getStatus,
     getPending: view.getShown,
+    /** The same, as they go to the server. With a `match` that is not in doubt, none of them is any more. */
+    getSettled: (match: ReceivedMatch | null) => {
+      if (match) doubtful.settleAll(match)
+      return view.getShown().map(doubtful.asSettled)
+    },
     hasUnsent: () => view.unsent().length > 0,
     subscribe: view.subscribe,
   }

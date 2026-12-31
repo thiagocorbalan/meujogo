@@ -1,36 +1,40 @@
 import type { MatchCommand } from "@meujogo/engines"
 import { idIn } from "./command-ids"
-import type { GivenCommand, QueuedCommand } from "./command-queue"
+import type { GivenCommand } from "./command-queue"
 import { GatewayUnavailable, SignInRequired, type MatchGateway, type ReceivedMatch } from "./match-gateway"
 
-/** Gives the command again as it would be with the hour of `match`, and what was given before it as `corrected` has it. */
-export type Correction = (match: ReceivedMatch, corrected: (given: GivenCommand) => GivenCommand) => GivenCommand
+/** Gives the command again as it would be with the hour of `match`, and what was given before it as `settled` has it. */
+export type Correction = (match: ReceivedMatch, settled: (given: GivenCommand) => GivenCommand) => GivenCommand
 
 /** Given while nobody knew how long ago the last answer of the server was. */
 export function createDoubtfulCommands(gateway: Pick<MatchGateway, "load">) {
   /** In the order that they were given, which each one needs of the ones before it. */
-  const corrections = new Map<number, Correction>()
-  const corrected = new Map<number, GivenCommand>()
+  const corrections = new Map<string, Correction>()
+  /** As each one goes from then on: with another second, the server would take the same id for something else. */
+  const settled = new Map<string, GivenCommand>()
 
-  function correctAll(match: ReceivedMatch): void {
-    const known = new Map([...corrected.values()].map((given) => [nameOf(given.command), given]))
-    for (const [key, correct] of corrections) {
-      const given = correct(match, (one) => known.get(nameOf(one.command)) ?? one)
-      known.set(nameOf(given.command), given)
-      corrected.set(key, given)
-    }
+  function asSettled(given: GivenCommand): GivenCommand {
+    return settled.get(nameOf(given.command)) ?? given
+  }
+
+  /** With an answer that is not in doubt itself. */
+  function settleAll(match: ReceivedMatch): void {
+    corrections.forEach((correct, name) => settled.set(name, correct(match, asSettled)))
     corrections.clear()
   }
 
   return {
-    add: (key: number, correction: Correction) => void corrections.set(key, correction),
-    /** As it has to be sent, always the same after the first time. */
-    async settled(one: QueuedCommand): Promise<GivenCommand> {
-      if (corrections.has(one.key)) {
+    add: (given: GivenCommand, correction: Correction) => void corrections.set(nameOf(given.command), correction),
+    asSettled,
+    settleAll,
+    async settle(given: GivenCommand): Promise<GivenCommand> {
+      const name = nameOf(given.command)
+      if (corrections.has(name)) {
         const match = await gateway.load().catch(whenNotAboutTheMatch)
-        if (match) correctAll(match)
+        if (match) settleAll(match)
+        else if (corrections.delete(name)) settled.set(name, given)
       }
-      return corrected.get(one.key) ?? one
+      return asSettled(given)
     },
   }
 }

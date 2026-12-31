@@ -1,4 +1,4 @@
-import { closingPreviewSchema, type PlayerIdentity, type Session } from "@meujogo/shared"
+import { closingPreviewSchema, type CloseSessionRequest, type PlayerIdentity, type Session } from "@meujogo/shared"
 import { queryOptions, skipToken, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { AccountChangedError, MAYBE_SAVED } from "../../lib/account-errors"
 import { apiGet, apiWrite } from "../../lib/api-client"
@@ -69,15 +69,18 @@ export function unratedPlayersQuery(slug: string, id: string) {
 
 const NOT_CLOSED_TEXT = "A sessão não foi encerrada."
 
-/** Closing it again answers with what was saved, so any try can be repeated. */
+/**
+ * With the ranking that the person confirmed, refused when it is not the one of now. Closing it again answers with what
+ * was saved, so any try can be repeated.
+ */
 export function useCloseSession(slug: string, id: string, email: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: sessionsKey(slug),
-    mutationFn: async () => {
+    mutationFn: async (request: CloseSessionRequest) => {
       const isInDoubt = queryClient.getQueryData<ClosingOutcome>(outcomeKey(id)) === "in_doubt"
       await confirmAccount(queryClient, email, isInDoubt ? MAYBE_SAVED : NOT_CLOSED_TEXT)
-      const session = await closeSession(queryClient, { slug, id, email, isInDoubt })
+      const session = await closeSession(queryClient, { slug, id, email, isInDoubt }, request)
       // Not in `onSuccess`, because the screen that asked can be gone by then.
       if (!isStillSignedIn(queryClient, email)) return
       await storeSession(queryClient, slug, session, email)
@@ -98,10 +101,14 @@ type Closing = {
   isInDoubt: boolean
 }
 
-async function closeSession(queryClient: QueryClient, closing: Closing): Promise<TimedSession> {
+async function closeSession(
+  queryClient: QueryClient,
+  closing: Closing,
+  request: CloseSessionRequest
+): Promise<TimedSession> {
   const { slug, id } = closing
   try {
-    const session = await apiWrite("POST", `${sessionPathOf(slug, id)}/close`, timedSessionSchema)
+    const session = await apiWrite("POST", `${sessionPathOf(slug, id)}/close`, timedSessionSchema, request)
     noteClosed(queryClient, closing)
     return session
   } catch (error) {

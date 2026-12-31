@@ -1,5 +1,5 @@
 import { useId, useState, type RefObject } from "react"
-import type { GroupRole, Session } from "@meujogo/shared"
+import type { ClosingPreview, GroupRole, Session } from "@meujogo/shared"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { HeroAction } from "@meujogo/ui/components/mj/hero"
 import { StandingsTable } from "@meujogo/ui/components/mj/standings-table"
@@ -16,7 +16,7 @@ import { Button } from "@meujogo/ui/components/ui/button"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { ApiError, errorText } from "../../lib/api-client"
+import { ApiError, codeOf, errorText } from "../../lib/api-client"
 import { useSettled } from "../../lib/use-settled"
 import { SaveFailure } from "../courts/save-failure"
 import { SaveButton } from "../forms/save-button"
@@ -28,6 +28,8 @@ import { championsOf, standingsRows } from "./standings-rows"
 
 const LABEL = "Encerrar a sessão"
 const SHOWN_TEAMS = 3
+/** Refused with the question still to be answered, over the ranking of now. */
+const STANDINGS_CHANGED = "standings_changed"
 
 type CloseSessionProps = {
   slug: string
@@ -112,19 +114,26 @@ function ClosingQuestion({ slug, session, closing }: ClosingQuestionProps) {
   const { data, isError, error, isFetching, refetch } = useQuery(closingPreviewQuery(slug, session.id))
   const { outcome } = useClosingOutcome(session.id)
   const preview = isError ? undefined : data
-  const failure = closing.error ?? (isError ? error : null)
+  const hasChanged = codeOf(closing.error) === STANDINGS_CHANGED
+  const readFailure = isError ? error : null
+  // With no ranking to check, the reason is the one of the read.
+  const failure = hasChanged ? (readFailure ?? closing.error) : (closing.error ?? readFailure)
   const failureText = closing.error && closingFailureText(closing.error, { isInDoubt: outcome === "in_doubt" })
-  // The button that confirms takes the place of others.
-  const settled = useSettled(preview ? "preview" : isError ? "failure" : "loading")
+  // The button that confirms takes the place of others, and the ranking the place of another.
+  const settled = useSettled(preview ? JSON.stringify(preview.standings) : isError ? "failure" : "loading")
 
-  function confirm() {
+  function confirm({ standings }: ClosingPreview) {
     if (isSavingSession(queryClient, slug)) return
-    closing.mutate(undefined, {
-      onError: (refusal) => {
-        // The new status, or the new role, closes the question, and the reason would go with it.
-        if (refusal instanceof ApiError && [403, 409].includes(refusal.status)) toast.error(errorText(refusal))
-      },
-    })
+    closing.mutate(
+      { standings },
+      {
+        onError: (refusal) => {
+          if (codeOf(refusal) === STANDINGS_CHANGED) return
+          // The new status, or the new role, closes the question, and the reason would go with it.
+          if (refusal instanceof ApiError && [403, 409].includes(refusal.status)) toast.error(errorText(refusal))
+        },
+      }
+    )
   }
 
   return (
@@ -156,9 +165,9 @@ function ClosingQuestion({ slug, session, closing }: ClosingQuestionProps) {
       <AlertDialogFooter>
         <AlertDialogCancel disabled={closing.isPending}>Continuar</AlertDialogCancel>
         <SaveButton
-          isSaving={closing.isPending || (isError && isFetching)}
+          isSaving={closing.isPending || ((isError || hasChanged) && isFetching)}
           disabled={!preview && !isError}
-          onClick={settled(isError ? () => void refetch() : confirm)}
+          onClick={settled(() => (preview ? confirm(preview) : void refetch()))}
         >
           {isError ? "Tentar de novo" : "Encerrar sessão"}
         </SaveButton>

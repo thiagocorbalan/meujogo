@@ -1,4 +1,4 @@
-import { IDBFactory } from "fake-indexeddb"
+import { IDBDatabase, IDBFactory } from "fake-indexeddb"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { MatchCommand } from "@meujogo/engines"
 import type { GivenCommand } from "../application/command-queue"
@@ -149,16 +149,20 @@ describe("two tabs", () => {
         this.name = name
         channels.push(this)
       }
-      postMessage() {
-        channels.filter((one) => one !== this && (one as { name?: string }).name === this.name).forEach((one) => one.dispatchEvent(new Event("message")))
+      postMessage(data: unknown) {
+        channels.filter((one) => one !== this && (one as { name?: string }).name === this.name).forEach((one) => one.dispatchEvent(new MessageEvent("message", { data })))
+      }
+      close() {
+        channels.splice(channels.indexOf(this), 1)
       }
     })
     const [queue, other, ofAnother] = [OWNER, OWNER, { ...OWNER, accountId: "u2" }].map(createDeviceCommandQueue)
     const [onChange, onOtherAccount] = [vi.fn(), vi.fn()]
     other!.subscribe(onChange)
     ofAnother!.subscribe(onOtherAccount)
-    await queue!.append(given())
-    expect(onChange).toHaveBeenCalledOnce()
+    const { key } = await queue!.append(given())
+    await queue!.reject(key, "not_found", [])
+    expect(onChange.mock.calls).toEqual([[null], [{ key, code: "not_found" }]])
     expect(onOtherAccount).not.toHaveBeenCalled()
 
     expect(await queue!.runAsOnlySender(async () => "sent")).toBe("sent")
@@ -167,6 +171,8 @@ describe("two tabs", () => {
     const [mine, theirs, another] = request.mock.calls.map(([name]) => name)
     expect(theirs).toBe(mine)
     expect(another).not.toBe(mine)
+    ofAnother!.close()
+    expect(channels).toHaveLength(2)
   })
 
   test("without locks, or without a way to tell each other, still send", async () => {
@@ -175,6 +181,16 @@ describe("two tabs", () => {
 
     expect(await createDeviceCommandQueue(OWNER).runAsOnlySender(async () => "sent")).toBe("sent")
   })
+})
+
+test("closed, lets the storage go and leaves there what it has", async () => {
+  const queue = createDeviceCommandQueue(OWNER)
+  await queue.append(given())
+  const close = vi.spyOn(IDBDatabase.prototype, "close")
+  queue.close()
+  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce())
+
+  expect(await stored()).toHaveLength(1)
 })
 
 describe("a device that does not help", () => {

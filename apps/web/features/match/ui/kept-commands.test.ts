@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/react-query"
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
 import { forgetSignedOutAccount } from "../../access/sign-out"
 import { keptCommands } from "./kept-commands"
 
@@ -18,7 +18,9 @@ test("are the same each time that the match opens, and only for that match and a
 test("go away with the data of the account", () => {
   const client = new QueryClient()
   const commands = keptCommands(client, place, ACCOUNT_ID)
+  const close = vi.spyOn(commands, "close")
   forgetSignedOutAccount(client)
 
+  expect(close).toHaveBeenCalledOnce()
   expect(keptCommands(client, place, ACCOUNT_ID)).not.toBe(commands)
 })

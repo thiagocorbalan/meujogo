@@ -1,7 +1,7 @@
 import type { DeviceMoment } from "../../../lib/server-clock"
 import { isVoided } from "./build-match-view"
 import { createCommandDelivery } from "./command-delivery"
-import type { CommandQueue, GivenCommand, QueuedCommand, QueuedCommands } from "./command-queue"
+import type { CommandQueue, GivenCommand, QueuedCommand, QueuedCommands, RejectionElsewhere } from "./command-queue"
 import { CommandRefused, GatewayUnavailable, SignInRequired, type MatchGateway, type ReceivedMatch } from "./match-gateway"
 import { dependentsOf, isExpired, isForgettable } from "./queue-rules"
 import { createSendingStops, type SendingStopsOptions } from "./sending-stops"
@@ -35,6 +35,9 @@ export type CommandSenderOptions = SendingStopsOptions & {
   onRejected: RefusedCommandsOptions["onRejected"]
 }
 
+/** Until it is `ready`, the score can be missing what was given before. */
+export type QueueStatus = "reading" | "ready" | "failed"
+
 export type CommandSender = ReturnType<typeof createCommandSender>
 
 /** Keeps each command on the device and sends one at a time, in the order they were given, for as long as it takes. */
@@ -49,26 +52,46 @@ export function createCommandSender(options: CommandSenderOptions) {
   const unkept = new Set<GivenCommand>()
   /** With an answer, even if the device could not take them out of the queue yet. */
   const answered = new Set<number>()
-  const waiting = new Map<number, (settlement: Settlement) => void>()
+  /** Given in this page. */
+  const waiting = new Map<number, { one: QueuedCommand; resolve: (settlement: Settlement) => void }>()
+  let status: QueueStatus = "reading"
+  let isClosed = false
   let lastTurn: Promise<unknown> = Promise.resolve()
+  let lastAppend: Promise<unknown> = Promise.resolve()
   let isAsked = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let failures = 0
 
-  queue.subscribe(() => void followOtherTab().catch(() => {}))
+  const stopFollowing = queue.subscribe((rejection) => void followOtherTab(rejection).catch(() => {}))
+  void open()
 
   function publish(): void {
     pending = [...kept.filter(({ key }) => !answered.has(key)), ...unkept]
     listeners.forEach((listener) => listener())
   }
 
+  /** Whatever another tab is sending meanwhile. */
+  async function open(): Promise<void> {
+    status = "reading"
+    try {
+      await refresh()
+    } catch {
+      if (isClosed) return
+      status = "failed"
+      publish()
+    }
+  }
+
   function add(given: GivenCommand): Promise<Settlement> {
     unkept.add(given)
     publish()
     return new Promise((resolve) => {
-      queue.append(given).then(
+      const appended = queue.append(given)
+      lastAppend = Promise.allSettled([lastAppend, appended])
+      appended.then(
         (one) => {
-          waiting.set(one.key, resolve)
+          if (isClosed) return
+          waiting.set(one.key, { one, resolve })
           unkept.delete(given)
           if (!kept.some(({ key }) => key === one.key)) kept = [...kept, one]
           publish()
@@ -85,9 +108,14 @@ export function createCommandSender(options: CommandSenderOptions) {
     })
   }
 
+  function sendAgain(): void {
+    if (status === "failed") void open()
+    send()
+  }
+
   /** Goes through the queue again, now. */
   function send({ isRepeated = false } = {}): void {
-    if (isAsked) return
+    if (isAsked || isClosed) return
     isAsked = true
     void inTurn(async () => {
       isAsked = false
@@ -151,6 +179,7 @@ export function createCommandSender(options: CommandSenderOptions) {
 
   function tryLater(): void {
     clearTimeout(timer)
+    if (isClosed) return
     timer = setTimeout(() => send({ isRepeated: true }), Math.min(FIRST_WAIT_MS * 2 ** failures, LONGEST_WAIT_MS))
     failures += 1
   }
@@ -205,7 +234,7 @@ export function createCommandSender(options: CommandSenderOptions) {
     ones.forEach(({ key }) => answered.add(key))
     publish()
     for (const { key } of ones) {
-      waiting.get(key)?.(settlement)
+      waiting.get(key)?.resolve(settlement)
       waiting.delete(key)
     }
   }
@@ -227,29 +256,53 @@ export function createCommandSender(options: CommandSenderOptions) {
 
   async function refresh(): Promise<QueuedCommands> {
     const read = await queue.read()
+    if (isClosed) return read
+    read.rejected.forEach((one) => refused.learn(one, one, waiting.has(one.key)))
     kept = read.pending
+    status = "ready"
     publish()
-    for (const [key, resolve] of waiting) {
-      if (kept.some((one) => one.key === key)) continue
+    for (const [key, { one, resolve }] of waiting) {
+      if (kept.some((left) => left.key === key)) continue
       waiting.delete(key)
-      stops.sent({ isJustGiven: true })
-      resolve({ isDone: true, match: null })
+      const error = refused.reasonOf(one)
+      if (!error) stops.sent({ isJustGiven: true })
+      resolve(error ? { isDone: false, error } : { isDone: true, match: null })
     }
     return read
   }
 
   /** What it sent leaves this screen only with the match that has it. */
-  async function followOtherTab(): Promise<void> {
+  async function followOtherTab(rejection: RejectionElsewhere | null): Promise<void> {
+    const one = rejection && kept.find(({ key }) => key === rejection.key)
+    const hasToTell = one ? refused.learn(one, rejection, waiting.has(one.key)) : false
     const { pending: left } = await queue.read()
     const isSentThere = kept.some(({ key }) => !answered.has(key) && !left.some((one) => one.key === key))
     if (isSentThere) await reread().catch(() => {})
     await refresh()
+    if (hasToTell && canSend()) await refused.tell()
+  }
+
+  /** What waits stays on the device, for when the account is back. */
+  function close(): void {
+    isClosed = true
+    status = "reading"
+    clearTimeout(timer)
+    stopFollowing()
+    listeners.clear()
+    waiting.clear()
+    unkept.clear()
+    kept = []
+    pending = []
+    // An answer on its way still takes its command out.
+    void Promise.allSettled([lastTurn, lastAppend]).then(() => queue.close())
   }
 
   return {
     add,
-    send: () => send(),
+    send: sendAgain,
     finish,
+    close,
+    getStatus: () => status,
     getPending: () => pending,
     subscribe(onChange: () => void): () => void {
       listeners.add(onChange)

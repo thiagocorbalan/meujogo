@@ -25,7 +25,12 @@ const UNDO_REFUSALS: readonly string[] = ["not_last_event", "place_taken"]
 
 /** The commands of a match, with what is on its way. */
 export function keptCommands(queryClient: QueryClient, place: MatchPlace, accountId: string): MatchCommands<InSession> {
-  return keptOf(queryClient, { kind: KEY, place, accountId }, (isKept) => commandsOf(queryClient, place, accountId, isKept))
+  return keptOf(
+    queryClient,
+    { kind: KEY, place, accountId },
+    (isKept) => commandsOf(queryClient, place, accountId, isKept),
+    (commands) => commands.close()
+  )
 }
 
 /** Sends what the account left on this device in any match, whatever the screen that is open. */

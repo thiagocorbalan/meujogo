@@ -19,8 +19,9 @@ const FATIGUE: LineupIntent = {
 
 let device: Device
 
-beforeEach(() => {
+beforeEach(async () => {
   device = new Device({ server: { squad: exampleSquad() } })
+  await arrive()
 })
 
 const idsOf = (side: "a" | "b") => device.shown.teams[side].players.map(({ id }) => id)

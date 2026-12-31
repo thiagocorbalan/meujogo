@@ -23,6 +23,9 @@ export type QueuedCommands = {
   readonly rejected: readonly RejectedCommand[]
 }
 
+/** Whoever gave it may be waiting for its answer in this tab. */
+export type RejectionElsewhere = Pick<RejectedCommand, "key" | "code">
+
 /** What one account gave to one match and has no answer yet. */
 export interface CommandQueue {
   /** Only once it is safe there. When it could not be kept, rejects, and nothing of it stays. */
@@ -36,6 +39,8 @@ export interface CommandQueue {
   dismissRejected(keys: readonly number[]): Promise<void>
   /** Waits while another tab is sending for the same account and match. */
   runAsOnlySender<Result>(send: () => Promise<Result>): Promise<Result>
-  /** When another tab changed it. */
-  subscribe(onChange: () => void): () => void
+  /** When another tab changed it, with what it says that was rejected there. */
+  subscribe(onChange: (rejection: RejectionElsewhere | null) => void): () => void
+  /** Nobody will use it any more in this page. What is on the device stays there. */
+  close(): void
 }

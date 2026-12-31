@@ -151,10 +151,10 @@ const cacheOf = (queryClient: QueryClient) =>
 
 test("a whole match works, and nothing of it leaves the screen", async () => {
   vi.stubGlobal("indexedDB", new IDBFactory())
-  const openDatabase = vi.spyOn(indexedDB, "open")
   const { queryClient, reads, writes } = await open()
   playForReal(queryClient)
   await settle()
+  const openDatabase = vi.spyOn(indexedDB, "open")
   const cached = cacheOf(queryClient)
   const stored = JSON.stringify(window.localStorage)
 

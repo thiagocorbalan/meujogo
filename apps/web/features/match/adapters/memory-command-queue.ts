@@ -28,5 +28,6 @@ export function createMemoryCommandQueue(): CommandQueue {
     },
     runAsOnlySender: (send) => send(),
     subscribe: () => () => {},
+    close: () => {},
   }
 }

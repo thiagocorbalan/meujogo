@@ -21,10 +21,10 @@ const stopIdOf = (matchId: string) => `unsent ${matchId}`
 
 /** What waits on the device is on the score of this screen and of no other, so whoever gave it has to know. */
 export function tellStop(matchId: string, { error, pending: { length: count }, isRepeated }: SendingStop): void {
-  if (count === 0 || isRepeated) return
   const reason = toAppError(error)
   // Read by the other account, which cannot know that there is something of this one.
   if (reason instanceof AccountChangedError) return warnMaybeSaved()
+  if (count === 0 || isRepeated) return
   const text = isSessionOver(reason) ? `${toSendText(count)}. ${SESSION_OVER_TEXT}` : `Sem conexão · ${toSendText(count)}`
   toastFailure(text, { id: stopIdOf(matchId) })
 }

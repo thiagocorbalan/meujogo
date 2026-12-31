@@ -1,4 +1,4 @@
-import type { CommandQueue, GivenCommand, QueuedCommand, RejectedCommand } from "../command-queue"
+import type { CommandQueue, GivenCommand, QueuedCommand, RejectedCommand, RejectionElsewhere } from "../command-queue"
 
 type Change = "append" | "settle" | "reject" | "dismissRejected"
 
@@ -8,8 +8,9 @@ export class FakeQueue implements CommandQueue {
   rejected: readonly RejectedCommand[] = []
   /** The changes that the device cannot write now. */
   readonly failing = new Set<Change>()
+  isClosed = false
   private count = 0
-  private readonly listeners = new Set<() => void>()
+  private readonly listeners = new Set<(rejection: RejectionElsewhere | null) => void>()
   private lastSender: Promise<unknown> = Promise.resolve()
 
   async append(given: GivenCommand): Promise<QueuedCommand> {
@@ -33,6 +34,7 @@ export class FakeQueue implements CommandQueue {
     const one = this.pending.find((queued) => queued.key === key)
     this.pending = this.pending.filter((queued) => queued !== one && !dependents.includes(queued.key))
     if (one) this.rejected = [...this.rejected, { ...one, code }]
+    this.listeners.forEach((listener) => listener({ key, code }))
   }
 
   async dismissRejected(keys: readonly number[]): Promise<void> {
@@ -46,14 +48,18 @@ export class FakeQueue implements CommandQueue {
     return turn
   }
 
-  subscribe(onChange: () => void): () => void {
+  subscribe(onChange: (rejection: RejectionElsewhere | null) => void): () => void {
     this.listeners.add(onChange)
     return () => void this.listeners.delete(onChange)
   }
 
+  close(): void {
+    this.isClosed = true
+  }
+
   /** What another tab did gets known here. */
   tellOtherTabs(): void {
-    this.listeners.forEach((listener) => listener())
+    this.listeners.forEach((listener) => listener(null))
   }
 
   private write(change: Change): void {

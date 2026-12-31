@@ -11,8 +11,9 @@ const { ANA, BIA, CAIO } = PLAYERS
 
 let device: Device
 
-beforeEach(() => {
+beforeEach(async () => {
   device = new Device()
+  await arrive()
 })
 
 const goalOf = (playerId: string): MatchIntent => ({ type: "goal", playerId, isPenalty: false })
@@ -141,8 +142,9 @@ test("of two answers out of order, the one with the newest hour of the server is
   expect(newestMatch(older, newer)).toBe(newer)
 })
 
-test("before the rules of the session are known, only the clock and the end can be asked", () => {
+test("before the rules of the session are known, only the clock and the end can be asked", async () => {
   device = new Device({ server: { assistsEnabled: undefined } })
+  await arrive()
   expect(device.commands.submit(goalOf(ANA))).toEqual({ status: "ignored" })
 
   device.submit({ type: "finish" })

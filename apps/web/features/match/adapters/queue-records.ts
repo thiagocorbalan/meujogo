@@ -6,6 +6,8 @@ const secondsSchema = z.int().min(0)
 /** Letters, numbers and hyphens, so that an e-mail never passes for one. */
 const nameSchema = z.string().regex(/^[\w-]+$/)
 
+const codeSchema = z.string().regex(/^[a-z][a-z0-9_]*$/)
+
 const clockShape = { clientEventId: z.uuid(), playedS: secondsSchema }
 const seenShape = { ...clockShape, seenPauses: z.array(z.uuid()) }
 const squadSchema = z.strictObject({
@@ -76,7 +78,7 @@ export const newRecordSchema = z.strictObject({
   givenAtMs: z.number(),
   givenAtWallMs: z.number(),
   /** `null` until the server says that it does not hold. */
-  refusalCode: z.string().nullable(),
+  refusalCode: codeSchema.nullable(),
 })
 
 const recordSchema = newRecordSchema.extend({ key: z.int() })
@@ -95,3 +97,6 @@ export function queuedOf({ key, command, givenAtMs, givenAtWallMs }: CommandReco
 export function rejectedOf(record: CommandRecord): RejectedCommand | null {
   return record.refusalCode === null ? null : { ...queuedOf(record), code: record.refusalCode }
 }
+
+/** What another tab says that was rejected there. */
+export const rejectionElsewhereSchema = z.strictObject({ key: z.int(), code: codeSchema })

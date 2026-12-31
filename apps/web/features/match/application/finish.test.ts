@@ -11,8 +11,9 @@ const goalOf = (playerId: string): MatchIntent => ({ type: "goal", playerId, isP
 
 let device: Device
 
-beforeEach(() => {
+beforeEach(async () => {
   device = new Device()
+  await arrive()
 })
 
 describe("the end of the match", () => {
@@ -39,9 +40,9 @@ describe("the end of the match", () => {
   })
 
   test("is refused when its turn finds in the queue what another tab gave, which goes instead", async () => {
-    const { command } = new Device({ firstId: 201 }).submit(goalOf(ANA))
+    const command: MatchCommand = { type: "goal", clientEventId: idOf(9), playedS: 60, seenPauses: [], playerId: ANA, isPenalty: false }
     const { settled } = device.submit({ type: "finish" })
-    await device.queue.append({ command: command as MatchCommand, givenAtMs: Date.parse(instant(60)), givenAtWallMs: device.ms })
+    await device.queue.append({ command, givenAtMs: Date.parse(instant(60)), givenAtWallMs: device.ms })
 
     expect(await settled).toMatchObject({ isDone: false, error: { code: COMMANDS_PENDING } })
     await arrive()

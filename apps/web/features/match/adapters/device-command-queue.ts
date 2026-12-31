@@ -1,7 +1,7 @@
 import type { CommandQueue } from "../application/command-queue"
 import { isForgettable } from "../application/queue-rules"
 import { createMemoryCommandQueue } from "./memory-command-queue"
-import { newRecordSchema, queuedOf, recordOf, rejectedOf, type CommandRecord } from "./queue-records"
+import { newRecordSchema, queuedOf, recordOf, rejectedOf, rejectionElsewhereSchema, type CommandRecord } from "./queue-records"
 
 const DATABASE = "meujogo-match"
 const VERSION = 1
@@ -57,7 +57,7 @@ export function createDeviceCommandQueue(owner: QueueOwner): CommandQueue {
           if (record) commands.put({ ...record, refusalCode: code })
         }
       })
-      channel?.postMessage(null)
+      channel?.postMessage({ key, code })
     },
     dismissRejected: (keys) => onDevice.settle(keys),
   }
@@ -80,8 +80,13 @@ export function createDeviceCommandQueue(owner: QueueOwner): CommandQueue {
     // Without locks two tabs can send the same command, and the server takes it once.
     runAsOnlySender: (send) => (navigator.locks ? navigator.locks.request(name, send) : send()),
     subscribe(onChange) {
-      channel?.addEventListener("message", onChange)
-      return () => channel?.removeEventListener("message", onChange)
+      const listen = ({ data }: MessageEvent<unknown>) => onChange(rejectionElsewhereSchema.safeParse(data).data ?? null)
+      channel?.addEventListener("message", listen)
+      return () => channel?.removeEventListener("message", listen)
+    },
+    close() {
+      channel?.close()
+      storage.close()
     },
   }
 }

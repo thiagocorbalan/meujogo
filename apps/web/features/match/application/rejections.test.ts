@@ -13,8 +13,9 @@ const refusal = (code: string) => ({ status: "rejected", code, message: `por ${c
 
 let device: Device
 
-beforeEach(() => {
+beforeEach(async () => {
   device = new Device()
+  await arrive()
 })
 
 const told = () => device.told.rejections.map(({ error, commands }) => [error.code, commands.map(({ command }) => command.type)])

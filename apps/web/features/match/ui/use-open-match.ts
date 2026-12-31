@@ -39,6 +39,7 @@ export function useOpenMatch(place: MatchPlace, accountId: string) {
   const queryClient = useQueryClient()
   const [commands] = useState(() => keptCommands(queryClient, place, accountId))
   const pending = useSyncExternalStore(commands.subscribe, commands.getPending, commands.getPending)
+  const queueStatus = useSyncExternalStore(commands.subscribe, commands.getQueueStatus, commands.getQueueStatus)
   const { data: match, error, isFetchedAfterMount, refetch } = useQuery(matchQuery(place))
   const night = useQuery(sessionQuery(place.slug, place.sessionId))
   const assistsEnabled = night.data?.config.assistsEnabled
@@ -63,5 +64,17 @@ export function useOpenMatch(place: MatchPlace, accountId: string) {
     }
   }
 
-  return { view: match && viewOf({ match, assistsEnabled, squad }), night, error, reload: () => void refetch() }
+  function reload(): void {
+    void refetch()
+    commands.sendPending()
+  }
+
+  // Without what is on the device, the score could be wrong.
+  const isReading = match && queueStatus !== "ready"
+  return {
+    view: isReading ? undefined : match && viewOf({ match, assistsEnabled, squad }),
+    night,
+    hasFailed: isReading ? queueStatus === "failed" : error !== null,
+    reload,
+  }
 }

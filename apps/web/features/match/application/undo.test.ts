@@ -13,9 +13,10 @@ const UNDO = undoOf(FIRST_ID)
 let device: Device
 let elapsed: number
 
-beforeEach(() => {
+beforeEach(async () => {
   device = new Device()
   elapsed = 60
+  await arrive()
 })
 
 /** The match once the server took the command. */

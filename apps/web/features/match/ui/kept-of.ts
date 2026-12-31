@@ -10,7 +10,9 @@ type KeptKey = { kind: string; place: MatchPlace; accountId: string }
 export function keptOf<Kept>(
   queryClient: QueryClient,
   { kind, place, accountId }: KeptKey,
-  create: (isKept: () => boolean) => Kept
+  create: (isKept: () => boolean) => Kept,
+  /** Runs when it is thrown away. */
+  close?: (kept: Kept) => void
 ): Kept {
   const queryKey = [kind, accountId, place.slug, place.sessionId, place.matchId]
   const kept = queryClient.getQueryData<Kept>(queryKey)
@@ -18,6 +20,13 @@ export function keptOf<Kept>(
   const created = create(() => queryClient.getQueryData<unknown>(queryKey) === created)
   queryClient.setQueryDefaults([kind], { gcTime: Infinity })
   queryClient.setQueryData<unknown>(queryKey, created)
+  if (close) {
+    const stop = queryClient.getQueryCache().subscribe(({ type, query }) => {
+      if (type !== "removed" || query.state.data !== created) return
+      stop()
+      close(created)
+    })
+  }
   return created
 }
 

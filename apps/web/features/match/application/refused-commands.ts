@@ -1,6 +1,6 @@
 import type { MatchCommand } from "@meujogo/engines"
 import type { DeviceMoment } from "../../../lib/server-clock"
-import type { CommandQueue, QueuedCommand, RejectedCommand } from "./command-queue"
+import type { CommandQueue, QueuedCommand, RejectedCommand, RejectionElsewhere } from "./command-queue"
 import { CommandRefused } from "./match-gateway"
 import { dependsOn, isForgettable } from "./queue-rules"
 
@@ -20,7 +20,7 @@ export type RefusedCommandsOptions = {
 /** What never went in, until the person is told why. */
 export function createRefusedCommands({ queue, now, onRejected }: RefusedCommandsOptions) {
   const lost: MatchCommand[] = []
-  /** The device could not write down that they were rejected. */
+  /** Not written down on the device as rejected, or already told by another tab. */
   let unwritten: readonly RejectedCommand[] = []
   const reasons = new Map<number, CommandRefused>()
   const telling = new Set<number>()
@@ -38,12 +38,32 @@ export function createRefusedCommands({ queue, now, onRejected }: RefusedCommand
     }
   }
 
+  /** The tab that sent it may have told it already, but not to who gave it here. Gives whether that is left to do. */
+  function learn(one: QueuedCommand, { code }: RejectionElsewhere, isGivenHere: boolean): boolean {
+    if (reasons.has(one.key)) return false
+    lost.push(one.command)
+    reasons.set(one.key, new CommandRefused(code))
+    if (isGivenHere) unwritten = [...unwritten, { ...one, code }]
+    return isGivenHere
+  }
+
+  /** Why it did not go in, when that is known. */
+  function reasonOf({ key, command }: QueuedCommand): CommandRefused | null {
+    return reasons.get(key) ?? (isLost(command) ? new CommandRefused("not_found") : null)
+  }
+
+  /** Whether it made sense only with one that never went in. */
+  function isLost(command: MatchCommand): boolean {
+    return lost.some((other) => dependsOn(command, other))
+  }
+
   async function tell(): Promise<void> {
     const { rejected } = await queue.read()
     const { wallMs } = now()
     const old = rejected.filter((one) => isForgettable(one, wallMs)).map(({ key }) => key)
     if (old.length > 0) await queue.dismissRejected(old)
-    const untold = [...rejected, ...unwritten].filter(({ key }) => !old.includes(key) && !telling.has(key))
+    const known = new Map([...unwritten, ...rejected].map((one) => [one.key, one]))
+    const untold = [...known.values()].filter(({ key }) => !old.includes(key) && !telling.has(key))
     for (const code of new Set(untold.map((one) => one.code))) {
       const commands = untold.filter((one) => one.code === code)
       const error = commands.map(({ key }) => reasons.get(key)).find((known) => known !== undefined) ?? new CommandRefused(code)
@@ -66,9 +86,10 @@ export function createRefusedCommands({ queue, now, onRejected }: RefusedCommand
   return {
     add,
     tell,
+    learn,
+    reasonOf,
+    isLost,
     /** Never got to the queue, and takes along what was given about it. */
     lose: (command: MatchCommand) => void lost.push(command),
-    /** Whether it made sense only with one that never went in. */
-    isLost: (command: MatchCommand) => lost.some((other) => dependsOn(command, other)),
   }
 }

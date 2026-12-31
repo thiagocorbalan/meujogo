@@ -3,7 +3,7 @@ import { serverTimeAt } from "../../../lib/server-clock"
 import { changeOf, recordedMatch, type ServerState } from "./build-match-view"
 import { commandOf, isEventIntent, isOfLineup, type CommandIntent, type MatchIntent } from "./command-of"
 import type { GivenCommand } from "./command-queue"
-import { COMMANDS_PENDING, createCommandSender, type CommandSenderOptions, type Settlement } from "./command-sender"
+import { COMMANDS_PENDING, createCommandSender, type CommandSenderOptions, type QueueStatus, type Settlement } from "./command-sender"
 import { AnswerLost, CommandRefused, type GatewayCommand, type MatchCapabilities, type MatchGateway } from "./match-gateway"
 import { stateOf } from "./match-state"
 
@@ -46,7 +46,11 @@ export type MatchCommands<Capabilities extends MatchCapabilities = MatchCapabili
   sendPending: () => void
   /** Given and without an answer yet, in order. */
   getPending: () => readonly GivenCommand[]
+  /** Until it is `ready`, nothing is taken, and `sendPending` reads again what failed to be read. */
+  getQueueStatus: () => QueueStatus
   subscribe: (onChange: () => void) => () => void
+  /** Forgets it all in this page, when the account is no longer in it. */
+  close: () => void
 }
 
 const NOBODY: Asker = { isAwaited: () => false }
@@ -62,7 +66,7 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
 
   function submit(intent: MatchIntent, asker = NOBODY): Submission {
     const server = readServer()
-    if (!server) return IGNORED
+    if (!server || sender.getStatus() !== "ready") return IGNORED
     return intent.type === "finish" ? finish(asker) : give(intent, server, asker)
   }
 
@@ -113,6 +117,8 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
     submit,
     sendPending: sender.send,
     getPending: sender.getPending,
+    getQueueStatus: sender.getStatus,
+    close: sender.close,
     subscribe: sender.subscribe,
   }
 }

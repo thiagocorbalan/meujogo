@@ -14,9 +14,10 @@ const OFFLINE = new GatewayUnavailable()
 
 let device: Device
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers()
   device = new Device()
+  await arrive()
 })
 
 afterEach(() => {

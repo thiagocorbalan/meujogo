@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
+import { addLateGoal } from "./add-late-goal.ts"
 import { applyMatchCommand } from "./apply-match-command.ts"
+import { correctEvent } from "./correct-event.ts"
 import type { Injure, Substitute } from "./substitute.ts"
 import { PAUSE_1, clockWith, pause, second } from "./testing/clocks.ts"
 import {
@@ -170,6 +172,55 @@ describe("a pause that arrives after the change and takes back played time", () 
     expect(stateOf(scored).events.at(-1)).toEqual(
       goal({ playerId: "gil", minuteS: playedS })
     )
+  })
+
+  describe("for who had left", () => {
+    /** Bia left at 100, and the time stopped from 40 to 105. */
+    const scores = (playerId: string, playedS: number) => ({
+      ...{ type: "goal" as const, clientEventId: "goal-2", playerId, playedS },
+      ...{ isPenalty: false, seenPauses: [PAUSE_1] },
+    })
+
+    it("refuses a new goal, or one that the admin adds", () => {
+      const state = paused(105)
+      const refusal = refusedAs("player_not_on_field")
+      expect(applyMatchCommand(state, scores("bia", 45), second(112))).toEqual(
+        refusal
+      )
+      const assisted = { ...scores("ana", 45), assistPlayerId: "bia" }
+      expect(applyMatchCommand(state, assisted, second(112))).toEqual(refusal)
+      const late = { ...scores("bia", 45), minuteS: 45, assistPlayerId: null }
+      expect(addLateGoal(state, late, second(112))).toEqual(refusal)
+    })
+
+    it("keeps correcting the goals from before the pause arrived", () => {
+      const recorded = goal({ playerId: "bia", minuteS: 95 })
+      const state = { ...paused(105), events: [recorded] }
+      const corrected = {
+        ...{ type: "goal" as const, clientEventId: "goal-2" },
+        ...{ playerId: "bia", isPenalty: true },
+      }
+      const correction = { eventId: recorded.clientEventId, corrected }
+      const { events } = stateOf(correctEvent(state, correction, second(112)))
+      expect(events.at(-1)).toMatchObject({ playerId: "bia", minuteS: 95 })
+    })
+  })
+
+  it("lets the admin add a goal of who came in and was there at the end", () => {
+    const state = paused(105)
+    const ended = {
+      ...state,
+      clock: { ...state.clock, endedAt: second(112) },
+      stays: state.stays.map((one) => ({
+        ...one,
+        leftAtS: one.leftAtS ?? Math.max(one.enteredAtS, 47),
+      })),
+    }
+    const late = {
+      ...{ type: "goal" as const, clientEventId: "goal-2", playerId: "gil" },
+      ...{ minuteS: 45, isPenalty: false },
+    }
+    expect(addLateGoal(ended, late, second(200)).accepted).toBe(true)
   })
 
   it("can still be undone", () => {

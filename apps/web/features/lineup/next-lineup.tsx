@@ -1,6 +1,7 @@
-import { useRef, useState } from "react"
+import { useRef } from "react"
 import type { Session } from "@meujogo/shared"
 import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
+import { useOpenedSheet } from "../forms/use-opened-sheet"
 import type { Pair } from "../sessions/next-match-view"
 import { NextGoalkeeperSheet } from "./next-goalkeeper-sheet"
 import { NextSubstitutionSheet } from "./next-substitution-sheet"
@@ -24,24 +25,15 @@ export type LineupDialogProps = Pick<NextLineupProps, "slug" | "session" | "emai
   finalFocus: () => HTMLElement | null
 }
 
-/** `number` is another one each time that something opens. */
-type OpenedSheet = { number: number; isOpen: boolean; name: "substitution" | "goalkeeper" }
-
 /** Who changes between two matches. */
 export function NextLineup({ pair, isBusy, ...props }: NextLineupProps) {
-  const [sheet, setSheet] = useState<OpenedSheet | null>(null)
+  const { sheet, ...sheets } = useOpenedSheet<"substitution" | "goalkeeper">()
   const substituteRef = useRef<HTMLButtonElement>(null)
   const goalkeeperRef = useRef<HTMLButtonElement>(null)
   const canChangeGoalkeeper = pair !== null && props.session.config.goalkeeperMode !== "none"
-  if (sheet?.name === "goalkeeper" && !canChangeGoalkeeper) setSheet(null)
+  if (sheet?.name === "goalkeeper" && !canChangeGoalkeeper) sheets.discard()
 
-  const open = (name: OpenedSheet["name"]) => () =>
-    setSheet((current) => ({ number: (current?.number ?? 0) + 1, isOpen: true, name }))
-  const dialog = sheet && {
-    ...props,
-    isOpen: sheet.isOpen,
-    onClose: () => setSheet((current) => current && { ...current, isOpen: false }),
-  }
+  const dialog = sheet && { ...props, isOpen: sheet.isOpen, onClose: sheets.close }
 
   return (
     <>
@@ -51,10 +43,10 @@ export function NextLineup({ pair, isBusy, ...props }: NextLineupProps) {
           title="Substituir jogador"
           chevron
           disabled={isBusy}
-          onClick={open("substitution")}
+          onClick={() => sheets.open("substitution")}
         />
         {canChangeGoalkeeper ? (
-          <ListRow buttonRef={goalkeeperRef} title="Trocar goleiro" chevron disabled={isBusy} onClick={open("goalkeeper")} />
+          <ListRow buttonRef={goalkeeperRef} title="Trocar goleiro" chevron disabled={isBusy} onClick={() => sheets.open("goalkeeper")} />
         ) : null}
       </ListGroup>
       {dialog && sheet.name === "substitution" ? (

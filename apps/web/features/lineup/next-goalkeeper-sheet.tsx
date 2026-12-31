@@ -1,11 +1,10 @@
 import { useState } from "react"
-import { goalkeeperSlots, teamDefendedBy } from "@meujogo/engines"
-import type { AttendancePlayer, Session } from "@meujogo/shared"
+import { teamDefendedBy } from "@meujogo/engines"
+import type { AttendancePlayer } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQuery } from "@tanstack/react-query"
 import { QuestionSheet } from "../forms/question-sheet"
 import { squadOf } from "./squad"
-import { displayName } from "../players/player-names"
 import { attendanceQuery } from "../sessions/attendance-queries"
 import { isInGoal, useChangeNextGoalkeeper, useLanded } from "../sessions/lineup-writes"
 import { nextGoalsQuery } from "../sessions/next-match-queries"
@@ -13,6 +12,7 @@ import type { Pair } from "../sessions/next-match-view"
 import { goalKeyOf } from "../sessions/setup-draft"
 import { SetupFailure } from "../sessions/setup-failure"
 import { nextGoalSections, nextLineSections, type Goals } from "./between-matches"
+import { goalOptions } from "./goal-options"
 import {
   GoalkeeperSteps,
   goalkeeperStepOf,
@@ -77,7 +77,12 @@ function GoalkeeperChangeSheet({
   }
   const steps = {
     draft,
-    goals: goalOptions(session, pair, goals),
+    goals: goalOptions({
+      mode: goalkeeperMode,
+      field: pair,
+      teams,
+      keeperOf: (slot) => goals.goalkeepers.find((one) => goalKeyOf(one.slot) === goalKeyOf(slot))?.player,
+    }),
     candidatesFor: (goal: GoalOption) => nextGoalSections(night, goal),
     replacementsFor: (goal: GoalOption, inPlayerId: string) => nextLineSections(night, goal, inPlayerId),
   }
@@ -91,8 +96,7 @@ function GoalkeeperChangeSheet({
     // The sheet can still be tapped on its way out.
     if (!isOpen || !begin()) return
     const { slot, keeper } = goal
-    const goalName = "side" in slot ? `lado ${slot.side.toUpperCase()}` : goal.label
-    const text = `${inGoalText(nameAmong(steps.candidatesFor(goal), inPlayerId), goalName)}.`
+    const text = `${inGoalText(nameAmong(steps.candidatesFor(goal), inPlayerId), goal.name)}.`
     const endWrite = follow([teamDefendedBy(slot, pair) ?? null])
     setDoneText(text)
     saving.mutate(
@@ -131,18 +135,4 @@ function GoalkeeperChangeSheet({
       />
     </QuestionSheet>
   )
-}
-
-function goalOptions({ config, teams }: Session, pair: Pair, { goalkeepers }: Goals): GoalOption[] {
-  return goalkeeperSlots(config.goalkeeperMode, [pair.teamAId, pair.teamBId]).map((slot) => {
-    const key = goalKeyOf(slot)
-    const keeper = goalkeepers.find((goalkeeper) => goalKeyOf(goalkeeper.slot) === key)?.player
-    const team = "teamId" in slot ? teams.find(({ id }) => id === slot.teamId) : undefined
-    return {
-      key,
-      slot,
-      label: "side" in slot ? `Lado ${slot.side.toUpperCase()}` : (team?.name ?? "Time"),
-      keeper: keeper && { id: keeper.id, name: displayName(keeper) },
-    }
-  })
 }

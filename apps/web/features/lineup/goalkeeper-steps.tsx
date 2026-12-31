@@ -12,6 +12,8 @@ import { isAmong, nameAmong } from "./who-comes-in"
 export type GoalOption = {
   /** The side or the id of the team. */
   readonly key: string
+  /** Inside a sentence. */
+  readonly name: string
   readonly label: string
   readonly slot: GoalkeeperSlot
   /** Missing when the goal is empty. */

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import type { GroupSummary } from "@meujogo/shared"
 import { ImmersiveSheet } from "@meujogo/ui/components/mj/header"
+import { useOpenedSheet } from "../../forms/use-opened-sheet"
 import { isAdminRole } from "../../group-shell/roles"
 import { TIEBREAK_TEXT } from "../../sessions/next-match-texts"
 import { isOperatorRole } from "../../sessions/session-roles"
@@ -18,9 +19,6 @@ import { ScoreTab } from "./score-tab"
 import { TableTab } from "./table-tab"
 import type { OpenMatchView, OpenNight } from "./use-open-match"
 import { useScoring } from "./use-scoring"
-
-/** `number` is another one each time that something opens. */
-type OpenedSheet = { number: number; isOpen: boolean; name: "substitution" | "goalkeeper" }
 
 type LiveMatchProps = {
   group: GroupSummary
@@ -64,13 +62,10 @@ export function LiveMatch({
   const [isCorrecting, setIsCorrecting] = useState(false)
   const [isAskingAssist, setIsAskingAssist] = useState(false)
   const night = isOperated ? source?.night.data : undefined
-  const [sheet, setSheet] = useState<OpenedSheet | null>(null)
-  // Whoever can no longer change the match does not find it open later.
-  if (sheet && !night) setSheet(null)
+  const { sheet, ...sheets } = useOpenedSheet<"substitution" | "goalkeeper">()
+  if (sheet && !night) sheets.discard()
   const menuRef = useRef<HTMLButtonElement>(null)
   const isHeld = isCorrecting || isAskingAssist || (sheet?.isOpen ?? false)
-  const openSheet = (name: OpenedSheet["name"]) => () =>
-    setSheet((current) => ({ number: (current?.number ?? 0) + 1, isOpen: true, name }))
   const table = source ? <TableTab match={match} night={source.night} /> : null
   const others = table ? (["timeline", "table"] as const) : (["timeline"] as const)
   const { tab, open } = useMatchTab(isOperated ? ["score", ...others] : others)
@@ -92,8 +87,10 @@ export function LiveMatch({
       action={isOperator && source ? (
         <MatchMenu
           sessionPath={parentPath}
-          onSubstitute={night ? openSheet("substitution") : undefined}
-          onChangeGoalkeeper={night && night.config.goalkeeperMode !== "none" ? openSheet("goalkeeper") : undefined}
+          onSubstitute={night ? () => sheets.open("substitution") : undefined}
+          onChangeGoalkeeper={
+            night && night.config.goalkeeperMode !== "none" ? () => sheets.open("goalkeeper") : undefined
+          }
           triggerRef={menuRef}
         />
       ) : undefined}
@@ -161,7 +158,7 @@ export function LiveMatch({
           teams={night.teams}
           squad={view.squad}
           onChange={scoring.record}
-          onClose={() => setSheet((current) => current && { ...current, isOpen: false })}
+          onClose={sheets.close}
           finalFocus={() => menuRef.current}
         />
       ) : null}

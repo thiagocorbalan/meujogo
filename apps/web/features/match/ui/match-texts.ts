@@ -1,5 +1,5 @@
 import type { Match, MatchEvent, MatchTeam, TiebreakRequest } from "@meujogo/shared"
-import { enteredText, inGoalText, injuredText } from "../../lineup/lineup-texts"
+import { enteredText, goalNameOf, inGoalText, injuredText } from "../../lineup/lineup-texts"
 import { displayName } from "../../players/player-names"
 import { isOfLineup, type EventIntent, type LineupIntent } from "../application/command-of"
 import type { FailedCommand } from "../application/command-store"
@@ -53,19 +53,11 @@ export function eventText(match: Told, event: MatchEvent): string {
     case "injury":
       return `${name} se machucou${related ? ` · entra ${related}` : ""}`
     case "goalkeeper_change":
-      return inGoalText(name, goalNameOf(match, event))
+      return inGoalText(name, goalNameOf(event.slot, teamsOf(match)))
   }
 }
 
 const CHANGE_REASONS = { fatigue: " · cansaço", rotation: " · rodízio", none: "" } as const
-
-type Goal = Pick<Extract<MatchEvent, { type: "goalkeeper_change" }>, "slot">
-
-/** "lado A", or the name of the team. */
-export function goalNameOf(match: Pick<Match, "teams">, { slot }: Goal): string {
-  if ("side" in slot) return `lado ${slot.side.toUpperCase()}`
-  return teamsOf(match).find(({ id }) => id === slot.teamId)?.name ?? "time"
-}
 
 type Named = EventIntent | LineupIntent | MatchEvent
 
@@ -124,7 +116,7 @@ export function noticeOf(intent: EventIntent, name: string): string {
 /** The same for who changed on the field. */
 export function lineupNoticeOf(match: Told, intent: LineupIntent): string {
   const nameOf = (playerId: string) => playerNameIn(match, playerId)
-  if (intent.type === "goalkeeper_change") return `${inGoalText(nameOf(intent.inPlayerId), goalNameOf(match, intent))}.`
+  if (intent.type === "goalkeeper_change") return `${inGoalText(nameOf(intent.inPlayerId), goalNameOf(intent.slot, teamsOf(match)))}.`
   const { outPlayerId, inPlayerId } = intent
   return inPlayerId === undefined ? injuredText(nameOf(outPlayerId)) : enteredText(nameOf(inPlayerId), nameOf(outPlayerId))
 }

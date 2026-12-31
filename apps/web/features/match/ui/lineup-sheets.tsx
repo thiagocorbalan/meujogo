@@ -1,22 +1,21 @@
 import { useState, type ReactNode } from "react"
-import { goalkeeperSlots, teamDefendedBy } from "@meujogo/engines"
+import { teamDefendedBy } from "@meujogo/engines"
 import type { AttendancePlayer } from "@meujogo/shared"
 import type { PickerSection } from "@meujogo/ui/components/mj/player-picker"
+import { QuestionSheet } from "../../forms/question-sheet"
+import { goalOptions } from "../../lineup/goal-options"
 import { GoalkeeperSteps, goalkeeperStepOf, type GoalkeeperDraft, type GoalOption } from "../../lineup/goalkeeper-steps"
 import { SquadPending } from "../../lineup/squad-pending"
 import { NO_EXCHANGE, stepOf, SubstitutionSteps, type ChangeType, type Exchange } from "../../lineup/substitution-steps"
 import { useSquadReading } from "../../lineup/use-squad-reading"
 import { byOrigin, enteringSections, waitingSection, type TeamOfNight } from "../../lineup/who-comes-in"
 import { pickerPlayer } from "../../players/picker-player"
-import { displayName } from "../../players/player-names"
 import type { LineupIntent } from "../application/command-of"
 import { isAccepted } from "../application/is-accepted"
 import type { ReceivedMatch } from "../application/match-gateway"
 import { teamOfPlayer, teamsOf } from "../application/on-field"
 import { squadOf, type NightSquad } from "../../lineup/squad"
 import type { MatchPlace } from "./match-queries"
-import { QuestionSheet } from "../../forms/question-sheet"
-import { goalNameOf } from "./match-texts"
 
 type LineupSheetProps = {
   isOpen: boolean
@@ -157,16 +156,13 @@ function GoalkeeperChange({ isOpen, match, teams, squad, onChange, onClose, fina
 
 function goalsOf(match: ReceivedMatch, { goalkeeperMode }: NightSquad): GoalOption[] {
   const field = fieldOf(match)
-  return goalkeeperSlots(goalkeeperMode, [field.teamAId, field.teamBId]).map((slot) => {
-    const team = teamsOf(match).find(({ id }) => id === teamDefendedBy(slot, field))
-    const keeper = team?.players.find(({ role }) => role === "goalkeeper")
-    const name = goalNameOf(match, { slot })
-    return {
-      key: "side" in slot ? slot.side : slot.teamId,
-      label: "side" in slot ? `Lado ${slot.side.toUpperCase()}` : name,
-      slot,
-      keeper: keeper && { id: keeper.id, name: displayName(keeper) },
-    }
+  const teams = teamsOf(match)
+  return goalOptions({
+    mode: goalkeeperMode,
+    field,
+    teams,
+    keeperOf: (slot) =>
+      teams.find(({ id }) => id === teamDefendedBy(slot, field))?.players.find(({ role }) => role === "goalkeeper"),
   })
 }
 

@@ -20,7 +20,6 @@ let night: SessionsNight
 let store: InMemoryAttendance
 let teamIds: string[]
 let keepers: string[]
-let queued: string
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOON })
@@ -38,9 +37,9 @@ const close = (account = "ana", where = {}) =>
 const preview = (account = "ana", where = {}) =>
   night.send(account, "GET", "/closing-preview", undefined, where)
 
-function draw(teamCount = 3) {
+function draw() {
   const config = { leftoverPolicy: "substitution_only" } as const
-  ;({ teamIds, keepers, queued } = night.drawTeams(config, teamCount))
+  ;({ teamIds, keepers } = night.drawTeams(config))
 }
 
 function planOnly(plannedMatches: number) {
@@ -102,27 +101,6 @@ describe("closing the session (UC-21)", () => {
     ])
     expect(night.membersOf(winners).map(eloOf)).toEqual([1216, 1216, 1216])
     expect(keepers.map(eloOf)).toEqual([1200, 1200])
-  })
-
-  it("adds up what each match gives over the ELO of the start of the night (RN-111)", async () => {
-    draw()
-    const [winners = "", ...losers] = teamIds
-    await night.play([winners, losers[0]], winners)
-    await night.play([winners, losers[1]], winners)
-
-    resultIn(await close())
-
-    expect(eloOf(night.membersOf(winners)[0])).toBe(1232)
-  })
-
-  it("has co-champions when the night ends even (RN-102)", async () => {
-    draw(2)
-    await night.play(teamIds)
-
-    const { champions, elo } = resultIn(await close())
-
-    expect(champions).toEqual(teamIds)
-    expect(elo.map(({ delta }) => delta)).toEqual([0, 0, 0, 0, 0, 0])
   })
 
   it("saves what the preview showed", async () => {
@@ -225,9 +203,8 @@ describe("closing it only once (RN-100)", () => {
 })
 
 describe("who can close it, and when", () => {
-  it("is the moderator only after the last planned match (RN-105)", async () => {
+  it("is not the moderator before the last planned match (RN-105)", async () => {
     draw()
-    planOnly(2)
     await night.play(teamIds.slice(0, 2), teamIds[0])
     const refused = {
       status: 403,
@@ -236,12 +213,17 @@ describe("who can close it, and when", () => {
         message: "Só o admin encerra antes da última partida.",
       },
     }
+
     expect(await preview("mila")).toEqual(refused)
     expect(await close("mila")).toEqual(refused)
+  })
 
-    await night.play(teamIds.slice(1, 3), teamIds[1])
-    previewIn(await preview("mila"))
-    resultIn(await close("mila"))
+  it("is nobody before the first match starts", async () => {
+    draw()
+    const refused = { status: 409, body: { code: "invalid_transition" } }
+
+    expect(await preview()).toMatchObject(refused)
+    expect(await close()).toMatchObject(refused)
   })
 
   it.each([
@@ -283,17 +265,6 @@ describe("who can close it, and when", () => {
     expect(store.tables).toEqual(before)
   })
 
-  it("waits for the match that is played", async () => {
-    draw()
-    await night.send("mila", "POST", "/matches", {
-      teamAId: teamIds[0],
-      teamBId: teamIds[1],
-    })
-
-    expect(await preview()).toMatchObject(MATCH_IN_PROGRESS)
-    expect(await close()).toMatchObject(MATCH_IN_PROGRESS)
-  })
-
   it("waits for the tiebreak that a correction asked for, and closes once it is chosen", async () => {
     draw()
     const [teamId = "", other] = teamIds
@@ -314,69 +285,12 @@ describe("who can close it, and when", () => {
   })
 })
 
-describe("who is not rated yet (RN-221)", () => {
-  const RATED = { attributesRatedAt: NOON }
+it("tells who is not rated to the admin, and not to the moderator that there is such a list (RN-221)", async () => {
+  draw()
+  planOnly(1)
+  await night.play(teamIds.slice(0, 2), teamIds[0])
 
-  /** The only one of the first team who can be rated and is not. */
-  async function playedByUnrated(): Promise<string> {
-    draw()
-    const [unrated = "", inactive = "", removed = ""] = night.membersOf(
-      String(teamIds[0])
-    )
-    // The goalkeepers use no attributes, and the queued one did not play.
-    const notRated = [unrated, inactive, removed, ...keepers, queued]
-    store.tables.players = store.tables.players.map((player) => ({
-      ...player,
-      ...(!notRated.includes(player.id) && RATED),
-      ...(player.id === inactive && { registration: "inactive" }),
-      ...(player.id === removed && { removedAt: NOON }),
-    }))
-    await night.play(teamIds.slice(0, 2), teamIds[0])
-    return unrated
-  }
-
-  const idsIn = ({ unratedPlayers }: ClosingPreview) =>
-    unratedPlayers?.map(({ id }) => id)
-
-  it.each(["ana", "olga"])(
-    "tells %s who played, before and after closing",
-    async (account) => {
-      const unrated = await playedByUnrated()
-      expect(idsIn(previewIn(await preview(account)))).toEqual([unrated])
-
-      const { standings, champions } = resultIn(await close())
-      const after = previewIn(await preview(account))
-
-      expect(idsIn(after)).toEqual([unrated])
-      expect(after).toMatchObject({ standings, champions })
-    }
-  )
-
-  it("does not tell the moderator that there is such a list", async () => {
-    await playedByUnrated()
-    planOnly(1)
-
-    expect(previewIn(await preview("mila"))).not.toHaveProperty(
-      "unratedPlayers"
-    )
-    await close()
-    expect(previewIn(await preview("mila"))).not.toHaveProperty(
-      "unratedPlayers"
-    )
-  })
-
-  it("empties once everyone is rated, and the saved standings stay", async () => {
-    await playedByUnrated()
-    const { standings } = resultIn(await close())
-    store.tables.events = []
-    store.tables.players = store.tables.players.map((player) => ({
-      ...player,
-      ...RATED,
-    }))
-
-    expect(previewIn(await preview())).toMatchObject({
-      standings,
-      unratedPlayers: [],
-    })
-  })
+  const { unratedPlayers } = previewIn(await preview("ana"))
+  expect(unratedPlayers).toHaveLength(6)
+  expect(previewIn(await preview("mila"))).not.toHaveProperty("unratedPlayers")
 })

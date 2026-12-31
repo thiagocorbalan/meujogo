@@ -24,7 +24,7 @@ export function NextSubstitutionSheet({
   onClose,
   finalFocus,
 }: LineupDialogProps) {
-  const reading = useSquadReading({ slug, sessionId: session.id, email, unsaved: "Ninguém foi substituído." })
+  const reading = useSquadReading({ slug, sessionId: session.id, account: email, unsaved: "Ninguém foi substituído." })
   const { players = [] } = reading
   const [draft, setDraft] = useState(NO_EXCHANGE)
   /** Of who leaves, as the person saw it. */

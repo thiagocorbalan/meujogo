@@ -26,7 +26,7 @@ const goal = { playerId: PLAYERS.CAIO.id, isPenalty: false, isOwnGoal: false, as
 
 function Asking({ change, onDone }: { change: EventChange; onDone: () => void }) {
   const confirmed = received(matchWith([event], ENDED))
-  const { submit, error } = useEventChange({ place: PLACE, email: ACCOUNT.user.email, confirmed, onDone })
+  const { submit, error } = useEventChange({ place: PLACE, accountId: ACCOUNT.user.id, confirmed, onDone })
   return <button onClick={() => submit(change)}>{error ? "De novo" : "Enviar"}</button>
 }
 

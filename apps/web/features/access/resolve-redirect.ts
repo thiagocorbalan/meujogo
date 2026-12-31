@@ -2,7 +2,7 @@ import type { GroupSummary } from "@meujogo/shared"
 import { safeNextPath, withNext } from "./safe-next-path"
 
 /** `name` is empty for who signs in by e-mail code. */
-export type Account = { name: string; email: string; image: string | null }
+export type Account = { id: string; name: string; email: string; image: string | null }
 
 export type SettledAccess =
   | { status: "signed_out" }

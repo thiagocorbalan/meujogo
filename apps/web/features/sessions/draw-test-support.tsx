@@ -100,7 +100,7 @@ export function signInToDraw() {
   queryClient = getQueryClient()
   queryClient.setQueryData(ACCESS_QUERY_KEY, {
     status: "signed_in",
-    account: { name: SESSION.user.name, email: SESSION.user.email, image: null },
+    account: { id: SESSION.user.id, name: SESSION.user.name, email: SESSION.user.email, image: null },
     groups: groupsAs("admin"),
   })
 }

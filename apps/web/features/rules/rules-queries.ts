@@ -7,7 +7,7 @@ import {
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { ApiError, apiGet, apiPost, apiWrite, mayHaveBeenWritten } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { confirmAccount, isStillSignedIn, signedInEmail } from "../access/access-query"
+import { confirmAccount, isStillSignedIn, signedInAccount } from "../access/access-query"
 import { groupQuery, isNotFound } from "../group-shell/group-queries"
 
 const rulesKey = (slug: string) => ["groups", slug, "rules"] as const
@@ -60,8 +60,8 @@ export function isSavingRules(queryClient: QueryClient, slug: string): boolean {
 /** Without an answer, the version on the screen stays new, and the next visit tries again. */
 export async function markRulesSeen(queryClient: QueryClient, slug: string, version: number): Promise<void> {
   const queryKey = rulesKey(slug)
-  const reader = signedInEmail(queryClient)
-  if (reader === null) return
+  const reader = signedInAccount(queryClient)?.id
+  if (reader === undefined) return
   try {
     await confirmAccount(queryClient, reader, null)
     await apiPost(`${apiPath(slug)}/seen`, { version } satisfies MarkGroupRulesSeenRequest)

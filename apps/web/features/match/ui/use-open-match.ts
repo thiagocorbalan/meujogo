@@ -36,9 +36,9 @@ export type OpenNight = Pick<UseQueryResult<TimedSession | null>, "data" | "erro
  * The match of the screen, `null` when there is none, and the only entry for its commands. Both are read by the same
  * component: a command leaves the list as its answer is stored, and apart one of them would be drawn before the other.
  */
-export function useOpenMatch(place: MatchPlace, email: string) {
+export function useOpenMatch(place: MatchPlace, accountId: string) {
   const queryClient = useQueryClient()
-  const [commands] = useState(() => keptCommands(queryClient, place, email))
+  const [commands] = useState(() => keptCommands(queryClient, place, accountId))
   const snapshot = useSyncExternalStore(commands.subscribe, commands.getSnapshot, commands.getSnapshot)
   const { data: match, error, isFetchedAfterMount, refetch } = useQuery(matchQuery(place))
   const night = useQuery(sessionQuery(place.slug, place.sessionId))

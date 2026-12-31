@@ -632,7 +632,7 @@ describe("saving", () => {
   })
 })
 
-const signedInAsMarta = { data: { ...SESSION, user: { ...SESSION.user, email: "marta@email.com" } }, error: null }
+const signedInAsMarta = { data: { ...SESSION, user: { ...SESSION.user, id: "u2", email: "marta@email.com" } }, error: null }
 
 describe("somebody else signs in with a request on its way", () => {
   test("the draw of the first one is not shown to them", async () => {

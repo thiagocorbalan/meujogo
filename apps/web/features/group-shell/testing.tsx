@@ -60,7 +60,7 @@ export function renderSignedIn(children: ReactNode, { role = "owner" }: { role?:
   const queryClient = createQueryClient()
   queryClient.setQueryData(ACCESS_QUERY_KEY, {
     status: "signed_in",
-    account: { name: "Rodrigo Ferraz", email: "rodrigo@email.com", image: null },
+    account: { id: "u1", name: "Rodrigo Ferraz", email: "rodrigo@email.com", image: null },
     groups: groupsAs(role),
   })
   const inApp = (content: ReactNode) => <QueryClientProvider client={queryClient}>{content}</QueryClientProvider>

@@ -279,7 +279,7 @@ describe("when sending fails", () => {
   test("an account changed in another tab sends nothing and starts over", async () => {
     const { api } = openInvite()
     await row("Dudu")
-    const other = { ...SESSION, user: { ...SESSION.user, email: "bia@email.com" } }
+    const other = { ...SESSION, user: { ...SESSION.user, id: "u2", email: "bia@email.com" } }
     vi.mocked(authClient.getSession).mockResolvedValue({ data: other, error: null })
     await choosePlayer("Dudu")
 
@@ -310,7 +310,7 @@ describe("CA6: an account without a name", () => {
   test("is not written with the account of another tab", async () => {
     const { api } = openInvite({ name: null })
     const input = await field()
-    const other = { ...SESSION, user: { ...SESSION.user, email: "bia@email.com" } }
+    const other = { ...SESSION, user: { ...SESSION.user, id: "u2", email: "bia@email.com" } }
     vi.mocked(authClient.getSession).mockResolvedValue({ data: other, error: null })
     fireEvent.change(input, { target: { value: "Digão" } })
     fireEvent.click(button("Continuar"))

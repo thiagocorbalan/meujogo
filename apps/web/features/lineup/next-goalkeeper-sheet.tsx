@@ -53,7 +53,7 @@ export function NextGoalkeeperSheet({
   const reading = useSquadReading({
     slug,
     sessionId: session.id,
-    email,
+    account: email,
     unsaved: "O goleiro não mudou.",
     readMore: () => readAgain(queryClient, goalsQuery),
     subject: pairKey,

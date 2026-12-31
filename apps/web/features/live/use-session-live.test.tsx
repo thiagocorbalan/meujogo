@@ -111,7 +111,7 @@ beforeEach(() => {
   queryClient = getQueryClient()
   queryClient.setQueryData(ACCESS_QUERY_KEY, {
     status: "signed_in",
-    account: { name: SESSION.user.name, email: SESSION.user.email, image: null },
+    account: { id: SESSION.user.id, name: SESSION.user.name, email: SESSION.user.email, image: null },
     groups: groupsAs("player"),
   })
 })
@@ -437,7 +437,7 @@ const isAccessOld = () => queryClient.getQueryState(ACCESS_QUERY_KEY)?.isInvalid
 
 /** What the browser is by now, after what was done on another tab. */
 const OTHER_LOGINS: [string, unknown][] = [
-  ["another account", { ...SESSION, user: { ...SESSION.user, email: "marta@email.com" } }],
+  ["another account", { ...SESSION, user: { ...SESSION.user, id: "u2", email: "marta@email.com" } }],
   ["nobody", null],
 ]
 
@@ -529,7 +529,7 @@ describe("a channel that is refused", () => {
 
   test("is not tried again with the login of another account", async () => {
     await openScreen()
-    getSession.mockResolvedValue({ data: { ...SESSION, user: { ...SESSION.user, email: "marta@email.com" } }, error: null })
+    getSession.mockResolvedValue({ data: { ...SESSION, user: { ...SESSION.user, id: "u2", email: "marta@email.com" } }, error: null })
     await loseChannel()
     expect(isAccessOld()).toBe(true)
     expect(reads).toEqual([])

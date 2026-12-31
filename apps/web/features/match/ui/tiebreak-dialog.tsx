@@ -19,7 +19,7 @@ import { useTiebreak } from "./use-tiebreak"
 
 type TiebreakDialogProps = {
   place: MatchPlace
-  email: string
+  accountId: string
   /** As the server last gave it. */
   match: ReceivedMatch
   isOpen: boolean
@@ -27,8 +27,8 @@ type TiebreakDialogProps = {
 }
 
 /** Stays until somebody chooses or, while the match can still go on, cancels: without that, the game does not go on. */
-export function TiebreakDialog({ place, email, match, isOpen, popupRef }: TiebreakDialogProps) {
-  const { teamId, error, saving, choose, confirm, cancel } = useTiebreak({ place, email, match })
+export function TiebreakDialog({ place, accountId, match, isOpen, popupRef }: TiebreakDialogProps) {
+  const { teamId, error, saving, choose, confirm, cancel } = useTiebreak({ place, accountId, match })
   const settled = useSettled(isOpen ? (match.endedAt ?? undefined) : undefined)
   const isSaving = saving !== null
   const [canCancel, setCanCancel] = useState(match.canReopen)

@@ -276,4 +276,4 @@ export async function changeAccess(queryClient: QueryClient, change: (access: Si
 }
 
 export const signInAsMarta = (queryClient: QueryClient) =>
-  changeAccess(queryClient, (access) => ({ ...access, account: { ...access.account, email: "marta@email.com" } }))
+  changeAccess(queryClient, (access) => ({ ...access, account: { ...access.account, id: "u2", email: "marta@email.com" } }))

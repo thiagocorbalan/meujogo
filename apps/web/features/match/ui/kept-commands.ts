@@ -21,11 +21,11 @@ const KEY = "match-commands"
 const UNDO_REFUSALS: readonly (string | null)[] = ["not_last_event", "place_taken"]
 
 /** The commands of a match, with what is on its way and the identity of what may have been written. */
-export function keptCommands(queryClient: QueryClient, place: MatchPlace, email: string): MatchCommands<InSession> {
-  return keptOf(queryClient, { kind: KEY, place, email }, () => commandsOf(queryClient, place, email))
+export function keptCommands(queryClient: QueryClient, place: MatchPlace, accountId: string): MatchCommands<InSession> {
+  return keptOf(queryClient, { kind: KEY, place, accountId }, () => commandsOf(queryClient, place, accountId))
 }
 
-function commandsOf(queryClient: QueryClient, place: MatchPlace, email: string): MatchCommands<InSession> {
+function commandsOf(queryClient: QueryClient, place: MatchPlace, accountId: string): MatchCommands<InSession> {
   const { slug, sessionId } = place
   const readMatch = () => queryClient.getQueryData(matchQuery(place).queryKey)
 
@@ -40,7 +40,7 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, email: string):
   /** Only the match of now says who changed the event, or took the place. */
   async function tellAfterReading(failure: FailedCommand, reason: Error): Promise<void> {
     // Canceling would stop what the next account is reading.
-    if (!isStillSignedIn(queryClient, email)) return
+    if (!isStillSignedIn(queryClient, accountId)) return
     const known = readMatch()
     const query = matchQuery(place)
     await queryClient.cancelQueries({ queryKey: query.queryKey })
@@ -51,11 +51,11 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, email: string):
   }
 
   function tell(failure: FailedCommand, match: ReceivedMatch | null | undefined): void {
-    if (match && isStillSignedIn(queryClient, email)) tellFailure(match, failure)
+    if (match && isStillSignedIn(queryClient, accountId)) tellFailure(match, failure)
   }
 
   const commands = createMatchCommands({
-    gateway: matchGateway(queryClient, place, email),
+    gateway: matchGateway(queryClient, place, accountId),
     now: deviceMoment,
     newId: () => crypto.randomUUID(),
     readServer: () => {
@@ -65,7 +65,7 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, email: string):
       const squad = nightSquadOf(session, attendance)
       return match ? { match, assistsEnabled: session?.config.assistsEnabled, squad } : null
     },
-    storeMatch: (match) => storeMatch(queryClient, place, match, email),
+    storeMatch: (match) => storeMatch(queryClient, place, match, accountId),
     onFailure: handleFailure,
     onForgotten: dismissFailure,
   })

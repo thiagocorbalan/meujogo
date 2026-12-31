@@ -510,7 +510,7 @@ describe("the account that signs", () => {
     fireEvent.click(button("Pausar o cronômetro"))
     await waitFor(() => expect(matchReads(api)).toHaveLength(2))
     auth.getSession.mockResolvedValue({
-      data: { ...SESSION, user: { ...SESSION.user, email: "marta@email.com" } },
+      data: { ...SESSION, user: { ...SESSION.user, id: "u2", email: "marta@email.com" } },
       error: null,
     })
     answer(Response.json(matchOf()))

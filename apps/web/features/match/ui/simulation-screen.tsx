@@ -18,7 +18,7 @@ export function SimulationScreen() {
   const { group, signedIn } = useCurrentGroup()
   if (!group || !signedIn) return null
 
-  return <Simulations key={`${signedIn.account.email} ${group.id}`} group={group} />
+  return <Simulations key={`${signedIn.account.id} ${group.id}`} group={group} />
 }
 
 /** One match at a time, each from scratch. */

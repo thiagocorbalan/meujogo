@@ -42,13 +42,20 @@ describe("confirmAccount", () => {
     ["is over", { data: null, error: null }],
     ["is refused", { data: null, error: { status: 401 } }],
     ["cannot be read", { data: null, error: { status: 502 } }],
-    ["is of another account", { data: { user: { email: "marta@email.com" } }, error: null }],
+    ["is of another account", { data: { user: { id: "u2", email: "marta@email.com" } }, error: null }],
   ])("when the session %s, fails as something that was not sent", async (_, session) => {
     getSession.mockResolvedValue(session)
     const error: unknown = await confirmAccount(new QueryClient(), "rodrigo@email.com", null).catch((reason: unknown) => reason)
 
     expect(error).toBeInstanceOf(Error)
     expect(mayHaveBeenWritten(error as Error)).toBe(false)
+  })
+
+  test.each([
+    ["id", "u1"],
+    ["e-mail", "rodrigo@email.com"],
+  ])("takes the account by its %s, and gives the id that signs the write", async (_, account) => {
+    await expect(confirmAccount(new QueryClient(), account, null)).resolves.toBe("u1")
   })
 })
 
@@ -65,7 +72,7 @@ describe("accessQuery", () => {
 
     await expect(readAccess()).resolves.toEqual({
       status: "signed_in",
-      account: { name: "", email: "rodrigo@email.com", image: null },
+      account: { id: "u1", name: "", email: "rodrigo@email.com", image: null },
       groups: list.groups,
     })
   })

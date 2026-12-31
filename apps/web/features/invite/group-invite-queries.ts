@@ -52,7 +52,7 @@ export function isCreatingInvite(queryClient: QueryClient, slug: string): boolea
   return queryClient.isMutating({ mutationKey: groupInviteKey(slug) }) > 0
 }
 
-async function createInvite(slug: string, replaced: string | null, confirm: () => Promise<void>): Promise<Invite> {
+async function createInvite(slug: string, replaced: string | null, confirm: () => Promise<unknown>): Promise<Invite> {
   if (replaced === null) {
     // Another admin can have made one since, and maybe has already sent it.
     const existing = await readInvite(slug)

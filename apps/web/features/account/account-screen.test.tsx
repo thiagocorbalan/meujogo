@@ -148,7 +148,7 @@ describe("CA5: signing out", () => {
   test("does not end the session of another account that signed in on another tab", async () => {
     openAccount()
     await ask()
-    getSession.mockResolvedValue({ data: { user: { ...SESSION.user, email: "bia@email.com" } }, error: null })
+    getSession.mockResolvedValue({ data: { user: { ...SESSION.user, id: "u2", email: "bia@email.com" } }, error: null })
 
     answer("Sair")
 

@@ -20,7 +20,7 @@ const PHOTO = `PUT /groups/${RACHA}/players/${inRacha.player.id}/photo`
 const NEW_PHOTO = "https://api.meujogo.app/images/nova.webp"
 const GONE = "Este jogador não está mais disponível."
 const mine = playerOf({ ...inRacha.player, hasAccount: true, isMe: true })
-const OTHER = { data: { ...SESSION, user: { ...SESSION.user, email: "bia@email.com" } }, error: null }
+const OTHER = { data: { ...SESSION, user: { ...SESSION.user, id: "u2", email: "bia@email.com" } }, error: null }
 
 const saves = ({ body }: { body: unknown }) => Response.json({ ...mine, ...(body as object) })
 const savesPhoto = () => Response.json({ avatarUrl: NEW_PHOTO })

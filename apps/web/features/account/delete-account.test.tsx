@@ -41,7 +41,7 @@ const SESSION_OVER = "Sua sessão acabou antes da exclusão. Entre de novo para 
 const CLOSING = "Só você tem conta no Racha do Bolinha. Ao excluir a sua, o grupo é encerrado."
 const SIGNED_IN = { data: SESSION, error: null }
 const SIGNED_OUT = { data: null, error: null }
-const OTHER = { data: { ...SESSION, user: { ...SESSION.user, email: "bia@email.com" } }, error: null }
+const OTHER = { data: { ...SESSION, user: { ...SESSION.user, id: "u2", email: "bia@email.com" } }, error: null }
 
 const deleted = () => new Response(null, { status: 204 })
 const mustPassOn = (...groups: object[]) =>

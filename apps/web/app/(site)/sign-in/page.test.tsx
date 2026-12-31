@@ -42,7 +42,7 @@ test.each([
 ])("RN-150: a signed-in person with next=%s goes to %s", async (next, destination) => {
   await renderPage({ next }, {
     status: "signed_in",
-    account: { name: "Rodrigo", email: "rodrigo@email.com", image: null },
+    account: { id: "u1", name: "Rodrigo", email: "rodrigo@email.com", image: null },
     groups: [],
   })
 
@@ -52,7 +52,7 @@ test.each([
 test("the invite comes before the last group and before having none", async () => {
   await renderPage({ invite: "abc" }, {
     status: "signed_in",
-    account: { name: "Rodrigo", email: "rodrigo@email.com", image: null },
+    account: { id: "u1", name: "Rodrigo", email: "rodrigo@email.com", image: null },
     groups: [],
   })
 

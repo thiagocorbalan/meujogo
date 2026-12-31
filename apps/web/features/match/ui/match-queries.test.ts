@@ -16,7 +16,7 @@ async function failureOf(session: unknown) {
   const fetch = vi.fn(async () => new Response(null, { status: 502 }))
   vi.stubGlobal("fetch", fetch)
   auth.getSession.mockResolvedValue(session)
-  const gateway = matchGateway(new QueryClient(), { slug: "racha", sessionId: "s1", matchId: "m1" }, "rodrigo@email.com")
+  const gateway = matchGateway(new QueryClient(), { slug: "racha", sessionId: "s1", matchId: "m1" }, "u1")
   const error: unknown = await gateway.send({ type: "finish" }).catch((reason: unknown) => reason)
   expect(fetch).not.toHaveBeenCalled()
   return error
@@ -25,7 +25,7 @@ async function failureOf(session: unknown) {
 test.each([
   ["over", { data: null, error: null }],
   ["refused", { data: null, error: { status: 401 } }],
-  ["of another account", { data: { user: { email: "marta@email.com" } }, error: null }],
+  ["of another account", { data: { user: { id: "u2", email: "marta@email.com" } }, error: null }],
 ])("with the session %s, asks for the sign-in and sends nothing", async (_, session) => {
   expect(await failureOf(session)).toBeInstanceOf(SignInRequired)
 })

@@ -32,7 +32,7 @@ type Flow = Awaited<ReturnType<typeof openFlow>>
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] })
-  session.getSession.mockResolvedValue({ data: { user: { name: "Rodrigo Ferraz", email: EMAIL } }, error: null })
+  session.getSession.mockResolvedValue({ data: { user: { id: "u1", name: "Rodrigo Ferraz", email: EMAIL } }, error: null })
 })
 
 afterEach(() => {

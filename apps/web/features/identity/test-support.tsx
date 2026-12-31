@@ -45,7 +45,7 @@ export async function openIdentity({ role = "admin", initial = {}, handlers = {}
 }
 
 /** What the sign-in service answers for the person of the tests. */
-export const signedInAs = (email = SESSION.user.email) => ({ data: { ...SESSION, user: { ...SESSION.user, email } }, error: null })
+export const signedInAs = (email = SESSION.user.email) => ({ data: { ...SESSION, user: { ...SESSION.user, id: `id of ${email}`, email } }, error: null })
 
 export const field = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name })
 export const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } })

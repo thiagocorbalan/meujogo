@@ -3,10 +3,12 @@ import { describe, expect, test } from "vitest"
 import { CommandRefused, type GatewayCommand } from "../application/match-gateway"
 import { exampleMatch, idOf, PLAYERS } from "../application/testing/example"
 import { failureReason } from "../../courts/save-failure"
+import { ApiError } from "../../../lib/api-client"
+import { reasonOf } from "./failure-notice"
 import { toAppError } from "./match-errors"
 import type { LineupIntent } from "../application/command-of"
 import { exampleSquad, OUTSIDE } from "../application/testing/squad"
-import { eventText, failureText, lineupNoticeOf, questionAbout, settledText, undoneText } from "./match-texts"
+import { eventText, failureText, lineupNoticeOf, questionAbout, rejectedText, settledText, undoneText } from "./match-texts"
 
 const GOAL_ID = idOf(50)
 const { ANA } = PLAYERS
@@ -34,6 +36,29 @@ test.each<[string, string]>([
   ["constructor", "O servidor não aceitou."],
 ])("a refusal that only left its code (%s) is never told as a lack of connection", (code, text) => {
   expect(failureReason(toAppError(new CommandRefused(code)))).toBe(text)
+})
+
+describe("a time that the server does not take", () => {
+  const goal: GatewayCommand = { type: "goal", clientEventId: GOAL_ID, playedS: 9000, seenPauses: [], playerId: ANA, isPenalty: false }
+  const reasonFor = (...fields: string[]) => {
+    const details = { fields: Object.fromEntries(fields.map((field) => [field, ["Segundo inválido."]])) }
+    const answer = new ApiError(400, "validation_failed", "Confira os campos e tente de novo.", details)
+    return reasonOf({ command: goal, error: new CommandRefused("validation_failed", "", answer) })
+  }
+
+  test.each(["playedS", "pausedForS", "match.playedS"])("in %s says that it had changed", (field) => {
+    expect(failureText(exampleMatch(), { command: goal }, reasonFor(field))).toBe(
+      `Gol de ${ANA} não foi registrado. O tempo da partida já tinha mudado.`
+    )
+  })
+
+  test("says it for several too", () => {
+    expect(rejectedText(null, [goal, goal], reasonFor("playedS"))).toBe("2 lances não entraram: o tempo da partida já tinha mudado.")
+  })
+
+  test("says nothing of the time when it is another field", () => {
+    expect(reasonFor("playerId")).toBe("Confira os campos e tente de novo.")
+  })
 })
 
 test("a match that may have gone on from here is not told as brought back by somebody else", () => {

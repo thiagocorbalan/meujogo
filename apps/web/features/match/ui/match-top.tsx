@@ -13,7 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@meujogo/ui/components/ui/dropdown-menu"
 import { iconPath } from "@meujogo/ui/icons"
-import { deviceNow, useTimeReading } from "../../../lib/device-clock"
+import { deviceMoment, useTimeReading } from "../../../lib/device-clock"
 import { useGoBack } from "../../group-shell/use-go-back"
 import { weekday } from "../../sessions/game-clock"
 import type { TimedSession } from "../../sessions/session-queries"
@@ -119,7 +119,7 @@ export function MatchTop({ match, header, onToggleClock }: MatchTopProps) {
 
 /** Apart, so that each second draws only the clock. */
 function RunningTimer({ match, onToggle }: { match: ReceivedMatch; onToggle?: () => void }) {
-  const remaining = useTimeReading(() => remainingAt(match, deviceNow()))
+  const remaining = useTimeReading(() => remainingAt(match, deviceMoment()))
   return (
     <MatchTimer
       className="mt-4"

@@ -4,14 +4,14 @@ import { ESLint } from "eslint"
 import { beforeAll, describe, expect, test } from "vitest"
 
 const WEB_ROOT = path.resolve(import.meta.dirname, "..")
-const RULE = "match-layers/dependency-direction"
+const RULES = ["match-layers/dependency-direction", "match-layers/device-storage"]
 
 /** With the configuration of the app, so that the rule being left out of it fails here too. */
 const eslint = new ESLint({ cwd: WEB_ROOT })
 
-async function violationsOf(code: string, file = "application/use-case.ts") {
+async function violationsOf(code: string, file = "application/use-case.ts", rules = RULES.slice(0, 1)) {
   const [result] = await eslint.lintText(code, { filePath: path.join(WEB_ROOT, "features/match", file) })
-  return result!.messages.filter(({ ruleId }) => ruleId === RULE).map(({ message }) => message)
+  return result!.messages.filter(({ ruleId }) => ruleId !== null && rules.includes(ruleId)).map(({ message }) => message)
 }
 
 // The first run loads the configuration and its plugins, which would count in the time of the first case.
@@ -54,6 +54,8 @@ describe("the use cases", () => {
     "sessionStorage.length",
     "new EventSource('/')",
     "new WebSocket('/')",
+    "new BroadcastChannel('x')",
+    "caches.keys()",
   ])(
     "cannot use the global %s",
     async (code) => {
@@ -86,6 +88,7 @@ describe("the adapters", () => {
     `import { GatewayUnavailable } from "../application/match-gateway"`,
     `import { apiGet } from "../../../lib/api-client"`,
     `import { matchSchema } from "@meujogo/shared"`,
+    `import { z } from "zod"`,
     `export const ask = () => fetch("/")`,
   ])("can have %s", async (code) => {
     expect(await violationsOf(code, "adapters/gateway.ts")).toEqual([])
@@ -97,6 +100,28 @@ describe("the adapters", () => {
     `import { confirmAccount } from "../../access/access-query"`,
   ])("cannot have %s", async (code) => {
     expect(await violationsOf(code, "adapters/gateway.ts")).toHaveLength(1)
+  })
+})
+
+describe("the database of the device", () => {
+  const STORAGE = RULES.slice(1)
+
+  test.each([
+    ["application/use-case.ts", "indexedDB.open('x')"],
+    ["adapters/http-match-gateway.ts", "indexedDB.open('x')"],
+    ["ui/kept-commands.ts", "window.indexedDB"],
+    ["ui/kept-commands.ts", `globalThis["indexedDB"]`],
+    ["../sessions/session-queries.ts", "indexedDB.open('x')"],
+    ["../../lib/device-clock.ts", "self.indexedDB"],
+  ])("is not for %s, with %s", async (file, code) => {
+    expect(await violationsOf(`export const read = () => ${code}`, file, STORAGE)).toHaveLength(1)
+  })
+
+  test("is for its queue and for the tests", async () => {
+    const code = "export const read = () => indexedDB.open('x')"
+
+    expect(await violationsOf(code, "adapters/device-command-queue.ts", STORAGE)).toEqual([])
+    expect(await violationsOf(code, "adapters/device-command-queue.test.ts", STORAGE)).toEqual([])
   })
 })
 

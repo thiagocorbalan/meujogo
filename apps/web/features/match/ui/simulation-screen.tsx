@@ -52,7 +52,7 @@ type PlayingProps = SimulatedMatchProps & { simulation: Simulation }
 
 function Playing({ simulation: { query, commands }, group, onRestart }: PlayingProps) {
   const { data: confirmed } = useQuery(query)
-  const { pending } = useSyncExternalStore(commands.subscribe, commands.getSnapshot, commands.getSnapshot)
+  const pending = useSyncExternalStore(commands.subscribe, commands.getPending, commands.getPending)
   const gamePath = tabPath(group.slug, "game")
   const { capabilities, submit } = commands
 

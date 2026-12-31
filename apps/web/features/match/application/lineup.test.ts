@@ -1,12 +1,10 @@
-import { beforeEach, describe, expect, test, vi } from "vitest"
-import { buildMatchView } from "./build-match-view"
+import { beforeEach, describe, expect, test } from "vitest"
 import type { LineupIntent, MatchIntent } from "./command-of"
-import { createMatchCommands, REPEATED_TAP_MS, type MatchCommands } from "./create-match-commands"
-import { AnswerLost, CommandRefused } from "./match-gateway"
+import { REPEATED_TAP_MS } from "./create-match-commands"
 import { matchAt } from "./on-field"
-import { squadOf, type NightSquad } from "../../lineup/squad"
-import { exampleMatch, idOf, instant, PLAYERS } from "./testing/example"
-import { FakeGateway } from "./testing/fake-gateway"
+import { squadOf } from "../../lineup/squad"
+import { exampleMatch, idOf, PLAYERS } from "./testing/example"
+import { arrive, Device, momentOf } from "./testing/device"
 import { exampleSquad, OUTSIDE } from "./testing/squad"
 
 const { KEEPER_A, ANA, BIA } = PLAYERS
@@ -19,59 +17,39 @@ const FATIGUE: LineupIntent = {
   isTemporary: true,
 }
 
-let deviceMs: number
-let sleptMs: number
-let server: Parameters<typeof buildMatchView>[0]
-let gateway: FakeGateway
-let commands: MatchCommands
-const onFailure = vi.fn()
+let device: Device
 
-beforeEach(() => {
-  let created = 0
-  deviceMs = 60_000
-  sleptMs = 0
-  onFailure.mockReset()
-  server = { match: exampleMatch(), assistsEnabled: true, squad: exampleSquad() }
-  gateway = new FakeGateway(server.match)
-  commands = createMatchCommands({
-    gateway,
-    now: () => ({ ms: deviceMs, wallMs: deviceMs + sleptMs }),
-    newId: () => idOf((created += 1) + 100),
-    readServer: () => server,
-    storeMatch: async (match) => {
-      server = { ...server, match }
-    },
-    onFailure,
-    onForgotten: () => {},
-  })
+beforeEach(async () => {
+  device = new Device({ server: { squad: exampleSquad() } })
+  await arrive()
 })
 
-const shown = () => buildMatchView(server, commands.getSnapshot().pending)
-const idsOf = (side: "a" | "b") => shown().teams[side].players.map(({ id }) => id)
-const arrive = () => new Promise((resolve) => setTimeout(resolve))
+const idsOf = (side: "a" | "b") => device.shown.teams[side].players.map(({ id }) => id)
 
 function submitAfter(seconds: number, intent: MatchIntent) {
-  deviceMs += seconds * 1000
-  return commands.submit(intent)
+  device.ms += seconds * 1000
+  return device.commands.submit(intent)
 }
 
 describe("somebody who comes in", () => {
   test("is on the screen at once, in the place of who left, and can score", () => {
     submitAfter(0, FATIGUE)
     expect(idsOf("a")).toEqual([KEEPER_A, ANA, GIL])
-    expect(shown().people.map(({ id }) => id)).toContain(GIL)
+    expect(device.shown.people.map(({ id }) => id)).toContain(GIL)
 
     expect(submitAfter(5, { type: "goal", playerId: GIL, isPenalty: false }).status).toBe("sent")
-    expect(shown().score).toEqual({ a: 1, b: 0 })
+    expect(device.shown.score).toEqual({ a: 1, b: 0 })
     expect(submitAfter(5, { type: "goal", playerId: BIA, isPenalty: false }).status).toBe("refused")
   })
 
-  test("goes to the server with the second and the squad of the tap", async () => {
+  test("goes to the server with the second of the tap, and with nobody but the two of them", async () => {
     submitAfter(0, FATIGUE)
     await arrive()
 
-    const squad = squadOf(exampleSquad(), { reservedGoalkeeperIds: [] })
-    expect(gateway.sent).toEqual([{ ...FATIGUE, clientEventId: idOf(101), playedS: 60, seenPauses: [], squad }])
+    const { players, ...rules } = exampleSquad()
+    const onlyThem = { ...rules, players: players.filter(({ id }) => id === BIA || id === GIL) }
+    const squad = squadOf(onlyThem, { reservedGoalkeeperIds: [] })
+    expect(device.gateway.sent).toEqual([{ ...FATIGUE, clientEventId: idOf(101), playedS: 60, seenPauses: [], squad }])
   })
 
   test("leaves the screen when it is undone, and who left is back", () => {
@@ -83,7 +61,7 @@ describe("somebody who comes in", () => {
   test("with the player who scored before still in that second", () => {
     submitAfter(0, { type: "goal", playerId: BIA, isPenalty: false })
     submitAfter(10, FATIGUE)
-    const idsAt = (minuteS: number | null) => matchAt(shown(), minuteS, deviceMs + 60_000).teams.a.players.map(({ id }) => id)
+    const idsAt = (minuteS: number | null) => matchAt(device.shown, minuteS, momentOf(device.ms + 60_000)).teams.a.players.map(({ id }) => id)
 
     expect(idsAt(60)).toEqual([KEEPER_A, ANA, BIA])
     expect(idsAt(100)).toEqual([KEEPER_A, ANA, GIL])
@@ -91,12 +69,30 @@ describe("somebody who comes in", () => {
   })
 })
 
+test("taken by the server without the match that has it, neither waits, nor goes again, nor leaves the screen", async () => {
+  const { settled, command } = device.submit(FATIGUE)
+  await arrive()
+  device.gateway.answer({ status: "accepted", match: null })
+  expect(await settled).toEqual({ isDone: true, match: null })
+  await arrive()
+  expect(device.queue.pending).toEqual([])
+  expect(idsOf("a")).toEqual([KEEPER_A, ANA, GIL])
+
+  expect(submitAfter(5, { type: "finish" }).status).toBe("sent")
+  await arrive()
+  expect(device.gateway.sent).toEqual([command, { type: "finish" }])
+  device.gateway.accept(device.matchWith({ type: "finish" }, 70, device.shown))
+  await arrive()
+  expect(idsOf("a")).toEqual([KEEPER_A, ANA, GIL])
+  expect(device.commands.getPending()).toEqual([])
+})
+
 test("each time that somebody comes back or leaves again can be undone, and done again", async () => {
   /** Who is in the place of Bia once the server recorded it. */
   async function placeAfter(intent: MatchIntent) {
     expect(submitAfter(10, intent).status).toBe("sent")
     await arrive()
-    gateway.accept(shown())
+    device.gateway.accept(device.shown)
     await arrive()
     return idsOf("a").at(-1)
   }
@@ -110,12 +106,12 @@ test("each time that somebody comes back or leaves again can be undone, and done
   ]
   for (const { step, from, to } of steps) {
     expect(await placeAfter(step)).toBe(to)
-    const { participations, undoableEventId } = shown()
+    const { participations, undoableEventId } = device.shown
     expect(await placeAfter({ type: "undo", targetId: undoableEventId! })).toBe(from)
     expect(await placeAfter(step)).toBe(to)
-    expect(shown().participations).toHaveLength(participations.length)
+    expect(device.shown.participations).toHaveLength(participations.length)
   }
-  expect(shown().events).toHaveLength(steps.length)
+  expect(device.shown.events).toHaveLength(steps.length)
 })
 
 describe("undoing an injury whose place somebody else took meanwhile", () => {
@@ -129,7 +125,7 @@ describe("undoing an injury whose place somebody else took meanwhile", () => {
   async function record(intent: LineupIntent) {
     submitAfter(10, intent)
     await arrive()
-    gateway.accept({ ...shown(), undoableEventId: hurtId })
+    device.gateway.accept({ ...device.shown, undoableEventId: hurtId })
     await arrive()
   }
 
@@ -137,7 +133,7 @@ describe("undoing an injury whose place somebody else took meanwhile", () => {
   beforeEach(async () => {
     const { a, b } = exampleMatch().teams
     const teams = { a: { ...a, players: playersOf([ANA, BIA, GIL], ANA) }, b }
-    server = { ...server, match: exampleMatch({ teams }) }
+    device.server = { ...device.server, match: exampleMatch({ teams }) }
     await record({ type: "injury", outPlayerId: BIA })
     const slot = { side: "a" } as const
     await record({ type: "goalkeeper_change", slot, outPlayerId: ANA, inPlayerId: KIM, replacementPlayerId: ANA })
@@ -145,21 +141,21 @@ describe("undoing an injury whose place somebody else took meanwhile", () => {
   })
 
   test("is refused at once, and not sent", () => {
-    expect(submitAfter(10, { type: "undo", targetId: hurtId })).toEqual({ status: "refused" })
-    expect(onFailure.mock.calls).toMatchObject([[{ error: { code: "place_taken" } }]])
+    expect(submitAfter(10, { type: "undo", targetId: hurtId })).toMatchObject({ status: "refused" })
+    expect(device.told.failures).toMatchObject([{ error: { code: "place_taken" } }])
   })
 
   test("is taken back when only the server knows how many fit in the line", async () => {
-    server = { ...server, squad: undefined }
+    device.server = { ...device.server, squad: undefined }
     submitAfter(10, { type: "undo", targetId: hurtId })
     expect(idsOf("a")).toContain(BIA)
     await arrive()
-    gateway.answer({ status: "rejected", code: "place_taken", message: "A vaga já foi ocupada." })
+    device.gateway.answer({ status: "rejected", code: "place_taken", message: "A vaga já foi ocupada." })
     await arrive()
 
     expect(idsOf("a")).toEqual([KIM, ANA, GIL])
-    expect(shown().events).toHaveLength(2)
-    expect(onFailure.mock.calls).toMatchObject([[{ command: { type: "undo" }, error: { code: "place_taken" } }]])
+    expect(device.shown.events).toHaveLength(2)
+    expect(device.told.rejections).toMatchObject([{ commands: [{ command: { type: "undo" } }], error: { code: "place_taken" } }])
   })
 })
 
@@ -176,44 +172,22 @@ test("who left the goal goes first to the line, and the new goalkeeper is the fi
     inPlayerId: KIM,
   })
   expect(idsOf("a")).toEqual([KIM, ANA, BIA])
-  expect(shown().teams.a.players[0]?.role).toBe("goalkeeper")
+  expect(device.shown.teams.a.players[0]?.role).toBe("goalkeeper")
 })
 
 test("nothing is sent before it is known who can come in", () => {
-  server = { ...server, squad: undefined }
+  device.server = { ...device.server, squad: undefined }
   expect(submitAfter(0, FATIGUE)).toEqual({ status: "ignored" })
 })
 
 test("the second tap is ignored, and never told as a refusal", () => {
   submitAfter(0, FATIGUE)
-  deviceMs += REPEATED_TAP_MS
-  expect(commands.submit(FATIGUE)).toEqual({ status: "ignored" })
-  expect(onFailure).not.toHaveBeenCalled()
-})
-
-test("asked again after an answer that was lost, it goes with the same identity, whatever the squad is now", async () => {
-  submitAfter(0, FATIGUE)
-  await arrive()
-  gateway.answer(new AnswerLost())
-  await arrive()
-  const squad: NightSquad = exampleSquad()
-  server = { ...server, squad: { ...squad, players: squad.players.toReversed() } }
-  submitAfter(5, FATIGUE)
-  await arrive()
-
-  expect(gateway.sent[1]).toMatchObject({ clientEventId: idOf(101) })
-})
-
-test("after the phone slept, the second is counted from the match read again", async () => {
-  sleptMs = 40_000
-  gateway.loaded = exampleMatch({ serverNow: instant(100), receivedAtMs: deviceMs, receivedAtWallMs: deviceMs + sleptMs })
-  submitAfter(0, FATIGUE)
-  await arrive()
-  expect(gateway.sent).toMatchObject([{ type: "substitution", playedS: 100 }])
+  device.ms += REPEATED_TAP_MS
+  expect(device.commands.submit(FATIGUE)).toEqual({ status: "ignored" })
+  expect(device.told.failures).toEqual([])
 })
 
 test("what the engines refuse on the device is told as the server would", () => {
   submitAfter(0, { ...FATIGUE, inPlayerId: KIM })
-  const [{ error }] = onFailure.mock.calls[0] as [{ error: CommandRefused }]
-  expect(error).toMatchObject({ code: "second_goalkeeper" })
+  expect(device.told.failures).toMatchObject([{ error: { code: "second_goalkeeper" } }])
 })

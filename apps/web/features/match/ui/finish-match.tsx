@@ -1,7 +1,7 @@
 import { useEffect, useRef, type RefObject } from "react"
 import type { GroupRole } from "@meujogo/shared"
 import { useMutation } from "@tanstack/react-query"
-import { clockLabel, deviceNow, useTimeReading } from "../../../lib/device-clock"
+import { clockLabel, deviceMoment, useTimeReading } from "../../../lib/device-clock"
 import { isAdminRole } from "../../group-shell/roles"
 import { sessionsKey } from "../../sessions/session-queries"
 import { SessionQuestion } from "../../sessions/session-question"
@@ -22,7 +22,7 @@ type FinishMatchProps = {
 /** Stays on the screen after the end, because the question closes only then. */
 export function FinishMatch({ slug, role, match, submit, outcomeRef }: FinishMatchProps) {
   const finishing = useFinish(slug, submit)
-  const remaining = useTimeReading(() => remainingAt(match, deviceNow()))
+  const remaining = useTimeReading(() => remainingAt(match, deviceMoment()))
   const isEarly = remaining > 0
 
   return (
@@ -57,7 +57,8 @@ function useFinish(slug: string, submit: MatchCommands["submit"]) {
     mutationKey: sessionsKey(slug),
     mutationFn: async () => {
       const submission = submit({ type: "finish" }, { isAwaited: () => isAwaited.current })
-      if (submission.status !== "sent") return null
+      if (submission.status === "refused") throw toAppError(submission.error)
+      if (submission.status === "ignored") return null
       const settlement = await submission.settled
       if (!settlement.isDone) throw toAppError(settlement.error)
       return settlement.match

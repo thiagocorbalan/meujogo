@@ -2,6 +2,7 @@ import type { MatchEvent } from "@meujogo/shared"
 import { expect, test } from "vitest"
 import { canCompleteAssist, type AssistOffer } from "./can-complete-assist"
 import { exampleMatch, idOf, PLAYERS } from "./testing/example"
+import { momentOf } from "./testing/device"
 
 const match = exampleMatch()
 const { a, b } = match.teams
@@ -18,7 +19,7 @@ const goal: Extract<MatchEvent, { type: "goal" }> = {
 const ADMIN = { isAdmin: true, isOperator: true }
 const MODERATOR = { isAdmin: false, isOperator: true }
 const PLAYER = { isAdmin: false, isOperator: false }
-const offer: AssistOffer = { match, momentMs: 60_000, assistsEnabled: true, sessionStatus: "in_progress", reader: ADMIN }
+const offer: AssistOffer = { match, moment: momentOf(60_000), assistsEnabled: true, sessionStatus: "in_progress", reader: ADMIN }
 const finished = { ...match, status: "finished" as const }
 const ofOthers = { ...goal, recordedByMe: false }
 

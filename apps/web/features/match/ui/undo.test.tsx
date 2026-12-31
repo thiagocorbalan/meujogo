@@ -71,6 +71,41 @@ async function openAndScore(name: string) {
 }
 
 describe("the notice of what was just recorded", () => {
+  const signedOut = () => refusal(401, "unauthenticated", "Entre para continuar.")
+
+  test.each<[string, (api: OpenedMatch) => unknown, RegExp]>([
+    ["another account signed in", (api) => signInOnAnotherTab({ ...api, ...auth }), /^Outra conta entrou neste navegador\./],
+    [
+      "another account signed in, whose groups could not be read",
+      async (api) => {
+        await signInOnAnotherTab({ ...api, ...auth })
+        api.handlers["GET /groups"] = () => refusal(429, "rate_limited", "Muitas tentativas.")
+      },
+      /^Outra conta entrou neste navegador\./,
+    ],
+    ["the session is over", (api) => (api.handlers[ROUTES.events] = signedOut), /^1 lance para enviar\. Sua sessão acabou/],
+  ])("gives way to the one that tells that %s", async (_, change, text) => {
+    const api = await openMatch(matchWith([]))
+    settle()
+    await change(api)
+    fireEvent.click(button("Marcar gol de Ana"))
+    expect(await screen.findByText("Gol de Ana registrado")).toBeDefined()
+
+    expect(await screen.findByText(text)).toBeDefined()
+    await waitFor(() => expect(screen.queryByText(/registrado/)).toBeNull())
+    expect(undoButton()).toBeNull()
+  })
+
+  test("that an undo waits for the session does not say that it is done", async () => {
+    const api = await openAndScore("Ana")
+    api.handlers[ROUTES.undo] = signedOut
+    fireEvent.click(undoButton()!)
+    expect(await screen.findByText(/desfeito/)).toBeDefined()
+
+    expect(await screen.findByText(/^1 lance para enviar\. Sua sessão acabou/)).toBeDefined()
+    await waitFor(() => expect(screen.queryByText(/desfeito/)).toBeNull())
+  })
+
   test("undoes the goal without asking, with its question about the assist, and says so", async () => {
     const api = await openAndScore("Ana")
     expect(screen.getByRole("region", { name: "Assistência de?" })).toBeDefined()
@@ -275,14 +310,14 @@ describe("\"Desfazer último\"", () => {
     })
   })
 
-  test("sends nothing as somebody else that signed in on another tab", async () => {
+  test("is not taken as of somebody else that signed in on another tab", async () => {
     const api = await openMatch(withLast())
     const question = await ask()
     await signInOnAnotherTab({ ...api, ...auth })
     api.handlers["GET /groups"] = () => Response.json({ groups: [] })
     fireEvent.click(question.getByRole("button", { name: "Desfazer" }))
 
-    await expectChangeNotice("O lance não foi desfeito.")
-    expect(api.writes()).toEqual([])
+    await expectChangeNotice()
+    expect(api.writes()).toMatchObject([{ sender: ACCOUNT.user.id }])
   })
 })

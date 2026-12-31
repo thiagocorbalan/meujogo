@@ -92,17 +92,8 @@ function finished(state: MatchState, now: number): MatchState {
   return { ...state, clock: endClock(state.clock, now), undoableEventId: null }
 }
 
-/**
- * In milliseconds since the epoch, from the hour that the device had at first. Of its two clocks, the one on the wall
- * can be put back and the other one stops while it sleeps, so the time that passed is what passed in the fastest.
- */
+/** In milliseconds since the epoch, from the hour that the device had at first. */
 function runningClock(now: () => DeviceMoment): () => number {
-  let last = now()
-  let time = last.wallMs
-  return () => {
-    const next = now()
-    time += Math.max(0, next.ms - last.ms, next.wallMs - last.wallMs)
-    last = next
-    return time
-  }
+  const first = now()
+  return () => first.wallMs + now().ms - first.ms
 }

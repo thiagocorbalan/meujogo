@@ -1,6 +1,6 @@
 import { stayOnClock, withExitsOnClock, type MatchStay } from "@meujogo/engines"
 import type { Match, MatchEvent, MatchTeam } from "@meujogo/shared"
-import { serverTimeAt } from "../../../lib/server-clock"
+import { serverTimeAt, type DeviceMoment } from "../../../lib/server-clock"
 import type { ReceivedMatch } from "./match-gateway"
 import { stateOf } from "./match-state"
 
@@ -22,14 +22,14 @@ type StayOf = (playerId: string) => MatchStay | undefined
  * The match with who could have done what happened in that second or, when nobody knows it, with everybody who played.
  * A pause that arrived late takes played time back, so it depends on the clock as it is at that moment of the device.
  */
-export function matchAt(match: ReceivedMatch, minuteS: MatchEvent["minuteS"], momentMs: number): ReceivedMatch {
+export function matchAt(match: ReceivedMatch, minuteS: MatchEvent["minuteS"], moment: DeviceMoment): ReceivedMatch {
   const { stays, clock } = stateOf(match)
-  return withWhoPlayed(match, (id) => stayOnClock({ stays, clock }, id, minuteS, serverTimeAt(match, momentMs)))
+  return withWhoPlayed(match, (id) => stayOnClock({ stays, clock }, id, minuteS, serverTimeAt(match, moment)))
 }
 
 /** The same for something that is not recorded yet, which who left during such a pause cannot have done. */
-export function matchAtNew(match: ReceivedMatch, minuteS: MatchEvent["minuteS"], momentMs: number): ReceivedMatch {
-  const now = serverTimeAt(match, momentMs)
+export function matchAtNew(match: ReceivedMatch, minuteS: MatchEvent["minuteS"], moment: DeviceMoment): ReceivedMatch {
+  const now = serverTimeAt(match, moment)
   const field = withExitsOnClock(stateOf(match), now)
   return withWhoPlayed(match, (id) => stayOnClock(field, id, minuteS, now))
 }

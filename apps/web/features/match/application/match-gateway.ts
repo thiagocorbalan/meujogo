@@ -8,7 +8,8 @@ export type ReceivedMatch = Received<Match>
 export type GatewayCommand = MatchCommand | { readonly type: "finish" }
 
 export type SendResult =
-  | { readonly status: "accepted"; readonly match: ReceivedMatch }
+  /** Without the match, it is done all the same, but could not be read after it. */
+  | { readonly status: "accepted"; readonly match: ReceivedMatch | null }
   | { readonly status: "rejected"; readonly code: string; readonly message: string; readonly cause?: unknown }
 
 /** What there is in a match besides playing it. The screen leaves out what depends on what its gateway does not have. */

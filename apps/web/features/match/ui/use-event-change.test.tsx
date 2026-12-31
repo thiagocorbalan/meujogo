@@ -50,7 +50,7 @@ test.each(CHANGES)("%s that the API refused for being of another account can be 
   renderSignedIn(<Asking change={change} onDone={vi.fn()} />)
   fireEvent.click(button("Enviar"))
 
-  expect((await screen.findByRole("alert")).textContent).toBe("Sem conexão. Tenta de novo em instantes.")
+  expect((await screen.findByRole("alert")).textContent).toBe("Não deu para salvar. Tenta de novo.")
 })
 
 test.each(CHANGES)("%s can be sent again after a failure, and not after it worked", async (_, route, change) => {

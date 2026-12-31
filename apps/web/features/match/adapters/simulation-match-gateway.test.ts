@@ -26,6 +26,7 @@ function start() {
 
 const matchOf = (result: SendResult) => {
   if (result.status !== "accepted") throw new Error(result.code)
+  if (!result.match) throw new Error("there is no match")
   return result.match
 }
 const goal = (number: number, playedS: number): GatewayCommand => ({
@@ -47,7 +48,7 @@ test("the example of the engines ends with the same score and the same time", as
   expect(match.score).toEqual(EXAMPLE_MATCH.score)
   // 30 of the 710 seconds were a pause.
   expect(playedSeconds(clockOf(match), second(900))).toBe(680)
-  expect(remainingAt(match, 710_000)).toBe(0)
+  expect(remainingAt(match, { ms: 710_000, wallMs: 710_000 })).toBe(0)
   expect(matchSchema.parse(match)).toMatchObject({ status: "finished", endedAt: instant(710) })
   expect(await gateway.load()).toMatchObject({ score: EXAMPLE_MATCH.score, status: "finished" })
 })
@@ -116,9 +117,9 @@ test("the clock on the wall that is put back does not stop the match", async () 
   expect(matchOf(await later(150, finish)).endedAt).toBe(instant(150))
 })
 
-test("the time that the device slept passes in the match", () => {
+test("the clock on the wall that is put ahead does not end the match", () => {
   const { clock, gateway } = start()
-  Object.assign(clock, { runningS: 10, wallS: 250 })
+  Object.assign(clock, { runningS: 10, wallS: 10_810 })
 
-  expect(gateway.read().serverNow).toBe(instant(250))
+  expect(gateway.read().serverNow).toBe(instant(10))
 })

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react"
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { IDBFactory } from "fake-indexeddb"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { GroupRole } from "@meujogo/shared"
 import { toast, toastFailure, toastNotice, toastUndo } from "@meujogo/ui/components/ui/sonner"
@@ -149,9 +150,11 @@ const cacheOf = (queryClient: QueryClient) =>
   new Map(queryClient.getQueryCache().getAll().map(({ queryHash, state }) => [queryHash, state.data]))
 
 test("a whole match works, and nothing of it leaves the screen", async () => {
+  vi.stubGlobal("indexedDB", new IDBFactory())
   const { queryClient, reads, writes } = await open()
   playForReal(queryClient)
   await settle()
+  const openDatabase = vi.spyOn(indexedDB, "open")
   const cached = cacheOf(queryClient)
   const stored = JSON.stringify(window.localStorage)
 
@@ -189,6 +192,7 @@ test("a whole match works, and nothing of it leaves the screen", async () => {
   expect(cacheOf(queryClient)).toEqual(cached)
   expect(queryClient.getMutationCache().getAll()).toEqual([])
   expect(JSON.stringify(window.localStorage)).toBe(stored)
+  expect(openDatabase).not.toHaveBeenCalled()
   expect(navigation.replace).not.toHaveBeenCalled()
 })
 
@@ -286,9 +290,14 @@ describe("leaving in the middle", () => {
 
 test("waking up with the clock of the browser stopped shows the time that passed", async () => {
   await open()
+  const show = (state: "visible" | "hidden") => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue(state)
+    act(() => void document.dispatchEvent(new Event("visibilitychange", { bubbles: true })))
+  }
+  show("hidden")
   // Only the clock on the wall goes on.
   vi.setSystemTime(Date.now() + 240_000)
-  act(() => void document.dispatchEvent(new Event("visibilitychange", { bubbles: true })))
+  show("visible")
 
   await settle()
   expect(screen.getByRole("timer").textContent).toBe("05:59")

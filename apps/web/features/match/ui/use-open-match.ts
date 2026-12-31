@@ -1,13 +1,13 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import type { Session } from "@meujogo/shared"
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
+import { useClockJump } from "../../../lib/device-clock"
 import { useSessionLive } from "../../live/use-session-live"
 import { attendanceQuery } from "../../sessions/attendance-queries"
 import { sessionQuery, type TimedSession } from "../../sessions/session-queries"
-import { buildMatchView, isInMatch, type ServerState } from "../application/build-match-view"
-import type { FailedCommand } from "../application/command-store"
+import { buildMatchView, type ServerState } from "../application/build-match-view"
 import type { MatchCommands } from "../application/create-match-commands"
-import { GatewayUnavailable, type InSession, type MatchCapabilities, type ReceivedMatch } from "../application/match-gateway"
+import type { InSession, MatchCapabilities, ReceivedMatch } from "../application/match-gateway"
 import { keptCommands } from "./kept-commands"
 import { matchQuery, type MatchPlace } from "./match-queries"
 import { nightSquadOf } from "./night-squad"
@@ -39,25 +39,24 @@ export type OpenNight = Pick<UseQueryResult<TimedSession | null>, "data" | "erro
 export function useOpenMatch(place: MatchPlace, accountId: string) {
   const queryClient = useQueryClient()
   const [commands] = useState(() => keptCommands(queryClient, place, accountId))
-  const snapshot = useSyncExternalStore(commands.subscribe, commands.getSnapshot, commands.getSnapshot)
+  const pending = useSyncExternalStore(commands.subscribe, commands.getPending, commands.getPending)
+  const queueStatus = useSyncExternalStore(commands.subscribe, commands.getQueueStatus, commands.getQueueStatus)
   const { data: match, error, isFetchedAfterMount, refetch } = useQuery(matchQuery(place))
   const night = useQuery(sessionQuery(place.slug, place.sessionId))
   const assistsEnabled = night.data?.config.assistsEnabled
   // Read by who is about to change somebody.
   const { data: attendance } = useQuery({ ...attendanceQuery(place.slug, place.sessionId), enabled: false })
   const squad = nightSquadOf(night.data, attendance)
-  useSessionLive(place.slug, place.sessionId)
+  useSessionLive(place.slug, place.sessionId, { onReconnected: commands.sendPending })
 
-  useEffect(() => {
-    if (!match) return
-    for (const failure of snapshot.failures) {
-      if (hasWorked(failure, { match, assistsEnabled })) commands.forget(failure)
-    }
-  }, [commands, snapshot.failures, match, assistsEnabled])
+  useClockJump(() => void refetch())
+
+  // What was given before the app was closed is on the score again, and goes on its way.
+  useEffect(() => commands.sendPending(), [commands])
 
   function viewOf(server: ServerState): OpenMatchView<InSession> {
     return {
-      match: buildMatchView(server, snapshot.pending),
+      match: buildMatchView(server, pending),
       confirmed: server.match,
       isRead: isFetchedAfterMount,
       assistsEnabled,
@@ -68,10 +67,17 @@ export function useOpenMatch(place: MatchPlace, accountId: string) {
     }
   }
 
-  return { view: match && viewOf({ match, assistsEnabled, squad }), night, error, reload: () => void refetch() }
-}
+  function reload(): void {
+    void refetch()
+    commands.sendPending()
+  }
 
-/** The answer can get lost after the API did what was asked, and then there is nothing to tell. */
-function hasWorked(failure: FailedCommand, server: ServerState): boolean {
-  return failure.error instanceof GatewayUnavailable && isInMatch(server, failure)
+  // Without what is on the device, the score could be wrong.
+  const isReading = match && queueStatus !== "ready"
+  return {
+    view: isReading ? undefined : match && viewOf({ match, assistsEnabled, squad }),
+    night,
+    hasFailed: isReading ? queueStatus === "failed" : error !== null,
+    reload,
+  }
 }

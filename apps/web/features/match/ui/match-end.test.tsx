@@ -145,7 +145,7 @@ describe("a first match that ended in a draw", () => {
 
     await waitFor(() => expect(window.scrollTo).toHaveBeenCalled())
     await idle(api)
-    expect(dialog.contains(document.activeElement)).toBe(true)
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
     expect(navigation.replace).not.toHaveBeenCalled()
     expect(screen.queryByText(/foi encerrada/)).toBeNull()
   })
@@ -240,7 +240,7 @@ describe("a first match that ended in a draw", () => {
     [
       "one for being of another account, when the same one is back",
       () => refusal(409, "sender_changed", "Isso foi marcado com outra conta. Entre com ela para enviar."),
-      "Sem conexão. Tenta de novo em instantes.",
+      "Não deu para salvar. Tenta de novo.",
     ],
   ])("keeps the question and the choice with %s", async (_, answer, text) => {
     const api = await openTied()

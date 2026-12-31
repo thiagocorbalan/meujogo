@@ -3,6 +3,7 @@ import { ACCOUNT_CHANGED_TEXT, AccountChangedError, AccountNotConfirmedError } f
 import { API_URL } from "./api-url"
 
 export const CONNECTION_ERROR_TEXT = "Sem conexão. Tenta de novo em instantes."
+export const NOT_SAVED_TEXT = "Não deu para salvar. Tenta de novo."
 export const SESSION_OVER_TEXT = "Sua sessão acabou. Entre em outra aba e volte aqui para tentar de novo."
 
 const LIMIT_MS = 15_000
@@ -64,12 +65,13 @@ export async function apiWriteAs<T>(
   method: WriteMethod,
   path: string,
   schema: Schema<T>,
-  body?: unknown
+  body?: unknown,
+  limitMs?: number
 ): Promise<T> {
   const { headers, ...init } = jsonOf(body)
   const signed = { method, ...init, headers: { ...headers, [SENDER_ACCOUNT_HEADER]: accountId } }
   try {
-    return await readBody(await send(path, signed), schema)
+    return await readBody(await send(path, signed, limitMs), schema)
   } catch (error) {
     if (codeOf(error) !== "sender_changed") throw error
     await confirm()
@@ -120,10 +122,12 @@ export function apiFetch(input: RequestInfo | URL, init: RequestInit = {}, limit
   return fetch(input, { ...init, credentials: "include", signal: controller.signal })
 }
 
-/** What to tell the person: the API's own words, that the session is over, or that it could not be reached. */
+/** What to tell the person: the API's own words, that the session is over, that it did not save, or that it could not be reached. */
 export function errorText(error: unknown): string {
   if (error instanceof AccountChangedError) return ACCOUNT_CHANGED_TEXT
   if (error instanceof ApiError && error.message) return error.message
+  // Refused for being of another account, and the same one is back.
+  if (error instanceof AccountNotConfirmedError && codeOf(error.cause) === "sender_changed") return NOT_SAVED_TEXT
   return isSessionOver(error) ? SESSION_OVER_TEXT : CONNECTION_ERROR_TEXT
 }
 

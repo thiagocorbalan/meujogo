@@ -1,7 +1,7 @@
+import type { MatchCommand } from "@meujogo/engines"
 import { EXAMPLE_MATCH } from "@meujogo/engines/testing"
 import { describe, expect, test } from "vitest"
-import { buildMatchView, isInMatch, recordedMatch, type PendingCommand } from "./build-match-view"
-import type { GatewayCommand } from "./match-gateway"
+import { buildMatchView, recordedMatch, type PendingCommand } from "./build-match-view"
 import { exampleMatch, idOf, instant, PLAYERS, second } from "./testing/example"
 
 const EXAMPLE: PendingCommand[] = EXAMPLE_MATCH.commands.map(({ at, command }) => ({
@@ -9,7 +9,7 @@ const EXAMPLE: PendingCommand[] = EXAMPLE_MATCH.commands.map(({ at, command }) =
   givenAtMs: second(at),
 }))
 const serverWith = (fields = {}) => ({ match: exampleMatch(fields), assistsEnabled: true })
-const pendingAt = (elapsed: number, command: GatewayCommand): PendingCommand => ({ command, givenAtMs: second(elapsed) })
+const pendingAt = (elapsed: number, command: MatchCommand): PendingCommand => ({ command, givenAtMs: second(elapsed) })
 const goalEvent = (playerId: string) =>
   ({
     type: "goal",
@@ -76,12 +76,11 @@ test("leaves out what does not hold any more, and keeps the rest", () => {
   expect(view.score).toEqual({ a: 1, b: 0 })
 })
 
-test("knows when the server already has a command", () => {
+test("counts once what the match of the server already has", () => {
   const goal = pendingAt(60, goalOf(PLAYERS.ANA))
   const match = buildMatchView(serverWith(), [goal])
 
-  expect(isInMatch(serverWith(), goal)).toBe(false)
-  expect(isInMatch({ match, assistsEnabled: true }, goal)).toBe(true)
+  expect(buildMatchView({ match, assistsEnabled: true }, [goal]).score).toEqual({ a: 1, b: 0 })
 })
 
 describe("with a pause that only this device has", () => {

@@ -36,11 +36,11 @@ type OpenMatchProps = { place: MatchPlace; group: GroupSummary; accountId: strin
 
 function OpenMatch({ place, group, accountId }: OpenMatchProps) {
   const { slug, sessionId } = place
-  const { view, night, error, reload } = useOpenMatch(place, accountId)
+  const { view, night, hasFailed, reload } = useOpenMatch(place, accountId)
   const gamePath = sessionPath(slug, sessionId)
 
   if (view) return <SessionMatch place={place} group={group} accountId={accountId} view={view} night={night} />
-  if (view === undefined && !error) {
+  if (view === undefined && !hasFailed) {
     return <MatchLoading header={<MatchHeader groupName={group.name} parentPath={gamePath} session={night.data} />} />
   }
   return (

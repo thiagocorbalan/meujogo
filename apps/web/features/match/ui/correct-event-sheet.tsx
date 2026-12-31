@@ -12,7 +12,7 @@ import {
 } from "@meujogo/ui/components/ui/alert-dialog"
 import { Button } from "@meujogo/ui/components/ui/button"
 import { codeOf } from "../../../lib/api-client"
-import { deviceNow } from "../../../lib/device-clock"
+import { deviceMoment } from "../../../lib/device-clock"
 import { useSettled } from "../../../lib/use-settled"
 import { SaveFailure } from "../../courts/save-failure"
 import { SaveButton } from "../../forms/save-button"
@@ -63,7 +63,7 @@ export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, o
   // What this device did itself is not told as the work of another one.
   const goneText = codeOf(changing.error) === "earlier_landed" ? EARLIER_LANDED_TEXT : CHANGED_ELSEWHERE_TEXT
   const gone = isGone ? goneText : null
-  const matchThen = matchAt(match, event.minuteS, deviceNow())
+  const matchThen = matchAt(match, event.minuteS, deviceMoment())
   const correction = correctionOf(draft, { event, match: matchThen, assistsEnabled })
   const failureOf = (type: "correct" | "delete") => (changing.change?.type === type ? changing.error : null)
 

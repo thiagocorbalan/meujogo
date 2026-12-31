@@ -298,109 +298,38 @@ describe("RN-072: pausing and resuming", () => {
     ])
   })
 
-  test("after the phone slept, counts from the server and not from the match on the screen", async () => {
-    const api = render(() => Response.json(paused()))
-    await screen.findByText("Pausado")
-    api.handlers[GET] = () => Response.json(paused({ serverNow: at("20:00") }))
-    api.handlers[RESUME] = () => Response.json(matchOf())
-    fireEvent.click(button("Retomar o cronômetro"))
-
-    await waitFor(() => expect(api.writes()).toHaveLength(1))
-    expect((api.writes()[0]?.body as ResumeRequest).pausedForS).toBe(18 * 60)
-  })
-
-  test("a pause that did not get there is repeated with the same id, and the next one has another", async () => {
-    const api = await open()
-    const idOf = (index: number) => (api.writes()[index]?.body as PauseRequest).clientEventId
-    api.handlers[PAUSE] = () => Promise.reject(new TypeError("Failed to fetch"))
-    fireEvent.click(button("Pausar o cronômetro"))
-    expect((await screen.findByRole("alert")).textContent).toMatch(/Ficamos sem resposta/)
-    await settled(api)
-
-    const answered = matchOf()
-    api.handlers[PAUSE] = ({ body }) => {
-      const { clientEventId } = body as PauseRequest
-      answered.pauses = [{ clientEventId, pausedAt: at("03:00"), resumedAt: at("03:00") }]
-      api.handlers[GET] = () => Response.json(answered)
-      return Response.json(answered)
-    }
-    pass(1)
-    fireEvent.click(button("Pausar o cronômetro"))
-    await waitFor(() => expect(api.writes()).toHaveLength(2))
-    await settled(api)
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
-    expect(idOf(1)).toBe(idOf(0))
-
-    pass(1)
-    fireEvent.click(button("Pausar o cronômetro"))
-    await waitFor(() => expect(api.writes()).toHaveLength(3))
-    expect(idOf(2)).not.toBe(idOf(1))
-  })
-
-  const lost = () => Promise.reject(new TypeError("Failed to fetch"))
   /** The next reads, which take a second to get here. */
   const readLater = (fields: Match) => () => {
     pass(1)
     return Response.json(fields)
   }
 
-  test.each([
-    ["pause", PAUSE, matchOf(), "Pausar o cronômetro", paused(), "Retomar o cronômetro"],
-    ["resume", RESUME, paused(), "Retomar o cronômetro", resumed, "Pausar o cronômetro"],
-  ] as const)("a %s whose answer got lost shows no failure once the match shows that it worked", async (_, route, before, tap, after, next) => {
-    const api = await open(before)
-    api.handlers[route] = () => {
-      api.handlers[GET] = readLater(after)
-      return lost()
-    }
-    fireEvent.click(button(tap))
-
-    expect(await screen.findByRole("button", { name: next })).toBeDefined()
-    await settled(api)
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
-    expect(api.writes()).toHaveLength(1)
-  })
-
-  const badGateway = () => new Response(null, { status: 502 })
-  test.each([
-    ["pause", "without a connection", PAUSE, matchOf(), lost, "Pausar o cronômetro", paused(), "Retomar o cronômetro"],
-    ["resume", "without a connection", RESUME, paused(), lost, "Retomar o cronômetro", resumed, "Pausar o cronômetro"],
-    ["pause", "at a bad gateway", PAUSE, matchOf(), badGateway, "Pausar o cronômetro", paused(), "Retomar o cronômetro"],
-  ] as const)("a %s lost %s says so until the next tap, which works", async (_, __, route, before, fail, tap, after, next) => {
-    const api = await open(before)
-    api.handlers[route] = () => {
-      api.handlers[GET] = readLater(before)
-      return fail()
-    }
-    const readsBefore = matchReads(api).length
-    fireEvent.click(button(tap))
-    // The one before the write and the one after its failure.
-    await waitFor(() => expect(matchReads(api)).toHaveLength(readsBefore + 2))
-    await waitFor(() => expect(api.queryClient.isFetching()).toBe(0))
-    await settled(api)
-    expect(screen.getByRole("alert").textContent).toMatch(/Ficamos sem resposta/)
-
-    api.handlers[route] = () => {
-      api.handlers[GET] = readLater(after)
-      return Response.json(after)
-    }
-    fireEvent.click(button(tap))
-    expect(await screen.findByRole("button", { name: next })).toBeDefined()
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
-  })
-
-  test("the connection that comes back without the pause does not take the failure away", async () => {
+  test("one that did not get there waits, says so, and goes as it was once the channel is back", async () => {
     const api = await open()
-    act(() => window.dispatchEvent(new Event("offline")))
-    api.handlers[GET] = lost
+    act(() => FakeEventSource.last.send("ready"))
+    api.handlers[PAUSE] = () => Promise.reject(new TypeError("Failed to fetch"))
+    pass(10)
     fireEvent.click(button("Pausar o cronômetro"))
-    expect((await screen.findByRole("alert", {}, { timeout: 3000 })).textContent).toMatch(/^A pausa não foi registrada\. Sem conexão/)
+    expect((await screen.findByRole("alert")).textContent).toBe("Sem conexão · 1 lance para enviar")
+    expect(screen.getByText("Pausado")).toBeDefined()
     await settled(api)
 
-    api.handlers[GET] = readLater(matchOf({ serverNow: at("04:00") }))
+    pass(60)
+    api.handlers[PAUSE] = ({ body }) => {
+      const { clientEventId } = body as PauseRequest
+      return Response.json(paused({ serverNow: at("04:10"), pauses: [{ clientEventId, pausedAt: at("03:10"), resumedAt: null }] }))
+    }
+    act(() => FakeEventSource.last.fail())
     act(() => window.dispatchEvent(new Event("online")))
-    await showsTime("06:00")
-    expect(screen.getByRole("alert").textContent).toMatch(/^A pausa não foi registrada\. Sem conexão/)
+    await waitFor(() => expect(FakeEventSource.open).toHaveLength(1))
+    act(() => FakeEventSource.last.send("ready"))
+
+    expect(await screen.findByText("Lances enviados.")).toBeDefined()
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
+    const [first, second] = api.writes().map(({ body }) => body as PauseRequest)
+    expect(first?.playedS).toBe(190)
+    expect(second).toEqual(first)
+    expect(time()).toBe("06:50")
   })
 
   test("a refusal of the API stays after the match is read again", async () => {
@@ -415,21 +344,12 @@ describe("RN-072: pausing and resuming", () => {
     expect(screen.getByRole("alert").textContent).toBe("A pausa não foi registrada. Tempo de jogo inválido.")
   })
 
-  test("does not send what another device already did", async () => {
-    const api = await open()
-    api.handlers[GET] = () => Response.json(paused())
-    fireEvent.click(button("Pausar o cronômetro"))
-
-    expect(await screen.findByText("Pausado")).toBeDefined()
-    expect(api.writes()).toEqual([])
-  })
-
   test("a refusal says why, with the text of the API", async () => {
     const api = await open()
     api.handlers[PAUSE] = () => refusal(409, "match_not_running", "Essa partida já acabou.")
     fireEvent.click(button("Pausar o cronômetro"))
 
-    expect((await screen.findByRole("alert")).textContent).toBe("A pausa não foi registrada. Essa partida já acabou.")
+    expect((await screen.findByRole("alert")).textContent).toBe("1 lance não entrou: a partida já tinha acabado. A pausa.")
   })
 
   test("what one person changed is not stored for the next one", async () => {
@@ -450,50 +370,45 @@ describe("the account that signs", () => {
   const tapAnd = (label: string) => () => fireEvent.click(button(label))
   const finish = async () => fireEvent.click((await askToFinish()).getByRole("button", { name: "Encerrar partida" }))
 
-  test.each([
-    ["the pause", matchOf(), tapAnd("Pausar o cronômetro"), "A pausa não foi registrada."],
-    ["the resume", paused(), tapAnd("Retomar o cronômetro"), "A volta do cronômetro não foi registrada."],
+  test.each<[string, Match, () => unknown, string?]>([
+    ["the pause", matchOf(), tapAnd("Pausar o cronômetro")],
+    ["the resume", paused(), tapAnd("Retomar o cronômetro")],
     ["the end", matchOf(), finish, "A partida não foi encerrada."],
-    ["a goal", matchOf(), tapAnd("Marcar gol de Ana"), "O lance não foi registrado."],
-  ])("does not send %s when another one signed in, and says so without whose it was", async (_, fields, change, unsaved) => {
+    ["a goal", matchOf(), tapAnd("Marcar gol de Ana")],
+  ])("%s is not taken as of another one that signed in, and says so without whose it was", async (_, fields, change, unsaved) => {
     const api = await open(fields)
     await signInOnAnotherTab({ ...api, ...auth })
     await change()
 
     await expectChangeNotice(unsaved)
-    expect(api.writes()).toEqual([])
+    expect(api.writes()).toMatchObject([{ sender: SESSION.user.id }])
     expect(screen.getByLabelText("Time Amarelo 0, Time Vermelho 0")).toBeDefined()
     expect(screen.queryByRole("alert")).toBeNull()
   })
 
-  const goalAfterSleeping = () => {
-    vi.setSystemTime(Date.now() + 240_000)
-    tapAnd("Marcar gol de Ana")()
-  }
   test.each([
-    ["the pause", matchOf(), tapAnd("Pausar o cronômetro"), "A pausa não foi registrada."],
-    ["the resume", paused(), tapAnd("Retomar o cronômetro"), "A volta do cronômetro não foi registrada."],
-    ["a goal after the phone slept", matchOf(), goalAfterSleeping, "O lance não foi registrado."],
-  ])("tells that %s was not sent when who signed in is not in the group", async (_, fields, change, unsaved) => {
+    ["the pause", matchOf(), tapAnd("Pausar o cronômetro")],
+    ["the resume", paused(), tapAnd("Retomar o cronômetro")],
+    ["a goal", matchOf(), tapAnd("Marcar gol de Ana")],
+  ])("tells only that another account is in after %s, also when who signed in is not in the group", async (_, fields, change) => {
     const api = await open(fields)
     await signInOnAnotherTab({ ...api, ...auth })
     api.handlers["GET /groups"] = () => Response.json({ groups: [] })
     api.handlers[GET] = () => refusal(404, "not_found", "Não encontramos.")
     change()
 
-    await expectChangeNotice(unsaved)
+    await expectChangeNotice()
     expect(screen.queryByText(/Não encontramos\./)).toBeNull()
-    expect(api.writes()).toEqual([])
+    expect(api.writes()).toMatchObject([{ sender: SESSION.user.id }])
   })
 
   test("the goal on its way is neither on the score of who signed in nor told to them when it fails", async () => {
     const api = await open()
-    await signInOnAnotherTab({ ...api, ...auth })
-    auth.getSession.mockResolvedValueOnce({ data: SESSION, error: null })
     const { response, answer } = later()
     api.handlers[EVENTS] = () => response
     fireEvent.click(button("Marcar gol de Ana"))
     await waitFor(() => expect(api.writes()).toHaveLength(1))
+    await signInOnAnotherTab({ ...api, ...auth })
     await comeBackToTab(api.queryClient)
 
     expect(await screen.findByLabelText("Time Amarelo 0, Time Vermelho 0")).toBeDefined()
@@ -501,33 +416,6 @@ describe("the account that signs", () => {
     answer(refusal(401, "unauthenticated", "Entre para continuar."))
     await settled(api)
     expect(screen.queryByText(/registrado|sessão acabou|Entre para/)).toBeNull()
-  })
-
-  test("that changed between the check and the write is told as such, and not as a goal that was refused", async () => {
-    const api = await open()
-    await signInOnAnotherTab({ ...api, ...auth })
-    auth.getSession.mockResolvedValueOnce({ data: SESSION, error: null })
-    api.handlers[EVENTS] = () => refusal(409, "sender_changed", "Outra conta entrou.")
-    fireEvent.click(button("Marcar gol de Ana"))
-
-    await expectChangeNotice("O lance não foi registrado.")
-    expect(api.writes().map(({ sender }) => sender)).toEqual([SESSION.user.id])
-  })
-
-  test("another one that signs in while the match is read again sends nothing", async () => {
-    const api = await open()
-    const { response, answer } = later()
-    api.handlers[GET] = () => response
-    fireEvent.click(button("Pausar o cronômetro"))
-    await waitFor(() => expect(matchReads(api)).toHaveLength(2))
-    auth.getSession.mockResolvedValue({
-      data: { ...SESSION, user: { ...SESSION.user, id: "u2", email: "marta@email.com" } },
-      error: null,
-    })
-    answer(Response.json(matchOf()))
-    await settled(api)
-
-    expect(api.writes()).toEqual([])
   })
 })
 
@@ -610,7 +498,7 @@ describe("RN-064 and RN-065: a goal with one tap", () => {
     expect(api.writes()[1]?.body).toEqual({ assistPlayerId: keeper.id })
   })
 
-  test("does not send the assist when another one signed in after the goal", async () => {
+  test("the assist is not taken as of another one that signed in after the goal", async () => {
     const api = await open({}, "admin", withAssists)
     takeEvents(api)
     tapGoal("Ana")
@@ -619,8 +507,8 @@ describe("RN-064 and RN-065: a goal with one tap", () => {
     await passTimers(600)
     fireEvent.click(button("Assistência de Marcão"))
 
-    await expectChangeNotice("O lance não foi registrado.")
-    expect(api.writes()).toHaveLength(1)
+    await expectChangeNotice()
+    expect(api.writes().map(({ sender }) => sender)).toEqual([SESSION.user.id, SESSION.user.id])
   })
 
   test("the second tap of a double one neither chooses the assist nor scores for who gave it", async () => {
@@ -717,15 +605,14 @@ describe("RN-064 and RN-065: a goal with one tap", () => {
     expect(asks()).toBe(false)
   })
 
-  test("that did not get there leaves the score, with its question and its notice, and says why", async () => {
+  test("that did not get there stays on the score, with its question, and says that it waits", async () => {
     const api = await open({}, "admin", withAssists)
     api.handlers[EVENTS] = () => Promise.reject(new TypeError("Failed to fetch"))
     tapGoal("Ana")
 
-    expect((await screen.findByRole("alert")).textContent).toMatch(/Ficamos sem resposta/)
-    scoreIs(0, 0)
-    expect(asks()).toBe(false)
-    await waitFor(() => expect(screen.queryByText("Gol de Ana registrado")).toBeNull())
+    expect((await screen.findByRole("alert")).textContent).toBe("Sem conexão · 1 lance para enviar")
+    scoreIs(1, 0)
+    expect(asks()).toBe(true)
   })
 })
 
@@ -912,26 +799,15 @@ describe("a command that does not work", () => {
   const tapGoal = (name: string) => fireEvent.click(button(`Marcar gol de ${name}`))
   const eventIds = (api: Api) => api.writes().map(({ body }) => (body as RecordEventRequest).clientEventId)
 
-  test("says which one, and the next failure does not take it away", async () => {
+  test("without a connection, a single notice says how many wait", async () => {
     const api = await open()
     api.handlers[EVENTS] = lost
     tapGoal("Ana")
-    await waitFor(() => expect(alerts()).toHaveLength(1))
+    await waitFor(() => expect(alerts()).toEqual(["Sem conexão · 1 lance para enviar"]))
     await settled(api)
     tapGoal("Caio")
-    await waitFor(() => expect(alerts()).toHaveLength(2))
 
-    expect(alerts().sort()).toEqual([
-      "Gol de Ana pode não ter sido registrado. Ficamos sem resposta: confira o placar.",
-      "Gol de Caio pode não ter sido registrado. Ficamos sem resposta: confira o placar.",
-    ])
-    expect(screen.queryByRole("button", { name: /Fechar/ })).toBeNull()
-
-    pass(2)
-    await waitFor(() => expect(isDisabled(button("Marcar gol de Ana"))).toBe(false), { timeout: 3000 })
-    api.handlers[EVENTS] = () => new Promise(() => {})
-    tapGoal("Ana")
-    await waitFor(() => expect(alerts()).toEqual([expect.stringMatching(/^Gol de Caio/)]))
+    await waitFor(() => expect(alerts()).toEqual(["Sem conexão · 2 lances para enviar"]))
   })
 
   test("a refusal that only the API knows reads the access again", async () => {
@@ -971,19 +847,16 @@ describe("a command that does not work", () => {
       return { ...api, queryClient, answer }
     }
 
-    test("still says so, and the retry on coming back has the same identity", async () => {
+    test("still says that it waits, and coming back sends it as it was", async () => {
       const api = await leaveWithGoal()
       api.answer(new Response(null, { status: 502 }))
-      expect(await screen.findByText(/^Gol de Ana pode não ter sido registrado\./)).toBeDefined()
+      expect(await screen.findByText("Sem conexão · 1 lance para enviar")).toBeDefined()
 
-      pass(2)
       fireEvent.click(button("Ir e vir"))
-      await screen.findByRole("button", { name: "Marcar gol de Ana" })
-      settle()
-      tapGoal("Ana")
       await waitFor(() => expect(api.writes()).toHaveLength(2))
       const [first, second] = eventIds(api)
       expect(second).toBe(first)
+      expect(await screen.findByLabelText("Time Amarelo 1, Time Vermelho 0")).toBeDefined()
     })
 
     test("a goal on its way is still on the score on coming back", async () => {
@@ -1112,6 +985,18 @@ describe("CA9: who can end it, and when", () => {
     await waitFor(() => expect(navigation.replace.mock.calls).toEqual([[`${GAME_PATH}/next`]]))
     expect(screen.getByText("Encerrada")).toBeDefined()
     expect(api.writes()).toEqual([{ route: FINISH, body: undefined, sender: SESSION.user.id }])
+  })
+
+  test("with a goal that did not get there, is not asked, and the question says what it needs", async () => {
+    const api = await open(overtime)
+    api.handlers[EVENTS] = () => new Promise(() => {})
+    fireEvent.click(button("Marcar gol de Ana"))
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    const question = await askToFinish()
+    fireEvent.click(question.getByRole("button", { name: "Encerrar partida" }))
+
+    expect((await question.findByRole("alert")).textContent).toBe("Precisa de internet para encerrar.")
+    expect(api.writes()).toHaveLength(1)
   })
 
   test("a refusal stays in the question, and the match goes on", async () => {

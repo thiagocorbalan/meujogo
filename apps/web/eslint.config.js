@@ -11,7 +11,7 @@ export default defineConfig([
     extends: [nextPlugin.configs["core-web-vitals"]],
   },
   {
-    files: ["features/match/**/*.{ts,tsx}", "lib/double-tap.ts", "lib/server-clock.ts"],
+    files: ["features/{match,lineup,sessions}/**/*.{ts,tsx}", "lib/double-tap.ts", "lib/server-clock.ts"],
     plugins: { "match-layers": matchLayers },
     rules: { "match-layers/dependency-direction": "error" },
   },

@@ -6,7 +6,7 @@ import type { FailedCommand } from "../application/command-store"
 import type { EventChange } from "../application/event-change"
 import type { GatewayCommand } from "../application/match-gateway"
 import { teamsOf } from "../application/on-field"
-import type { NightSquad } from "../application/squad"
+import type { NightSquad } from "../../lineup/squad"
 import { chronological } from "../application/timeline-of"
 
 /** "2'", as in football: the 1st minute goes until second 59. */

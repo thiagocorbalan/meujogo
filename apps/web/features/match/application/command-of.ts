@@ -10,7 +10,7 @@ import type {
 import { serverTimeAt } from "../../../lib/server-clock"
 import type { GatewayCommand, ReceivedMatch } from "./match-gateway"
 import { openPauseOf, playedAt } from "./match-time"
-import { squadOf, type NightSquad } from "./squad"
+import { squadOf, type NightSquad } from "../../lineup/squad"
 
 /** What the operator asked for, before it has an identity and a time. */
 export type MatchIntent =

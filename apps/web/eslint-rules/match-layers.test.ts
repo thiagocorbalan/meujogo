@@ -120,3 +120,23 @@ describe("the clock of the server, which the use cases have from outside", () =>
     expect(await violationsOf(`import { useState } from "react"`, "../../lib/device-clock.ts")).toEqual([])
   })
 })
+
+describe("what the match is made on top of", () => {
+  test.each([
+    ["sessions/attendance-panel.tsx", `import { matchQuery } from "../match/ui/match-queries"`],
+    ["sessions/test-support.ts", `import type { Match } from "../match/application/match-gateway"`],
+    ["lineup/next-lineup.tsx", `export const load = () => import("../match/ui/match-screen")`],
+  ])("%s cannot have %s", async (file, code) => {
+    expect(await violationsOf(code, `../${file}`)).toHaveLength(1)
+  })
+
+  test("has everything else", async () => {
+    const code = `import { useState } from "react"\nimport { apiGet } from "../../lib/api-client"`
+
+    expect(await violationsOf(code, "../sessions/session-screen.tsx")).toEqual([])
+  })
+
+  test("the squad, which the use cases import, holds to the same as them", async () => {
+    expect(await violationsOf(`import { useState } from "react"`, "../lineup/squad.ts")).toHaveLength(1)
+  })
+})

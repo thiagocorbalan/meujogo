@@ -1,5 +1,5 @@
 import type { AttendanceResponse, Session } from "@meujogo/shared"
-import type { NightSquad } from "../application/squad"
+import type { NightSquad } from "../../lineup/squad"
 
 /** Missing until the two are read. */
 export function nightSquadOf(

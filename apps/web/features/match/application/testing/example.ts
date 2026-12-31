@@ -1,6 +1,6 @@
 import { EXAMPLE_MATCH } from "@meujogo/engines/testing"
 import type { MatchTeam } from "@meujogo/shared"
-import { lineupSinceStart } from "../lineup-since-start"
+import { lineupSinceStart } from "../../../lineup/lineup-since-start"
 import type { ReceivedMatch } from "../match-gateway"
 
 const START = Date.UTC(2026, 10, 10, 23)

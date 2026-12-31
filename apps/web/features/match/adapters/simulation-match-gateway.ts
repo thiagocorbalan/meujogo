@@ -2,7 +2,7 @@ import { applyMatchCommand, endClock, type MatchCommand, type MatchState } from 
 import type { Match } from "@meujogo/shared"
 import type { DeviceMoment } from "../../../lib/server-clock"
 import type { GatewayCommand, MatchGateway, OnItsOwn, ReceivedMatch, SendResult } from "../application/match-gateway"
-import { lineupSinceStart } from "../application/lineup-since-start"
+import { lineupSinceStart } from "../../lineup/lineup-since-start"
 import { stateOf, withState } from "../application/match-state"
 
 type SimulationMatchGatewayOptions = Pick<Match, "teams" | "durationMin"> & {

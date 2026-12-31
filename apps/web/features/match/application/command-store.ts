@@ -1,6 +1,6 @@
 import type { PendingCommand } from "./build-match-view"
 import type { MatchIntent } from "./command-of"
-import type { NightSquad } from "./squad"
+import type { NightSquad } from "../../lineup/squad"
 
 export type GivenCommand = PendingCommand & {
   readonly intent: MatchIntent

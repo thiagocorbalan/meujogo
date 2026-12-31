@@ -3,7 +3,7 @@ import type { MatchEvent, Score } from "@meujogo/shared"
 import { idIn } from "./command-ids"
 import type { GatewayCommand, ReceivedMatch } from "./match-gateway"
 import { stateOf, withState } from "./match-state"
-import type { NightSquad } from "./squad"
+import type { NightSquad } from "../../lineup/squad"
 
 /** What the server last said about the match. */
 export type ServerState = {

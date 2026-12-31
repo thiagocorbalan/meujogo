@@ -16,7 +16,7 @@ import type { QueryClient } from "@tanstack/react-query"
 import { act } from "@testing-library/react"
 import { ACCESS_QUERY_KEY } from "../../lib/query-client"
 import type { SettledAccess } from "../access/resolve-redirect"
-import { lineupSinceStart } from "../match/application/lineup-since-start"
+import { lineupSinceStart } from "../lineup/lineup-since-start"
 import { SLUG } from "../players/test-support"
 
 export const SESSIONS_PATH = `/groups/${SLUG}/sessions`

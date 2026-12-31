@@ -1,5 +1,5 @@
 import type { AttendancePlayer } from "@meujogo/shared"
-import type { NightSquad } from "../squad"
+import type { NightSquad } from "../../../lineup/squad"
 import { exampleMatch, idOf } from "./example"
 
 export const OUTSIDE = { GIL: idOf(60), EVA: idOf(61), IVO: idOf(62), KIM: idOf(63) }

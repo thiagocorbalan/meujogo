@@ -3,7 +3,7 @@ import type { AttendancePlayer, Session, SubstituteBetweenMatchesRequest } from 
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQuery } from "@tanstack/react-query"
 import { QuestionSheet } from "../forms/question-sheet"
-import { squadOf } from "../match/application/squad"
+import { squadOf } from "./squad"
 import { pickerPlayer } from "../players/picker-player"
 import { attendanceQuery } from "../sessions/attendance-queries"
 import { isSubstituted, useLanded, useSubstituteBetweenMatches } from "../sessions/lineup-writes"

@@ -69,9 +69,10 @@ export function eventAt(
     if (!second.accepted) return second
     minuteS = second.minuteS
   }
-  let goalkeeper = goalkeeperAgainst(stays, teamId, minuteS)
+  const others = stays.filter((stay) => stay.playerId !== playerId)
+  let goalkeeper = goalkeeperAgainst(others, teamId, minuteS)
   if (moment && (moment.saw === "all" || moment.saw === "later")) {
-    const latest = latestGoalkeeperAgainst(stays, teamId, moment)
+    const latest = latestGoalkeeperAgainst(others, teamId, moment)
     const second = latest && secondTogether(moment, scorerStays, [latest])
     if (created.type === "missed_penalty" && second != null) {
       goalkeeper = latest

@@ -30,6 +30,8 @@ const PENALTY = {
   result: "saved",
 } as const
 
+const KEO = stay("keo", "B", { role: "goalkeeper", leftAtS: 100 })
+
 const withGoal = (change = {}) => stateWith({ events: [goal(change)] })
 const correct = (state: MatchState, corrected: NewEvent) =>
   correctEvent(state, { eventId: "goal-1", corrected })
@@ -202,6 +204,29 @@ describe("correcting an event", () => {
       stateOf(correct(state, { ...GOAL, playerId: "bia" })).events.at(-1)
     ).toMatchObject({ playerId: "bia", minuteS: 60 })
   })
+
+  it.each([
+    ["who was in the other goal", [KEO], "keo"],
+    ["nobody without another goalkeeper", [], null],
+  ])(
+    "gives the save to %s, and not to an author who changed goals",
+    (_who, others, relatedPlayerId) => {
+      const state = stateWith({
+        events: [goal({ playerId: "kai", minuteS: 100 })],
+        stays: [
+          ...others,
+          stay("kai", "A", { role: "goalkeeper", leftAtS: 100 }),
+          stay("kai", "B", { role: "goalkeeper", enteredAtS: 100 }),
+        ],
+      })
+
+      const { events } = stateOf(
+        correct(state, { ...PENALTY, playerId: "kai" })
+      )
+
+      expect(events.at(-1)).toMatchObject({ teamId: "A", relatedPlayerId })
+    }
+  )
 
   it("does not know an event that is not there, nor a voided one", () => {
     for (const state of [stateWith(), withGoal({ isVoided: true })]) {

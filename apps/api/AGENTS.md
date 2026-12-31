@@ -15,13 +15,13 @@ flowchart LR
 
 ## Camadas
 
-| Pasta                 | Guarda                                                                                                       | Pode importar                                                                                                          |
-| --------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `domain/`             | Entidades, value objects e erros de domínio, em TypeScript puro                                              | `domain` e `src/kernel`                                                                                                |
-| `application/`        | Um caso de uso por arquivo (`get-current-user.ts`) e, em `application/ports/`, as interfaces que ele precisa | `domain`, `src/kernel`, `@meujogo/shared`, `@meujogo/engines`                                                          |
-| `infrastructure/`     | Adapters de saída que implementam os ports, mais a config das libs                                           | `application`, `domain`, `src/kernel`, libs, `src/db`                                                                  |
-| `presentation/`       | Adapters de entrada: controller e a tabela de respostas dos erros próprios                                   | `application`, `domain`, `@nestjs/*`, `@meujogo/shared`, `src/kernel`, `src/http` e o resto do compartilhado de `src/` |
-| `<domínio>.module.ts` | **Composition root:** liga cada port ao adapter por token de injeção                                         | todas                                                                                                                  |
+| Pasta | Guarda | Pode importar |
+|---|---|---|
+| `domain/` | Entidades, value objects e erros de domínio, em TypeScript puro | `domain` e `src/kernel` |
+| `application/` | Um caso de uso por arquivo (`get-current-user.ts`) e, em `application/ports/`, as interfaces que ele precisa | `domain`, `src/kernel`, `@meujogo/shared`, `@meujogo/engines` |
+| `infrastructure/` | Adapters de saída que implementam os ports, mais a config das libs | `application`, `domain`, `src/kernel`, libs, `src/db` |
+| `presentation/` | Adapters de entrada: controller e a tabela de respostas dos erros próprios | `application`, `domain`, `@nestjs/*`, `@meujogo/shared`, `src/kernel`, `src/http` e o resto do compartilhado de `src/` |
+| `<domínio>.module.ts` | **Composition root:** liga cada port ao adapter por token de injeção | todas |
 
 - **Ports** levam o nome do que o caso de uso precisa (`SessionReader`, `SignInCodeMailer`). **Adapters** levam a tecnologia na frente (`BetterAuthSessionReader`, `ResendEmailSender`). Um port com mais de um adapter (Resend, SMTP e log) é escolhido na composition root, pelo ambiente.
 - **Regra de negócio calculável** (sorteio, ELO, classificação) mora em `packages/engines`, como função pura. O caso de uso chama a engine. O domínio do módulo fica com o que é do agregado: invariantes, validação, estados.

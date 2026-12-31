@@ -314,7 +314,7 @@ describe("a device that does not help", () => {
     const one = await queue.append(given())
 
     expect(await queue.read()).toEqual({ pending: [one], rejected: [] })
-    expect(await matchesWithCommands("u1", NOW)).toEqual([])
+    await expect(matchesWithCommands("u1", NOW)).rejects.toThrow()
   })
 
   test("and never opens its storage keeps them in memory after 3 s", async () => {

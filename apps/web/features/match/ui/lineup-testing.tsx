@@ -47,9 +47,15 @@ export async function openLineup({ mode = "per_team", fieldPlayersPerTeam = 5, r
   return api
 }
 
-/** The list that came with the match, and then no answer at all. */
-export async function loseConnection({ handlers, queryClient }: Awaited<ReturnType<typeof openLineup>>, getSession: Mock) {
+/** The list that came with the match. */
+export async function readList({ queryClient }: Awaited<ReturnType<typeof openLineup>>) {
   await act(() => queryClient.refetchQueries({ queryKey: attendanceQuery(PLACE.slug, PLACE.sessionId).queryKey }))
+}
+
+/** After the list, no answer at all. */
+export async function loseConnection(api: Awaited<ReturnType<typeof openLineup>>, getSession: Mock) {
+  const { handlers } = api
+  await readList(api)
   const lost = () => Promise.reject(new TypeError("Failed to fetch"))
   getSession.mockImplementation(lost)
   for (const route of Object.keys(handlers)) handlers[route] = lost

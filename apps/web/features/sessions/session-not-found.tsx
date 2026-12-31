@@ -8,7 +8,7 @@ export function SessionNotFound({ slug }: { slug: string }) {
     <EmptyScreen
       title="Não encontramos esse jogo."
       action={
-        <Link href={tabPath(slug, "game")} replace className={buttonVariants()}>
+        <Link href={tabPath(slug, "game")} replace prefetch={false} className={buttonVariants()}>
           Ir para a aba Jogo
         </Link>
       }

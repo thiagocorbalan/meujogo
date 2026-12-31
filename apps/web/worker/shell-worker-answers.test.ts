@@ -88,6 +88,32 @@ describe("opening a match on a slow network", () => {
     expect(await (await opening)?.text()).toBe("partida")
   })
 
+  it("waits for as long as it takes when the shell asked for it, once and only for its own address", async () => {
+    const worker = await installed()
+    worker.hear("wait-for-page", MATCH)
+    const other = MATCH.replace("racha", "outro")
+    worker.server[other] = () => never
+    const opening = open(worker, later(() => new Response("partida"), 60_000))
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await (await opening)?.text()).toBe("partida")
+
+    worker.hear("wait-for-page", MATCH)
+    for (const url of [other, MATCH]) {
+      worker.server[url] = () => never
+      const again = worker.ask(url, { mode: "navigate" })
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(await (await again)?.text()).toBe(SHELL)
+    }
+  })
+
+  it("gives the shell when what was waited for fails", async () => {
+    const worker = await installed()
+    worker.hear("wait-for-page", MATCH)
+    goOffline(worker)
+
+    expect(await (await worker.ask(MATCH, { mode: "navigate" }))?.text()).toBe(SHELL)
+  })
+
   it("goes on waiting for the page when there is no shell to give", async () => {
     const worker = published()
     goOffline(worker)

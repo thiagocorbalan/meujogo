@@ -72,12 +72,16 @@ const signedIn = (groups = groupsAs("admin")) => {
   return { "GET /groups": () => Response.json({ groups }) }
 }
 
-it("without the match on the device, says there is no connection, and trying again reloads the page", async () => {
+it("without the match on the device, says there is no connection, and trying again waits for the page", async () => {
+  const postMessage = vi.fn(() => expect(reload).not.toHaveBeenCalled())
+  vi.stubGlobal("navigator", Object.create(navigator, { serviceWorker: { value: { controller: { postMessage } } } }))
   openShell()
   expect((await screen.findByRole("alert")).textContent).toContain("Sem conexão. Tenta de novo em instantes.")
   fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }))
 
+  expect(postMessage).toHaveBeenCalledExactlyOnceWith("wait-for-page")
   expect(reload).toHaveBeenCalledOnce()
+  expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull()
 })
 
 describe("without network", () => {

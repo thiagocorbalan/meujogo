@@ -171,9 +171,17 @@ export function isSessionOver(error: unknown): boolean {
 
 /** Nothing answered, also when it was only to find out who is signed in. */
 export function isUnreachable(error: unknown): boolean {
-  const cause = error instanceof AccountNotConfirmedError ? error.cause : error
-  // What `fetch` rejects with, as the sign-in client passes it on.
-  return cause instanceof NetworkError || cause instanceof TypeError
+  return causeOf(error) instanceof NetworkError
+}
+
+/** Nothing answered, or what did could not tell anything. A refusal is an answer. */
+export function isOutOfService(error: unknown): boolean {
+  const cause = causeOf(error)
+  return isUnreachable(cause) || (cause instanceof ApiError && cause.status >= 500)
+}
+
+function causeOf(error: unknown): unknown {
+  return error instanceof AccountNotConfirmedError ? error.cause : error
 }
 
 /** Turns what `fetch` rejects with into the errors of this module: a bare `TypeError` means no connection. */

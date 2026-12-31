@@ -2,7 +2,7 @@ import { useState } from "react"
 import { originOf, teamDefendedBy } from "@meujogo/engines"
 import type { AttendancePlayer } from "@meujogo/shared"
 import type { PickerSection } from "@meujogo/ui/components/mj/player-picker"
-import { isUnreachable } from "../../../lib/api-client"
+import { isOutOfService } from "../../../lib/api-client"
 import { QuestionSheet } from "../../forms/question-sheet"
 import { goalOptions } from "../../lineup/goal-options"
 import { GoalkeeperSteps, goalkeeperStepOf, type GoalkeeperDraft, type GoalOption } from "../../lineup/goalkeeper-steps"
@@ -40,7 +40,7 @@ const NOBODY: NightSquad = { goalkeeperMode: "none", fieldPlayersPerTeam: 0, pla
 /** Read again as the sheet opens or, without network, as it came with the match. */
 function useSquad({ place, accountId, squad }: Pick<LineupSheetProps, "place" | "accountId" | "squad">, unsaved: string) {
   const reading = useSquadReading({ slug: place.slug, sessionId: place.sessionId, accountId, unsaved })
-  const isRead = squad !== undefined && (reading.players !== undefined || isUnreachable(reading.error))
+  const isRead = squad !== undefined && (reading.players !== undefined || isOutOfService(reading.error))
   return { reading, isRead, squad: squad ?? NOBODY }
 }
 

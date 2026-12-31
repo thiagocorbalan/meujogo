@@ -26,13 +26,23 @@ describe("installing", () => {
     expect(worker.caches.addresses()).toEqual([])
   })
 
-  it("leaves the turn to change version to the browser", async () => {
-    const worker = await installed()
+  it("leaves the turn to change version to the browser, for the pages of the older one", async () => {
+    const worker = published()
+    await worker.caches.open("mj-shell-older")
+    await worker.install()
     await worker.activate()
 
     expect(worker.self.skipWaiting).not.toHaveBeenCalled()
     expect(worker.self.clients.claim).not.toHaveBeenCalled()
   })
+})
+
+it("takes over at once from a worker that kept nothing, which only removes itself", async () => {
+  const worker = published()
+  await worker.caches.open("someone-else")
+  await worker.install()
+
+  expect(worker.self.skipWaiting).toHaveBeenCalledOnce()
 })
 
 describe("what was kept and is gone", () => {
@@ -58,6 +68,16 @@ describe("what was kept and is gone", () => {
     await visit(worker, "/g/racha")
 
     expect(worker.caches.addresses()).toEqual([])
+  })
+
+  it("is kept again when a file is missing, whatever else is there", async () => {
+    const worker = await installed()
+    const cache = await worker.caches.open(await cacheNameOf(worker))
+    await cache.delete(SCRIPT)
+    await cache.put("/something-else", new Response(""))
+    await visit(worker, "/g/racha")
+
+    expect(worker.caches.addresses()).toContain(SCRIPT)
   })
 
   it("costs nothing while nothing is missing", async () => {

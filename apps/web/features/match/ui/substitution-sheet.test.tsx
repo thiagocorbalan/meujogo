@@ -7,7 +7,7 @@ import { SESSION as ACCOUNT } from "../../group-shell/testing"
 import { offered } from "../../lineup/testing"
 import { refusal } from "../../players/test-support"
 import { changeAccess } from "../../sessions/test-support"
-import { choose, loseConnection, openLineup, openMenu, OUTSIDE, settle, tap } from "./lineup-testing"
+import { choose, loseConnection, openLineup, openMenu, readList, OUTSIDE, settle, tap } from "./lineup-testing"
 import { button, changeElsewhere, ENDED, matchWith, PLACE, PLAYERS, ROUTES, startMatch } from "./testing"
 
 const { KEEPER, ANA } = PLAYERS
@@ -35,6 +35,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+type Api = Awaited<ReturnType<typeof openLineup>>
 const sent = (api: { writes: () => { body: unknown }[] }) => api.writes()[0]?.body as SubstituteInMatchRequest
 const heading = (name: string) => screen.queryByRole("heading", { name })
 
@@ -72,6 +73,42 @@ test("without network, somebody of the list that came with the match comes in", 
   tap("Substituir")
 
   expect(await screen.findByRole("button", { name: "Marcar gol de Gil" })).toBeDefined()
+})
+
+describe("the list that came with the match", () => {
+  const { attendance } = ROUTES
+
+  test.each([
+    ["does not say in time who is signed in", () => auth.getSession.mockRejectedValue(new DOMException("too long", "TimeoutError"))],
+    ["fails to say who is signed in", () => auth.getSession.mockResolvedValue({ data: null, error: { status: 502 } })],
+    ["fails to read it again", ({ handlers }: Api) => void (handlers[attendance] = () => new Response("", { status: 503 }))],
+    ["does not read it again in time", ({ handlers }: Api) => void (handlers[attendance] = () => Promise.reject(new DOMException("too long", "TimeoutError")))],
+  ])("is used when the API %s", async (_, change) => {
+    const api = await openLineup()
+    await readList(api)
+    change(api)
+    await openMenu()
+    fireEvent.click(screen.getByRole("menuitem", { name: "Substituir jogador" }))
+
+    expect(await screen.findByRole("heading", { name: "Quem sai?" }, { timeout: 3_000 })).toBeDefined()
+  })
+
+  test.each([
+    [401, "unauthenticated"],
+    [403, "forbidden"],
+    [404, "not_found"],
+  ])("is not used when the API answers %s", async (status, code) => {
+    const api = await openLineup()
+    await readList(api)
+    const before = api.reads().filter(({ route }) => route === attendance).length
+    api.handlers[attendance] = () => refusal(status, code, "Não pode.")
+    await openMenu()
+    fireEvent.click(screen.getByRole("menuitem", { name: "Substituir jogador" }))
+    await waitFor(() => expect(api.reads().filter(({ route }) => route === attendance).length).toBeGreaterThan(before))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+
+    expect(screen.queryByRole("heading", { name: "Quem sai?" })).toBeNull()
+  })
 })
 
 test("without network and without the list, says that it could not be read", async () => {

@@ -5,7 +5,7 @@ export const ORIGIN = "https://app.example"
 
 export const sha256 = (data: string) => createHash("sha256").update(data).digest("base64")
 
-type Handler = (event: { waitUntil: (work: Promise<unknown>) => void; respondWith: (answer: Promise<Response>) => void; request?: unknown }) => void
+type Handler = (event: { waitUntil: (work: Promise<unknown>) => void; respondWith: (answer: Promise<Response>) => void; request?: unknown; data?: unknown; source?: unknown }) => void
 type Asked = { method?: string; mode?: string }
 
 /** A worker running over a network that answers what `server` holds; an address that it does not hold cannot be reached. */
@@ -61,6 +61,7 @@ export function startWorker(source: string, server: Record<string, () => Respons
     activate: () => lifecycle("activate"),
     /** What goes on after the answers. */
     background: () => Promise.all(extended),
+    hear: (data: unknown, url: string) => handlers.get("message")?.({ waitUntil: () => {}, respondWith: () => {}, data, source: { url: new URL(url, ORIGIN).href } }),
     /** `null` when the worker leaves the request to the browser. */
     ask(url: string, { method = "GET", mode = "no-cors" }: Asked = {}): Promise<Response> | null {
       let answer: Promise<Response> | null = null
@@ -88,8 +89,9 @@ function fakeCaches() {
           requests.forEach(({ url }, index) => store.set(url.replace(ORIGIN, ""), answers[index]))
         },
         put: (url: string, response: Response) => Promise.resolve(void store.set(url, response)),
+        delete: (url: string) => Promise.resolve(store.delete(url)),
         match: (url: string) => Promise.resolve(store.get(url)?.clone()),
-        keys: () => Promise.resolve([...store.keys()]),
+        keys: () => Promise.resolve([...store.keys()].map((url) => new Request(new URL(url, ORIGIN)))),
       })
     },
     /** What is kept in all of them. */

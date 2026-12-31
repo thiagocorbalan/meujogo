@@ -6,9 +6,14 @@ const MATCH_PATH = new RegExp(`^/g/[^/]+/sessions/${UUID}/matches/${UUID}$`)
 /** How long the person waits for a page of the server that may never come. */
 const PAGE_LIMIT_MS = 5_000
 const files = new Map(FILES.map((file) => [file.url, file]))
+/** Of the shell that has no match to show, and can only wait for the page. */
+let waitedPage = null
 
-self.addEventListener("install", (event) => event.waitUntil(keepFiles()))
+self.addEventListener("install", (event) => event.waitUntil(install()))
 self.addEventListener("activate", (event) => event.waitUntil(dropOldCaches()))
+self.addEventListener("message", ({ data, source }) => {
+  if (data === "wait-for-page") waitedPage = source.url
+})
 self.addEventListener("fetch", (event) => {
   const { request } = event
   const { origin, pathname, search } = new URL(request.url)
@@ -22,6 +27,13 @@ self.addEventListener("fetch", (event) => {
   if (file) event.respondWith(keptOrNetwork(file, request))
 })
 
+/** An open page may still ask for the files of an older version. With none, only a worker that kept nothing can be there. */
+async function install() {
+  const names = await caches.keys()
+  await keepFiles()
+  if (!names.some((name) => name.startsWith(CACHE_PREFIX))) self.skipWaiting()
+}
+
 async function keepFiles() {
   const cache = await caches.open(CACHE)
   await cache.addAll(
@@ -31,8 +43,9 @@ async function keepFiles() {
 
 /** The browser, or the person, can empty the storage while the worker stays. */
 async function keepWhatIsMissing() {
-  const kept = await (await caches.open(CACHE)).keys()
-  if (kept.length <= FILES.length) await keepFiles()
+  const kept = new Set((await (await caches.open(CACHE)).keys()).map(({ url }) => url))
+  const isMissing = ({ url }) => !kept.has(new URL(url, self.location.origin).href)
+  if ([SHELL, ...FILES].some(isMissing)) await keepFiles()
 }
 
 async function dropOldCaches() {
@@ -41,9 +54,11 @@ async function dropOldCaches() {
 }
 
 async function pageOrShell(request) {
+  const isWaitedFor = request.url === waitedPage
+  waitedPage = null
   const page = fetch(request)
   try {
-    return await inTime(page)
+    return await (isWaitedFor ? page : inTime(page))
   } catch {
     const shell = await keptShell().catch(() => null)
     return shell ?? page.catch(() => Response.error())

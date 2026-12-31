@@ -30,9 +30,23 @@ export function MatchShell({ reload = () => window.location.reload() }: MatchShe
 
   if (snapshot === undefined) return <LoadingScreen />
   if (snapshot) return <KeptMatch snapshot={snapshot} reload={reload} />
+  return <NoMatch reload={reload} />
+}
+
+/** There is nothing to show in place of the page, so the worker is asked to wait for it for as long as it takes. */
+function NoMatch({ reload }: { reload: () => void }) {
+  const [isWaiting, setIsWaiting] = useState(false)
+
+  function retry() {
+    setIsWaiting(true)
+    navigator.serviceWorker?.controller?.postMessage("wait-for-page")
+    reload()
+  }
+
+  if (isWaiting) return <LoadingScreen />
   return (
     <main className="flex min-h-svh flex-col p-4">
-      <LoadError onRetry={reload} />
+      <LoadError onRetry={retry} />
     </main>
   )
 }

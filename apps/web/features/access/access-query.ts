@@ -136,7 +136,7 @@ export async function checkAccountChange(client: QueryClient): Promise<void> {
 }
 
 async function readSessionAccountId(): Promise<string | null> {
-  const { data, error } = await authClient.getSession()
+  const { data, error } = await reach(() => authClient.getSession())
   if (error && error.status !== 401) throw new ApiError(error.status, error.code, error.message)
   return data ? data.user.id : null
 }

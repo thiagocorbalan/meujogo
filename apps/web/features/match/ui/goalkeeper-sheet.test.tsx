@@ -167,7 +167,7 @@ test("reads nothing before the account is confirmed, even with everybody read be
   await choose("Trocar goleiro")
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-  auth.getSession.mockResolvedValue({ data: null, error: { status: 500 } })
+  auth.getSession.mockResolvedValue({ data: null, error: { status: 429 } })
   const reads = api.reads().length
   await openMenu()
   fireEvent.click(screen.getByRole("menuitem", { name: "Trocar goleiro" }))

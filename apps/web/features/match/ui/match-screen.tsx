@@ -75,7 +75,7 @@ function SessionMatch({ place, group, accountId, view, night, live }: SessionMat
       onFinish={noteEnding}
       outcomeRef={tiebreakRef}
       outcome={
-        <Link href={gamePath} replace className={buttonVariants()}>
+        <Link href={gamePath} replace prefetch={false} className={buttonVariants()}>
           Abrir o jogo
         </Link>
       }

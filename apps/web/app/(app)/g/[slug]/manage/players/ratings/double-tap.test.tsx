@@ -67,6 +67,12 @@ test("the second tap of a double one rates nobody when the list shows up, and th
   expect(count()).toBe("2 jogadores para salvar")
 })
 
+test("the way back does not wait for the list that has just shown up", async () => {
+  await openLate()
+  back()
+  expect(navigation.replace).toHaveBeenCalledWith(`/g/${SLUG}/manage/players`)
+})
+
 test("the rows that a filter brings wait, and the other filters do not", async () => {
   await openLate()
   await pass(500)

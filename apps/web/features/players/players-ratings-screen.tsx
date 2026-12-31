@@ -116,47 +116,29 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
     void refetch()
   }
 
-  let content: ReactNode
-  let shown: "loading" | "failure" | "nobody" | "list" = "loading"
-  if (data ? filtering.isLoading : !loadError) {
-    content = <RatingsLoading />
-  } else if (!data) {
-    shown = "failure"
-    content = <LoadError onRetry={retry} />
-  } else if (players.length === 0) {
-    shown = "nobody"
-    content = <NobodyToRate listPath={listPath} />
-  } else {
-    shown = "list"
-    content = (
-      <RatingList
-        filtering={filtering}
-        search={search}
-        onSearch={setSearch}
-        found={found}
-        touched={touched}
-        onRate={rate}
-        isLocked={save.isPending}
-      />
-    )
-  }
+  const shown = shownOf({
+    hasList: data !== undefined,
+    hasFailed: loadError !== null,
+    isFilterLoading: filtering.isLoading,
+    isEmpty: players.length === 0,
+  })
 
   return (
     <BehindModals>
-      <SettledArea content={shown} className="contents">
-        <DetailScreen
-          title="Atributos de jogo"
-          subtitle={
-            filtering.unratedCount > 0 ? (
-              <>
-                <span className="font-num font-semibold">{filtering.unratedCount}</span> sem avaliação
-              </>
-            ) : undefined
-          }
-          parentPath={listPath}
-          onLeave={guard.onLeave}
-          footer={
-            hasBoard ? (
+      <DetailScreen
+        title="Atributos de jogo"
+        subtitle={
+          filtering.unratedCount > 0 ? (
+            <>
+              <span className="font-num font-semibold">{filtering.unratedCount}</span> sem avaliação
+            </>
+          ) : undefined
+        }
+        parentPath={listPath}
+        onLeave={guard.onLeave}
+        footer={
+          hasBoard ? (
+            <SettledArea content={shown} className="contents">
               <ActionBar>
                 <SaveNotice board={board} error={save.error} wasEmptySave={wasEmptySave && touchedCount === 0} />
                 <TouchedCount count={touchedCount} hiddenCount={hiddenCount} />
@@ -164,21 +146,44 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
                   Salvar
                 </SaveButton>
               </ActionBar>
-            ) : undefined
-          }
-        >
-          {content}
-          <LeaveDialog open={guard.isAsking} onStay={guard.stay} onLeave={guard.leave} />
-        </DetailScreen>
-      </SettledArea>
+            </SettledArea>
+          ) : undefined
+        }
+      >
+        <SettledArea content={shown} className="contents">
+          {shown === "loading" ? <RatingsLoading /> : null}
+          {shown === "failure" ? <LoadError onRetry={retry} /> : null}
+          {shown === "nobody" ? <NobodyToRate listPath={listPath} /> : null}
+          {shown === "list" ? (
+            <RatingList
+              filtering={filtering}
+              search={search}
+              onSearch={setSearch}
+              found={found}
+              touched={touched}
+              onRate={rate}
+              isLocked={save.isPending}
+            />
+          ) : null}
+        </SettledArea>
+        <LeaveDialog open={guard.isAsking} onStay={guard.stay} onLeave={guard.leave} />
+      </DetailScreen>
     </BehindModals>
   )
 }
 
+type ListState = { hasList: boolean; hasFailed: boolean; isFilterLoading: boolean; isEmpty: boolean }
+
+function shownOf({ hasList, hasFailed, isFilterLoading, isEmpty }: ListState) {
+  if (!hasList) return hasFailed ? "failure" : "loading"
+  if (isFilterLoading) return "loading"
+  return isEmpty ? "nobody" : "list"
+}
+
 function OnlyAdminRates({ listPath, wereMarksLost }: { listPath: string; wereMarksLost: boolean }) {
   return (
-    <SettledArea className="contents">
-      <DetailScreen title="Atributos de jogo" parentPath={listPath}>
+    <DetailScreen title="Atributos de jogo" parentPath={listPath}>
+      <SettledArea className="contents">
         <PlayersMessage
           description={wereMarksLost ? "O que você marcou não foi salvo." : undefined}
           action={<PlayersLink path={listPath} />}
@@ -186,8 +191,8 @@ function OnlyAdminRates({ listPath, wereMarksLost }: { listPath: string; wereMar
         >
           Só quem é admin avalia os atributos.
         </PlayersMessage>
-      </DetailScreen>
-    </SettledArea>
+      </SettledArea>
+    </DetailScreen>
   )
 }
 

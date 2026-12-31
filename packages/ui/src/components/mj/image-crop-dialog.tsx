@@ -1,5 +1,6 @@
 import * as React from "react"
 import Cropper, { type Point } from "react-easy-crop"
+import "react-easy-crop/react-easy-crop.css"
 import { Button } from "@meujogo/ui/components/ui/button"
 import {
   Dialog,
@@ -54,6 +55,8 @@ function CropForm({ url, onCancel, onConfirm }: CropFormProps) {
     <>
       <div className="relative mx-auto aspect-square w-full max-w-[max(10rem,50dvh)] overflow-hidden rounded-xl bg-white">
         <Cropper
+          // A Content Security Policy refuses the `<style>` that it would add: the file is imported instead.
+          disableAutomaticStylesInjection
           image={url}
           aspect={1}
           objectFit="cover"

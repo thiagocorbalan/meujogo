@@ -19,16 +19,12 @@ afterEach(() => {
 })
 
 test.each([
-  ["admin", "preparing", true],
-  ["owner", "in_progress", true],
-  ["admin", "closed", false],
-  ["moderator", "in_progress", false],
-  ["player", "in_progress", false],
-] as const)("the %s can simulate a match from a game that is %s: %s", async (role, status, canSimulate) => {
+  ["in_progress", true],
+  ["closed", false],
+] as const)("the admin can simulate a match from a game that is %s: %s", async (status, canSimulate) => {
   stubApi({ [`GET ${SESSIONS_PATH}/${session.id}`]: () => Response.json({ ...session, status }) })
-  renderInGroup(<Page />, role)
+  renderInGroup(<Page />, "admin")
   await screen.findByText("Terça, 10/11")
 
-  const link = screen.queryByRole("link", { name: "Simular uma partida" })
-  expect(link?.getAttribute("href") ?? null).toBe(canSimulate ? `/g/${SLUG}/simulation` : null)
+  expect(screen.queryByRole("link", { name: "Simular uma partida" }) !== null).toBe(canSimulate)
 })

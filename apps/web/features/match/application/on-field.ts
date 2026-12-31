@@ -10,6 +10,12 @@ export function teamsOf({ teams }: Field): [MatchTeam, MatchTeam] {
   return [teams.a, teams.b]
 }
 
+/** Who cannot leave the game without a change. After a draw they are still there only while the match can go on. */
+export function playingIdsOf({ status, canReopen, teams }: Pick<Match, "status" | "canReopen" | "teams">): string[] {
+  const isOver = status === "finished" || (status === "awaiting_tiebreak" && !canReopen)
+  return isOver ? [] : teamsOf({ teams }).flatMap(({ players }) => players.map(({ id }) => id))
+}
+
 type StayOf = (playerId: string) => MatchStay | undefined
 
 /**

@@ -11,6 +11,7 @@ import {
   type DomainError,
 } from "../kernel/domain-error.js"
 import { VenueArchivedError } from "../kernel/venue-archived.error.js"
+import { SenderChangedError } from "./sender-changed.error.js"
 import { ValidationFailedError } from "./validation-failed.error.js"
 
 export interface DomainErrorResponse {
@@ -35,6 +36,10 @@ const COMMON_RESPONSES: DomainErrorResponses = {
   [new ValidationFailedError({}).code]: {
     status: HttpStatus.BAD_REQUEST,
     message: "Confira os campos e tente de novo.",
+  },
+  [new SenderChangedError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Isso foi marcado com outra conta. Entre com ela para enviar.",
   },
   [new AccountNameRequiredError().code]: {
     status: HttpStatus.CONFLICT,

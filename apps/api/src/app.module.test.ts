@@ -31,6 +31,12 @@ import {
   RecentSignInGuard,
   RequireRecentSignIn,
 } from "./http/recent-sign-in.guard.js"
+import { RequireGroupRole } from "./http/require-group-role.decorator.js"
+import { RequireSenderWithGroupRole } from "./http/require-sender-with-group-role.decorator.js"
+import { SenderAccountGuard } from "./http/sender-account.guard.js"
+import { SenderChangedError } from "./http/sender-changed.error.js"
+import { SessionGuard } from "./http/session.guard.js"
+import { GroupRoleGuard } from "./http/group-role.guard.js"
 import { AccountNameRequiredError } from "./kernel/account-name-required.error.js"
 import { AUTHENTICATE_REQUEST } from "./kernel/authenticate-request.js"
 import { NotEnoughDefaultVestsError } from "./kernel/default-vests.js"
@@ -354,6 +360,7 @@ describe("AppModule error filters", () => {
     [new SessionAlreadyStartedError(), 409, "session_already_started"],
     [new InvalidTransitionError(), 409, "invalid_transition"],
     [new SessionBusyError(), 503, "session_busy"],
+    [new SenderChangedError(), 409, "sender_changed"],
     [new GoalkeeperLimitReachedError(2), 409, "goalkeeper_limit_reached"],
     [new AnswerDeadlinePassedError(), 409, "answer_deadline_passed"],
     [new NoOpenSpotError(), 409, "no_open_spot"],
@@ -635,4 +642,80 @@ describe("AppModule admin routes (RN-191)", () => {
       expect(await response.text()).toBe(await unknown.text())
     }
   )
+})
+
+/** What changes a session and never waits in a device to be sent. */
+const SENT_AT_ONCE = [
+  "DELETE /matches/:matchId/events/:eventId",
+  "PATCH /matches/:matchId/events/:eventId",
+  "POST /cancel",
+  "POST /close",
+  "POST /draw/preview",
+  "POST /matches",
+  "POST /matches/:matchId/events/late",
+  "POST /matches/:matchId/rotation",
+  "POST /matches/:matchId/tiebreak",
+  "POST /queue/promote",
+  "POST /reopen",
+  "POST /substitutions",
+  "POST /teams",
+  "PUT /attendance/:playerId",
+  "PUT /attendance/me",
+  "PUT /draw",
+  "PUT /matches/:matchId/queue-team",
+  "PUT /setup",
+]
+
+const SESSION_PATH = "/groups/:slug/sessions/:sessionId"
+
+/** Session, sender and only then the role: before the sender, nothing of the group is read. */
+function asksForSender({ classGuards, handlerGuards }: Route): boolean {
+  const [session, sender, role] = [...classGuards, ...handlerGuards]
+  return (
+    session === SessionGuard &&
+    sender === SenderAccountGuard &&
+    role === GroupRoleGuard
+  )
+}
+
+function sentWithoutSender(controllers: readonly Type[]): string[] {
+  return controllers
+    .flatMap(routesOf)
+    .filter(({ method, path }) => {
+      return method !== "GET" && path.startsWith(`${SESSION_PATH}/`)
+    })
+    .filter((route) => !asksForSender(route))
+    .map(({ method, path }) => `${method} ${path.slice(SESSION_PATH.length)}`)
+    .sort()
+}
+
+describe("AppModule routes of the match that is played", () => {
+  it("all ask which account marked it, and only the known ones do not", () => {
+    expect(sentWithoutSender(registeredControllers())).toEqual(SENT_AT_ONCE)
+  })
+
+  it("would be caught without it, or with the role read first", () => {
+    @Controller(`${SESSION_PATH}/matches/:matchId`)
+    class Live {
+      @Post("corner")
+      @RequireGroupRole("moderator")
+      withoutSender() {}
+
+      @Post("throw-in")
+      @RequireSenderWithGroupRole("moderator")
+      withSender() {}
+    }
+    @Controller(`${SESSION_PATH}/shots`)
+    @RequireGroupRole("player")
+    class RoleFirst {
+      @Post()
+      @RequireSenderWithGroupRole("moderator")
+      shoot() {}
+    }
+
+    expect(sentWithoutSender([Live, RoleFirst])).toEqual([
+      "POST /matches/:matchId/corner",
+      "POST /shots",
+    ])
+  })
 })

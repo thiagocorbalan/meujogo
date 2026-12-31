@@ -24,6 +24,7 @@ import {
 import { CurrentGroup } from "../../../http/current-group.decorator.js"
 import { CurrentUser } from "../../../http/current-user.decorator.js"
 import { RequireGroupRole } from "../../../http/require-group-role.decorator.js"
+import { RequireSenderWithGroupRole } from "../../../http/require-sender-with-group-role.decorator.js"
 import { UuidParamPipe } from "../../../http/uuid-param.pipe.js"
 import { ZodValidationPipe } from "../../../http/zod-validation.pipe.js"
 import type { AuthenticatedUser } from "../../../kernel/authenticated-user.js"
@@ -75,7 +76,7 @@ export class MatchesController {
 
   @Post(":matchId/pause")
   @HttpCode(HttpStatus.OK)
-  @RequireGroupRole("moderator")
+  @RequireSenderWithGroupRole("moderator")
   async pause(
     @CurrentGroup() { groupId }: GroupAccess,
     @CurrentUser() user: AuthenticatedUser,
@@ -92,7 +93,7 @@ export class MatchesController {
 
   @Post(":matchId/resume")
   @HttpCode(HttpStatus.OK)
-  @RequireGroupRole("moderator")
+  @RequireSenderWithGroupRole("moderator")
   async resume(
     @CurrentGroup() { groupId }: GroupAccess,
     @CurrentUser() user: AuthenticatedUser,
@@ -109,7 +110,7 @@ export class MatchesController {
 
   @Post(":matchId/finish")
   @HttpCode(HttpStatus.OK)
-  @RequireGroupRole("moderator")
+  @RequireSenderWithGroupRole("moderator")
   async finish(
     @CurrentGroup() { groupId, role }: GroupAccess,
     @CurrentUser() user: AuthenticatedUser,
@@ -124,7 +125,7 @@ export class MatchesController {
   /** 200 and not 201: a repeated request creates nothing, and has the same answer. */
   @Post(":matchId/events")
   @HttpCode(HttpStatus.OK)
-  @RequireGroupRole("moderator")
+  @RequireSenderWithGroupRole("moderator")
   async record(
     @CurrentGroup() { groupId }: GroupAccess,
     @CurrentUser() user: AuthenticatedUser,
@@ -141,7 +142,7 @@ export class MatchesController {
   }
 
   @Put(":matchId/events/:eventId/assist")
-  @RequireGroupRole("moderator")
+  @RequireSenderWithGroupRole("moderator")
   async completeAssist(
     @CurrentGroup() { groupId, role }: GroupAccess,
     @CurrentUser() user: AuthenticatedUser,

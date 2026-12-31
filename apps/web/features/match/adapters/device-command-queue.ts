@@ -25,7 +25,7 @@ class StorageUnavailable extends Error {
 
 /** On the device, whatever happens to the page. Without a storage that opens, as good as the memory of the page. */
 export function createDeviceCommandQueue(owner: QueueOwner): CommandQueue {
-  const { accountId, matchId } = owner
+  const { accountId, sessionId, matchId } = owner
   const storage = createStorage()
   const memory = createMemoryCommandQueue()
   const name = `${DATABASE} ${accountId} ${matchId}`
@@ -40,7 +40,7 @@ export function createDeviceCommandQueue(owner: QueueOwner): CommandQueue {
     },
     async read() {
       const stored = await storage.run("readonly", (commands) => commands.index(BY_MATCH).getAll([accountId, matchId]))
-      const records = await withoutBroken(storage, stored)
+      const records = (await withoutBroken(storage, stored)).filter((record) => record.sessionId === sessionId)
       return {
         pending: records.filter(({ refusalCode }) => refusalCode === null).map(queuedOf),
         rejected: records.flatMap((record) => rejectedOf(record) ?? []),
@@ -112,15 +112,23 @@ export async function matchesWithCommands(accountId: string, wallMs: number): Pr
     const records = await withoutBroken(storage, await storage.run("readonly", (commands) => commands.getAll()))
     const old = records.filter((record) => isForgettable(record, wallMs))
     if (old.length > 0) await storage.run("readwrite", (commands) => remove(commands, old.map(({ key }) => key))).catch(() => {})
-    const owners = records
-      .filter((record) => record.accountId === accountId && !old.includes(record))
-      .map(({ slug, sessionId, matchId }): [string, QueueOwner] => [matchId, { accountId, slug, sessionId, matchId }])
-    return [...new Map(owners).values()]
+    return ownersOf(records.filter((record) => record.accountId === accountId && !old.includes(record)))
   } catch {
     return []
   } finally {
     storage.close()
   }
+}
+
+/** Of each match, with the address of the group that most of its commands have: it can change, and the old one still works. */
+function ownersOf(records: readonly CommandRecord[]): QueueOwner[] {
+  const places = new Set(records.map(({ sessionId, matchId }) => `${sessionId} ${matchId}`))
+  return [...places].flatMap((place) => {
+    const ofMatch = records.filter(({ sessionId, matchId }) => `${sessionId} ${matchId}` === place)
+    const timesOf = (slug: string) => ofMatch.filter((one) => one.slug === slug).length
+    const [first] = ofMatch.toReversed().toSorted((one, other) => timesOf(other.slug) - timesOf(one.slug))
+    return first ? [{ accountId: first.accountId, slug: first.slug, sessionId: first.sessionId, matchId: first.matchId }] : []
+  })
 }
 
 type Storage = ReturnType<typeof createStorage>
@@ -223,6 +231,10 @@ function openDatabase(onLost: () => void): Promise<IDBDatabase> {
       clearTimeout(timer)
       const database = request.result
       if (isLate) return database.close()
+      if (!database.objectStoreNames.contains(COMMANDS)) {
+        database.close()
+        return reject(new Error("The storage has no place for the commands"))
+      }
       // A tab with a newer version of the app only opens its own once this one lets go.
       database.onversionchange = onLost
       database.onclose = onLost

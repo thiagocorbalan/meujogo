@@ -137,6 +137,41 @@ describe("what is on the device", () => {
   })
 })
 
+describe("one with the session of another match", () => {
+  const WRONG: QueueOwner = { ...OWNER, sessionId: idOf(9) }
+
+  beforeEach(async () => {
+    await createDeviceCommandQueue(OWNER).append(given())
+    await createDeviceCommandQueue(WRONG).append(given(undoOf(6)))
+  })
+
+  test("goes on its own, to where it says", async () => {
+    expect(await matchesWithCommands("u1", NOW)).toEqual([OWNER, WRONG])
+  })
+
+  test("is not among the ones of the match", async () => {
+    expect((await createDeviceCommandQueue(OWNER).read()).pending).toMatchObject([{ command: goal }])
+    expect((await createDeviceCommandQueue(WRONG).read()).pending).toMatchObject([{ command: undoOf(6) }])
+  })
+})
+
+test("a group that changed its address takes everything along", async () => {
+  await createDeviceCommandQueue(OWNER).append(given())
+  const renamed = createDeviceCommandQueue({ ...OWNER, slug: "novo" })
+  await renamed.append(given(undoOf(5)))
+
+  expect((await renamed.read()).pending).toHaveLength(2)
+  expect(await matchesWithCommands("u1", NOW)).toEqual([{ ...OWNER, slug: "novo" }])
+})
+
+test("one with another address of the group does not take along the others of its match", async () => {
+  await createDeviceCommandQueue(OWNER).append(given())
+  await createDeviceCommandQueue(OWNER).append(given(undoOf(5)))
+  await createDeviceCommandQueue({ ...OWNER, slug: "outro" }).append(given(undoOf(6)))
+
+  expect(await matchesWithCommands("u1", NOW)).toEqual([OWNER])
+})
+
 describe("two tabs", () => {
   test("share one lock for each account and match, and tell each other what changed", async () => {
     const request = vi.fn(async (_: string, send: () => Promise<unknown>) => send())
@@ -223,6 +258,17 @@ describe("a device that does not help", () => {
     ["forbids it", breakOpening],
   ])("and %s keeps the commands in memory", async (_, breakIt) => {
     breakIt()
+    const queue = createDeviceCommandQueue(OWNER)
+    const one = await queue.append(given())
+
+    expect(await queue.read()).toEqual({ pending: [one], rejected: [] })
+    expect(await matchesWithCommands("u1", NOW)).toEqual([])
+  })
+
+  test("and has a storage without the place of the commands keeps them in memory", async () => {
+    const request = indexedDB.open("meujogo-match", 1)
+    request.onupgradeneeded = () => void request.result.createObjectStore("other")
+    ;(await settledRequest(request)).close()
     const queue = createDeviceCommandQueue(OWNER)
     const one = await queue.append(given())
 

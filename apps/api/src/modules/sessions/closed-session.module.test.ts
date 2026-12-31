@@ -182,6 +182,75 @@ describe("a session that is closed", () => {
     expect(night.store.published).toEqual([])
   })
 
+  it("refuses the answer of the player", async () => {
+    const { playerId } = await closedNight()
+    const { store } = night
+    store.tables.players = store.tables.players.map((player) =>
+      player.id === playerId ? { ...player, userId: "pedro" } : player
+    )
+    const saved = structuredClone(store.tables)
+
+    const body = { answer: "not_going" }
+    const response = await night.send("pedro", "PUT", "/attendance/me", body)
+
+    expect(response).toMatchObject({
+      status: 409,
+      body: { code: "session_already_started" },
+    })
+    expect(store.tables).toEqual(saved)
+    expect(store.published).toEqual([])
+  })
+
+  describe("whose match ended while it was paused", () => {
+    const pause = { clientEventId: eventIdOf(9), playedS: 0 }
+    const resumption = { ...pause, pausedForS: 0 }
+
+    async function closedAfterPause() {
+      const [teamAId, teamBId] = night.drawTeams({}, 2).teamIds
+      const teams = { teamAId, teamBId }
+      const { body: match } = await night.send("ana", "POST", "/matches", teams)
+      const path = `/matches/${String(match.id)}`
+      await night.send("ana", "POST", `${path}/pause`, pause)
+      await night.send("ana", "POST", `${path}/finish`)
+      expect((await night.send("ana", "POST", "/close")).status).toBe(200)
+      const { body: ended } = await night.send("ana", "GET", path)
+      night.store.published = []
+      vi.setSystemTime(NOON.getTime() + 60_000)
+      return { path, ended, saved: structuredClone(night.store.tables) }
+    }
+
+    it.each([
+      ["finish", undefined],
+      ["resume", resumption],
+    ])("answers a repeated %s with what was saved", async (command, body) => {
+      const { path, ended, saved } = await closedAfterPause()
+
+      const again = await night.send("ana", "POST", `${path}/${command}`, body)
+
+      expect(ended).toMatchObject({ status: "finished" })
+      expect(again.status).toBe(200)
+      expect({ ...again.body, serverNow: null }).toEqual({
+        ...ended,
+        serverNow: null,
+      })
+      expect(night.store.tables).toEqual(saved)
+      expect(night.store.published).toEqual([])
+    })
+
+    it("refuses to resume a pause that it never had", async () => {
+      const { path, saved } = await closedAfterPause()
+
+      const { status } = await night.send("ana", "POST", `${path}/resume`, {
+        ...resumption,
+        clientEventId: eventIdOf(8),
+      })
+
+      expect(status).toBe(400)
+      expect(night.store.tables).toEqual(saved)
+      expect(night.store.published).toEqual([])
+    })
+  })
+
   it.each([
     ["leaving", "rotation"],
     ["queue_team", "queue-team"],

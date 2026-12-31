@@ -94,6 +94,7 @@ export class PreviewClosing {
       (player) =>
         playedIds.has(player.id) &&
         unratedIds.has(player.id) &&
+        player.registration !== "inactive" &&
         usesAttributes(player, session.config.goalkeeperMode)
     )
   }

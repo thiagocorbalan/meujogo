@@ -320,12 +320,15 @@ describe("who is not rated yet (RN-221)", () => {
   /** The only one of the first team who can be rated and is not. */
   async function playedByUnrated(): Promise<string> {
     draw()
-    const [unrated = "", , removed = ""] = night.membersOf(String(teamIds[0]))
+    const [unrated = "", inactive = "", removed = ""] = night.membersOf(
+      String(teamIds[0])
+    )
     // The goalkeepers use no attributes, and the queued one did not play.
-    const notRated = [unrated, removed, ...keepers, queued]
+    const notRated = [unrated, inactive, removed, ...keepers, queued]
     store.tables.players = store.tables.players.map((player) => ({
       ...player,
       ...(!notRated.includes(player.id) && RATED),
+      ...(player.id === inactive && { registration: "inactive" }),
       ...(player.id === removed && { removedAt: NOON }),
     }))
     await night.play(teamIds.slice(0, 2), teamIds[0])

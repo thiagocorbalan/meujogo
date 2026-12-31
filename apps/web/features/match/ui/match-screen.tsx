@@ -69,8 +69,10 @@ function LiveMatch({ place, group: { name, role }, email, view, night }: LiveMat
   const isOperated = isOperator && match.status === "in_progress"
   const isTied = match.status === "awaiting_tiebreak"
   const [isCorrecting, setIsCorrecting] = useState(false)
+  const [isAskingAssist, setIsAskingAssist] = useState(false)
+  const isHeld = isCorrecting || isAskingAssist
   const tiebreakRef = useRef<HTMLDivElement>(null)
-  const { noteEnding } = useMatchEnd({ place, match: confirmed, isRead, isOperator, isHeld: isCorrecting })
+  const { noteEnding } = useMatchEnd({ place, match: confirmed, isRead, isOperator, isHeld })
   const { tab, open } = useMatchTab(isOperated ? ["score", "timeline", "table"] : ["timeline", "table"])
   const toggleClock = () => submit({ type: openPauseOf(match) ? "resume" : "pause" })
 
@@ -94,6 +96,7 @@ function LiveMatch({ place, group: { name, role }, email, view, night }: LiveMat
       email={email}
       view={view}
       onCorrecting={setIsCorrecting}
+      onAskingAssist={setIsAskingAssist}
       canCorrect={isAdminRole(role) && session?.status === "in_progress"}
       canComplete={(event) =>
         canCompleteAssist(event, {
@@ -148,7 +151,7 @@ function LiveMatch({ place, group: { name, role }, email, view, night }: LiveMat
           place={place}
           email={email}
           match={confirmed}
-          isOpen={isTied && !isCorrecting}
+          isOpen={isTied && !isHeld}
           popupRef={tiebreakRef}
         />
       ) : null}

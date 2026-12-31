@@ -90,7 +90,7 @@ describe("a first match that ended in a draw", () => {
     fireEvent.click(button("Confirmar"))
 
     await waitFor(() => expect(navigation.replace.mock.calls).toEqual([[NEXT]]))
-    expect(api.writes()).toEqual([{ route: TIEBREAK, body: { action: "advance", teamId: red.id } }])
+    expect(api.writes()).toEqual([{ route: TIEBREAK, body: { action: "advance", teamId: red.id, endedAt: ENDED.endedAt } }])
     expect(screen.queryByText(/foi encerrada/)).toBeNull()
   })
 
@@ -153,9 +153,54 @@ describe("a first match that ended in a draw", () => {
     expect(navigation.replace.mock.calls).toEqual(leads)
   })
 
+  test("the notice of another end does not come back with the next one", async () => {
+    const api = await openTied()
+    const text = "A partida foi encerrada de novo. Confira antes de continuar."
+    refuseWith(api, "match_end_changed", text, tied({ endedAt: LATER_END }))
+    fireEvent.click(button("Cancelar"))
+    await screen.findByText(text)
+    await idle(api)
+    await changeElsewhere(api, playing({ number: 1 }))
+    await waitFor(() => expect(question()).toBeNull())
+    await changeElsewhere(api, tied({ endedAt: "2026-11-10T23:11:00.000Z" }))
+
+    await waitFor(() => expect(question()).not.toBeNull())
+    expect(screen.queryByText(text)).toBeNull()
+  })
+
+  test("another end that could not be read is told, until the match goes on", async () => {
+    const api = await openTied()
+    const text = "A partida foi encerrada de novo. Confira antes de continuar."
+    const readMatch = api.handlers[ROUTES.match]!
+    refuseWith(api, "match_end_changed", text, tied({ endedAt: LATER_END }))
+    api.handlers[ROUTES.match] = lost
+    fireEvent.click(button("Cancelar"))
+    await screen.findByText(text)
+    api.handlers[ROUTES.match] = readMatch
+    await changeElsewhere(api, playing({ number: 1 }))
+
+    await waitFor(() => expect(question()).toBeNull())
+    expect(button("Marcar gol de Ana")).toBeDefined()
+  })
+
+  test("what may have been chosen from here is not told as chosen by somebody else", async () => {
+    const api = await openTied()
+    api.handlers[TIEBREAK] = lost
+    fireEvent.click(button("Time Vermelho"))
+    fireEvent.click(button("Confirmar"))
+    await screen.findByRole("alert")
+    await idle(api)
+    refuseWith(api, "not_awaiting_tiebreak", "Essa partida não está esperando desempate.", chosen())
+    fireEvent.click(button("Time Amarelo"))
+    fireEvent.click(button("Confirmar"))
+
+    expect(await screen.findByText("Quem fica já foi escolhido.")).toBeDefined()
+    expect(screen.queryByText(/Outra pessoa/)).toBeNull()
+  })
+
   test("does not cancel another end before the person sees it", async () => {
     const api = await openTied()
-    const text = "A partida foi encerrada de novo. Confira antes de cancelar."
+    const text = "A partida foi encerrada de novo. Confira antes de continuar."
     refuseWith(api, "match_end_changed", text, tied({ endedAt: LATER_END }))
     fireEvent.click(button("Time Amarelo"))
     fireEvent.click(button("Cancelar"))
@@ -210,6 +255,7 @@ describe("a first match that ended in a draw", () => {
     fireEvent.click(button("Cancelar"))
     await screen.findByRole("alert")
     await idle(api)
+    fireEvent.click(button("Time Amarelo"))
     await signInOnAnotherTab({ ...api, getSession: auth.getSession })
     fireEvent.click(button("Cancelar"))
 
@@ -235,6 +281,21 @@ describe("a first match that ended in a draw", () => {
     await waitFor(() => expect(navigation.replace.mock.calls).toEqual([[NEXT]]))
     expect(question()).toBeNull()
   })
+})
+
+test("the assist that is being given from the timeline is not lost with the end", async () => {
+  address.search = "tab=timeline"
+  const goal = goalOf(1, PLAYERS.ANA)
+  const api = await openMatch(matchWith([goal], { number: 1 }))
+  fireEvent.click(await screen.findByRole("button", { name: "Completar assistência: Gol de Ana" }))
+  await screen.findByRole("dialog", { name: "Assistência de?" })
+  await changeElsewhere(api, matchWith([goal], { ...ENDED, number: 1, endedBy: byPedro }))
+  await screen.findByText("A partida foi encerrada por Pedro.")
+  expect(navigation.replace).not.toHaveBeenCalled()
+
+  // The goal goes away with a correction, and the sheet with it.
+  await changeElsewhere(api, matchWith([], { ...ENDED, number: 1, endedBy: byPedro }))
+  await waitFor(() => expect(navigation.replace.mock.calls).toEqual([[NEXT]]))
 })
 
 describe("a match that somebody else ended", () => {

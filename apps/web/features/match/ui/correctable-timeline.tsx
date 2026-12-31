@@ -8,7 +8,7 @@ import type { MatchPlace } from "./match-queries"
 import { TimelineTab } from "./timeline-tab"
 import type { OpenMatchView } from "./use-open-match"
 
-type CorrectableTimelineProps = Pick<ComponentProps<typeof TimelineTab>, "canComplete" | "onComplete"> & {
+type CorrectableTimelineProps = Pick<ComponentProps<typeof TimelineTab>, "canComplete" | "onComplete" | "onAskingAssist"> & {
   place: MatchPlace
   email: string
   view: OpenMatchView

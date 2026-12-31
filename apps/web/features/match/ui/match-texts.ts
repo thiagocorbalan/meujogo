@@ -178,10 +178,15 @@ export function endedText({ endedBy }: Pick<Match, "endedBy">): string {
 }
 
 /** What became of the draw that the person was still looking at. `null` while it waits. */
-export function settledElsewhereText({ status, advancingTeamId }: Pick<Match, "status" | "advancingTeamId">): string | null {
+export function settledText(
+  { status, advancingTeamId }: Pick<Match, "status" | "advancingTeamId">,
+  /** Whether it may have been a try from here. */
+  isInDoubt: boolean
+): string | null {
   if (status === "awaiting_tiebreak") return null
-  if (status === "in_progress") return "Outra pessoa já voltou para a partida."
-  return advancingTeamId ? "Outra pessoa já escolheu quem fica." : "O placar mudou, e a partida já não está empatada."
+  if (status === "in_progress") return isInDoubt ? "A partida já voltou." : "Outra pessoa já voltou para a partida."
+  if (!advancingTeamId) return "O placar mudou, e a partida já não está empatada."
+  return isInDoubt ? "Quem fica já foi escolhido." : "Outra pessoa já escolheu quem fica."
 }
 
 /** For whoever signed in since then. */

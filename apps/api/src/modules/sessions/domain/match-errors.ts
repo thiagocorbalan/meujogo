@@ -86,7 +86,7 @@ export type MatchRequestField =
   | "eventId"
 
 /** What is wrong with the field, when it is not always the same. */
-export type MatchRequestProblem = MatchRequestField | "returnType"
+export type MatchRequestProblem = MatchRequestField | "typeOfWhoReturns"
 
 /** Something that a device in step with the server would not send. */
 export class InvalidMatchRequestError extends DomainError {

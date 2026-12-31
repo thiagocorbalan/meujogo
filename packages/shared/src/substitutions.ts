@@ -19,7 +19,7 @@ export const SUBSTITUTION_FIELD_TEXTS = {
   /** Who came in only for the match has no place in the team to give. */
   type: "Quem entrou só nesta partida só pode ser trocado nesta partida.",
   /** Who left the field and still is of the team has no other place to give. */
-  returnType: "Quem já é do time volta só para esta partida.",
+  typeOfWhoReturns: "Quem já é do time volta só para esta partida.",
   slot: "Este gol não é deste jogo.",
   replacementPlayerId: "Escolha quem entra na linha no lugar dele.",
 } as const

@@ -46,7 +46,7 @@ const LATER_END = "2026-11-10T23:09:00.000Z"
 
 const playing = (fields: Partial<Match> = {}) => matchWith([], fields)
 const tied = (fields: Partial<Match> = {}) =>
-  matchWith([], { number: 1, status: "awaiting_tiebreak", endedAt: ENDED.endedAt, endedBy: byPedro, ...fields })
+  matchWith([], { number: 1, status: "awaiting_tiebreak", endedAt: ENDED.endedAt, endedBy: byPedro, canReopen: true, ...fields })
 const finished = (fields: Partial<Match> = {}) => matchWith([], { ...ENDED, endedBy: byPedro, ...fields })
 const chosen = () => finished({ number: 1, advancingTeamId: red.id })
 

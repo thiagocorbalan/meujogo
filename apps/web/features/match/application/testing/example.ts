@@ -64,6 +64,7 @@ export function exampleMatch(fields: Partial<ReceivedMatch> = {}): ReceivedMatch
     score: { a: 0, b: 0 },
     durationMin: 10,
     advancingTeamId: null,
+    canReopen: false,
     serverNow: instant(0),
     lastFinishedAt: null,
     receivedAtMs: 0,

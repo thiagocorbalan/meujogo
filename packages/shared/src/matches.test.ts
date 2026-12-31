@@ -89,6 +89,7 @@ const match = {
   score: { a: 1, b: 0 },
   durationMin: 10,
   advancingTeamId: null,
+  canReopen: false,
   serverNow: "2026-12-29T23:05:00.000Z",
   lastFinishedAt: null,
 }
@@ -122,7 +123,6 @@ describe("matchSchema", () => {
       endedAt: "2026-12-29T23:10:00.000Z",
       endedBy: { name: "Pedro", isMe: false },
       advancingTeamId: TEAM_B,
-      canReopen: false,
       lastFinishedAt: "2026-12-29T23:10:00.000Z",
     }
     expect(matchSchema.parse(over)).toEqual(over)
@@ -159,7 +159,7 @@ describe("matchSchema", () => {
     { undoableEventId: undefined },
     { score: undefined },
     { durationMin: 0 },
-    { canReopen: null },
+    { canReopen: undefined },
     { serverNow: undefined },
     { lastFinishedAt: undefined },
   ])("refuses %j", (change) => {

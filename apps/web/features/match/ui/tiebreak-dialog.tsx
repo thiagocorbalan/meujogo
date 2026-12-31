@@ -1,4 +1,4 @@
-import type { RefObject } from "react"
+import { useEffect, useState, type RefObject } from "react"
 import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
 import { Vest } from "@meujogo/ui/components/mj/vest"
 import {
@@ -26,11 +26,19 @@ type TiebreakDialogProps = {
   popupRef: RefObject<HTMLDivElement | null>
 }
 
-/** Stays until somebody chooses or cancels: without that, the game does not go on. */
+/** Stays until somebody chooses or, while the match can still go on, cancels: without that, the game does not go on. */
 export function TiebreakDialog({ place, email, match, isOpen, popupRef }: TiebreakDialogProps) {
   const { teamId, error, saving, choose, confirm, cancel } = useTiebreak({ place, email, match })
   const settled = useSettled(isOpen ? (match.endedAt ?? undefined) : undefined)
   const isSaving = saving !== null
+  const [canCancel, setCanCancel] = useState(match.canReopen)
+  // Stays as it was on the way out.
+  if (isOpen && canCancel !== match.canReopen) setCanCancel(match.canReopen)
+
+  // The button that was tapped can go away with the refusal, and would take the focus out of the dialog.
+  useEffect(() => {
+    if (!canCancel && document.activeElement === document.body) popupRef.current?.focus()
+  }, [canCancel, popupRef])
 
   return (
     <Dialog open={isOpen}>
@@ -58,9 +66,11 @@ export function TiebreakDialog({ place, email, match, isOpen, popupRef }: Tiebre
         </ListGroup>
         {error ? <SaveFailure error={error} /> : null}
         <DialogFooter>
-          <SaveButton variant="secondary" isSaving={saving === "cancel"} disabled={isSaving} onClick={settled(cancel)}>
-            Cancelar
-          </SaveButton>
+          {canCancel ? (
+            <SaveButton variant="secondary" isSaving={saving === "cancel"} disabled={isSaving} onClick={settled(cancel)}>
+              Cancelar
+            </SaveButton>
+          ) : null}
           <SaveButton isSaving={saving === "advance"} disabled={isSaving || teamId === null} onClick={settled(confirm)}>
             Confirmar
           </SaveButton>

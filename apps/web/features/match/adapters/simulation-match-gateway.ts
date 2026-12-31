@@ -43,6 +43,7 @@ export function createSimulationMatchGateway(options: SimulationMatchGatewayOpti
     score: { a: 0, b: 0 },
     durationMin,
     advancingTeamId: null,
+    canReopen: false,
     serverNow: startedAt,
     lastFinishedAt: null,
   }

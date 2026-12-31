@@ -1,4 +1,4 @@
-import { applyMatchCommand, type MatchClock, type MatchCommand, type MatchState } from "@meujogo/engines"
+import { applyMatchCommand, endClock, type MatchCommand, type MatchState } from "@meujogo/engines"
 import type { Match } from "@meujogo/shared"
 import type { DeviceMoment } from "../../../lib/server-clock"
 import type { GatewayCommand, MatchCapabilities, MatchGateway, ReceivedMatch, SendResult } from "../application/match-gateway"
@@ -79,23 +79,13 @@ function rejected(code: string): SendResult {
 
 /** An undone event is still known, so that undoing it again is not refused. */
 function isAboutNothing({ events }: MatchState, command: MatchCommand): boolean {
-  if (command.type === "undo") return !events.some(({ clientEventId }) => clientEventId === command.targetId)
-  if (command.type !== "assist") return false
-  return !events.some(({ clientEventId, isVoided }) => clientEventId === command.goalEventId && !isVoided)
+  return command.type === "undo" && !events.some(({ clientEventId }) => clientEventId === command.targetId)
 }
 
 /** At any time, as an admin can. One that is already over stays as it ended. */
 function finished(state: MatchState, now: number): MatchState {
   if (state.clock.endedAt !== null) return state
-  return { ...state, clock: endedClock(state.clock, now), undoableEventId: null }
-}
-
-function endedClock(clock: MatchClock, endedAt: number): MatchClock {
-  return {
-    ...clock,
-    endedAt,
-    pauses: clock.pauses.map((pause) => (pause.resumedAt === null ? { ...pause, resumedAt: endedAt } : pause)),
-  }
+  return { ...state, clock: endClock(state.clock, now), undoableEventId: null }
 }
 
 /**

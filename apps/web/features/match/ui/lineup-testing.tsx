@@ -13,6 +13,7 @@ const playing = (player: Player, teamId: string | null): AttendancePlayer => ({
   status: "confirmed",
   queuePosition: null,
   teamId,
+  isActive: true,
 })
 
 /** One in each place that somebody can come in from, and two free goalkeepers. */

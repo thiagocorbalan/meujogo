@@ -16,6 +16,7 @@ const playerOf = (id: string, fields: Partial<AttendancePlayer>): AttendancePlay
   status: "confirmed",
   queuePosition: null,
   teamId: null,
+  isActive: true,
   ...fields,
 })
 

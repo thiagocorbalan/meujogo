@@ -15,6 +15,11 @@ export function squadOf(
   return {
     goalkeeperMode,
     reservedGoalkeeperIds,
-    players: players.map(({ id, status, teamId, position }) => ({ playerId: id, status, teamId, position })),
+    players: players.map(({ id, status, teamId, position, isActive }) => ({
+      playerId: id,
+      status: isActive ? status : "inactive",
+      teamId,
+      position,
+    })),
   }
 }

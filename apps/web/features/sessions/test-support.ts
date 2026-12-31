@@ -190,6 +190,7 @@ export function attendancePlayerOf(fields: Partial<AttendancePlayer> = {}): Atte
     status: null,
     queuePosition: null,
     teamId: null,
+    isActive: true,
     ...fields,
   }
 }

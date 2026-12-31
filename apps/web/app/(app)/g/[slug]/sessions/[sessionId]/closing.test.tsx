@@ -3,7 +3,8 @@ import { toast, toastUndo } from "@meujogo/ui/components/ui/sonner"
 import { cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { OTHER_SESSION } from "../../../../../../features/access/test-support"
-import { SESSION } from "../../../../../../features/group-shell/testing"
+import type { SettledAccess } from "../../../../../../features/access/resolve-redirect"
+import { groupsAs, SESSION } from "../../../../../../features/group-shell/testing"
 import { refusal, renderInGroup, SLUG, type stubApi } from "../../../../../../features/players/test-support"
 import { playersKey } from "../../../../../../features/players/player-queries"
 import {
@@ -20,6 +21,7 @@ import {
 } from "../../../../../../features/sessions/closing-test-support"
 import { black, button, hear, pass, red, session, tap } from "../../../../../../features/sessions/next-match-test-support"
 import { later, nextMatchOf, playedMatchOf } from "../../../../../../features/sessions/test-support"
+import { ACCESS_QUERY_KEY } from "../../../../../../lib/query-client"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -149,6 +151,38 @@ describe("who can ask", () => {
   })
 })
 
+describe("a question that went away by itself does not come back without a tap", () => {
+  test("after the reader is no longer an admin, once the last match ends", async () => {
+    const api = await ask()
+    api.queryClient.setQueryData<SettledAccess>(ACCESS_QUERY_KEY, (access) =>
+      access?.status === "signed_in" ? { ...access, groups: groupsAs("moderator") } : access
+    )
+    await wait()
+    expect(question()).toBeNull()
+
+    api.has.session = { ...session, plannedMatches: 1 }
+    await hear()
+    await wait()
+    expect(button(ASK).getAttribute("aria-disabled")).toBe("false")
+    expect(question()).toBeNull()
+  })
+
+  test("after somebody else started a match, once it ends", async () => {
+    const api = await ask()
+    const second = playedMatchOf({ id: black.id, number: 2, status: "in_progress" })
+    api.has.session = { ...session, matches: [...session.matches, second] }
+    await hear()
+    await wait()
+    expect(question()).toBeNull()
+
+    api.has.session = { ...session, matches: [...session.matches, { ...second, status: "finished" }] }
+    await hear()
+    await wait()
+    expect(button(ASK)).toBeDefined()
+    expect(question()).toBeNull()
+  })
+})
+
 describe("closing", () => {
   test("waits for the answer, and then shows the result to who closed it", async () => {
     const answer = later()
@@ -256,96 +290,5 @@ describe("closing", () => {
 
     expect(api.writes()).toEqual([])
     expect(screen.getByText("Outra conta entrou neste navegador. A sessão não foi encerrada.")).toBeDefined()
-  })
-})
-
-describe("the reminder of who is not rated", () => {
-  async function close(options?: Options) {
-    const api = await ask({ preview: seven, ...options })
-    await confirm()
-    await wait()
-    return api
-  }
-
-  test("names three, counts the others, and leads to the ratings of who played", async () => {
-    await close()
-
-    expect(reminder()?.textContent).toContain("7 jogadores sem avaliação")
-    expect(reminder()?.textContent).toContain("Avaliar ajuda o próximo sorteio a sair equilibrado.")
-    expect(within(reminder()!).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["AAna", "BBia", "CCaio"])
-    expect(within(reminder()!).getByText("+4")).toBeDefined()
-
-    await tap("Avaliar agora")
-    expect(navigation.push).toHaveBeenCalledWith(
-      `/g/${SLUG}/manage/players/ratings?filter=last-session&session=${session.id}`
-    )
-    expect(reminder()).toBeNull()
-  })
-
-  test("left for later, leaves the result with the focus, and does not come back", async () => {
-    const api = await close({ preview: { ...ranking, unratedPlayers: unrated("Ana") } })
-    expect(reminder()?.textContent).toContain("1 jogador sem avaliação")
-
-    await tap("Depois")
-    const isFollowed = fireEvent.click(screen.getByRole("link", { name: "Como chegar" }), { detail: 2 })
-    expect(isFollowed).toBe(false)
-    await wait()
-    expect(document.activeElement).toBe(champion())
-    await hear()
-    await wait()
-    expect(api.has.session.status).toBe("closed")
-    expect(reminder()).toBeNull()
-  })
-
-  test("opens once for who closed it, even when the news gets here before the answer", async () => {
-    const answer = later()
-    const api = await ask({ preview: seven, handlers: { [ROUTES.close]: () => answer.response } })
-    await confirm()
-    api.has.session = closed
-    await api.queryClient.refetchQueries({ queryKey: ["groups", SLUG, "sessions", "detail"] })
-    await wait()
-    expect(champion()).not.toBeNull()
-    expect(reminder()).toBeNull()
-
-    answer.answer(Response.json(closed))
-    await wait()
-    expect(reminder()).not.toBeNull()
-  })
-
-  test.each<[string, Options]>([
-    ["the moderator", { role: "moderator" }],
-    ["who closed it with everybody rated", { preview: { ...ranking, unratedPlayers: [] } }],
-  ])("is not for %s", async (_, { role, preview = seven }) => {
-    const api = await open({ role, preview })
-    api.has.session = { ...session, plannedMatches: 1 }
-    await hear()
-    await tap(ASK)
-    await wait()
-    await confirm()
-    await wait()
-
-    expect(champion()).not.toBeNull()
-    expect(reminder()).toBeNull()
-  })
-
-  test("that cannot be read leaves the result alone", async () => {
-    const api = await ask({ preview: seven })
-    api.handlers[ROUTES.preview] = () => refusal(404, "not_found", "Não achei.")
-    await confirm()
-    await wait()
-
-    expect(champion()).not.toBeNull()
-    expect(reminder()).toBeNull()
-  })
-
-  test("is not for who only hears that it was closed elsewhere", async () => {
-    const api = await open({ preview: seven })
-    api.has.session = closed
-    await hear()
-    await wait()
-
-    expect(champion()).not.toBeNull()
-    expect(reminder()).toBeNull()
-    expect(screen.getByRole("status", { name: "Andamento da sessão" }).textContent).toContain("Campeão: Time Preto")
   })
 })

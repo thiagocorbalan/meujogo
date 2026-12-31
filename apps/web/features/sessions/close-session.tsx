@@ -48,6 +48,8 @@ export function CloseSession({ slug, session, role, email, isInHero, isBusy, out
   const reasonId = useId()
   const isAvailable = canClose(session)
   const isBlocked = isHeldForAdmin(session, role)
+  // Or it would come back by itself with the last match.
+  if (isAsking && isBlocked) setIsAsking(false)
 
   function ask() {
     closing.reset()
@@ -89,7 +91,7 @@ export function CloseSession({ slug, session, role, email, isInHero, isBusy, out
         </div>
       )}
       <AlertDialog
-        open={isAsking && isAvailable && !isBlocked}
+        open={isAsking && isAvailable}
         onOpenChange={(open) => (open || closing.isPending ? undefined : setIsAsking(false))}
         // Before it is closed, the page cannot scroll.
         onOpenChangeComplete={(open) => (open || isAvailable ? undefined : showOutcome())}

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type RefObject } from "react"
+import { useRef, useState, type RefObject } from "react"
 import type { ClosingPreview, GroupRole, Session } from "@meujogo/shared"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { HeroAction } from "@meujogo/ui/components/mj/hero"
@@ -15,10 +15,13 @@ import {
 import { Button } from "@meujogo/ui/components/ui/button"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { toast } from "@meujogo/ui/components/ui/sonner"
+import { cn } from "@meujogo/ui/lib/utils"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ApiError, codeOf, errorText } from "../../lib/api-client"
 import { useSettled } from "../../lib/use-settled"
 import { SaveFailure } from "../courts/save-failure"
+import { BlockedReason } from "../forms/blocked-reason"
+import { GROWS_UPWARDS } from "../forms/grows-upwards"
 import { SaveButton } from "../forms/save-button"
 import { closingPreviewQuery, useCloseSession, useClosingOutcome } from "./closing-queries"
 import { championsText, closingFailureText, ONLY_ADMIN_CLOSES } from "./closing-texts"
@@ -74,48 +77,44 @@ type AskToCloseProps = {
 
 export function AskToClose({ state, isInHero, isBusy }: AskToCloseProps) {
   const { session, blockedReason, askRef, ask } = state
-  const reasonId = useId()
   // The button is back on its own, under a finger that may have been after something else.
   const settled = useSettled(blockedReason, { onlyAfterChange: true })
-  const describedBy = blockedReason ? reasonId : undefined
   if (!canClose(session)) return null
   if (isInHero) {
     return (
       <div className="flex flex-1 flex-col gap-2">
-        <HeroAction
-          ref={askRef}
-          aria-disabled={blockedReason ? true : undefined}
-          aria-describedby={describedBy}
-          onClick={blockedReason ? undefined : settled(ask)}
-        >
-          {LABEL}
-        </HeroAction>
-        {blockedReason ? (
-          <p id={reasonId} className="text-center text-sm font-semibold">
-            {blockedReason}
-          </p>
-        ) : null}
+        <BlockedReason reason={blockedReason} className="text-center font-semibold text-inherit">
+          {(blockedById) => (
+            <HeroAction
+              ref={askRef}
+              aria-disabled={blockedById ? true : undefined}
+              aria-describedby={blockedById}
+              onClick={blockedById ? undefined : settled(ask)}
+            >
+              {LABEL}
+            </HeroAction>
+          )}
+        </BlockedReason>
       </div>
     )
   }
   return (
     <div className="flex flex-col items-center gap-1 *:data-[slot=button]:w-full">
-      <Button
-        ref={askRef}
-        variant="ghost"
-        disabled={blockedReason !== undefined || isBusy}
-        focusableWhenDisabled
-        aria-describedby={describedBy}
-        onClick={settled(ask)}
-        className="aria-disabled:opacity-45"
-      >
-        {LABEL}
-      </Button>
-      {blockedReason ? (
-        <p id={reasonId} className="text-sm text-muted-foreground">
-          {blockedReason}
-        </p>
-      ) : null}
+      <BlockedReason reason={blockedReason}>
+        {(blockedById) => (
+          <Button
+            ref={askRef}
+            variant="ghost"
+            disabled={blockedById !== undefined || isBusy}
+            focusableWhenDisabled
+            aria-describedby={blockedById}
+            onClick={settled(ask)}
+            className="aria-disabled:opacity-45"
+          >
+            {LABEL}
+          </Button>
+        )}
+      </BlockedReason>
     </div>
   )
 }
@@ -149,7 +148,10 @@ export function ClosingDialog({ state, outcomeRef }: ClosingDialogProps) {
       onOpenChangeComplete={(open) => (open || isAvailable ? undefined : showOutcome())}
     >
       {/* The button can be another one by now, or still on its way. */}
-      <AlertDialogContent finalFocus={() => isAvailable && (askRef.current ?? document.querySelector("h1"))}>
+      <AlertDialogContent
+        finalFocus={() => isAvailable && (askRef.current ?? document.querySelector("h1"))}
+        className={cn(GROWS_UPWARDS, "[--half:16.5rem] sm:[--half:14.5rem]")}
+      >
         <ClosingQuestion slug={slug} session={session} closing={closing} blockedReason={blockedReason} />
       </AlertDialogContent>
     </AlertDialog>
@@ -178,7 +180,6 @@ type ClosingQuestionProps = {
 
 /** Mounted with each opening, so that it never starts from what an earlier one read. */
 function ClosingQuestion({ slug, session, closing, blockedReason }: ClosingQuestionProps) {
-  const reasonId = useId()
   const queryClient = useQueryClient()
   const { data, isError, error, isFetching, refetch } = useQuery(closingPreviewQuery(slug, session.id))
   const { outcome } = useClosingOutcome(session.id)
@@ -231,23 +232,22 @@ function ClosingQuestion({ slug, session, closing, blockedReason }: ClosingQuest
           </div>
         )}
         {failureText ? <ErrorMessage>{failureText}</ErrorMessage> : failure ? <SaveFailure error={failure} /> : null}
-        {blockedReason ? (
-          <p id={reasonId} className="px-1 text-sm text-muted-foreground">
-            {blockedReason}
-          </p>
-        ) : null}
       </div>
-      <AlertDialogFooter>
-        <AlertDialogCancel disabled={closing.isPending}>Continuar</AlertDialogCancel>
-        <SaveButton
-          isSaving={closing.isPending || ((isError || hasChanged) && isFetching)}
-          disabled={!preview && !isError}
-          blockedById={blockedReason && reasonId}
-          onClick={settled(() => (preview ? confirm(preview) : void refetch()))}
-        >
-          {isError ? "Tentar de novo" : "Encerrar sessão"}
-        </SaveButton>
-      </AlertDialogFooter>
+      <BlockedReason reason={blockedReason} isInDialog className="px-1">
+        {(blockedById) => (
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={closing.isPending}>Continuar</AlertDialogCancel>
+            <SaveButton
+              isSaving={closing.isPending || ((isError || hasChanged) && isFetching)}
+              disabled={!preview && !isError}
+              blockedById={blockedById}
+              onClick={settled(() => (preview ? confirm(preview) : void refetch()))}
+            >
+              {isError ? "Tentar de novo" : "Encerrar sessão"}
+            </SaveButton>
+          </AlertDialogFooter>
+        )}
+      </BlockedReason>
     </>
   )
 }

@@ -221,6 +221,25 @@ describe("a device that does not help", () => {
     expect(await queue.read()).toEqual({ pending: [one], rejected: [] })
   })
 
+  test("and never answers a reading gives up on it after 3 s, and reads again when asked", async () => {
+    const queue = createDeviceCommandQueue(OWNER)
+    const one = await queue.append(given())
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    const stuck = { objectStore: () => ({ index: () => ({ getAll: () => ({}) }) }), abort: vi.fn() }
+    const reading = vi.spyOn(IDBDatabase.prototype, "transaction").mockReturnValueOnce(stuck as unknown as IDBTransaction)
+    const onFailed = vi.fn()
+    queue.read().catch(onFailed)
+    await vi.waitFor(() => expect(reading).toHaveBeenCalled())
+    vi.advanceTimersByTime(2_999)
+    await Promise.resolve()
+    expect(onFailed).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    await vi.waitFor(() => expect(onFailed).toHaveBeenCalledOnce())
+    vi.useRealTimers()
+
+    expect(await queue.read()).toEqual({ pending: [one], rejected: [] })
+  })
+
   /** As the browser does when there is no space left, or when the tab is closed before the end. */
   async function abortNextChange() {
     const database = await openDatabase()

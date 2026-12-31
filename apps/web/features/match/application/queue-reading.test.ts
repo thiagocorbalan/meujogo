@@ -46,6 +46,46 @@ describe("before the queue is read", () => {
   })
 })
 
+describe("a reading that answers late", () => {
+  /** Another tab changed something, and the reading after it waits, with what the queue had when it was asked. */
+  async function holdReading(): Promise<() => void> {
+    const { pending, rejected } = device.queue
+    let answer = () => {}
+    vi.spyOn(device.queue, "read")
+      .mockResolvedValueOnce({ pending, rejected })
+      .mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve({ pending, rejected }))))
+    device.queue.tellOtherTabs()
+    await arrive()
+    return () => answer()
+  }
+
+  test("does not take out of the score what was given meanwhile", async () => {
+    const answer = await holdReading()
+    const { settled } = device.submit(goalOf(ANA))
+    const onSettled = vi.fn()
+    void settled.then(onSettled)
+    await arrive()
+    answer()
+    await arrive()
+
+    expect(device.shown.score).toEqual({ a: 1, b: 0 })
+    expect(onSettled).not.toHaveBeenCalled()
+  })
+
+  test("does not bring back what already has its answer", async () => {
+    const { command } = device.submit(goalOf(ANA))
+    await arrive()
+    const answer = await holdReading()
+    device.gateway.accept(device.matchWith(command, 61))
+    await arrive()
+    answer()
+    await arrive()
+
+    expect(device.commands.getPending()).toEqual([])
+    expect(device.gateway.sent).toHaveLength(1)
+  })
+})
+
 test("a tab opened while another one sends has what that one gave on its score", async () => {
   device.submit(goalOf(ANA))
   await arrive()

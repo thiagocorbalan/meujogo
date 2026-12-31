@@ -57,6 +57,8 @@ export function createCommandSender(options: CommandSenderOptions) {
   /** Given in this page. */
   const waiting = new Map<number, { one: QueuedCommand; resolve: (settlement: Settlement) => void }>()
   let status: QueueStatus = "reading"
+  /** How many times what is known of the queue changed: a reading asked before the last one is already old. */
+  let changes = 0
   let isClosed = false
   let lastTurn: Promise<unknown> = Promise.resolve()
   let lastAppend: Promise<unknown> = Promise.resolve()
@@ -99,6 +101,7 @@ export function createCommandSender(options: CommandSenderOptions) {
           if (isClosed) return
           waiting.set(one.key, { one, resolve })
           unkept.delete(given)
+          changes += 1
           if (!kept.some(({ key }) => key === one.key)) kept = [...kept, one]
           publish()
           send()
@@ -274,13 +277,17 @@ export function createCommandSender(options: CommandSenderOptions) {
   }
 
   function forget(keys: readonly number[]): void {
+    changes += 1
     kept = kept.filter(({ key }) => !keys.includes(key))
     keys.forEach((key) => answered.delete(key))
   }
 
   async function refresh(): Promise<QueuedCommands> {
+    const before = changes
     const read = await queue.read()
     if (isClosed) return read
+    if (before !== changes) return refresh()
+    changes += 1
     read.rejected.forEach((one) => refused.learn(one, one, waiting.has(one.key)))
     kept = read.pending
     status = "ready"

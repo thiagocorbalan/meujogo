@@ -9,6 +9,8 @@ const COMMANDS = "commands"
 const BY_MATCH = "byMatch"
 /** Some browsers never answer, and whoever is at the match does not wait for them. */
 const OPENING_LIMIT_MS = 3_000
+/** Without what it has, the match does not even show, and a new try can work. */
+const READING_LIMIT_MS = 3_000
 
 /** Of an account in a match. */
 export type QueueOwner = Pick<CommandRecord, "accountId" | "slug" | "sessionId" | "matchId">
@@ -168,8 +170,17 @@ function createStorage() {
     return new Promise((resolve, reject) => {
       const transaction = database.transaction(COMMANDS, mode, { durability: "strict" })
       const request = use(transaction.objectStore(COMMANDS))
-      transaction.oncomplete = () => resolve(request?.result as Result)
-      transaction.onabort = () => reject(transaction.error ?? new Error("The device gave up on the change"))
+      // A writing that seems late can still be kept, so only a reading is given up on.
+      const giveUp = () => reject(new Error("The device did not answer"))
+      const timer = mode === "readonly" ? setTimeout(giveUp, READING_LIMIT_MS) : undefined
+      transaction.oncomplete = () => {
+        clearTimeout(timer)
+        resolve(request?.result as Result)
+      }
+      transaction.onabort = () => {
+        clearTimeout(timer)
+        reject(transaction.error ?? new Error("The device gave up on the change"))
+      }
     })
   }
 

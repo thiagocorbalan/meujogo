@@ -9,6 +9,7 @@ import { BrandPattern } from "@meujogo/ui/components/mj/brand-pattern"
 import { LiveDot, LiveBadge } from "@meujogo/ui/components/mj/live-badge"
 import { Vest, VEST_NAMES, type VestColor } from "@meujogo/ui/components/mj/vest"
 import { Scoreboard } from "@meujogo/ui/components/mj/scoreboard"
+import { SimulationBanner } from "@meujogo/ui/components/mj/simulation-banner"
 import { MatchTimer } from "@meujogo/ui/components/mj/match-timer"
 import { BottomNav } from "@meujogo/ui/components/mj/bottom-nav"
 import { GroupSwitcher } from "@meujogo/ui/components/mj/group-switcher"
@@ -920,6 +921,17 @@ export function ScreenPatterns() {
             <ImmersiveSheet>
               <FilterPills label="Visão da partida" options={LIVE_TABS} value="score" onChange={() => {}} />
             </ImmersiveSheet>
+          </Phone>
+        </Demo>
+      </Block>
+
+      <Block title="Faixa da simulação" note="Em toda tela do modo de teste, acima do topo. Fica presa no alto da janela, também com uma folha ou um diálogo aberto.">
+        <Demo>
+          <Phone className="bg-surface">
+            <SimulationBanner />
+            <ImmersiveBlock className="pb-12">
+              <ImmersiveHeader title="Partida 1" subtitle="Racha do Bolinha" onBack={() => {}} />
+            </ImmersiveBlock>
           </Phone>
         </Demo>
       </Block>

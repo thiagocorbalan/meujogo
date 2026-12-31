@@ -282,9 +282,10 @@ describe("the team that was being formed", () => {
     expect(api.writes()).toEqual([])
   })
 
-  test("goes away with who left the queue, and does not come back by itself", async () => {
+  test("goes away with who left the queue, and does not come back by itself, nor its color", async () => {
     const api = await open(withNewTeam())
     await tap("Formar Time Azul com a fila")
+    await tap("Branco")
     serve(api, nextMatchOf({ queue: [enzo] }))
     await hear()
     expect(screen.getByText("A fila ainda não completa um time.")).toBeDefined()
@@ -292,6 +293,8 @@ describe("the team that was being formed", () => {
     await hear()
 
     expect(screen.queryByRole("dialog")).toBeNull()
+    await tap("Formar Time Azul com a fila")
+    expect(button("Formar Time Azul")).toBeDefined()
   })
 
   const FORM = "Formar Time Azul com a fila"
@@ -398,6 +401,23 @@ describe("another account that signed in on another tab", () => {
     expect(screen.getByText(`Outra conta entrou neste navegador. ${unsaved}`)).toBeDefined()
     expect(api.writes()).toEqual([])
     expect(api.reads().filter(({ route }) => route === ROUTES.next)).toHaveLength(readBefore)
+  })
+
+  test.each([
+    ["takes nobody out", ROUTES.rotate, leaving(), twoTeams, "Ana", "Confirmar quem sai"],
+    ["forms no team", ROUTES.formTeam, withNewTeam(), {}, "Formar Time Azul com a fila", "Formar Time Azul"],
+  ])("%s after a try without an answer, but is not told that it was not done", async (_, route, next, fields, first, confirm) => {
+    const api = await open(next, fields)
+    api.handlers[route] = () => Promise.reject(new TypeError("Failed to fetch"))
+    fireEvent.click(screen.getByRole(route === ROUTES.rotate ? "checkbox" : "button", { name: first }))
+    await pass(SETTLED_MS)
+    await tap(confirm)
+    await pass(SETTLED_MS)
+    forget(api)
+    await tap(confirm)
+
+    expect(screen.getByText("Outra conta entrou neste navegador.")).toBeDefined()
+    expect(api.writes()).toHaveLength(1)
   })
 
   test("does not keep what was answered to the one that left", async () => {

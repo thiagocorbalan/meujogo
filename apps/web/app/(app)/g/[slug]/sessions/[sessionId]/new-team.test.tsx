@@ -42,6 +42,8 @@ const during = (newTeam: NextMatch["newTeam"]): NextMatch => ({
   newTeam,
 })
 const offered = during(withNewTeam().newTeam)
+const blue = { ...teams[2], id: matchOf().id, position: 4, name: "Time Azul", colorName: "Azul", colorHex: "#2F6FD6" }
+const withBlue = { ...playing, teams: [...teams, { ...blue, players: [enzo, gil] }] }
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -132,10 +134,40 @@ test("a team that somebody else formed is told as such, even when its session ge
   api.handlers[ROUTES.session] = () => response
   await hear()
   expect(screen.queryByRole("dialog")).toBeNull()
-  const blue = { ...teams[2], id: matchOf().id, position: 4, name: "Time Azul", colorName: "Azul", colorHex: "#2F6FD6" }
-  answer(Response.json({ ...session, ...playing, teams: [...teams, { ...blue, players: [enzo, gil] }] }))
+  answer(Response.json({ ...session, ...withBlue }))
   await pass(50)
 
   expect(screen.getByText("Outra pessoa já formou esse time.")).toBeDefined()
   expect(screen.queryByText("A fila ainda não completa um time.")).toBeNull()
+})
+
+test("a team that may have been formed from here is not told as formed by somebody else", async () => {
+  const api = await open("admin")
+  api.handlers[ROUTES.formTeam] = () => {
+    api.handlers[ROUTES.next] = () => Response.json(during(null))
+    api.handlers[ROUTES.session] = () => Response.json({ ...session, ...withBlue })
+    return Promise.reject(new TypeError("Failed to fetch"))
+  }
+  await tap(FORM)
+  await pass(SETTLED_MS)
+  await tap("Formar Time Azul")
+  await pass(300)
+
+  expect(screen.queryByRole("dialog")).toBeNull()
+  expect(screen.getByText("Esse time já foi formado.")).toBeDefined()
+  expect(screen.queryByText(/Outra pessoa/)).toBeNull()
+})
+
+test("the color of a team that somebody else formed with the sheet closed is not told as lost", async () => {
+  const api = await open("admin")
+  await tap(FORM)
+  await tap("Branco")
+  await tap("Fechar")
+  api.handlers[ROUTES.next] = () => Response.json(during(null))
+  api.handlers[ROUTES.session] = () => Response.json({ ...session, ...withBlue })
+  await hear()
+  api.handlers[ROUTES.session] = () => Response.json({ ...session, ...withBlue, status: "closed" })
+  await hear()
+
+  expect(screen.queryByText(/não foi salvo/)).toBeNull()
 })

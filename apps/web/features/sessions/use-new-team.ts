@@ -17,6 +17,8 @@ const OFFER_GONE_CODES: readonly (string | null)[] = [
   "invalid_transition",
 ]
 const ALREADY_FORMED_TEXT = "Outra pessoa já formou esse time."
+/** For who may have done it with a try that got no answer. */
+const FORMED_TEXT = "Esse time já foi formado."
 const NO_MATCH_TO_COME_TEXT = "A última partida já começou."
 const QUEUE_TOO_SHORT_TEXT = "A fila ainda não completa um time."
 
@@ -35,7 +37,8 @@ export function useNewTeam({ slug, session, email, next }: NewTeamOptions) {
   const teams = teamsInGame({ session, next })
   const hasMatchToCome = session.matches.length < session.plannedMatches
   const newTeam = hasMatchToCome && next ? next.newTeam : null
-  const [chosenVest, setChosenVest] = useState<VestColor | null>(null)
+  /** For the offer of that position. */
+  const [chosen, setChosen] = useState<{ position: number; vest: VestColor } | null>(null)
   /** Of the offer that is open. */
   const [position, setPosition] = useState<number | null>(null)
   /** Until the screen is drawn with what forming the team changed. */
@@ -48,6 +51,8 @@ export function useNewTeam({ slug, session, email, next }: NewTeamOptions) {
   const [lost, setLost] = useState<{ text: string } | null>(null)
   const isReadingSession = useIsFetching({ queryKey: sessionQuery(slug, session.id).queryKey }) > 0
 
+  const alreadyFormedText = forming.isInDoubt ? FORMED_TEXT : ALREADY_FORMED_TEXT
+
   const isOffered = newTeam !== null && newTeam.position === position
   if (position !== null && !isOffered && !isForming) {
     setPosition(null)
@@ -56,8 +61,11 @@ export function useNewTeam({ slug, session, email, next }: NewTeamOptions) {
   if (lostPosition !== null && !isReadingSession) {
     setLostPosition(null)
     if (!hasMatchToCome) setLost({ text: NO_MATCH_TO_COME_TEXT })
-    else setLost({ text: newTeam || teams.length >= lostPosition ? ALREADY_FORMED_TEXT : QUEUE_TOO_SHORT_TEXT })
+    else setLost({ text: newTeam || teams.length >= lostPosition ? alreadyFormedText : QUEUE_TOO_SHORT_TEXT })
   }
+  // Not before the session is read, which may have ended and has to tell that the color was lost.
+  if (chosen && newTeam?.position !== chosen.position && !isForming && !isReadingSession) setChosen(null)
+  const chosenVest = chosen?.vest ?? null
   const owner = isForming ? undefined : chosenVest && teams.find((team) => isSameVest(chosenVest, team))
   const vest = owner ? null : chosenVest
   if (isOffered && !isForming && shown !== newTeam) {
@@ -88,9 +96,9 @@ export function useNewTeam({ slug, session, email, next }: NewTeamOptions) {
   }
 
   function chooseVest(color: VestColor) {
-    if (isSavingSession(queryClient, slug)) return
+    if (position === null || isSavingSession(queryClient, slug)) return
     forgetNews()
-    setChosenVest(color)
+    setChosen({ position, vest: color })
   }
 
   function form() {
@@ -103,7 +111,7 @@ export function useNewTeam({ slug, session, email, next }: NewTeamOptions) {
       {
         onSuccess: (now) => {
           setPosition(null)
-          setChosenVest(null)
+          setChosen(null)
           setShown({ ...shown, vest: { name, hex } })
           toast.success(formedText({ name, hex }, now))
         },
@@ -114,7 +122,8 @@ export function useNewTeam({ slug, session, email, next }: NewTeamOptions) {
             forming.reset()
           } else if (OFFER_GONE_CODES.includes(code)) {
             setPosition(null)
-            toast.error(code === "match_limit_reached" ? NO_MATCH_TO_COME_TEXT : errorText(error))
+            if (code === "match_limit_reached") toast.error(NO_MATCH_TO_COME_TEXT)
+            else toast.error(code === "team_already_formed" ? alreadyFormedText : errorText(error))
           }
         },
         onSettled: () => setIsForming(false),

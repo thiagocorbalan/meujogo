@@ -6,10 +6,12 @@ import {
   type RotationRequest,
 } from "@meujogo/shared"
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { MAYBE_SAVED } from "../../lib/account-errors"
 import { apiGet, apiWrite } from "../../lib/api-client"
 import { received } from "../../lib/device-clock"
 import { apiQueryDefaults } from "../../lib/query-client"
 import type { Received } from "../../lib/server-clock"
+import { useDoubt } from "../../lib/use-doubt"
 import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { isNotFound } from "../group-shell/group-queries"
 import {
@@ -118,18 +120,24 @@ type NextMatchWrite<Input> = {
 /** A write that the API answers with what comes next. It ends once the teams that it changed are read again. */
 function useNextMatchWrite<Input>(slug: string, id: string, email: string, { unsaved, write }: NextMatchWrite<Input>) {
   const queryClient = useQueryClient()
-  return useMutation({
+  const { isInDoubt, noteTry } = useDoubt()
+  const writing = useMutation({
     mutationKey: sessionsKey(slug),
     mutationFn: async (input: Input) => {
-      await confirmAccount(queryClient, email, unsaved)
+      await confirmAccount(queryClient, email, isInDoubt ? MAYBE_SAVED : unsaved)
       const next = await write(input)
       // Not in `onSuccess`, which would have the account of the last render.
       await storeNextMatch(queryClient, slug, id, next, email)
       return next
     },
     networkMode: "always",
-    onError: (error) => refreshAfterRefusal(queryClient, slug, error),
+    onSuccess: () => noteTry(null),
+    onError: (error) => {
+      noteTry(error)
+      refreshAfterRefusal(queryClient, slug, error)
+    },
   })
+  return { ...writing, isInDoubt }
 }
 
 async function storeNextMatch(

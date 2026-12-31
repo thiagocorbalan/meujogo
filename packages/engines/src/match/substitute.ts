@@ -83,6 +83,10 @@ function refusalOf(
   if (!origin || openStayOf(stays, inPlayerId)) return "player_not_available"
   if (origin.from === "goalkeepers") return "second_goalkeeper"
   const isPermanent = command.type === "substitution" && !command.isTemporary
+  if (origin.from === "team_on_field") {
+    if (origin.teamId !== leaving.teamId) return "player_not_available"
+    return isPermanent ? "returns_only_for_the_match" : null
+  }
   const ownTeamId = findInSquad(squad.players, outPlayerId)?.teamId
   // The place in the team is of who left before, and not of the guest.
   return isPermanent && ownTeamId !== leaving.teamId

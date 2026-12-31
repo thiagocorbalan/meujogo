@@ -49,6 +49,18 @@ describe("squadMovesOf", () => {
     }
   )
 
+  it.each([
+    ["temporary", []],
+    ["injury", [INJURED]],
+  ] as const)(
+    "moves nobody of the team for who comes back to it (%s)",
+    (kind, moves) => {
+      const origin = { from: "team_on_field", teamId: "A" } as const
+      expect(movesOf(kind, origin)).toEqual(moves)
+      expect(movesOf(kind, origin, null)).toEqual(moves)
+    }
+  )
+
   it("leaves the place open when nobody comes in", () => {
     expect(movesOf("injury", null)).toEqual([INJURED])
   })

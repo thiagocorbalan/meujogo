@@ -18,7 +18,13 @@ type ByOrigin = Readonly<Record<PlayerOrigin["from"], readonly AttendancePlayer[
 
 /** Who can come in, by where they are. Who is on the field is up to who calls. */
 export function byOrigin({ squad, players, field }: Outside): ByOrigin {
-  const found: Record<PlayerOrigin["from"], AttendancePlayer[]> = { queue: [], team: [], group: [], goalkeepers: [] }
+  const found: Record<PlayerOrigin["from"], AttendancePlayer[]> = {
+    queue: [],
+    team: [],
+    team_on_field: [],
+    group: [],
+    goalkeepers: [],
+  }
   for (const player of players) {
     const origin = originOf(squad, player.id, field)
     if (origin) found[origin.from].push(player)

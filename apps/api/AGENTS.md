@@ -57,6 +57,7 @@ flowchart LR
   - A resposta diz só os ids dos lances anulados, nunca a conta de quem registrou ou anulou.
 - **Quem está em campo:** só a engine decide quem entra e quem sai. O caso de uso monta o `Squad` do elenco (`squadOf`), manda o comando a `applyMatchCommand` e grava a diferença das participações com `participationChangesOf`.
   - Time, fila e lesão mudam só pelo `SquadLedger`, com a sessão travada e, só na lesão, também os jogos não começados (`SquadLock`). O tipo do lance decide a trava, que nunca é ampliada depois. O que ele mudou fica no `payload` do lance, e desfazer devolve tudo ou recusa com `not_last_event`. Esse registro nunca vai para a resposta.
+  - Quem é do time em campo e saiu volta só por ele e só nesta partida (`team_on_field`, em `originOf`): o elenco não muda, a não ser por quem saiu machucado.
   - Troca só desta partida não mexe em time, fila nem presença. Enquanto há partida aberta, quem está em campo sem time não sai pela presença: `isOnField` recusa.
   - Entre partidas, a substituição só muda o time e não grava lance. A troca de goleiro grava na última partida encerrada, com `isBetweenMatches`, que não conta para placar, desfazer nem correção.
 - **Avisos ao vivo:** todo caso de uso que grava em sessão, presença, times ou partida recebe `LiveUpdates`, do kernel, pelo token `LIVE_UPDATES`, e chama `publish` **depois** que o `run` dele volta, só se algo mudou. Repetição não publica. Se a mudança alcança mais de um jogo, publica um aviso por jogo.

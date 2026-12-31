@@ -138,6 +138,7 @@ export type MatchRefusal =
   | "player_not_available"
   | "second_goalkeeper"
   | "guest_only_for_the_match"
+  | "returns_only_for_the_match"
   | "unknown_slot"
   | "event_not_correctable"
 

@@ -18,6 +18,8 @@ const TEAM_INVALID = "Time inválido."
 export const SUBSTITUTION_FIELD_TEXTS = {
   /** Who came in only for the match has no place in the team to give. */
   type: "Quem entrou só nesta partida só pode ser trocado nesta partida.",
+  /** Who left the field and still is of the team has no other place to give. */
+  returnType: "Quem já é do time volta só para esta partida.",
   slot: "Este gol não é deste jogo.",
   replacementPlayerId: "Escolha quem entra na linha no lugar dele.",
 } as const
@@ -81,7 +83,7 @@ export const changeGoalkeeperRequestSchema = z
     inPlayerId: playerIdSchema,
     /**
      * Who takes the line when a field player goes to the goal. While a match is
-     * played, also `outPlayerId`, when of the same team.
+     * played, also `outPlayerId` or who had left the field, when of the same team.
      */
     replacementPlayerId: playerIdSchema.optional(),
     /** The match being played. */

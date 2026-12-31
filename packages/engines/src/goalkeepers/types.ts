@@ -9,7 +9,8 @@ export type GoalkeeperSlot =
 export type SessionPlayer =
   | {
       readonly id: string
-      readonly situation: "on_field"
+      /** `off_field` for who is of a team that plays and is out of the match. */
+      readonly situation: "on_field" | "off_field"
       readonly teamId: string
     }
   | {

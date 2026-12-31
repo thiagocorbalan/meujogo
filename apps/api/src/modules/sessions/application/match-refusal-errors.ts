@@ -26,6 +26,8 @@ const ERRORS: Readonly<Record<MatchRefusal, () => DomainError>> = {
   player_not_available: () => new PlayerNotAvailableError(),
   second_goalkeeper: () => new SecondGoalkeeperError(),
   guest_only_for_the_match: () => new InvalidMatchRequestError("type"),
+  returns_only_for_the_match: () =>
+    new InvalidMatchRequestError("type", "returnType"),
   unknown_slot: () => new InvalidMatchRequestError("slot"),
   event_not_correctable: () => new InvalidMatchRequestError("eventId"),
 }

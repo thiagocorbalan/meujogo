@@ -28,7 +28,10 @@ export interface ChangeGoalkeeperInMatch extends NewLineupEvent {
   /** Omitted when the goal is empty. */
   readonly outPlayerId?: string | undefined
   readonly inPlayerId: string
-  /** Who takes the line when a field player goes to the goal: also `outPlayerId`, if of the team. */
+  /**
+   * Who takes the line when a field player goes to the goal: also `outPlayerId` or who had
+   * left the field, if of the team.
+   */
   readonly replacementPlayerId?: string | undefined
   readonly squad: Squad
 }

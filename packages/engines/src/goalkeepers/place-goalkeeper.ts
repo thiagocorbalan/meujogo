@@ -71,5 +71,5 @@ function isValidReplacement(
     replacement.id === freedForTheLine &&
     replacement.situation === "on_field" &&
     replacement.teamId === goalkeeper.teamId
-  return isBackToTheLine || canTakeTheLine(replacement)
+  return isBackToTheLine || canTakeTheLine(replacement, goalkeeper.teamId)
 }

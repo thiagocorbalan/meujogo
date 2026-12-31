@@ -17,11 +17,22 @@ describe("originOf", () => {
     ["does not come", "mel"],
     ["left the group", "nina"],
     ["is not in the squad", "nobody"],
-    ["is of a team that plays", "ana"],
     ["is a goalkeeper who did not confirm", "kaua"],
   ])("has none for who %s", (_why, playerId) => {
     expect(originOf(SQUAD, playerId, TEAMS)).toBeNull()
   })
+
+  it.each([
+    ["ana", "A"],
+    ["duda", "B"],
+  ])(
+    "sends %s, who is of a team that plays, only to it",
+    (playerId, teamId) => {
+      expect(originOf(SQUAD, playerId, TEAMS)).toEqual({
+        ...{ from: "team_on_field", teamId },
+      })
+    }
+  )
 
   it("has none for the goalkeeper of a team that waits", () => {
     const squad = { ...SQUAD, reservedGoalkeeperIds: ["kim"] }

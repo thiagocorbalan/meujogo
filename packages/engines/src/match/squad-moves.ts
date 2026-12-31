@@ -34,7 +34,8 @@ export function squadMovesOf({
 }: ExchangeInSquad): SquadMove[] {
   const isOfTheTeam = leaving.teamId === teamId
   const departure = departureOf(kind, leaving.playerId, entering?.origin)
-  if (!entering) return departure
+  // Who comes back never left the team.
+  if (!entering || entering.origin.from === "team_on_field") return departure
 
   const { playerId, origin } = entering
   // The place in the team is of who left before, and not of the guest.

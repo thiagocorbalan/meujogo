@@ -36,6 +36,18 @@ export function canKeepGoal(
   )
 }
 
-export function canTakeTheLine({ situation }: SessionPlayer): boolean {
-  return situation === "waiting_team" || situation === "queue"
+/** `teamId` is of the team whose line has a place. */
+export function canTakeTheLine(
+  player: SessionPlayer,
+  teamId: string | undefined
+): boolean {
+  switch (player.situation) {
+    case "waiting_team":
+    case "queue":
+      return true
+    case "off_field":
+      return player.teamId === teamId
+    default:
+      return false
+  }
 }

@@ -16,7 +16,7 @@ type FinishMatchProps = {
   match: ReceivedMatch
   submit: MatchCommands["submit"]
   /** What takes the focus when the end asks something else. */
-  outcomeRef: RefObject<HTMLElement | null>
+  outcomeRef?: RefObject<HTMLElement | null>
 }
 
 /** Stays on the screen after the end, because the question closes only then. */

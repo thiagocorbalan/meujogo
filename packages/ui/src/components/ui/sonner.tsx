@@ -123,6 +123,8 @@ function Snackbar({ icon, message, children }: { icon?: string; message: string;
  * ele, para não travar o que está embaixo.
  */
 function toastNotice(message: string, { icon, duration = 5000, id }: NoticeToastOptions = {}) {
+  // O texto novo de um aviso com ação chega sem ela.
+  if (id !== undefined) offers.delete(id)
   return toast.custom(() => <Snackbar icon={icon} message={message} />, {
     id,
     duration,
@@ -149,7 +151,8 @@ function toastUndo(
   { icon, duration = 5000, id: shownId, label = "Desfazer", settleMs = 0 }: UndoToastOptions = {}
 ) {
   const shownAt = performance.now()
-  return toast.custom(
+  const undo = whileOffered(onUndo)
+  const undoable = toast.custom(
     (id) => (
       <Snackbar icon={icon} message={message}>
         <button
@@ -157,7 +160,7 @@ function toastUndo(
           className="pointer-events-auto relative ml-auto inline-flex h-9 shrink-0 items-center rounded-full px-3 text-sm font-bold text-lavender outline-none after:absolute after:inset-x-0 after:-inset-y-1 hover:bg-white/8 focus-visible:ring-3 focus-visible:ring-ring"
           onClick={() => {
             if (performance.now() - shownAt < settleMs) return
-            onUndo()
+            undo()
             toast.dismiss(id)
           }}
         >
@@ -167,7 +170,37 @@ function toastUndo(
     ),
     { id: shownId, duration, position: "bottom-center", className: "pointer-events-none!" }
   )
+  return offered(undoable)
 }
 
-export { coverToasts, Toaster, toast, toastFailure, toastNotice, toastUndo }
+/** O que não deu certo e dá para tentar de novo ali mesmo. */
+function toastRetry(message: string, onRetry: () => void, { duration }: Pick<SnackbarOptions, "duration"> = {}) {
+  return offered(toast.error(message, { duration, action: { label: "Tentar de novo", onClick: whileOffered(onRetry) } }))
+}
+
+/** Os avisos em que dá para tocar. */
+const offers = new Set<string | number>()
+let withdrawals = 0
+
+function offered(id: string | number) {
+  offers.add(id)
+  return id
+}
+
+/** O botão ainda recebe o toque enquanto o aviso sai da tela. */
+function whileOffered(onAct: () => void) {
+  const before = withdrawals
+  return () => {
+    if (withdrawals === before) onAct()
+  }
+}
+
+/** Tira da tela todo aviso com ação, e nenhum deles age mais. Os que só contam algo ficam. */
+function withdrawActions() {
+  withdrawals += 1
+  for (const id of offers) toast.dismiss(id)
+  offers.clear()
+}
+
+export { coverToasts, Toaster, toast, toastFailure, toastNotice, toastRetry, toastUndo, withdrawActions }
 export type { NoticeToastOptions, UndoToastOptions }

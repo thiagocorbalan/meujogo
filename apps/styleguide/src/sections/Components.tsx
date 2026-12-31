@@ -1,6 +1,6 @@
 import * as React from "react"
 import { toast } from "sonner"
-import { toastUndo } from "@meujogo/ui/components/ui/sonner"
+import { toastRetry, toastUndo } from "@meujogo/ui/components/ui/sonner"
 import { Section, Block, Demo, Row, Code } from "./_shared"
 import { Icon } from "@meujogo/ui/components/icon"
 import { iconPath } from "@meujogo/ui/icons"
@@ -510,7 +510,7 @@ function Notices() {
           <Button variant="secondary" size="sm" onClick={() => toast.info("Partida começou", { description: "O cronômetro está correndo." })}>
             Info
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => toast.error("Sem conexão. Tenta de novo em instantes.", { action: { label: "Tentar de novo", onClick: () => toast.success("Pronto") } })}>
+          <Button variant="secondary" size="sm" onClick={() => toastRetry("Sem conexão. Tenta de novo em instantes.", () => toast.success("Pronto"))}>
             Erro com ação
           </Button>
           <Button

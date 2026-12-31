@@ -1,15 +1,16 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
+import type { Session } from "@meujogo/shared"
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
 import { useSessionLive } from "../../live/use-session-live"
 import { sessionQuery, type TimedSession } from "../../sessions/session-queries"
 import { buildMatchView, isInMatch, type ServerState } from "../application/build-match-view"
 import type { FailedCommand } from "../application/command-store"
 import type { MatchCommands } from "../application/create-match-commands"
-import { GatewayUnavailable, type ReceivedMatch } from "../application/match-gateway"
+import { GatewayUnavailable, type InSession, type MatchCapabilities, type ReceivedMatch } from "../application/match-gateway"
 import { keptCommands } from "./kept-commands"
 import { matchQuery, type MatchPlace } from "./match-queries"
 
-export type OpenMatchView = {
+export type OpenMatchView<Capabilities extends MatchCapabilities = MatchCapabilities> = {
   /** The match with what was given and has no answer yet. */
   match: ReceivedMatch
   /** The match as the server last gave it. */
@@ -18,6 +19,9 @@ export type OpenMatchView = {
   isRead: boolean
   /** Missing until the session is read. */
   assistsEnabled: boolean | undefined
+  /** Missing until the session is read. */
+  sessionStatus: Session["status"] | undefined
+  capabilities: Capabilities
   submit: MatchCommands["submit"]
 }
 
@@ -44,12 +48,14 @@ export function useOpenMatch(place: MatchPlace, email: string) {
     }
   }, [commands, snapshot.failures, match, assistsEnabled])
 
-  function viewOf(server: ServerState): OpenMatchView {
+  function viewOf(server: ServerState): OpenMatchView<InSession> {
     return {
       match: buildMatchView(server, snapshot.pending),
       confirmed: server.match,
       isRead: isFetchedAfterMount,
       assistsEnabled,
+      sessionStatus: night.data?.status,
+      capabilities: commands.capabilities,
       submit: commands.submit,
     }
   }

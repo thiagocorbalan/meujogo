@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { Sheet, SheetContent, SheetTitle } from "./sheet.tsx"
-import { Toaster, toast, toastFailure, toastNotice, toastUndo } from "./sonner.tsx"
+import { Toaster, toast, toastFailure, toastNotice, toastRetry, toastUndo, withdrawActions } from "./sonner.tsx"
 
 beforeEach(() => {
   // Sonner takes a toast away with timers that it never cancels, and that would outlive the DOM of this file.
@@ -20,15 +20,15 @@ afterEach(() => {
 })
 
 it("gives the action of a toast 36 px and a touch area of 44 px", async () => {
-  const onClick = vi.fn()
-  toast.error("Sem conexão.", { action: { label: "Tentar de novo", onClick } })
+  const onRetry = vi.fn()
+  toastRetry("Sem conexão.", onRetry)
 
   const action = await screen.findByRole("button", { name: "Tentar de novo" })
   expect(action.className).toContain("h-9!")
   expect(action.className).toContain("after:-inset-y-1")
 
   fireEvent.click(action)
-  expect(onClick).toHaveBeenCalledTimes(1)
+  expect(onRetry).toHaveBeenCalledTimes(1)
 })
 
 it("makes room for the close button of a sheet only while it is open", async () => {
@@ -93,6 +93,47 @@ it("does not undo with the second tap of the double one that brought it up", asy
 
   await act(() => vi.advanceTimersByTimeAsync(500))
   fireEvent.click(action)
+  expect(onUndo).toHaveBeenCalledOnce()
+})
+
+it("withdraws what can still be tapped, which does nothing on its way out, and leaves what only tells", async () => {
+  const onAct = vi.fn()
+  toastUndo("Gol de Guga registrado", onAct)
+  toastRetry("Sem conexão.", onAct)
+  toastUndo("Gol de Teteu registrado", onAct, { id: "changed" })
+  toastNotice("Gol de Teteu desfeito", { id: "changed" })
+  toastFailure("Gol de Rafa não foi registrado.")
+  const undo = await screen.findByRole("button", { name: "Desfazer" })
+  const retry = screen.getByRole("button", { name: "Tentar de novo" })
+
+  withdrawActions()
+  fireEvent.click(undo)
+  fireEvent.click(retry)
+  expect(onAct).not.toHaveBeenCalled()
+  await act(() => vi.advanceTimersByTimeAsync(300))
+  await act(() => vi.advanceTimersByTimeAsync(300))
+  expect(screen.queryByRole("button")).toBeNull()
+  expect(screen.getByText("Gol de Teteu desfeito")).toBeDefined()
+  expect(screen.getByRole("alert").textContent).toBe("Gol de Rafa não foi registrado.")
+})
+
+it("does nothing with one that was already on its way out when the actions were withdrawn", async () => {
+  const onUndo = vi.fn()
+  const id = toastUndo("Gol de Guga registrado", onUndo)
+  const undo = await screen.findByRole("button", { name: "Desfazer" })
+  toast.dismiss(id)
+  withdrawActions()
+  fireEvent.click(undo)
+
+  expect(onUndo).not.toHaveBeenCalled()
+})
+
+it("takes the action of a notice that came after the others were withdrawn", async () => {
+  const onUndo = vi.fn()
+  withdrawActions()
+  toastUndo("Gol de Guga registrado", onUndo)
+  fireEvent.click(await screen.findByRole("button", { name: "Desfazer" }))
+
   expect(onUndo).toHaveBeenCalledOnce()
 })
 

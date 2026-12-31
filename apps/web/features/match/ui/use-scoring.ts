@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react"
 import type { MatchEvent } from "@meujogo/shared"
 import type { EventIntent } from "../application/command-of"
-import type { MatchCommands } from "../application/create-match-commands"
-import type { ReceivedMatch } from "../application/match-gateway"
 import { assistantsOf, teamOfPlayer } from "../application/on-field"
 import { noticeOf, playerNameIn, undoneText } from "./match-texts"
 import { useEventNotice, type Notice } from "./use-event-notice"
+import type { OpenMatchView } from "./use-open-match"
 
 /** How long it waits for who gave the assist. */
 export const ASSIST_STEP_MS = 5000
@@ -15,13 +14,13 @@ type AssistStep = Goal & { teamId: string }
 
 export type Scoring = ReturnType<typeof useScoring>
 
-type ScoringOptions = { match: ReceivedMatch; assistsEnabled: boolean | undefined; submit: MatchCommands["submit"] }
+type ScoringOptions = Pick<OpenMatchView, "match" | "assistsEnabled" | "submit" | "capabilities">
 
 /** Records what happens on the field, tells it, and asks for the assist of the last goal. */
-export function useScoring({ match, assistsEnabled, submit }: ScoringOptions) {
+export function useScoring({ match, assistsEnabled, submit, capabilities }: ScoringOptions) {
   const [step, setStep] = useState<AssistStep | null>(null)
   const goalEventId = step?.goalEventId
-  const notices = useEventNotice(match, submit)
+  const notices = useEventNotice({ match, submit, capabilities })
 
   useEffect(() => {
     if (!goalEventId) return

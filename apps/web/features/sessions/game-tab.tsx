@@ -13,6 +13,7 @@ import { SessionLoading } from "./session-loading"
 import { newSessionPath, sessionPath } from "./session-paths"
 import { currentSessionQuery } from "./session-queries"
 import { isOperatorRole } from "./session-roles"
+import { SimulationLink } from "./simulation-link"
 
 /** The Jogo tab: leads to the game or, without one, to scheduling it. */
 export function GameTab() {
@@ -21,7 +22,8 @@ export function GameTab() {
   return group ? <CurrentGame group={group} /> : null
 }
 
-function CurrentGame({ group: { slug, role } }: { group: GroupSummary }) {
+function CurrentGame({ group }: { group: GroupSummary }) {
+  const { slug, role } = group
   const router = useRouter()
   const { data: current, error, refetch } = useQuery(currentSessionQuery(slug))
   const openId = current?.session?.id
@@ -42,9 +44,12 @@ function CurrentGame({ group: { slug, role } }: { group: GroupSummary }) {
       title="Nenhum jogo marcado"
       description="Marque o próximo jogo para a turma confirmar presença."
       action={
-        <Link href={newSessionPath(slug)} className={buttonVariants()}>
-          Marcar o jogo
-        </Link>
+        <>
+          <Link href={newSessionPath(slug)} className={buttonVariants()}>
+            Marcar o jogo
+          </Link>
+          <SimulationLink group={group} />
+        </>
       }
     />
   )

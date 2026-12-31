@@ -1,5 +1,6 @@
 import {
   confirmedPlayedSeconds,
+  endClock,
   remainingSeconds,
   scoreOf,
 } from "@meujogo/engines"
@@ -8,7 +9,7 @@ import type { GroupRole } from "../../../kernel/group-role.js"
 import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { requireTimeToFinish, statusAfterEnd } from "../domain/match.js"
-import { endOf, toClock } from "./match-clock.js"
+import { toClock } from "./match-clock.js"
 import type { MatchCloser } from "./match-closer.js"
 import type { RosterReader } from "./ports/attendance-roster.js"
 import type { MatchEventReader } from "./ports/match-event-store.js"
@@ -44,7 +45,7 @@ export class FinishMatch {
       if (match.endedAt !== null) return false
 
       const clock = toClock(match)
-      const endedAt = endOf(clock, this.now().getTime())
+      const { endedAt } = endClock(clock, this.now().getTime())
       const { matchDurationMin: durationMin } = session.config
       const confirmedS = confirmedPlayedSeconds(clock, endedAt)
       requireTimeToFinish(

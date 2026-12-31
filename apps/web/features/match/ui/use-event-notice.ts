@@ -3,16 +3,23 @@ import { toast, toastNotice, toastUndo } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
 import { DOUBLE_TAP_MS } from "../../../lib/double-tap"
 import type { MatchCommands } from "../application/create-match-commands"
-import type { ReceivedMatch } from "../application/match-gateway"
+import type { MatchCapabilities, ReceivedMatch } from "../application/match-gateway"
 
 export type Notice = string | number
 
 type Settled = Promise<{ isDone: boolean }>
 type Told = { eventId: string; text: string; undoneText: string }
 
+type EventNoticeOptions = {
+  match: Pick<ReceivedMatch, "undoableEventId">
+  submit: MatchCommands["submit"]
+  capabilities: Pick<MatchCapabilities, "outlivesScreen">
+}
+
 /** Tells what was recorded, with a way back for as long as the event can still be undone. */
-export function useEventNotice({ undoableEventId }: Pick<ReceivedMatch, "undoableEventId">, submit: MatchCommands["submit"]) {
+export function useEventNotice({ match: { undoableEventId }, submit, capabilities: { outlivesScreen } }: EventNoticeOptions) {
   const offered = useRef<{ eventId: string; notice: Notice } | null>(null)
+  const { hasLeft, dismissOnLeave } = useNoticesOfScreen(outlivesScreen)
 
   useEffect(() => {
     if (!offered.current || offered.current.eventId === undoableEventId) return
@@ -25,19 +32,42 @@ export function useEventNotice({ undoableEventId }: Pick<ReceivedMatch, "undoabl
     const options = { icon: iconPath("goal"), id, settleMs: DOUBLE_TAP_MS }
     const notice = toastUndo(text, () => undo(eventId, undoneText), options)
     offered.current = { eventId, notice }
+    dismissOnLeave(notice)
     return dismissOnFailure(notice, settled)
   }
 
   function undo(eventId: string, undoneText: string): void {
+    // The notice can still be tapped on its way out.
+    if (hasLeft()) return
     const submission = submit({ type: "undo", targetId: eventId })
     if (submission.status === "sent") tell(undoneText, submission.settled)
+  }
+
+  function tell(text: string, settled: Settled, id?: Notice): Notice {
+    const notice = toastNotice(text, { icon: iconPath("goal"), id })
+    dismissOnLeave(notice)
+    return dismissOnFailure(notice, settled)
   }
 
   return { offerUndo, undo, tell }
 }
 
-function tell(text: string, settled: Settled, id?: Notice): Notice {
-  return dismissOnFailure(toastNotice(text, { icon: iconPath("goal"), id }), settled)
+/** Takes away the notices with the screen, when what they tell goes away with it too. */
+function useNoticesOfScreen(outlivesScreen: boolean) {
+  const told = useRef(new Set<Notice>())
+  const hasLeft = useRef(false)
+
+  useEffect(() => {
+    const notices = told.current
+    hasLeft.current = false
+    return () => {
+      if (outlivesScreen) return
+      hasLeft.current = true
+      notices.forEach((notice) => toast.dismiss(notice))
+    }
+  }, [outlivesScreen])
+
+  return { hasLeft: () => hasLeft.current, dismissOnLeave: (notice: Notice) => void told.current.add(notice) }
 }
 
 function dismissOnFailure(notice: Notice, settled: Settled): Notice {

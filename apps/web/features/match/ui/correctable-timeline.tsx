@@ -9,9 +9,9 @@ import { TimelineTab } from "./timeline-tab"
 import type { OpenMatchView } from "./use-open-match"
 
 type CorrectableTimelineProps = Pick<ComponentProps<typeof TimelineTab>, "canComplete" | "onComplete" | "onAskingAssist"> & {
-  place: MatchPlace
-  email: string
   view: OpenMatchView
+  /** Who corrects, and where. Missing when nothing can be corrected. */
+  corrector?: { place: MatchPlace; email: string }
   /** Whether the reader is the one who corrects, and still can. */
   canCorrect: boolean
   /** While a correction is open, what is filled in would be lost with the screen. */
@@ -22,7 +22,7 @@ type CorrectableTimelineProps = Pick<ComponentProps<typeof TimelineTab>, "canCom
 type Opened = { number: number; isOpen: boolean; event: MatchEvent | null }
 
 /** The timeline, with what the admin does to the events. */
-export function CorrectableTimeline({ place, email, view, canCorrect, onCorrecting, ...timeline }: CorrectableTimelineProps) {
+export function CorrectableTimeline({ view, corrector, canCorrect, onCorrecting, ...timeline }: CorrectableTimelineProps) {
   const { match, confirmed, assistsEnabled = false } = view
   const [opened, setOpened] = useState<Opened | null>(null)
   const ref = useRef<HTMLDivElement>(null)
@@ -37,9 +37,8 @@ export function CorrectableTimeline({ place, email, view, canCorrect, onCorrecti
     onCorrecting(false)
   }
 
-  const sheet = {
-    place,
-    email,
+  const sheet = corrector && {
+    ...corrector,
     confirmed,
     assistsEnabled,
     isOpen: opened?.isOpen ?? false,
@@ -60,10 +59,10 @@ export function CorrectableTimeline({ place, email, view, canCorrect, onCorrecti
           Adicionar gol esquecido
         </Button>
       ) : null}
-      {opened?.event ? (
+      {sheet && opened?.event ? (
         <CorrectEventSheet key={opened.number} event={opened.event} timelineOf={() => ref.current} {...sheet} />
       ) : null}
-      {opened && !opened.event ? <LateGoalSheet key={opened.number} {...sheet} /> : null}
+      {sheet && opened && !opened.event ? <LateGoalSheet key={opened.number} {...sheet} /> : null}
     </div>
   )
 }

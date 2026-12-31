@@ -1,9 +1,10 @@
-import type { GatewayCommand, MatchGateway, ReceivedMatch, SendResult } from "../match-gateway"
+import type { GatewayCommand, InSession, MatchGateway, ReceivedMatch, SendResult } from "../match-gateway"
 
 type Answer = SendResult | Error
 
 /** A server that answers only when the test says so. */
-export class FakeGateway implements MatchGateway {
+export class FakeGateway implements MatchGateway<InSession> {
+  readonly capabilities: InSession = { corrections: true, session: true, outlivesScreen: true }
   readonly sent: GatewayCommand[] = []
   loaded: ReceivedMatch | null | Error
   private readonly waiting: ((answer: Answer) => void)[] = []

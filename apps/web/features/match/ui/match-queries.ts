@@ -5,7 +5,7 @@ import { confirmAccount, isStillSignedIn } from "../../access/access-query"
 import { groupQuery } from "../../group-shell/group-queries"
 import { invalidateSession, matchKey, sessionPathOf } from "../../sessions/session-queries"
 import { createHttpMatchGateway } from "../adapters/http-match-gateway"
-import type { MatchGateway, ReceivedMatch } from "../application/match-gateway"
+import type { InSession, MatchGateway, ReceivedMatch } from "../application/match-gateway"
 import { newestMatch } from "../application/newest-match"
 import { toAppError, toSenderError } from "./match-errors"
 
@@ -36,7 +36,7 @@ export function matchQuery(place: MatchPlace) {
 }
 
 /** Signs only as the person who opened the match, whoever signed in on another tab since then. */
-export function matchGateway(queryClient: QueryClient, place: MatchPlace, email: string): MatchGateway {
+export function matchGateway(queryClient: QueryClient, place: MatchPlace, email: string): MatchGateway<InSession> {
   return gatewayOf(place, async () => {
     try {
       await confirmAccount(queryClient, email, null)
@@ -46,7 +46,7 @@ export function matchGateway(queryClient: QueryClient, place: MatchPlace, email:
   })
 }
 
-function gatewayOf(place: MatchPlace, confirmSender: () => Promise<void>): MatchGateway {
+function gatewayOf(place: MatchPlace, confirmSender: () => Promise<void>): MatchGateway<InSession> {
   return createHttpMatchGateway({
     path: matchPathOf(place),
     receive: received,

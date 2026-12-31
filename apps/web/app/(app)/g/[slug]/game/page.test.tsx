@@ -42,6 +42,12 @@ describe("without a game", () => {
     expect(navigation.replace).not.toHaveBeenCalled()
   })
 
+  test("the admin can simulate a match", async () => {
+    open(() => Response.json(currentOf()), "admin")
+
+    expect(await screen.findByRole("link", { name: "Simular uma partida" })).toBeDefined()
+  })
+
   test("the player only learns where the game will appear", async () => {
     open(() => Response.json(currentOf()), "player")
 

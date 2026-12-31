@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import type { GroupSummary } from "@meujogo/shared"
-import { toast } from "@meujogo/ui/components/ui/sonner"
+import { toast, toastRetry } from "@meujogo/ui/components/ui/sonner"
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { AccountChangedError } from "../../lib/account-errors"
 import { errorText, isSessionOver } from "../../lib/api-client"
@@ -75,9 +75,8 @@ export function useGroupCreation({ email, groups, onCreated, onRefused }: GroupC
         onError: (failure) => {
           isCreating.current = false
           if (failure instanceof AccountChangedError || onRefused(failure) || isSessionOver(failure)) return
-          failureToast.current = toast.error(errorText(failure), {
+          failureToast.current = toastRetry(errorText(failure), () => create(chosenKind, answers, asksAccountName), {
             duration: Infinity,
-            action: { label: "Tentar de novo", onClick: () => create(chosenKind, answers, asksAccountName) },
           })
         },
       }

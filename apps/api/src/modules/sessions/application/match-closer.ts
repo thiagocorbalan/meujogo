@@ -1,4 +1,4 @@
-import { playedSeconds, type ReceivedClock } from "@meujogo/engines"
+import { endClock, playedSeconds, type ReceivedClock } from "@meujogo/engines"
 import { toPause } from "./match-clock.js"
 import type { MatchGoalkeepers } from "./match-goalkeepers.js"
 import type { Roster } from "./ports/attendance-roster.js"
@@ -28,11 +28,12 @@ export class MatchCloser {
 
   private async closePause(
     ref: MatchRef,
-    { pauses }: ReceivedClock,
-    resumedAt: number
+    clock: ReceivedClock,
+    endedAt: number
   ): Promise<void> {
-    const open = pauses.find((pause) => pause.resumedAt === null)
-    if (!open) return
-    await this.writer.savePause(ref, toPause({ ...open, resumedAt }, resumedAt))
+    const closed = endClock(clock, endedAt).pauses.find(
+      (_, index) => clock.pauses[index]?.resumedAt === null
+    )
+    if (closed) await this.writer.savePause(ref, toPause(closed, endedAt))
   }
 }

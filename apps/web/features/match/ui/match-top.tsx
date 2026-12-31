@@ -23,15 +23,16 @@ import { scorersOf } from "./match-texts"
 
 type MatchHeaderProps = {
   groupName: string
-  sessionPath: string
+  /** Where it leads back when the match was opened by its address. */
+  parentPath: string
   number?: number
   /** Still on its way when the match is the first to be read. */
   session?: TimedSession | null
   action?: ReactNode
 }
 
-export function MatchHeader({ groupName, sessionPath, number, session, action }: MatchHeaderProps) {
-  const goBack = useGoBack(sessionPath)
+export function MatchHeader({ groupName, parentPath, number, session, action }: MatchHeaderProps) {
+  const goBack = useGoBack(parentPath)
   const planned = session ? ` de ${String(session.plannedMatches)}` : ""
   return (
     <ImmersiveHeader

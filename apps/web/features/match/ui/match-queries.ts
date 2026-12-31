@@ -4,7 +4,7 @@ import { apiQueryDefaults } from "../../../lib/query-client"
 import { confirmAccount, isStillSignedIn } from "../../access/access-query"
 import { groupQuery } from "../../group-shell/group-queries"
 import { invalidateSession, matchKey, sessionPathOf } from "../../sessions/session-queries"
-import { createHttpMatchGateway } from "../adapters/http-match-gateway"
+import { createHttpMatchGateway, readHttpMatch } from "../adapters/http-match-gateway"
 import type { InSession, MatchGateway, ReceivedMatch } from "../application/match-gateway"
 import { newestMatch } from "../application/newest-match"
 import { toAppError, toSenderError } from "./match-errors"
@@ -19,9 +19,7 @@ export function matchQuery(place: MatchPlace) {
   return queryOptions({
     queryKey: matchKey(slug, sessionId, matchId),
     queryFn: async ({ client }) => {
-      const match = await gatewayOf(place, () => Promise.resolve())
-        .load()
-        .catch((error: unknown) => Promise.reject(toAppError(error)))
+      const match = await readHttpMatch(addressOf(place)).catch((error: unknown) => Promise.reject(toAppError(error)))
       // The same answer comes when it is the group that is gone.
       if (!match) void client.invalidateQueries({ queryKey: groupQuery(slug).queryKey, exact: true })
       return match
@@ -36,23 +34,19 @@ export function matchQuery(place: MatchPlace) {
 }
 
 /** Signs only as the person who opened the match, whoever signed in on another tab since then. */
-export function matchGateway(queryClient: QueryClient, place: MatchPlace, email: string): MatchGateway<InSession> {
-  return gatewayOf(place, async () => {
+export function matchGateway(queryClient: QueryClient, place: MatchPlace, accountId: string): MatchGateway<InSession> {
+  async function confirm(): Promise<void> {
     try {
-      await confirmAccount(queryClient, email, null)
+      await confirmAccount(queryClient, accountId, null)
     } catch (error) {
       throw toSenderError(error)
     }
-  })
+  }
+  return createHttpMatchGateway({ ...addressOf(place), sender: { accountId, confirm } })
 }
 
-function gatewayOf(place: MatchPlace, confirmSender: () => Promise<void>): MatchGateway<InSession> {
-  return createHttpMatchGateway({
-    sessionPath: sessionPathOf(place.slug, place.sessionId),
-    matchId: place.matchId,
-    receive: received,
-    confirmSender,
-  })
+function addressOf({ slug, sessionId, matchId }: MatchPlace) {
+  return { sessionPath: sessionPathOf(slug, sessionId), matchId, receive: received }
 }
 
 export async function storeMatch(

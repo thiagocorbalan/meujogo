@@ -503,6 +503,17 @@ describe("the account that signs", () => {
     expect(screen.queryByText(/registrado|sessão acabou|Entre para/)).toBeNull()
   })
 
+  test("that changed between the check and the write is told as such, and not as a goal that was refused", async () => {
+    const api = await open()
+    await signInOnAnotherTab({ ...api, ...auth })
+    auth.getSession.mockResolvedValueOnce({ data: SESSION, error: null })
+    api.handlers[EVENTS] = () => refusal(409, "sender_changed", "Outra conta entrou.")
+    fireEvent.click(button("Marcar gol de Ana"))
+
+    await expectChangeNotice("O lance não foi registrado.")
+    expect(api.writes().map(({ sender }) => sender)).toEqual([SESSION.user.id])
+  })
+
   test("another one that signs in while the match is read again sends nothing", async () => {
     const api = await open()
     const { response, answer } = later()
@@ -1100,7 +1111,7 @@ describe("CA9: who can end it, and when", () => {
 
     await waitFor(() => expect(navigation.replace.mock.calls).toEqual([[`${GAME_PATH}/next`]]))
     expect(screen.getByText("Encerrada")).toBeDefined()
-    expect(api.writes()).toEqual([{ route: FINISH, body: undefined }])
+    expect(api.writes()).toEqual([{ route: FINISH, body: undefined, sender: SESSION.user.id }])
   })
 
   test("a refusal stays in the question, and the match goes on", async () => {

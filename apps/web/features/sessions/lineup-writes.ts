@@ -8,8 +8,8 @@ import type {
 } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useMutation, useQueryClient, type MutateOptions } from "@tanstack/react-query"
-import { AccountChangedError, MAYBE_SAVED } from "../../lib/account-errors"
-import { ApiError, apiWrite, mayHaveBeenWritten } from "../../lib/api-client"
+import { AccountChangedError, AccountNotConfirmedError, MAYBE_SAVED } from "../../lib/account-errors"
+import { ApiError, apiWrite, apiWriteAs, isSenderChanged, mayHaveBeenWritten } from "../../lib/api-client"
 import { readAgain } from "../../lib/read-again"
 import { useDoubt, wasRead } from "../../lib/use-doubt"
 import { confirmAccount, isStillSignedIn } from "../access/access-query"
@@ -58,7 +58,8 @@ type LineupWrite<Request> = {
   unsaved: string
   /** For a try without an answer. */
   maybeSaved: string
-  send: (request: Request, attemptId: string) => Promise<TimedSession>
+  /** `senderId` is the account that asked. */
+  send: (request: Request, attemptId: string, senderId: string) => Promise<TimedSession>
   /** Reads whether what is saved already is as it was asked. */
   isSaved: (request: Request) => Promise<boolean>
 }
@@ -79,7 +80,7 @@ function useLineupWrite<Request>(
     mutationKey: sessionsKey(slug),
     mutationFn: async ({ request, id: attemptId }: Attempt<Request>) => {
       const confirm = () => confirmAccount(queryClient, email, inDoubt ? MAYBE_SAVED : unsaved)
-      await confirm()
+      const senderId = await confirm()
       const isRepeated = attemptId === inDoubt?.id
       const refreshNext = () => queryClient.invalidateQueries({ queryKey: nextMatchKey(slug, id) })
       if (isRepeated) {
@@ -88,8 +89,13 @@ function useLineupWrite<Request>(
       }
       try {
         // Not in `onSuccess`, which would have the account of the last render.
-        await storeSession(queryClient, slug, await send(request, attemptId), email)
+        await storeSession(queryClient, slug, await send(request, attemptId, senderId), email)
       } catch (error) {
+        if (isSenderChanged(error)) {
+          await confirm()
+          // The same account is back since then.
+          throw new AccountNotConfirmedError(error)
+        }
         if (!isRepeated || !(error instanceof ApiError) || error.status !== 409) throw error
         // The first try can be saved only now, and what it changed is what refuses the second.
         await confirm()
@@ -179,9 +185,9 @@ export function useChangeNextGoalkeeper(slug: string, id: string, email: string)
   return useLineupWrite(slug, id, email, {
     unsaved: "O goleiro não mudou.",
     maybeSaved: "Ficamos sem resposta: confira se o goleiro mudou.",
-    send: (request: NextGoalkeeperRequest, clientEventId) => {
+    send: (request: NextGoalkeeperRequest, clientEventId, senderId) => {
       const body: ChangeGoalkeeperRequest = { clientEventId, ...request }
-      return apiWrite("POST", `${sessionPathOf(slug, id)}/goalkeeper-changes`, timedSessionSchema, body)
+      return apiWriteAs(senderId, "POST", `${sessionPathOf(slug, id)}/goalkeeper-changes`, timedSessionSchema, body)
     },
     isSaved: async (request) => {
       const { goals } = await readAgain(queryClient, nextGoalsQuery(slug, id, request.nextMatch))

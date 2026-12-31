@@ -10,7 +10,7 @@ const fetchStub = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
 const confirmSender = vi.fn<() => Promise<void>>()
 const received = { receivedAtMs: 1234, receivedAtWallMs: 5678 }
 const receive = (match: Match) => ({ ...match, ...received })
-const gateway = createHttpMatchGateway({ sessionPath: "/groups/racha/sessions/s1", matchId: "m1", receive, confirmSender })
+const gateway = createHttpMatchGateway({ sessionPath: "/groups/racha/sessions/s1", matchId: "m1", receive, sender: { accountId: "u1", confirm: confirmSender } })
 
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchStub)
@@ -25,6 +25,7 @@ afterEach(() => {
 
 const FINISH: GatewayCommand = { type: "finish" }
 const refuse = (status: number, body: unknown) => fetchStub.mockImplementation(async () => Response.json(body, { status }))
+const senderOf = (init?: RequestInit) => new Headers(init?.headers).get("X-Sender-Account")
 const failWith = (error: Error) => fetchStub.mockRejectedValue(error)
 
 describe("sending", () => {
@@ -57,7 +58,24 @@ describe("sending", () => {
 
     expect(`${init?.method ?? ""} ${url.split(PATH)[1] ?? ""}`).toBe(route)
     expect(init?.body ? JSON.parse(init.body as string) : null).toEqual(body)
+    expect(senderOf(init)).toBe("u1")
     expect(result).toEqual({ status: "accepted", match: { ...match, ...received } })
+  })
+
+  test("a session that changed on the way is told as another account, and never as a refusal", async () => {
+    refuse(409, { code: "sender_changed", message: "Outra conta entrou." })
+    const changed = new SignInRequired(new Error("another account"))
+    confirmSender.mockResolvedValueOnce().mockRejectedValueOnce(changed)
+
+    await expect(gateway.send(FINISH)).rejects.toBe(changed)
+  })
+
+  test("when the same account is back by then, it was not sent and can be tried again", async () => {
+    refuse(409, { code: "sender_changed", message: "Outra conta entrou." })
+    const error: unknown = await gateway.send(FINISH).catch((reason: unknown) => reason)
+
+    expect(error).toBeInstanceOf(GatewayUnavailable)
+    expect(error).not.toBeInstanceOf(AnswerLost)
   })
 
   test("leaves out the pause without an answer when the server already has as many as it takes", async () => {
@@ -204,6 +222,7 @@ describe("who changes on the field", () => {
 
     expect(url.endsWith(`${PATH}/substitutions`)).toBe(true)
     expect(JSON.parse(init?.body as string)).toEqual(body)
+    expect(senderOf(init)).toBe("u1")
   })
 
   const CHANGE: GatewayCommand = {
@@ -223,6 +242,7 @@ describe("who changes on the field", () => {
     const [[url, init], [read]] = fetchStub.mock.calls as [[string, RequestInit], [string]]
 
     expect(url.endsWith("/groups/racha/sessions/s1/goalkeeper-changes")).toBe(true)
+    expect(senderOf(init)).toBe("u1")
     expect(JSON.parse(init.body as string)).toEqual({
       clientEventId: seen.clientEventId,
       slot: { side: "a" },

@@ -1,4 +1,4 @@
-import { apiErrorSchema } from "@meujogo/shared"
+import { apiErrorSchema, SENDER_ACCOUNT_HEADER } from "@meujogo/shared"
 import { ACCOUNT_CHANGED_TEXT, AccountChangedError, AccountNotConfirmedError } from "./account-errors"
 import { API_URL } from "./api-url"
 
@@ -46,9 +46,22 @@ export async function apiGet<T>(path: string, schema: Schema<T>): Promise<T> {
   return readBody(await send(path), schema)
 }
 
-export async function apiWrite<T>(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, schema: Schema<T>, body?: unknown): Promise<T> {
-  const response = await send(path, { method, ...jsonOf(body) })
-  return readBody(response, schema)
+type WriteMethod = "POST" | "PATCH" | "PUT" | "DELETE"
+
+export async function apiWrite<T>(method: WriteMethod, path: string, schema: Schema<T>, body?: unknown): Promise<T> {
+  return readBody(await send(path, { method, ...jsonOf(body) }), schema)
+}
+
+/** Names the account that asked, and the API refuses the write when the session is of another one: `isSenderChanged`. */
+export async function apiWriteAs<T>(
+  accountId: string,
+  method: WriteMethod,
+  path: string,
+  schema: Schema<T>,
+  body?: unknown
+): Promise<T> {
+  const { headers, ...init } = jsonOf(body)
+  return readBody(await send(path, { method, ...init, headers: { ...headers, [SENDER_ACCOUNT_HEADER]: accountId } }), schema)
 }
 
 /** For a write that the API answers without a body. */
@@ -67,7 +80,7 @@ export async function apiUpload<T>(path: string, file: File, schema: Schema<T>):
   return readBody(response, schema)
 }
 
-function jsonOf(body: unknown): RequestInit {
+function jsonOf(body: unknown): { body?: string; headers?: Record<string, string> } {
   return body === undefined ? {} : { body: JSON.stringify(body), headers: { "content-type": "application/json" } }
 }
 
@@ -120,6 +133,11 @@ export function mayHaveBeenWritten(error: Error): boolean {
 
 export function codeOf(error: unknown): string | null {
   return error instanceof ApiError ? error.code : null
+}
+
+/** The session is of another account since the write was asked for. Nothing was written. */
+export function isSenderChanged(error: unknown): boolean {
+  return codeOf(error) === "sender_changed"
 }
 
 export function isSessionOver(error: unknown): boolean {

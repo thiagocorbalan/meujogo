@@ -17,13 +17,23 @@ export type SignOutFailure =
   /** What the person marked is still only on this device. */
   | { kind: "unsent"; count: number }
 
+type SigningOut = {
+  client: QueryClient
+  accountId: string
+  device: DeviceAccount
+  /** The person was already asked about it. */
+  leavesUnsent?: boolean
+}
+
 /** Leaves the app once the session of this account is over; otherwise tells why it is not. */
-export async function signOut(
-  client: QueryClient,
-  accountId: string,
-  device: DeviceAccount,
-  { leavesUnsent = false } = {}
-): Promise<SignOutFailure | null> {
+export async function signOut(leaving: SigningOut): Promise<SignOutFailure | null> {
+  const stay = leaving.device.holdNotices(leaving.client)
+  const failure = await leave(leaving)
+  if (failure) stay()
+  return failure
+}
+
+async function leave({ client, accountId, device, leavesUnsent = false }: SigningOut): Promise<SignOutFailure | null> {
   try {
     await confirmAccount(client, accountId, null)
   } catch (error) {

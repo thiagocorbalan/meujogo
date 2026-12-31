@@ -262,7 +262,7 @@ describe("a device that does not help", () => {
     const one = await queue.append(given())
 
     expect(await queue.read()).toEqual({ pending: [one], rejected: [] })
-    expect(await matchesWithCommands("u1", NOW)).toEqual([])
+    await expect(matchesWithCommands("u1", NOW)).rejects.toThrow()
   })
 
   test("and has a storage without the place of the commands keeps them in memory", async () => {

@@ -52,12 +52,12 @@ export function useOpenMatch(place: MatchPlace, accountId: string, isOperator: b
   const canChange = isOperator && match?.status === "in_progress"
   const { data: attendance } = useQuery({ ...attendanceQuery(place.slug, place.sessionId), enabled: canChange })
   const squad = nightSquadOf(night.data, attendance)
-  const live = useSessionLive(place.slug, place.sessionId, { onReconnected: commands.sendPending })
+  const live = useSessionLive(place.slug, place.sessionId, { onReconnected: () => void commands.sendPending() })
 
   useClockJump(() => void refetch())
 
   // What was given before the app was closed is on the score again, and goes on its way.
-  useEffect(() => commands.sendPending(), [commands])
+  useEffect(() => void commands.sendPending(), [commands])
 
   function viewOf(server: ServerState): OpenMatchView<InSession> {
     return {
@@ -75,7 +75,7 @@ export function useOpenMatch(place: MatchPlace, accountId: string, isOperator: b
 
   function reload(): void {
     void refetch()
-    commands.sendPending()
+    void commands.sendPending()
   }
 
   // Without what is on the device, the score could be wrong.

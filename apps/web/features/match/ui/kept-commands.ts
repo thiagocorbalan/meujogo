@@ -47,38 +47,43 @@ export function keptCommands(queryClient: QueryClient, place: MatchPlace, accoun
 
 /** Sends what the account left on this device in any match, whatever the screen that is open. */
 export async function sendLeftCommands(queryClient: QueryClient, accountId: string): Promise<void> {
+  const open = () => openLeft(queryClient, accountId)
+  // With no answer from the device, there are still the matches that this page opened.
+  await open().catch(open).catch(() => {})
+  await Promise.all(allKept<MatchCommands>(queryClient, KEY, accountId).map((commands) => commands.sendPending()))
+}
+
+async function openLeft(queryClient: QueryClient, accountId: string): Promise<void> {
   const places = await matchesWithCommands(accountId, Date.now())
   if (!isStillSignedIn(queryClient, accountId)) return
   for (const { slug, sessionId, matchId } of places) keptCommands(queryClient, { slug, sessionId, matchId }, accountId)
-  for (const commands of allKept<MatchCommands>(queryClient, KEY, accountId)) commands.sendPending()
 }
 
 /** How long who is leaving waits for what they marked. */
 const LEAVING_LIMIT_MS = 5_000
 
-/** Tries once to send what the account left, before it signs out. Tells how many did not go. */
+/** Tries to send what the account left, before it signs out. Tells how many are known to have stayed. */
 export async function sendBeforeLeaving(queryClient: QueryClient, accountId: string): Promise<number> {
-  await sendLeftCommands(queryClient, accountId)
-  const left = await Promise.all(allKept<MatchCommands>(queryClient, KEY, accountId).map(unsentAfterTry))
-  return left.reduce((sum, count) => sum + count, 0)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const limit = new Promise<void>((resolve) => (timer = setTimeout(resolve, LEAVING_LIMIT_MS)))
+  await Promise.race([sendLeftCommands(queryClient, accountId), limit])
+  clearTimeout(timer)
+  return allKept<MatchCommands>(queryClient, KEY, accountId).reduce((sum, { getOutbox }) => sum + getOutbox().unsent.length, 0)
 }
 
-function unsentAfterTry({ getOutbox, getQueueStatus, subscribe }: MatchCommands): Promise<number> {
-  const isOver = () => {
-    const { unsent, state } = getOutbox()
-    const status = getQueueStatus()
-    return status === "failed" || (status === "ready" && (unsent.length === 0 || state === "held" || state === "signed_out"))
+/** Of who is on the way out: over once they stay. */
+const departures = new WeakMap<QueryClient, Promise<void>>()
+
+/** What did not go in is not told while the person leaves: it stays on the device until the same account is back. */
+export function holdNotices(queryClient: QueryClient): () => void {
+  let stay = () => {}
+  departures.set(queryClient, new Promise((resolve) => (stay = resolve)))
+  // The browser can bring this page back after it was left, and somebody signs in on it.
+  window.addEventListener("pageshow", () => departures.delete(queryClient), { once: true })
+  return () => {
+    departures.delete(queryClient)
+    stay()
   }
-  return new Promise((resolve) => {
-    const finish = () => {
-      clearTimeout(timer)
-      stop()
-      resolve(getOutbox().unsent.length)
-    }
-    const timer = setTimeout(finish, LEAVING_LIMIT_MS)
-    const stop = subscribe(() => (isOver() ? finish() : undefined))
-    if (isOver()) finish()
-  })
 }
 
 function commandsOf(queryClient: QueryClient, place: MatchPlace, accountId: string, isKept: () => boolean): MatchCommands<InSession> {
@@ -112,6 +117,7 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, accountId: stri
     // The match may be gone by then, and the one on the screen still names who was in it.
     const before = readServer()
     if (!before || UNDO_REFUSALS.includes(rejection.error.code)) await reread()
+    await departures.get(queryClient)
     if (!isOfAccount()) return false
     const server = readServer() ?? before
     tellRejection(server?.match ?? null, rejection, server?.squad)

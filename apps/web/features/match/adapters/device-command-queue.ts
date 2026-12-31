@@ -89,7 +89,10 @@ export function createDeviceCommandQueue(owner: QueueOwner): CommandQueue {
   }
 }
 
-/** The matches for which the account still has something on this device. What nobody will read any more goes away. */
+/**
+ * The matches for which the account still has something on this device, which rejects when it cannot tell. What nobody
+ * will read any more goes away.
+ */
 export async function matchesWithCommands(accountId: string, wallMs: number): Promise<QueueOwner[]> {
   const storage = createStorage(COMMANDS)
   try {
@@ -97,8 +100,6 @@ export async function matchesWithCommands(accountId: string, wallMs: number): Pr
     const old = records.filter((record) => isForgettable(record, wallMs))
     if (old.length > 0) await storage.run("readwrite", (commands) => remove(commands, old.map(({ key }) => key))).catch(() => {})
     return ownersOf(records.filter((record) => record.accountId === accountId && !old.includes(record)))
-  } catch {
-    return []
   } finally {
     storage.close()
   }

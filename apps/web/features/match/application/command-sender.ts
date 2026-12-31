@@ -86,13 +86,15 @@ export function createCommandSender(options: CommandSenderOptions) {
     })
   }
 
-  function sendAgain(): void {
+  /** Over once everything was tried. */
+  async function sendAgain(): Promise<void> {
     if (view.getStatus() === "failed") void open()
     if (stops.getState() === "held") {
       stops.resumed()
       view.publish()
     }
     send()
+    await lastTurn
   }
 
   /** Goes through the queue again, now. */

@@ -17,7 +17,7 @@ export function useSignOut(accountId: string, { onStay }: { onStay?: () => void 
 
   async function leave(options?: { leavesUnsent: boolean }): Promise<void> {
     setIsLeaving(true)
-    const failure = await signOut(queryClient, accountId, device, options)
+    const failure = await signOut({ client: queryClient, accountId, device, ...options })
     if (failure === null) return
     setIsLeaving(false)
     onStay?.()

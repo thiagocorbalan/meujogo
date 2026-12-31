@@ -44,8 +44,8 @@ export type MatchCommands<Capabilities extends MatchCapabilities = MatchCapabili
   capabilities: Capabilities
   /** The only way in for whatever changes the match. */
   submit: (intent: MatchIntent, asker?: Asker) => Submission
-  /** Tries now to send what was given before, also before the app was closed. */
-  sendPending: () => void
+  /** Tries now to send what was given before, also before the app was closed. Over once it was tried, whatever came out of it. */
+  sendPending: () => Promise<void>
   /** Given and without an answer yet, in order. */
   getPending: () => readonly GivenCommand[]
   getOutbox: () => Outbox
@@ -77,7 +77,7 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
     const command = { type: "finish" } as const
     if (sender.hasUnsent()) {
       // Whatever holds them is told again, and it may be that the person has to sign in.
-      sender.send()
+      void sender.send()
       return refuse(command, COMMANDS_PENDING, asker)
     }
     const settled = sender.finish().then((settlement) => {

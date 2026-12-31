@@ -36,13 +36,13 @@ export function isGroupRefused(queryClient: QueryClient, slug: string): boolean 
 /** Leaves what the account can still open, which has these groups. */
 export async function tidySnapshots(accountId: string, groupIds: readonly string[]): Promise<void> {
   const now = Date.now()
-  const unsent = await matchesWithCommands(accountId, now)
-  await quietly(() =>
-    forgetSnapshots((one) => {
+  await quietly(async () => {
+    const unsent = await matchesWithCommands(accountId, now)
+    await forgetSnapshots((one) => {
       const isOver = one.match.status === "finished" && !unsent.some(({ matchId }) => matchId === one.matchId)
       return one.accountId !== accountId || !groupIds.includes(one.group.id) || isTooOld(one, now) || isOver
     })
-  )
+  })
 }
 
 /**

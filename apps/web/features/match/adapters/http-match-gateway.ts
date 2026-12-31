@@ -14,6 +14,7 @@ import {
   GatewayUnavailable,
   SignInRequired,
   type GatewayCommand,
+  type MatchCapabilities,
   type MatchGateway,
   type ReceivedMatch,
   type SendResult,
@@ -27,6 +28,8 @@ type HttpMatchGatewayOptions = {
   /** Runs right before each read and each write, and rejects when it would not be signed by who asked for it. */
   confirmSender: () => Promise<void>
 }
+
+const CAPABILITIES: MatchCapabilities = { corrections: true, session: true, outlivesScreen: true }
 
 type Write = { method: "POST" | "PUT" | "DELETE"; path: string; body?: unknown }
 
@@ -55,7 +58,7 @@ export function createHttpMatchGateway({ path, receive, confirmSender }: HttpMat
     }
   }
 
-  return { load, send }
+  return { capabilities: CAPABILITIES, load, send }
 }
 
 function writeOf(command: GatewayCommand): Write {

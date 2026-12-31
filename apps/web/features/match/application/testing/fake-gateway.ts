@@ -4,6 +4,7 @@ type Answer = SendResult | Error
 
 /** A server that answers only when the test says so. */
 export class FakeGateway implements MatchGateway {
+  readonly capabilities = { corrections: true, session: true, outlivesScreen: true }
   readonly sent: GatewayCommand[] = []
   loaded: ReceivedMatch | null | Error
   private readonly waiting: ((answer: Answer) => void)[] = []

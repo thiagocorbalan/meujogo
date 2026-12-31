@@ -11,9 +11,22 @@ export type SendResult =
   | { readonly status: "accepted"; readonly match: ReceivedMatch }
   | { readonly status: "rejected"; readonly code: string; readonly message: string; readonly cause?: unknown }
 
-/** Both throw `GatewayUnavailable` or `SignInRequired` when there is no answer about the match itself. */
+/** What there is in a match besides playing it. The screen leaves out what depends on what its gateway does not have. */
+export type MatchCapabilities = {
+  /** An admin can change the events that are no longer the last one, and add a forgotten one. */
+  readonly corrections: boolean
+  /** The match is one of a session, which has a page and a table. */
+  readonly session: boolean
+  /** What was recorded goes on after the person leaves the screen, and so do the notices about it. */
+  readonly outlivesScreen: boolean
+}
+
 export interface MatchGateway {
-  /** `null` when there is no such match. */
+  readonly capabilities: MatchCapabilities
+  /**
+   * `null` when there is no such match. As `send`, throws `GatewayUnavailable` or `SignInRequired` when there is no
+   * answer about the match itself.
+   */
   load(): Promise<ReceivedMatch | null>
   send(command: GatewayCommand): Promise<SendResult>
 }

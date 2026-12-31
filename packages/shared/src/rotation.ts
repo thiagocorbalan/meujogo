@@ -3,7 +3,7 @@ import { apiErrorSchema } from "./api-error.ts"
 import { playerIdentitySchema, teamIdentitySchema } from "./attendance.ts"
 import { MAX_DRAW_TEAMS } from "./draw.ts"
 import { GROUP_SETTINGS_RANGES } from "./group-settings.ts"
-import { goalkeeperSlotSchema } from "./setup.ts"
+import { goalkeeperSlotSchema, setupSchema } from "./setup.ts"
 import { vestColorInputSchema, vestSchema } from "./venues.ts"
 
 const MAX_EXCHANGED = GROUP_SETTINGS_RANGES.fieldPlayersPerTeam.max
@@ -11,6 +11,7 @@ const MAX_EXCHANGED = GROUP_SETTINGS_RANGES.fieldPlayersPerTeam.max
 const FIRST_NEW_TEAM = GROUP_SETTINGS_RANGES.maxTeams.min + 1
 
 const TEAM_INVALID = "Time inválido."
+const SAME_TEAM = "Escolha dois times diferentes."
 const PLAYER_INVALID = "Jogador inválido."
 const PLAYER_REPEATED = "Este jogador está repetido."
 const LEAVING_REQUIRED = "Escolha quem sai."
@@ -90,6 +91,17 @@ export const nextMatchSchema = z.object({
     .nullable(),
   /** The goals that nobody defends, of all the teams or of the two sides. */
   missingGoalkeeperSlots: z.array(goalkeeperSlotSchema),
+  /**
+   * Who defends and who can defend each goal in the match of the teams that were
+   * asked for or, without them, of `suggestion`. `null` while no match is awaited.
+   */
+  goals: setupSchema
+    .pick({
+      goalkeepers: true,
+      missingGoalkeepers: true,
+      availableGoalkeepers: true,
+    })
+    .nullable(),
   /** `null` with the changeover off, or when no other match is awaited. May have gone by. */
   changeoverEndsAt: z.iso.datetime().nullable(),
   serverNow: z.iso.datetime(),
@@ -98,6 +110,22 @@ export const nextMatchSchema = z.object({
 // One spelling per id, so that a repeated one is found.
 const teamIdSchema = z.uuid(TEAM_INVALID).toLowerCase()
 const playerIdSchema = z.uuid(PLAYER_INVALID).toLowerCase()
+
+/** The teams that were chosen, in the place of the suggested ones. */
+export const nextMatchQuerySchema = z
+  .object({
+    teamAId: teamIdSchema.optional(),
+    teamBId: teamIdSchema.optional(),
+  })
+  .refine(
+    ({ teamAId, teamBId }) =>
+      (teamAId === undefined) === (teamBId === undefined),
+    { path: ["teamBId"], error: TEAM_INVALID }
+  )
+  .refine(
+    ({ teamAId, teamBId }) => teamAId === undefined || teamAId !== teamBId,
+    { path: ["teamBId"], error: SAME_TEAM }
+  )
 
 /** The end that the screen showed, so that a late request does not settle another one. */
 const seenEndedAtSchema = z.iso.datetime(END_INVALID)
@@ -146,6 +174,7 @@ export const wrongLeavingCountErrorSchema = apiErrorSchema.extend({
 
 export type NextMatchStep = z.infer<typeof nextMatchStepSchema>
 export type NextMatchReason = z.infer<typeof nextMatchReasonSchema>
+export type NextMatchQuery = z.infer<typeof nextMatchQuerySchema>
 export type NextMatch = z.infer<typeof nextMatchSchema>
 export type TiebreakRequest = z.infer<typeof tiebreakRequestSchema>
 export type QueueTeamRequest = z.infer<typeof queueTeamRequestSchema>

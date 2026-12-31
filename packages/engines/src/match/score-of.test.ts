@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest"
 import { SCORING_TYPES, scoreOf } from "./score-of.ts"
-import { TEAMS, goal, missedPenalty, ownGoal } from "./testing/states.ts"
+import {
+  TEAMS,
+  goal,
+  missedPenalty,
+  substitution,
+  injury,
+  goalkeeperChange,
+  ownGoal,
+} from "./testing/states.ts"
 import type { MatchEvent } from "./types.ts"
 
 describe("scoreOf", () => {
@@ -42,6 +50,9 @@ describe("scoreOf", () => {
       goal: goal(),
       own_goal: ownGoal(),
       missed_penalty: missedPenalty(),
+      substitution: substitution(),
+      injury: injury(),
+      goalkeeper_change: goalkeeperChange(),
     }
     const changing = Object.values(ofEachType).filter((event) => {
       const { a, b } = scoreOf([event], TEAMS)

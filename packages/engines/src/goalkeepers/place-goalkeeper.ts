@@ -21,6 +21,8 @@ export interface PlaceGoalkeeperInput {
   readonly otherAssignments: readonly GoalkeeperAssignment[]
   readonly match: FieldTeams
   readonly players: readonly SessionPlayer[]
+  /** Who leaves the goal, and can go back to the line of the team. */
+  readonly freedForTheLine?: string | undefined
 }
 
 export function placeGoalkeeper({
@@ -28,6 +30,7 @@ export function placeGoalkeeper({
   otherAssignments,
   match,
   players,
+  freedForTheLine,
 }: PlaceGoalkeeperInput): GoalkeeperPlaced | GoalkeeperRefused {
   if (hasRepeatedPerson([request, ...otherAssignments])) {
     return refused("player_repeated")
@@ -39,7 +42,11 @@ export function placeGoalkeeper({
   }
   if (
     request.replacementId !== undefined &&
-    !isValidReplacement(request.replacementId, player, players)
+    !isValidReplacement(
+      players.find(({ id }) => id === request.replacementId),
+      player,
+      freedForTheLine
+    )
   ) {
     return refused("replacement_unavailable")
   }
@@ -55,14 +62,14 @@ export function placeGoalkeeper({
 }
 
 function isValidReplacement(
-  replacementId: string,
+  replacement: SessionPlayer | undefined,
   goalkeeper: SessionPlayer,
-  players: readonly SessionPlayer[]
+  freedForTheLine: string | undefined
 ): boolean {
-  const replacement = players.find(({ id }) => id === replacementId)
-  return (
-    goalkeeper.situation === "on_field" &&
-    replacement !== undefined &&
-    canTakeTheLine(replacement)
-  )
+  if (!replacement || goalkeeper.situation !== "on_field") return false
+  const isBackToTheLine =
+    replacement.id === freedForTheLine &&
+    replacement.situation === "on_field" &&
+    replacement.teamId === goalkeeper.teamId
+  return isBackToTheLine || canTakeTheLine(replacement)
 }

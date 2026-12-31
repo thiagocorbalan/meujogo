@@ -5,6 +5,7 @@ import {
   PLAYED_SECOND_INVALID,
   secondsSchema,
 } from "./played-seconds.ts"
+import { goalkeeperSlotSchema } from "./setup.ts"
 
 const EVENT_INVALID = "Lance inválido."
 const PLAYER_INVALID = "Jogador inválido."
@@ -28,6 +29,9 @@ export const matchEventTypeSchema = z.enum([
 ])
 
 const penaltyResults = ["saved", "off_target"] as const
+
+/** Why somebody was changed, when it was not an injury. */
+export const changeReasonSchema = z.enum(["fatigue", "rotation", "none"])
 
 const goalsSchema = z.int().min(0)
 
@@ -62,24 +66,53 @@ export const matchEventSchema = z.discriminatedUnion("type", [
     /** The goalkeeper who saved it, when there was one. */
     relatedPlayerId: z.uuid().nullable(),
   }),
+  recordedEventSchema.extend({
+    type: z.literal("substitution"),
+    /** Who came in for `playerId`. */
+    relatedPlayerId: z.uuid(),
+    reason: changeReasonSchema,
+    /** Only for this match: the teams of the session stay the same. */
+    isTemporary: z.boolean(),
+  }),
+  recordedEventSchema.extend({
+    type: z.literal("injury"),
+    /** Who came in for `playerId`, when there was somebody. */
+    relatedPlayerId: z.uuid().nullable(),
+  }),
+  recordedEventSchema.extend({
+    type: z.literal("goalkeeper_change"),
+    /** The goal, defended by `teamId`, where `playerId` is now. */
+    slot: goalkeeperSlotSchema,
+    /** Who left the goal, when it was not empty. */
+    relatedPlayerId: z.uuid().nullable(),
+    /** Who took the place of `playerId` in the line. */
+    replacementPlayerId: z.uuid().nullable(),
+    /** After the end of this match, for the next one. */
+    isBetweenMatches: z.boolean(),
+  }),
 ])
 
 // One spelling per id, so that a repeated one is found.
-const playerIdSchema = z.uuid(PLAYER_INVALID).toLowerCase()
+export const playerIdSchema = z.uuid(PLAYER_INVALID).toLowerCase()
 
-const eventIdSchema = z.uuid(EVENT_INVALID).toLowerCase()
+export const eventIdSchema = z.uuid(EVENT_INVALID).toLowerCase()
 
 const isPenaltySchema = z.boolean(PENALTY_INVALID)
 const resultSchema = z.enum(penaltyResults, RESULT_INVALID)
 
-const newEventSchema = z.object({
-  clientEventId: eventIdSchema,
+/** When something happened, as the device saw it. */
+export const seenSecondShape = {
   /** The played time on the device when it happened. */
   playedS: secondsSchema(PLAYED_SECOND_INVALID),
   /** The `clientEventId` of the pauses that the device knew when it read `playedS`. */
   seenPauses: z
     .array(z.uuid(PAUSE_INVALID).toLowerCase(), PAUSE_INVALID)
     .max(MAX_PAUSES, PAUSE_INVALID),
+}
+
+const newEventSchema = z.object({
+  clientEventId: eventIdSchema,
+  ...seenSecondShape,
   playerId: playerIdSchema,
 })
 

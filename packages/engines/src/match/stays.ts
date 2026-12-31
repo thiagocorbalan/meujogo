@@ -39,7 +39,17 @@ function includesSecond(
   )
 }
 
-function lastToStart(stays: readonly MatchStay[]): MatchStay | undefined {
+/** The last one of the player, over or not. */
+export function lastStayOf<Stay extends MatchStay>(
+  stays: readonly Stay[],
+  playerId: string
+): Stay | undefined {
+  return lastToStart(stays.filter((stay) => stay.playerId === playerId))
+}
+
+function lastToStart<Stay extends MatchStay>(
+  stays: readonly Stay[]
+): Stay | undefined {
   return stays
     .toSorted((a, b) => a.enteredAtS - b.enteredAtS || compareEnds(a, b))
     .at(-1)

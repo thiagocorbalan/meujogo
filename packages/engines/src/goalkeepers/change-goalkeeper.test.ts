@@ -38,6 +38,7 @@ function change(
     assignments: [KEEPER_1_ON_A, KEEPER_2_ON_B],
     slot: SIDE_A,
     outPlayerId: "keeper1",
+    isMatchRunning: true,
     ...overrides,
   })
 }
@@ -87,6 +88,46 @@ describe("changeGoalkeeper", () => {
         { slot: SIDE_A, playerId: "red1", isImprovised: true },
         KEEPER_2_ON_B,
       ],
+    })
+  })
+
+  describe("when a teammate takes the goal of an improvised goalkeeper", () => {
+    const red1InGoal = {
+      ...{ slot: SIDE_A, playerId: "red1", isImprovised: true },
+    }
+    const backToTheLine = {
+      assignments: [red1InGoal, KEEPER_2_ON_B],
+      outPlayerId: "red1",
+      inPlayerId: "red2",
+      replacementId: "red1",
+    }
+
+    it("lets who leaves the goal take the line", () => {
+      expect(change(backToTheLine)).toEqual({
+        accepted: true,
+        assignments: [
+          { ...red1InGoal, playerId: "red2", replacementId: "red1" },
+          KEEPER_2_ON_B,
+        ],
+      })
+    })
+
+    it.each([
+      ["without a running match", { isMatchRunning: false }],
+      ["of who comes from a waiting team", { inPlayerId: "green1" }],
+      ["for another player of the line", { replacementId: "blue1" }],
+    ])("does not have that line %s", (_case, input) => {
+      expect(change({ ...backToTheLine, ...input })).toEqual({
+        accepted: false,
+        refusal: "replacement_unavailable",
+      })
+    })
+
+    it("never sends an available goalkeeper to the line", () => {
+      expect(change({ inPlayerId: "red1", replacementId: "keeper1" })).toEqual({
+        accepted: false,
+        refusal: "replacement_unavailable",
+      })
     })
   })
 
@@ -151,6 +192,19 @@ describe("changeGoalkeeper", () => {
     {
       why: "the goalkeeper who already has the slot",
       input: { inPlayerId: "keeper1" },
+      refusal: "player_repeated",
+    },
+    {
+      why: "the goalkeeper of a waiting team in the goal of another",
+      input: {
+        mode: "per_team",
+        assignments: [
+          { slot: RED, playerId: "keeper1", isImprovised: false },
+          { slot: GREEN, playerId: "keeper3", isImprovised: false },
+        ],
+        slot: RED,
+        inPlayerId: "keeper3",
+      },
       refusal: "player_repeated",
     },
     {
@@ -227,6 +281,7 @@ describe("changeGoalkeeper", () => {
             assignments,
             slot,
             outPlayerId: someoneLeaving(random, assignments, slot),
+            isMatchRunning: random.below(2) === 0,
             inPlayerId: pick(random, EVERYONE).id,
             replacementId:
               random.below(2) === 0 ? pick(random, EVERYONE).id : undefined,

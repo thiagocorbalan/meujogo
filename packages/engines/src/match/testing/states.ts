@@ -1,4 +1,8 @@
+import type { Squad, SquadPlayer } from "../squad.ts"
 import type {
+  GoalkeeperChangeEvent,
+  InjuryEvent,
+  SubstitutionEvent,
   GoalEvent,
   MatchChange,
   MatchState,
@@ -70,6 +74,77 @@ export const missedPenalty = (
   isVoided: false,
   ...change,
 })
+
+export const substitution = (
+  change: Partial<SubstitutionEvent> = {}
+): SubstitutionEvent => ({
+  type: "substitution",
+  clientEventId: "substitution-1",
+  minuteS: 60,
+  teamId: "A",
+  playerId: "bia",
+  relatedPlayerId: "gil",
+  reason: "none",
+  isTemporary: true,
+  isVoided: false,
+  ...change,
+})
+
+export const injury = (change: Partial<InjuryEvent> = {}): InjuryEvent => ({
+  type: "injury",
+  clientEventId: "injury-1",
+  minuteS: 60,
+  teamId: "A",
+  playerId: "bia",
+  relatedPlayerId: null,
+  isVoided: false,
+  ...change,
+})
+
+export const goalkeeperChange = (
+  change: Partial<GoalkeeperChangeEvent> = {}
+): GoalkeeperChangeEvent => ({
+  type: "goalkeeper_change",
+  clientEventId: "goalkeeper-1",
+  minuteS: 60,
+  teamId: "A",
+  slot: { side: "a" },
+  playerId: "kim",
+  relatedPlayerId: "kai",
+  replacementPlayerId: null,
+  isBetweenMatches: false,
+  isVoided: false,
+  ...change,
+})
+
+const playerOf = (
+  playerId: string,
+  change: Partial<SquadPlayer> = {}
+): SquadPlayer => ({
+  playerId,
+  status: "confirmed",
+  teamId: null,
+  position: "outfield",
+  ...change,
+})
+
+/** Team C and two of the queue wait, with Kim free for a goal. */
+export const SQUAD: Squad = {
+  goalkeeperMode: "fixed",
+  players: [
+    ...["kai", "keo", "kim"].map((id) =>
+      playerOf(id, { position: "goalkeeper" })
+    ),
+    ...["ana", "bia"].map((id) => playerOf(id, { teamId: "A" })),
+    ...["caio", "duda"].map((id) => playerOf(id, { teamId: "B" })),
+    playerOf("eva", { teamId: "C" }),
+    ...["gil", "hugo"].map((id) => playerOf(id, { status: "queued" })),
+    playerOf("ivo", { status: null }),
+    playerOf("kaua", { status: null, position: "goalkeeper" }),
+    playerOf("leo", { status: "injured" }),
+    playerOf("mel", { status: "declined" }),
+  ],
+}
 
 export function stateOf(change: MatchChange): MatchState {
   if (!change.accepted) throw new Error(`refused: ${change.refusal}`)

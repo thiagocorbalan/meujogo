@@ -22,8 +22,12 @@ export interface ChangeGoalkeeperInput {
   /** Omitted when the slot is empty. */
   readonly outPlayerId?: string | undefined
   readonly inPlayerId: string
-  /** Without it, a team whose field player goes to the goal is one short. */
+  /**
+   * Without it, a team whose field player goes to the goal is one short. In a running
+   * match, also the player of the team who leaves the goal.
+   */
   readonly replacementId?: string | undefined
+  readonly isMatchRunning: boolean
 }
 
 export interface GoalkeeperChanged {
@@ -41,6 +45,7 @@ export function changeGoalkeeper({
   outPlayerId,
   inPlayerId,
   replacementId,
+  isMatchRunning,
 }: ChangeGoalkeeperInput): GoalkeeperChanged | GoalkeeperRefused {
   const slots = goalkeeperSlots(mode, teamIds)
   assertTeamsOfTheSession(match, teamIds)
@@ -64,6 +69,7 @@ export function changeGoalkeeper({
     otherAssignments: assignments.filter((other) => other !== current),
     match,
     players,
+    freedForTheLine: isMatchRunning ? outPlayerId : undefined,
   })
   if (!placed.accepted) return placed
   return {

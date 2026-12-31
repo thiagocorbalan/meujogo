@@ -44,6 +44,18 @@ const matchTeamSchema = teamIdentitySchema.extend({
   players: z.array(playerIdentitySchema.extend({ role: matchRoleSchema })),
 })
 
+/** One stay on the field: who left and came back has two, and so has who went to the goal. */
+export const matchParticipationSchema = z.object({
+  playerId: z.uuid(),
+  /** Of a goalkeeper, the team of the goal. */
+  teamId: z.uuid(),
+  role: matchRoleSchema,
+  /** In seconds of played time, as when the player left. */
+  enteredAtS: z.int().min(0),
+  /** `null` while on the field. */
+  leftAtS: z.int().min(0).nullable(),
+})
+
 export const matchPauseSchema = z.object({
   /** Any device resumes the match with the id of the open pause. */
   clientEventId: z.uuid(),
@@ -58,6 +70,10 @@ export const matchSchema = z.object({
   status: matchStatusSchema,
   /** Team A plays on side `a`. */
   teams: z.object({ a: matchTeamSchema, b: matchTeamSchema }),
+  /** Also of who already left, in the order they entered. */
+  participations: z.array(matchParticipationSchema),
+  /** Everyone that `participations` and `events` cite, on the field or not. */
+  people: z.array(playerIdentitySchema),
   startedAt: z.iso.datetime(),
   /** `null` while the match is played. */
   endedAt: z.iso.datetime().nullable(),
@@ -105,6 +121,7 @@ export type MatchStatus = z.infer<typeof matchStatusSchema>
 export type MatchRole = z.infer<typeof matchRoleSchema>
 export type SessionMatch = z.infer<typeof sessionMatchSchema>
 export type MatchTeam = z.infer<typeof matchTeamSchema>
+export type MatchParticipation = z.infer<typeof matchParticipationSchema>
 export type MatchPause = z.infer<typeof matchPauseSchema>
 export type Match = z.infer<typeof matchSchema>
 export type StartMatchRequest = z.infer<typeof startMatchRequestSchema>

@@ -225,7 +225,7 @@ describe("the second of an event, from a device that missed a pause", () => {
 
   it("is the one in which the players and the goalkeeper have to be there", () => {
     const state = stateWith({
-      clock: STOPPED,
+      clock: RESUMED,
       stays: [
         stay("ana", "A", { leftAtS: 60 }),
         stay("bia", "A", { leftAtS: 60 }),
@@ -234,14 +234,14 @@ describe("the second of an event, from a device that missed a pause", () => {
       ],
     })
     const late = { ...GOAL, playedS: 300 }
-    expect(eventsAfter(state, { ...late, assistPlayerId: "bia" }, 300)).toEqual(
+    expect(eventsAfter(state, { ...late, assistPlayerId: "bia" }, 700)).toEqual(
       [goal({ relatedPlayerId: "bia" })]
     )
-    expect(eventsAfter(state, { ...PENALTY, playedS: 300 }, 300)).toEqual([
+    expect(eventsAfter(state, { ...PENALTY, playedS: 300 }, 700)).toEqual([
       missedPenalty({ result: "saved", relatedPlayerId: "keo" }),
     ])
     for (const wrong of [{ playerId: "late" }, { assistPlayerId: "late" }]) {
-      expect(apply(state, { ...late, ...wrong }, 300)).toEqual(
+      expect(apply(state, { ...late, ...wrong }, 700)).toEqual(
         refusedAs("player_not_on_field")
       )
     }

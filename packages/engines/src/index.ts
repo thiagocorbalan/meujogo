@@ -75,13 +75,24 @@ export { sumGoals } from "./goals.ts"
 export { addLateGoal } from "./match/add-late-goal.ts"
 export type { LateGoal } from "./match/add-late-goal.ts"
 export { applyMatchCommand } from "./match/apply-match-command.ts"
-export type { ClockCommand, MatchCommand } from "./match/apply-match-command.ts"
+export type {
+  ClockCommand,
+  LineupCommand,
+  MatchCommand,
+} from "./match/apply-match-command.ts"
 export type { CompleteAssist } from "./match/assist.ts"
 export type { PauseRequest, ResumeRequest } from "./match/change-clock.ts"
 export { confirmedPlayedSeconds } from "./match/confirmed-played-seconds.ts"
 export { correctEvent, deleteEvent } from "./match/correct-event.ts"
 export type { EventCorrection } from "./match/correct-event.ts"
 export { endClock } from "./match/end-clock.ts"
+export type { ChangeGoalkeeperInMatch } from "./match/change-goalkeeper-in-match.ts"
+export { isLineupEvent, onField } from "./match/lineup.ts"
+export { originOf } from "./match/squad.ts"
+export type { PlayerOrigin, Squad, SquadPlayer } from "./match/squad.ts"
+export { squadMovesOf } from "./match/squad-moves.ts"
+export type { ExchangeInSquad, SquadMove } from "./match/squad-moves.ts"
+export type { Injure, Substitute } from "./match/substitute.ts"
 export { isSameEvent } from "./match/is-same-event.ts"
 export type { NewEvent } from "./match/new-event.ts"
 export { instantOfPlayedSecond, playedSeconds } from "./match/played-seconds.ts"
@@ -98,6 +109,9 @@ export type { ScoringEvent } from "./match/score-of.ts"
 export type {
   ClockPause,
   GoalEvent,
+  GoalkeeperChangeEvent,
+  InjuryEvent,
+  LineupEvent,
   MatchChange,
   MatchClock,
   MatchEvent,
@@ -109,6 +123,7 @@ export type {
   ReceivedClock,
   ReceivedPause,
   Score,
+  SubstitutionEvent,
 } from "./match/types.ts"
 export { findUnvoidedEvent } from "./match/find-unvoided-event.ts"
 export type { UndoEvent } from "./match/undo-event.ts"

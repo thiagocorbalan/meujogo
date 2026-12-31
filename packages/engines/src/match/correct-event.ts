@@ -1,4 +1,5 @@
 import { findUnvoidedEvent } from "./find-unvoided-event.ts"
+import { isLineupEvent } from "./lineup.ts"
 import { accepted, refused } from "./match-change.ts"
 import { isSameEvent } from "./is-same-event.ts"
 import { eventAt, type NewEvent } from "./new-event.ts"
@@ -25,6 +26,7 @@ export function correctEvent(
   }
   const event = findUnvoidedEvent(events, eventId)
   if (!event) return refused("unknown_event")
+  if (isLineupEvent(event)) return refused("event_not_correctable")
   if (isSameEvent(event, corrected)) return accepted(state)
 
   const settled = withKeptAssist(event, corrected)
@@ -40,6 +42,7 @@ export function deleteEvent(state: MatchState, eventId: string): MatchChange {
     ({ clientEventId }) => clientEventId === eventId
   )
   if (!event) return refused("unknown_event")
+  if (isLineupEvent(event)) return refused("event_not_correctable")
   return accepted(event.isVoided ? state : withoutEvent(state, eventId))
 }
 

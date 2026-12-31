@@ -4,6 +4,7 @@ import type { GroupRole, Match } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { received } from "../../../lib/device-clock"
 import { expectChangeNotice, signInOnAnotherTab } from "../../access/test-support"
+import { leaveSlowly } from "../../forms/testing"
 import { SESSION as ACCOUNT } from "../../group-shell/testing"
 import { refusal } from "../../players/test-support"
 import { button, changeElsewhere, ENDED, goalOf, matchWith, openMatch, PLACE, PLAYERS, ROUTES, startMatch, type OpenedMatch } from "./testing"
@@ -106,6 +107,18 @@ describe("a first match that ended in a draw", () => {
     expect(button("Marcar gol de Ana")).toBeDefined()
     expect(api.writes()).toEqual([{ route: TIEBREAK, body: { action: "cancel", endedAt: ENDED.endedAt } }])
     expect(navigation.replace).not.toHaveBeenCalled()
+  })
+
+  test("the button that went back to the match stays while the question leaves", async () => {
+    const api = await openTied()
+    const finish = leaveSlowly()
+    answerWith(api, playing({ number: 1 }))
+    fireEvent.click(button("Cancelar"))
+
+    await waitFor(() => expect(document.querySelector("[data-slot=dialog-content][data-closed]")).not.toBeNull())
+    expect(screen.getByRole("button", { name: "Cancelar", hidden: true })).toBeDefined()
+    finish()
+    await waitFor(() => expect(question()).toBeNull())
   })
 
   test("takes nothing from the second tap of who has just ended it, nor closes without an answer", async () => {
@@ -272,7 +285,7 @@ describe("a first match that ended in a draw", () => {
     const api = await openMatch(matchWith(goals, { number: 1 }))
     fireEvent.click(await screen.findByRole("button", { name: "Corrigir lance: Gol de Ana" }))
     await screen.findByRole("dialog", { name: "Corrigir lance" })
-    await changeElsewhere(api, matchWith(goals, { number: 1, status: "awaiting_tiebreak", endedAt: ENDED.endedAt, endedBy: byPedro }))
+    await changeElsewhere(api, matchWith(goals, { number: 1, status: "awaiting_tiebreak", endedAt: ENDED.endedAt, endedBy: byPedro, canReopen: true }))
     await screen.findByText("A partida foi encerrada por Pedro.")
     expect(screen.getByRole("dialog", { name: "Corrigir lance" })).toBeDefined()
     expect(question()).toBeNull()
@@ -307,13 +320,17 @@ test("the question of the draw waits for the assist that is being given from the
   const api = await openMatch(matchWith(goals, { number: 1 }))
   fireEvent.click(await screen.findByRole("button", { name: "Completar assistência: Gol de Ana" }))
   await screen.findByRole("dialog", { name: "Assistência de?" })
-  await changeElsewhere(api, matchWith(goals, { number: 1, status: "awaiting_tiebreak", endedAt: ENDED.endedAt, endedBy: byPedro }))
+  await changeElsewhere(api, matchWith(goals, { number: 1, status: "awaiting_tiebreak", endedAt: ENDED.endedAt, endedBy: byPedro, canReopen: true }))
   await screen.findByText("A partida foi encerrada por Pedro.")
   expect(screen.getByRole("dialog", { name: "Assistência de?" })).toBeDefined()
   expect(question()).toBeNull()
 
+  const finish = leaveSlowly()
   fireEvent.click(button("Fechar"))
-  expect(await screen.findByRole("dialog", { name: QUESTION })).toBeDefined()
+  await waitFor(() => expect(document.querySelector("[data-slot=sheet-content][data-closed]")).not.toBeNull())
+  expect(question()).toBeNull()
+  finish()
+  await waitFor(() => expect(question()?.contains(document.activeElement)).toBe(true))
 })
 
 describe("a match that somebody else ended", () => {

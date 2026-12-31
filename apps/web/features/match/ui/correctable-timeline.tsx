@@ -29,7 +29,6 @@ export function CorrectableTimeline({ view, corrector, canCorrect, onCorrecting,
 
   function open(event: CorrectableEvent | null) {
     setOpened({ number: (opened?.number ?? 0) + 1, isOpen: true, event })
-    onCorrecting(true)
   }
 
   function close() {
@@ -42,7 +41,7 @@ export function CorrectableTimeline({ view, corrector, canCorrect, onCorrecting,
     assistsEnabled,
     isOpen: opened?.isOpen ?? false,
     onClose: close,
-    onClosed: () => onCorrecting(false),
+    onHold: onCorrecting,
   }
 
   return (

@@ -2,7 +2,7 @@
 
 App para organizar a pelada semanal: presença, sorteio de times, partida ao vivo, placar, ELO e temporada.
 
-Monorepo pnpm + Turbo, Node 22.9 ou mais novo.
+Monorepo pnpm + Turbo, Node 22.18 ou mais novo.
 
 | Pasta | Pacote | O que é |
 |---|---|---|

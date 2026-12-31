@@ -56,7 +56,9 @@ describe("sessionPlayerOf", () => {
       expect(during("eva", stays)).toEqual({
         ...{ id: "eva", situation: "on_field", teamId: "A" },
       })
-      expect(during("ana", stays).situation).toBe("unavailable")
+      expect(during("ana", stays)).toEqual({
+        ...{ id: "ana", situation: "off_field", teamId: "A" },
+      })
     })
 
     it("frees the goalkeeper for the other goal, and not who is of the team", () => {

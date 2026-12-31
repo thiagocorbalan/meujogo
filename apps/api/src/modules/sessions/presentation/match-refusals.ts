@@ -6,11 +6,11 @@ import {
 import { ValidationFailedError } from "../../../http/validation-failed.error.js"
 import {
   InvalidMatchRequestError,
-  type MatchRequestField,
+  type MatchRequestProblem,
 } from "../domain/match-errors.js"
 import { TEAM_GONE } from "./setup-refusals.js"
 
-type FieldTexts = Readonly<Record<MatchRequestField, string>>
+type FieldTexts = Readonly<Record<MatchRequestProblem, string>>
 
 const TEXTS: FieldTexts = {
   ...EVENT_FIELD_TEXTS,
@@ -35,5 +35,5 @@ export function throwAsInvalidEventField(error: unknown): never {
 
 function throwAsInvalidField(error: unknown, texts: FieldTexts): never {
   if (!(error instanceof InvalidMatchRequestError)) throw error
-  throw new ValidationFailedError({ [error.field]: [texts[error.field]] })
+  throw new ValidationFailedError({ [error.field]: [texts[error.problem]] })
 }

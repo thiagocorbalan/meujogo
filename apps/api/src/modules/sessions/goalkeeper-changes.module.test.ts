@@ -102,6 +102,23 @@ describe("changing the goalkeeper in the match (RN-082)", () => {
     ])
   })
 
+  it("sends who was improvised back to the line only while it has a place", async () => {
+    const ana = match.player(0, 0)
+    const out = { outPlayerId: keeper, replacementPlayerId: queued }
+    await match.changeGoalkeeper(ana, CHANGE, out)
+    expect(sideA()).toEqual({ goal: [ana], line: 3 })
+    const back = { outPlayerId: ana, replacementPlayerId: ana }
+    await expect(
+      match.changeGoalkeeper(spare, SECOND, back)
+    ).resolves.toMatchObject({
+      ...{ status: 409, body: { code: "player_not_available" } },
+    })
+    const hurt = { reason: "injury" }
+    await match.substitute(queued, undefined, GOAL, hurt)
+    expect((await match.changeGoalkeeper(spare, SECOND, back)).status).toBe(200)
+    expect(sideA()).toEqual({ goal: [spare], line: 3 })
+  })
+
   it("changes the match and nothing of the session, also when undone", async () => {
     const { answers, members, setups } = structuredClone(night.store.tables)
     const improvised = match.player(2, 0)
@@ -273,6 +290,18 @@ describe("changing the goalkeeper between two matches (RN-082)", () => {
     const url = `/matches/${next.body.id}/finish`
     await night.send("ana", "POST", url)
     expect(savedGoals()).toEqual([expect.objectContaining({ playerId: rival })])
+  })
+
+  it("gives the goal back to who was there and is still here, once the next match ends", async () => {
+    const [ana = ""] = night.membersOf(team(0))
+    await change({ inPlayerId: ana, replacementPlayerId: queued })
+    const next = await night.send("mila", "POST", "/matches", pair())
+    expect(next.body.teams.a.players[0]).toMatchObject({ id: ana })
+    await night.send("ana", "POST", `/matches/${next.body.id}/finish`)
+    expect(savedGoals()).toMatchObject([
+      { slot: { side: "a" }, playerId: keeper },
+      { slot: { side: "b" }, playerId: rival },
+    ])
   })
 
   it("tells who serves in each goal of the pair that was asked for", async () => {

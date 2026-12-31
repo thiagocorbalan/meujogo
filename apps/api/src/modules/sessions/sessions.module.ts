@@ -541,12 +541,13 @@ const matchUseCases: Provider[] = [
   },
   {
     provide: MatchCloser,
-    inject: [MATCH_READER, MATCH_WRITER, MatchGoalkeepers],
+    inject: [MATCH_READER, MATCH_WRITER, MatchGoalkeepers, MATCH_EVENT_READER],
     useFactory: (
       reader: MatchReader,
       writer: MatchWriter,
-      goalkeepers: MatchGoalkeepers
-    ) => new MatchCloser(reader, writer, goalkeepers),
+      goalkeepers: MatchGoalkeepers,
+      events: MatchEventReader
+    ) => new MatchCloser(reader, writer, goalkeepers, events),
   },
   {
     provide: StartMatch,

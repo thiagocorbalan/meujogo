@@ -99,7 +99,7 @@ describe("changeGoalkeeper", () => {
       outPlayerId: "red1",
       inPlayerId: "red2",
       replacementId: "red1",
-      freedForTheLine: "red1",
+      freedForTheLine: { playerId: "red1", isTeamShort: false },
     }
 
     it("lets who leaves the goal take the line", () => {
@@ -114,7 +114,10 @@ describe("changeGoalkeeper", () => {
 
     it.each([
       ["when nobody is freed for it", { freedForTheLine: undefined }],
-      ["of who comes from a waiting team", { inPlayerId: "green1" }],
+      [
+        "when it is full and the goal goes to a guest",
+        { inPlayerId: "green1" },
+      ],
       ["for another player of the line", { replacementId: "blue1" }],
     ])("does not have that line %s", (_case, input) => {
       expect(change({ ...backToTheLine, ...input })).toEqual({
@@ -122,6 +125,19 @@ describe("changeGoalkeeper", () => {
         refusal: "replacement_unavailable",
       })
     })
+
+    it.each(["keeper1", "green1"])(
+      "gives the place that the line has when %s takes the goal",
+      (inPlayerId) => {
+        const freedForTheLine = { playerId: "red1", isTeamShort: true }
+        const input = { ...backToTheLine, inPlayerId, freedForTheLine }
+        expect(change(input).accepted).toBe(true)
+        expect(change({ ...input, replacementId: "queue1" })).toEqual({
+          accepted: false,
+          refusal: "replacement_unavailable",
+        })
+      }
+    )
 
     it("never sends an available goalkeeper to the line", () => {
       expect(change({ inPlayerId: "red1", replacementId: "keeper1" })).toEqual({
@@ -281,8 +297,10 @@ describe("changeGoalkeeper", () => {
             assignments,
             slot,
             outPlayerId: someoneLeaving(random, assignments, slot),
-            freedForTheLine:
-              random.below(2) === 0 ? pick(random, EVERYONE).id : undefined,
+            freedForTheLine: {
+              playerId: pick(random, EVERYONE).id,
+              isTeamShort: random.below(2) === 0,
+            },
             inPlayerId: pick(random, EVERYONE).id,
             replacementId:
               random.below(2) === 0 ? pick(random, EVERYONE).id : undefined,

@@ -42,7 +42,7 @@ export class PlayerNotOnFieldError extends DomainError {
   readonly code = "player_not_on_field"
 }
 
-/** Injured, on the field, of a team that plays, or no longer where the screen showed. */
+/** Injured, on the field, of the other team that plays, or no longer where the screen showed. */
 export class PlayerNotAvailableError extends DomainError {
   readonly code = "player_not_available"
 }
@@ -85,11 +85,17 @@ export type MatchRequestField =
   | "replacementPlayerId"
   | "eventId"
 
+/** What is wrong with the field, when it is not always the same. */
+export type MatchRequestProblem = MatchRequestField | "typeOfWhoReturns"
+
 /** Something that a device in step with the server would not send. */
 export class InvalidMatchRequestError extends DomainError {
   readonly code = "invalid_match_request"
 
-  constructor(override readonly field: MatchRequestField) {
+  constructor(
+    override readonly field: MatchRequestField,
+    readonly problem: MatchRequestProblem = field
+  ) {
     super()
   }
 }

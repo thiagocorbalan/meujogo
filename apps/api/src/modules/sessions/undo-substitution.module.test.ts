@@ -130,6 +130,25 @@ describe("undoing after something else changed", () => {
     expect(night.store.tables).toEqual(before)
   })
 
+  it("writes and tells nothing when the place in the line was taken", async () => {
+    const [keeper, bia] = [String(match.keepers[0]), match.player(0, 1)]
+    const [HURT, BACK] = [SECOND, eventIdOf(3)]
+    await match.changeGoalkeeper(ana, CHANGE, {
+      ...{ outPlayerId: keeper, replacementPlayerId: queued },
+    })
+    await match.substitute(bia, undefined, HURT, { reason: "injury" })
+    await match.changeGoalkeeper(keeper, BACK, {
+      ...{ account: "ana", outPlayerId: ana, replacementPlayerId: ana },
+    })
+    const before = structuredClone(night.store.tables)
+    night.store.published = []
+
+    await expect(match.undo(HURT)).resolves.toMatchObject(NOT_LAST)
+
+    expect(night.store.tables).toEqual(before)
+    expect(night.store.published).toEqual([])
+  })
+
   it("is refused when another goalkeeper took the last place there was", async () => {
     const keeper = String(match.keepers[0])
     const third = night.register("Keeper 3", { position: "goalkeeper" })

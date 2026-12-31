@@ -1,8 +1,10 @@
 import type { FieldTeams } from "../field-teams.ts"
-import { canKeepGoal, canTakeTheLine } from "./eligibility.ts"
+import { canKeepGoal, canLeaveTheLine, canTakeTheLine } from "./eligibility.ts"
 import { hasRepeatedPerson } from "./people.ts"
 import { refused } from "./refused.ts"
+import { teamDefendedBy } from "./slots.ts"
 import type {
+  FreedGoalkeeper,
   GoalkeeperAssignment,
   GoalkeeperRefused,
   GoalkeeperRequest,
@@ -21,17 +23,13 @@ export interface PlaceGoalkeeperInput {
   readonly otherAssignments: readonly GoalkeeperAssignment[]
   readonly match: FieldTeams
   readonly players: readonly SessionPlayer[]
-  /** Who leaves the goal, and can go back to the line of the team. */
-  readonly freedForTheLine?: string | undefined
+  readonly freedForTheLine?: FreedGoalkeeper | undefined
 }
 
-export function placeGoalkeeper({
-  request,
-  otherAssignments,
-  match,
-  players,
-  freedForTheLine,
-}: PlaceGoalkeeperInput): GoalkeeperPlaced | GoalkeeperRefused {
+export function placeGoalkeeper(
+  input: PlaceGoalkeeperInput
+): GoalkeeperPlaced | GoalkeeperRefused {
+  const { request, otherAssignments, match, players } = input
   if (hasRepeatedPerson([request, ...otherAssignments])) {
     return refused("player_repeated")
   }
@@ -42,11 +40,7 @@ export function placeGoalkeeper({
   }
   if (
     request.replacementId !== undefined &&
-    !isValidReplacement(
-      players.find(({ id }) => id === request.replacementId),
-      player,
-      freedForTheLine
-    )
+    !isValidReplacement(input, player)
   ) {
     return refused("replacement_unavailable")
   }
@@ -62,14 +56,22 @@ export function placeGoalkeeper({
 }
 
 function isValidReplacement(
-  replacement: SessionPlayer | undefined,
-  goalkeeper: SessionPlayer,
-  freedForTheLine: string | undefined
+  {
+    request: { slot, replacementId },
+    match,
+    players,
+    freedForTheLine: freed,
+  }: PlaceGoalkeeperInput,
+  goalkeeper: SessionPlayer
 ): boolean {
-  if (!replacement || goalkeeper.situation !== "on_field") return false
+  const replacement = players.find(({ id }) => id === replacementId)
+  if (!replacement) return false
+  const leavesTheLine = goalkeeper.situation === "on_field"
   const isBackToTheLine =
-    replacement.id === freedForTheLine &&
-    replacement.situation === "on_field" &&
-    replacement.teamId === goalkeeper.teamId
-  return isBackToTheLine || canTakeTheLine(replacement)
+    replacement.id === freed?.playerId &&
+    canLeaveTheLine(replacement, slot, match)
+  if (isBackToTheLine) return leavesTheLine || freed.isTeamShort
+  return (
+    leavesTheLine && canTakeTheLine(replacement, teamDefendedBy(slot, match))
+  )
 }

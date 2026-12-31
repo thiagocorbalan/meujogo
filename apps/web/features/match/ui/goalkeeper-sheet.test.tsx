@@ -116,7 +116,7 @@ describe("somebody who leaves the line for the goal", () => {
     await choose("Trocar goleiro")
     tap("Lado A")
     tap(/Eva$/)
-    expect(offered()).toMatchObject({ "Time Amarelo": ["Ana"] })
+    expect(offered()).toMatchObject({ "Do time": ["Ana"] })
     tap(/Ana$/)
 
     await waitFor(() =>

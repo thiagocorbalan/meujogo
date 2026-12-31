@@ -34,6 +34,7 @@ export const stateWith = (change: Partial<MatchState> = {}): MatchState => ({
   events: [],
   clock: clockWith([]),
   assistsEnabled: true,
+  playersPerTeam: 2,
   undoableEventId: null,
   ...change,
 })

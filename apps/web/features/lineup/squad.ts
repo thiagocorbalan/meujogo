@@ -4,12 +4,13 @@ import type { AttendancePlayer, Match, Session } from "@meujogo/shared"
 /** Everybody of the group, as the session last gave them. */
 export type NightSquad = {
   readonly goalkeeperMode: Session["config"]["goalkeeperMode"]
+  readonly fieldPlayersPerTeam: Session["config"]["fieldPlayersPerTeam"]
   readonly players: readonly AttendancePlayer[]
 }
 
 /** The squad as the engines read it. */
 export function squadOf(
-  { goalkeeperMode, players }: NightSquad,
+  { goalkeeperMode, players }: Pick<NightSquad, "goalkeeperMode" | "players">,
   { reservedGoalkeeperIds }: Pick<Match, "reservedGoalkeeperIds">
 ): Squad {
   return {

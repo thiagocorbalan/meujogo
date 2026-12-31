@@ -40,8 +40,11 @@ export function goalkeeperFallbacks({
 
   const taken = new Set(peopleIn(assignments))
   const free = players.filter(({ id }) => !taken.has(id))
-  const isPlaying = teamDefendedBy(slot, match) !== undefined
-  const replacements = isPlaying ? free.filter(canTakeTheLine) : []
+  const teamId = teamDefendedBy(slot, match)
+  const replacements =
+    teamId === undefined
+      ? []
+      : free.filter((player) => canTakeTheLine(player, teamId))
   const fieldPlayers =
     replacements.length > 0
       ? free.filter((player) => canLeaveTheLine(player, slot, match))

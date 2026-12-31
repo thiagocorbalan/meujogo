@@ -1,7 +1,13 @@
 import { findUnvoidedEvent } from "./find-unvoided-event.ts"
-import { isLineupEvent, staysWithout } from "./lineup.ts"
+import { lineLimitOf, lineSizeOf } from "./line-size.ts"
+import { isLineupEvent, staysUntil, staysWithout } from "./lineup.ts"
 import { accepted, refused } from "./match-change.ts"
-import type { MatchChange, MatchState } from "./types.ts"
+import type {
+  LineupEvent,
+  MatchChange,
+  MatchState,
+  MatchStay,
+} from "./types.ts"
 import { withoutEvent } from "./without-event.ts"
 
 export interface UndoEvent {
@@ -21,5 +27,22 @@ export function undoEvent(
   const undone = withoutEvent(state, targetId)
   if (!isLineupEvent(event)) return accepted(undone)
   const stays = staysWithout(state, event)
-  return stays ? accepted({ ...undone, stays }) : refused("not_last_event")
+  if (!stays || wasPlaceTaken(state, event, stays)) {
+    return refused("not_last_event")
+  }
+  return accepted({ ...undone, stays })
+}
+
+/** Somebody went to the line only because of the event, and it does not fit everybody back. */
+function wasPlaceTaken(
+  state: MatchState,
+  event: LineupEvent,
+  undone: readonly MatchStay[]
+): boolean {
+  const { teamId } = event
+  const size = lineSizeOf(undone, teamId)
+  return (
+    size > lineLimitOf(state, teamId) &&
+    size > lineSizeOf(staysUntil(state, event), teamId)
+  )
 }

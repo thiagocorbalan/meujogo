@@ -24,6 +24,8 @@ export interface Squad {
 export type PlayerOrigin =
   | { readonly from: "queue" }
   | { readonly from: "team"; readonly teamId: string }
+  /** Of a team that plays: comes back to it, and to no other. */
+  | { readonly from: "team_on_field"; readonly teamId: string }
   /** Of the group, without an answer for the session. */
   | { readonly from: "group" }
   /** Free to take a goal, and never the line. */
@@ -40,7 +42,7 @@ export function originOf(
   if (reservedGoalkeeperIds.includes(playerId)) return null
   const { status, teamId } = player
   if (teamId !== null) {
-    return canEnterFrom(teamId, match) ? { from: "team", teamId } : null
+    return { from: isPlaying(teamId, match) ? "team_on_field" : "team", teamId }
   }
   if (goalkeeperMode !== "none" && player.position === "goalkeeper") {
     return status === "confirmed" ? { from: "goalkeepers" } : null
@@ -60,7 +62,6 @@ function isAway({ status }: SquadPlayer): boolean {
   return status === "injured" || status === "declined" || status === "inactive"
 }
 
-/** Whoever left the field and still is of a team that plays does not come back in the same match. */
-function canEnterFrom(teamId: string, match: FieldTeams | null): boolean {
-  return teamId !== match?.teamAId && teamId !== match?.teamBId
+function isPlaying(teamId: string, match: FieldTeams | null): boolean {
+  return teamId === match?.teamAId || teamId === match?.teamBId
 }

@@ -30,3 +30,24 @@ test("who is told to leave is not offered to go in, even with somebody else in t
   expect(screen.getByRole("button", { name: /Gil$/ })).toBeDefined()
   expect(screen.queryByRole("button", { name: /Kim$/ })).toBeNull()
 })
+
+test("the line that is full by now is no longer asked about", () => {
+  render(
+    <Sheet open>
+      <SheetContent>
+        <GoalkeeperSteps
+          draft={{ goalKey: "a", inPlayerId: "Gil" }}
+          onDraft={vi.fn()}
+          goals={[{ key: "a", name: "lado A", label: "Lado A", slot: { side: "a" } }]}
+          candidatesFor={() => [{ title: "Goleiros", players: [personOf("Gil")] }]}
+          replacementsFor={() => null}
+          canPlayShort
+          isSaving={false}
+          onSubmit={vi.fn()}
+        />
+      </SheetContent>
+    </Sheet>
+  )
+
+  expect(screen.getByRole("heading", { name: "Quem vai para o gol?" })).toBeDefined()
+})

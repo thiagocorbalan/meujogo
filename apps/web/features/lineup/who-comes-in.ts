@@ -18,7 +18,13 @@ type ByOrigin = Readonly<Record<PlayerOrigin["from"], readonly AttendancePlayer[
 
 /** Who can come in, by where they are. Who is on the field is up to who calls. */
 export function byOrigin({ squad, players, field }: Outside): ByOrigin {
-  const found: Record<PlayerOrigin["from"], AttendancePlayer[]> = { queue: [], team: [], group: [], goalkeepers: [] }
+  const found: Record<PlayerOrigin["from"], AttendancePlayer[]> = {
+    queue: [],
+    team: [],
+    team_on_field: [],
+    group: [],
+    goalkeepers: [],
+  }
   for (const player of players) {
     const origin = originOf(squad, player.id, field)
     if (origin) found[origin.from].push(player)
@@ -27,10 +33,19 @@ export function byOrigin({ squad, players, field }: Outside): ByOrigin {
   return found
 }
 
-/** For the line. The goalkeepers stay in the list only with where to take them from. */
+/** Who can come back to the match. */
+export function ownTeamSection(players: readonly AttendancePlayer[]): PickerSection {
+  return { title: "Do time", players: players.map(pickerPlayer) }
+}
+
+/**
+ * For the line. The goalkeepers stay in the list only with where to take them from. During a match, those who can come
+ * back are of both teams, and whoever calls keeps the ones that the engines accept.
+ */
 export function enteringSections(outside: Outside, isOut: (player: AttendancePlayer) => boolean): PickerSection[] {
-  const { queue, team, group, goalkeepers } = byOrigin({ ...outside, players: outside.players.filter(isOut) })
+  const { team_on_field, queue, team, group, goalkeepers } = byOrigin({ ...outside, players: outside.players.filter(isOut) })
   return [
+    ownTeamSection(team_on_field),
     { title: "Na fila", players: queue.map(pickerPlayer) },
     waitingSection(team, outside.teams),
     { title: "Do grupo", players: group.map(pickerPlayer) },

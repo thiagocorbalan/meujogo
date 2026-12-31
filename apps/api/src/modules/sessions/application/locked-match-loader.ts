@@ -68,6 +68,7 @@ export class LockedMatchLoader {
         events: await this.events.listEvents(ref),
         clock: toClock(match),
         assistsEnabled: session.config.assistsEnabled,
+        playersPerTeam: session.config.fieldPlayersPerTeam,
         undoableEventId: null,
       },
       now: this.now(),

@@ -90,6 +90,77 @@ describe("changing the goalkeeper in a match", () => {
     ])
   })
 
+  describe("when who was improvised leaves the goal", () => {
+    /** Bia is in the goal, and the line of the team is only Ana. */
+    const improvised = stateOf(apply({ inPlayerId: "bia" }))
+    const leave = {
+      ...{ clientEventId: "goalkeeper-2", playedS: 80 },
+      ...{ outPlayerId: "bia", inPlayerId: "kim" },
+      replacementPlayerId: "bia",
+    }
+
+    it("goes back to the line that is one short", () => {
+      const state = stateOf(apply(leave, improvised))
+      expect(onTheField(state)).toEqual([
+        ["ana", "outfield", 0],
+        ["kim", "goalkeeper", 80],
+        ["bia", "outfield", 80],
+      ])
+      const undone = applyMatchCommand(
+        state,
+        { type: "undo", targetId: "goalkeeper-2" },
+        second(100)
+      )
+      expect(stateOf(undone).stays).toEqual(improvised.stays)
+    })
+
+    it("only leaves when the line is full", () => {
+      const full = stateOf(
+        apply({ inPlayerId: "bia", replacementPlayerId: "gil" })
+      )
+      expect(apply(leave, full)).toEqual(refusedAs("player_not_available"))
+      const out = { ...leave, replacementPlayerId: undefined }
+      expect(onTheField(stateOf(apply(out, full)))).toHaveLength(3)
+    })
+
+    /** Of who started with one more in the line than the size of the teams. */
+    it("has a place while the line is smaller than at the start", () => {
+      const stays = [
+        stay("bia", "A", { role: "goalkeeper" }),
+        ...["ana", "gil", "hugo"].map((id) => stay(id, "A")),
+      ]
+      const full = stateWith({ stays })
+      expect(apply(leave, full)).toEqual(refusedAs("player_not_available"))
+      const hurt = applyMatchCommand(
+        full,
+        {
+          ...{ type: "injury", clientEventId: "hurt", playedS: 70 },
+          ...{ seenPauses: [], outPlayerId: "ana", squad: SQUAD },
+        },
+        second(100)
+      )
+      expect(onTheField(stateOf(apply(leave, stateOf(hurt))))).toHaveLength(4)
+    })
+
+    it.each([
+      ["a goalkeeper", "kai", "kim"],
+      ["a guest of another team", "eva", "kai"],
+    ])("does not take %s to the line", (_who, outPlayerId, inPlayerId) => {
+      const { stays } = stateWith()
+      const short = stays
+        .filter(({ playerId }) => playerId !== "bia")
+        .map((one) =>
+          one.playerId === "kai" ? { ...one, playerId: outPlayerId } : one
+        )
+      const command = {
+        ...{ outPlayerId, inPlayerId, replacementPlayerId: outPlayerId },
+      }
+      expect(apply(command, stateWith({ stays: short }))).toEqual(
+        refusedAs("player_not_available")
+      )
+    })
+  })
+
   it("fills an empty goal", () => {
     const stays = stateWith().stays.filter(({ playerId }) => playerId !== "kai")
     const state = stateOf(

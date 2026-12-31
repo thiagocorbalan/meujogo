@@ -109,14 +109,6 @@ describe("substitution", () => {
     expect(apply({ inPlayerId: "kim", squad }).accepted).toBe(true)
   })
 
-  it("refuses to bring back who left and still is of the team", () => {
-    const changed = stateOf(apply())
-    const back = {
-      ...{ clientEventId: "another", outPlayerId: "ana", inPlayerId: "bia" },
-    }
-    expect(apply(back, changed)).toEqual(refusedAs("player_not_available"))
-  })
-
   it("refuses to give for good the place that a guest does not have", () => {
     const changed = stateOf(apply())
     const next = {

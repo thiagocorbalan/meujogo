@@ -18,11 +18,14 @@ export function sessionPlayerOf(
 ): SessionPlayer {
   const teamId = match && teamOnFieldOf(id, squad, match)
   if (teamId) return { id, situation: "on_field", teamId }
-  switch (originOf(squad, id, match?.teams ?? null)?.from) {
+  const origin = originOf(squad, id, match?.teams ?? null)
+  switch (origin?.from) {
     case "goalkeepers":
       return { id, situation: "available_goalkeeper" }
     case "team":
       return { id, situation: "waiting_team" }
+    case "team_on_field":
+      return { id, situation: "off_field", teamId: origin.teamId }
     case "queue":
       return { id, situation: "queue" }
     default:

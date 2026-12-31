@@ -43,6 +43,8 @@ type SubstitutionStepsProps = {
   enteringFor: (outPlayerId: string) => readonly PickerSection[]
   /** What the change can be. Without it, it is not asked. */
   typesFor?: (outPlayerId: string, inPlayerId: string) => readonly ChangeType[]
+  /** Who comes back does it only for the match, and is not asked for how long. */
+  isComingBack?: (inPlayerId: string) => boolean
   isSaving: boolean
   /** Why it was not saved. */
   failure?: ReactNode
@@ -130,6 +132,7 @@ function ReasonStep({
   isInGoal,
   enteringFor,
   typesFor,
+  isComingBack,
   isSaving,
   failure,
   onSubmit,
@@ -140,6 +143,7 @@ function ReasonStep({
   const types = inPlayerId === null ? undefined : typesFor?.(outPlayerId, inPlayerId)
   const options = TYPES.filter(({ value }) => types?.includes(value))
   const type = options.find(({ value }) => value === draft.type) ?? options[0]
+  const isTypeAsked = reason !== "injury" && !(inPlayerId !== null && isComingBack?.(inPlayerId))
   const lasting = reason === "injury" || !types ? "permanent" : type?.value
   const outName = nameAmong(leaving, outPlayerId)
   const inName = inPlayerId === null ? null : nameAmong(enteringFor(outPlayerId), inPlayerId)
@@ -155,7 +159,7 @@ function ReasonStep({
         onChange={(chosen) => onDraft({ ...draft, reason: chosen })}
         disabled={isSaving}
       />
-      {reason !== "injury" && type ? (
+      {isTypeAsked && type ? (
         <ChoiceField
           label="Tipo"
           options={options}

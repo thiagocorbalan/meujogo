@@ -12,6 +12,7 @@ import {
   type LineupChange,
   type NewLineupEvent,
 } from "./change-lineup.ts"
+import { lineLimitOf, lineSizeOf } from "./line-size.ts"
 import { enterField, leaveField } from "./lineup.ts"
 import { sessionPlayerOf } from "./session-player-of.ts"
 import type { Squad } from "./squad.ts"
@@ -28,7 +29,11 @@ export interface ChangeGoalkeeperInMatch extends NewLineupEvent {
   /** Omitted when the goal is empty. */
   readonly outPlayerId?: string | undefined
   readonly inPlayerId: string
-  /** Who takes the line when a field player goes to the goal: also `outPlayerId`, if of the team. */
+  /**
+   * Who takes the line when a field player goes to the goal: also `outPlayerId` or who had
+   * left the field, if of the team. When the line has a place, `outPlayerId` whoever goes
+   * to the goal.
+   */
   readonly replacementPlayerId?: string | undefined
   readonly squad: Squad
 }
@@ -56,10 +61,11 @@ export function changeGoalkeeperInMatch(
 }
 
 function changeAt(
-  { stays, teams }: MatchState,
+  state: MatchState,
   command: ChangeGoalkeeperInMatch,
   second: number
 ): LineupChange {
+  const { stays, teams } = state
   const { slot, outPlayerId, inPlayerId, replacementPlayerId, squad } = command
   const mode = squad.goalkeeperMode
   const teamId = teamDefendedBy(slot, teams)
@@ -82,7 +88,13 @@ function changeAt(
       sessionPlayerOf(playerId, squad, { teams, stays })
     ),
     replacementId: replacementPlayerId,
-    freedForTheLine: outPlayerId,
+    freedForTheLine:
+      outPlayerId === undefined
+        ? undefined
+        : {
+            playerId: outPlayerId,
+            isTeamShort: lineSizeOf(stays, teamId) < lineLimitOf(state, teamId),
+          },
   })
   if (!outcome.accepted) {
     return { accepted: false, refusal: GOALKEEPER_REFUSALS[outcome.refusal] }

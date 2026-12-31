@@ -9,7 +9,8 @@ export type GoalkeeperSlot =
 export type SessionPlayer =
   | {
       readonly id: string
-      readonly situation: "on_field"
+      /** `off_field` for who is of a team that plays and is out of the match. */
+      readonly situation: "on_field" | "off_field"
       readonly teamId: string
     }
   | {
@@ -23,6 +24,13 @@ export interface GoalkeeperRequest {
   readonly playerId: string
   /** Who takes the line when a field player goes to the goal. */
   readonly replacementId?: string | undefined
+}
+
+/** Who leaves the goal of a match being played, and can go to the line of the own team. */
+export interface FreedGoalkeeper {
+  readonly playerId: string
+  /** The line has a place for them, even when nobody leaves it for the goal. */
+  readonly isTeamShort: boolean
 }
 
 export interface GoalkeeperAssignment extends GoalkeeperRequest {

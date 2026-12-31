@@ -4,6 +4,7 @@ import { placeGoalkeeper } from "./place-goalkeeper.ts"
 import { refused } from "./refused.ts"
 import { findAssignment, goalkeeperSlots, includesSlot } from "./slots.ts"
 import type {
+  FreedGoalkeeper,
   GoalkeeperAssignment,
   GoalkeeperMode,
   GoalkeeperRefused,
@@ -24,8 +25,7 @@ export interface ChangeGoalkeeperInput {
   readonly inPlayerId: string
   /** Without it, a team whose field player goes to the goal is one short. */
   readonly replacementId?: string | undefined
-  /** Who leaves the goal of a match being played, and can go back to the line of the team. */
-  readonly freedForTheLine?: string | undefined
+  readonly freedForTheLine?: FreedGoalkeeper | undefined
 }
 
 export interface GoalkeeperChanged {

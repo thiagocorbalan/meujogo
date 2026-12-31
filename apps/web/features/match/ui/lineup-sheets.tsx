@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { teamDefendedBy } from "@meujogo/engines"
+import { originOf, teamDefendedBy } from "@meujogo/engines"
 import type { AttendancePlayer } from "@meujogo/shared"
 import type { PickerSection } from "@meujogo/ui/components/mj/player-picker"
 import { QuestionSheet } from "../../forms/question-sheet"
@@ -8,7 +8,7 @@ import { GoalkeeperSteps, goalkeeperStepOf, type GoalkeeperDraft, type GoalOptio
 import { SquadPending } from "../../lineup/squad-pending"
 import { NO_EXCHANGE, stepOf, SubstitutionSteps, type ChangeType, type Exchange } from "../../lineup/substitution-steps"
 import { useSquadReading } from "../../lineup/use-squad-reading"
-import { byOrigin, enteringSections, waitingSection, type TeamOfNight } from "../../lineup/who-comes-in"
+import { byOrigin, enteringSections, ownTeamSection, waitingSection, type TeamOfNight } from "../../lineup/who-comes-in"
 import { pickerPlayer } from "../../players/picker-player"
 import type { LineupIntent } from "../application/command-of"
 import { isAccepted } from "../application/is-accepted"
@@ -38,7 +38,7 @@ function useReading({ place, email }: Pick<LineupSheetProps, "place" | "email">,
   return useSquadReading({ slug: place.slug, sessionId: place.sessionId, email, unsaved })
 }
 
-const NOBODY: NightSquad = { goalkeeperMode: "none", players: [] }
+const NOBODY: NightSquad = { goalkeeperMode: "none", fieldPlayersPerTeam: 0, players: [] }
 
 /** Mounted again each time that it opens. */
 export function SubstitutionSheet({ place, email, squad: known, isOpen, match, teams, onChange, onClose, finalFocus }: LineupSheetProps) {
@@ -72,6 +72,7 @@ export function SubstitutionSheet({ place, email, squad: known, isOpen, match, t
           {...steps}
           onDraft={setDraft}
           typesFor={typesFor}
+          isComingBack={(playerId) => isOfTeamOnField(match, squad, playerId)}
           isSaving={false}
           onSubmit={(exchange) => {
             // The sheet can still be tapped on its way out.
@@ -113,10 +114,11 @@ export function GoalkeeperSheet({ place, email, squad: known, isOpen, match, tea
     goals: goalsOf(match, squad),
     candidatesFor: (goal: GoalOption) =>
       goalSections({ match, squad, teams }, accepted((playerId) => change(goal, playerId))),
-    replacementsFor: (goal: GoalOption, inPlayerId: string) =>
-      isOffField(match)({ id: inPlayerId })
-        ? null
-        : lineSections({ match, squad, teams }, accepted((playerId) => change(goal, inPlayerId, playerId))),
+    replacementsFor: (goal: GoalOption, inPlayerId: string) => {
+      const players = accepted((playerId) => change(goal, inPlayerId, playerId))
+      const hasPlace = players.length > 0 || !isOffField(match)({ id: inPlayerId })
+      return hasPlace ? lineSections({ match, squad, teams }, players) : null
+    },
   }
 
   return (
@@ -171,14 +173,9 @@ function goalSections({ match, squad, teams }: Night, players: readonly Attendan
 }
 
 function lineSections({ match, squad, teams }: Night, players: readonly AttendancePlayer[]): PickerSection[] {
-  const isOut = isOffField(match)
-  const { queue, team } = byOrigin({ ...outsideOf(match, squad), teams, players: players.filter(isOut) })
-  const fromGoal = players.filter((player) => !isOut(player))
+  const { team_on_field, queue, team } = byOrigin({ ...outsideOf(match, squad), teams, players })
   return [
-    ...fromGoal.map((player) => {
-      const own = teamOfPlayer(match, player.id)
-      return { title: own?.name ?? "Goleiros", vestHex: own?.colorHex, players: [pickerPlayer(player)] }
-    }),
+    ownTeamSection(team_on_field),
     { title: "Na fila", players: queue.map(pickerPlayer) },
     waitingSection(team, teams),
   ]
@@ -186,6 +183,10 @@ function lineSections({ match, squad, teams }: Night, players: readonly Attendan
 
 function outsideOf(match: ReceivedMatch, squad: NightSquad) {
   return { squad: squadOf(squad, match), players: squad.players, field: fieldOf(match) }
+}
+
+function isOfTeamOnField(match: ReceivedMatch, squad: NightSquad, playerId: string): boolean {
+  return originOf(squadOf(squad, match), playerId, fieldOf(match))?.from === "team_on_field"
 }
 
 function fieldOf({ teams: { a, b } }: ReceivedMatch) {

@@ -7,8 +7,9 @@ import { attendanceQuery } from "../../sessions/attendance-queries"
 import { matchesKey, sessionQuery } from "../../sessions/session-queries"
 import { isOperatorRole } from "../../sessions/session-roles"
 import { matchesWithCommands } from "../adapters/device-command-queue"
-import { activeAccount, forgetEverySnapshot, forgetSnapshots, forgetSnapshotsOf, isTooOld, readSnapshot, setActiveAccount, writeSnapshot, type Snapshot } from "../adapters/device-snapshots"
+import { activeAccount, forgetEverySnapshot, forgetSnapshots, forgetSnapshotsOf, readSnapshot, setActiveAccount, writeSnapshot } from "../adapters/device-snapshots"
 import type { ReceivedMatch } from "../application/match-gateway"
+import { isOver, isStillOf, takesGroupAway, type Snapshot } from "../application/match-snapshot"
 import { matchQuery, type MatchPlace } from "./match-queries"
 
 /** Nothing of the account opens on this device any more, or of anybody without one. What waits to be sent stays. */
@@ -35,13 +36,10 @@ export function isGroupRefused(queryClient: QueryClient, slug: string): boolean 
 
 /** Leaves what the account can still open, which has these groups. */
 export async function tidySnapshots(accountId: string, groupIds: readonly string[]): Promise<void> {
-  const now = Date.now()
+  const wallMs = Date.now()
   await quietly(async () => {
-    const unsent = await matchesWithCommands(accountId, now)
-    await forgetSnapshots((one) => {
-      const isOver = one.match.status === "finished" && !unsent.some(({ matchId }) => matchId === one.matchId)
-      return one.accountId !== accountId || !groupIds.includes(one.group.id) || isTooOld(one, now) || isOver
-    })
+    const unsent = await matchesWithCommands(accountId, wallMs)
+    await forgetSnapshots((one) => !isStillOf(one, { accountId, groupIds, unsent, wallMs }))
   })
 }
 
@@ -64,10 +62,8 @@ export function followMatches(queryClient: QueryClient, accountId: string, isCon
   })
 }
 
-/** Only of the group itself and of its sessions: the other areas have rules of their own. */
 function isRefused({ data, error }: QueryState, area: unknown): boolean {
-  if (area === undefined && data === null) return true
-  return (area === undefined || area === "sessions") && error instanceof ApiError && error.status === 403
+  return takesGroupAway({ area, isMissing: data === null, status: error instanceof ApiError ? error.status : undefined })
 }
 
 async function keepMatchesOf(queryClient: QueryClient, { slug, sessionId }: Omit<MatchPlace, "matchId">, accountId: string): Promise<void> {
@@ -78,21 +74,15 @@ async function keepMatchesOf(queryClient: QueryClient, { slug, sessionId }: Omit
 }
 
 async function keepMatch(queryClient: QueryClient, { slug, sessionId, matchId }: MatchPlace, accountId: string, match: ReceivedMatch | null) {
-  if (match === null || (await isOver(match, accountId))) return forgetSnapshots((one) => one.matchId === matchId)
   const session = queryClient.getQueryData(sessionQuery(slug, sessionId).queryKey)
-  if (session === null) return forgetSnapshots((one) => one.matchId === matchId)
+  const isGone = match === null || session === null || (match.status === "finished" && isOver({ matchId, match }, await matchesWithCommands(accountId, Date.now())))
+  if (isGone) return forgetSnapshots((one) => one.matchId === matchId)
   const detail = queryClient.getQueryData(groupQuery(slug).queryKey)
   // The address can be an old one of the group.
   const group = groupsOf(queryClient, accountId).find((one) => (detail ? one.id === detail.id : one.slug === slug))
   if (!session || !group) return
   const attendance = isOperatorRole(group.role) ? queryClient.getQueryData(attendanceQuery(slug, sessionId).queryKey) : undefined
   await writeSnapshot({ accountId, matchId, group: { ...group, slug }, match, session, attendance: attendance ?? null })
-}
-
-async function isOver({ id, status }: ReceivedMatch, accountId: string): Promise<boolean> {
-  if (status !== "finished") return false
-  const unsent = await matchesWithCommands(accountId, Date.now())
-  return !unsent.some(({ matchId }) => matchId === id)
 }
 
 /** Puts back what was kept of the match, already old, so that the API is asked about all of it. */

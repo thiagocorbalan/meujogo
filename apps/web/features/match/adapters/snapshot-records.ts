@@ -1,19 +1,6 @@
-import type { AttendanceResponse, GroupSummary, Match, MatchEvent, MatchTeam, PlayerIdentity, Session } from "@meujogo/shared"
+import type { MatchEvent, MatchTeam, PlayerIdentity } from "@meujogo/shared"
 import { z } from "zod"
-import type { Received } from "../../../lib/server-clock"
-
-/** A match with everything that its screen reads. */
-export type Snapshot = {
-  accountId: string
-  matchId: string
-  group: GroupSummary
-  match: Received<Match>
-  session: Session & { changeover: null }
-  /** Who can come in, only for who operates the match. */
-  attendance: AttendanceResponse | null
-}
-
-export type SnapshotSource = Omit<Snapshot, "session"> & { session: Session }
+import type { Snapshot, SnapshotHeader, SnapshotSource } from "../application/match-snapshot"
 
 const idSchema = z.uuid()
 /** Letters, numbers and hyphens, so that an e-mail never passes for one. */
@@ -135,9 +122,7 @@ const headerSchema = z.object({
   matchId: z.string(),
   group: z.object({ id: z.string(), slug: z.string() }),
   match: matchSchema.pick({ status: true, receivedAtWallMs: true }),
-})
-
-export type SnapshotHeader = z.infer<typeof headerSchema>
+}) satisfies z.ZodType<SnapshotHeader>
 
 export function headerOf(stored: unknown): SnapshotHeader | null {
   return headerSchema.safeParse(stored).data ?? null

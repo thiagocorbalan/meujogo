@@ -1,11 +1,9 @@
 import type { DeviceMoment } from "../../../lib/server-clock"
+import { isTooOld, type Snapshot, type SnapshotHeader, type SnapshotSource } from "../application/match-snapshot"
 import { createStorage, DEVICE, SNAPSHOTS, type Storage, type StoreName } from "./device-storage"
-import { headerOf, readRecord, recordOf, snapshotOf, type Snapshot, type SnapshotHeader, type SnapshotRecord, type SnapshotSource } from "./snapshot-records"
-
-export type { Snapshot } from "./snapshot-records"
+import { headerOf, readRecord, recordOf, snapshotOf, type SnapshotRecord } from "./snapshot-records"
 
 const ACTIVE_ACCOUNT = "account"
-const MAX_AGE_MS = 24 * 60 * 60 * 1000
 
 /** Takes the place of the one before it. Another tab may have signed the account out, and then nothing is kept. */
 export async function writeSnapshot(source: SnapshotSource): Promise<void> {
@@ -83,10 +81,6 @@ function deleteWhere(snapshots: IDBObjectStore, isForgotten: (snapshot: Snapshot
     if (!header || isForgotten(header)) cursor.delete()
     cursor.continue()
   }
-}
-
-export function isTooOld({ match: { receivedAtWallMs } }: Pick<SnapshotHeader, "match">, wallMs: number): boolean {
-  return Math.abs(wallMs - receivedAtWallMs) > MAX_AGE_MS
 }
 
 /** The clock that nobody can adjust starts over with each page, so only the one on the wall tells how long ago it was. */

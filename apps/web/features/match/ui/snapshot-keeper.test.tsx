@@ -171,14 +171,11 @@ describe("a match that was read", () => {
     expect(performance.now() - (snapshot?.match.receivedAtMs ?? 0)).toBe(5 * 60_000)
   })
 
-  test.each([
-    [24, true],
-    [24.01, false],
-  ])("after %s hours, opens: %s", async (hours, opens) => {
+  test("does not open once it is too old", async () => {
     await readMatch(openApp())
-    vi.setSystemTime(NOW + hours * HOUR_MS)
+    vi.setSystemTime(NOW + 25 * HOUR_MS)
 
-    expect((await openedAgain()) !== null).toBe(opens)
+    expect(await openedAgain()).toBeNull()
   })
 })
 

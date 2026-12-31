@@ -25,10 +25,10 @@ const ALLOWED_TARGETS = {
 /** Of `@meujogo/shared`, the use cases take only types: its schemas belong to the network. */
 const PACKAGES = {
   application: { "@meujogo/engines": "all", "@meujogo/shared": "types" },
-  adapters: { "@meujogo/engines": "all", "@meujogo/shared": "all" },
+  adapters: { "@meujogo/engines": "all", "@meujogo/shared": "all", zod: "all" },
 }
 
-const TEST_PACKAGES = ["vitest"]
+const TEST_PACKAGES = ["vitest", "fake-indexeddb"]
 
 const BROWSER_GLOBALS = [
   "fetch",
@@ -43,7 +43,13 @@ const BROWSER_GLOBALS = [
   "sessionStorage",
   "EventSource",
   "WebSocket",
+  "BroadcastChannel",
+  "caches",
 ]
+
+/** The only one that knows the storage of the device, and so what is kept there and for whom. */
+const DEVICE_STORAGE = "features/match/adapters/device-command-queue"
+const STORAGE_GLOBAL = "indexedDB"
 
 function moduleOf(file) {
   return path.relative(WEB_ROOT, file).replace(/\.[jt]sx?$/, "")
@@ -61,6 +67,12 @@ function isBelowMatch(file) {
 
 function isOfMatch(resolved) {
   return `${resolved}/`.startsWith(`${MATCH_ROOT}/`)
+}
+
+/** Every use of what the file does not declare. */
+function globalsOf({ scopeManager: { globalScope } }) {
+  const declared = globalScope.variables.flatMap(({ defs, references }) => (defs.length === 0 ? references : []))
+  return [...globalScope.through, ...declared].map(({ identifier }) => identifier)
 }
 
 function targetOf(resolved) {
@@ -141,11 +153,7 @@ const dependencyDirection = {
     }
 
     function checkGlobals() {
-      const { globalScope } = context.sourceCode.scopeManager
-      const declared = globalScope.variables.flatMap(({ defs, references }) =>
-        defs.length === 0 ? references : []
-      )
-      for (const { identifier } of [...globalScope.through, ...declared]) {
+      for (const identifier of globalsOf(context.sourceCode)) {
         if (!BROWSER_GLOBALS.includes(identifier.name)) continue
         context.report({
           node: identifier,
@@ -166,7 +174,32 @@ const dependencyDirection = {
   },
 }
 
+const deviceStorage = {
+  meta: {
+    type: "problem",
+    docs: { description: "Only the queue of the device opens its database." },
+    messages: { storage: "Only the queue of the device can use indexedDB: ask it through its port." },
+    schema: [],
+  },
+  create(context) {
+    if (moduleOf(context.filename) === DEVICE_STORAGE || /\.test\.tsx?$/.test(context.filename)) return {}
+    const report = (node) => context.report({ node, messageId: "storage" })
+    return {
+      /** `window.indexedDB` */
+      MemberExpression({ property, computed }) {
+        const name = computed ? property.value : property.name
+        if (name === STORAGE_GLOBAL) report(property)
+      },
+      "Program:exit"() {
+        globalsOf(context.sourceCode)
+          .filter(({ name }) => name === STORAGE_GLOBAL)
+          .forEach(report)
+      },
+    }
+  },
+}
+
 export default {
   meta: { name: "match-layers" },
-  rules: { "dependency-direction": dependencyDirection },
+  rules: { "dependency-direction": dependencyDirection, "device-storage": deviceStorage },
 }

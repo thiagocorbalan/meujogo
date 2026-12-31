@@ -1,0 +1,244 @@
+import { IDBFactory } from "fake-indexeddb"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
+import type { MatchCommand } from "@meujogo/engines"
+import type { GivenCommand } from "../application/command-queue"
+import { idOf, PLAYERS } from "../application/testing/example"
+import { createDeviceCommandQueue, matchesWithCommands, type QueueOwner } from "./device-command-queue"
+import { createMemoryCommandQueue } from "./memory-command-queue"
+
+const OWNER: QueueOwner = { accountId: "u1", slug: "racha", sessionId: idOf(2), matchId: idOf(1) }
+const NOW = Date.UTC(2026, 10, 10)
+const DAY_MS = 24 * 60 * 60 * 1000
+const goal: MatchCommand = { type: "goal", clientEventId: idOf(5), playedS: 60, seenPauses: [idOf(7)], playerId: PLAYERS.ANA, isPenalty: false }
+const given = (command: MatchCommand = goal, fields: Partial<GivenCommand> = {}): GivenCommand => ({ command, givenAtMs: 1, givenAtWallMs: NOW, ...fields })
+const undoOf = (number: number): MatchCommand => ({ type: "undo", targetId: idOf(number) })
+
+beforeEach(() => {
+  vi.stubGlobal("indexedDB", new IDBFactory())
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const settledRequest = <Result>(request: IDBRequest<Result>) =>
+  new Promise<Result>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error ?? new Error("failed"))
+  })
+const openDatabase = (version?: number) => settledRequest(indexedDB.open("meujogo-match", version))
+async function stored(): Promise<Record<string, unknown>[]> {
+  const database = await openDatabase()
+  const records = await settledRequest(database.transaction("commands").objectStore("commands").getAll())
+  database.close()
+  return records as Record<string, unknown>[]
+}
+async function store(record: unknown): Promise<void> {
+  const database = await openDatabase()
+  await settledRequest(database.transaction("commands", "readwrite").objectStore("commands").put(record))
+  database.close()
+}
+
+describe.each([
+  ["on the device", () => createDeviceCommandQueue(OWNER)],
+  ["in memory", createMemoryCommandQueue],
+])("a queue %s", (_, create) => {
+  test("gives the commands back in order, without the ones that were settled", async () => {
+    const queue = create()
+    const first = await queue.append(given())
+    const second = await queue.append(given(undoOf(5)))
+    const third = await queue.append(given(undoOf(6)))
+    expect(await queue.read()).toEqual({ pending: [first, second, third], rejected: [] })
+    await queue.settle([first.key, third.key])
+
+    expect(await queue.read()).toEqual({ pending: [second], rejected: [] })
+  })
+
+  test("sets a rejected one apart, without its dependents, until the person is told", async () => {
+    const queue = create()
+    const one = await queue.append(given())
+    const undo = await queue.append(given(undoOf(5)))
+    const other = await queue.append(given(undoOf(6)))
+    await queue.reject(one.key, "not_found", [undo.key])
+    expect(await queue.read()).toEqual({ pending: [other], rejected: [{ ...one, code: "not_found" }] })
+    await queue.dismissRejected([one.key])
+
+    expect(await queue.read()).toEqual({ pending: [other], rejected: [] })
+  })
+})
+
+describe("what is on the device", () => {
+  test("is still there for the app opened again, as it was given", async () => {
+    await createDeviceCommandQueue(OWNER).append(given())
+    const { pending } = await createDeviceCommandQueue(OWNER).read()
+
+    expect(pending).toMatchObject([given()])
+  })
+
+  test.each<[string, Partial<QueueOwner>]>([
+    ["another account", { accountId: "u2" }],
+    ["another match", { matchId: idOf(3) }],
+  ])("is not for %s, which does not take it out either", async (_, other) => {
+    await createDeviceCommandQueue(OWNER).append(given())
+    const theirs = createDeviceCommandQueue({ ...OWNER, ...other })
+    expect(await theirs.read()).toEqual({ pending: [], rejected: [] })
+    await theirs.append(given(undoOf(5)))
+
+    expect((await createDeviceCommandQueue(OWNER).read()).pending).toMatchObject([{ command: goal }])
+  })
+
+  test("has the three stores from the first version", async () => {
+    await createDeviceCommandQueue(OWNER).read()
+    const { objectStoreNames, version } = await openDatabase()
+
+    expect([version, ...objectStoreNames]).toEqual([1, "commands", "device", "snapshots"])
+  })
+
+  test("never has a field that was not asked for, nor an e-mail for an account", async () => {
+    const person = { playerId: PLAYERS.ANA, status: "queued", teamId: null, position: "outfield" } as const
+    const change: MatchCommand = {
+      type: "substitution",
+      ...{ clientEventId: idOf(5), playedS: 60, seenPauses: [] },
+      ...{ outPlayerId: PLAYERS.BIA, inPlayerId: PLAYERS.ANA, reason: "none", isTemporary: true },
+      squad: { goalkeeperMode: "fixed", reservedGoalkeeperIds: [], players: [person] },
+    }
+    const withAvatar = { ...change, squad: { ...change.squad, players: [{ ...person, avatarUrl: "https://x.test/a.png" }] } }
+    const queue = createDeviceCommandQueue(OWNER)
+    await queue.append(given(change))
+
+    await expect(queue.append(given(withAvatar))).rejects.toThrow()
+    await expect(createDeviceCommandQueue({ ...OWNER, accountId: "ana@email.com" }).append(given())).rejects.toThrow()
+    expect(await stored()).toEqual([{ ...OWNER, ...given(change), refusalCode: null, key: 1 }])
+  })
+
+  test.each<[string, object]>([
+    ["without its command", { command: undefined }],
+    ["with a command of another version", { command: { type: "red_card", playerId: PLAYERS.ANA } }],
+    ["with something else in it", { email: "ana@email.com" }],
+  ])("%s is thrown away, and the others stay", async (_, fields) => {
+    const queue = createDeviceCommandQueue(OWNER)
+    const one = await queue.append(given())
+    await store({ ...OWNER, ...given(), refusalCode: null, ...fields })
+
+    expect(await queue.read()).toEqual({ pending: [one], rejected: [] })
+    expect(await stored()).toHaveLength(1)
+  })
+
+  test("tells which matches of the account still have something, and forgets what is over 7 days old", async () => {
+    await createDeviceCommandQueue(OWNER).append(given())
+    await createDeviceCommandQueue(OWNER).append(given(undoOf(5)))
+    await createDeviceCommandQueue({ ...OWNER, accountId: "u2", matchId: idOf(3) }).append(given())
+    await createDeviceCommandQueue({ ...OWNER, accountId: "u2", matchId: idOf(4) }).append(given(goal, { givenAtWallMs: NOW - 8 * DAY_MS }))
+
+    expect(await matchesWithCommands("u1", NOW)).toEqual([OWNER])
+    expect((await stored()).map(({ matchId }) => matchId)).toEqual([idOf(1), idOf(1), idOf(3)])
+  })
+})
+
+describe("two tabs", () => {
+  test("share one lock for each account and match, and tell each other what changed", async () => {
+    const request = vi.fn(async (_: string, send: () => Promise<unknown>) => send())
+    vi.stubGlobal("navigator", { locks: { request } })
+    const channels: EventTarget[] = []
+    vi.stubGlobal("BroadcastChannel", class extends EventTarget {
+      readonly name: string
+      constructor(name: string) {
+        super()
+        this.name = name
+        channels.push(this)
+      }
+      postMessage() {
+        channels.filter((one) => one !== this && (one as { name?: string }).name === this.name).forEach((one) => one.dispatchEvent(new Event("message")))
+      }
+    })
+    const [queue, other, ofAnother] = [OWNER, OWNER, { ...OWNER, accountId: "u2" }].map(createDeviceCommandQueue)
+    const [onChange, onOtherAccount] = [vi.fn(), vi.fn()]
+    other!.subscribe(onChange)
+    ofAnother!.subscribe(onOtherAccount)
+    await queue!.append(given())
+    expect(onChange).toHaveBeenCalledOnce()
+    expect(onOtherAccount).not.toHaveBeenCalled()
+
+    expect(await queue!.runAsOnlySender(async () => "sent")).toBe("sent")
+    await other!.runAsOnlySender(async () => {})
+    await ofAnother!.runAsOnlySender(async () => {})
+    const [mine, theirs, another] = request.mock.calls.map(([name]) => name)
+    expect(theirs).toBe(mine)
+    expect(another).not.toBe(mine)
+  })
+
+  test("without locks, or without a way to tell each other, still send", async () => {
+    vi.stubGlobal("navigator", {})
+    vi.stubGlobal("BroadcastChannel", undefined)
+
+    expect(await createDeviceCommandQueue(OWNER).runAsOnlySender(async () => "sent")).toBe("sent")
+  })
+})
+
+describe("a device that does not help", () => {
+  const breakOpening = () => vi.spyOn(indexedDB, "open").mockImplementation(() => {
+    throw new DOMException("denied", "SecurityError")
+  })
+
+  test.each([
+    ["has no storage", () => vi.stubGlobal("indexedDB", undefined)],
+    ["forbids it", breakOpening],
+  ])("and %s keeps the commands in memory", async (_, breakIt) => {
+    breakIt()
+    const queue = createDeviceCommandQueue(OWNER)
+    const one = await queue.append(given())
+
+    expect(await queue.read()).toEqual({ pending: [one], rejected: [] })
+    expect(await matchesWithCommands("u1", NOW)).toEqual([])
+  })
+
+  test("and never opens its storage keeps them in memory after 3 s", async () => {
+    vi.useFakeTimers()
+    vi.spyOn(indexedDB, "open").mockReturnValue({} as IDBOpenDBRequest)
+    const queue = createDeviceCommandQueue(OWNER)
+    const appending = queue.append(given())
+    await vi.advanceTimersByTimeAsync(3_000)
+    const one = await appending
+
+    expect(await queue.read()).toEqual({ pending: [one], rejected: [] })
+  })
+
+  /** As the browser does when there is no space left, or when the tab is closed before the end. */
+  async function abortNextChange() {
+    const database = await openDatabase()
+    const prototype = Object.getPrototypeOf(database) as IDBDatabase
+    database.close()
+    const start = prototype.transaction
+    vi.spyOn(prototype, "transaction").mockImplementationOnce(function (this: IDBDatabase, ...asked) {
+      const transaction = start.apply(this, asked)
+      const commands = transaction.objectStore("commands")
+      const add = commands.add.bind(commands)
+      vi.spyOn(commands, "add").mockImplementation((record) => {
+        const request = add(record)
+        request.onsuccess = () => transaction.abort()
+        return request
+      })
+      return transaction
+    })
+  }
+
+  test("and stops halfway through the writing keeps nothing of it, and says so", async () => {
+    const queue = createDeviceCommandQueue(OWNER)
+    const first = await queue.append(given())
+    await abortNextChange()
+
+    await expect(queue.append(given(undoOf(5)))).rejects.toThrow()
+    expect(await createDeviceCommandQueue(OWNER).read()).toEqual({ pending: [first], rejected: [] })
+  })
+
+  test("lets a newer version of the app in, and then cannot keep anything more", async () => {
+    const queue = createDeviceCommandQueue(OWNER)
+    await queue.append(given())
+    const newer = await openDatabase(2)
+    expect(newer.version).toBe(2)
+
+    await expect(queue.append(given(undoOf(5)))).rejects.toThrow()
+  })
+})

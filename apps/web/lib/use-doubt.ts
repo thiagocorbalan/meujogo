@@ -18,6 +18,6 @@ export function useDoubt() {
 }
 
 /** Whether the API compared what was asked with what is saved. */
-function wasRead(error: Error): boolean {
+export function wasRead(error: Error): boolean {
   return error instanceof ApiError && error.status < 500 && !UNREAD_STATUSES.includes(error.status)
 }

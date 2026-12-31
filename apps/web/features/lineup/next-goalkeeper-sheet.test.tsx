@@ -139,6 +139,24 @@ test("saved after the sheet is gone, is told all the same", async () => {
   expect(api.endWrite).toHaveBeenCalledTimes(1)
 })
 
+test("tried again and gone, an answer that never came is not told as nothing changed", async () => {
+  const api = await open()
+  api.handlers[ROUTES.goalkeeperChanges] = () => Promise.reject(new TypeError("Failed to fetch"))
+  await tap("Lado A")
+  await tap(/Rey$/)
+  let fail: () => void = () => {}
+  auth.getSession.mockImplementation(
+    () => new Promise((_, reject) => (fail = () => reject(new TypeError("Failed to fetch"))))
+  )
+  await tap(/Rey$/)
+  await changeSession(api, { config: { ...api.session.config, goalkeeperMode: "none" } })
+  fail()
+  await pass(50)
+
+  expect(screen.getByText("Ficamos sem resposta: confira se o goleiro mudou.")).toBeDefined()
+  expect(screen.queryByText(/^O goleiro não mudou/)).toBeNull()
+})
+
 test.each([
   ["refused", () => refusal(409, "slot_taken", "Esse gol já tem goleiro."), "O goleiro não mudou. Esse gol já tem goleiro."],
   ["lost", () => Promise.reject(new TypeError("Failed to fetch")), "Ficamos sem resposta: confira se o goleiro mudou."],

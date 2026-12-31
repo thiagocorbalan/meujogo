@@ -11,7 +11,7 @@ import { useMutation, useQueryClient, type MutateOptions } from "@tanstack/react
 import { AccountChangedError, MAYBE_SAVED } from "../../lib/account-errors"
 import { ApiError, apiWrite, mayHaveBeenWritten } from "../../lib/api-client"
 import { readAgain } from "../../lib/read-again"
-import { useDoubt } from "../../lib/use-doubt"
+import { useDoubt, wasRead } from "../../lib/use-doubt"
 import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { refreshPlayers } from "../players/player-queries"
 import { attendanceQuery } from "./attendance-queries"
@@ -107,7 +107,8 @@ function useLineupWrite<Request>(
       // The sheet tells it, unless it is gone. That the account changed has its own notice.
       if (isShown() || !attempt.doneText || error instanceof AccountChangedError) return
       if (!isStillSignedIn(queryClient, email)) return
-      toast.error(mayHaveBeenWritten(error) ? maybeSaved : `${unsaved} ${setupFailureText(error)}`)
+      const isUnknown = mayHaveBeenWritten(error) || (inDoubt !== null && !wasRead(error))
+      toast.error(isUnknown ? maybeSaved : `${unsaved} ${setupFailureText(error)}`)
     },
     onSettled: (_data, _error, { onAnswer }) => onAnswer?.(),
   })

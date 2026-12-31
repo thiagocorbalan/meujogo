@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import type { GroupSummary } from "@meujogo/shared"
 import { ImmersiveSheet } from "@meujogo/ui/components/mj/header"
+import { deviceNow } from "../../../lib/device-clock"
 import { useOpenedSheet } from "../../forms/use-opened-sheet"
 import { isAdminRole } from "../../group-shell/roles"
 import { TIEBREAK_TEXT } from "../../sessions/next-match-texts"
@@ -106,6 +107,7 @@ export function LiveMatch({
       canComplete={(event) =>
         canCompleteAssist(event, {
           match,
+          momentMs: deviceNow(),
           assistsEnabled,
           sessionStatus,
           reader: { isAdmin: isAdminRole(role), isOperator },

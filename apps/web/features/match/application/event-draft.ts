@@ -76,14 +76,19 @@ function changedAssistOf(draft: EventDraft, { event, match, assistsEnabled }: Co
 /** With the minute as it was typed, which can be empty. */
 export function lateGoalOf(draft: EventDraft, minute: string, assistsEnabled: boolean): LateGoal {
   const { kind, playerId } = draft
+  const minuteS = minuteSOf(minute)
   return {
     playerId,
     assistPlayerId: assistOf(draft, assistsEnabled),
     isPenalty: kind === "penalty_goal",
     isOwnGoal: kind === "own_goal",
-    // The 1st minute goes until second 59.
-    ...(minute === "" ? {} : { minuteS: (Number(minute) - 1) * 60 }),
+    ...(minuteS === null ? {} : { minuteS }),
   }
+}
+
+/** Of a minute as it was typed. The 1st one goes until second 59. */
+export function minuteSOf(minute: string): number | null {
+  return minute === "" ? null : (Number(minute) - 1) * 60
 }
 
 function assistOf({ kind, assistPlayerId }: EventDraft, assistsEnabled: boolean): string | null {

@@ -18,7 +18,7 @@ const goal: Extract<MatchEvent, { type: "goal" }> = {
 const ADMIN = { isAdmin: true, isOperator: true }
 const MODERATOR = { isAdmin: false, isOperator: true }
 const PLAYER = { isAdmin: false, isOperator: false }
-const offer: AssistOffer = { match, assistsEnabled: true, sessionStatus: "in_progress", reader: ADMIN }
+const offer: AssistOffer = { match, momentMs: 60_000, assistsEnabled: true, sessionStatus: "in_progress", reader: ADMIN }
 const finished = { ...match, status: "finished" as const }
 const ofOthers = { ...goal, recordedByMe: false }
 

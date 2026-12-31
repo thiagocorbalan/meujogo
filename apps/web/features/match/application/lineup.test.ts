@@ -83,7 +83,7 @@ describe("somebody who comes in", () => {
   test("with the player who scored before still in that second", () => {
     submitAfter(0, { type: "goal", playerId: BIA, isPenalty: false })
     submitAfter(10, FATIGUE)
-    const idsAt = (minuteS: number | null) => matchAt(shown(), minuteS).teams.a.players.map(({ id }) => id)
+    const idsAt = (minuteS: number | null) => matchAt(shown(), minuteS, deviceMs + 60_000).teams.a.players.map(({ id }) => id)
 
     expect(idsAt(60)).toEqual([KEEPER_A, ANA, BIA])
     expect(idsAt(100)).toEqual([KEEPER_A, ANA, GIL])

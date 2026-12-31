@@ -3,6 +3,7 @@ import type { MatchEvent } from "@meujogo/shared"
 import { ListGroup } from "@meujogo/ui/components/mj/list"
 import { TimelineRow } from "@meujogo/ui/components/mj/timeline-row"
 import { Button } from "@meujogo/ui/components/ui/button"
+import { deviceNow } from "../../../lib/device-clock"
 import { SheetStep } from "../../forms/sheet-step"
 import { isOfLineup } from "../application/command-of"
 import type { CorrectableEvent } from "../application/event-draft"
@@ -110,7 +111,7 @@ function AssistSheet({ match, goal, onChoose, onClose }: AssistSheetProps) {
         <SheetStep title="Assistência de?" description={eventText(match, shown)}>
           <FieldPlayerPicker
             label="Assistência de?"
-            teams={[{ ...team, players: assistantsOf(matchAt(match, shown.minuteS), shown) }]}
+            teams={[{ ...team, players: assistantsOf(matchAt(match, shown.minuteS, deviceNow()), shown) }]}
             onChoose={(playerId) => {
               if (!goal) return
               onChoose(goal, playerId)

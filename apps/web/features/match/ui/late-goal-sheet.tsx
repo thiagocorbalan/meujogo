@@ -1,11 +1,12 @@
 import { useState } from "react"
 import { TextField } from "@meujogo/ui/components/mj/text-field"
 import { fieldErrorsOf } from "../../../lib/api-client"
+import { deviceNow } from "../../../lib/device-clock"
 import { useSettled } from "../../../lib/use-settled"
 import { SaveFailure } from "../../courts/save-failure"
 import { SaveButton } from "../../forms/save-button"
-import { lateGoalOf, minuteDigits, type EventDraft } from "../application/event-draft"
-import { matchAt } from "../application/on-field"
+import { lateGoalOf, minuteDigits, minuteSOf, type EventDraft } from "../application/event-draft"
+import { matchAtNew } from "../application/on-field"
 import type { EventSheetProps } from "./correct-event-sheet"
 import { EventSteps, GOAL_CHOICE, type EventStep } from "./event-steps"
 import { QuestionSheet } from "../../forms/question-sheet"
@@ -22,7 +23,7 @@ export function LateGoalSheet({ isOpen, assistsEnabled, onClose, ...props }: Eve
     <QuestionSheet isOpen={isOpen} step={step} onClose={() => (isPending ? undefined : onClose())}>
       <EventSteps
         title="Adicionar gol esquecido"
-        match={matchAt(props.confirmed, null)}
+        match={matchAtNew(props.confirmed, minuteSOf(minute), deviceNow())}
         assistsEnabled={assistsEnabled}
         choice={GOAL_CHOICE}
         step={step}

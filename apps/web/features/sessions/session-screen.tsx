@@ -1,12 +1,13 @@
 "use client"
 
-import { useEffect, useRef, type ComponentProps, type RefObject } from "react"
+import { useEffect, useRef, useState, type ComponentProps, type RefObject } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import type { GameSessionStatus, GroupSummary } from "@meujogo/shared"
+import type { GameSessionStatus, GroupSummary, Session, SessionResult } from "@meujogo/shared"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQuery } from "@tanstack/react-query"
+import { BehindModals } from "../../lib/behind-modals"
 import { SettledArea } from "../../lib/settled-area"
 import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
@@ -15,10 +16,14 @@ import { useSessionLive } from "../live/use-session-live"
 import { AttendancePanel } from "./attendance-panel"
 import { CancelSession } from "./cancel-session"
 import { CanceledNotice } from "./canceled-notice"
+import { CloseSession } from "./close-session"
+import { useTitleFocusWhenOver } from "./closed-game"
+import { ClosedSummary, championsOf } from "./closed-summary"
+import { championsText } from "./closing-texts"
 import { DrawnGame } from "./drawn-game"
 import { DrawnActions } from "./drawn-actions"
 import { GameHero } from "./game-hero"
-import { lostChoiceText } from "./next-match-texts"
+import { lostChoiceText, sessionOverText } from "./next-match-texts"
 import { NightPanel } from "./night-panel"
 import { SessionDetails } from "./session-details"
 import { SessionLoading } from "./session-loading"
@@ -28,6 +33,7 @@ import { sessionQuery } from "./session-queries"
 import { isOperatorRole } from "./session-roles"
 import { isOpen, isUpcoming } from "./session-status"
 import { SimulationLink } from "./simulation-link"
+import { UnratedReminder } from "./unrated-reminder"
 import { WhenAndWhere } from "./when-and-where"
 
 export function SessionScreen() {
@@ -39,10 +45,12 @@ export function SessionScreen() {
   ) : null
 }
 
-type SessionTopProps = ComponentProps<typeof NightPanel>
+type SessionTopProps = ComponentProps<typeof NightPanel> & { championRef: RefObject<HTMLElement | null> }
 
-function SessionTop(props: SessionTopProps) {
+function SessionTop({ championRef, ...props }: SessionTopProps) {
   const { session } = props
+  const result = resultOf(session)
+  if (result) return <ClosedSummary session={session} result={result} championRef={championRef} />
   if (isUpcoming(session.status)) return <WhenAndWhere session={session} />
   if (session.status === "in_progress") return <NightPanel {...props} />
   return <GameHero session={session} />
@@ -53,29 +61,47 @@ type GameProps = { group: GroupSummary; id: string; email: string }
 function Game({ group, id, email }: GameProps) {
   const { slug, role } = group
   const canceledRef = useRef<HTMLDivElement>(null)
+  const championRef = useRef<HTMLElement>(null)
   const { data: session, error, refetch } = useQuery(sessionQuery(slug, id))
   const isUnsavedRef = useRef(false)
   useSessionLive(slug, id)
   useLostChoice(session?.status, isUnsavedRef)
+  const hasClosedNow = useHasClosedNow(session?.status)
+  useTitleFocusWhenOver(hasClosedNow)
 
   if (session === undefined) return error ? <LoadError onRetry={() => void refetch()} /> : <SessionLoading />
   if (session === null) return <SessionNotFound slug={slug} />
+  const result = resultOf(session)
   return (
-    <SettledArea className="flex flex-col gap-6">
-      {session.status === "canceled" ? <CanceledNotice ref={canceledRef} /> : null}
-      <SessionTop slug={slug} role={role} session={session} email={email} isUnsavedRef={isUnsavedRef} />
-      {session.status === "preparing" ? <AttendancePanel group={group} session={session} email={email} /> : null}
-      {session.status === "drawn" ? <DrawnGame group={group} session={session} email={email} /> : null}
-      <DrawnActions group={group} session={session} email={email} />
-      <SessionDetails session={session} />
-      {isUpcoming(session.status) && isOperatorRole(role) ? (
-        <Link href={newSessionPath(slug)} className={buttonVariants({ variant: "secondary" })}>
-          Marcar outro jogo
-        </Link>
-      ) : null}
-      {isOpen(session.status) ? <SimulationLink group={group} /> : null}
-      {isAdminRole(role) ? <CancelSession slug={slug} session={session} email={email} noticeRef={canceledRef} /> : null}
-    </SettledArea>
+    <BehindModals>
+      <SettledArea className="flex flex-col gap-6">
+        {/* Before the text comes, because a live region that arrives with it is not read out. */}
+        {session.status === "in_progress" || session.status === "closed" ? (
+          <p role="status" aria-label="Andamento da sessão" className="sr-only">
+            {hasClosedNow && result ? closedNews(session, result) : null}
+          </p>
+        ) : null}
+        {session.status === "canceled" ? <CanceledNotice ref={canceledRef} /> : null}
+        <SessionTop slug={slug} role={role} session={session} email={email} isUnsavedRef={isUnsavedRef} championRef={championRef} />
+        {isOperatorRole(role) ? (
+          <CloseSession key={`close ${email}`} slug={slug} session={session} role={role} email={email} outcomeRef={championRef} />
+        ) : null}
+        {session.status === "preparing" ? <AttendancePanel group={group} session={session} email={email} /> : null}
+        {session.status === "drawn" ? <DrawnGame group={group} session={session} email={email} /> : null}
+        <DrawnActions group={group} session={session} email={email} />
+        {result ? null : <SessionDetails session={session} />}
+        {isUpcoming(session.status) && isOperatorRole(role) ? (
+          <Link href={newSessionPath(slug)} className={buttonVariants({ variant: "secondary" })}>
+            Marcar outro jogo
+          </Link>
+        ) : null}
+        {isOpen(session.status) ? <SimulationLink group={group} /> : null}
+        {isAdminRole(role) ? <CancelSession slug={slug} session={session} email={email} noticeRef={canceledRef} /> : null}
+        {session.status === "closed" ? (
+          <UnratedReminder key={`remind ${email}`} slug={slug} sessionId={id} role={role} outcomeRef={championRef} />
+        ) : null}
+      </SettledArea>
+    </BehindModals>
   )
 }
 
@@ -86,4 +112,20 @@ function useLostChoice(status: GameSessionStatus | undefined, isUnsavedRef: RefO
     if (isUnsavedRef.current) toast.info(lostChoiceText(status))
     isUnsavedRef.current = false
   }, [status, isUnsavedRef])
+}
+
+/** Missing for a session that ended any other way. */
+function resultOf({ status, result }: Session): SessionResult | null {
+  return status === "closed" ? result : null
+}
+
+function closedNews({ teams }: Session, result: SessionResult): string {
+  return `${sessionOverText("closed")} ${championsText(championsOf(teams, result))}.`
+}
+
+/** Whether the session was closed with the screen open. */
+function useHasClosedNow(status: GameSessionStatus | undefined): boolean {
+  const [seen, setSeen] = useState({ status, hasClosed: false })
+  if (seen.status !== status) setSeen({ status, hasClosed: seen.status !== undefined && status === "closed" })
+  return seen.hasClosed
 }

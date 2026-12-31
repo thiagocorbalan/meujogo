@@ -1,10 +1,12 @@
 import { liveSubjectSchema } from "@meujogo/shared"
 import { expect, test } from "vitest"
-import { nextMatchKey } from "../sessions/session-queries"
+import { closingPreviewKey, nextMatchKey } from "../sessions/session-queries"
 import { changedKeys } from "./live-query-keys"
 
 const PLACE = { slug: "racha", sessionId: "s1" }
 
-test.each(liveSubjectSchema.options)("what comes next depends on the %s", (subject) => {
-  expect(changedKeys(PLACE, { changes: [subject] })).toContainEqual(nextMatchKey(PLACE.slug, PLACE.sessionId))
+test.each(liveSubjectSchema.options)("what comes next, and what closing would save, depend on the %s", (subject) => {
+  const keys = changedKeys(PLACE, { changes: [subject] })
+  expect(keys).toContainEqual(nextMatchKey(PLACE.slug, PLACE.sessionId))
+  expect(keys).toContainEqual(closingPreviewKey(PLACE.slug, PLACE.sessionId))
 })

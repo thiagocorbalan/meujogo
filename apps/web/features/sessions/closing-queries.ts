@@ -1,0 +1,115 @@
+import { closingPreviewSchema, type Session } from "@meujogo/shared"
+import { queryOptions, skipToken, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { AccountChangedError, MAYBE_SAVED } from "../../lib/account-errors"
+import { ApiError, apiGet, apiWrite, mayHaveBeenWritten } from "../../lib/api-client"
+import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
+import { readAgain } from "../../lib/read-again"
+import { useDoubt } from "../../lib/use-doubt"
+import { confirmAccount, isStillSignedIn } from "../access/access-query"
+import {
+  closingPreviewKey,
+  refreshAfterRefusal,
+  sessionPathOf,
+  sessionQuery,
+  sessionsKey,
+  storeSession,
+  timedSessionSchema,
+  type TimedSession,
+} from "./session-queries"
+
+const previewPath = (slug: string, id: string) => `${sessionPathOf(slug, id)}/closing-preview`
+
+/** What closing the session would save now. Never kept, because any correction changes it. */
+export function closingPreviewQuery(slug: string, id: string) {
+  return queryOptions({
+    queryKey: closingPreviewKey(slug, id),
+    queryFn: async ({ client }) => {
+      try {
+        return await apiGet(previewPath(slug, id), closingPreviewSchema)
+      } catch (error) {
+        refreshWhatRefused(client, slug, id, error)
+        throw error
+      }
+    },
+    ...apiQueryDefaults,
+    staleTime: 0,
+    gcTime: 0,
+  })
+}
+
+/** The preview is refused for how the session, or the role, is now. */
+function refreshWhatRefused(client: QueryClient, slug: string, id: string, error: unknown): void {
+  const status = error instanceof ApiError ? error.status : null
+  if (status === 409) void client.invalidateQueries({ queryKey: sessionQuery(slug, id).queryKey })
+  if (status === 403) void client.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
+}
+
+/** Who played in the session and is not rated yet, for who can rate. */
+export function unratedPlayersQuery(slug: string, id: string) {
+  return queryOptions({
+    queryKey: [...sessionsKey(slug), "unrated-players", id],
+    // The id can come from the address of the page.
+    queryFn: async () => (await apiGet(previewPath(slug, encodeURIComponent(id)), closingPreviewSchema)).unratedPlayers ?? [],
+    ...apiQueryDefaults,
+  })
+}
+
+const NOT_CLOSED_TEXT = "A sessão não foi encerrada."
+
+/** Closing it again answers with what was saved, so any try can be repeated. */
+export function useCloseSession(slug: string, id: string, email: string) {
+  const queryClient = useQueryClient()
+  const { isInDoubt, noteTry } = useDoubt()
+  return useMutation({
+    mutationKey: sessionsKey(slug),
+    mutationFn: async () => {
+      await confirmAccount(queryClient, email, isInDoubt ? MAYBE_SAVED : NOT_CLOSED_TEXT)
+      const session = await closeSession(queryClient, { slug, id, email })
+      // Not in `onSuccess`, because the screen that asked can be gone by then.
+      if (!isStillSignedIn(queryClient, email)) return
+      queryClient.setQueryData(reminderKey(id), true)
+      await storeSession(queryClient, slug, session, email)
+    },
+    networkMode: "always",
+    onSuccess: () => noteTry(null),
+    onError: (error) => {
+      noteTry(error)
+      refreshAfterRefusal(queryClient, slug, error)
+    },
+  })
+}
+
+type Closing = { slug: string; id: string; email: string }
+
+async function closeSession(queryClient: QueryClient, closing: Closing): Promise<TimedSession> {
+  const { slug, id } = closing
+  try {
+    return await apiWrite("POST", `${sessionPathOf(slug, id)}/close`, timedSessionSchema)
+  } catch (error) {
+    if (!(error instanceof Error) || !mayHaveBeenWritten(error)) throw error
+    const session = await findSession(queryClient, closing)
+    if (session?.status !== "closed") throw error
+    return session
+  }
+}
+
+/** The session as it is now, or `null` when that cannot be known. */
+async function findSession(queryClient: QueryClient, { slug, id, email }: Closing): Promise<TimedSession | null> {
+  try {
+    await confirmAccount(queryClient, email, MAYBE_SAVED)
+    return await readAgain(queryClient, sessionQuery(slug, id))
+  } catch (error) {
+    if (error instanceof AccountChangedError) throw error
+    return null
+  }
+}
+
+/** Kept outside the screen, because who closes the session can be led to another one before the answer. */
+const reminderKey = (id: Session["id"]) => ["closed-here", id]
+
+/** Whether this person has just closed the session here, and was not reminded of who is not rated yet. */
+export function useClosingReminder(id: Session["id"]) {
+  const queryClient = useQueryClient()
+  const { data: isDue = false } = useQuery<boolean>({ queryKey: reminderKey(id), queryFn: skipToken })
+  return { isDue, settle: () => void queryClient.setQueryData(reminderKey(id), false) }
+}

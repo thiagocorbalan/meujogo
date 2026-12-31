@@ -1,4 +1,4 @@
-import { useId } from "react"
+import { useId, type ReactNode } from "react"
 import type { Session } from "@meujogo/shared"
 import { Icon } from "@meujogo/ui/components/icon"
 import { Hero, HeroAction, HeroNumber } from "@meujogo/ui/components/mj/hero"
@@ -54,10 +54,10 @@ export function NextMatchHero({ session, next, blockedReason, isStarting, isBusy
   )
 }
 
-/** Every match was played, and there is nothing else to start. */
-export function LastMatchHero({ session }: { session: Session }) {
+/** Every match was played, and all that is left is the action that closes the session. */
+export function LastMatchHero({ session, action }: { session: Session; action: ReactNode }) {
   return (
-    <Hero action={<HeroAction disabled>Encerrar a sessão</HeroAction>}>
+    <Hero action={action}>
       <MatchCount value={session.matches.length} total={session.plannedMatches} label="partidas jogadas" />
       <LastResult session={session} />
     </Hero>

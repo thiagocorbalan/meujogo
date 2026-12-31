@@ -9,6 +9,7 @@ import {
   type Session,
   type StartMatchRequest,
 } from "@meujogo/shared"
+import { withdrawActions } from "@meujogo/ui/components/ui/sonner"
 import {
   queryOptions,
   useIsMutating,
@@ -26,6 +27,7 @@ import { AccountNotConfirmedError } from "../../lib/account-errors"
 import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { courtsKey } from "../courts/court-queries"
 import { groupQuery, isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
+import { refreshPlayers } from "../players/player-queries"
 import { isOpen } from "./session-status"
 
 /** A session as it is kept here, where the time since the last match goes on counting. */
@@ -48,6 +50,7 @@ export const matchKey = (slug: string, sessionId: string, matchId: string) =>
   [...matchesKey(slug, sessionId), matchId] as const
 export const attendanceKey = (slug: string, id: string) => [...sessionsKey(slug), "attendance", id] as const
 export const nextMatchKey = (slug: string, id: string) => [...sessionsKey(slug), "next-match", id] as const
+export const closingPreviewKey = (slug: string, id: string) => [...sessionsKey(slug), "closing-preview", id] as const
 
 /** The game of the tab Jogo, and what a new one would have. */
 export function currentSessionQuery(slug: string) {
@@ -72,6 +75,7 @@ export function sessionQuery(slug: string, id: string) {
     queryFn: async ({ client }) => {
       try {
         const session = await apiGet(sessionPathOf(slug, id), timedSessionSchema)
+        settleClosing(client, slug, session)
         if (!isOpen(session.status)) forgetCurrentSession(client, slug)
         return session
       } catch (error) {
@@ -88,6 +92,15 @@ export function sessionQuery(slug: string, id: string) {
     // Whoever gives up leaves a team until the game starts, and from then on matches start and end all the time.
     staleTime: ({ state }) => (isMoving(state.data?.status) ? 0 : apiQueryDefaults.staleTime),
   })
+}
+
+/** Before a session that has just closed, here or elsewhere, takes the place of the one that was open. */
+function settleClosing(client: QueryClient, slug: string, { id, status }: TimedSession): void {
+  const before = client.getQueryData<TimedSession | null>([...sessionsKey(slug), "detail", id])
+  if (status !== "closed" || !before || !isOpen(before.status)) return
+  withdrawActions()
+  // Everybody who played has another ELO.
+  refreshPlayers(client, slug)
 }
 
 function isMoving(status: GameSessionStatus | undefined): boolean {
@@ -121,6 +134,7 @@ export function sessionKeys(slug: string, id: string): QueryKey[] {
     sessionQuery(slug, id).queryKey,
     attendanceKey(slug, id),
     nextMatchKey(slug, id),
+    closingPreviewKey(slug, id),
     currentSessionQuery(slug).queryKey,
   ]
 }
@@ -242,6 +256,7 @@ export async function storeSession(queryClient: QueryClient, slug: string, sessi
   if (!isStillSignedIn(queryClient, sender)) return
   await queryClient.cancelQueries({ queryKey })
   if (!isStillSignedIn(queryClient, sender)) return
+  settleClosing(queryClient, slug, session)
   queryClient.setQueryData(queryKey, session)
   void queryClient.invalidateQueries({ queryKey: attendanceKey(slug, session.id) })
   void queryClient.invalidateQueries({ queryKey: nextMatchKey(slug, session.id) })

@@ -94,12 +94,13 @@ describe("what the screen shows", () => {
     expect(api.reads()).toEqual([])
   })
 
-  test("after the last match there is nothing to start, and the session cannot be closed from here yet", async () => {
+  test("after the last match there is nothing to start, and all that is left is to close the session", async () => {
     const over = nextMatchOf({ step: "limit_reached", suggestion: null, waitingTeams: [] })
     await open(over, { plannedMatches: 1 })
 
     expect(hero()).toContain("1 de 1partidas jogadas")
-    expect((button("Encerrar a sessão") as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByRole("button", { name: /^Começar/ })).toBeNull()
+    expect(button("Encerrar a sessão")).toBeDefined()
     expect(card()).toBeUndefined()
   })
 

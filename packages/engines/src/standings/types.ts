@@ -10,7 +10,10 @@ export interface ScorerMatch extends MatchScore {
   readonly id: string
 }
 
-/** One stay on the field: who left and came back has two in the match. */
+/**
+ * One stay on the field: who left and came back has two in the match, and they come in the
+ * order they were recorded.
+ */
 export interface Participation {
   readonly matchId: string
   readonly playerId: string

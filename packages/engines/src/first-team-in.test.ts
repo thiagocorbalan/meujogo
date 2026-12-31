@@ -10,12 +10,12 @@ describe("firstTeamIn", () => {
     expect(firstTeamIn([second, first])).toBe("B")
   })
 
-  it("is the smallest team id when the entries are at the same second", () => {
+  it("is the one recorded first when the entries are at the same second", () => {
     const one = { teamId: "A", enteredAtS: 60 }
     const other = { teamId: "B", enteredAtS: 60 }
 
     expect(firstTeamIn([one, other])).toBe("A")
-    expect(firstTeamIn([other, one])).toBe("A")
+    expect(firstTeamIn([other, one])).toBe("B")
   })
 
   it("compares the seconds as numbers", () => {

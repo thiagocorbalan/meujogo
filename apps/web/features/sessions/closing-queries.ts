@@ -77,10 +77,9 @@ export function useCloseSession(slug: string, id: string, email: string) {
     mutationFn: async () => {
       const isInDoubt = queryClient.getQueryData<ClosingOutcome>(outcomeKey(id)) === "in_doubt"
       await confirmAccount(queryClient, email, isInDoubt ? MAYBE_SAVED : NOT_CLOSED_TEXT)
-      const session = await closeSession(queryClient, { slug, id, email })
+      const session = await closeSession(queryClient, { slug, id, email, isInDoubt })
       // Not in `onSuccess`, because the screen that asked can be gone by then.
       if (!isStillSignedIn(queryClient, email)) return
-      noteOutcome(queryClient, id, "due")
       await storeSession(queryClient, slug, session, email)
     },
     networkMode: "always",
@@ -91,20 +90,36 @@ export function useCloseSession(slug: string, id: string, email: string) {
   })
 }
 
-type Closing = { slug: string; id: string; email: string }
+type Closing = {
+  slug: string
+  id: string
+  email: string
+  /** Whether an earlier try got no answer. */
+  isInDoubt: boolean
+}
 
 async function closeSession(queryClient: QueryClient, closing: Closing): Promise<TimedSession> {
   const { slug, id } = closing
   try {
-    return await apiWrite("POST", `${sessionPathOf(slug, id)}/close`, timedSessionSchema)
+    const session = await apiWrite("POST", `${sessionPathOf(slug, id)}/close`, timedSessionSchema)
+    noteClosed(queryClient, closing)
+    return session
   } catch (error) {
     if (!(error instanceof Error) || !mayHaveClosed(error) || !isStillSignedIn(queryClient, closing.email)) throw error
     // Before looking, because it can be another read, much later, that finds the session closed.
     noteOutcome(queryClient, id, "in_doubt")
     const session = await findSession(queryClient, closing)
     if (session?.status !== "closed") throw error
+    noteClosed(queryClient, { ...closing, isInDoubt: true })
     return session
   }
+}
+
+/** After a doubt the reminder can already have been open, over a session that another read found closed. */
+function noteClosed(queryClient: QueryClient, { id, email, isInDoubt }: Closing): void {
+  if (!isStillSignedIn(queryClient, email)) return
+  const wasReminded = isInDoubt && queryClient.getQueryData<ClosingOutcome>(outcomeKey(id)) === "settled"
+  if (!wasReminded) noteOutcome(queryClient, id, "due")
 }
 
 /** The session as it is now, or `null` when that cannot be known. */

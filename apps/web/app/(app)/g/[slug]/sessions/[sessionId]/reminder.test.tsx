@@ -36,7 +36,6 @@ vi.mock("next/navigation", () => ({
 }))
 vi.mock("../../../../../../lib/auth-client", () => ({ authClient: auth }))
 
-
 beforeEach(() => {
   vi.useFakeTimers()
   vi.stubGlobal("scrollTo", vi.fn())
@@ -229,6 +228,46 @@ describe("when nobody knows whether the try closed the session", () => {
 
     expect(question()?.textContent).toContain("Não deu para confirmar se a sessão foi encerrada. Tenta de novo.")
     expect(question()?.textContent).not.toContain("Nada foi aplicado")
+  })
+
+  /** Another read finds the session closed while the try goes on. */
+  async function seeItClosed({ queryClient, has }: Awaited<ReturnType<typeof ask>>) {
+    has.session = closed
+    await queryClient.refetchQueries({ queryKey: ["groups", SLUG, "sessions", "detail"] })
+    await wait()
+  }
+
+  test("left for later while the session is still looked for, the reminder does not come back", async () => {
+    const api = await ask({ preview: seven })
+    let findAccount: (answer: unknown) => void = () => {}
+    api.handlers[ROUTES.close] = () => {
+      auth.getSession.mockReturnValueOnce(new Promise((resolve) => (findAccount = resolve)))
+      return lost()
+    }
+    await confirm()
+    await seeItClosed(api)
+    await tap("Depois")
+    expect(reminder()).toBeNull()
+
+    findAccount({ data: SESSION, error: null })
+    await wait()
+    expect(reminder()).toBeNull()
+  })
+
+  test("left for later while a second try waits for its answer, the reminder does not come back", async () => {
+    const api = await closeInTheDark()
+    await hear()
+    await wait()
+    const answer = later()
+    api.handlers[ROUTES.close] = () => answer.response
+    await confirm()
+    await seeItClosed(api)
+    await tap("Depois")
+    expect(reminder()).toBeNull()
+
+    answer.answer(Response.json(closed))
+    await wait()
+    expect(reminder()).toBeNull()
   })
 
   test("a failure of the API after saving is looked into before anything is said", async () => {

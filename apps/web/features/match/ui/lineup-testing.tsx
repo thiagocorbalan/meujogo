@@ -28,11 +28,16 @@ const LEO = attendancePlayerOf({ name: "Léo", status: "injured" })
 
 const PEOPLE = [playing(KEEPER, null), playing(ANA, yellow.id), playing(CAIO, red.id), ...Object.values(OUTSIDE), LEO]
 
-type Opening = { mode?: Session["config"]["goalkeeperMode"]; role?: GroupRole; match?: Partial<Match> }
+type Opening = {
+  mode?: Session["config"]["goalkeeperMode"]
+  fieldPlayersPerTeam?: number
+  role?: GroupRole
+  match?: Partial<Match>
+}
 
 /** The match, with Rey waiting to defend the Time Preto. */
-export async function openLineup({ mode = "per_team", role = "moderator", match = {} }: Opening = {}) {
-  const session = { ...SESSION, config: { ...SESSION.config, goalkeeperMode: mode } }
+export async function openLineup({ mode = "per_team", fieldPlayersPerTeam = 5, role = "moderator", match = {} }: Opening = {}) {
+  const session = { ...SESSION, config: { ...SESSION.config, goalkeeperMode: mode, fieldPlayersPerTeam } }
   const api = await openMatch(matchWith([], { reservedGoalkeeperIds: [OUTSIDE.REY.id], ...match }), { role, session })
   api.handlers[ROUTES.attendance] = () => Response.json(attendanceOf({ players: PEOPLE }))
   const unanswered = () => new Promise<Response>(() => {})

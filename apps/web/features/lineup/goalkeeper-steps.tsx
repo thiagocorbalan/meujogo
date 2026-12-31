@@ -38,7 +38,7 @@ type GoalkeeperStepsProps = {
   onDraft: (draft: GoalkeeperDraft) => void
   goals: readonly GoalOption[]
   candidatesFor: (goal: GoalOption) => readonly PickerSection[]
-  /** Who can take the line in the place of that player. `null` for who does not leave it. */
+  /** Who can take the line when that player goes to the goal. `null` when there is no place in it. */
   replacementsFor: (goal: GoalOption, inPlayerId: string) => readonly PickerSection[] | null
   /** Whether the team can go on with one less in the line. */
   canPlayShort: boolean
@@ -50,14 +50,16 @@ type GoalkeeperStepsProps = {
 
 export type GoalkeeperStep = "goalkeeper" | "replacement"
 
-/** Goes back by itself when who was chosen can no longer go to the goal. */
+/** Goes back by itself when who was chosen can no longer go to the goal, or leaves no place in the line. */
 export function goalkeeperStepOf({
   draft: { goalKey, inPlayerId },
   goals,
   candidatesFor,
-}: Pick<GoalkeeperStepsProps, "draft" | "goals" | "candidatesFor">): GoalkeeperStep {
+  replacementsFor,
+}: Pick<GoalkeeperStepsProps, "draft" | "goals" | "candidatesFor" | "replacementsFor">): GoalkeeperStep {
   const goal = goals.find(({ key }) => key === goalKey)
-  return goal && inPlayerId !== undefined && isAmong(candidatesFor(goal), inPlayerId) ? "replacement" : "goalkeeper"
+  if (!goal || inPlayerId === undefined || !isAmong(candidatesFor(goal), inPlayerId)) return "goalkeeper"
+  return replacementsFor(goal, inPlayerId) ? "replacement" : "goalkeeper"
 }
 
 /** Who the person saw in the goal is told to leave, and so does not go in, even out of it by now. */
@@ -65,7 +67,7 @@ function withoutKeeper(sections: readonly PickerSection[], keeper: GoalkeeperDra
   return sections.map((section) => ({ ...section, players: section.players.filter(({ id }) => id !== keeper?.id) }))
 }
 
-/** Which goal, who goes to it and, for who leaves the line, who takes their place. */
+/** Which goal, who goes to it and, when the line has a place, who takes it. */
 export function GoalkeeperSteps(props: GoalkeeperStepsProps) {
   const { draft, onDraft, goals, candidatesFor, replacementsFor, canPlayShort, isSaving, failure, onSubmit } = props
   const goal = goals.find(({ key }) => key === draft.goalKey)

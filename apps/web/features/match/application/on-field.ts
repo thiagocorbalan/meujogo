@@ -1,3 +1,4 @@
+import { stayAt } from "@meujogo/engines"
 import type { Match, MatchEvent, MatchTeam } from "@meujogo/shared"
 
 type Field = Pick<Match, "teams">
@@ -12,14 +13,9 @@ export function matchAt<Shown extends Pick<Match, "teams" | "participations" | "
   minuteS: MatchEvent["minuteS"]
 ): Shown {
   const { teams, participations, people } = match
-  const stays = participations
-    .filter(({ enteredAtS, leftAtS }) => minuteS === null || (enteredAtS <= minuteS && minuteS <= (leftAtS ?? Infinity)))
-    .toSorted((one, other) => one.enteredAtS - other.enteredAtS)
-  // Who left and came back, or went to the goal, is where they were last.
-  const lastStays = new Map(stays.map((stay) => [stay.playerId, stay]))
   const withWhoPlayed = (team: MatchTeam): MatchTeam => {
     const players = people.flatMap((player) => {
-      const stay = lastStays.get(player.id)
+      const stay = stayAt(participations, player.id, minuteS)
       return stay?.teamId === team.id ? [{ ...player, role: stay.role }] : []
     })
     return {

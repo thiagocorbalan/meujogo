@@ -1,9 +1,8 @@
 import {
   goalkeeperFallbacks,
-  originOf,
+  sessionPlayerOf,
   type FieldTeams,
   type GoalkeeperAssignment,
-  type SessionPlayer,
   type Squad,
 } from "@meujogo/engines"
 import type { AttendancePlayer, NextMatch } from "@meujogo/shared"
@@ -58,24 +57,6 @@ function candidatesOf({ pair, goals, squad, players }: NextNight, { slot }: Goal
         replacementId: replacement?.id,
       })
     )
-  const situations = players.map(({ id }) => situationOf(id, squad, pair))
+  const situations = players.map(({ id }) => sessionPlayerOf(id, squad, { teams: pair }))
   return goalkeeperFallbacks({ slot, match: pair, players: situations, assignments })
-}
-
-function situationOf(id: string, squad: Squad, { teamAId, teamBId }: FieldTeams): SessionPlayer {
-  const origin = originOf(squad, id, null)
-  switch (origin?.from) {
-    case "team": {
-      const { teamId } = origin
-      return teamId === teamAId || teamId === teamBId
-        ? { id, situation: "on_field", teamId }
-        : { id, situation: "waiting_team" }
-    }
-    case "goalkeepers":
-      return { id, situation: "available_goalkeeper" }
-    case "queue":
-      return { id, situation: "queue" }
-    default:
-      return { id, situation: "unavailable" }
-  }
 }

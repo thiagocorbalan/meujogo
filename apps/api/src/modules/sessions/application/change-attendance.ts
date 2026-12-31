@@ -18,6 +18,8 @@ import {
   type AttendanceRecorder,
   type Author,
 } from "./attendance-recorder.js"
+import { listOnField } from "./on-field.js"
+import type { MatchReader } from "./ports/match-store.js"
 import type { PlayerRef, PlayerRegistry } from "./ports/player-registry.js"
 import type { OpenSessionsLock } from "./ports/session-lock.js"
 import type { SessionRef } from "./session-ref.js"
@@ -37,6 +39,7 @@ export class ChangeAttendance {
     private readonly sessions: OpenSessionsLock,
     private readonly registry: PlayerRegistry,
     private readonly recorder: AttendanceRecorder,
+    private readonly matches: MatchReader,
     private readonly now: () => Date,
     private readonly updates: LiveUpdates,
     private readonly openGames: OpenGames
@@ -84,6 +87,11 @@ export class ChangeAttendance {
     }
   > {
     const found = await this.recorder.find(playerRef, session.id)
+    const playerIdsOnField = await listOnField(
+      this.matches,
+      ref,
+      await this.matches.listMatches(ref)
+    )
     const { answer, registration } = resolveAttendance({
       actor,
       request,
@@ -91,6 +99,7 @@ export class ChangeAttendance {
       player: found.player,
       session: toAttendanceSession(session),
       otherGoalkeepers: countOtherGoalkeepers(found, session),
+      isOnField: playerIdsOnField.includes(playerRef.playerId),
     })
     const changes = await this.recorder.record(
       ref,

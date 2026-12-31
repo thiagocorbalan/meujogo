@@ -341,6 +341,7 @@ const attendanceUseCases: Provider[] = [
       OPEN_SESSIONS_LOCK,
       PLAYER_REGISTRY,
       AttendanceRecorder,
+      MATCH_READER,
       LIVE_UPDATES,
       OPEN_GAMES,
     ],
@@ -349,6 +350,7 @@ const attendanceUseCases: Provider[] = [
       sessions: OpenSessionsLock,
       registry: PlayerRegistry,
       recorder: AttendanceRecorder,
+      matches: MatchReader,
       updates: LiveUpdates,
       openGames: OpenGames
     ) =>
@@ -357,6 +359,7 @@ const attendanceUseCases: Provider[] = [
         sessions,
         registry,
         recorder,
+        matches,
         now,
         updates,
         openGames

@@ -131,9 +131,10 @@ export function describeMine(
     readonly userId: string
     readonly actor: AttendanceActor
     readonly now: Date
+    readonly playerIdsOnField: readonly string[]
   }
 ): MyAttendance | null {
-  const { actor, now, userId } = reader
+  const { actor, now, userId, playerIdsOnField } = reader
   const player = roster.players.find((candidate) => candidate.userId === userId)
   if (!player) return null
   const situation = {
@@ -142,6 +143,7 @@ export function describeMine(
     player,
     session: toAttendanceSession(session),
     otherGoalkeepers: 0,
+    isOnField: playerIdsOnField.includes(player.id),
   }
   return {
     playerId: player.id,

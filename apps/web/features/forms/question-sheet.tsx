@@ -1,8 +1,8 @@
 import { useRef, type ReactNode } from "react"
 import { Sheet, SheetContent } from "@meujogo/ui/components/ui/sheet"
-import { useSettled } from "../../../lib/use-settled"
+import { useSettled } from "../../lib/use-settled"
 
-type MatchSheetProps = {
+type QuestionSheetProps = {
   isOpen: boolean
   /** The question on the screen, when there is more than one. */
   step?: string
@@ -13,7 +13,7 @@ type MatchSheetProps = {
 }
 
 /** A question about what happened on the field. Closed without an answer, it records nothing. */
-export function MatchSheet({ isOpen, step = "", onClose, finalFocus, children }: MatchSheetProps) {
+export function QuestionSheet({ isOpen, step = "", onClose, finalFocus, children }: QuestionSheetProps) {
   const contentRef = useRef<HTMLDivElement>(null)
   // The outside takes the place of the row that was tapped, when the next question is shorter.
   const settled = useSettled(`${String(isOpen)} ${step}`)

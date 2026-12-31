@@ -12,6 +12,7 @@ import {
   type MyAttendance,
   type OpenSpot,
 } from "./attendance-view.js"
+import { listOnField } from "./on-field.js"
 import type { RosterReader } from "./ports/attendance-roster.js"
 import type { MatchReader } from "./ports/match-store.js"
 import type { SessionFinder } from "./ports/session-finder.js"
@@ -47,11 +48,14 @@ export class GetAttendance {
     if (!session) throw new NotFoundError()
     const roster = await this.rosters.read(ref)
     const matches = await this.matches.listMatches(ref)
+    const playerIdsOnField = await listOnField(this.matches, ref, matches)
     return {
       players: listPlayers(roster),
       counter: countAttendance(roster, session),
       openSpots: findOpenSpots(roster, session, teamIdsOnField(matches)),
-      me: describeMine(roster, session, { userId, actor: actorOf(role), now }),
+      me: describeMine(roster, session, {
+        ...{ userId, actor: actorOf(role), now, playerIdsOnField },
+      }),
       serverNow: now,
     }
   }

@@ -109,7 +109,9 @@ export class MatchCorrectionsController {
     @Param("eventId", UuidParamPipe) eventId: string
   ): Promise<MatchResponse> {
     const ref = { groupId, sessionId, matchId }
-    await this.deleteEvent.execute({ ...ref, eventId, userId: user.id })
+    await this.deleteEvent
+      .execute({ ...ref, eventId, userId: user.id })
+      .catch(throwAsInvalidEventField)
     return this.presenter.show(ref, user)
   }
 }

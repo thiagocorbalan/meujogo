@@ -3,13 +3,16 @@ import type { MatchEvent } from "@meujogo/shared"
 import { ListGroup } from "@meujogo/ui/components/mj/list"
 import { TimelineRow } from "@meujogo/ui/components/mj/timeline-row"
 import { Button } from "@meujogo/ui/components/ui/button"
-import { iconPath } from "@meujogo/ui/icons"
+import { deviceNow } from "../../../lib/device-clock"
 import { SheetStep } from "../../forms/sheet-step"
+import { isOfLineup } from "../application/command-of"
+import type { CorrectableEvent } from "../application/event-draft"
 import type { ReceivedMatch } from "../application/match-gateway"
-import { assistantsOf, teamsOf } from "../application/on-field"
+import { assistantsOf, matchAt, teamsOf } from "../application/on-field"
 import { timelineOf } from "../application/timeline-of"
 import { FieldPlayerPicker } from "./field-player-picker"
-import { MatchSheet } from "./match-sheet"
+import { eventIcon } from "./event-icon"
+import { QuestionSheet } from "../../forms/question-sheet"
 import { eventText, isPenaltyGoal, minuteLabel } from "./match-texts"
 
 type TimelineTabProps = {
@@ -17,8 +20,8 @@ type TimelineTabProps = {
   /** Whether the reader is offered to complete a goal that has no assist. */
   canComplete: (event: MatchEvent) => boolean
   onComplete: (goal: MatchEvent, assistPlayerId: string) => void
-  canCorrect: (event: MatchEvent) => boolean
-  onCorrect: (event: MatchEvent) => void
+  canCorrect: (event: CorrectableEvent) => boolean
+  onCorrect: (event: CorrectableEvent) => void
   onAskingAssist: (isAsking: boolean) => void
 }
 
@@ -46,7 +49,7 @@ export function TimelineTab({ match, canComplete, onComplete, canCorrect, onCorr
             match={match}
             event={event}
             onAsk={canComplete(event) ? () => setGoalId(event.id) : undefined}
-            onCorrect={canCorrect(event) ? () => onCorrect(event) : undefined}
+            onCorrect={!isOfLineup(event) && canCorrect(event) ? () => onCorrect(event) : undefined}
           />
         ))}
       </ListGroup>
@@ -73,7 +76,7 @@ function EventRow({ match, event, onAsk, onCorrect }: EventRowProps) {
       hex={team.colorHex}
       teamName={team.name}
       minute={event.minuteS === null ? undefined : minuteLabel(event.minuteS)}
-      icon={iconPath(event.type === "missed_penalty" ? "penalty" : "goal")}
+      icon={eventIcon(event)}
       mark={isPenaltyGoal(event) ? "pen" : undefined}
       action={
         onAsk ? (
@@ -103,12 +106,12 @@ function AssistSheet({ match, goal, onChoose, onClose }: AssistSheetProps) {
   const team = teamsOf(match).find(({ id }) => id === shown?.teamId)
 
   return (
-    <MatchSheet isOpen={goal !== undefined} onClose={onClose}>
+    <QuestionSheet isOpen={goal !== undefined} onClose={onClose}>
       {shown && team ? (
         <SheetStep title="Assistência de?" description={eventText(match, shown)}>
           <FieldPlayerPicker
             label="Assistência de?"
-            teams={[{ ...team, players: assistantsOf(match, shown) }]}
+            teams={[{ ...team, players: assistantsOf(matchAt(match, shown.minuteS, deviceNow()), shown) }]}
             onChoose={(playerId) => {
               if (!goal) return
               onChoose(goal, playerId)
@@ -117,6 +120,6 @@ function AssistSheet({ match, goal, onChoose, onClose }: AssistSheetProps) {
           />
         </SheetStep>
       ) : null}
-    </MatchSheet>
+    </QuestionSheet>
   )
 }

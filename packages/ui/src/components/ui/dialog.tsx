@@ -3,10 +3,12 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
 
 import { Button } from "@meujogo/ui/components/ui/button"
+import { useModalClose } from "@meujogo/ui/lib/modal-close"
 import { Icon } from "@meujogo/ui/components/icon"
 import { mdiClose } from "@mdi/js"
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
+  useModalClose(props.open)
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
 }
 

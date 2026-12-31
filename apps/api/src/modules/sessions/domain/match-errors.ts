@@ -42,6 +42,15 @@ export class PlayerNotOnFieldError extends DomainError {
   readonly code = "player_not_on_field"
 }
 
+/** Injured, on the field, of a team that plays, or no longer where the screen showed. */
+export class PlayerNotAvailableError extends DomainError {
+  readonly code = "player_not_available"
+}
+
+export class SecondGoalkeeperError extends DomainError {
+  readonly code = "second_goalkeeper"
+}
+
 export class AssistNotAllowedError extends DomainError {
   readonly code = "assist_not_allowed"
 }
@@ -71,6 +80,10 @@ export type MatchRequestField =
   | "playedS"
   | "pausedForS"
   | "minuteS"
+  | "type"
+  | "slot"
+  | "replacementPlayerId"
+  | "eventId"
 
 /** Something that a device in step with the server would not send. */
 export class InvalidMatchRequestError extends DomainError {

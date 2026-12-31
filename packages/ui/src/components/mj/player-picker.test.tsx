@@ -90,3 +90,13 @@ it("without the search, has only the people", () => {
   expect(screen.queryByRole("searchbox")).toBeNull()
   expect(shownNames()).toEqual(["JJoão", "DDudu", "MMarcão"])
 })
+
+it("keeps who cannot be chosen in the list, with the reason", () => {
+  const goalkeeper = { id: "ma", name: "Marcão", initials: "M", meta: "Use Trocar goleiro", disabled: true }
+  const onChoose = open({ sections: [{ title: "Goleiros", players: [goalkeeper] }] })
+  const row = screen.getByRole("button", { name: /Marcão.*Use Trocar goleiro/ })
+  fireEvent.click(row)
+
+  expect(row.getAttribute("aria-disabled")).toBe("true")
+  expect(onChoose).not.toHaveBeenCalled()
+})

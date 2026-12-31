@@ -1,10 +1,12 @@
 import type { Match, MatchEvent, MatchTeam, TiebreakRequest } from "@meujogo/shared"
+import { enteredText, goalNameOf, inGoalText, injuredText } from "../../lineup/lineup-texts"
 import { displayName } from "../../players/player-names"
-import type { EventIntent } from "../application/command-of"
+import { isOfLineup, type EventIntent, type LineupIntent } from "../application/command-of"
 import type { FailedCommand } from "../application/command-store"
 import type { EventChange } from "../application/event-change"
 import type { GatewayCommand } from "../application/match-gateway"
 import { teamsOf } from "../application/on-field"
+import type { NightSquad } from "../../lineup/squad"
 import { chronological } from "../application/timeline-of"
 
 /** "2'", as in football: the 1st minute goes until second 59. */
@@ -12,10 +14,8 @@ export function minuteLabel(minuteS: number): string {
   return `${String(Math.floor(minuteS / 60) + 1)}'`
 }
 
-export function playerNameIn(match: Pick<Match, "teams">, playerId: string): string {
-  const player = teamsOf(match)
-    .flatMap(({ players }) => players)
-    .find(({ id }) => id === playerId)
+export function playerNameIn({ people }: Pick<Match, "people">, playerId: string): string {
+  const player = people.find(({ id }) => id === playerId)
   return player ? displayName(player) : "Jogador"
 }
 
@@ -33,8 +33,10 @@ export function isPenaltyGoal(event: MatchEvent): boolean {
   return event.type === "goal" && event.isPenalty
 }
 
+type Told = Pick<Match, "teams" | "people">
+
 /** Of the timeline. */
-export function eventText(match: Pick<Match, "teams">, event: MatchEvent): string {
+export function eventText(match: Told, event: MatchEvent): string {
   const name = playerNameIn(match, event.playerId)
   const related = event.relatedPlayerId === null ? null : playerNameIn(match, event.relatedPlayerId)
   switch (event.type) {
@@ -46,11 +48,21 @@ export function eventText(match: Pick<Match, "teams">, event: MatchEvent): strin
     case "missed_penalty":
       if (event.result === "off_target") return `Pênalti de ${name} pra fora`
       return `Pênalti de ${name} defendido${related ? ` por ${related}` : ""}`
+    case "substitution":
+      return `Sai ${name}, entra ${related ?? "Jogador"}${CHANGE_REASONS[event.reason]}`
+    case "injury":
+      return `${name} se machucou${related ? ` · entra ${related}` : ""}`
+    case "goalkeeper_change":
+      return inGoalText(name, goalNameOf(event.slot, teamsOf(match)))
   }
 }
 
+const CHANGE_REASONS = { fatigue: " · cansaço", rotation: " · rodízio", none: "" } as const
+
+type Named = EventIntent | LineupIntent | MatchEvent
+
 /** "Gol contra", for what is said about an event, whether it was recorded or only asked for. */
-function kindOf(event: EventIntent | MatchEvent): string {
+function kindOf(event: Named): string {
   switch (event.type) {
     case "goal":
       return event.isPenalty ? "gol de pênalti" : "gol"
@@ -58,14 +70,31 @@ function kindOf(event: EventIntent | MatchEvent): string {
       return "gol contra"
     case "missed_penalty":
       return "pênalti"
+    case "substitution":
+      return "troca"
+    case "injury":
+      return "lesão"
+    case "goalkeeper_change":
+      return "troca de goleiro"
   }
 }
 
-export const undoneText = (event: EventIntent | MatchEvent, name: string) => `${capitalized(kindOf(event))} de ${name} desfeito.`
+/** Whom an event is said to be of. */
+export function subjectIdOf(event: Named): string {
+  return "playerId" in event ? event.playerId : event.type === "goalkeeper_change" ? event.inPlayerId : event.outPlayerId
+}
+
+/** "Troca de Guga". The one of the goalkeeper is of the goal, and not of a player. */
+function namedOf(event: Named, name: string): string {
+  return event.type === "goalkeeper_change" ? kindOf(event) : `${kindOf(event)} de ${name}`
+}
+
+export const undoneText = (event: Named, name: string) =>
+  `${capitalized(namedOf(event, name))} ${isOfLineup(event) ? "desfeita" : "desfeito"}.`
 
 /** "Desfazer o gol de Guga?" */
-export function questionAbout(verb: string, match: Pick<Match, "teams">, event: MatchEvent): string {
-  return `${verb} o ${kindOf(event)} de ${playerNameIn(match, event.playerId)}?`
+export function questionAbout(verb: string, match: Pick<Match, "people">, event: MatchEvent): string {
+  return `${verb} ${isOfLineup(event) ? "a" : "o"} ${namedOf(event, playerNameIn(match, event.playerId))}?`
 }
 
 function capitalized(text: string): string {
@@ -84,16 +113,27 @@ export function noticeOf(intent: EventIntent, name: string): string {
   }
 }
 
+/** The same for who changed on the field. */
+export function lineupNoticeOf(match: Told, intent: LineupIntent): string {
+  const nameOf = (playerId: string) => playerNameIn(match, playerId)
+  if (intent.type === "goalkeeper_change") return `${inGoalText(nameOf(intent.inPlayerId), goalNameOf(intent.slot, teamsOf(match)))}.`
+  const { outPlayerId, inPlayerId } = intent
+  return inPlayerId === undefined ? injuredText(nameOf(outPlayerId)) : enteredText(nameOf(inPlayerId), nameOf(outPlayerId))
+}
+
 const VOIDED_BY_ADMIN_TEXT = "Esse lance já foi mexido pelo admin."
 
-type Failure = Pick<FailedCommand, "command" | "mayBeWritten">
+type Failure = Pick<FailedCommand, "command" | "mayBeWritten"> & {
+  /** Who was asked to come in may not be in the match. */
+  readonly squad?: NightSquad | undefined
+}
 
-type ToldMatch = Pick<Match, "teams" | "number" | "events" | "voidedEventIds">
+type ToldMatch = Pick<Match, "people" | "number" | "events" | "voidedEventIds">
 
 /** Without an answer, only the match can tell whether it worked. */
-export function failureText(match: ToldMatch, { command, mayBeWritten }: Failure, reason: string): string {
+export function failureText(match: ToldMatch, { command, mayBeWritten, squad }: Failure, reason: string): string {
   if (command.type === "undo" && !mayBeWritten && match.voidedEventIds.includes(command.targetId)) return VOIDED_BY_ADMIN_TEXT
-  const { subject, done, whereToCheck } = failedOf(match, command)
+  const { subject, done, whereToCheck } = failedOf({ ...match, people: [...match.people, ...(squad?.players ?? [])] }, command)
   if (mayBeWritten) return `${subject} pode não ter sido ${done}. Ficamos sem resposta: confira ${whereToCheck}.`
   return `${subject} não foi ${done}. ${reason}`
 }
@@ -109,6 +149,12 @@ export function unsentText({ type }: GatewayCommand): string {
       return "A partida não foi encerrada."
     case "undo":
       return "O lance não foi desfeito."
+    case "substitution":
+      return "A troca não foi registrada."
+    case "injury":
+      return "A lesão não foi registrada."
+    case "goalkeeper_change":
+      return "A troca de goleiro não foi registrada."
     default:
       return "O lance não foi registrado."
   }
@@ -127,10 +173,20 @@ function failedOf(match: ToldMatch, command: GatewayCommand) {
       const subject = `Assistência de ${playerNameIn(match, command.assistPlayerId)}`
       return { subject, done: "registrada", whereToCheck: "a linha do tempo" }
     }
+    case "substitution": {
+      const subject = `Troca de ${playerNameIn(match, command.outPlayerId)} por ${playerNameIn(match, command.inPlayerId)}`
+      return { subject, done: "registrada", whereToCheck: "a linha do tempo" }
+    }
+    case "injury": {
+      const subject = `Lesão de ${playerNameIn(match, command.outPlayerId)}`
+      return { subject, done: "registrada", whereToCheck: "a linha do tempo" }
+    }
+    case "goalkeeper_change":
+      return { subject: "Troca de goleiro", done: "registrada", whereToCheck: "a linha do tempo" }
     case "undo": {
       const event = match.events.find(({ id }) => id === command.targetId)
-      const subject = event ? `${capitalized(kindOf(event))} de ${playerNameIn(match, event.playerId)}` : "O lance"
-      return { subject, done: "desfeito", whereToCheck: "a linha do tempo" }
+      const subject = event ? capitalized(namedOf(event, playerNameIn(match, event.playerId))) : "O lance"
+      return { subject, done: event && isOfLineup(event) ? "desfeita" : "desfeito", whereToCheck: "a linha do tempo" }
     }
     case "pause":
       return { subject: "A pausa", done: "registrada", whereToCheck: "o cronômetro" }
@@ -146,7 +202,7 @@ export const CHANGED_ELSEWHERE_TEXT = "Esse lance já foi mexido em outro aparel
 export const EARLIER_LANDED_TEXT = "O envio anterior deu certo. Feche e confira a linha do tempo."
 
 /** What the admin did to the events. */
-export function changedText(match: Pick<Match, "teams">, change: EventChange): string {
+export function changedText(match: Pick<Match, "people">, change: EventChange): string {
   switch (change.type) {
     case "correct":
       return "Lance corrigido. Placar recalculado."

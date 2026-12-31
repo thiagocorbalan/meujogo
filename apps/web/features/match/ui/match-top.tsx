@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useRef, type ReactNode, type Ref } from "react"
 import { useRouter } from "next/navigation"
 import type { Match, MatchTeam } from "@meujogo/shared"
 import { HeaderButton, ImmersiveBlock, ImmersiveHeader } from "@meujogo/ui/components/mj/header"
@@ -44,14 +44,48 @@ export function MatchHeader({ groupName, parentPath, number, session, action }: 
   )
 }
 
-export function MatchMenu({ sessionPath }: { sessionPath: string }) {
+type MatchMenuProps = {
+  sessionPath: string
+  /** Missing while nobody can be changed. */
+  onSubstitute?: () => void
+  /** Missing also in a game without goalkeepers. */
+  onChangeGoalkeeper?: () => void
+  triggerRef?: Ref<HTMLButtonElement>
+}
+
+export function MatchMenu({ sessionPath, onSubstitute, onChangeGoalkeeper, triggerRef }: MatchMenuProps) {
   const router = useRouter()
+  const hasOpenedSheetRef = useRef(false)
+  const opening = (open: () => void) => () => {
+    hasOpenedSheetRef.current = true
+    open()
+  }
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(isOpen) => {
+        if (isOpen) hasOpenedSheetRef.current = false
+      }}
+    >
       <DropdownMenuTrigger
+        ref={triggerRef}
         render={<HeaderButton tone="immersive" icon={iconPath("more-vertical")} label="Mais opções" />}
       />
-      <DropdownMenuContent align="end" className="min-w-44">
+      <DropdownMenuContent
+        align="end"
+        className="min-w-44"
+        // The menu goes away after the sheet is there, and would take the focus out of it.
+        finalFocus={() => !hasOpenedSheetRef.current}
+      >
+        {onSubstitute ? (
+          <DropdownMenuItem className="min-h-11" onClick={opening(onSubstitute)}>
+            Substituir jogador
+          </DropdownMenuItem>
+        ) : null}
+        {onChangeGoalkeeper ? (
+          <DropdownMenuItem className="min-h-11" onClick={opening(onChangeGoalkeeper)}>
+            Trocar goleiro
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem className="min-h-11" onClick={() => router.push(sessionPath)}>
           Ver a sessão
         </DropdownMenuItem>

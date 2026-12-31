@@ -21,7 +21,9 @@ import { AttendanceRecorder } from "./application/attendance-recorder.js"
 import { BetweenMatchesReader } from "./application/between-matches.js"
 import { CancelSession } from "./application/cancel-session.js"
 import { ChangeAttendance } from "./application/change-attendance.js"
+import { ChangeLineup } from "./application/change-lineup.js"
 import { ChangeMatchClock } from "./application/change-match-clock.js"
+import { ChangeNextGoalkeeper } from "./application/change-next-goalkeeper.js"
 import { ChooseQueueTeam } from "./application/choose-queue-team.js"
 import { CorrectEvent } from "./application/correct-event.js"
 import { CorrectedResult } from "./application/corrected-result.js"
@@ -37,6 +39,8 @@ import { GetCurrentSession } from "./application/get-current-session.js"
 import { GetMatch } from "./application/get-match.js"
 import { GetNextMatch } from "./application/get-next-match.js"
 import { GetSession } from "./application/get-session.js"
+import { InjuryLedger } from "./application/injury-ledger.js"
+import { LineupNews } from "./application/lineup-news.js"
 import { LockedMatchLoader } from "./application/locked-match-loader.js"
 import {
   ACCOUNT_ATTENDANCE,
@@ -134,7 +138,10 @@ import { SaveSetup } from "./application/save-setup.js"
 import { SetAssist } from "./application/set-assist.js"
 import { SetPlayerAttendance } from "./application/set-player-attendance.js"
 import { SettleTiebreak } from "./application/settle-tiebreak.js"
+import { SquadLedger } from "./application/squad-ledger.js"
+import { SquadLock } from "./application/squad-lock.js"
 import { StartMatch } from "./application/start-match.js"
+import { SubstituteBetweenMatches } from "./application/substitute-between-matches.js"
 import { TeamMoves } from "./application/team-moves.js"
 import { TellOpenGames } from "./application/tell-open-games.js"
 import { UndoEvent } from "./application/undo-event.js"
@@ -162,6 +169,7 @@ import { RotationController } from "./presentation/rotation.controller.js"
 import { SessionPresenter } from "./presentation/session-presenter.js"
 import { SessionsController } from "./presentation/sessions.controller.js"
 import { SetupController } from "./presentation/setup.controller.js"
+import { SubstitutionsController } from "./presentation/substitutions.controller.js"
 
 // The limit of `randomInt`.
 const SEEDS = 2 ** 48 - 1
@@ -341,6 +349,7 @@ const attendanceUseCases: Provider[] = [
       OPEN_SESSIONS_LOCK,
       PLAYER_REGISTRY,
       AttendanceRecorder,
+      MATCH_READER,
       LIVE_UPDATES,
       OPEN_GAMES,
     ],
@@ -349,6 +358,7 @@ const attendanceUseCases: Provider[] = [
       sessions: OpenSessionsLock,
       registry: PlayerRegistry,
       recorder: AttendanceRecorder,
+      matches: MatchReader,
       updates: LiveUpdates,
       openGames: OpenGames
     ) =>
@@ -357,6 +367,7 @@ const attendanceUseCases: Provider[] = [
         sessions,
         registry,
         recorder,
+        matches,
         now,
         updates,
         openGames
@@ -523,9 +534,12 @@ const matchUseCases: Provider[] = [
   },
   {
     provide: MatchCloser,
-    inject: [MATCH_WRITER, MatchGoalkeepers],
-    useFactory: (writer: MatchWriter, goalkeepers: MatchGoalkeepers) =>
-      new MatchCloser(writer, goalkeepers),
+    inject: [MATCH_READER, MATCH_WRITER, MatchGoalkeepers],
+    useFactory: (
+      reader: MatchReader,
+      writer: MatchWriter,
+      goalkeepers: MatchGoalkeepers
+    ) => new MatchCloser(reader, writer, goalkeepers),
   },
   {
     provide: StartMatch,
@@ -557,13 +571,20 @@ const matchUseCases: Provider[] = [
   },
   {
     provide: GetMatch,
-    inject: [SESSION_FINDER, ROSTER_READER, MATCH_READER, MATCH_EVENT_READER],
+    inject: [
+      SESSION_FINDER,
+      ROSTER_READER,
+      SETUP_READER,
+      MATCH_READER,
+      MATCH_EVENT_READER,
+    ],
     useFactory: (
       sessions: SessionFinder,
       rosters: RosterReader,
+      setups: SetupReader,
       matches: MatchReader,
       events: MatchEventReader
-    ) => new GetMatch(sessions, rosters, matches, events, now),
+    ) => new GetMatch(sessions, rosters, setups, matches, events, now),
   },
   {
     provide: ChangeMatchClock,
@@ -616,12 +637,18 @@ const matchUseCases: Provider[] = [
   },
   {
     provide: LockedMatchLoader,
-    inject: [SESSION_LOCK, MATCH_READER, MATCH_EVENT_READER],
+    inject: [SquadLock, MATCH_READER, MATCH_EVENT_READER],
     useFactory: (
-      sessions: SessionLock,
+      squads: SquadLock,
       matches: MatchReader,
       events: MatchEventReader
-    ) => new LockedMatchLoader(sessions, matches, events, now),
+    ) => new LockedMatchLoader(squads, matches, events, now),
+  },
+  {
+    provide: SquadLock,
+    inject: [SESSION_LOCK, OPEN_SESSIONS_LOCK],
+    useFactory: (sessions: SessionLock, openSessions: OpenSessionsLock) =>
+      new SquadLock(sessions, openSessions),
   },
   {
     provide: RecordEvent,
@@ -655,21 +682,173 @@ const matchUseCases: Provider[] = [
   },
 ]
 
+const lineupUseCases: Provider[] = [
+  {
+    provide: InjuryLedger,
+    inject: [AttendanceRecorder, ATTENDANCE_WRITER, TeamMoves, PLAYER_REGISTRY],
+    useFactory: (
+      recorder: AttendanceRecorder,
+      writer: AttendanceWriter,
+      teamMoves: TeamMoves,
+      registry: PlayerRegistry
+    ) => new InjuryLedger(recorder, writer, teamMoves, registry),
+  },
+  {
+    provide: SquadLedger,
+    inject: [
+      ROSTER_READER,
+      ATTENDANCE_WRITER,
+      TeamMoves,
+      PLAYER_REGISTRY,
+      InjuryLedger,
+    ],
+    useFactory: (
+      rosters: RosterReader,
+      writer: AttendanceWriter,
+      teamMoves: TeamMoves,
+      registry: PlayerRegistry,
+      injuries: InjuryLedger
+    ) => new SquadLedger(rosters, writer, teamMoves, registry, injuries),
+  },
+  {
+    provide: LineupNews,
+    inject: [LIVE_UPDATES, OPEN_GAMES],
+    useFactory: (updates: LiveUpdates, openGames: OpenGames) =>
+      new LineupNews(updates, openGames),
+  },
+  {
+    provide: ChangeLineup,
+    inject: [
+      SessionTransactionRunner,
+      LockedMatchLoader,
+      ROSTER_READER,
+      SETUP_READER,
+      MATCH_WRITER,
+      MATCH_EVENT_WRITER,
+      SquadLedger,
+      LineupNews,
+    ],
+    useFactory: (
+      transactions: TransactionRunner,
+      matches: LockedMatchLoader,
+      rosters: RosterReader,
+      setups: SetupReader,
+      writer: MatchWriter,
+      events: MatchEventWriter,
+      ledger: SquadLedger,
+      news: LineupNews
+    ) =>
+      new ChangeLineup(
+        transactions,
+        matches,
+        rosters,
+        setups,
+        writer,
+        events,
+        ledger,
+        news
+      ),
+  },
+  {
+    provide: SubstituteBetweenMatches,
+    inject: [
+      SessionTransactionRunner,
+      SquadLock,
+      ROSTER_READER,
+      MATCH_READER,
+      SquadLedger,
+      MatchGoalkeepers,
+      LineupNews,
+    ],
+    useFactory: (
+      transactions: TransactionRunner,
+      squads: SquadLock,
+      rosters: RosterReader,
+      matches: MatchReader,
+      ledger: SquadLedger,
+      goalkeepers: MatchGoalkeepers,
+      news: LineupNews
+    ) =>
+      new SubstituteBetweenMatches(
+        transactions,
+        squads,
+        rosters,
+        matches,
+        ledger,
+        goalkeepers,
+        now,
+        news
+      ),
+  },
+  {
+    provide: ChangeNextGoalkeeper,
+    inject: [
+      SessionTransactionRunner,
+      SESSION_LOCK,
+      ROSTER_READER,
+      SETUP_READER,
+      SETUP_WRITER,
+      MATCH_READER,
+      MATCH_EVENT_READER,
+      MATCH_EVENT_WRITER,
+      LIVE_UPDATES,
+    ],
+    useFactory: (
+      transactions: TransactionRunner,
+      sessions: SessionLock,
+      rosters: RosterReader,
+      setups: SetupReader,
+      writer: SetupWriter,
+      matches: MatchReader,
+      events: MatchEventReader,
+      recorder: MatchEventWriter,
+      updates: LiveUpdates
+    ) =>
+      new ChangeNextGoalkeeper(
+        transactions,
+        sessions,
+        rosters,
+        setups,
+        writer,
+        matches,
+        events,
+        recorder,
+        now,
+        updates
+      ),
+  },
+]
+
 const correctionUseCases: Provider[] = [
   {
     provide: UndoEvent,
     inject: [
       SessionTransactionRunner,
       LockedMatchLoader,
+      MATCH_EVENT_READER,
       MATCH_EVENT_WRITER,
-      LIVE_UPDATES,
+      MATCH_WRITER,
+      SquadLedger,
+      LineupNews,
     ],
     useFactory: (
       transactions: TransactionRunner,
       matches: LockedMatchLoader,
-      writer: MatchEventWriter,
-      updates: LiveUpdates
-    ) => new UndoEvent(transactions, matches, writer, updates),
+      reader: MatchEventReader,
+      events: MatchEventWriter,
+      writer: MatchWriter,
+      ledger: SquadLedger,
+      news: LineupNews
+    ) =>
+      new UndoEvent(
+        transactions,
+        matches,
+        reader,
+        events,
+        writer,
+        ledger,
+        news
+      ),
   },
   {
     provide: CorrectedResult,
@@ -898,6 +1077,7 @@ const offeredToOtherModules: Provider[] = [
     MatchesController,
     MatchCorrectionsController,
     RotationController,
+    SubstitutionsController,
   ],
   providers: [
     SessionPresenter,
@@ -909,6 +1089,7 @@ const offeredToOtherModules: Provider[] = [
     ...drawUseCases,
     ...setupUseCases,
     ...matchUseCases,
+    ...lineupUseCases,
     ...correctionUseCases,
     ...rotationUseCases,
     ...offeredToOtherModules,

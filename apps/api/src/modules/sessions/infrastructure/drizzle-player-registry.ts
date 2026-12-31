@@ -48,6 +48,26 @@ export class DrizzlePlayerRegistry implements PlayerRegistry {
       })
   }
 
+  async eraseInjury({
+    groupId,
+    playerId,
+    sessionId,
+    injuredAt,
+  }: Injury): Promise<boolean> {
+    const [erased] = await this.db
+      .delete(playerInjury)
+      .where(
+        and(
+          eq(playerInjury.groupId, groupId),
+          eq(playerInjury.playerId, playerId),
+          eq(playerInjury.sessionId, sessionId),
+          eq(playerInjury.injuredAt, injuredAt)
+        )
+      )
+      .returning({ releasedAt: playerInjury.releasedAt })
+    return erased?.releasedAt === null
+  }
+
   async releaseInjury(
     { groupId, playerId }: PlayerRef,
     releasedAt: Date

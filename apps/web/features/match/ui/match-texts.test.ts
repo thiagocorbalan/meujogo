@@ -1,9 +1,12 @@
-import { expect, test } from "vitest"
+import type { MatchEvent } from "@meujogo/shared"
+import { describe, expect, test } from "vitest"
 import { CommandRefused, type GatewayCommand } from "../application/match-gateway"
 import { exampleMatch, idOf, PLAYERS } from "../application/testing/example"
 import { failureReason } from "../../courts/save-failure"
 import { toAppError } from "./match-errors"
-import { failureText, settledText } from "./match-texts"
+import type { LineupIntent } from "../application/command-of"
+import { exampleSquad, OUTSIDE } from "../application/testing/squad"
+import { eventText, failureText, lineupNoticeOf, questionAbout, settledText, undoneText } from "./match-texts"
 
 const GOAL_ID = idOf(50)
 const { ANA } = PLAYERS
@@ -24,4 +27,70 @@ test.each<[string, GatewayCommand, string]>([
 
 test("a match that may have gone on from here is not told as brought back by somebody else", () => {
   expect(settledText({ status: "in_progress", advancingTeamId: null }, true)).toBe("A partida já voltou.")
+})
+
+describe("who changes on the field", () => {
+  const { GIL, KIM } = OUTSIDE
+  const base = exampleMatch()
+  const match = { ...base, people: [...base.people, ...exampleSquad().players] }
+  const { a } = match.teams
+  const recorded = { id: GOAL_ID, minuteS: 60, teamId: a.id, playerId: ANA, recordedByMe: true }
+  const change = { ...recorded, type: "substitution", relatedPlayerId: GIL, reason: "fatigue", isTemporary: true } as const
+  const inGoal: Extract<MatchEvent, { type: "goalkeeper_change" }> = {
+    ...recorded,
+    type: "goalkeeper_change",
+    slot: { side: "a" },
+    playerId: KIM,
+    relatedPlayerId: null,
+    replacementPlayerId: null,
+    isBetweenMatches: false,
+  }
+
+  test.each<[MatchEvent, string]>([
+    [change, `Sai ${ANA}, entra ${GIL} · cansaço`],
+    [{ ...change, reason: "rotation" }, `Sai ${ANA}, entra ${GIL} · rodízio`],
+    [{ ...change, reason: "none" }, `Sai ${ANA}, entra ${GIL}`],
+    [{ ...recorded, type: "injury", relatedPlayerId: null }, `${ANA} se machucou`],
+    [{ ...recorded, type: "injury", relatedPlayerId: GIL }, `${ANA} se machucou · entra ${GIL}`],
+    [inGoal, `${KIM} no gol do lado A`],
+    [{ ...inGoal, slot: { teamId: a.id } }, `${KIM} no gol do Time Amarelo`],
+  ])("is in the timeline: %#", (event, text) => {
+    expect(eventText(match, event)).toBe(text)
+  })
+
+  test.each<[LineupIntent, string]>([
+    [
+      { type: "substitution", outPlayerId: ANA, inPlayerId: GIL, reason: "none", isTemporary: false },
+      `${GIL} entrou no lugar de ${ANA}.`,
+    ],
+    [{ type: "injury", outPlayerId: ANA, inPlayerId: GIL }, `${GIL} entrou no lugar de ${ANA}.`],
+    [{ type: "injury", outPlayerId: ANA }, `${ANA} se machucou.`],
+    [{ type: "goalkeeper_change", slot: { side: "b" }, inPlayerId: KIM }, `${KIM} no gol do lado B.`],
+  ])("is told right after it: %#", (intent, text) => {
+    expect(lineupNoticeOf(match, intent)).toBe(text)
+  })
+
+  test("is undone in its own gender", () => {
+    expect(questionAbout("Desfazer", match, change)).toBe(`Desfazer a troca de ${ANA}?`)
+    expect(undoneText(change, ANA)).toBe(`Troca de ${ANA} desfeita.`)
+    expect(undoneText(inGoal, KIM)).toBe("Troca de goleiro desfeita.")
+  })
+
+  test("failed, names who did not get into the match", () => {
+    const squad = exampleSquad()
+    const command: GatewayCommand = {
+      type: "substitution",
+      clientEventId: GOAL_ID,
+      playedS: 60,
+      seenPauses: [],
+      outPlayerId: ANA,
+      inPlayerId: GIL,
+      reason: "none",
+      isTemporary: true,
+      squad: { goalkeeperMode: "fixed", reservedGoalkeeperIds: [], players: [] },
+    }
+    expect(failureText(base, { command, mayBeWritten: false, squad }, "Sem conexão.")).toBe(
+      `Troca de ${ANA} por ${GIL} não foi registrada. Sem conexão.`
+    )
+  })
 })

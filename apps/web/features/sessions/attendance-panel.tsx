@@ -16,10 +16,18 @@ import { isOperatorRole } from "./session-roles"
 import { isOpen, isUpcoming } from "./session-status"
 import { useHasPassed } from "./use-has-passed"
 
-type AttendancePanelProps = { group: GroupSummary; session: Session; email: string }
+type AttendancePanelProps = {
+  group: GroupSummary
+  session: Session
+  email: string
+  /** Who is on the field, and only leaves it by a substitution. Missing before the game starts. */
+  playingIds?: ReadonlySet<string>
+}
+
+const NOBODY: ReadonlySet<string> = new Set()
 
 /** Who goes to the game, and the answer of the reader. */
-export function AttendancePanel({ group: { slug, role }, session, email }: AttendancePanelProps) {
+export function AttendancePanel({ group: { slug, role }, session, email, playingIds = NOBODY }: AttendancePanelProps) {
   const router = useRouter()
   const { attendance, readAt, savingIds, error, reload } = useAttendance(slug, session, email)
   const save = useSaveAttendance(slug, session.id, email)
@@ -31,6 +39,7 @@ export function AttendancePanel({ group: { slug, role }, session, email }: Atten
       readAt={readAt}
       session={session}
       isOperator={isOperatorRole(role)}
+      playingIds={playingIds}
       savingIds={savingIds}
       onSave={(player, change) => save({ player, change })}
       onDraw={() => router.push(drawPath(slug, session.id))}
@@ -43,6 +52,7 @@ type LoadedAttendanceProps = {
   readAt: number
   session: Session
   isOperator: boolean
+  playingIds: ReadonlySet<string>
   savingIds: ReadonlySet<string>
   onSave: (player: AttendancePlayer, change: AttendanceChange) => void
   onDraw: () => void
@@ -54,7 +64,16 @@ type Marking = {
   leaving: AttendancePlayer | null
 }
 
-function LoadedAttendance({ attendance, readAt, session, isOperator, savingIds, onSave, onDraw }: LoadedAttendanceProps) {
+function LoadedAttendance({
+  attendance,
+  readAt,
+  session,
+  isOperator,
+  playingIds,
+  savingIds,
+  onSave,
+  onDraw,
+}: LoadedAttendanceProps) {
   const { players, counter, openSpots } = attendance
   const [marking, setMarking] = useState<Marking | null>(null)
   const listRef = useRef<HTMLElement>(null)
@@ -111,13 +130,14 @@ function LoadedAttendance({ attendance, readAt, session, isOperator, savingIds, 
         isOperator={isOperator}
         listRef={listRef}
         onOpen={(player) =>
-          isOperator && statusChoices(player, session).length > 0 ? () => open(player) : undefined
+          isOperator && statusChoices(player, session, playingIds.has(player.id)).length > 0 ? () => open(player) : undefined
         }
       />
       {marking && marked ? (
         <AttendanceSheet
           player={marked}
           session={session}
+          isOnField={playingIds.has(marked.id)}
           isOpen={marking.leaving === null}
           isSaving={savingIds.has(marked.id)}
           onChoose={(status) => {
@@ -132,7 +152,7 @@ function LoadedAttendance({ attendance, readAt, session, isOperator, savingIds, 
   )
 }
 
-type MyAttendanceAnswerProps = Omit<LoadedAttendanceProps, "isOperator" | "onDraw">
+type MyAttendanceAnswerProps = Omit<LoadedAttendanceProps, "isOperator" | "playingIds" | "onDraw">
 
 function MyAttendanceAnswer({ attendance, readAt, session, savingIds, onSave }: MyAttendanceAnswerProps) {
   const { me, players, serverNow } = attendance

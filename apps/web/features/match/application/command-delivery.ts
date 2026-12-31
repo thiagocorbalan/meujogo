@@ -64,11 +64,11 @@ export function createCommandDelivery({ gateway, store, ids, storeMatch, onFailu
     }
   }
 
-  async function send({ intent, command, momentMs, clientEventId, needsNewClock }: GivenCommand) {
+  async function send({ intent, command, momentMs, clientEventId, squad, needsNewClock }: GivenCommand) {
     if (!needsNewClock) return answerTo(command)
     const match = await gateway.load()
     if (!match) throw new CommandRefused("not_found")
-    const counted = commandOf(intent, { match, momentMs, clientEventId })
+    const counted = commandOf(intent, { match, momentMs, clientEventId, squad })
     return counted ? answerTo(counted) : match
   }
 

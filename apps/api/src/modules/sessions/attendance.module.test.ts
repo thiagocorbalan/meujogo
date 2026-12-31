@@ -313,14 +313,15 @@ describe("what the response shows (RN-216)", () => {
         player.name,
         player.status,
         player.queuePosition,
+        player.isActive,
         player.isMe,
       ])
     ).toEqual([
-      ["Ativo", null, null, false],
-      ["Lesionado", "injured", null, false],
-      ["Saiu", "declined", null, false],
-      ["Segundo", "queued", 2, false],
-      ["Primeiro", "queued", 1, true],
+      ["Ativo", null, null, true, false],
+      ["Lesionado", "injured", null, true, false],
+      ["Saiu", "declined", null, false, false],
+      ["Segundo", "queued", 2, true, false],
+      ["Primeiro", "queued", 1, true, true],
     ])
     expect(players[0]).toEqual({
       id: expect.any(String),
@@ -333,6 +334,7 @@ describe("what the response shows (RN-216)", () => {
       status: null,
       queuePosition: null,
       teamId: null,
+      isActive: true,
       isMe: false,
     })
     expect(serverNow).toBe(NOON.toISOString())

@@ -27,6 +27,21 @@ const MISSED = {
   result: "saved",
 } as const
 
+const SUBSTITUTION = {
+  ...RECORDED,
+  type: "substitution",
+  reason: "fatigue",
+  isTemporary: true,
+} as const
+const INJURY = { ...RECORDED, type: "injury", relatedPlayerId: null } as const
+const CHANGE = {
+  ...RECORDED,
+  type: "goalkeeper_change",
+  slot: { side: "a" },
+  replacementPlayerId: "caio",
+  isBetweenMatches: false,
+} as const
+
 /** In the order of the columns that are read. */
 const rowOf = (
   type: string,
@@ -70,11 +85,16 @@ describe("DrizzleMatchEvents: reading", () => {
   it("asks only for the types that it knows", async () => {
     const { events, queries } = using()
     await events.listEvents(ref)
-    expect(queries[0]?.text).toContain(`"match_event"."type" in ($4, $5, $6)`)
+    expect(queries[0]?.text).toContain(
+      `"match_event"."type" in ($4, $5, $6, $7, $8, $9)`
+    )
     expect(queries[0]?.params.slice(3)).toEqual([
       "goal",
       "own_goal",
       "missed_penalty",
+      "substitution",
+      "injury",
+      "goalkeeper_change",
     ])
   })
 
@@ -100,13 +120,80 @@ describe("DrizzleMatchEvents: reading", () => {
   })
 
   it.each([
+    [SUBSTITUTION, { reason: "fatigue", isTemporary: true }],
+    [INJURY, {}],
+    [
+      CHANGE,
+      {
+        slot: { side: "a" },
+        replacementPlayerId: "caio",
+        isBetweenMatches: false,
+      },
+    ],
+  ])(
+    "reads back a $type as it was recorded, without who moved with it",
+    async (event, payload) => {
+      const { events, queries } = using()
+      const squad = { places: [], injuredAt: AT }
+      const record = { recordedBy: "mila", recordedAt: AT }
+      await events.recordEvent(ref, event, { ...record, squad })
+      const stored = JSON.stringify({ ...payload, squad })
+      expect(queries[0]?.params).toContain(stored)
+
+      const row = rowOf(event.type, JSON.parse(stored) as object, {
+        related: event.relatedPlayerId,
+      })
+      const byMila = { recordedBy: "mila", voidedBy: null, replaces: null }
+      await expect(using([row]).events.listEvents(ref)).resolves.toEqual([
+        { ...event, ...byMila },
+      ])
+    }
+  )
+
+  it("gives who moved with the event only to who asks for that event", async () => {
+    const place = { answer: "queued", queuePosition: 2, teamId: null } as const
+    const places = [
+      {
+        ...{ sessionId: "session_1", playerId: "bia", before: place },
+        after: { answer: "confirmed", queuePosition: null, teamId: "team_1" },
+        previousTeamSize: null,
+      },
+    ]
+    const squad = JSON.parse(
+      JSON.stringify({ places, injuredAt: AT })
+    ) as object
+    const { events, queries } = using([[{ squad }]])
+
+    await expect(events.readSquadRecord(ref, "event_1")).resolves.toEqual({
+      ...{ places, injuredAt: AT },
+    })
+    expect(queries[0]?.params).toEqual([
+      ...["group_1", "session_1", "match_1", "event_1"],
+    ])
+    await expect(
+      using([[{}]]).events.readSquadRecord(ref, "event_1")
+    ).resolves.toBeNull()
+  })
+
+  it("looks for an event in the matches of the session", async () => {
+    const { events, queries } = using([["event_1"]])
+    await expect(events.hasEvent(session, "event_1")).resolves.toBe(true)
+    expect(queries[0]?.params.slice(0, 3)).toEqual([
+      ...["group_1", "session_1", "event_1"],
+    ])
+    await expect(using().events.hasEvent(session, "event_1")).resolves.toBe(
+      false
+    )
+  })
+
+  it.each([
     ["a goal without its payload", rowOf("goal", {})],
     [
       "a missed penalty with another result",
       rowOf("missed_penalty", { result: "goal" }),
     ],
     ["an event without a player", rowOf("own_goal", {}, { player: null })],
-    ["a type that it does not know", rowOf("injury", {})],
+    ["a type that it does not know", rowOf("expulsion", {})],
   ])("refuses %s", async (_what, row) => {
     await expect(using([row]).events.listEvents(ref)).rejects.toThrow()
   })

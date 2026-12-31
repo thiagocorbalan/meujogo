@@ -131,6 +131,18 @@ export class SessionsNight {
       .map(({ playerId }) => playerId)
   }
 
+  answerOf(playerId: string, sessionId = TONIGHT): AttendanceStatus | null {
+    const row = this.store.tables.answers.find(
+      (answer) => answer.playerId === playerId && answer.sessionId === sessionId
+    )
+    return row?.status ?? null
+  }
+
+  registrationOf(playerId: string) {
+    return this.store.tables.players.find(({ id }) => id === playerId)
+      ?.registration
+  }
+
   /** In the order of the queue. */
   queue(): string[] {
     return this.store.tables.answers

@@ -3,9 +3,17 @@ import path from "node:path"
 const WEB_ROOT = path.resolve(import.meta.dirname, "..")
 const MATCH_ROOT = path.join(WEB_ROOT, "features/match")
 /** Outside the feature, what some layer may import. */
-const SHARED_MODULES = ["lib/api-client", "lib/double-tap", "lib/server-clock"]
+const SHARED_MODULES = [
+  "lib/api-client",
+  "lib/double-tap",
+  "lib/server-clock",
+  "features/lineup/lineup-since-start",
+  "features/lineup/squad",
+]
 /** Outside the feature, what holds to the same as the use cases, which import it. */
-const APPLICATION_MODULES = ["lib/double-tap", "lib/server-clock"]
+const APPLICATION_MODULES = SHARED_MODULES.filter((module) => module !== "lib/api-client")
+/** What the match is made on top of, and so does not know it. */
+const FEATURES_BELOW = ["features/lineup", "features/sessions"]
 
 /** What each layer may import from the app. `ui` puts the others together, and may import anything. */
 const ALLOWED_TARGETS = {
@@ -44,6 +52,14 @@ function layerOf(file) {
   if (APPLICATION_MODULES.includes(moduleOf(file))) return "application"
   const [layer, ...rest] = path.relative(MATCH_ROOT, file).split(path.sep)
   return rest.length > 0 && layer in ALLOWED_TARGETS ? layer : null
+}
+
+function isBelowMatch(file) {
+  return FEATURES_BELOW.some((feature) => moduleOf(file).startsWith(`${feature}/`))
+}
+
+function isOfMatch(resolved) {
+  return `${resolved}/`.startsWith(`${MATCH_ROOT}/`)
 }
 
 function targetOf(resolved) {
@@ -87,19 +103,25 @@ const dependencyDirection = {
       layer: "{{from}} cannot import {{target}}: dependencies point inward.",
       package: "{{from}} cannot import {{source}}.",
       dynamic: "{{from}} cannot import what is only known when it runs.",
+      above: "What the match is made on top of cannot import it.",
       global: "{{from}} cannot use {{name}}: it has to come in as a parameter.",
     },
     schema: [],
   },
   create(context) {
     const from = layerOf(context.filename)
-    if (!from) return {}
+    const isBelow = isBelowMatch(context.filename)
+    if (!from && !isBelow) return {}
     const isTest = /\.test\.ts$/.test(context.filename)
     const directory = path.dirname(context.filename)
 
     function check(node, declaration) {
       const source = node?.value
       if (typeof source !== "string") return
+      if (isBelow && source.startsWith(".") && isOfMatch(path.resolve(directory, source))) {
+        return context.report({ node, messageId: "above" })
+      }
+      if (!from) return
       if (!source.startsWith(".")) {
         if (!isAllowedPackage(from, source, declaration, isTest)) {
           context.report({ node, messageId: "package", data: { from, source } })
@@ -114,7 +136,7 @@ const dependencyDirection = {
 
     function checkDynamic(node) {
       if (typeof node.source.value === "string") check(node.source, node)
-      else context.report({ node: node.source, messageId: "dynamic", data: { from } })
+      else if (from) context.report({ node: node.source, messageId: "dynamic", data: { from } })
     }
 
     function checkGlobals() {

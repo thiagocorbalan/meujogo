@@ -9,8 +9,10 @@ import {
   MatchNotRunningError,
   NotLastEventError,
   OnlyAdminBeforeTimeError,
+  PlayerNotAvailableError,
   PlayerNotOnFieldError,
   SameTeamError,
+  SecondGoalkeeperError,
   SessionClosedError,
   TooManyEventsError,
   TooManyPausesError,
@@ -54,6 +56,14 @@ export const MATCH_ERROR_RESPONSES: DomainErrorResponses = {
   [new PlayerNotOnFieldError().code]: {
     status: HttpStatus.CONFLICT,
     message: "Essa pessoa não estava em campo.",
+  },
+  [new PlayerNotAvailableError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Essa pessoa não pode entrar agora.",
+  },
+  [new SecondGoalkeeperError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Esse time já tem goleiro. Use Trocar goleiro.",
   },
   [new AssistNotAllowedError().code]: {
     status: HttpStatus.CONFLICT,

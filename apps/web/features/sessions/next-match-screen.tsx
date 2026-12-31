@@ -5,12 +5,14 @@ import { useParams, useRouter } from "next/navigation"
 import type { GroupRole, NextMatch, Session } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQuery, type UseQueryResult } from "@tanstack/react-query"
+import { BehindModals } from "../../lib/behind-modals"
 import { useSettled } from "../../lib/use-settled"
 import { LeaveDialog } from "../forms/leave-dialog"
 import { DetailScreen } from "../group-shell/detail-screen"
 import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
 import { useCurrentGroup } from "../group-shell/use-current-group"
+import { NextLineup } from "../lineup/next-lineup"
 import { useSessionLive } from "../live/use-session-live"
 import { focusTitle } from "../navigation/focus-title"
 import { useLeaveGuard } from "../navigation/use-leave-guard"
@@ -18,10 +20,11 @@ import { ChangeNotice } from "./change-notice"
 import { ClosedGame } from "./closed-game"
 import { EmptyGoalSheet } from "./empty-goal-sheet"
 import { FreshGame } from "./fresh-game"
+import { LOST_TOAST_ID } from "./lineup-writes"
 import { NewTeamSheet } from "./new-team-sheet"
 import { lastTeamsOf, LastMatchHero, NextMatchHero } from "./next-match-hero"
 import { nextMatchQuery, type TimedNextMatch } from "./next-match-queries"
-import { CHOOSE_QUEUE_TEAM, CHOOSE_WHO_LEAVES, lostChoiceText, ONLY_ADMIN_CHOOSES } from "./next-match-texts"
+import { CHOOSE_QUEUE_TEAM, CHOOSE_WHO_LEAVES, lostChoiceText, ONLY_ADMIN_CHOOSES, sessionOverText } from "./next-match-texts"
 import { changesBetween, changesWhileForming, teamsInGame } from "./next-match-view"
 import { NextMatchup } from "./next-matchup"
 import { NextQueue, WaitingTeams } from "./next-queue"
@@ -77,29 +80,45 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
   const { data: next, error, refetch } = upcoming
   const starting = useStartMatch(slug, session.id, email)
   const isUnsavedRef = useRef(false)
+  const unsavedChangeRef = useRef<string | null>(null)
   const gamePath = sessionPath(slug, session.id)
   const openMatch = openMatchOf(session)
   const startedId = starting.data?.id ?? openMatch?.id
+  // The two are read apart, and one can be from before the last match ended.
+  const isCurrent = next?.step != null && next.lastMatchId === session.matches.at(-1)?.id
+  const isLimitReached = isCurrent && next.step === "limit_reached"
   useSessionLive(slug, session.id, { staysWhenSessionIsOver: true })
 
+  useEffect(() => {
+    if (isLimitReached) unsavedChangeRef.current = null
+  }, [isLimitReached])
+
   if (startedId) {
-    const lostText = starting.data || !openMatch ? undefined : `A partida ${String(openMatch.number)} já começou.`
+    const reason = starting.data || !openMatch ? undefined : `A partida ${String(openMatch.number)} já começou.`
     return (
       <Lead
         path={matchPath(slug, session.id, startedId)}
         gamePath={gamePath}
-        lostText={lostText}
+        reason={reason}
+        lostText={reason}
         isUnsavedRef={isUnsavedRef}
+        unsavedChangeRef={unsavedChangeRef}
       />
     )
   }
   if (session.status !== "in_progress") {
-    const lostText = lostChoiceText(session.status)
-    return <Lead path={gamePath} gamePath={gamePath} lostText={lostText} isUnsavedRef={isUnsavedRef} />
+    return (
+      <Lead
+        path={gamePath}
+        gamePath={gamePath}
+        reason={sessionOverText(session.status)}
+        lostText={lostChoiceText(session.status)}
+        isUnsavedRef={isUnsavedRef}
+        unsavedChangeRef={unsavedChangeRef}
+      />
+    )
   }
 
-  // The two are read apart, and one can be from before the last match ended.
-  const isCurrent = next?.step != null && next.lastMatchId === session.matches.at(-1)?.id
   if (!isCurrent) {
     return (
       <DetailScreen title={TITLE} parentPath={gamePath}>
@@ -107,7 +126,7 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
       </DetailScreen>
     )
   }
-  if (next.step === "limit_reached") {
+  if (isLimitReached) {
     return (
       <DetailScreen title={TITLE} parentPath={gamePath}>
         <LastMatchHero session={session} />
@@ -122,6 +141,7 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
       next={next}
       starting={starting}
       isUnsavedRef={isUnsavedRef}
+      unsavedChangeRef={unsavedChangeRef}
     />
   )
 }
@@ -129,18 +149,25 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
 type LeadProps = {
   path: string
   gamePath: string
-  /** Why what was being chosen here is lost, for who had chosen something. */
+  /** Why the screen leads elsewhere, when it was not this person who did it. */
+  reason?: string
+  /** The same, for who had chosen something that is lost. */
   lostText?: string
   isUnsavedRef: RefObject<boolean>
+  /** What a sheet was telling that was not saved. */
+  unsavedChangeRef: RefObject<string | null>
 }
 
-function Lead({ path, gamePath, lostText, isUnsavedRef }: LeadProps) {
+function Lead({ path, gamePath, reason, lostText, isUnsavedRef, unsavedChangeRef }: LeadProps) {
   const router = useRouter()
   useEffect(() => {
-    if (lostText && isUnsavedRef.current) toast.info(lostText)
+    const unsavedChange = unsavedChangeRef.current
+    if (reason && unsavedChange) toast.info(`${reason} ${unsavedChange}`)
+    else if (lostText && isUnsavedRef.current) toast.info(lostText, { id: LOST_TOAST_ID })
     isUnsavedRef.current = false
+    unsavedChangeRef.current = null
     router.replace(path)
-  }, [router, path, lostText, isUnsavedRef])
+  }, [router, path, reason, lostText, isUnsavedRef, unsavedChangeRef])
 
   return (
     <DetailScreen title={TITLE} parentPath={gamePath}>
@@ -155,18 +182,28 @@ type BetweenMatchesProps = OperatorProps & {
   starting: ReturnType<typeof useStartMatch>
   /** Kept for when the screen has to lead to another one. */
   isUnsavedRef: RefObject<boolean>
+  unsavedChangeRef: RefObject<string | null>
 }
 
-function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedRef }: BetweenMatchesProps) {
+function BetweenMatches({
+  slug,
+  role,
+  email,
+  session,
+  next,
+  starting,
+  isUnsavedRef,
+  unsavedChangeRef,
+}: BetweenMatchesProps) {
   const { step, suggestion, rotation, waitingTeams } = next
   const isAdmin = isAdminRole(role)
   const gap = { session, next }
   const news = useGapNews(slug, gap)
   const choices = useNextMatch({ slug, gap, email, starting, news })
   const queueRotation = useQueueRotation({ slug, gap, email, news, begin: choices.begin })
-  const { pair, isSwapped, failure, isStarting } = choices
+  const { pair, isSwapped, failure, isStarting, isFilling } = choices
   const newTeam = useNewTeam({ slug, session, email, next, onForming: followForming })
-  const isBusy = isStarting || queueRotation.isSaving || newTeam.isForming
+  const isBusy = isStarting || isFilling || queueRotation.isSaving || newTeam.isForming
   const hasUnsaved = isSwapped || queueRotation.leavingIds.length > 0 || newTeam.hasChosenVest
   const guard = useLeaveGuard(hasUnsaved)
   const settled = useSettled([step, pair?.teamAId, pair?.teamBId, ...news.texts].join())
@@ -189,62 +226,75 @@ function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedR
   }, [isUnsavedRef, hasUnsaved])
 
   return (
-    <DetailScreen
-      title={TITLE}
-      subtitle={`Partida ${String(session.matches.length + 1)} de ${String(session.plannedMatches)}`}
-      parentPath={sessionPath(slug, session.id)}
-      onLeave={guard.onLeave}
-    >
-      <div className="flex flex-col gap-6">
-        <NextMatchHero
-          session={session}
-          next={next}
-          blockedReason={blockedReasonOf(step, isAdmin)}
-          isStarting={isStarting}
-          isBusy={isBusy}
-          onStart={settled(choices.start)}
-        />
-        <ChangeNotice changes={news.texts} />
-        {failure && !choices.emptyGoal ? <SetupFailure error={failure} /> : null}
-        {isPending ? (
-          <QueueRotation
-            rotation={rotation}
-            teams={lastTeams}
-            isAdmin={isAdmin}
-            choices={queueRotation}
-            isBusy={isBusy}
-          />
-        ) : null}
-        {suggestion && pair ? (
-          <NextMatchup
+    <BehindModals>
+      <DetailScreen
+        title={TITLE}
+        subtitle={`Partida ${String(session.matches.length + 1)} de ${String(session.plannedMatches)}`}
+        parentPath={sessionPath(slug, session.id)}
+        onLeave={guard.onLeave}
+      >
+        <div className="flex flex-col gap-6">
+          <NextMatchHero
+            session={session}
             next={next}
-            suggestion={suggestion}
-            pair={pair}
-            isSwapped={isSwapped}
-            lastTeams={lastTeams}
-            changes={news.texts}
+            blockedReason={blockedReasonOf(step, isAdmin)}
+            isStarting={isStarting}
             isBusy={isBusy}
-            onPick={choices.pickTeam}
+            onStart={settled(choices.start)}
           />
-        ) : null}
-        <NextQueue next={next} isRotated={isRotated} isBusy={isBusy} formRef={formRef} onForm={newTeam.open} />
-        {pair ? <WaitingTeams next={next} pair={pair} /> : null}
-      </div>
-      <EmptyGoalSheet
-        goal={choices.emptyGoal}
-        session={session}
-        failure={failure}
-        isSaving={isBusy}
-        onLeaveEmpty={choices.leaveEmpty}
-        onDismiss={choices.dismissGoal}
-      />
-      <NewTeamSheet
-        newTeam={newTeam}
-        teams={teamsInGame(gap)}
-        returnFocus={() => formRef.current ?? document.querySelector("h1")}
-      />
-      <LeaveDialog open={guard.isAsking} onStay={guard.stay} onLeave={guard.leave} />
-    </DetailScreen>
+          <ChangeNotice changes={news.texts} />
+          {failure && !choices.emptyGoal ? <SetupFailure error={failure} /> : null}
+          {isPending ? (
+            <QueueRotation
+              rotation={rotation}
+              teams={lastTeams}
+              isAdmin={isAdmin}
+              choices={queueRotation}
+              isBusy={isBusy}
+            />
+          ) : null}
+          {suggestion && pair ? (
+            <NextMatchup
+              next={next}
+              suggestion={suggestion}
+              pair={pair}
+              isSwapped={isSwapped}
+              lastTeams={lastTeams}
+              changes={news.texts}
+              isBusy={isBusy}
+              onPick={choices.pickTeam}
+            />
+          ) : null}
+          <NextQueue next={next} isRotated={isRotated} isBusy={isBusy} formRef={formRef} onForm={newTeam.open} />
+          {pair ? <WaitingTeams next={next} pair={pair} /> : null}
+          <NextLineup
+            slug={slug}
+            session={session}
+            email={email}
+            pair={suggestion && pair}
+            isBusy={isBusy}
+            begin={choices.begin}
+            follow={choices.follow}
+            unsavedChangeRef={unsavedChangeRef}
+          />
+        </div>
+        <EmptyGoalSheet
+          goal={choices.emptyGoal}
+          session={session}
+          failure={failure}
+          isSaving={isBusy}
+          onFill={choices.fill}
+          onLeaveEmpty={choices.leaveEmpty}
+          onDismiss={choices.dismissGoal}
+        />
+        <NewTeamSheet
+          newTeam={newTeam}
+          teams={teamsInGame(gap)}
+          returnFocus={() => formRef.current ?? document.querySelector("h1")}
+        />
+        <LeaveDialog open={guard.isAsking} onStay={guard.stay} onLeave={guard.leave} />
+      </DetailScreen>
+    </BehindModals>
   )
 }
 

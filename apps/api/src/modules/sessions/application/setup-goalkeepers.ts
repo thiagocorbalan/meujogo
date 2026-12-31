@@ -1,6 +1,7 @@
 import {
   assignGoalkeepers,
   goalkeeperSlots,
+  isSameSlot,
   type AssignGoalkeepersInput,
   type AssignmentRefused,
   type FieldTeams,
@@ -14,9 +15,9 @@ import {
   InvalidSetupError,
 } from "../domain/session-errors.js"
 import type { SessionConfig } from "../domain/session.js"
+import { sessionPlayersOf } from "./match-squad.js"
 import type { Roster } from "./ports/attendance-roster.js"
 import type { Setup } from "./ports/setup-store.js"
-import { sessionPlayersOf } from "./session-players.js"
 
 type Rule = Pick<SessionConfig, "goalkeeperMode">
 type Goal = Omit<AssignGoalkeepersInput, "requests">
@@ -118,9 +119,4 @@ function errorOf(
     `goalkeepers.${String(index)}.${REFUSED_FIELDS[refusal]}`,
     isOldTeam ? "team_gone" : refusal
   )
-}
-
-function isSameSlot(one: GoalkeeperSlot, other: GoalkeeperSlot): boolean {
-  if ("side" in one) return "side" in other && one.side === other.side
-  return "teamId" in other && one.teamId === other.teamId
 }

@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, type SQL } from "drizzle-orm"
+import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
 import {
   isForeignKeyViolation,
@@ -22,6 +22,7 @@ import type {
   MatchWriter,
   NewMatch,
   Participation,
+  ParticipationChanges,
 } from "../application/ports/match-store.js"
 import type { SessionRef } from "../application/session-ref.js"
 import { MatchInProgressError } from "../domain/match-errors.js"
@@ -72,6 +73,7 @@ export class DrizzleMatches implements MatchReader, MatchWriter {
   listParticipations(ref: MatchRef): Promise<Participation[]> {
     return this.db
       .select({
+        id: matchPlayer.id,
         playerId: matchPlayer.playerId,
         teamId: matchPlayer.teamId,
         role: matchPlayer.role,
@@ -80,7 +82,12 @@ export class DrizzleMatches implements MatchReader, MatchWriter {
       })
       .from(matchPlayer)
       .where(isInMatch(ref))
-      .orderBy(asc(matchPlayer.enteredAtS), asc(matchPlayer.id))
+      .orderBy(
+        asc(matchPlayer.enteredAtS),
+        // Who changes twice in the same second has two rows with the same entry.
+        asc(matchPlayer.createdAt),
+        asc(matchPlayer.id)
+      )
   }
 
   async startSession(ref: SessionRef): Promise<void> {
@@ -168,10 +175,36 @@ export class DrizzleMatches implements MatchReader, MatchWriter {
       .where(isMatch(ref))
   }
 
+  async saveParticipations(
+    ref: MatchRef,
+    { removedIds, changed, entered }: ParticipationChanges
+  ): Promise<void> {
+    // In this order nobody is on the field twice at any step.
+    if (removedIds.length > 0) {
+      await this.db
+        .delete(matchPlayer)
+        .where(and(isInMatch(ref), inArray(matchPlayer.id, [...removedIds])))
+    }
+    for (const { id, leftAtS } of changed) {
+      await this.db
+        .update(matchPlayer)
+        .set({ leftAtS })
+        .where(and(isInMatch(ref), eq(matchPlayer.id, id)))
+    }
+    if (entered.length === 0) return
+    const { groupId, sessionId, matchId } = ref
+    await this.db.insert(matchPlayer).values(
+      entered.map(({ playerId, teamId, role, enteredAtS }) => ({
+        ...{ groupId, sessionId, matchId },
+        ...{ playerId, teamId, role, enteredAtS },
+      }))
+    )
+  }
+
   async closeParticipations(ref: MatchRef, leftAtS: number): Promise<void> {
     await this.db
       .update(matchPlayer)
-      .set({ leftAtS })
+      .set({ leftAtS: sql`greatest(${matchPlayer.enteredAtS}, ${leftAtS})` })
       .where(and(isInMatch(ref), isNull(matchPlayer.leftAtS)))
   }
 

@@ -1,4 +1,5 @@
 import type { CorrectEventRequest, LateGoalRequest, Match, MatchEvent } from "@meujogo/shared"
+import type { LineupIntent } from "./command-of"
 import { assistantsOf, teamOfPlayer } from "./on-field"
 
 type WithoutId<Request> = Request extends unknown ? Omit<Request, "clientEventId"> : never
@@ -15,7 +16,10 @@ export type EventDraft = {
   readonly assistPlayerId: string | null
 }
 
-export function draftOf(event: MatchEvent): EventDraft {
+/** Who came in or out cannot be corrected, only undone. */
+export type CorrectableEvent = Exclude<MatchEvent, { type: LineupIntent["type"] }>
+
+export function draftOf(event: CorrectableEvent): EventDraft {
   const { playerId } = event
   switch (event.type) {
     case "goal":
@@ -40,7 +44,8 @@ export function draftAssistants(match: Pick<Match, "teams">, { playerId }: Pick<
 
 type Corrected = {
   /** As the person saw it. */
-  readonly event: MatchEvent
+  readonly event: CorrectableEvent
+  /** With who was on the field then. */
   readonly match: Pick<Match, "teams">
   readonly assistsEnabled: boolean
 }
@@ -71,14 +76,19 @@ function changedAssistOf(draft: EventDraft, { event, match, assistsEnabled }: Co
 /** With the minute as it was typed, which can be empty. */
 export function lateGoalOf(draft: EventDraft, minute: string, assistsEnabled: boolean): LateGoal {
   const { kind, playerId } = draft
+  const minuteS = minuteSOf(minute)
   return {
     playerId,
     assistPlayerId: assistOf(draft, assistsEnabled),
     isPenalty: kind === "penalty_goal",
     isOwnGoal: kind === "own_goal",
-    // The 1st minute goes until second 59.
-    ...(minute === "" ? {} : { minuteS: (Number(minute) - 1) * 60 }),
+    ...(minuteS === null ? {} : { minuteS }),
   }
+}
+
+/** Of a minute as it was typed. The 1st one goes until second 59. */
+export function minuteSOf(minute: string): number | null {
+  return minute === "" ? null : (Number(minute) - 1) * 60
 }
 
 function assistOf({ kind, assistPlayerId }: EventDraft, assistsEnabled: boolean): string | null {

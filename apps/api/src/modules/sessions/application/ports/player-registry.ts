@@ -22,6 +22,8 @@ export interface PlayerRegistry {
   saveStatus(ref: PlayerRef, status: "active" | "injured"): Promise<void>
   /** Keeps the one that is already open. */
   openInjury(injury: Injury): Promise<void>
+  /** As if it had never been. Answers whether it was still open. */
+  eraseInjury(injury: Injury): Promise<boolean>
   /** Who has no open injury stays as they are. */
   releaseInjury(ref: PlayerRef, releasedAt: Date): Promise<void>
 }

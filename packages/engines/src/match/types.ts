@@ -1,5 +1,6 @@
 import type { MatchRole } from "../elo/types.ts"
 import type { FieldTeams } from "../field-teams.ts"
+import type { GoalkeeperSlot } from "../goalkeepers/types.ts"
 
 /** Instants in milliseconds since the epoch, all by the clock of the server. */
 export interface ClockPause {
@@ -80,7 +81,38 @@ export interface MissedPenaltyEvent extends RecordedEvent {
   readonly relatedPlayerId: string | null
 }
 
-export type MatchEvent = GoalEvent | OwnGoalEvent | MissedPenaltyEvent
+export interface SubstitutionEvent extends RecordedEvent {
+  readonly type: "substitution"
+  /** Who came in for `playerId`. */
+  readonly relatedPlayerId: string
+  readonly reason: "fatigue" | "rotation" | "none"
+  /** Only for this match: the teams of the session stay the same. */
+  readonly isTemporary: boolean
+}
+
+export interface InjuryEvent extends RecordedEvent {
+  readonly type: "injury"
+  /** Who came in for `playerId`, when there was somebody. */
+  readonly relatedPlayerId: string | null
+}
+
+export interface GoalkeeperChangeEvent extends RecordedEvent {
+  readonly type: "goalkeeper_change"
+  readonly slot: GoalkeeperSlot
+  /** Who left the goal to `playerId`, when it was not empty. */
+  readonly relatedPlayerId: string | null
+  /** Who took the place of `playerId` in the line. */
+  readonly replacementPlayerId: string | null
+  /** For the match that comes next: nobody moved in this one. */
+  readonly isBetweenMatches: boolean
+}
+
+/** An event that changes who is on the field. */
+export type LineupEvent =
+  SubstitutionEvent | InjuryEvent | GoalkeeperChangeEvent
+
+export type MatchEvent =
+  GoalEvent | OwnGoalEvent | MissedPenaltyEvent | LineupEvent
 
 export interface MatchState {
   readonly teams: FieldTeams
@@ -103,6 +135,11 @@ export type MatchRefusal =
   | "not_last_event"
   | "event_id_taken"
   | "impossible_minute"
+  | "player_not_available"
+  | "second_goalkeeper"
+  | "guest_only_for_the_match"
+  | "unknown_slot"
+  | "event_not_correctable"
 
 export type MatchChange =
   | {

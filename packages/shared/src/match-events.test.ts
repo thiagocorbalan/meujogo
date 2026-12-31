@@ -185,6 +185,16 @@ describe("matchEventSchema", () => {
     { ...recorded, type: "goal", isPenalty: true, minuteS: null },
     { ...recorded, type: "own_goal" },
     { ...recorded, type: "missed_penalty", result: "off_target" },
+    { ...recorded, type: "injury" },
+    {
+      ...{ ...recorded, type: "substitution", relatedPlayerId: ASSISTANT },
+      ...{ reason: "fatigue", isTemporary: true },
+    },
+    {
+      ...{ ...recorded, type: "goalkeeper_change", minuteS: null },
+      ...{ slot: { side: "a" }, replacementPlayerId: null },
+      isBetweenMatches: true,
+    },
   ])("accepts %j", (event) => {
     expect(matchEventSchema.parse(event)).toEqual(event)
   })
@@ -201,7 +211,8 @@ describe("matchEventSchema", () => {
     { type: "own_goal", recordedByMe: undefined },
     { type: "goal" },
     { type: "missed_penalty" },
-    { type: "injury" },
+    { type: "substitution", reason: "none", isTemporary: true },
+    { type: "goalkeeper_change" },
   ])("refuses %j", (change) => {
     expect(matchEventSchema.safeParse({ ...recorded, ...change }).success).toBe(
       false

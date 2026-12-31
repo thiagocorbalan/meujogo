@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { z } from "zod"
 import {
   formTeamRequestSchema,
+  nextMatchQuerySchema,
   nextMatchSchema,
   queueTeamRequestSchema,
   rotationRequestSchema,
@@ -49,6 +50,27 @@ const leaving = {
     players: [player],
   },
   missingGoalkeeperSlots: [{ side: "a" }],
+  goals: {
+    goalkeepers: [
+      {
+        slot: { side: "b" },
+        player,
+        replacement: null,
+        isImprovised: false,
+      },
+    ],
+    missingGoalkeepers: [
+      {
+        slot: { side: "a" },
+        fallbacks: {
+          guestIds: [idOf(12)],
+          fieldPlayerIds: [],
+          replacementIds: [],
+        },
+      },
+    ],
+    availableGoalkeepers: [],
+  },
   changeoverEndsAt: "2026-12-29T23:12:00.000Z",
   serverNow: "2026-12-29T23:11:00.000Z",
 }
@@ -69,6 +91,7 @@ describe("nextMatchSchema", () => {
       suggestion: null,
       rotation: null,
       newTeam: null,
+      goals: null,
       changeoverEndsAt: null,
     }
     expect(nextMatchSchema.parse(playing)).toEqual(playing)
@@ -77,6 +100,21 @@ describe("nextMatchSchema", () => {
   it("drops the attributes and the account of who is in the queue (RN-216)", () => {
     const queue = [{ ...player, skill: "high", userId: "pedro" }]
     expect(nextMatchSchema.parse({ ...leaving, queue })).toEqual(leaving)
+  })
+})
+
+describe("nextMatchQuerySchema", () => {
+  it("takes the two teams, in one spelling, or none", () => {
+    const teams = { teamAId: idOf(1), teamBId: idOf(2) }
+    expect(nextMatchQuerySchema.parse({})).toEqual({})
+    expect(nextMatchQuerySchema.parse(teams)).toEqual(teams)
+  })
+
+  it.each([
+    [{ teamAId: idOf(1) }, "Time inválido."],
+    [{ teamAId: idOf(1), teamBId: idOf(1) }, "Escolha dois times diferentes."],
+  ])("refuses %j", (query, text) => {
+    expect(issuesOf(nextMatchQuerySchema, query)).toEqual([["teamBId", text]])
   })
 })
 

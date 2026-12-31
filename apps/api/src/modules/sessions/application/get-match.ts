@@ -1,4 +1,4 @@
-import { playedSeconds, scoreOf } from "@meujogo/engines"
+import { onField, scoreOf, type MatchEvent } from "@meujogo/engines"
 import { fromFirstVisible } from "@meujogo/shared"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import { playerNameFromAccount } from "../../../kernel/player-name.js"
@@ -10,6 +10,7 @@ import {
   type Score,
 } from "../domain/match.js"
 import { toClock } from "./match-clock.js"
+import { reservedGoalkeepersOf } from "./match-squad.js"
 import type {
   Roster,
   RosterPlayer,
@@ -27,6 +28,7 @@ import type {
   Participation,
 } from "./ports/match-store.js"
 import type { SessionFinder } from "./ports/session-finder.js"
+import type { SetupReader } from "./ports/setup-store.js"
 
 export interface TeamOnField extends RosterTeam {
   /** The goalkeeper first. */
@@ -36,6 +38,10 @@ export interface TeamOnField extends RosterTeam {
 export interface MatchView extends Omit<Match, "endedBy"> {
   readonly endedBy: { readonly userId: string; readonly name: string } | null
   readonly teams: { readonly a: TeamOnField; readonly b: TeamOnField }
+  readonly participations: readonly Participation[]
+  /** Everyone in `participations` and `events`. */
+  readonly people: readonly RosterPlayer[]
+  readonly reservedGoalkeeperIds: readonly string[]
   /** In the order they were recorded, without the voided ones. */
   readonly events: readonly StoredEvent[]
   readonly voidedEventIds: readonly string[]
@@ -51,6 +57,7 @@ export class GetMatch {
   constructor(
     private readonly sessions: SessionFinder,
     private readonly rosters: RosterReader,
+    private readonly setups: SetupReader,
     private readonly matches: MatchReader,
     private readonly events: MatchEventReader,
     private readonly now: () => Date
@@ -62,6 +69,7 @@ export class GetMatch {
     const session = await this.sessions.find(ref)
     if (!session) throw new NotFoundError()
     const roster = await this.rosters.read(ref)
+    const saved = await this.setups.readSetup(ref)
     // Before the match: read after its end, nobody would be on the field of a running one.
     const participations = await this.matches.listParticipations(ref)
     const match = await this.matches.findMatch(ref)
@@ -70,15 +78,27 @@ export class GetMatch {
     const events = await this.events.listEvents(ref)
     const lastFinishedAt = lastFinishedAtOf(await this.matches.listMatches(ref))
 
-    const present = onField(participations, match)
+    const { teamAId, teamBId } = match
+    const present = onField({
+      ...{ stays: participations, events, clock: toClock(match) },
+    })
+    const shown = events.filter(({ isVoided }) => !isVoided)
     return {
       ...match,
       endedBy: nameEnder(match.endedBy, roster),
       teams: {
-        a: describeTeam(match.teamAId, present, roster),
-        b: describeTeam(match.teamBId, present, roster),
+        a: describeTeam(teamAId, present, roster),
+        b: describeTeam(teamBId, present, roster),
       },
-      events: events.filter(({ isVoided }) => !isVoided),
+      participations,
+      people: peopleOf(participations, shown, roster),
+      reservedGoalkeeperIds: reservedGoalkeepersOf(
+        saved,
+        roster,
+        session.config,
+        { teamAId, teamBId }
+      ),
+      events: shown,
       voidedEventIds: events
         .filter(({ isVoided }) => isVoided)
         .map(({ clientEventId }) => clientEventId),
@@ -105,16 +125,20 @@ function nameEnder(
   return name === null ? null : { userId, name }
 }
 
-/** Who is on the field now or, in a match that is over, was there at the end. */
-function onField(
-  participations: readonly Participation[],
-  match: Match
-): Participation[] {
-  const { endedAt } = match
-  const endS = endedAt && playedSeconds(toClock(match), endedAt.getTime())
-  return participations.filter(
-    ({ leftAtS }) => leftAtS === null || (endS !== null && leftAtS >= endS)
-  )
+function peopleOf(
+  participations: readonly Participant[],
+  events: readonly MatchEvent[],
+  { players }: Roster
+): RosterPlayer[] {
+  const ids = new Set([
+    ...participations.map(({ playerId }) => playerId),
+    ...events.flatMap((event) => [
+      event.playerId,
+      event.relatedPlayerId,
+      event.type === "goalkeeper_change" ? event.replacementPlayerId : null,
+    ]),
+  ])
+  return players.filter(({ id }) => ids.has(id))
 }
 
 function describeTeam(

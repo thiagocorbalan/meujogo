@@ -57,6 +57,46 @@ export class RunningMatch {
     })
   }
 
+  /** For good, unless `change` says otherwise. */
+  substitute(
+    outPlayerId: string,
+    inPlayerId: string | undefined,
+    clientEventId: string,
+    { account = "mila", playedS = 60, ...change }: Substituted = {}
+  ) {
+    return this.send(account, "POST", "/substitutions", {
+      ...{ clientEventId, outPlayerId, inPlayerId, playedS, seenPauses: [] },
+      ...{ reason: "none", type: "permanent", ...change },
+    })
+  }
+
+  /** Of side `a`, unless `change` says otherwise. */
+  changeGoalkeeper(
+    inPlayerId: string,
+    clientEventId: string,
+    { account = "mila", playedS = 60, ...change }: ChangedGoalkeeper = {}
+  ) {
+    return this.night.send(account, "POST", "/goalkeeper-changes", {
+      ...{ clientEventId, inPlayerId, slot: { side: "a" } },
+      match: { id: this.id, playedS, seenPauses: [] },
+      ...change,
+    })
+  }
+
+  undo(clientEventId: string, account = "mila") {
+    const path = `/events/last?clientEventId=${clientEventId}`
+    return this.send(account, "DELETE", path)
+  }
+
+  /** Who is there now, by the team that they play for. */
+  onField(team: number): string[] {
+    return this.night.store.tables.participations
+      .filter(({ teamId, leftAtS }) => {
+        return teamId === this.teamIds[team] && leftAtS === null
+      })
+      .map(({ playerId }) => playerId)
+  }
+
   finish() {
     return this.send("ana", "POST", "/finish")
   }
@@ -81,6 +121,23 @@ interface ScoredGoal {
   account?: string
   playedS?: number
   assistPlayerId?: string
+}
+
+interface Substituted {
+  account?: string
+  playedS?: number
+  reason?: string
+  type?: string
+  seenPauses?: readonly string[]
+}
+
+interface ChangedGoalkeeper {
+  account?: string
+  playedS?: number
+  slot?: object
+  outPlayerId?: string
+  replacementPlayerId?: string
+  match?: object
 }
 
 export interface Where {

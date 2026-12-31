@@ -1,10 +1,25 @@
-import type { GoalkeeperAssignment } from "@meujogo/engines"
+import {
+  goalkeepersAfterMatch,
+  type GoalkeeperAssignment,
+  type GoalkeeperRequest,
+} from "@meujogo/engines"
 import type { MatchTeams } from "../domain/match.js"
-import type { Session } from "../domain/session.js"
+import type { Session, SessionConfig } from "../domain/session.js"
+import { sessionPlayersOf } from "./match-squad.js"
 import type { Roster } from "./ports/attendance-roster.js"
+import type { Participation } from "./ports/match-store.js"
 import type { SetupReader, SetupWriter } from "./ports/setup-store.js"
+import { isSameSetup } from "./same-setup.js"
 import type { SessionRef } from "./session-ref.js"
 import { currentGoalkeepers } from "./setup-goalkeepers.js"
+
+export interface EndedMatch {
+  readonly teams: MatchTeams
+  readonly config: Pick<SessionConfig, "goalkeeperMode">
+  readonly roster: Roster
+  /** Of everyone who passed by it, open for who was on the field at the end. */
+  readonly participations: readonly Participation[]
+}
 
 /** What each match does to the goalkeepers that the setup chose. */
 export class MatchGoalkeepers {
@@ -31,21 +46,40 @@ export class MatchGoalkeepers {
     return assignments
   }
 
-  /** Whoever has a team was in the goal for a single match. */
-  async releaseImprovised(
+  async keepAfter(
+    ref: SessionRef,
+    { teams, config, roster, participations }: EndedMatch
+  ): Promise<void> {
+    await this.change(ref, (chosen) =>
+      goalkeepersAfterMatch({
+        mode: config.goalkeeperMode,
+        match: teams,
+        chosen,
+        players: sessionPlayersOf(roster.players, config, null),
+        stays: participations,
+      })
+    )
+  }
+
+  /** The goals of who changed place, and the ones where they gave the line to somebody. */
+  forget(ref: SessionRef, playerIds: readonly string[]): Promise<void> {
+    return this.change(ref, (goalkeepers) =>
+      goalkeepers.filter(
+        ({ playerId, replacementId = "" }) =>
+          !playerIds.includes(playerId) && !playerIds.includes(replacementId)
+      )
+    )
+  }
+
+  private async change(
     { groupId, sessionId }: SessionRef,
-    { players }: Roster
+    next: (goalkeepers: readonly GoalkeeperRequest[]) => GoalkeeperRequest[]
   ): Promise<void> {
     const ref = { groupId, sessionId }
     const saved = await this.reader.readSetup(ref)
     if (!saved) return
-    const inTeams = new Set(
-      players.filter(({ teamId }) => teamId !== null).map(({ id }) => id)
-    )
-    const goalkeepers = saved.goalkeepers.filter(
-      ({ playerId }) => !inTeams.has(playerId)
-    )
-    if (goalkeepers.length === saved.goalkeepers.length) return
-    await this.writer.saveSetup(ref, { ...saved, goalkeepers })
+    const changed = { ...saved, goalkeepers: next(saved.goalkeepers) }
+    if (isSameSetup(saved, changed)) return
+    await this.writer.saveSetup(ref, changed)
   }
 }

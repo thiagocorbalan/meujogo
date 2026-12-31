@@ -77,19 +77,24 @@ describe("reading while the match ends", () => {
     [1, "finished", 1],
     [2, "finished", 1],
     [3, "finished", 1],
-    [4, "in_progress", 1],
-    [5, "in_progress", 0],
+    [4, "finished", 1],
+    [5, "in_progress", 1],
+    [6, "in_progress", 0],
   ])(
     "never shows an ended match without its last goal (%i)",
     async (moment, status, goals) => {
       const { ref, store, countReads, readStatus } = await endingAt(moment)
 
-      const match = await new GetMatch(store, store, store, store, now).execute(
-        ref,
-        "mila"
-      )
+      const match = await new GetMatch(
+        store,
+        store,
+        store,
+        store,
+        store,
+        now
+      ).execute(ref, "mila")
 
-      expect(countReads()).toBe(6)
+      expect(countReads()).toBe(7)
       await expect(readStatus()).resolves.toBe("finished")
       expect(match.status).toBe(status)
       expect(match.score).toEqual({ a: goals, b: 0 })
@@ -99,10 +104,11 @@ describe("reading while the match ends", () => {
   )
 
   it("tells the hour from before its first read, so that a read that missed the goal is older than the answer of the goal", async () => {
-    const { ref, store, countReads } = await endingAt(5)
+    const { ref, store, countReads } = await endingAt(6)
     const hourOfRead = () => new Date(NOON.getTime() + countReads() * 1000)
 
     const match = await new GetMatch(
+      store,
       store,
       store,
       store,
@@ -124,6 +130,7 @@ describe("reading while the match ends", () => {
       const before = new Date(NOON.getTime() + (playedS || -1) * 1000)
 
       const match = await new GetMatch(
+        store,
         store,
         store,
         store,

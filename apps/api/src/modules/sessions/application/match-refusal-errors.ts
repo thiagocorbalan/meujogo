@@ -6,7 +6,9 @@ import {
   InvalidMatchRequestError,
   MatchNotRunningError,
   NotLastEventError,
+  PlayerNotAvailableError,
   PlayerNotOnFieldError,
+  SecondGoalkeeperError,
 } from "../domain/match-errors.js"
 
 const ERRORS: Readonly<Record<MatchRefusal, () => DomainError>> = {
@@ -21,9 +23,18 @@ const ERRORS: Readonly<Record<MatchRefusal, () => DomainError>> = {
   not_last_event: () => new NotLastEventError(),
   event_id_taken: () => new InvalidMatchRequestError("clientEventId"),
   impossible_minute: () => new InvalidMatchRequestError("minuteS"),
+  player_not_available: () => new PlayerNotAvailableError(),
+  second_goalkeeper: () => new SecondGoalkeeperError(),
+  guest_only_for_the_match: () => new InvalidMatchRequestError("type"),
+  unknown_slot: () => new InvalidMatchRequestError("slot"),
+  event_not_correctable: () => new InvalidMatchRequestError("eventId"),
 }
 
 export function requireAccepted(change: MatchChange): MatchState {
-  if (!change.accepted) throw ERRORS[change.refusal]()
+  if (!change.accepted) throw errorOf(change.refusal)
   return change.state
+}
+
+export function errorOf(refusal: MatchRefusal): DomainError {
+  return ERRORS[refusal]()
 }

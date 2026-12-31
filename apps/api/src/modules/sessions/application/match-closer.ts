@@ -1,11 +1,13 @@
 import { endClock, playedSeconds, type ReceivedClock } from "@meujogo/engines"
-import { toPause } from "./match-clock.js"
-import type { MatchGoalkeepers } from "./match-goalkeepers.js"
+import type { Match } from "../domain/match.js"
+import { toClock, toPause } from "./match-clock.js"
+import type { EndedMatch, MatchGoalkeepers } from "./match-goalkeepers.js"
 import type { Roster } from "./ports/attendance-roster.js"
-import type { MatchRef, MatchWriter } from "./ports/match-store.js"
+import type { MatchReader, MatchRef, MatchWriter } from "./ports/match-store.js"
 
 export interface MatchToClose {
-  readonly clock: ReceivedClock
+  readonly session: { readonly config: EndedMatch["config"] }
+  readonly match: Match
   readonly endedAt: number
   readonly roster: Roster
 }
@@ -13,17 +15,24 @@ export interface MatchToClose {
 /** What a match that is over leaves behind. While the tiebreak is awaited, it may still go on. */
 export class MatchCloser {
   constructor(
+    private readonly reader: Pick<MatchReader, "listParticipations">,
     private readonly writer: MatchWriter,
     private readonly goalkeepers: MatchGoalkeepers
   ) {}
 
   async close(
     ref: MatchRef,
-    { clock, endedAt, roster }: MatchToClose
+    { session, match, endedAt, roster }: MatchToClose
   ): Promise<void> {
+    const clock = toClock(match)
+    const participations = await this.reader.listParticipations(ref)
     await this.closePause(ref, clock, endedAt)
     await this.writer.closeParticipations(ref, playedSeconds(clock, endedAt))
-    await this.goalkeepers.releaseImprovised(ref, roster)
+    const { teamAId, teamBId } = match
+    await this.goalkeepers.keepAfter(ref, {
+      teams: { teamAId, teamBId },
+      ...{ config: session.config, roster, participations },
+    })
   }
 
   private async closePause(

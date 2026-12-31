@@ -14,6 +14,7 @@ import type { Received } from "../../lib/server-clock"
 import { useDoubt } from "../../lib/use-doubt"
 import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { isNotFound } from "../group-shell/group-queries"
+import { isSamePair, pairOf, type Pair } from "./next-match-view"
 import {
   attendanceKey,
   nextMatchKey,
@@ -29,7 +30,12 @@ import {
 export type TimedNextMatch = Received<NextMatch>
 
 /** The session and what comes next in it, which are read apart. */
-export type NextMatchAnswers = { session: TimedSession | null; next: TimedNextMatch | undefined }
+export type NextMatchAnswers = {
+  session: TimedSession | null
+  next: TimedNextMatch | undefined
+  /** Of the two teams that were asked for. */
+  goals: NextMatch["goals"]
+}
 
 const timedNextMatchSchema = {
   parse(value: unknown): TimedNextMatch {
@@ -57,6 +63,17 @@ export function nextMatchQuery(slug: string, id: string) {
   })
 }
 
+/** What comes next, with who can defend each goal when these two teams play. */
+export function nextGoalsQuery(slug: string, id: string, { teamAId, teamBId }: Pair) {
+  const teams = new URLSearchParams({ teamAId, teamBId }).toString()
+  return queryOptions({
+    queryKey: [...nextMatchKey(slug, id), "goals", teamAId, teamBId],
+    queryFn: () => apiGet(`${sessionPathOf(slug, id)}/next-match?${teams}`, timedNextMatchSchema),
+    ...apiQueryDefaults,
+    staleTime: 0,
+  })
+}
+
 /** Answers can arrive in another order than the server gave them. */
 function newestOf(shown: TimedNextMatch | undefined, arrived: TimedNextMatch): TimedNextMatch {
   return shown && Date.parse(arrived.serverNow) < Date.parse(shown.serverNow) ? shown : arrived
@@ -67,7 +84,7 @@ export function useRereadNextMatch(slug: string, id: string, email: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: sessionsKey(slug),
-    mutationFn: async (): Promise<NextMatchAnswers> => {
+    mutationFn: async (pair: Pair): Promise<NextMatchAnswers> => {
       await confirmAccount(queryClient, email, NOT_STARTED_TEXT)
       // A read that has already started can be from before what changed.
       await queryClient.cancelQueries({ queryKey: sessionQuery(slug, id).queryKey })
@@ -77,7 +94,10 @@ export function useRereadNextMatch(slug: string, id: string, email: string) {
         queryClient.fetchQuery(nextMatchQuery(slug, id)),
       ])
       // Not what the read brought, which can be older than what is kept.
-      return { session, next: queryClient.getQueryData(nextMatchQuery(slug, id).queryKey) }
+      const next = queryClient.getQueryData(nextMatchQuery(slug, id).queryKey)
+      const isChosen = next && isSamePair(pairOf(next, pair), pair) && !isSamePair(pairOf(next, null), pair)
+      const { goals = null } = (isChosen ? await queryClient.fetchQuery(nextGoalsQuery(slug, id, pair)) : next) ?? {}
+      return { session, next, goals }
     },
     networkMode: "always",
   })

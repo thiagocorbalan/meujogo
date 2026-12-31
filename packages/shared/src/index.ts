@@ -197,6 +197,7 @@ export {
 } from "./match-events.ts"
 export {
   CLOCK_FIELD_TEXTS,
+  matchParticipationSchema,
   matchPauseSchema,
   matchRoleSchema,
   matchSchema,
@@ -206,6 +207,7 @@ export {
   sessionMatchSchema,
   startMatchRequestSchema,
   type Match,
+  type MatchParticipation,
   type MatchPause,
   type MatchRole,
   type MatchStatus,
@@ -284,6 +286,7 @@ export {
 } from "./players.ts"
 export {
   formTeamRequestSchema,
+  nextMatchQuerySchema,
   nextMatchReasonSchema,
   nextMatchSchema,
   nextMatchStepSchema,
@@ -293,6 +296,7 @@ export {
   wrongLeavingCountErrorSchema,
   type FormTeamRequest,
   type NextMatch,
+  type NextMatchQuery,
   type NextMatchReason,
   type NextMatchStep,
   type QueueTeamRequest,
@@ -335,6 +339,15 @@ export {
   type SetupGoalkeeper,
   type VestAlreadyTakenError,
 } from "./setup.ts"
+export {
+  SUBSTITUTION_FIELD_TEXTS,
+  changeGoalkeeperRequestSchema,
+  substituteBetweenMatchesRequestSchema,
+  substituteInMatchRequestSchema,
+  type ChangeGoalkeeperRequest,
+  type SubstituteBetweenMatchesRequest,
+  type SubstituteInMatchRequest,
+} from "./substitutions.ts"
 export {
   DEFAULT_VEST_SET,
   MAX_VESTS,

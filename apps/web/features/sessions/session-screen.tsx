@@ -7,6 +7,7 @@ import type { GameSessionStatus, GroupSummary } from "@meujogo/shared"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQuery } from "@tanstack/react-query"
+import { SettledArea } from "../../lib/settled-area"
 import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
 import { useCurrentGroup } from "../group-shell/use-current-group"
@@ -60,7 +61,7 @@ function Game({ group, id, email }: GameProps) {
   if (session === undefined) return error ? <LoadError onRetry={() => void refetch()} /> : <SessionLoading />
   if (session === null) return <SessionNotFound slug={slug} />
   return (
-    <div className="flex flex-col gap-6">
+    <SettledArea className="flex flex-col gap-6">
       {session.status === "canceled" ? <CanceledNotice ref={canceledRef} /> : null}
       <SessionTop slug={slug} role={role} session={session} email={email} isUnsavedRef={isUnsavedRef} />
       {session.status === "preparing" ? <AttendancePanel group={group} session={session} email={email} /> : null}
@@ -74,7 +75,7 @@ function Game({ group, id, email }: GameProps) {
       ) : null}
       {isOpen(session.status) ? <SimulationLink group={group} /> : null}
       {isAdminRole(role) ? <CancelSession slug={slug} session={session} email={email} noticeRef={canceledRef} /> : null}
-    </div>
+    </SettledArea>
   )
 }
 

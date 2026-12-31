@@ -1,4 +1,4 @@
-import { MAX_PAUSES, matchSchema, type Match } from "@meujogo/shared"
+import { MAX_PAUSES, matchSchema, type Match, type Session } from "@meujogo/shared"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { AnswerLost, GatewayUnavailable, SignInRequired, type GatewayCommand } from "../application/match-gateway"
 import { exampleMatch, idOf, PLAYERS } from "../application/testing/example"
@@ -10,7 +10,7 @@ const fetchStub = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
 const confirmSender = vi.fn<() => Promise<void>>()
 const received = { receivedAtMs: 1234, receivedAtWallMs: 5678 }
 const receive = (match: Match) => ({ ...match, ...received })
-const gateway = createHttpMatchGateway({ path: PATH, receive, confirmSender })
+const gateway = createHttpMatchGateway({ sessionPath: "/groups/racha/sessions/s1", matchId: "m1", receive, confirmSender })
 
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchStub)
@@ -145,5 +145,109 @@ describe("whether what was sent may have been written", () => {
 
     expect(error).toBeInstanceOf(GatewayUnavailable)
     expect(error instanceof AnswerLost).toBe(expected)
+  })
+})
+
+const SESSION: Session = {
+  id: idOf(80),
+  startsAt: "2026-11-10T23:00:00.000Z",
+  status: "in_progress",
+  plannedMatches: 6,
+  venue: { id: idOf(81), name: "Arena", address: null, mapsUrl: null },
+  config: {
+    fieldPlayersPerTeam: 5,
+    maxTeams: 3,
+    sessionDurationMin: 75,
+    matchDurationMin: 10,
+    changeoverEnabled: true,
+    changeoverMin: 2,
+    goalkeeperMode: "fixed",
+    rotationMode: "winner_stays",
+    leftoverPolicy: "substitution_only",
+    assistsEnabled: false,
+    drawMode: "balanced",
+    eloKFactor: 32,
+  },
+  teams: [],
+  queue: [],
+  setup: null,
+  matches: [],
+  changeover: null,
+}
+
+describe("who changes on the field", () => {
+  const squad = { goalkeeperMode: "fixed", reservedGoalkeeperIds: [], players: [] } as const
+  const seen = { clientEventId: idOf(5), playedS: 60, seenPauses: [idOf(7)] }
+  const outPlayerId = PLAYERS.ANA
+  const inPlayerId = idOf(60)
+
+  test.each<[string, GatewayCommand, unknown]>([
+    [
+      "only for the match",
+      { type: "substitution", ...seen, outPlayerId, inPlayerId, reason: "fatigue", isTemporary: true, squad },
+      { ...seen, outPlayerId, inPlayerId, reason: "fatigue", type: "temporary" },
+    ],
+    [
+      "for good",
+      { type: "substitution", ...seen, outPlayerId, inPlayerId, reason: "none", isTemporary: false, squad },
+      { ...seen, outPlayerId, inPlayerId, reason: "none", type: "permanent" },
+    ],
+    [
+      "with an injury and nobody to come in",
+      { type: "injury", ...seen, outPlayerId, squad },
+      { ...seen, outPlayerId, reason: "injury", type: "permanent" },
+    ],
+  ])("%s, goes without the squad", async (_, command, body) => {
+    await gateway.send(command)
+    const [url, init] = fetchStub.mock.calls[0]!
+
+    expect(url.endsWith(`${PATH}/substitutions`)).toBe(true)
+    expect(JSON.parse(init?.body as string)).toEqual(body)
+  })
+
+  const CHANGE: GatewayCommand = {
+    ...seen,
+    type: "goalkeeper_change",
+    slot: { side: "a" },
+    outPlayerId: PLAYERS.KEEPER_A,
+    inPlayerId: PLAYERS.ANA,
+    replacementPlayerId: PLAYERS.KEEPER_A,
+    squad,
+  }
+  const answerSession = () => fetchStub.mockImplementationOnce(async () => Response.json(SESSION))
+
+  test("in the goal, goes to the session and brings the match read after it", async () => {
+    answerSession()
+    const result = await gateway.send(CHANGE)
+    const [[url, init], [read]] = fetchStub.mock.calls as [[string, RequestInit], [string]]
+
+    expect(url.endsWith("/groups/racha/sessions/s1/goalkeeper-changes")).toBe(true)
+    expect(JSON.parse(init.body as string)).toEqual({
+      clientEventId: seen.clientEventId,
+      slot: { side: "a" },
+      outPlayerId: PLAYERS.KEEPER_A,
+      inPlayerId: PLAYERS.ANA,
+      replacementPlayerId: PLAYERS.KEEPER_A,
+      match: { id: "m1", playedS: 60, seenPauses: [idOf(7)] },
+    })
+    expect(read.endsWith(PATH)).toBe(true)
+    expect(result).toEqual({ status: "accepted", match: { ...match, ...received } })
+    expect(confirmSender).toHaveBeenCalledTimes(2)
+  })
+
+  test.each<[string, () => void]>([
+    ["cannot be read", () => failWith(new TypeError("offline"))],
+    ["is gone", () => refuse(404, { code: "not_found", message: "Não encontramos." })],
+    [
+      "is no longer of who asked",
+      () => void confirmSender.mockResolvedValueOnce().mockRejectedValueOnce(new SignInRequired(new Error("another account"))),
+    ],
+  ])("is in doubt, and never told as not sent, when after it the match %s", async (_, fail) => {
+    fail()
+    answerSession()
+    const lost = await gateway.send(CHANGE).catch((error: unknown) => error)
+
+    expect(lost).toBeInstanceOf(AnswerLost)
+    expect((lost as AnswerLost).cause).not.toBeInstanceOf(SignInRequired)
   })
 })

@@ -32,6 +32,8 @@ export interface ListedPlayer extends RosterPlayer {
   readonly status: Answer
   /** From 1 and without gaps. */
   readonly queuePosition: number | null
+  /** `false` for who left the group. */
+  readonly isActive: boolean
 }
 
 export interface AttendanceCounter {
@@ -67,6 +69,7 @@ export function listPlayers({ players }: Roster): ListedPlayer[] {
       queuePosition: queue.includes(player.id)
         ? queue.indexOf(player.id) + 1
         : null,
+      isActive: player.registration !== "inactive",
     }))
 }
 
@@ -131,9 +134,10 @@ export function describeMine(
     readonly userId: string
     readonly actor: AttendanceActor
     readonly now: Date
+    readonly playerIdsOnField: readonly string[]
   }
 ): MyAttendance | null {
-  const { actor, now, userId } = reader
+  const { actor, now, userId, playerIdsOnField } = reader
   const player = roster.players.find((candidate) => candidate.userId === userId)
   if (!player) return null
   const situation = {
@@ -142,6 +146,7 @@ export function describeMine(
     player,
     session: toAttendanceSession(session),
     otherGoalkeepers: 0,
+    isOnField: playerIdsOnField.includes(player.id),
   }
   return {
     playerId: player.id,

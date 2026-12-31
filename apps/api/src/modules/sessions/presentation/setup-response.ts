@@ -1,6 +1,6 @@
 import type { PlayerIdentity, Setup } from "@meujogo/shared"
 import type { RosterPlayer } from "../application/ports/attendance-roster.js"
-import type { SetupView } from "../application/setup-view.js"
+import type { GoalsView, SetupView } from "../application/setup-view.js"
 
 export function toSetupResponse(
   setup: SetupView,
@@ -8,6 +8,16 @@ export function toSetupResponse(
 ): Setup {
   return {
     vestSet: [...setup.vestSet],
+    ...toGoalsResponse(setup, toPlayer),
+    firstMatch: setup.firstMatch,
+  }
+}
+
+export function toGoalsResponse(
+  setup: GoalsView,
+  toPlayer: (player: RosterPlayer) => PlayerIdentity
+): Pick<Setup, "goalkeepers" | "missingGoalkeepers" | "availableGoalkeepers"> {
+  return {
     goalkeepers: setup.goalkeepers.map(({ player, replacement, ...goal }) => ({
       ...goal,
       player: toPlayer(player),
@@ -22,6 +32,5 @@ export function toSetupResponse(
       },
     })),
     availableGoalkeepers: setup.availableGoalkeepers.map(toPlayer),
-    firstMatch: setup.firstMatch,
   }
 }

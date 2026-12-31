@@ -1,12 +1,16 @@
+import type { ChangeGoalkeeperInMatch, Injure, Substitute } from "@meujogo/engines"
 import {
   matchSchema,
   MAX_PAUSES,
   MAX_PLAYED_SECONDS,
+  sessionSchema,
+  type ChangeGoalkeeperRequest,
   type Match,
   type PauseRequest,
   type RecordEventRequest,
   type ResumeRequest,
   type SetAssistRequest,
+  type SubstituteInMatchRequest,
 } from "@meujogo/shared"
 import { ApiError, apiGet, apiWrite } from "../../../lib/api-client"
 import {
@@ -21,8 +25,9 @@ import {
 } from "../application/match-gateway"
 
 type HttpMatchGatewayOptions = {
-  /** `/groups/:slug/sessions/:sessionId/matches/:matchId` */
-  path: string
+  /** `/groups/:slug/sessions/:sessionId` */
+  sessionPath: string
+  matchId: string
   /** Marks when a match got here. */
   receive: (match: Match) => ReceivedMatch
   /** Runs right before each read and each write, and rejects when it would not be signed by who asked for it. */
@@ -33,7 +38,12 @@ const CAPABILITIES: InSession = { corrections: true, session: true, outlivesScre
 
 type Write = { method: "POST" | "PUT" | "DELETE"; path: string; body?: unknown }
 
-export function createHttpMatchGateway({ path, receive, confirmSender }: HttpMatchGatewayOptions): MatchGateway<InSession> {
+type OfMatch = Exclude<GatewayCommand, ChangeGoalkeeperInMatch>
+
+export function createHttpMatchGateway(options: HttpMatchGatewayOptions): MatchGateway<InSession> {
+  const { sessionPath, matchId, receive, confirmSender } = options
+  const path = `${sessionPath}/matches/${matchId}`
+
   async function load(): Promise<ReceivedMatch | null> {
     await confirmSender()
     try {
@@ -45,23 +55,38 @@ export function createHttpMatchGateway({ path, receive, confirmSender }: HttpMat
   }
 
   async function send(command: GatewayCommand): Promise<SendResult> {
-    const write = writeOf(command)
     await confirmSender()
     try {
-      const match = await apiWrite(write.method, `${path}${write.path}`, matchSchema, write.body)
-      return { status: "accepted", match: receive(match) }
+      if (command.type === "goalkeeper_change") {
+        await apiWrite("POST", `${sessionPath}/goalkeeper-changes`, sessionSchema, goalkeeperRequestOf(command, matchId))
+      } else {
+        const write = writeOf(command)
+        const match = await apiWrite(write.method, `${path}${write.path}`, matchSchema, write.body)
+        return { status: "accepted", match: receive(match) }
+      }
     } catch (error) {
       const failure = toGatewayError(error)
       if (failure instanceof GatewayUnavailable && !isBusy(error)) throw new AnswerLost(error)
       if (!(failure instanceof ApiError) || failure.code === null) throw failure
       return { status: "rejected", code: failure.code, message: failure.message, cause: failure }
     }
+    return { status: "accepted", match: await loadChanged() }
+  }
+
+  /** After a write that is answered without the match. */
+  async function loadChanged(): Promise<ReceivedMatch> {
+    const match = await load().catch((error: unknown) => {
+      // What was asked is done, so it cannot be told as something that was not sent.
+      throw error instanceof SignInRequired ? new AnswerLost() : new AnswerLost(error)
+    })
+    if (!match) throw new AnswerLost()
+    return match
   }
 
   return { capabilities: CAPABILITIES, load, send }
 }
 
-function writeOf(command: GatewayCommand): Write {
+function writeOf(command: OfMatch): Write {
   switch (command.type) {
     case "finish":
       return { method: "POST", path: "/finish" }
@@ -81,15 +106,33 @@ function writeOf(command: GatewayCommand): Write {
       const body: SetAssistRequest = { assistPlayerId: command.assistPlayerId }
       return { method: "PUT", path: `/events/${command.goalEventId}/assist`, body }
     }
+    case "substitution":
+    case "injury":
+      return { method: "POST", path: "/substitutions", body: substitutionRequestOf(command) }
     default: {
-      const body: RecordEventRequest = {
-        ...command,
-        playedS: sendable(command.playedS),
-        // In order, only the last one can be too many: a pause of this device that the server will not take.
-        seenPauses: command.seenPauses.slice(0, MAX_PAUSES),
-      }
+      const body: RecordEventRequest = { ...command, ...seenIn(command) }
       return { method: "POST", path: "/events", body }
     }
+  }
+}
+
+function substitutionRequestOf(command: Substitute | Injure): SubstituteInMatchRequest {
+  const { clientEventId, outPlayerId, inPlayerId } = command
+  const exchange = { clientEventId, outPlayerId, inPlayerId, ...seenIn(command) }
+  if (command.type === "injury") return { ...exchange, reason: "injury", type: "permanent" }
+  return { ...exchange, reason: command.reason, type: command.isTemporary ? "temporary" : "permanent" }
+}
+
+function goalkeeperRequestOf(command: ChangeGoalkeeperInMatch, matchId: string): ChangeGoalkeeperRequest {
+  const { clientEventId, slot, outPlayerId, inPlayerId, replacementPlayerId } = command
+  return { clientEventId, slot, outPlayerId, inPlayerId, replacementPlayerId, match: { id: matchId, ...seenIn(command) } }
+}
+
+function seenIn({ playedS, seenPauses }: Pick<Substitute, "playedS" | "seenPauses">) {
+  return {
+    playedS: sendable(playedS),
+    // In order, only the last one can be too many: a pause of this device that the server will not take.
+    seenPauses: seenPauses.slice(0, MAX_PAUSES),
   }
 }
 

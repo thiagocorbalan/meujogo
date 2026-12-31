@@ -3,9 +3,9 @@ import { hasClockStopped, serverTimeAt, type DeviceMoment } from "../../../lib/s
 import { buildMatchView, changeOf, type ServerState } from "./build-match-view"
 import { createCommandDelivery, type CommandDeliveryOptions, type Settlement } from "./command-delivery"
 import { createCommandIds } from "./command-ids"
-import { commandOf, isEventIntent, type MatchIntent } from "./command-of"
+import { commandOf, isEventIntent, isOfLineup, type MatchIntent } from "./command-of"
 import { createCommandStore, type CommandsSnapshot, type CommandStore, type FailedCommand, type GivenCommand } from "./command-store"
-import { CommandRefused, type GatewayCommand, type MatchCapabilities, type MatchGateway, type ReceivedMatch } from "./match-gateway"
+import { CommandRefused, type GatewayCommand, type MatchCapabilities, type MatchGateway } from "./match-gateway"
 import { stateOf } from "./match-state"
 
 /** How long a second tap for the same player is taken as the same one. */
@@ -64,7 +64,7 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
     if (!server || !isKnown(intent, server) || taps.isRepeated(intent, moment.ms) || isClockChanging(intent)) return IGNORED
 
     const shown = buildMatchView(server, store.getSnapshot().pending)
-    const given = give(intent, shown, moment, asker)
+    const given = give(intent, { ...server, match: shown }, moment, asker)
     if (!given) return IGNORED
     const state = stateOf(shown, server.assistsEnabled)
     const change = changeOf(state, given, shown)
@@ -81,28 +81,29 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
       ids.retire(intent.targetId)
       // The same player can be tapped right away for the event that should have been.
       const undone = shown.events.find(({ id }) => id === intent.targetId)
-      if (undone) taps.forget(undone)
+      if (undone && !isOfLineup(undone)) taps.forget(undone)
     }
     return { status: "sent", command: given.command, settled: delivery.enqueue(given) }
   }
 
   function give(
     intent: MatchIntent,
-    match: ReceivedMatch,
+    { match, squad }: ServerState,
     moment: DeviceMoment,
     { isAwaited }: Asker
   ): GivenCommand | null {
     const clientEventId = ids.next(intent, match)
-    const command = commandOf(intent, { match, momentMs: moment.ms, clientEventId })
+    const command = commandOf(intent, { match, momentMs: moment.ms, clientEventId, squad })
     if (!command) return null
     return {
       intent,
       command,
       clientEventId,
+      squad,
       isAwaited,
       momentMs: moment.ms,
       givenAtMs: serverTimeAt(match, moment.ms),
-      needsNewClock: isOfClock(command) || (isEventIntent(intent) && hasClockStopped(match, moment)),
+      needsNewClock: isOfClock(command) || (isTimed(intent) && hasClockStopped(match, moment)),
     }
   }
 
@@ -121,8 +122,14 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
 }
 
 /** Without the rules of the session, nobody knows whether the goal has to ask for its assist. */
-function isKnown(intent: MatchIntent, { assistsEnabled }: ServerState): boolean {
+function isKnown(intent: MatchIntent, { assistsEnabled, squad }: ServerState): boolean {
+  if (isOfLineup(intent)) return squad !== undefined
   return assistsEnabled !== undefined || !(isEventIntent(intent) || intent.type === "assist")
+}
+
+/** Recorded with the second in which it happened. */
+function isTimed(intent: MatchIntent): boolean {
+  return isEventIntent(intent) || isOfLineup(intent)
 }
 
 function isOfClock({ type }: Pick<GatewayCommand, "type">): boolean {
@@ -137,7 +144,7 @@ function createTapFilter() {
       return lastMs !== undefined && momentMs - lastMs <= (isOfClock(intent) ? DOUBLE_TAP_MS : REPEATED_TAP_MS)
     },
     remember(intent: MatchIntent, momentMs: number): void {
-      if (isEventIntent(intent) || isOfClock(intent)) lastTaps.set(tapOf(intent), momentMs)
+      if (isTimed(intent) || isOfClock(intent)) lastTaps.set(tapOf(intent), momentMs)
     },
     forget: (intent: MatchIntent) => void lastTaps.delete(tapOf(intent)),
   }
@@ -145,6 +152,7 @@ function createTapFilter() {
 
 /** A penalty is one, whatever came out of it, and so is the button of the clock, which pauses and resumes. */
 function tapOf(intent: MatchIntent): string {
+  if (isOfLineup(intent)) return JSON.stringify(intent)
   if (!isEventIntent(intent)) return isOfClock(intent) ? "clock" : intent.type
   const isPenalty = intent.type === "missed_penalty" || (intent.type === "goal" && intent.isPenalty)
   return `${isPenalty ? "penalty" : intent.type} ${intent.playerId}`

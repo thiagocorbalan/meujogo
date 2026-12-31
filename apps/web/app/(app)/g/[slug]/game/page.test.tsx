@@ -22,6 +22,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
@@ -46,6 +47,14 @@ describe("without a game", () => {
     open(() => Response.json(currentOf()), "admin")
 
     expect(await screen.findByRole("link", { name: "Simular uma partida" })).toBeDefined()
+  })
+
+  test("the second tap of a double one on what led here schedules nothing", async () => {
+    vi.useFakeTimers({ toFake: ["performance"] })
+    open(() => Response.json(currentOf()))
+    const link = await screen.findByRole("link", { name: "Marcar o jogo" })
+
+    expect(fireEvent.click(link, { detail: 1 })).toBe(false)
   })
 
   test("the player only learns where the game will appear", async () => {

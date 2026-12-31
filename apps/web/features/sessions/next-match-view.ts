@@ -9,7 +9,7 @@ import {
   type VestColor,
 } from "@meujogo/shared"
 import { CHANGE_TEXTS } from "./next-match-texts"
-import { defenderId, goalKeyOf, type OpenGoal } from "./setup-draft"
+import { defenderId, goalKeyOf, type EmptyGoal } from "./setup-draft"
 
 /** The two teams that would play, in their sides. */
 export type Pair = StartMatchRequest
@@ -47,12 +47,12 @@ export function isSamePair(one: Pair | null, other: Pair | null): boolean {
   return one?.teamAId === other?.teamAId && one?.teamBId === other?.teamBId
 }
 
-/** The goals of the match without anybody, the one of the Time A first. */
-export function emptyGoalsOf({ session, next }: Gap, pair: Pair): OpenGoal[] {
+/** The goals of the match without anybody, the one of the Time A first, with who can go to them. */
+export function emptyGoalsOf({ teams }: Pick<Session, "teams">, goals: NextMatch["goals"], pair: Pair): EmptyGoal[] {
   return [pair.teamAId, pair.teamBId].flatMap((teamId) => {
-    const team = session.teams.find(({ id }) => id === teamId)
-    const slot = next.missingGoalkeeperSlots.find((missing) => defenderId(missing, pair) === teamId)
-    return team && slot ? [{ key: goalKeyOf(slot), slot, team }] : []
+    const team = teams.find(({ id }) => id === teamId)
+    const missing = goals?.missingGoalkeepers.find(({ slot }) => defenderId(slot, pair) === teamId)
+    return team && missing ? [{ ...missing, key: goalKeyOf(missing.slot), team }] : []
   })
 }
 
@@ -83,7 +83,7 @@ function changedTeams(before: Gap, now: Gap, chosen: Pair | null): SessionTeam[]
 /** Who plays for the team, as a text to compare. */
 function crewOf(gap: Gap, pair: Pair, teamId: string): string {
   const players = gap.session.teams.find(({ id }) => id === teamId)?.players ?? []
-  const isGoalEmpty = emptyGoalsOf(gap, pair).some(({ team }) => team.id === teamId)
+  const isGoalEmpty = gap.next.missingGoalkeeperSlots.some((slot) => defenderId(slot, pair) === teamId)
   return [...players.map(({ id }) => id).toSorted(), isGoalEmpty].join()
 }
 

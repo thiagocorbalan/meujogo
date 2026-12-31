@@ -24,6 +24,7 @@ const player = {
   status: "queued",
   queuePosition: 1,
   teamId: null,
+  isActive: true,
   isMe: true,
 }
 
@@ -131,6 +132,7 @@ describe("attendanceResponseSchema", () => {
     { queuePosition: 0 },
     { status: undefined },
     { teamId: "1" },
+    { isActive: undefined },
   ])("refuses a player with %j", (change) => {
     expect(
       attendanceResponseSchema.safeParse({

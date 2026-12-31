@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { AttendanceScreen } from "../../../../../../../features/sessions/attendance-screen"
+import { AttendanceScreen } from "../../../../../../../features/match/ui/attendance-screen"
 
 export const metadata: Metadata = { title: "Presença" }
 

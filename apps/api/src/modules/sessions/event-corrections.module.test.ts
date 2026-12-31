@@ -347,13 +347,11 @@ describe("what a correction changes in the end of the first match", () => {
     const pause = { clientEventId: PAUSE, playedS: 100 }
     await match.send("mila", "POST", "/pause", pause)
     const { store } = night
-    store.tables.setups = store.tables.setups.map((setup) => ({
-      ...setup,
-      goalkeepers: [
-        ...setup.goalkeepers.slice(0, 1),
-        { slot: { side: "b" }, playerId: match.player(2) },
-      ],
-    }))
+    store.tables.participations = store.tables.participations.map((stay) =>
+      stay.playerId === match.keepers[1]
+        ? { ...stay, playerId: match.player(2) }
+        : stay
+    )
     vi.setSystemTime(at(200))
     await match.send("olga", "POST", "/finish")
     expect(savedMatch()?.status).toBe("awaiting_tiebreak")

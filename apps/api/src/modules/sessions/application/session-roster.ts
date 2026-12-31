@@ -60,6 +60,17 @@ export function endOfQueue(players: readonly RosterPlayer[]): number {
   )
 }
 
+/** `wanted`, unless somebody else is there by now. */
+export function freePlaceOf(
+  players: readonly RosterPlayer[],
+  wanted: number | null
+): number {
+  const isFree =
+    wanted !== null &&
+    !players.some(({ queuePosition }) => queuePosition === wanted)
+  return isFree ? wanted : endOfQueue(players)
+}
+
 /** Everyone who has a place in a draw made now. */
 export function poolOf(
   { players }: Roster,

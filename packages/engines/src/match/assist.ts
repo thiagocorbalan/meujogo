@@ -1,5 +1,5 @@
 import { accepted, refused } from "./match-change.ts"
-import { secondOnField } from "./second-on-field.ts"
+import { fieldAt } from "./second-on-field.ts"
 import { stayAt } from "./stays.ts"
 import type {
   GoalEvent,
@@ -46,8 +46,12 @@ export function completeAssist(
   if (goal.relatedPlayerId === assistPlayerId) return accepted(state)
   if (goal.relatedPlayerId !== null) return refused("assist_already_set")
 
-  const minuteS = secondOnField(goal.minuteS, state.clock, now)
-  const refusal = assistRefusal(state, { ...goal, minuteS }, assistPlayerId)
+  const { stays, second } = fieldAt(state, goal.minuteS, now)
+  const refusal = assistRefusal(
+    { ...state, stays },
+    { ...goal, minuteS: second },
+    assistPlayerId
+  )
   if (refusal) return refused(refusal)
   const assisted = { ...goal, relatedPlayerId: assistPlayerId }
   return accepted({

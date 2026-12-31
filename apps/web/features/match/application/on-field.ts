@@ -1,9 +1,46 @@
+import { stayOnClock, withExitsOnClock, type MatchStay } from "@meujogo/engines"
 import type { Match, MatchEvent, MatchTeam } from "@meujogo/shared"
+import { serverTimeAt } from "../../../lib/server-clock"
+import type { ReceivedMatch } from "./match-gateway"
+import { stateOf } from "./match-state"
 
 type Field = Pick<Match, "teams">
 
 export function teamsOf({ teams }: Field): [MatchTeam, MatchTeam] {
   return [teams.a, teams.b]
+}
+
+type StayOf = (playerId: string) => MatchStay | undefined
+
+/**
+ * The match with who could have done what happened in that second or, when nobody knows it, with everybody who played.
+ * A pause that arrived late takes played time back, so it depends on the clock as it is at that moment of the device.
+ */
+export function matchAt(match: ReceivedMatch, minuteS: MatchEvent["minuteS"], momentMs: number): ReceivedMatch {
+  const { stays, clock } = stateOf(match)
+  return withWhoPlayed(match, (id) => stayOnClock({ stays, clock }, id, minuteS, serverTimeAt(match, momentMs)))
+}
+
+/** The same for something that is not recorded yet, which who left during such a pause cannot have done. */
+export function matchAtNew(match: ReceivedMatch, minuteS: MatchEvent["minuteS"], momentMs: number): ReceivedMatch {
+  const now = serverTimeAt(match, momentMs)
+  const field = withExitsOnClock(stateOf(match), now)
+  return withWhoPlayed(match, (id) => stayOnClock(field, id, minuteS, now))
+}
+
+function withWhoPlayed(match: ReceivedMatch, stayOf: StayOf): ReceivedMatch {
+  const { a, b } = match.teams
+  const withPlayers = (team: MatchTeam): MatchTeam => {
+    const players = match.people.flatMap((player) => {
+      const stay = stayOf(player.id)
+      return stay?.teamId === team.id ? [{ ...player, role: stay.role }] : []
+    })
+    return {
+      ...team,
+      players: [...players.filter(({ role }) => role === "goalkeeper"), ...players.filter(({ role }) => role === "outfield")],
+    }
+  }
+  return { ...match, teams: { a: withPlayers(a), b: withPlayers(b) } }
 }
 
 export function teamOfPlayer(field: Field, playerId: string): MatchTeam | undefined {

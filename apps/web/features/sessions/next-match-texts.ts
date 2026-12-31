@@ -21,9 +21,12 @@ export const CHANGE_TEXTS = {
 } as const
 export const CHECK_AGAIN_TEXT = "Confira antes de continuar."
 
+export const sessionOverText = (status: GameSessionStatus) =>
+  `A sessão foi ${status === "canceled" ? "cancelada" : "encerrada"}.`
+
 /** For who had chosen something when the session ended on another device. */
 export function lostChoiceText(status: GameSessionStatus): string {
-  return `A sessão foi ${status === "canceled" ? "cancelada" : "encerrada"}. O que você escolheu não foi salvo.`
+  return `${sessionOverText(status)} O que você escolheu não foi salvo.`
 }
 
 type Suggestion = NonNullable<NextMatch["suggestion"]>

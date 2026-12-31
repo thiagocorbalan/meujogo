@@ -1,6 +1,9 @@
-import { useEffect, useState, type ReactNode, type RefObject } from "react"
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import type { GroupSummary } from "@meujogo/shared"
 import { ImmersiveSheet } from "@meujogo/ui/components/mj/header"
+import { BehindModals } from "../../../lib/behind-modals"
+import { deviceNow } from "../../../lib/device-clock"
+import { useOpenedSheet } from "../../forms/use-opened-sheet"
 import { isAdminRole } from "../../group-shell/roles"
 import { TIEBREAK_TEXT } from "../../sessions/next-match-texts"
 import { isOperatorRole } from "../../sessions/session-roles"
@@ -9,6 +12,7 @@ import type { InSession, OnItsOwn } from "../application/match-gateway"
 import { openPauseOf } from "../application/match-time"
 import { CorrectableTimeline } from "./correctable-timeline"
 import { FinishMatch } from "./finish-match"
+import { GoalkeeperSheet, SubstitutionSheet } from "./lineup-sheets"
 import type { MatchPlace } from "./match-queries"
 import { MatchTabs, useMatchTab } from "./match-tabs"
 import { MatchHeader, MatchMenu, MatchTop } from "./match-top"
@@ -59,7 +63,11 @@ export function LiveMatch({
   const isOperated = isOperator && match.status === "in_progress"
   const [isCorrecting, setIsCorrecting] = useState(false)
   const [isAskingAssist, setIsAskingAssist] = useState(false)
-  const isHeld = isCorrecting || isAskingAssist
+  const night = isOperated ? source?.night.data : undefined
+  const { sheet, ...sheets } = useOpenedSheet<"substitution" | "goalkeeper">()
+  if (sheet && !night) sheets.discard()
+  const menuRef = useRef<HTMLButtonElement>(null)
+  const isHeld = isCorrecting || isAskingAssist || (sheet?.isOpen ?? false)
   const table = source ? <TableTab match={match} night={source.night} /> : null
   const others = table ? (["timeline", "table"] as const) : (["timeline"] as const)
   const { tab, open } = useMatchTab(isOperated ? ["score", ...others] : others)
@@ -78,7 +86,16 @@ export function LiveMatch({
       parentPath={parentPath}
       number={match.number}
       session={source?.night.data}
-      action={isOperator && source ? <MatchMenu sessionPath={parentPath} /> : undefined}
+      action={isOperator && source ? (
+        <MatchMenu
+          sessionPath={parentPath}
+          onSubstitute={night ? () => sheets.open("substitution") : undefined}
+          onChangeGoalkeeper={
+            night && night.config.goalkeeperMode !== "none" ? () => sheets.open("goalkeeper") : undefined
+          }
+          triggerRef={menuRef}
+        />
+      ) : undefined}
     />
   )
   const timeline = (
@@ -91,6 +108,7 @@ export function LiveMatch({
       canComplete={(event) =>
         canCompleteAssist(event, {
           match,
+          momentMs: deviceNow(),
           assistsEnabled,
           sessionStatus,
           reader: { isAdmin: isAdminRole(role), isOperator },
@@ -108,31 +126,49 @@ export function LiveMatch({
       <ScoreTab match={match} scoring={scoring} />
     )
 
+  const LineupSheet = sheet?.name === "goalkeeper" ? GoalkeeperSheet : SubstitutionSheet
+
   return (
-    <MatchFrame top={<MatchTop match={match} header={header} onToggleClock={isOperated ? toggleClock : undefined} />}>
-      {match.status === "awaiting_tiebreak" && !isOperator ? (
-        <p role="status" className="text-center text-sm font-medium text-muted-foreground">
-          {TIEBREAK_TEXT}
-        </p>
-      ) : null}
-      <MatchTabs
-        tab={tab}
-        onOpen={open}
-        panels={{
-          ...(isOperated ? { score } : {}),
-          timeline,
-          ...(table ? { table } : {}),
-        }}
-      />
-      {match.status === "finished" ? outcome : null}
-      {isOperator ? (
-        // Its question outlives the tab, which goes away with the end of the match.
-        <div hidden={tab !== "score"}>
-          <FinishMatch slug={slug} role={role} match={match} submit={finish} outcomeRef={outcomeRef} />
-        </div>
-      ) : null}
-      {children}
-    </MatchFrame>
+    <BehindModals>
+      <MatchFrame top={<MatchTop match={match} header={header} onToggleClock={isOperated ? toggleClock : undefined} />}>
+        {match.status === "awaiting_tiebreak" && !isOperator ? (
+          <p role="status" className="text-center text-sm font-medium text-muted-foreground">
+            {TIEBREAK_TEXT}
+          </p>
+        ) : null}
+        <MatchTabs
+          tab={tab}
+          onOpen={open}
+          panels={{
+            ...(isOperated ? { score } : {}),
+            timeline,
+            ...(table ? { table } : {}),
+          }}
+        />
+        {match.status === "finished" ? outcome : null}
+        {isOperator ? (
+          // Its question outlives the tab, which goes away with the end of the match.
+          <div hidden={tab !== "score"}>
+            <FinishMatch slug={slug} role={role} match={match} submit={finish} outcomeRef={outcomeRef} />
+          </div>
+        ) : null}
+        {sheet && night && source ? (
+          <LineupSheet
+            key={sheet.number}
+            isOpen={sheet.isOpen}
+            place={source.place}
+            email={source.email}
+            match={match}
+            teams={night.teams}
+            squad={view.squad}
+            onChange={scoring.record}
+            onClose={sheets.close}
+            finalFocus={() => menuRef.current}
+          />
+        ) : null}
+        {children}
+      </MatchFrame>
+    </BehindModals>
   )
 }
 

@@ -149,7 +149,7 @@ const COMMANDS: readonly ExampleCommand[] = [
 
 const SCORE: Score = { a: 4, b: 3 }
 
-/** Commands of every type, in the order they arrive, and the score they end with. */
+/** Commands of every type that keeps who is on the field, in the order they arrive, and the score they end with. */
 export const EXAMPLE_MATCH = {
   teams: { teamAId: TEAM_A, teamBId: TEAM_B },
   stays: [

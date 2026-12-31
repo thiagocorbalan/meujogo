@@ -7,15 +7,18 @@ import {
   Param,
   Post,
   Put,
+  Query,
 } from "@nestjs/common"
 import {
   formTeamRequestSchema,
+  nextMatchQuerySchema,
   queueTeamRequestSchema,
   rotationRequestSchema,
   tiebreakRequestSchema,
   type FormTeamRequest,
   type Match as MatchResponse,
   type NextMatch as NextMatchResponse,
+  type NextMatchQuery,
   type QueueTeamRequest,
   type RotationRequest,
   type TiebreakRequest,
@@ -52,9 +55,14 @@ export class RotationController {
   get(
     @CurrentGroup() { groupId, role }: GroupAccess,
     @CurrentUser() { id: userId }: AuthenticatedUser,
-    @Param("sessionId", UuidParamPipe) sessionId: string
+    @Param("sessionId", UuidParamPipe) sessionId: string,
+    @Query(new ZodValidationPipe(nextMatchQuerySchema))
+    { teamAId, teamBId }: NextMatchQuery
   ): Promise<NextMatchResponse> {
-    return this.nextMatch.show({ groupId, sessionId }, { userId, role })
+    const teams = teamAId && teamBId ? { teamAId, teamBId } : undefined
+    return this.nextMatch
+      .show({ groupId, sessionId }, { userId, role }, teams)
+      .catch(throwAsInvalidMatchField)
   }
 
   @Post("matches/:matchId/tiebreak")

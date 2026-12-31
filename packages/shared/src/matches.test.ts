@@ -19,7 +19,7 @@ const TEAM_B = idOf(2)
 const PAUSE = idOf(3)
 const SECOND_INVALID = "Tempo de jogo inválido."
 
-const player = {
+const identity = {
   id: idOf(10),
   name: "Pedro Souza",
   nickname: null,
@@ -28,8 +28,8 @@ const player = {
   type: "regular",
   elo: 1287,
   isMe: false,
-  role: "goalkeeper",
 }
+const player = { ...identity, role: "goalkeeper" }
 
 const teamA = {
   id: TEAM_A,
@@ -44,6 +44,24 @@ const match = {
   number: 1,
   status: "in_progress",
   teams: { a: teamA, b: { ...teamA, id: TEAM_B, players: [] } },
+  participations: [
+    {
+      playerId: player.id,
+      teamId: TEAM_A,
+      role: "outfield",
+      enteredAtS: 0,
+      leftAtS: 40,
+    },
+    {
+      playerId: player.id,
+      teamId: TEAM_A,
+      role: "goalkeeper",
+      enteredAtS: 40,
+      leftAtS: null,
+    },
+  ],
+  people: [identity],
+  reservedGoalkeeperIds: [idOf(11)],
   startedAt: "2026-12-29T23:00:00.000Z",
   endedAt: null,
   endedBy: null,
@@ -120,7 +138,10 @@ describe("matchSchema", () => {
   it("drops the attributes of the players and what is not of the contract (RN-216)", () => {
     const leaking = { ...player, skill: "high", userId: "pedro" }
     const teams = { ...match.teams, a: { ...teamA, players: [leaking] } }
-    expect(matchSchema.parse({ ...match, teams, groupId: "1" })).toEqual(match)
+    const people = [{ ...identity, status: "injured", email: "p@example.com" }]
+    expect(
+      matchSchema.parse({ ...match, teams, people, groupId: "1" })
+    ).toEqual(match)
   })
 
   it.each([
@@ -128,6 +149,9 @@ describe("matchSchema", () => {
     { status: "canceled" },
     { teams: { a: teamA } },
     { startedAt: null },
+    { participations: undefined },
+    { people: undefined },
+    { reservedGoalkeeperIds: undefined },
     { pauses: [{ pausedAt: match.startedAt, resumedAt: null }] },
     { events: [{ type: "goal" }] },
     { voidedEventIds: undefined },

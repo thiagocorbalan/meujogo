@@ -16,6 +16,7 @@ import type { QueryClient } from "@tanstack/react-query"
 import { act } from "@testing-library/react"
 import { ACCESS_QUERY_KEY } from "../../lib/query-client"
 import type { SettledAccess } from "../access/resolve-redirect"
+import { lineupSinceStart } from "../lineup/lineup-since-start"
 import { SLUG } from "../players/test-support"
 
 export const SESSIONS_PATH = `/groups/${SLUG}/sessions`
@@ -47,17 +48,20 @@ export function matchOf(fields: Partial<Match> = {}): Match {
     colorHex,
     players,
   })
+  const teams = fields.teams ?? {
+    a: teamOf(a, [
+      { ...identityOf("Marcão", { position: "goalkeeper" }), role: "goalkeeper" },
+      { ...identityOf("Ana"), role: "outfield" },
+    ]),
+    b: teamOf(b, [{ ...identityOf("Caio"), role: "outfield" }]),
+  }
   return {
     id: "77777777-7777-4777-8777-000000000004",
     number: 4,
     status: "in_progress",
-    teams: {
-      a: teamOf(a, [
-        { ...identityOf("Marcão", { position: "goalkeeper" }), role: "goalkeeper" },
-        { ...identityOf("Ana"), role: "outfield" },
-      ]),
-      b: teamOf(b, [{ ...identityOf("Caio"), role: "outfield" }]),
-    },
+    teams,
+    ...lineupSinceStart(teams),
+    reservedGoalkeeperIds: [],
     startedAt: "2026-11-10T23:00:00.000Z",
     endedAt: null,
     endedBy: null,
@@ -90,6 +94,20 @@ export function playedMatchOf(fields: Partial<SessionMatch> = {}): SessionMatch 
 }
 
 /** After `playedMatchOf`, with nothing to choose: the red stays and the black enters. */
+type Goals = NonNullable<NextMatch["goals"]>
+type MissingGoalkeeper = Goals["missingGoalkeepers"][number]
+
+export function goalsOf(fields: Partial<Goals> = {}): Goals {
+  return { goalkeepers: [], missingGoalkeepers: [], availableGoalkeepers: [], ...fields }
+}
+
+export function missingGoalkeeperOf(
+  slot: MissingGoalkeeper["slot"],
+  fallbacks: Partial<MissingGoalkeeper["fallbacks"]> = {}
+): MissingGoalkeeper {
+  return { slot, fallbacks: { guestIds: [], fieldPlayerIds: [], replacementIds: [], ...fallbacks } }
+}
+
 export function nextMatchOf(fields: Partial<NextMatch> = {}): NextMatch {
   const [yellow, red, black] = sessionTeamsOf([], [], []) as [SessionTeam, SessionTeam, SessionTeam]
   return {
@@ -101,6 +119,7 @@ export function nextMatchOf(fields: Partial<NextMatch> = {}): NextMatch {
     rotation: null,
     newTeam: null,
     missingGoalkeeperSlots: [],
+    goals: goalsOf({ missingGoalkeepers: (fields.missingGoalkeeperSlots ?? []).map((slot) => missingGoalkeeperOf(slot)) }),
     changeoverEndsAt: null,
     serverNow: "2026-11-10T23:12:00.000Z",
     ...fields,
@@ -171,6 +190,7 @@ export function attendancePlayerOf(fields: Partial<AttendancePlayer> = {}): Atte
     status: null,
     queuePosition: null,
     teamId: null,
+    isActive: true,
     ...fields,
   }
 }

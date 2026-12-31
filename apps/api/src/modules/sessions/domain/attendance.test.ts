@@ -40,12 +40,19 @@ interface Case {
   session?: AttendanceSession
   now?: Date
   otherGoalkeepers?: number
+  isOnField?: boolean
 }
 
 function resolve(
   actor: "self" | "operator",
   request: AttendanceRequest,
-  { player, session = PREPARING, now = EARLY, otherGoalkeepers = 0 }: Case = {}
+  {
+    player,
+    session = PREPARING,
+    now = EARLY,
+    otherGoalkeepers = 0,
+    isOnField = false,
+  }: Case = {}
 ) {
   try {
     return resolveAttendance({
@@ -55,6 +62,7 @@ function resolve(
       session,
       player: { ...PLAYER, ...player },
       otherGoalkeepers,
+      isOnField,
     })
   } catch (error) {
     return (error as DomainError).code
@@ -457,10 +465,27 @@ describe("shownStatusOf", () => {
   )
 })
 
+describe("who is on the field without a team", () => {
+  it.each([
+    ["decline", "queued"],
+    ["decline", "confirmed"],
+    ["injure", "queued"],
+  ] as const)(
+    "stays there when the operator asks to %s (%s)",
+    (request, answer) => {
+      const situation = { player: { answer }, session: IN_PROGRESS }
+      const refused = "invalid_transition"
+      const onField = { ...situation, isOnField: true }
+      expect(resolve("operator", request, onField)).toBe(refused)
+      expect(resolve("operator", request, situation)).not.toBe(refused)
+    }
+  )
+})
+
 describe("isOffered", () => {
   const ask = (
     request: AttendanceRequest,
-    { player, session = PREPARING, now = EARLY }: Case = {},
+    { player, session = PREPARING, now = EARLY, isOnField = false }: Case = {},
     actor: AttendanceActor = "self"
   ) =>
     isOffered({
@@ -470,6 +495,7 @@ describe("isOffered", () => {
       session,
       player: { ...PLAYER, ...player },
       otherGoalkeepers: 2,
+      isOnField,
     })
 
   it("is false for what is refused and for what is already so", () => {
@@ -477,6 +503,13 @@ describe("isOffered", () => {
     expect(ask("confirm", { session: IN_PROGRESS })).toBe(false)
     expect(ask("confirm", { player: { answer: "confirmed" } })).toBe(false)
     expect(ask("recover")).toBe(false)
+    const queued = {
+      player: { answer: "queued" },
+      session: IN_PROGRESS,
+    } as const
+    expect(ask("decline", queued, "operator")).toBe(true)
+    const onField = { ...queued, isOnField: true }
+    expect(ask("decline", onField, "operator")).toBe(false)
     expect(ask("confirm", { player: { answer: "declined" }, now: LATE })).toBe(
       false
     )

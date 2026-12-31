@@ -13,6 +13,10 @@ type PickerPlayer = {
   fullName?: string
   initials: string
   photo?: string
+  /** O que ajuda a escolher, como o time, ou por que a pessoa não pode ser escolhida. */
+  meta?: string
+  /** A linha fica na lista, com o motivo no `meta`, e ignora o toque. */
+  disabled?: boolean
 }
 
 type PickerSection = {
@@ -91,13 +95,14 @@ function PlayersSection({ title, vestHex, players, disabled, onChoose }: Players
         }
       />
       <ListGroup aria-labelledby={titleId}>
-        {players.map(({ id, name, initials, photo }) => (
+        {players.map(({ id, name, initials, photo, meta, disabled: isUnavailable }) => (
           <ListRow
             key={id}
             height="tall"
             start={<PlayerAvatar initials={initials} photo={photo} />}
             title={name}
-            disabled={disabled}
+            meta={meta}
+            disabled={disabled || isUnavailable}
             onClick={() => onChoose(id)}
           />
         ))}

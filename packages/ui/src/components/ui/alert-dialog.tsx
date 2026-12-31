@@ -5,8 +5,10 @@ import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog
 import { cn } from "cn"
 
 import { Button } from "@meujogo/ui/components/ui/button"
+import { useModalClose } from "@meujogo/ui/lib/modal-close"
 
 function AlertDialog({ ...props }: AlertDialogPrimitive.Root.Props) {
+  useModalClose(props.open)
   return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
 }
 

@@ -1,5 +1,6 @@
 import type { MatchEvent, ScoringEvent } from "@meujogo/engines"
 import type { EventHistory } from "../../domain/match-correction.js"
+import type { SquadRecord } from "../../domain/squad-record.js"
 import type { SessionRef } from "../session-ref.js"
 import type { MatchRef } from "./match-store.js"
 
@@ -14,6 +15,10 @@ export interface MatchEventReader {
   listScoringEvents(
     ref: SessionRef
   ): Promise<ReadonlyMap<string, readonly ScoringEvent[]>>
+  /** In any match of the session, also voided. */
+  hasEvent(ref: SessionRef, eventId: string): Promise<boolean>
+  /** `null` when the event changed nothing outside the field. */
+  readSquadRecord(ref: MatchRef, eventId: string): Promise<SquadRecord | null>
 }
 
 export interface EventRecord {
@@ -21,6 +26,7 @@ export interface EventRecord {
   readonly recordedAt: Date
   /** The event that it takes the place of, when it is a correction. */
   readonly replaces?: string | undefined
+  readonly squad?: SquadRecord | undefined
 }
 
 export interface EventVoid {

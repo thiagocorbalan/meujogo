@@ -98,19 +98,23 @@ const END_CHANGED = {
 describe("choosing who stays", () => {
   it("finishes the match as it was when it ended, and the chosen team plays next", async () => {
     const matchId = await drawnMatch({ paused: true })
-    const goalkeepers = [
-      { slot: { side: "a" as const }, playerId: String(keepers[0]) },
-      {
-        slot: { side: "b" as const },
-        playerId: String(night.membersOf(team(2))[0]),
-      },
+    const [goalkeeper = "", improvised = ""] = [
+      keepers[0],
+      night.membersOf(team(2))[0],
     ]
-    store.tables.setups = [
-      {
-        ...{ groupId: "racha", sessionId: TONIGHT, goalkeepers },
-        firstMatch: { teamAId: team(0), teamBId: team(1) },
-      },
-    ]
+    const setup = {
+      ...{ groupId: "racha", sessionId: TONIGHT },
+      firstMatch: { teamAId: team(0), teamBId: team(1) },
+    }
+    const goalkeepers = [{ slot: { side: "a" as const }, playerId: goalkeeper }]
+    store.tables.setups = [{ ...setup, goalkeepers }]
+    const ref = { groupId: "racha", sessionId: TONIGHT, matchId }
+    store.tables.participations.push(
+      ...[goalkeeper, improvised].map((playerId, index) => ({
+        ...{ ...ref, id: playerId, playerId, teamId: team(index) },
+        ...{ role: "goalkeeper" as const, enteredAtS: 0, leftAtS: null },
+      }))
+    )
     goTo(900)
 
     const match = matchIn(await advance(matchId, team(1)))
@@ -125,7 +129,7 @@ describe("choosing who stays", () => {
     expect(store.tables.participations.map(({ leftAtS }) => leftAtS)).toEqual(
       store.tables.participations.map(() => 400)
     )
-    expect(store.tables.setups[0]?.goalkeepers).toEqual([goalkeepers[0]])
+    expect(store.tables.setups[0]?.goalkeepers).toEqual(goalkeepers)
     const { body } = await night.send("pedro", "GET", "/next-match")
     expect(body).toMatchObject({
       step: "ready",

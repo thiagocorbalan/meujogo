@@ -46,6 +46,7 @@ import type {
   MatchWriter,
   NewMatch,
   Participation,
+  ParticipationChanges,
 } from "../modules/sessions/application/ports/match-store.js"
 import type { OpenGamesReader } from "../modules/sessions/application/ports/open-games-reader.js"
 import type {
@@ -87,6 +88,7 @@ import {
   hasNotStarted,
 } from "../modules/sessions/domain/session-status.js"
 import type { Session } from "../modules/sessions/domain/session.js"
+import type { SquadRecord } from "../modules/sessions/domain/squad-record.js"
 import type { VestColor } from "../modules/sessions/domain/team-colors.js"
 import { KeepSessionVests } from "../modules/venues/application/keep-session-vests.js"
 import type { GroupVenues } from "../modules/venues/application/ports/venue-repository.js"
@@ -106,7 +108,7 @@ type StoredMatch = Omit<Match, "queueTeamId" | "endedBy"> &
   SessionRef
 type StoredParticipation = Participation & MatchRef
 type StoredMove = LeftoverMove & MatchRef
-type EventRow = MatchRef & { event: StoredEvent }
+type EventRow = MatchRef & { event: StoredEvent; squad?: SquadRecord }
 
 interface Tables {
   sessions: StoredSession[]
@@ -194,6 +196,8 @@ export class InMemoryAttendance
     | "saveQueueTeam"
     | "saveMoves"
     | "recordEvent"
+    | "saveParticipations"
+    | "saveAnswer"
     | "saveAssist"
     | "voidEvent"
     | null = null
@@ -336,6 +340,7 @@ export class InMemoryAttendance
     )
     if (isTaken) throw new Error("Place of the queue already taken")
     this.tables.answers.push({ groupId, sessionId, playerId, ...answer })
+    if (this.failOn === "saveAnswer") throw new Error("refused")
   }
 
   async eraseAnswer(ref: PlayerInSession) {
@@ -400,6 +405,17 @@ export class InMemoryAttendance
       injuredAt,
       releasedAt: null,
     })
+  }
+
+  async eraseInjury({ playerId, sessionId, injuredAt }: Injury) {
+    this.requireTurn()
+    const isIt = (row: StoredInjury) =>
+      row.playerId === playerId &&
+      row.sessionId === sessionId &&
+      row.injuredAt.getTime() === injuredAt.getTime()
+    const erased = this.tables.injuries.find(isIt)
+    this.tables.injuries = this.tables.injuries.filter((row) => !isIt(row))
+    return erased?.releasedAt === null
   }
 
   async releaseInjury({ playerId }: PlayerRef, releasedAt: Date) {
@@ -534,12 +550,9 @@ export class InMemoryAttendance
   }
 
   async listParticipations(ref: MatchRef) {
-    return this.tables.participations.filter(
-      ({ groupId, sessionId, matchId }) =>
-        groupId === ref.groupId &&
-        sessionId === ref.sessionId &&
-        matchId === ref.matchId
-    )
+    return this.tables.participations
+      .filter((row) => isOfMatch(row, ref))
+      .toSorted((a, b) => a.enteredAtS - b.enteredAtS)
   }
 
   async startSession({ groupId, sessionId }: SessionRef) {
@@ -577,6 +590,7 @@ export class InMemoryAttendance
       ...participants.map((participant) => ({
         ...ref,
         ...participant,
+        id: randomUUID(),
         matchId: id,
         enteredAtS: 0,
         leftAtS: null,
@@ -653,11 +667,30 @@ export class InMemoryAttendance
     return id
   }
 
+  async saveParticipations(
+    { groupId, sessionId, matchId }: MatchRef,
+    { removedIds, changed, entered }: ParticipationChanges
+  ) {
+    this.requireTurn()
+    const rows = this.tables.participations
+      .filter(({ id }) => !removedIds.includes(id))
+      .map((row) => ({ ...row, ...changed.find(({ id }) => id === row.id) }))
+    rows.push(
+      ...entered.map(({ playerId, teamId, role, enteredAtS }) => ({
+        ...{ groupId, sessionId, matchId, id: randomUUID() },
+        ...{ playerId, teamId, role, enteredAtS, leftAtS: null },
+      }))
+    )
+    requirePossible(rows)
+    this.tables.participations = rows
+    if (this.failOn === "saveParticipations") throw new Error("refused")
+  }
+
   async closeParticipations({ matchId }: MatchRef, leftAtS: number) {
     this.requireTurn()
     this.tables.participations = this.tables.participations.map((row) =>
       row.matchId === matchId && row.leftAtS === null
-        ? { ...row, leftAtS }
+        ? { ...row, leftAtS: Math.max(row.enteredAtS, leftAtS) }
         : row
     )
   }
@@ -683,10 +716,26 @@ export class InMemoryAttendance
     return events
   }
 
+  async hasEvent(ref: SessionRef, eventId: string) {
+    return this.tables.events.some(
+      ({ groupId, sessionId, event }) =>
+        groupId === ref.groupId &&
+        sessionId === ref.sessionId &&
+        event.clientEventId === eventId
+    )
+  }
+
+  async readSquadRecord(ref: MatchRef, eventId: string) {
+    const found = this.tables.events.find(
+      (row) => isOfMatch(row, ref) && row.event.clientEventId === eventId
+    )
+    return found?.squad ?? null
+  }
+
   async recordEvent(
     ref: MatchRef,
     event: MatchEvent,
-    { recordedBy, replaces }: EventRecord
+    { recordedBy, replaces, squad }: EventRecord
   ) {
     this.requireTurn()
     const { groupId, sessionId, matchId } = ref
@@ -704,6 +753,7 @@ export class InMemoryAttendance
         replaces: replaces ?? null,
         voidedBy: null,
       },
+      ...(squad && { squad }),
     })
     if (this.failOn === "recordEvent") throw new Error("refused")
   }
@@ -829,6 +879,18 @@ function isOfMatch(row: MatchRef, ref: MatchRef): boolean {
     row.sessionId === ref.sessionId &&
     row.matchId === ref.matchId
   )
+}
+
+/** As the checks of the table do. */
+function requirePossible(rows: readonly StoredParticipation[]): void {
+  const open = rows
+    .filter(({ leftAtS }) => leftAtS === null)
+    .map(({ matchId, playerId }) => `${matchId} ${playerId}`)
+  const isTwiceOnField = new Set(open).size < open.length
+  const leavesBefore = rows.some(
+    ({ enteredAtS, leftAtS }) => leftAtS !== null && leftAtS < enteredAtS
+  )
+  if (isTwiceOnField || leavesBefore) throw new Error("Impossible stay")
 }
 
 function isSame(row: PlayerInSession, ref: PlayerInSession): boolean {

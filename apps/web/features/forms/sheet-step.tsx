@@ -20,7 +20,8 @@ export function SheetStep({ title, description, children }: SheetStepProps) {
         </SheetTitle>
         {description ? <SheetDescription className="wrap-anywhere">{description}</SheetDescription> : null}
       </SheetHeader>
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pt-1 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      {/* What is too long scrolls here: a list with its overflow hidden would shrink to nothing instead. */}
+      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto *:shrink-0 px-4 pt-1 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         {children}
       </div>
     </>

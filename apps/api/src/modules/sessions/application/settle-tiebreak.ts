@@ -8,7 +8,8 @@ import {
   MatchEndChangedError,
   NotAwaitingTiebreakError,
 } from "../domain/rotation-errors.js"
-import { toClock, toPause } from "./match-clock.js"
+import type { Session } from "../domain/session.js"
+import { toPause } from "./match-clock.js"
 import type { MatchCloser } from "./match-closer.js"
 import type { RosterReader } from "./ports/attendance-roster.js"
 import type { MatchReader, MatchRef, MatchWriter } from "./ports/match-store.js"
@@ -43,7 +44,7 @@ export class SettleTiebreak {
       if (!match) throw new NotFoundError()
       const seenEndedAt = Date.parse(choice.endedAt)
       return choice.action === "advance"
-        ? this.advance(ref, match, choice.teamId, seenEndedAt)
+        ? this.advance(ref, { session, match }, choice.teamId, seenEndedAt)
         : this.cancel(ref, match, seenEndedAt)
     })
     if (hasChanged) {
@@ -53,7 +54,7 @@ export class SettleTiebreak {
 
   private async advance(
     ref: MatchRef,
-    match: Match,
+    { session, match }: { readonly session: Session; readonly match: Match },
     teamId: string,
     seenEndedAt: number
   ): Promise<boolean> {
@@ -66,7 +67,7 @@ export class SettleTiebreak {
     const endedAt = endOfDraw(match, seenEndedAt)
     await this.writer.settleMatch(ref, teamId)
     const roster = await this.rosters.read(ref)
-    await this.closer.close(ref, { clock: toClock(match), endedAt, roster })
+    await this.closer.close(ref, { session, match, endedAt, roster })
     return true
   }
 

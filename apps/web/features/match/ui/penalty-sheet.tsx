@@ -6,7 +6,7 @@ import type { EventIntent } from "../application/command-of"
 import type { ReceivedMatch } from "../application/match-gateway"
 import { hasGoalkeeperAgainst, teamsOf } from "../application/on-field"
 import { FieldPlayerPicker } from "./field-player-picker"
-import { MatchSheet } from "./match-sheet"
+import { QuestionSheet } from "../../forms/question-sheet"
 import { playerNameIn } from "./match-texts"
 
 type PenaltyIntent = Extract<EventIntent, { type: "goal" | "missed_penalty" }>
@@ -26,7 +26,7 @@ export function PenaltySheet({ isOpen, match, onRecord, onClose }: PenaltySheetP
   const { kickerId } = shown
 
   return (
-    <MatchSheet isOpen={isOpen} step={kickerId ?? ""} onClose={onClose}>
+    <QuestionSheet isOpen={isOpen} step={kickerId ?? ""} onClose={onClose}>
       {kickerId === null ? (
         <SheetStep key="kicker" title="Quem bate?">
           <FieldPlayerPicker
@@ -38,7 +38,7 @@ export function PenaltySheet({ isOpen, match, onRecord, onClose }: PenaltySheetP
       ) : (
         <ResultStep key="result" match={match} kickerId={kickerId} onRecord={onRecord} />
       )}
-    </MatchSheet>
+    </QuestionSheet>
   )
 }
 

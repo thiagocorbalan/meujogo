@@ -5,8 +5,13 @@ import {
   type PauseRequest,
   type ResumeRequest,
 } from "./change-clock.ts"
+import {
+  changeGoalkeeperInMatch,
+  type ChangeGoalkeeperInMatch,
+} from "./change-goalkeeper-in-match.ts"
 import { accepted, refused } from "./match-change.ts"
 import { recordEvent, type RecordEvent } from "./record-event.ts"
+import { substitute, type Injure, type Substitute } from "./substitute.ts"
 import type { ClockChange, MatchChange, MatchState } from "./types.ts"
 import { undoEvent, type UndoEvent } from "./undo-event.ts"
 
@@ -14,8 +19,12 @@ export type ClockCommand =
   | ({ readonly type: "pause" } & PauseRequest)
   | ({ readonly type: "resume" } & ResumeRequest)
 
+/** The ones that change who is on the field. */
+export type LineupCommand = Substitute | Injure | ChangeGoalkeeperInMatch
+
 export type MatchCommand =
   | RecordEvent
+  | LineupCommand
   | ({ readonly type: "undo" } & UndoEvent)
   | ({ readonly type: "assist" } & CompleteAssist)
   | ClockCommand
@@ -31,6 +40,11 @@ export function applyMatchCommand(
     case "own_goal":
     case "missed_penalty":
       return recordEvent(state, command, now)
+    case "substitution":
+    case "injury":
+      return substitute(state, command, now)
+    case "goalkeeper_change":
+      return changeGoalkeeperInMatch(state, command, now)
     case "undo":
       return undoEvent(state, command)
     case "assist":

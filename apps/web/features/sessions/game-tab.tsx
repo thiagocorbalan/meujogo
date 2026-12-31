@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import type { GroupSummary } from "@meujogo/shared"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { useQuery } from "@tanstack/react-query"
+import { SettledArea } from "../../lib/settled-area"
 import { EmptyScreen } from "../group-shell/empty-screen"
 import { LoadError } from "../group-shell/load-error"
 import { useCurrentGroup } from "../group-shell/use-current-group"
@@ -40,17 +41,19 @@ function CurrentGame({ group }: { group: GroupSummary }) {
     )
   }
   return (
-    <EmptyScreen
-      title="Nenhum jogo marcado"
-      description="Marque o próximo jogo para a turma confirmar presença."
-      action={
-        <>
-          <Link href={newSessionPath(slug)} className={buttonVariants()}>
-            Marcar o jogo
-          </Link>
-          <SimulationLink group={group} />
-        </>
-      }
-    />
+    <SettledArea className="contents">
+      <EmptyScreen
+        title="Nenhum jogo marcado"
+        description="Marque o próximo jogo para a turma confirmar presença."
+        action={
+          <>
+            <Link href={newSessionPath(slug)} className={buttonVariants()}>
+              Marcar o jogo
+            </Link>
+            <SimulationLink group={group} />
+          </>
+        }
+      />
+    </SettledArea>
   )
 }

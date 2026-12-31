@@ -33,7 +33,7 @@ describe("the two teams that would play", () => {
 
 test("the empty goals are the ones of the chosen teams, by the side or by the team", () => {
   const namesOf = (missingGoalkeeperSlots: NextMatch["missingGoalkeeperSlots"], pair = suggested) =>
-    emptyGoalsOf(gapOf({ missingGoalkeeperSlots }), pair).map(({ team }) => team.colorName)
+    emptyGoalsOf(session, nextMatchOf({ missingGoalkeeperSlots }).goals, pair).map(({ team }) => team.colorName)
 
   expect(namesOf([{ side: "b" }, { side: "a" }])).toEqual(["Vermelho", "Preto"])
   expect(namesOf([{ side: "b" }], { teamAId: black.id, teamBId: yellow.id })).toEqual(["Amarelo"])

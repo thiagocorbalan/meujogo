@@ -31,6 +31,9 @@ export const ROUTES = {
   events: `POST ${PATH}/events`,
   undo: `DELETE ${PATH}/events/last`,
   late: `POST ${PATH}/events/late`,
+  substitutions: `POST ${PATH}/substitutions`,
+  goalkeeperChanges: `POST ${SESSIONS_PATH}/${SESSION.id}/goalkeeper-changes`,
+  attendance: `GET ${SESSIONS_PATH}/${SESSION.id}/attendance`,
   correct: (id: string) => `PATCH ${PATH}/events/${id}`,
   delete: (id: string) => `DELETE ${PATH}/events/${id}`,
 }

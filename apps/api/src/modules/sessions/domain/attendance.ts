@@ -51,6 +51,8 @@ interface Placement {
 }
 
 export interface AttendanceSituation extends Placement {
+  /** Also without a team: a goalkeeper, or who came in only for the match. */
+  readonly isOnField: boolean
   readonly actor: AttendanceActor
   readonly request: AttendanceRequest
   readonly now: Date
@@ -224,8 +226,13 @@ function queue({
   return { answer: "queued", registration: "active" }
 }
 
-function decline({ player, session }: AttendanceSituation): AttendanceChange {
-  if (shownStatusOf(player) === "injured") throw new InvalidTransitionError()
+function decline({
+  player,
+  session,
+  isOnField,
+}: AttendanceSituation): AttendanceChange {
+  const isInjured = shownStatusOf(player) === "injured"
+  if (isInjured || isOnField) throw new InvalidTransitionError()
   const mayLeaveNow = player.answer !== null && player.teamId === null
   if (!hasNotStarted(session.status) && !mayLeaveNow) {
     throw new InvalidTransitionError()
@@ -237,13 +244,17 @@ function injure({
   actor,
   player,
   session,
+  isOnField,
 }: AttendanceSituation): AttendanceChange {
   const isRepeated = shownStatusOf(player) === "injured"
   if (isRepeated) return { answer: player.answer, registration: "injured" }
   const isWayAroundDeadline = actor === "self" && player.answer === "declined"
   const isOutOfQueue =
     !hasNotStarted(session.status) && player.answer !== "queued"
-  if (isWayAroundDeadline || isOutOfQueue) throw new InvalidTransitionError()
+  // On the field it is a substitution, which also says who comes in.
+  if (isWayAroundDeadline || isOutOfQueue || isOnField) {
+    throw new InvalidTransitionError()
+  }
   return { answer: "injured", registration: "injured" }
 }
 

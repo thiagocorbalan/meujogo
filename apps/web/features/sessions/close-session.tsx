@@ -20,7 +20,7 @@ import { ApiError, errorText } from "../../lib/api-client"
 import { useSettled } from "../../lib/use-settled"
 import { SaveFailure } from "../courts/save-failure"
 import { SaveButton } from "../forms/save-button"
-import { closingPreviewQuery, useCloseSession } from "./closing-queries"
+import { closingPreviewQuery, useCloseSession, useClosingOutcome } from "./closing-queries"
 import { championsText, closingFailureText, ONLY_ADMIN_CLOSES } from "./closing-texts"
 import { isSavingSession } from "./session-queries"
 import { canClose, isHeldForAdmin } from "./session-status"
@@ -110,9 +110,10 @@ type ClosingQuestionProps = { slug: string; session: Session; closing: ReturnTyp
 function ClosingQuestion({ slug, session, closing }: ClosingQuestionProps) {
   const queryClient = useQueryClient()
   const { data, isError, error, isFetching, refetch } = useQuery(closingPreviewQuery(slug, session.id))
+  const { outcome } = useClosingOutcome(session.id)
   const preview = isError ? undefined : data
   const failure = closing.error ?? (isError ? error : null)
-  const failureText = closing.error && closingFailureText(closing.error)
+  const failureText = closing.error && closingFailureText(closing.error, { isInDoubt: outcome === "in_doubt" })
   // The button that confirms takes the place of others.
   const settled = useSettled(preview ? "preview" : isError ? "failure" : "loading")
 

@@ -28,6 +28,14 @@ describe("why it was not closed", () => {
     ["the API failed to answer, maybe after saving", new ApiError(500, "internal_error", "Algo deu errado."), MAYBE_CLOSED],
     ["was refused", new ApiError(403, "only_admin_before_limit", "Só o admin encerra."), null],
   ])("a try that %s", (_, error, text) => {
-    expect(closingFailureText(error)).toBe(text)
+    expect(closingFailureText(error, { isInDoubt: false })).toBe(text)
+  })
+
+  test.each([
+    ["was not even sent", new AccountNotConfirmedError(), MAYBE_CLOSED],
+    ["found the session busy, maybe with the try before", new ApiError(503, "session_busy", "Tenta de novo."), MAYBE_CLOSED],
+    ["was refused", new ApiError(403, "only_admin_before_limit", "Só o admin encerra."), null],
+  ])("with an earlier try in doubt, one that %s", (_, error, text) => {
+    expect(closingFailureText(error, { isInDoubt: true })).toBe(text)
   })
 })

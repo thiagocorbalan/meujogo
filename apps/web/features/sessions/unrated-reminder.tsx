@@ -18,7 +18,7 @@ import { useSettled } from "../../lib/use-settled"
 import { isAdminRole } from "../group-shell/roles"
 import { displayName } from "../players/player-names"
 import { statusOf } from "../players/player-queries"
-import { unratedPlayersQuery, useClosingReminder } from "./closing-queries"
+import { unratedPlayersQuery, useClosingOutcome } from "./closing-queries"
 import { unratedTitle } from "./closing-texts"
 import { lastSessionRatingsPath } from "./session-paths"
 
@@ -37,7 +37,9 @@ type UnratedReminderProps = {
 export function UnratedReminder({ slug, sessionId, role, outcomeRef }: UnratedReminderProps) {
   const router = useRouter()
   const popupRef = useRef<HTMLDivElement>(null)
-  const { isDue, settle } = useClosingReminder(sessionId)
+  const { outcome, settle } = useClosingOutcome(sessionId)
+  // Over a closed session, a try in doubt is taken as the one that closed it.
+  const isDue = outcome !== "settled"
   const canRate = isAdminRole(role)
   const { data, error, isSuccess } = useQuery({
     ...unratedPlayersQuery(slug, sessionId),

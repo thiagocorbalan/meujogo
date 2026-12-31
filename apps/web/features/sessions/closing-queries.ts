@@ -41,9 +41,12 @@ export function closingPreviewQuery(slug: string, id: string) {
 
 /** The preview is refused for how the session, or the role, is now. */
 function refreshWhatRefused(client: QueryClient, slug: string, id: string, error: unknown): void {
-  const status = statusOf(error)
-  if (status === 409) void client.invalidateQueries({ queryKey: sessionQuery(slug, id).queryKey })
-  if (status === 403) void client.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
+  if (statusOf(error) === 409) void client.invalidateQueries({ queryKey: sessionQuery(slug, id).queryKey })
+  rereadRefusedAccess(client, error)
+}
+
+function rereadRefusedAccess(client: QueryClient, error: unknown): void {
+  if (statusOf(error) === 403) void client.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
 }
 
 /** Who played in the session and is not rated yet, for who can rate. */
@@ -56,7 +59,7 @@ export function unratedPlayersQuery(slug: string, id: string) {
         const { unratedPlayers = [] } = await apiGet(previewPath(slug, id), closingPreviewSchema)
         return { players: unratedPlayers }
       } catch (error) {
-        if (statusOf(error) === 403) void client.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
+        rereadRefusedAccess(client, error)
         throw error
       }
     },
@@ -72,17 +75,17 @@ export function useCloseSession(slug: string, id: string, email: string) {
   return useMutation({
     mutationKey: sessionsKey(slug),
     mutationFn: async () => {
-      const isInDoubt = queryClient.getQueryData(reminderKey(id)) === true
+      const isInDoubt = queryClient.getQueryData<ClosingOutcome>(outcomeKey(id)) === "in_doubt"
       await confirmAccount(queryClient, email, isInDoubt ? MAYBE_SAVED : NOT_CLOSED_TEXT)
       const session = await closeSession(queryClient, { slug, id, email })
       // Not in `onSuccess`, because the screen that asked can be gone by then.
       if (!isStillSignedIn(queryClient, email)) return
-      keepReminder(queryClient, id)
+      noteOutcome(queryClient, id, "due")
       await storeSession(queryClient, slug, session, email)
     },
     networkMode: "always",
     onError: (error) => {
-      if (wasRead(error)) dropReminder(queryClient, id)
+      if (wasRead(error)) noteOutcome(queryClient, id, "settled")
       refreshAfterRefusal(queryClient, slug, error)
     },
   })
@@ -97,7 +100,7 @@ async function closeSession(queryClient: QueryClient, closing: Closing): Promise
   } catch (error) {
     if (!(error instanceof Error) || !mayHaveClosed(error) || !isStillSignedIn(queryClient, closing.email)) throw error
     // Before looking, because it can be another read, much later, that finds the session closed.
-    keepReminder(queryClient, id)
+    noteOutcome(queryClient, id, "in_doubt")
     const session = await findSession(queryClient, closing)
     if (session?.status !== "closed") throw error
     return session
@@ -115,22 +118,23 @@ async function findSession(queryClient: QueryClient, { slug, id, email }: Closin
   }
 }
 
+/**
+ * What came out of closing the session here: `in_doubt` after a try that got no answer, `due` once it is closed and the
+ * person is still to be reminded of who is not rated, and `settled` when there is nothing else to tell.
+ */
+type ClosingOutcome = "in_doubt" | "due" | "settled"
+
 /** Kept outside the screen, because who closes the session can be led to another one before the answer. */
-const reminderKey = (id: Session["id"]) => ["closed-here", id]
+const outcomeKey = (id: Session["id"]) => ["closing-outcome", id]
 
-function keepReminder(queryClient: QueryClient, id: Session["id"]): void {
+function noteOutcome(queryClient: QueryClient, id: Session["id"], outcome: ClosingOutcome): void {
   // Finding out that the session was closed can take longer than a query without a screen lasts.
-  queryClient.setQueryDefaults(reminderKey(id), { gcTime: Infinity })
-  queryClient.setQueryData(reminderKey(id), true)
+  queryClient.setQueryDefaults(outcomeKey(id), { gcTime: Infinity })
+  queryClient.setQueryData<ClosingOutcome>(outcomeKey(id), outcome)
 }
 
-function dropReminder(queryClient: QueryClient, id: Session["id"]): void {
-  queryClient.setQueryData(reminderKey(id), false)
-}
-
-/** Whether this person closed the session here, or may have, and was not reminded of who is not rated yet. */
-export function useClosingReminder(id: Session["id"]) {
+export function useClosingOutcome(id: Session["id"]) {
   const queryClient = useQueryClient()
-  const { data: isDue = false } = useQuery<boolean>({ queryKey: reminderKey(id), queryFn: skipToken })
-  return { isDue, settle: () => dropReminder(queryClient, id) }
+  const { data: outcome = "settled" } = useQuery<ClosingOutcome>({ queryKey: outcomeKey(id), queryFn: skipToken })
+  return { outcome, settle: () => noteOutcome(queryClient, id, "settled") }
 }

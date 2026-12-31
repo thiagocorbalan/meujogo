@@ -22,9 +22,11 @@ export function unratedTitle(count: number): string {
 }
 
 /** `null` for what the API, or the sign-in, has its own words for. */
-export function closingFailureText(error: Error): string | null {
+export function closingFailureText(error: Error, { isInDoubt }: { isInDoubt: boolean }): string | null {
   if (error instanceof AccountChangedError) return null
-  if (error instanceof AccountNotConfirmedError) return NOTHING_SAVED
   if (mayHaveClosed(error)) return MAYBE_CLOSED
-  return codeOf(error) === "session_busy" ? NOTHING_SAVED : null
+  const wasNotTried = error instanceof AccountNotConfirmedError || codeOf(error) === "session_busy"
+  if (!wasNotTried) return null
+  // Says nothing about the try before it.
+  return isInDoubt ? MAYBE_CLOSED : NOTHING_SAVED
 }

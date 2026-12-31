@@ -13,6 +13,7 @@ import {
   CLOSING_ROUTES as ROUTES,
   confirm,
   openSession,
+  question,
   ranking,
   reminder,
   seven,
@@ -217,6 +218,17 @@ describe("when nobody knows whether the try closed the session", () => {
     await hear()
     await wait()
     expect(reminder()).toBeNull()
+  })
+
+  test("another try that is not even sent does not deny the one before", async () => {
+    await closeInTheDark()
+    await hear()
+    auth.getSession.mockRejectedValue(new TypeError("Failed to fetch"))
+    await confirm()
+    await pass(5_000)
+
+    expect(question()?.textContent).toContain("Não deu para confirmar se a sessão foi encerrada. Tenta de novo.")
+    expect(question()?.textContent).not.toContain("Nada foi aplicado")
   })
 
   test("a failure of the API after saving is looked into before anything is said", async () => {

@@ -189,6 +189,16 @@ test.each([
   expect(await restoreMatch(new QueryClient(), { ...PLACE, ...place })).toBeNull()
 })
 
+test("opens when a newer version of the app kept more in it", async () => {
+  await readMatch(openApp())
+  const [snapshot] = new Map(await stored()).get("snapshots") ?? []
+  const database = await openDatabase()
+  database.transaction("snapshots", "readwrite").objectStore("snapshots").put({ ...(snapshot as object), weather: "rain" })
+  database.close()
+
+  expect((await openedAgain())?.match.score).toEqual({ a: 1, b: 0 })
+})
+
 describe("is thrown away", () => {
   test("when it is broken, and does not open", async () => {
     await readMatch(openApp())

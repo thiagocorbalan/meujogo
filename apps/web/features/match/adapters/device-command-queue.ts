@@ -39,8 +39,8 @@ export function createDeviceCommandQueue(owner: QueueOwner): CommandQueue {
         remove(commands, dependents)
         const reading = commands.get(key)
         reading.onsuccess = () => {
-          const record = recordOf(reading.result)
-          if (record) commands.put({ ...record, refusalCode: code })
+          // As it is there, with what only a newer version of the app knows.
+          if (recordOf(reading.result)) commands.put({ ...reading.result, refusalCode: code })
         }
       })
       channel?.postMessage({ key, code })

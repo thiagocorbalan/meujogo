@@ -118,7 +118,6 @@ describe("what is on the device", () => {
   test.each<[string, object]>([
     ["without its command", { command: undefined }],
     ["with a command of another version", { command: { type: "red_card", playerId: PLAYERS.ANA } }],
-    ["with something else in it", { email: "ana@email.com" }],
   ])("%s is thrown away, and the others stay", async (_, fields) => {
     const queue = createDeviceCommandQueue(OWNER)
     const one = await queue.append(given())
@@ -126,6 +125,21 @@ describe("what is on the device", () => {
 
     expect(await queue.read()).toEqual({ pending: [one], rejected: [] })
     expect(await stored()).toHaveLength(1)
+  })
+
+  test("what a newer version of the app kept with more in it is used without that, and stays there as it was", async () => {
+    const newer = { ...OWNER, ...given({ ...goal, mood: "happy" } as MatchCommand), refusalCode: null, weather: "rain" }
+    const queue = createDeviceCommandQueue(OWNER)
+    await queue.read()
+    await store(newer)
+    const { pending } = await queue.read()
+    expect(pending).toEqual([{ ...given(), key: 1 }])
+    expect(await matchesWithCommands("u1", NOW)).toEqual([OWNER])
+    expect(await stored()).toEqual([{ ...newer, key: 1 }])
+    await queue.reject(1, "not_found", [])
+
+    expect((await queue.read()).rejected).toEqual([{ ...given(), key: 1, code: "not_found" }])
+    expect(await stored()).toEqual([{ ...newer, key: 1, refusalCode: "not_found" }])
   })
 
   test("tells which matches of the account still have something, and forgets what is over 7 days old", async () => {

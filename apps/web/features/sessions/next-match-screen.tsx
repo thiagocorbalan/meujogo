@@ -228,6 +228,8 @@ function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedR
             onPick={choices.pickTeam}
           />
         ) : null}
+        <NextQueue next={next} isRotated={isRotated} isBusy={isBusy} formRef={formRef} onForm={newTeam.open} />
+        {pair ? <WaitingTeams next={next} pair={pair} /> : null}
         <NextLineup
           slug={slug}
           session={session}
@@ -237,8 +239,6 @@ function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedR
           begin={choices.begin}
           follow={choices.follow}
         />
-        <NextQueue next={next} isRotated={isRotated} isBusy={isBusy} formRef={formRef} onForm={newTeam.open} />
-        {pair ? <WaitingTeams next={next} pair={pair} /> : null}
       </div>
       <EmptyGoalSheet
         goal={choices.emptyGoal}

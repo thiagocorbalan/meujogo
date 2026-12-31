@@ -195,6 +195,16 @@ describe("the queue", () => {
     expect(section.queryByRole("button")).toBeNull()
   })
 
+  test("comes before the changes in who plays, as do the teams that wait", async () => {
+    await open(nextMatchOf({ queue: [enzo, gil] }))
+    const isBefore = (one: HTMLElement, other: HTMLElement) =>
+      Boolean(one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const change = button("Substituir jogador")
+
+    expect(isBefore(screen.getByRole("heading", { name: "Na fila" }), change)).toBe(true)
+    expect(isBefore(screen.getByText("Aguardando"), change)).toBe(true)
+  })
+
   test.each(["admin", "moderator"] as const)("the %s makes a team of it, in another color", async (role) => {
     const api = await open(withNewTeam(), {}, role)
     await tap(FORM)

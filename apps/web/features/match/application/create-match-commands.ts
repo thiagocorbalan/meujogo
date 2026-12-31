@@ -1,10 +1,11 @@
 import { DOUBLE_TAP_MS } from "../../../lib/double-tap"
-import { serverTimeAt } from "../../../lib/server-clock"
+import { isInDoubt, serverTimeAt } from "../../../lib/server-clock"
 import { changeOf, recordedMatch, type ServerState } from "./build-match-view"
 import { commandOf, isEventIntent, isOfLineup, type CommandIntent, type MatchIntent } from "./command-of"
 import type { GivenCommand } from "./command-queue"
 import { COMMANDS_PENDING, createCommandSender, type CommandSenderOptions } from "./command-sender"
-import { AnswerLost, CommandRefused, type GatewayCommand, type MatchCapabilities, type MatchGateway } from "./match-gateway"
+import type { Correction } from "./doubtful-commands"
+import { AnswerLost, CommandRefused, type GatewayCommand, type MatchCapabilities, type MatchGateway, type ReceivedMatch } from "./match-gateway"
 import type { QueueStatus, Settlement } from "./queue-view"
 import { stateOf } from "./match-state"
 
@@ -98,11 +99,18 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
     const moment = now()
     if (!isKnown(intent, server) || taps.isRepeated(intent, moment.ms)) return IGNORED
 
-    const recorded = recordedMatch(server, sender.getPending())
-    const givenAtMs = serverTimeAt(server.match, moment)
-    const command = commandOf(intent, { match: recorded, atMs: givenAtMs, clientEventId: newId(), squad: server.squad })
-    if (!command) return IGNORED
-    const given = { command, givenAtMs, givenAtWallMs: moment.wallMs }
+    const clientEventId = newId()
+    const pending = sender.getPending()
+    /** The same command, as it is by what `answer` says of the time. */
+    const commandBy = (answer: ReceivedMatch, before: readonly GivenCommand[]) => {
+      const recorded = recordedMatch(server, before)
+      const givenAtMs = serverTimeAt(answer, moment)
+      const command = commandOf(intent, { match: recorded, atMs: givenAtMs, clientEventId, squad: server.squad })
+      return { recorded, given: command && { command, givenAtMs, givenAtWallMs: moment.wallMs } }
+    }
+    const { recorded, given } = commandBy(server.match, pending)
+    if (!given) return IGNORED
+    const { command } = given
     const state = stateOf(recorded, server.assistsEnabled, server.squad?.fieldPlayersPerTeam)
     const change = changeOf(state, given, recorded)
     if (!change.accepted) return refuse(command, change.refusal, asker)
@@ -114,7 +122,9 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
       const undone = recorded.events.find(({ id }) => id === intent.targetId)
       if (undone && !isOfLineup(undone)) taps.forget(undone)
     }
-    return { status: "sent", command, settled: sender.add(given) }
+    const correct: Correction = (match, corrected) => commandBy(match, pending.map(corrected)).given ?? given
+    const isTimeInDoubt = "playedS" in command && isInDoubt(server.match, moment)
+    return { status: "sent", command, settled: sender.add(given, isTimeInDoubt ? correct : undefined) }
   }
 
   return {

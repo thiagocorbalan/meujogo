@@ -3,6 +3,7 @@ import { isVoided } from "./build-match-view"
 import { createCommandDelivery } from "./command-delivery"
 import type { CommandQueue, GivenCommand, QueuedCommand, QueuedCommands, RejectionElsewhere } from "./command-queue"
 import { CommandRefused, GatewayUnavailable, SignInRequired, type MatchGateway, type ReceivedMatch } from "./match-gateway"
+import { createDoubtfulCommands, type Correction } from "./doubtful-commands"
 import { dependentsOf, isExpired, isForgettable } from "./queue-rules"
 import { createSendingStops, type SendingStopsOptions } from "./sending-stops"
 import { createQueueView, type Settlement } from "./queue-view"
@@ -38,6 +39,7 @@ export function createCommandSender(options: CommandSenderOptions) {
   const { gateway, queue, now, storeMatch, reread, canSend, onNotKept, onRejected } = options
   const { answerTo, deliver } = createCommandDelivery(gateway)
   const view = createQueueView()
+  const doubtful = createDoubtfulCommands(gateway)
   const refused = createRefusedCommands({ queue, now, isOfPage: view.isOfPage, onRejected })
   const stops = createSendingStops(options)
   let isClosed = false
@@ -60,7 +62,8 @@ export function createCommandSender(options: CommandSenderOptions) {
     }
   }
 
-  function add(given: GivenCommand): Promise<Settlement> {
+  /** With a `correction`, it only goes after the hour of the server is known again. */
+  function add(given: GivenCommand, correction?: Correction): Promise<Settlement> {
     view.give(given)
     return new Promise((resolve) => {
       const appended = queue.append(given)
@@ -68,6 +71,7 @@ export function createCommandSender(options: CommandSenderOptions) {
       appended.then(
         (one) => {
           if (isClosed) return
+          if (correction) doubtful.add(one.key, correction)
           view.keep(given, one, resolve)
           send()
         },
@@ -180,7 +184,7 @@ export function createCommandSender(options: CommandSenderOptions) {
 
   async function sendOne(one: QueuedCommand, left: readonly QueuedCommand[]): Promise<void> {
     try {
-      const match = await deliver(one)
+      const match = await deliver(await doubtful.settled(one))
       if (match) await store(match)
       else land(one)
       // The server takes a repeated event as done, also when another device voided it after the try that got no answer.

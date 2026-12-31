@@ -117,9 +117,9 @@ test("the clock on the wall that is put back does not stop the match", async () 
   expect(matchOf(await later(150, finish)).endedAt).toBe(instant(150))
 })
 
-test("the time that the device slept passes in the match", () => {
+test("the clock on the wall that is put ahead does not end the match", () => {
   const { clock, gateway } = start()
-  Object.assign(clock, { runningS: 10, wallS: 250 })
+  Object.assign(clock, { runningS: 10, wallS: 10_810 })
 
-  expect(gateway.read().serverNow).toBe(instant(250))
+  expect(gateway.read().serverNow).toBe(instant(10))
 })

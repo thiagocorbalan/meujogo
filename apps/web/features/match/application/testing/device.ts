@@ -10,7 +10,7 @@ import { exampleMatch, idOf, instant } from "./example"
 import { FakeGateway } from "./fake-gateway"
 import { FakeQueue } from "./fake-queue"
 
-/** The same moment by the two clocks of a device that never slept. */
+/** The same moment by the two clocks of a device. */
 export const momentOf = (ms: number) => ({ ms, wallMs: ms })
 
 type Told = { failures: FailedCommand[]; notKept: GivenCommand[]; rejections: Rejection[]; stops: SendingStop[]; emptied: { hasSent: boolean }[] }
@@ -18,8 +18,8 @@ type Told = { failures: FailedCommand[]; notKept: GivenCommand[]; rejections: Re
 /** A page with the match open, 60 s after it started. What it tells the person is in `told`. */
 export class Device {
   ms = 60_000
-  /** How long the clock that can stop was stopped. */
-  sleptMs = 0
+  /** The last time that its clocks came apart. */
+  jumpedAtMs: number | undefined
   server: ServerState
   isSignedIn = true
   /** Whether there is a screen to tell what was rejected. */
@@ -40,7 +40,7 @@ export class Device {
     this.commands = createMatchCommands({
       gateway: this.gateway,
       queue,
-      now: () => ({ ms: this.ms, wallMs: this.ms + this.sleptMs }),
+      now: () => ({ ...momentOf(this.ms), jumpedAtMs: this.jumpedAtMs }),
       newId: () => idOf(firstId + (created += 1) - 1),
       readServer: () => this.server,
       storeMatch: async (match) => this.read(match),
@@ -86,7 +86,7 @@ export class Device {
       command.type === "finish"
         ? { ...base, status: "finished" as const, endedAt: instant(elapsed) }
         : buildMatchView({ ...this.server, match: base }, [{ command, givenAtMs: Date.parse(instant(elapsed)) }])
-    return { ...match, serverNow: instant(elapsed), receivedAtMs: this.ms, receivedAtWallMs: this.ms + this.sleptMs }
+    return { ...match, serverNow: instant(elapsed), receivedAtMs: this.ms, receivedAtWallMs: this.ms }
   }
 }
 

@@ -290,9 +290,14 @@ describe("leaving in the middle", () => {
 
 test("waking up with the clock of the browser stopped shows the time that passed", async () => {
   await open()
+  const show = (state: "visible" | "hidden") => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue(state)
+    act(() => void document.dispatchEvent(new Event("visibilitychange", { bubbles: true })))
+  }
+  show("hidden")
   // Only the clock on the wall goes on.
   vi.setSystemTime(Date.now() + 240_000)
-  act(() => void document.dispatchEvent(new Event("visibilitychange", { bubbles: true })))
+  show("visible")
 
   await settle()
   expect(screen.getByRole("timer").textContent).toBe("05:59")

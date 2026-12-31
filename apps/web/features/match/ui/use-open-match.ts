@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import type { Session } from "@meujogo/shared"
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
+import { useClockJump } from "../../../lib/device-clock"
 import { useSessionLive } from "../../live/use-session-live"
 import { attendanceQuery } from "../../sessions/attendance-queries"
 import { sessionQuery, type TimedSession } from "../../sessions/session-queries"
@@ -47,6 +48,8 @@ export function useOpenMatch(place: MatchPlace, accountId: string) {
   const { data: attendance } = useQuery({ ...attendanceQuery(place.slug, place.sessionId), enabled: false })
   const squad = nightSquadOf(night.data, attendance)
   useSessionLive(place.slug, place.sessionId, { onReconnected: commands.sendPending })
+
+  useClockJump(() => void refetch())
 
   // What was given before the app was closed is on the score again, and goes on its way.
   useEffect(() => commands.sendPending(), [commands])

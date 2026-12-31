@@ -24,7 +24,7 @@ const pauseOf = (number: number, from: number, to?: number): MatchPause => ({
 })
 /** The match as another device left it, once this one gets to know it. */
 const receive = (fields: Partial<ReceivedMatch>, elapsed: number) =>
-  device.read(exampleMatch({ ...fields, serverNow: instant(elapsed), receivedAtMs: device.ms, receivedAtWallMs: device.ms + device.sleptMs }))
+  device.read(exampleMatch({ ...fields, serverNow: instant(elapsed), receivedAtMs: device.ms, receivedAtWallMs: device.ms }))
 
 describe("a command", () => {
   test("shows before the server answers, and stays only once after it", async () => {
@@ -170,25 +170,6 @@ describe("the second of an event", () => {
     receive({ pauses: [pauseOf(7, 10, 20), pauseOf(8, 50)] }, 60)
 
     expect(device.submit(intent).command).toMatchObject({ playedS: 40, seenPauses: [idOf(7), idOf(8)] })
-  })
-
-  test.each<[string, MatchIntent]>([
-    ["a goal", goalOf(ANA)],
-    ["a pause", { type: "pause" }],
-  ])("%s after the phone slept counts the time that only the clock on the wall saw, without asking the server", async (_, intent) => {
-    const load = vi.spyOn(device.gateway, "load")
-    device.sleptMs = 240_000
-    device.submit(intent)
-    await arrive()
-
-    expect(device.gateway.sent).toMatchObject([{ playedS: 300 }])
-    expect(load).not.toHaveBeenCalled()
-  })
-
-  test("a clock that was put back takes no time away", () => {
-    device.sleptMs = -3_600_000
-
-    expect(device.submit(goalOf(ANA)).command).toMatchObject({ playedS: 60 })
   })
 
   test.each([

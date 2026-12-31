@@ -1,12 +1,11 @@
 import { applyMatchCommand, type MatchClock, type MatchCommand, type MatchState } from "@meujogo/engines"
 import type { Match } from "@meujogo/shared"
+import type { DeviceMoment } from "../../../lib/server-clock"
 import type { GatewayCommand, MatchCapabilities, MatchGateway, ReceivedMatch, SendResult } from "../application/match-gateway"
 import { stateOf, withState } from "../application/match-state"
 
 type SimulationMatchGatewayOptions = Pick<Match, "teams" | "durationMin"> & {
-  assistsEnabled: boolean
-  /** In milliseconds since the epoch. */
-  now: () => number
+  now: () => DeviceMoment
   newId: () => string
   /** Marks when a match got here. */
   receive: (match: Match) => ReceivedMatch
@@ -17,12 +16,14 @@ export type SimulationMatchGateway = MatchGateway & {
   read: () => ReceivedMatch
 }
 
+export const SIMULATION_ASSISTS_ENABLED = true
+
 const CAPABILITIES: MatchCapabilities = { corrections: false, session: false, outlivesScreen: false }
 
 /** A match that starts when it is created, is played by one admin and exists only in the memory of this object. */
 export function createSimulationMatchGateway(options: SimulationMatchGatewayOptions): SimulationMatchGateway {
-  const { teams, durationMin, assistsEnabled, newId, receive } = options
-  const now = neverBack(options.now)
+  const { teams, durationMin, newId, receive } = options
+  const now = runningClock(options.now)
   const startedAt = new Date(now()).toISOString()
   const started: Match = {
     id: newId(),
@@ -42,7 +43,7 @@ export function createSimulationMatchGateway(options: SimulationMatchGatewayOpti
     serverNow: startedAt,
     lastFinishedAt: null,
   }
-  let state = stateOf(started, assistsEnabled)
+  let state = stateOf(started, SIMULATION_ASSISTS_ENABLED)
 
   function read(): ReceivedMatch {
     const { endedAt } = state.clock
@@ -97,8 +98,17 @@ function endedClock(clock: MatchClock, endedAt: number): MatchClock {
   }
 }
 
-/** The clock of the device can be adjusted in the middle of the match. */
-function neverBack(now: () => number): () => number {
-  let last = -Infinity
-  return () => (last = Math.max(last, now()))
+/**
+ * In milliseconds since the epoch, from the hour that the device had at first. Of its two clocks, the one on the wall
+ * can be put back and the other one stops while it sleeps, so the time that passed is what passed in the fastest.
+ */
+function runningClock(now: () => DeviceMoment): () => number {
+  let last = now()
+  let time = last.wallMs
+  return () => {
+    const next = now()
+    time += Math.max(0, next.ms - last.ms, next.wallMs - last.wallMs)
+    last = next
+    return time
+  }
 }

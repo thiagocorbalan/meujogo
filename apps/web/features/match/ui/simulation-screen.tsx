@@ -9,9 +9,10 @@ import { tabPath } from "../../group-shell/tabs"
 import { useCurrentGroup } from "../../group-shell/use-current-group"
 import { useGoBack } from "../../group-shell/use-go-back"
 import { focusTitle } from "../../navigation/focus-title"
+import { SIMULATION_ASSISTS_ENABLED } from "../adapters/simulation-match-gateway"
 import { buildMatchView } from "../application/build-match-view"
 import { LiveMatch } from "./live-match"
-import { openSimulation, SIMULATION_ASSISTS_ENABLED, type Simulation } from "./open-simulation"
+import { openSimulation, type Simulation } from "./open-simulation"
 
 export function SimulationScreen() {
   const { group, signedIn } = useCurrentGroup()

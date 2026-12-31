@@ -7,19 +7,18 @@ import { clockOf, remainingAt } from "../application/match-time"
 import { exampleMatch, idOf, instant, PLAYERS, second } from "../application/testing/example"
 import { createSimulationMatchGateway } from "./simulation-match-gateway"
 
-/** A simulation that starts at second zero, with a clock that only the test moves. */
-function start({ assistsEnabled = true } = {}) {
-  const clock = { elapsedS: 0 }
+/** A simulation that starts at second zero, with the two clocks of a device that only the test moves. */
+function start() {
+  const clock = { runningS: 0, wallS: 0 }
   const gateway = createSimulationMatchGateway({
     teams: exampleMatch().teams,
     durationMin: 10,
-    assistsEnabled,
-    now: () => second(clock.elapsedS),
+    now: () => ({ ms: clock.runningS * 1000, wallMs: second(clock.wallS) }),
     newId: () => idOf(1),
-    receive: (match) => ({ ...match, receivedAtMs: clock.elapsedS * 1000, receivedAtWallMs: 0 }),
+    receive: (match) => ({ ...match, receivedAtMs: clock.runningS * 1000, receivedAtWallMs: 0 }),
   })
   const sendAt = (elapsedS: number, command: GatewayCommand) => {
-    clock.elapsedS = elapsedS
+    Object.assign(clock, { runningS: elapsedS, wallS: elapsedS })
     return gateway.send(command)
   }
   return { clock, gateway, sendAt }
@@ -68,49 +67,23 @@ test("starts now, without any event, and another one starts from zero", async ()
   })
 })
 
-test("undoes only the last event, once, and none before the next one is recorded", async () => {
+test("does not find an event that never was, but knows one that was undone", async () => {
   const { sendAt } = start()
   await sendAt(10, goal(2, 10))
-  expect(matchOf(await sendAt(20, goal(3, 20))).undoableEventId).toBe(idOf(3))
+  await sendAt(20, undo(2))
 
-  expect(await sendAt(21, undo(2))).toMatchObject({ status: "rejected", code: "not_last_event" })
-  expect(matchOf(await sendAt(22, undo(3)))).toMatchObject({
-    score: { a: 1, b: 0 },
-    voidedEventIds: [idOf(3)],
-    undoableEventId: null,
-  })
-  expect(matchOf(await sendAt(23, undo(3))).score).toEqual({ a: 1, b: 0 })
-  expect(await sendAt(24, undo(2))).toMatchObject({ status: "rejected", code: "not_last_event" })
-  // One that was undone does not come back when it is sent again.
-  expect(matchOf(await sendAt(25, goal(3, 20))).score).toEqual({ a: 1, b: 0 })
+  expect(matchOf(await sendAt(21, undo(2))).score).toEqual({ a: 0, b: 0 })
+  expect(await sendAt(22, undo(9))).toMatchObject({ status: "rejected", code: "not_found" })
 })
 
-test("completes an empty assist, also after the end, and never changes one", async () => {
+test("tells why the engines refuse a command", async () => {
   const { sendAt } = start()
-  const assist = (assistPlayerId: string): GatewayCommand => ({ type: "assist", goalEventId: idOf(2), assistPlayerId })
-  await sendAt(10, goal(2, 10))
-  await sendAt(20, finish)
+  await sendAt(10, finish)
 
-  expect(matchOf(await sendAt(30, assist(PLAYERS.BIA))).events).toMatchObject([{ relatedPlayerId: PLAYERS.BIA }])
-  expect(await sendAt(31, assist(PLAYERS.KEEPER_A))).toMatchObject({ status: "rejected", code: "assist_already_set" })
+  expect(await sendAt(11, goal(2, 10))).toMatchObject({ status: "rejected", code: "match_not_running" })
 })
 
-test("takes no assist when the group does not record them", async () => {
-  const { sendAt } = start({ assistsEnabled: false })
-  await sendAt(10, goal(2, 10))
-  const result = await sendAt(11, { type: "assist", goalEventId: idOf(2), assistPlayerId: PLAYERS.BIA })
-
-  expect(result).toMatchObject({ status: "rejected", code: "assist_not_allowed" })
-})
-
-test.each([undo(9), { type: "assist", goalEventId: idOf(9), assistPlayerId: PLAYERS.BIA } as const])(
-  "does not find the event of the $type",
-  async (command) => {
-    expect(await start().sendAt(10, command)).toMatchObject({ status: "rejected", code: "not_found" })
-  }
-)
-
-test("ends before the time is up, closes the open pause and takes nothing else", async () => {
+test("ends before the time is up, closes the open pause, and does not end again", async () => {
   const { sendAt } = start()
   await sendAt(50, goal(2, 50))
   await sendAt(60, { type: "pause", clientEventId: idOf(5), playedS: 60 })
@@ -125,15 +98,27 @@ test("ends before the time is up, closes the open pause and takes nothing else",
   })
   expect(playedSeconds(clockOf(ended), second(200))).toBe(60)
   expect(matchOf(await sendAt(95, finish)).endedAt).toBe(instant(90))
-  expect(await sendAt(96, goal(3, 60))).toMatchObject({ status: "rejected", code: "match_not_running" })
-  expect(await sendAt(97, undo(2))).toMatchObject({ status: "rejected", code: "not_last_event" })
 })
 
-test("a clock that goes back does not make the match any older", async () => {
-  const { clock, gateway, sendAt } = start()
+test("the clock on the wall that is put back does not stop the match", async () => {
+  const { clock, sendAt, gateway } = start()
   await sendAt(60, goal(2, 60))
-  clock.elapsedS = 30
+  const later = (runningS: number, command: GatewayCommand) => {
+    Object.assign(clock, { runningS, wallS: runningS - 3600 })
+    return gateway.send(command)
+  }
 
-  expect(gateway.read().serverNow).toBe(instant(60))
-  expect(matchOf(await gateway.send(finish)).endedAt).toBe(instant(60))
+  expect(matchOf(await later(90, goal(3, 90))).score).toEqual({ a: 2, b: 0 })
+  await later(100, { type: "pause", clientEventId: idOf(5), playedS: 100 })
+  expect(matchOf(await later(130, { type: "resume", clientEventId: idOf(5), playedS: 100, pausedForS: 30 })).pauses).toMatchObject([
+    { pausedAt: instant(100), resumedAt: instant(130) },
+  ])
+  expect(matchOf(await later(150, finish)).endedAt).toBe(instant(150))
+})
+
+test("the time that the device slept passes in the match", () => {
+  const { clock, gateway } = start()
+  Object.assign(clock, { runningS: 10, wallS: 250 })
+
+  expect(gateway.read().serverNow).toBe(instant(250))
 })

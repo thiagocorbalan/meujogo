@@ -1,13 +1,12 @@
 import { QueryClient, queryOptions } from "@tanstack/react-query"
 import { deviceMoment, received } from "../../../lib/device-clock"
-import { createSimulationMatchGateway } from "../adapters/simulation-match-gateway"
+import { createSimulationMatchGateway, SIMULATION_ASSISTS_ENABLED } from "../adapters/simulation-match-gateway"
 import { simulationTeams } from "../adapters/simulation-teams"
 import { createMatchCommands } from "../application/create-match-commands"
 import { dismissFailure, tellFailure } from "./failure-notice"
 
 export type Simulation = ReturnType<typeof openSimulation>
 
-export const SIMULATION_ASSISTS_ENABLED = true
 const DURATION_MIN = 10
 
 /**
@@ -21,8 +20,7 @@ export function openSimulation() {
   const gateway = createSimulationMatchGateway({
     teams: simulationTeams(newId),
     durationMin: DURATION_MIN,
-    assistsEnabled: SIMULATION_ASSISTS_ENABLED,
-    now: () => Date.now(),
+    now: deviceMoment,
     newId,
     receive: received,
   })

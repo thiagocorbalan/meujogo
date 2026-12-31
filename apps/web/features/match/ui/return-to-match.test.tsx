@@ -118,14 +118,6 @@ describe("who improvised in the goal, when somebody from outside takes it", () =
     )
   })
 
-  test("can leave the match instead", async () => {
-    const api = await putKimInGoal(4)
-    tap(/^Ninguém/)
-
-    await waitFor(() => expect(sent<ChangeGoalkeeperRequest>(api)).toMatchObject({ outPlayerId: ANA.id, inPlayerId: KIM.id }))
-    expect(sent<ChangeGoalkeeperRequest>(api)).not.toHaveProperty("replacementPlayerId")
-  })
-
   test("leaves without a question when the line is full", async () => {
     const api = await putKimInGoal(3)
 

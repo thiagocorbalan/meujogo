@@ -45,6 +45,7 @@ const session = {
   setup: null,
   matches: [],
   changeover: null,
+  result: null,
 }
 
 const match = {
@@ -154,6 +155,27 @@ describe("sessionSchema", () => {
     expect(sessionSchema.parse(between)).toEqual(between)
   })
 
+  it("accepts the result of a closed one", () => {
+    const closed = {
+      ...session,
+      status: "closed",
+      result: {
+        standings: [
+          {
+            ...{ teamId: team.id, position: 1, points: 3, matches: 1 },
+            ...{ wins: 1, draws: 0, losses: 0 },
+            ...{ goalsFor: 2, goalsAgainst: 1, goalDifference: 1 },
+          },
+        ],
+        champions: [team.id],
+        elo: [{ ...player, before: 1271, after: 1287, delta: 16 }],
+        closedAt: "2026-12-30T01:00:00.000Z",
+      },
+    }
+
+    expect(sessionSchema.parse(closed)).toEqual(closed)
+  })
+
   it("accepts a venue without a name, an address and a link", () => {
     const venue = { id: VENUE_ID, name: null, address: null, mapsUrl: null }
 
@@ -181,6 +203,7 @@ describe("sessionSchema", () => {
     { matches: undefined },
     { matches: [{ ...match, number: 0 }] },
     { changeover: undefined },
+    { result: undefined },
     { changeover: { lastFinishedAt: "2026-12-29T23:10:00.000Z" } },
     { config: { ...config, drawMode: "other" } },
   ])("refuses %j", (change) => {

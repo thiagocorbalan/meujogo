@@ -9,6 +9,7 @@ import {
   type Session,
   type StartMatchRequest,
 } from "@meujogo/shared"
+import { withdrawActions } from "@meujogo/ui/components/ui/sonner"
 import {
   queryOptions,
   useIsMutating,
@@ -26,6 +27,7 @@ import { AccountNotConfirmedError } from "../../lib/account-errors"
 import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { courtsKey } from "../courts/court-queries"
 import { groupQuery, isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
+import { refreshPlayers } from "../players/player-queries"
 import { isOpen } from "./session-status"
 
 /** A session as it is kept here, where the time since the last match goes on counting. */
@@ -42,12 +44,14 @@ export const timedSessionSchema = {
 export const sessionsPath = (slug: string) => `/groups/${slug}/sessions`
 export const sessionPathOf = (slug: string, id: string) => `${sessionsPath(slug)}/${id}`
 export const sessionsKey = (slug: string) => ["groups", slug, "sessions"] as const
+const sessionDetailKey = (slug: string, id: string) => [...sessionsKey(slug), "detail", id] as const
 /** What the keys of all the matches of a session start with. */
 export const matchesKey = (slug: string, sessionId: string) => [...sessionsKey(slug), "match", sessionId] as const
 export const matchKey = (slug: string, sessionId: string, matchId: string) =>
   [...matchesKey(slug, sessionId), matchId] as const
 export const attendanceKey = (slug: string, id: string) => [...sessionsKey(slug), "attendance", id] as const
 export const nextMatchKey = (slug: string, id: string) => [...sessionsKey(slug), "next-match", id] as const
+export const closingPreviewKey = (slug: string, id: string) => [...sessionsKey(slug), "closing-preview", id] as const
 
 /** The game of the tab Jogo, and what a new one would have. */
 export function currentSessionQuery(slug: string) {
@@ -68,10 +72,11 @@ export function currentSessionQuery(slug: string) {
 /** `null` when the group has no such game. */
 export function sessionQuery(slug: string, id: string) {
   return queryOptions({
-    queryKey: [...sessionsKey(slug), "detail", id],
+    queryKey: sessionDetailKey(slug, id),
     queryFn: async ({ client }) => {
       try {
         const session = await apiGet(sessionPathOf(slug, id), timedSessionSchema)
+        refreshAfterClosing(client, slug, session)
         if (!isOpen(session.status)) forgetCurrentSession(client, slug)
         return session
       } catch (error) {
@@ -88,6 +93,17 @@ export function sessionQuery(slug: string, id: string) {
     // Whoever gives up leaves a team until the game starts, and from then on matches start and end all the time.
     staleTime: ({ state }) => (isMoving(state.data?.status) ? 0 : apiQueryDefaults.staleTime),
   })
+}
+
+/**
+ * For a session that has just closed, here or elsewhere: takes away what could still be undone, and reads the ELO of
+ * everybody again. Called before it takes the place of the open one in the cache, which is what tells that it is news.
+ */
+function refreshAfterClosing(client: QueryClient, slug: string, { id, status }: TimedSession): void {
+  const before = client.getQueryData<TimedSession | null>(sessionDetailKey(slug, id))
+  if (status !== "closed" || !before || !isOpen(before.status)) return
+  withdrawActions()
+  refreshPlayers(client, slug)
 }
 
 function isMoving(status: GameSessionStatus | undefined): boolean {
@@ -121,6 +137,7 @@ export function sessionKeys(slug: string, id: string): QueryKey[] {
     sessionQuery(slug, id).queryKey,
     attendanceKey(slug, id),
     nextMatchKey(slug, id),
+    closingPreviewKey(slug, id),
     currentSessionQuery(slug).queryKey,
   ]
 }
@@ -242,6 +259,7 @@ export async function storeSession(queryClient: QueryClient, slug: string, sessi
   if (!isStillSignedIn(queryClient, sender)) return
   await queryClient.cancelQueries({ queryKey })
   if (!isStillSignedIn(queryClient, sender)) return
+  refreshAfterClosing(queryClient, slug, session)
   queryClient.setQueryData(queryKey, session)
   void queryClient.invalidateQueries({ queryKey: attendanceKey(slug, session.id) })
   void queryClient.invalidateQueries({ queryKey: nextMatchKey(slug, session.id) })

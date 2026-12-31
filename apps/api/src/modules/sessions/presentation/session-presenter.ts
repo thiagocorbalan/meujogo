@@ -1,13 +1,20 @@
 import { Inject, Injectable } from "@nestjs/common"
-import { sessionSchema, type Session as SessionResponse } from "@meujogo/shared"
+import {
+  closingPreviewSchema,
+  sessionSchema,
+  type ClosingPreview,
+  type Session as SessionResponse,
+} from "@meujogo/shared"
 import { IMAGE_STORE, type ImageStore } from "../../../kernel/image-store.js"
 import {
   DescribeSession,
   type SessionDescription,
 } from "../application/describe-session.js"
 import type { RosterPlayer } from "../application/ports/attendance-roster.js"
+import type { ClosingPreviewView } from "../application/preview-closing.js"
 import type { SessionRef } from "../application/session-ref.js"
 import type { Session } from "../domain/session.js"
+import { toClosingPreview, toResultResponse } from "./closing-response.js"
 import { toSessionMatch } from "./match-response.js"
 import { toPlayerResponse } from "./player-response.js"
 import { toSetupResponse } from "./setup-response.js"
@@ -31,11 +38,18 @@ export class SessionPresenter {
   }
 
   present(
-    { session, teams, queue, setup, matches, changeover }: SessionDescription,
+    {
+      session,
+      teams,
+      queue,
+      setup,
+      matches,
+      changeover,
+      result,
+    }: SessionDescription,
     userId: string
   ): SessionResponse {
-    const toResponse = (player: RosterPlayer) =>
-      toPlayerResponse(player, { userId, images: this.images })
+    const toResponse = this.playerResponseFor(userId)
     return sessionSchema.parse({
       ...session,
       startsAt: session.startsAt.toISOString(),
@@ -50,6 +64,18 @@ export class SessionPresenter {
         lastFinishedAt: changeover.lastFinishedAt.toISOString(),
         serverNow: changeover.serverNow.toISOString(),
       },
+      result: result && toResultResponse(result, toResponse),
     })
+  }
+
+  presentClosing(preview: ClosingPreviewView, userId: string): ClosingPreview {
+    return closingPreviewSchema.parse(
+      toClosingPreview(preview, this.playerResponseFor(userId))
+    )
+  }
+
+  private playerResponseFor(userId: string) {
+    return (player: RosterPlayer) =>
+      toPlayerResponse(player, { userId, images: this.images })
   }
 }

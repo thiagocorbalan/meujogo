@@ -231,3 +231,15 @@ describe("what is chosen between two matches", () => {
     })
   })
 })
+
+describe("closing the session", () => {
+  it("tells that the session changed", async () => {
+    const { teamIds } = night.drawTeams()
+    await night.play(teamIds, teamIds[0])
+
+    const changes = ["session"]
+    await expectToldOnce("closeSession", {
+      ...{ method: "POST", path: "/close", changes },
+    })
+  })
+})

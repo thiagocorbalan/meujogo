@@ -55,3 +55,24 @@ test("the keyboard does not wait", () => {
   expect(follow(byKeyboard)).toBe(true)
   expect(onSave).toHaveBeenCalledTimes(1)
 })
+
+test("what takes the place of the first content waits too, and the same content drawn again does not", () => {
+  const onSave = vi.fn()
+  const area = (content: string) => (
+    <SettledArea content={content}>
+      <button onClick={onSave}>Save</button>
+    </SettledArea>
+  )
+  const save = () => fireEvent.click(screen.getByRole("button"), byFinger)
+  const { rerender } = render(area("loading"))
+  vi.advanceTimersByTime(1000)
+  rerender(area("list"))
+  vi.advanceTimersByTime(499)
+  save()
+  expect(onSave).not.toHaveBeenCalled()
+
+  vi.advanceTimersByTime(1)
+  rerender(area("list"))
+  save()
+  expect(onSave).toHaveBeenCalledTimes(1)
+})

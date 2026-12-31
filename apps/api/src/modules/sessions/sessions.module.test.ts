@@ -411,6 +411,7 @@ describe("POST sessions (UC-06)", () => {
       setup: null,
       matches: [],
       changeover: null,
+      result: null,
     })
   })
 

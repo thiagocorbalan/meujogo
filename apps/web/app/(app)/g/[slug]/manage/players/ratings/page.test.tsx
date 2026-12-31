@@ -5,13 +5,13 @@ import {
   type PlayerWithAttributes,
   type RatePlayersRequest,
 } from "@meujogo/shared"
-import { useSyncExternalStore } from "react"
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { ACCESS_QUERY_KEY } from "../../../../../../../lib/query-client"
 import { groupsAs, SESSION } from "../../../../../../../features/group-shell/testing"
 import { answerLeaving, closeTab, isAskingToLeave } from "../../../../../../../features/navigation/test-support"
 import { announceTraversals } from "../../../../../../../features/navigation/traversal"
+import { startAt, useSearchParams } from "../../../../../../../features/navigation/address-testing"
 import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
 import { comeBackToTab, OTHER_SESSION, settle } from "../../../../../../../features/access/test-support"
 import Page from "./page"
@@ -23,7 +23,7 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({ slug: navigation.slug }),
   useRouter: () => navigation,
   useSelectedLayoutSegments: () => ["manage", "players", "ratings"],
-  useSearchParams: () => new URLSearchParams(useSyncExternalStore(onAddressChange, () => window.location.search)),
+  useSearchParams: () => useSearchParams(),
 }))
 vi.mock("../../../../../../../lib/auth-client", () => ({ authClient: session }))
 
@@ -38,22 +38,10 @@ const lucao = playerOf({ name: "Lucas Andrade", nickname: "Lucão" })
 const bia = playerOf({ name: "Bia", skill: "high", attributesRatedAt: "2026-12-01T12:00:00.000Z" })
 const everyone = [dudu, lucao, bia]
 
-/** Next tells `useSearchParams` about `replaceState`; here it is the stub of the history that does. */
-const addressListeners = new Set<() => void>()
-function onAddressChange(listener: () => void) {
-  addressListeners.add(listener)
-  return () => addressListeners.delete(listener)
-}
-
 beforeEach(() => {
   navigation.slug = SLUG
   stillSignedIn()
-  window.history.replaceState(null, "", PATH)
-  const replaceState = window.history.replaceState.bind(window.history)
-  vi.spyOn(window.history, "replaceState").mockImplementation((...change) => {
-    replaceState(...change)
-    addressListeners.forEach((listener) => listener())
-  })
+  startAt(PATH)
 })
 
 afterEach(() => {

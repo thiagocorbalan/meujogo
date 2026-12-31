@@ -17,6 +17,7 @@ import { useSessionLive } from "../live/use-session-live"
 import { focusTitle } from "../navigation/focus-title"
 import { useLeaveGuard } from "../navigation/use-leave-guard"
 import { ChangeNotice } from "./change-notice"
+import { CloseSession } from "./close-session"
 import { ClosedGame } from "./closed-game"
 import { EmptyGoalSheet } from "./empty-goal-sheet"
 import { FreshGame } from "./fresh-game"
@@ -128,9 +129,11 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
   }
   if (isLimitReached) {
     return (
-      <DetailScreen title={TITLE} parentPath={gamePath}>
-        <LastMatchHero session={session} />
-      </DetailScreen>
+      <BehindModals>
+        <DetailScreen title={TITLE} parentPath={gamePath}>
+          <LastMatchHero session={session} action={<CloseSession {...props} session={session} isInHero />} />
+        </DetailScreen>
+      </BehindModals>
     )
   }
   return (
@@ -166,6 +169,8 @@ function Lead({ path, gamePath, reason, lostText, isUnsavedRef, unsavedChangeRef
     else if (lostText && isUnsavedRef.current) toast.info(lostText, { id: LOST_TOAST_ID })
     isUnsavedRef.current = false
     unsavedChangeRef.current = null
+    // The button that led here is gone.
+    if (document.activeElement === document.body) focusTitle()
     router.replace(path)
   }, [router, path, reason, lostText, isUnsavedRef, unsavedChangeRef])
 
@@ -277,6 +282,7 @@ function BetweenMatches({
             follow={choices.follow}
             unsavedChangeRef={unsavedChangeRef}
           />
+          <CloseSession slug={slug} session={session} role={role} email={email} isBusy={isBusy} />
         </div>
         <EmptyGoalSheet
           goal={choices.emptyGoal}

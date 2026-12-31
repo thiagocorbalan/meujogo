@@ -20,6 +20,7 @@ import { MatchHeader } from "./match-top"
 import { TiebreakDialog } from "./tiebreak-dialog"
 import { useMatchEnd } from "./use-match-end"
 import { useOpenMatch, type OpenMatchView, type OpenNight } from "./use-open-match"
+import { useSessionEnd } from "./use-session-end"
 
 export function MatchScreen() {
   const { sessionId, matchId } = useParams<{ sessionId: string; matchId: string }>()
@@ -58,7 +59,8 @@ function SessionMatch({ place, group, email, view, night }: SessionMatchProps) {
   const gamePath = sessionPath(place.slug, place.sessionId)
   const [isHeld, setIsHeld] = useState(false)
   const tiebreakRef = useRef<HTMLDivElement>(null)
-  const { noteEnding } = useMatchEnd({ place, match: confirmed, isRead, isOperator, isHeld })
+  const { noteEnding } = useMatchEnd({ place, match: confirmed, isRead, isOperator, isHeld: isHeld || night.data?.status === "closed" })
+  useSessionEnd({ place, status: night.data?.status, isHeld })
 
   return (
     <LiveMatch

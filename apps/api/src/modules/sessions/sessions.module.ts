@@ -25,6 +25,7 @@ import { ChangeLineup } from "./application/change-lineup.js"
 import { ChangeMatchClock } from "./application/change-match-clock.js"
 import { ChangeNextGoalkeeper } from "./application/change-next-goalkeeper.js"
 import { ChooseQueueTeam } from "./application/choose-queue-team.js"
+import { CloseSession } from "./application/close-session.js"
 import { CorrectEvent } from "./application/correct-event.js"
 import { CorrectedResult } from "./application/corrected-result.js"
 import { CreateSession } from "./application/create-session.js"
@@ -58,6 +59,10 @@ import {
   CURRENT_SESSION_READER,
   type CurrentSessionReader,
 } from "./application/ports/current-session-reader.js"
+import {
+  CLOSING_READER,
+  type ClosingReader,
+} from "./application/ports/closing-reader.js"
 import {
   DRAW_WRITER,
   type DrawWriter,
@@ -111,6 +116,12 @@ import {
   type SessionLock,
 } from "./application/ports/session-lock.js"
 import {
+  SESSION_RESULT_READER,
+  SESSION_RESULT_WRITER,
+  type SessionResultReader,
+  type SessionResultWriter,
+} from "./application/ports/session-result-store.js"
+import {
   SESSION_SCHEDULER,
   type SessionScheduler,
 } from "./application/ports/session-scheduler.js"
@@ -128,6 +139,7 @@ import { MatchCloser } from "./application/match-closer.js"
 import { MatchCorrector } from "./application/match-corrector.js"
 import { MatchGoalkeepers } from "./application/match-goalkeepers.js"
 import { PlayerInGames } from "./application/player-in-games.js"
+import { PreviewClosing } from "./application/preview-closing.js"
 import { PreviewDraw } from "./application/preview-draw.js"
 import { PreviewLineup } from "./application/preview-lineup.js"
 import { PromoteFromQueue } from "./application/promote-from-queue.js"
@@ -155,11 +167,13 @@ import { DrizzleMatches } from "./infrastructure/drizzle-matches.js"
 import { DrizzlePlayerRegistry } from "./infrastructure/drizzle-player-registry.js"
 import { DrizzleRotation } from "./infrastructure/drizzle-rotation.js"
 import { DrizzleSessionReader } from "./infrastructure/drizzle-session-reader.js"
+import { DrizzleSessionResults } from "./infrastructure/drizzle-session-results.js"
 import { DrizzleSessionScheduler } from "./infrastructure/drizzle-session-scheduler.js"
 import { DrizzleSessionWriter } from "./infrastructure/drizzle-session-writer.js"
 import { DrizzleSetup } from "./infrastructure/drizzle-setup.js"
 import { SessionTransactionRunner } from "./infrastructure/session-transaction-runner.js"
 import { AttendanceController } from "./presentation/attendance.controller.js"
+import { ClosingController } from "./presentation/closing.controller.js"
 import { DrawController } from "./presentation/draw.controller.js"
 import { MatchCorrectionsController } from "./presentation/match-corrections.controller.js"
 import { MatchPresenter } from "./presentation/match-presenter.js"
@@ -278,6 +292,14 @@ const adapters: Provider[] = [
     inject: [DATABASE],
     useFactory: (db: Database) => new DrizzleGoalHistory(db),
   },
+  {
+    provide: DrizzleSessionResults,
+    inject: [DATABASE],
+    useFactory: (db: Database) => new DrizzleSessionResults(db),
+  },
+  { provide: SESSION_RESULT_READER, useExisting: DrizzleSessionResults },
+  { provide: SESSION_RESULT_WRITER, useExisting: DrizzleSessionResults },
+  { provide: CLOSING_READER, useExisting: DrizzleSessionResults },
 ]
 
 const useCases: Provider[] = [
@@ -316,14 +338,25 @@ const useCases: Provider[] = [
       VEST_SET_READER,
       MATCH_READER,
       MATCH_EVENT_READER,
+      SESSION_RESULT_READER,
     ],
     useFactory: (
       rosters: RosterReader,
       setups: SetupReader,
       vests: VestSetReader,
       matches: MatchReader,
-      events: MatchEventReader
-    ) => new DescribeSession(rosters, setups, vests, matches, events, now),
+      events: MatchEventReader,
+      results: SessionResultReader
+    ) =>
+      new DescribeSession(
+        rosters,
+        setups,
+        vests,
+        matches,
+        events,
+        results,
+        now
+      ),
   },
   {
     provide: CancelSession,
@@ -339,6 +372,76 @@ const useCases: Provider[] = [
       canceler: SessionCanceler,
       updates: LiveUpdates
     ) => new CancelSession(transactions, sessions, canceler, now, updates),
+  },
+]
+
+const closingUseCases: Provider[] = [
+  {
+    provide: PreviewClosing,
+    inject: [
+      READ_SNAPSHOT,
+      SESSION_FINDER,
+      MATCH_READER,
+      CLOSING_READER,
+      ROSTER_READER,
+      MATCH_EVENT_READER,
+      SESSION_RESULT_READER,
+    ],
+    useFactory: (
+      snapshot: ReadSnapshot,
+      sessions: SessionFinder,
+      matches: MatchReader,
+      closing: ClosingReader,
+      rosters: RosterReader,
+      events: MatchEventReader,
+      results: SessionResultReader
+    ) =>
+      new PreviewClosing(
+        snapshot,
+        sessions,
+        matches,
+        closing,
+        rosters,
+        events,
+        results
+      ),
+  },
+  {
+    provide: CloseSession,
+    inject: [
+      SessionTransactionRunner,
+      SESSION_LOCK,
+      MATCH_READER,
+      CLOSING_READER,
+      PLAYER_REGISTRY,
+      ROSTER_READER,
+      MATCH_EVENT_READER,
+      SESSION_RESULT_WRITER,
+      LIVE_UPDATES,
+    ],
+    useFactory: (
+      transactions: TransactionRunner,
+      sessions: SessionLock,
+      matches: MatchReader,
+      closing: ClosingReader,
+      registry: PlayerRegistry,
+      rosters: RosterReader,
+      events: MatchEventReader,
+      results: SessionResultWriter,
+      updates: LiveUpdates
+    ) =>
+      new CloseSession(
+        transactions,
+        sessions,
+        matches,
+        closing,
+        registry,
+        rosters,
+        events,
+        results,
+        now,
+        updates
+      ),
   },
 ]
 
@@ -1089,6 +1192,7 @@ const offeredToOtherModules: Provider[] = [
     MatchCorrectionsController,
     RotationController,
     SubstitutionsController,
+    ClosingController,
   ],
   providers: [
     SessionPresenter,
@@ -1103,6 +1207,7 @@ const offeredToOtherModules: Provider[] = [
     ...lineupUseCases,
     ...correctionUseCases,
     ...rotationUseCases,
+    ...closingUseCases,
     ...offeredToOtherModules,
   ],
   exports: [PLAYER_GAMES, ACCOUNT_GAMES, OPEN_GAMES],

@@ -67,7 +67,8 @@ function GameSetup({ session, ...props }: GameSetupProps) {
   useTitleFocusWhenOver(isOver)
   useSessionLive(props.slug, session.id, { staysWhenSessionIsOver: true })
 
-  if (startedId) return <LeadToMatch path={matchPath(props.slug, session.id, startedId)} gamePath={gamePath} />
+  if (startedId) return <LeadFromSetup path={matchPath(props.slug, session.id, startedId)} gamePath={gamePath} />
+  if (session.status === "closed") return <LeadFromSetup path={gamePath} gamePath={gamePath} />
   if (isDrawn(session)) return <OpenSetup {...props} session={session} starting={starting} />
   return (
     <DetailScreen title={TITLE} parentPath={gamePath}>
@@ -76,8 +77,8 @@ function GameSetup({ session, ...props }: GameSetupProps) {
   )
 }
 
-/** Started here or on another device. */
-function LeadToMatch({ path, gamePath }: { path: string; gamePath: string }) {
+/** To the match, started here or on another device, or to the result of a session that is over. */
+function LeadFromSetup({ path, gamePath }: { path: string; gamePath: string }) {
   const router = useRouter()
   useEffect(() => router.replace(path), [router, path])
 

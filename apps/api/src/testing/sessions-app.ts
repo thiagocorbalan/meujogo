@@ -26,6 +26,7 @@ import { AfterCommitLiveUpdates } from "../modules/live/infrastructure/after-com
 import { ACCOUNT_ATTENDANCE } from "../modules/sessions/application/ports/account-attendance.js"
 import { ROSTER_READER } from "../modules/sessions/application/ports/attendance-roster.js"
 import { ATTENDANCE_WRITER } from "../modules/sessions/application/ports/attendance-writer.js"
+import { CLOSING_READER } from "../modules/sessions/application/ports/closing-reader.js"
 import { DRAW_WRITER } from "../modules/sessions/application/ports/draw-writer.js"
 import { GOAL_HISTORY } from "../modules/sessions/application/ports/goal-history.js"
 import {
@@ -48,6 +49,10 @@ import {
   OPEN_SESSIONS_LOCK,
   SESSION_LOCK,
 } from "../modules/sessions/application/ports/session-lock.js"
+import {
+  SESSION_RESULT_READER,
+  SESSION_RESULT_WRITER,
+} from "../modules/sessions/application/ports/session-result-store.js"
 import {
   SETUP_READER,
   SETUP_WRITER,
@@ -170,6 +175,9 @@ export async function openSessionsApp(
     GOAL_HISTORY,
     ROTATION_READER,
     ROTATION_WRITER,
+    SESSION_RESULT_READER,
+    SESSION_RESULT_WRITER,
+    CLOSING_READER,
   ]) {
     builder.overrideProvider(port).useValue(store)
   }

@@ -169,6 +169,13 @@
       "when": 1798667125585,
       "tag": "0023_rotation",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798707567816,
+      "tag": "0024_session_results",
+      "breakpoints": true
     }
   ]
 }

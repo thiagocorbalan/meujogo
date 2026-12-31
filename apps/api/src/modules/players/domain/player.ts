@@ -1,9 +1,9 @@
 import { NEW_PLAYER_DEFAULTS } from "../../../kernel/new-player.js"
 import { PlayerRemovedError } from "./player-errors.js"
 
-export type PlayerStatus = "active" | "injured" | "inactive"
+export type { GoalkeeperMode } from "../../../kernel/uses-attributes.js"
 
-export type GoalkeeperMode = "fixed" | "per_team" | "none"
+export type PlayerStatus = "active" | "injured" | "inactive"
 
 export interface PlayerAttributes {
   readonly skill: "low" | "medium" | "high"
@@ -94,14 +94,6 @@ export function requireNotRemoved({
   removedAt,
 }: Pick<Player, "removedAt">): void {
   if (removedAt) throw new PlayerRemovedError()
-}
-
-/** Without a goalkeeper strategy, goalkeepers are drawn as outfield players. */
-export function usesAttributes(
-  { position }: Pick<Player, "position">,
-  goalkeeperMode: GoalkeeperMode
-): boolean {
-  return position === "outfield" || goalkeeperMode === "none"
 }
 
 type RatingRow = Pick<Player, "id" | "name" | "nickname" | "attributesRatedAt">

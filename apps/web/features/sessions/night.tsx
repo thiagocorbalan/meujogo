@@ -1,8 +1,9 @@
 import type { Session, SessionMatch } from "@meujogo/shared"
-import { ListGroup, SectionTitle } from "@meujogo/ui/components/mj/list"
+import { ListGroup } from "@meujogo/ui/components/mj/list"
 import { MatchRow, type MatchRowProps } from "@meujogo/ui/components/mj/match-row"
-import { StandingsTable } from "@meujogo/ui/components/mj/standings-table"
 import { standingsOf } from "./standings-of"
+import { standingsRows } from "./standings-rows"
+import { StandingsSection } from "./standings-section"
 
 type Night = Pick<Session, "teams" | "matches" | "plannedMatches">
 
@@ -23,27 +24,9 @@ export function NightMatches({ teams, matches, plannedMatches }: Night) {
 }
 
 export function NightStandings({ teams, matches }: Pick<Night, "teams" | "matches">) {
-  return (
-    <section className="flex flex-col gap-2">
-      <SectionTitle title="Classificação" />
-      <StandingsTable
-        label="Classificação"
-        teams={standingsOf({ teams, matches }).map(({ team, standing }) => ({
-          id: team.id,
-          hex: team.colorHex,
-          name: team.colorName,
-          position: standing.position,
-          leader: standing.isChampion,
-          points: standing.points,
-          played: standing.matches,
-          wins: standing.wins,
-          draws: standing.draws,
-          losses: standing.losses,
-          goalDifference: standing.goalDifference,
-        }))}
-      />
-    </section>
-  )
+  const standings = standingsOf({ teams, matches }).map(({ standing }) => standing)
+  const champions = standings.filter(({ isChampion }) => isChampion).map(({ teamId }) => teamId)
+  return <StandingsSection rows={standingsRows(teams, standings, champions)} />
 }
 
 /** Without one of its teams in the session, the match shows as one to be defined. */

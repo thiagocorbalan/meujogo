@@ -71,6 +71,10 @@ export class OnlyAdminBeforeTimeError extends DomainError {
   readonly code = "only_admin_before_time"
 }
 
+export class OnlyAdminBeforeLimitError extends DomainError {
+  readonly code = "only_admin_before_limit"
+}
+
 export type MatchRequestField =
   | "teamAId"
   | "teamBId"

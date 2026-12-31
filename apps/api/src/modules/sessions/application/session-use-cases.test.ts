@@ -197,6 +197,7 @@ const describer = new DescribeSession(
     hasEvent: async () => false,
     readSquadRecord: async () => null,
   },
+  { findResult: async () => null },
   () => now
 )
 

@@ -31,10 +31,12 @@ import { BrandMark } from "@meujogo/ui/components/mj/brand-mark"
 import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
 import { AddressField } from "@meujogo/ui/components/mj/address-field"
 import { AttributeRating, type AttributeRatingProps, type AttributeValues } from "@meujogo/ui/components/mj/attribute-rating"
+import { ChampionHero } from "@meujogo/ui/components/mj/champion-hero"
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ColorPicker } from "@meujogo/ui/components/mj/color-picker"
 import { DetailList, DetailRow } from "@meujogo/ui/components/mj/detail-list"
 import { DrawBalance, type DrawBalanceProps } from "@meujogo/ui/components/mj/draw-balance"
+import { EloChangeRow } from "@meujogo/ui/components/mj/elo-change-row"
 import { EmblemUpload } from "@meujogo/ui/components/mj/emblem-upload"
 import { DateTimeField, type DateTimeFieldProps, type DateTimeValue } from "@meujogo/ui/components/mj/date-time-field"
 import { TextField } from "@meujogo/ui/components/mj/text-field"
@@ -1519,6 +1521,31 @@ export function ScreenPatterns() {
         <Demo>
           <StandingsTable label="Classificação" teams={STANDINGS} />
           <StandingsTable label="Classificação com cocampeões" teams={CO_CHAMPIONS} />
+          <StandingsTable compact label="Classificação curta" teams={STANDINGS} />
+        </Demo>
+      </Block>
+
+      <Block title="Sessão encerrada" note="O herói diz o campeão, e a coroa é o único ouro dele. Cocampeões dividem o herói, cada um com o seu colete.">
+        <Demo>
+          <ChampionHero aria-label="Campeão: Time Vermelho" champions={[{ id: "red", color: "red", name: "Time Vermelho" }]} points={10} />
+          <ChampionHero
+            aria-label="Cocampeões: Vinho e Branco"
+            champions={[
+              { id: "wine", hex: "#5B1A2E", name: "Time Vinho" },
+              { id: "white", hex: "#FFFFFF", name: "Time Branco" },
+            ]}
+            points={12}
+          />
+        </Demo>
+      </Block>
+
+      <Block title="Variação de ELO" note="A seta e o sinal dizem se subiu ou desceu, sem cor. A linha de quem lê leva o roxo 6%.">
+        <Demo>
+          <ListGroup title="Variação de ELO">
+            <EloChangeRow name="Guga" initials="GU" before={1273} after={1287} delta={14} self />
+            <EloChangeRow name="Rafa" initials="RA" before={1204} after={1196} delta={-8} />
+            <EloChangeRow name="Teteu" initials="TE" before={1200} after={1200} delta={0} />
+          </ListGroup>
         </Demo>
       </Block>
 

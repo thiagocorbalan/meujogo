@@ -54,3 +54,11 @@ it("gives the crown to every team tied at the top, and to nobody else", () => {
 
   expect(screen.getAllByRole("img", { name: "1º lugar" })).toHaveLength(2)
 })
+
+it("when compact, keeps only what decides the place", () => {
+  render(<StandingsTable compact label="Classificação" teams={[team({ name: "Vermelho", points: 4, played: 2, wins: 1, goalDifference: 1 })]} />)
+
+  const [, row] = screen.getAllByRole("row")
+  expect(cellsOf(row!)).toEqual(["1", "Vermelho", "4", "2", "+1"])
+  expect(screen.queryByText(/Desempate/)).toBeNull()
+})

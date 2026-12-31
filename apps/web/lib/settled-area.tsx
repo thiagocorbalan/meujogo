@@ -1,21 +1,23 @@
-import { useState, type ComponentProps } from "react"
-import { deviceNow } from "./device-clock"
-import { DOUBLE_TAP_MS } from "./double-tap"
+import type { ComponentProps } from "react"
+import { useIsSettled } from "./use-settled"
 
-type SettledAreaProps = Omit<ComponentProps<"div">, "onClickCapture">
+type SettledAreaProps = Omit<ComponentProps<"div">, "onClickCapture" | "content"> & {
+  /** Names what is on the screen: another one starts the wait over. */
+  content?: string
+}
 
 /**
- * For a screen that shows up under the finger that just tapped to leave another one: for an instant, a tap in it leads
- * nowhere and saves nothing. The keyboard is not held, because it acts on what has the focus.
+ * For what shows up under the finger that just tapped something else: for an instant, a tap in it leads nowhere and
+ * saves nothing. The keyboard is not held, because it acts on what has the focus.
  */
-export function SettledArea(props: SettledAreaProps) {
-  const [sinceMs] = useState(deviceNow)
+export function SettledArea({ content, ...props }: SettledAreaProps) {
+  const isSettled = useIsSettled(content)
   return (
     <div
       {...props}
       onClickCapture={(event) => {
         const isFromKeyboard = event.detail === 0
-        if (isFromKeyboard || deviceNow() - sinceMs >= DOUBLE_TAP_MS) return
+        if (isFromKeyboard || isSettled()) return
         event.preventDefault()
         event.stopPropagation()
       }}

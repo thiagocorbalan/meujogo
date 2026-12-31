@@ -1,4 +1,4 @@
-import { and, eq, isNull, type SQL } from "drizzle-orm"
+import { and, asc, eq, inArray, isNull, type SQL } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
 import { player, playerInjury } from "../../../db/schema/index.js"
 import type {
@@ -12,6 +12,17 @@ export class DrizzlePlayerRegistry implements PlayerRegistry {
 
   lock(ref: PlayerRef): Promise<string | null> {
     return this.lockWhere(isPlayer(ref))
+  }
+
+  async lockAll(groupId: string, playerIds: readonly string[]): Promise<void> {
+    await this.db
+      .select({ id: player.id })
+      .from(player)
+      .where(
+        and(eq(player.groupId, groupId), inArray(player.id, [...playerIds]))
+      )
+      .orderBy(asc(player.id))
+      .for("no key update")
   }
 
   lockByAccount({

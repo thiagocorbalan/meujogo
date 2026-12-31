@@ -61,6 +61,9 @@ flowchart LR
   - Quem é do time em campo e saiu volta só por ele e só nesta partida (`team_on_field`, em `originOf`): o elenco não muda, a não ser por quem saiu machucado.
   - Troca só desta partida não mexe em time, fila nem presença. Enquanto há partida aberta, quem está em campo sem time não sai pela presença: `isOnField` recusa.
   - Entre partidas, a substituição só muda o time e não grava lance. A troca de goleiro grava na última partida encerrada, com `isBetweenMatches`, que não conta para placar, desfazer nem correção.
+- **Encerrar a sessão:** a prévia e a gravação usam a mesma `resultOf`, que só chama as engines, e a mesma recusa, `requireClosable`. Sessão `closed` responde o que foi gravado e nunca é recalculada.
+  - O `CloseSession` trava a sessão e depois, por id, quem jogou, e só então lê o ELO e os lances. É o único que muda `player.elo`.
+  - Quem está sem avaliação só é lido para dono e admin. Para o moderador, o campo não existe na resposta.
 - **Avisos ao vivo:** todo caso de uso que grava em sessão, presença, times ou partida recebe `LiveUpdates`, do kernel, pelo token `LIVE_UPDATES`, e chama `publish` **depois** que o `run` dele volta, só se algo mudou. Repetição não publica. Se a mudança alcança mais de um jogo, publica um aviso por jogo.
   - Quem grava o que as telas do jogo mostram de um jogador (nome, apelido, foto, posição, tipo, situação) ou de uma quadra (nome, endereço, mapa, coletes) chama `playersChanged` ou `venueChanged` de `OpenGames`, do kernel, pelo token `OPEN_GAMES`, também depois da gravação e só se algo mudou. Uma chamada por gravação, mesmo em lote, avisa uma vez cada jogo não começado ou em andamento. Ela lê os jogos sem trava, só pelo `groupId` recebido.
   - Uma gravação não avisa duas vezes o mesmo jogo: `PLAYER_GAMES` só responde se algum jogo mudou, e quem chamou junta isso ao que mudou no jogador num `playersChanged` só.

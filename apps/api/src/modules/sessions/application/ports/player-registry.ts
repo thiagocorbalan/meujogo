@@ -14,6 +14,8 @@ export interface Injury extends PlayerRef {
 export interface PlayerRegistry {
   /** Answers the id, or `null` when the group has no such player. */
   lock(ref: PlayerRef): Promise<string | null>
+  /** By id, in the same order as everyone else who locks more than one. */
+  lockAll(groupId: string, playerIds: readonly string[]): Promise<void>
   /** Answers the id, or `null` when the account has no player in the group. */
   lockByAccount(owner: {
     readonly groupId: string

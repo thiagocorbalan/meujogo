@@ -13,6 +13,7 @@ import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
 import { useCurrentGroup } from "../group-shell/use-current-group"
 import { useSessionLive } from "../live/use-session-live"
+import { useAttributesCleanup } from "../players/player-queries"
 import { AttendancePanel } from "./attendance-panel"
 import { CancelSession } from "./cancel-session"
 import { CanceledNotice } from "./canceled-notice"
@@ -66,6 +67,7 @@ function Game({ group, id, email }: GameProps) {
   const { data: session, error, refetch } = useQuery(sessionQuery(slug, id))
   const isUnsavedRef = useRef(false)
   useSessionLive(slug, id)
+  useAttributesCleanup(group, isAdminRole(role))
   useLostChoice(session?.status, isUnsavedRef)
   const hasClosedNow = useHasClosedNow(session?.status)
   useTitleFocusWhenOver(hasClosedNow)

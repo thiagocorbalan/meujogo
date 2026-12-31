@@ -27,6 +27,9 @@ const playersPath = (slug: string) => `/groups/${slug}/players`
 const attributesPath = (slug: string) => `${playersPath(slug)}/attributes`
 export const playersKey = (slug: string) => ["groups", slug, "players"] as const
 
+/** With the id of a session, who played in it and is not rated yet. */
+export const unratedPlayersKey = (slug: string) => [...playersKey(slug), "unrated"] as const
+
 /** Every player of the group; the attributes come only for who can manage them. */
 export function playersQuery(slug: string, canManage: boolean) {
   return queryOptions({
@@ -60,7 +63,7 @@ export function playerAttributesQuery(slug: string) {
   })
 }
 
-/** Only the owner and the admins see the attributes: who is neither any more keeps no copy of them. */
+/** Only the owner and the admins see the attributes, and who is without them: who is neither any more keeps no copy of them. */
 export function useAttributesCleanup({ id, slug }: Pick<GroupSummary, "id" | "slug">, canManage: boolean): void {
   const queryClient = useQueryClient()
 
@@ -68,6 +71,7 @@ export function useAttributesCleanup({ id, slug }: Pick<GroupSummary, "id" | "sl
     if (canManage) return
     queryClient.removeQueries({ queryKey: playersQuery(slug, true).queryKey })
     queryClient.removeQueries({ queryKey: playerAttributesQuery(slug).queryKey })
+    queryClient.removeQueries({ queryKey: unratedPlayersKey(slug) })
     dropUnsavedRatings(queryClient, id)
   }, [queryClient, id, slug, canManage])
 }

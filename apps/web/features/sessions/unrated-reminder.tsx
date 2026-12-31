@@ -37,10 +37,11 @@ export function UnratedReminder({ slug, sessionId, role, outcomeRef }: UnratedRe
   const popupRef = useRef<HTMLDivElement>(null)
   const { isDue, settle } = useClosingReminder(sessionId)
   const canRate = isAdminRole(role)
-  const { data: players = [], isSuccess, isError } = useQuery({
+  const { data, isSuccess, isError } = useQuery({
     ...unratedPlayersQuery(slug, sessionId),
     enabled: isDue && canRate,
   })
+  const players = data?.players ?? []
   const isOpen = isDue && canRate && players.length > 0
   const hasNobody = !canRate || isError || (isSuccess && players.length === 0)
   const settled = useSettled(String(isOpen))

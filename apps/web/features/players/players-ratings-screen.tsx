@@ -106,7 +106,7 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
 
   const { players, touched, missing } = board
   const unrated = players.filter(isUnrated)
-  const playedIds = new Set(lastSession.data?.map(({ id }) => id))
+  const playedIds = new Set(lastSession.data?.players.map(({ id }) => id))
   const unratedOfSession = unrated.filter(({ id }) => playedIds.has(id))
   const filtered = { all: players, unrated, "last-session": unratedOfSession }[filter]
   const found = filtered.filter((player) => matchesSearch(player, search))

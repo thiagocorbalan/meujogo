@@ -1,11 +1,12 @@
-import { closingPreviewSchema, type Session } from "@meujogo/shared"
+import { closingPreviewSchema, type PlayerIdentity, type Session } from "@meujogo/shared"
 import { queryOptions, skipToken, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { AccountChangedError, MAYBE_SAVED } from "../../lib/account-errors"
-import { ApiError, apiGet, apiWrite, mayHaveBeenWritten } from "../../lib/api-client"
+import { apiGet, apiWrite, mayHaveBeenWritten } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import { readAgain } from "../../lib/read-again"
 import { useDoubt } from "../../lib/use-doubt"
 import { confirmAccount, isStillSignedIn } from "../access/access-query"
+import { statusOf, unratedPlayersKey } from "../players/player-queries"
 import {
   closingPreviewKey,
   refreshAfterRefusal,
@@ -39,7 +40,7 @@ export function closingPreviewQuery(slug: string, id: string) {
 
 /** The preview is refused for how the session, or the role, is now. */
 function refreshWhatRefused(client: QueryClient, slug: string, id: string, error: unknown): void {
-  const status = error instanceof ApiError ? error.status : null
+  const status = statusOf(error)
   if (status === 409) void client.invalidateQueries({ queryKey: sessionQuery(slug, id).queryKey })
   if (status === 403) void client.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
 }
@@ -47,9 +48,17 @@ function refreshWhatRefused(client: QueryClient, slug: string, id: string, error
 /** Who played in the session and is not rated yet, for who can rate. */
 export function unratedPlayersQuery(slug: string, id: string) {
   return queryOptions({
-    queryKey: [...sessionsKey(slug), "unrated-players", id],
-    // The id can come from the address of the page.
-    queryFn: async () => (await apiGet(previewPath(slug, encodeURIComponent(id)), closingPreviewSchema)).unratedPlayers ?? [],
+    queryKey: [...unratedPlayersKey(slug), id],
+    // As every list of players is kept.
+    queryFn: async ({ client }): Promise<{ players: PlayerIdentity[] }> => {
+      try {
+        const { unratedPlayers = [] } = await apiGet(previewPath(slug, id), closingPreviewSchema)
+        return { players: unratedPlayers }
+      } catch (error) {
+        if (statusOf(error) === 403) void client.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
+        throw error
+      }
+    },
     ...apiQueryDefaults,
   })
 }

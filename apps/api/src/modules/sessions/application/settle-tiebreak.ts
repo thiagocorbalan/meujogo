@@ -3,8 +3,13 @@ import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { InvalidMatchRequestError } from "../domain/match-errors.js"
-import { requireReopeningWithinLimit, type Match } from "../domain/match.js"
 import {
+  canReopen,
+  requireReopeningWithinLimit,
+  type Match,
+} from "../domain/match.js"
+import {
+  MatchCannotReopenError,
   MatchEndChangedError,
   NotAwaitingTiebreakError,
 } from "../domain/rotation-errors.js"
@@ -66,8 +71,10 @@ export class SettleTiebreak {
     }
     const endedAt = endOfDraw(match, seenEndedAt)
     await this.writer.settleMatch(ref, teamId)
-    const roster = await this.rosters.read(ref)
-    await this.closer.close(ref, { session, match, endedAt, roster })
+    if (await this.canReopen(ref, match)) {
+      const roster = await this.rosters.read(ref)
+      await this.closer.close(ref, { session, match, endedAt, roster })
+    }
     return true
   }
 
@@ -78,6 +85,7 @@ export class SettleTiebreak {
   ): Promise<boolean> {
     if (match.status === "in_progress") return false
     const endedAt = endOfDraw(match, seenEndedAt)
+    if (!(await this.canReopen(ref, match))) throw new MatchCannotReopenError()
     await this.writer.reopenMatch(ref)
     if (match.pauses.some(({ resumedAt }) => resumedAt === null)) return true
 
@@ -92,6 +100,10 @@ export class SettleTiebreak {
       )
     )
     return true
+  }
+
+  private async canReopen(ref: MatchRef, match: Match): Promise<boolean> {
+    return canReopen(match, await this.matches.listParticipations(ref))
   }
 }
 

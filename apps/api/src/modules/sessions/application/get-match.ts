@@ -5,6 +5,7 @@ import { playerNameFromAccount } from "../../../kernel/player-name.js"
 import type { ReadSnapshot } from "../../../kernel/read-snapshot.js"
 import { undoableEventIdOf } from "../domain/match-correction.js"
 import {
+  canReopen,
   lastFinishedAtOf,
   type Match,
   type MatchEnder,
@@ -48,6 +49,8 @@ export interface MatchView extends Omit<Match, "endedBy"> {
   /** In the order they were recorded, without the voided ones. */
   readonly events: readonly StoredEvent[]
   readonly voidedEventIds: readonly string[]
+  /** From the tiebreak. */
+  readonly canReopen: boolean
   /** For the account that reads. */
   readonly undoableEventId: string | null
   readonly score: Score
@@ -95,6 +98,7 @@ export class GetMatch {
         b: describeTeam(teamBId, present, roster),
       },
       participations,
+      canReopen: canReopen(match, participations),
       people: peopleOf(participations, shown, roster),
       reservedGoalkeeperIds: reservedGoalkeepersOf(
         saved,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { assistantsOf, hasGoalkeeperAgainst, matchAt, matchAtNew } from "./on-field"
+import { assistantsOf, hasGoalkeeperAgainst, matchAt, matchAtNew, playingIdsOf } from "./on-field"
 import { exampleMatch, idOf, instant, PLAYERS } from "./testing/example"
 
 const { KEEPER_A, ANA, BIA, CAIO } = PLAYERS
@@ -19,6 +19,15 @@ test("the goalkeeper that counts is the one of the other team", () => {
 
   expect(hasGoalkeeperAgainst({ teams: { a: withoutKeeper, b } }, CAIO)).toBe(false)
   expect(hasGoalkeeperAgainst({ teams: { a: withoutKeeper, b } }, ANA)).toBe(true)
+})
+
+test.each([
+  ["is played", exampleMatch(), true],
+  ["can still go on after a draw", exampleMatch({ status: "awaiting_tiebreak", canReopen: true }), true],
+  ["was already over when a correction left a draw", exampleMatch({ status: "awaiting_tiebreak" }), false],
+  ["is over", exampleMatch({ status: "finished" }), false],
+])("a match that %s, holding its players or not", (_, shown, isHeld) => {
+  expect(playingIdsOf(shown)).toEqual(isHeld ? [...a.players, ...b.players].map(({ id }) => id) : [])
 })
 
 describe("with a pause of second 30 that arrived after a change of second 119", () => {

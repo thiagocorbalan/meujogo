@@ -36,6 +36,7 @@ beforeEach(() => {
     savePause: unexpected,
     endMatch: unexpected,
     settleMatch: unexpected,
+    askTiebreak: unexpected,
     reopenMatch: unexpected,
     saveParticipations: unexpected,
     closeParticipations: unexpected,

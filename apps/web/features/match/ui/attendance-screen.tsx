@@ -16,7 +16,7 @@ import { sessionQuery } from "../../sessions/session-queries"
 import { isOperatorRole } from "../../sessions/session-roles"
 import { openMatchOf } from "../../sessions/session-status"
 import { WhenAndWhere } from "../../sessions/when-and-where"
-import { teamsOf } from "../application/on-field"
+import { playingIdsOf } from "../application/on-field"
 import { matchQuery } from "./match-queries"
 
 /** The attendance of a game whose own screen already shows something else. */
@@ -57,6 +57,5 @@ function usePlayingIds({ slug, role }: GroupSummary, session: Session | null | u
     ...matchQuery({ slug, sessionId: session?.id ?? "", matchId: matchId ?? "" }),
     enabled: isOperatorRole(role) && matchId !== undefined,
   })
-  if (!match || match.status === "finished") return new Set()
-  return new Set(teamsOf(match).flatMap(({ players }) => players.map(({ id }) => id)))
+  return new Set(match ? playingIdsOf(match) : [])
 }

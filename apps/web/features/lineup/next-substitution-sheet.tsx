@@ -65,8 +65,7 @@ export function NextSubstitutionSheet({
   }
 
   function submit(exchange: Exchange) {
-    // The sheet can still be tapped on its way out.
-    if (!isOpen || !begin()) return
+    if (!begin()) return
     const { outPlayerId, inPlayerId, reason } = exchange
     const outName = nameAmong(steps.leaving, outPlayerId)
     saving.write(

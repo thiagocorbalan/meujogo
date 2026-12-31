@@ -168,6 +168,13 @@ export class DrizzleMatches implements MatchReader, MatchWriter {
       .where(isMatch(ref))
   }
 
+  async askTiebreak(ref: MatchRef): Promise<void> {
+    await this.db
+      .update(match)
+      .set({ status: "awaiting_tiebreak", advancingTeamId: null })
+      .where(isMatch(ref))
+  }
+
   async reopenMatch(ref: MatchRef): Promise<void> {
     await this.db
       .update(match)

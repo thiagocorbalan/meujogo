@@ -34,6 +34,8 @@ export type EventSheetProps = {
   confirmed: ReceivedMatch
   assistsEnabled: boolean
   onClose: () => void
+  /** What is filled in would be lost with the screen. */
+  onHold: (isHeld: boolean) => void
 }
 
 type CorrectEventSheetProps = EventSheetProps & {
@@ -44,7 +46,7 @@ type CorrectEventSheetProps = EventSheetProps & {
 }
 
 /** Mounted again for each event that it opens. */
-export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, onClose, ...props }: CorrectEventSheetProps) {
+export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, onClose, onHold, ...props }: CorrectEventSheetProps) {
   const { confirmed: match } = props
   const [step, setStep] = useState<EventStep>("form")
   const [draft, setDraft] = useState(() => draftOf(event))
@@ -70,6 +72,7 @@ export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, o
       isOpen={isOpen}
       step={step}
       onClose={() => (isPending ? undefined : onClose())}
+      onHold={onHold}
       finalFocus={() => (match.events.some(({ id }) => id === event.id) ? null : timelineOf())}
     >
       <EventSteps
@@ -100,7 +103,10 @@ export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, o
             failure={failureOf("delete")}
             gone={gone}
             isSaving={isPending}
-            onConfirm={() => changing.submit({ type: "delete", event })}
+            onConfirm={() => {
+              // The question can still be tapped on its way out.
+              if (isDeleting) changing.submit({ type: "delete", event })
+            }}
           />
         </AlertDialogContent>
       </AlertDialog>

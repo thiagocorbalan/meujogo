@@ -192,6 +192,7 @@ export class InMemoryAttendance
     | "savePause"
     | "endMatch"
     | "settleMatch"
+    | "askTiebreak"
     | "reopenMatch"
     | "saveQueueTeam"
     | "saveMoves"
@@ -623,6 +624,14 @@ export class InMemoryAttendance
   async settleMatch(ref: MatchRef, advancingTeamId: string | null) {
     this.changeMatch(ref, { status: "finished", advancingTeamId })
     if (this.failOn === "settleMatch") throw new Error("refused")
+  }
+
+  async askTiebreak(ref: MatchRef) {
+    this.changeMatch(ref, {
+      status: "awaiting_tiebreak",
+      advancingTeamId: null,
+    })
+    if (this.failOn === "askTiebreak") throw new Error("refused")
   }
 
   async reopenMatch(ref: MatchRef) {

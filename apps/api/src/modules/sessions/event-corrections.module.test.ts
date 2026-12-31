@@ -387,14 +387,4 @@ describe("what a correction changes in the end of the first match", () => {
       score: { a: 1, b: 1 },
     })
   })
-
-  it("keeps who had won when the win becomes a draw", async () => {
-    await playing()
-    await finish()
-    const { body } = await erase()
-    expect(body).toMatchObject({
-      ...{ status: "finished", advancingTeamId: match.teamIds[0] },
-      score: { a: 0, b: 0 },
-    })
-  })
 })

@@ -24,7 +24,7 @@ import { LOST_TOAST_ID } from "./lineup-writes"
 import { NewTeamSheet } from "./new-team-sheet"
 import { lastTeamsOf, LastMatchHero, NextMatchHero } from "./next-match-hero"
 import { nextMatchQuery, type TimedNextMatch } from "./next-match-queries"
-import { CHOOSE_QUEUE_TEAM, CHOOSE_WHO_LEAVES, lostChoiceText, ONLY_ADMIN_CHOOSES, sessionOverText } from "./next-match-texts"
+import { CHOOSE_QUEUE_TEAM, CHOOSE_WHO_LEAVES, lostChoiceText, ONLY_ADMIN_CHOOSES, openMatchText, sessionOverText } from "./next-match-texts"
 import { changesBetween, changesWhileForming, teamsInGame } from "./next-match-view"
 import { NextMatchup } from "./next-matchup"
 import { NextQueue, WaitingTeams } from "./next-queue"
@@ -84,8 +84,8 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
   const gamePath = sessionPath(slug, session.id)
   const openMatch = openMatchOf(session)
   const startedId = starting.data?.id ?? openMatch?.id
-  // The two are read apart, and one can be from before the last match ended.
-  const isCurrent = next?.step != null && next.lastMatchId === session.matches.at(-1)?.id
+  // The two are read apart, and one can be from before the last match ended, or was a draw.
+  const isCurrent = next?.step != null && next.step !== "tiebreak" && next.lastMatchId === session.matches.at(-1)?.id
   const isLimitReached = isCurrent && next.step === "limit_reached"
   useSessionLive(slug, session.id, { staysWhenSessionIsOver: true })
 
@@ -94,7 +94,7 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
   }, [isLimitReached])
 
   if (startedId) {
-    const reason = starting.data || !openMatch ? undefined : `A partida ${String(openMatch.number)} já começou.`
+    const reason = starting.data || !openMatch ? undefined : openMatchText(openMatch)
     return (
       <Lead
         path={matchPath(slug, session.id, startedId)}

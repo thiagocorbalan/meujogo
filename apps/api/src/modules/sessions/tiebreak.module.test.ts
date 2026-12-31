@@ -193,6 +193,8 @@ describe("cancelling the end", () => {
   it("goes on from the time of the end, as if nobody had ended it", async () => {
     const matchId = await drawnMatch()
     goTo(900)
+    const { body } = await night.send("pedro", "GET", `/matches/${matchId}`)
+    expect(body.canReopen).toBe(true)
 
     const match = matchIn(await cancel(matchId))
 

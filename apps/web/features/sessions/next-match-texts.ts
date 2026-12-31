@@ -29,6 +29,11 @@ export function lostChoiceText(status: GameSessionStatus): string {
   return `${sessionOverText(status)} O que você escolheu não foi salvo.`
 }
 
+/** Why there is no other match to prepare. */
+export function openMatchText({ number, status }: Pick<SessionMatch, "number" | "status">): string {
+  return status === "awaiting_tiebreak" ? TIEBREAK_TEXT : `A partida ${String(number)} já começou.`
+}
+
 type Suggestion = NonNullable<NextMatch["suggestion"]>
 
 /** Why these two play next, in the words of who was on the field in the last match. */

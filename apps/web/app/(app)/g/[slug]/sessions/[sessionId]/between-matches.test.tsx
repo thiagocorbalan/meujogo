@@ -115,3 +115,25 @@ test("what came before the end of the last match is not shown as the next one", 
   expect(prepare()).not.toBeNull()
   expect(hero()).not.toContain("Próxima")
 })
+
+test("a correction elsewhere that leaves a draw takes the place of what comes next, until somebody chooses", async () => {
+  const api = await open("admin")
+  await waitFor(() => expect(hero()).toContain("Próxima"))
+  const serve = (fields: Partial<Session>, next: NextMatch) => {
+    api.handlers[`GET ${PATH}`] = () => Response.json({ ...session, ...fields })
+    api.handlers[NEXT] = () => Response.json(next)
+    FakeEventSource.last.update({ changes: ["session", "match"], matchId: playedMatchOf().id })
+  }
+  serve(
+    { matches: [playedMatchOf({ status: "awaiting_tiebreak", score: { a: 0, b: 0 } })] },
+    nextMatchOf({ step: "tiebreak", suggestion: null, waitingTeams: [] })
+  )
+
+  await waitFor(() => expect(hero()).toContain("Partida 1 empatada. Falta escolher quem fica."))
+  expect(hero()).not.toMatch(/Próxima|Ao vivo|em andamento/)
+  expect(prepare()).toBeNull()
+  serve({ matches: [playedMatchOf({ score: { a: 0, b: 0 }, advancingTeamId: teams[1]!.id })] }, nextMatchOf())
+
+  await waitFor(() => expect(hero()).toContain("Próxima: Vermelho × Preto"))
+  expect(prepare()).not.toBeNull()
+})

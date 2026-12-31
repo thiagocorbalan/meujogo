@@ -95,6 +95,8 @@ export const matchSchema = z.object({
   score: scoreSchema,
   durationMin: editableGroupSettingsSchema.shape.matchDurationMin,
   advancingTeamId: sessionMatchSchema.shape.advancingTeamId,
+  /** In the tiebreak, whether `cancel` goes back to the match instead of choosing who stays. */
+  canReopen: z.boolean(),
   serverNow: z.iso.datetime(),
   /** The end of the last finished match of the session, which may be this one. */
   lastFinishedAt: z.iso.datetime().nullable(),

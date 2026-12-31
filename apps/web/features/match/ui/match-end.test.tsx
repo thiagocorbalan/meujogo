@@ -4,6 +4,7 @@ import type { GroupRole, Match } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { received } from "../../../lib/device-clock"
 import { expectChangeNotice, signInOnAnotherTab } from "../../access/test-support"
+import { leaveSlowly } from "../../forms/testing"
 import { SESSION as ACCOUNT } from "../../group-shell/testing"
 import { refusal } from "../../players/test-support"
 import { button, changeElsewhere, ENDED, goalOf, matchWith, openMatch, PLACE, PLAYERS, ROUTES, startMatch, type OpenedMatch } from "./testing"
@@ -46,7 +47,7 @@ const LATER_END = "2026-11-10T23:09:00.000Z"
 
 const playing = (fields: Partial<Match> = {}) => matchWith([], fields)
 const tied = (fields: Partial<Match> = {}) =>
-  matchWith([], { number: 1, status: "awaiting_tiebreak", endedAt: ENDED.endedAt, endedBy: byPedro, ...fields })
+  matchWith([], { number: 1, status: "awaiting_tiebreak", endedAt: ENDED.endedAt, endedBy: byPedro, canReopen: true, ...fields })
 const finished = (fields: Partial<Match> = {}) => matchWith([], { ...ENDED, endedBy: byPedro, ...fields })
 const chosen = () => finished({ number: 1, advancingTeamId: red.id })
 
@@ -106,6 +107,18 @@ describe("a first match that ended in a draw", () => {
     expect(button("Marcar gol de Ana")).toBeDefined()
     expect(api.writes()).toEqual([{ route: TIEBREAK, body: { action: "cancel", endedAt: ENDED.endedAt } }])
     expect(navigation.replace).not.toHaveBeenCalled()
+  })
+
+  test("the button that went back to the match stays while the question leaves", async () => {
+    const api = await openTied()
+    const finish = leaveSlowly()
+    answerWith(api, playing({ number: 1 }))
+    fireEvent.click(button("Cancelar"))
+
+    await waitFor(() => expect(document.querySelector("[data-slot=dialog-content][data-closed]")).not.toBeNull())
+    expect(screen.getByRole("button", { name: "Cancelar", hidden: true })).toBeDefined()
+    finish()
+    await waitFor(() => expect(question()).toBeNull())
   })
 
   test("takes nothing from the second tap of who has just ended it, nor closes without an answer", async () => {
@@ -272,7 +285,7 @@ describe("a first match that ended in a draw", () => {
     const api = await openMatch(matchWith(goals, { number: 1 }))
     fireEvent.click(await screen.findByRole("button", { name: "Corrigir lance: Gol de Ana" }))
     await screen.findByRole("dialog", { name: "Corrigir lance" })
-    await changeElsewhere(api, matchWith(goals, { number: 1, status: "awaiting_tiebreak", endedAt: ENDED.endedAt, endedBy: byPedro }))
+    await changeElsewhere(api, matchWith(goals, { number: 1, status: "awaiting_tiebreak", endedAt: ENDED.endedAt, endedBy: byPedro, canReopen: true }))
     await screen.findByText("A partida foi encerrada por Pedro.")
     expect(screen.getByRole("dialog", { name: "Corrigir lance" })).toBeDefined()
     expect(question()).toBeNull()
@@ -307,13 +320,17 @@ test("the question of the draw waits for the assist that is being given from the
   const api = await openMatch(matchWith(goals, { number: 1 }))
   fireEvent.click(await screen.findByRole("button", { name: "Completar assistência: Gol de Ana" }))
   await screen.findByRole("dialog", { name: "Assistência de?" })
-  await changeElsewhere(api, matchWith(goals, { number: 1, status: "awaiting_tiebreak", endedAt: ENDED.endedAt, endedBy: byPedro }))
+  await changeElsewhere(api, matchWith(goals, { number: 1, status: "awaiting_tiebreak", endedAt: ENDED.endedAt, endedBy: byPedro, canReopen: true }))
   await screen.findByText("A partida foi encerrada por Pedro.")
   expect(screen.getByRole("dialog", { name: "Assistência de?" })).toBeDefined()
   expect(question()).toBeNull()
 
+  const finish = leaveSlowly()
   fireEvent.click(button("Fechar"))
-  expect(await screen.findByRole("dialog", { name: QUESTION })).toBeDefined()
+  await waitFor(() => expect(document.querySelector("[data-slot=sheet-content][data-closed]")).not.toBeNull())
+  expect(question()).toBeNull()
+  finish()
+  await waitFor(() => expect(question()?.contains(document.activeElement)).toBe(true))
 })
 
 describe("a match that somebody else ended", () => {
@@ -363,7 +380,7 @@ describe("a match that somebody else ended", () => {
     const { result, rerender } = renderHook(useMatchEnd, {
       initialProps: { ...options, match: received(match), isRead: false },
     })
-    return { told, result, read: (now: Match) => rerender({ ...options, match: received(now), isRead: true }) }
+    return { told, result, read: (now: Match, isHeld = false) => rerender({ ...options, match: received(now), isRead: true, isHeld }) }
   }
 
   test("before the screen opened is not news, even when what was kept says otherwise", () => {
@@ -371,6 +388,18 @@ describe("a match that somebody else ended", () => {
     read(finished())
 
     expect(told).not.toHaveBeenCalled()
+    expect(navigation.replace).not.toHaveBeenCalled()
+  })
+
+  test("does not lead on when the correction that held the screen leaves a draw, nor after the choice", () => {
+    const { read } = follow(playing({ number: 1 }))
+    read(playing({ number: 1 }), true)
+    read(finished({ number: 1 }), true)
+    const tiedAgain = tied({ canReopen: false })
+    read(tiedAgain, true)
+    read(tiedAgain)
+    read(chosen())
+
     expect(navigation.replace).not.toHaveBeenCalled()
   })
 

@@ -9,6 +9,11 @@ export class MatchEndChangedError extends DomainError {
   readonly code = "match_end_changed"
 }
 
+/** It was already over when a correction asked again who stays. */
+export class MatchCannotReopenError extends DomainError {
+  readonly code = "match_cannot_reopen"
+}
+
 export class RotationPendingError extends DomainError {
   readonly code = "rotation_pending"
 }

@@ -17,7 +17,10 @@ type MatchEndOptions = {
   isHeld: boolean
 }
 
-/** For who operates the match: tells who else ended it, and leads to what comes next once it is over. */
+/**
+ * For who operates the match: tells who else ended it, and leads to what comes next once it is over. Not after a choice
+ * that a correction asked for, because the correction may have been a mistake, and is undone from here.
+ */
 export function useMatchEnd({ place: { slug, sessionId }, match, isRead, isOperator, isHeld }: MatchEndOptions) {
   const router = useRouter()
   const path = nextMatchPath(slug, sessionId)
@@ -35,8 +38,11 @@ export function useMatchEnd({ place: { slug, sessionId }, match, isRead, isOpera
       // Without a name, nobody else can be told apart from who ended it here.
       const isMine = match.endedBy ? match.endedBy.isMe : isEndingHere.current
       if (hasEndedNow && !isMine) toast.info(endedText(match))
-      if (before.status !== "finished" && match.status === "finished") isLeaving.current = true
+      const couldGoOn = before.status === "in_progress" || before.canReopen
+      if (couldGoOn && match.status === "finished") isLeaving.current = true
     }
+    // A correction made while the screen was held can ask who stays.
+    if (match.status !== "finished") isLeaving.current = false
     if (!isLeaving.current || isHeld) return
     isLeaving.current = false
     router.replace(path)

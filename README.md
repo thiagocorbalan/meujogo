@@ -77,6 +77,20 @@ adb reverse tcp:8080 tcp:8080
 adb reverse tcp:5000 tcp:5000
 ```
 
+### Testar sem internet
+
+Com `OFFLINE_SHELL=on`, a partida abre e aceita lances sem internet:
+
+```sh
+make up OFFLINE_SHELL=on
+```
+
+Também vale no `make up-localhost OFFLINE_SHELL=on`, para testar no celular por cabo.
+
+O web sobe com a versão de produção: a primeira vez demora mais e o app não atualiza sozinho. Mudou o código, rode `make restart`. Para voltar ao normal, rode `make up` e recarregue a página.
+
+Para testar, abra uma partida com internet e espere os times aparecerem. Depois tire o app do ar com `docker stop meujogo-nginx-1` e, para religar, rode `docker start meujogo-nginx-1`. Os dois comandos valem para o navegador do computador e para o celular por cabo.
+
 ### Se algo der errado
 
 - **Porta ocupada.** O `make up` diz quem usa a porta e mostra o comando para trocar, como `make up HTTP_PORT=8088`. O endereço passa a ser http://meujogo.localhost:8088. O Google só funciona com a API na porta 5000.

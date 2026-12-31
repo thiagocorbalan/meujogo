@@ -24,7 +24,10 @@ export
 
 COMPOSE := docker compose --profile app -f docker-compose.yml
 COMPOSE_LOCALHOST := $(COMPOSE) -f infra/compose.localhost.yml
+# A variable left in the shell must not change what runs.
+OFFLINE_FILE := $(and $(filter command,$(origin OFFLINE_SHELL)),$(filter on,$(OFFLINE_SHELL)),-f infra/compose.offline.yml)
 EXPLAIN_FAILURE := { sh infra/scripts/explain-failure.sh; exit 1; }
+TELL_OFFLINE = $(if $(OFFLINE_FILE),printf '\n%s\n' "Modo sem internet ligado. Mudou o código? Rode: make restart",:)
 SHARED_PORTS := DB_PORT MAILPIT_SMTP_PORT MAILPIT_UI_PORT
 # Docker would create a missing mount point in the project folder, owned by root.
 MOUNT_POINTS := $(shell sed -n 's|^ *- meujogo-[a-z-]*:/app/||p' docker-compose.yml)
@@ -47,27 +50,32 @@ help:
 	@echo "  make superadmin EMAIL=<e-mail>   promove uma conta que já existe"
 	@echo "  make import-uploads FROM=<pasta> copia imagens antigas para o app"
 	@echo
+	@echo "Para testar sem internet: make up OFFLINE_SHELL=on, que também vale no up-localhost."
+	@echo "Sobe a versão de produção: demora mais e não atualiza sozinha. Para voltar: make up"
+	@echo
 	@echo "Portas: HTTP_PORT, WEB_PORT, API_PORT, DB_PORT, MAILPIT_SMTP_PORT e MAILPIT_UI_PORT."
 	@echo "Exemplo: make up HTTP_PORT=8088"
 
 up: check-env mount-points
 	@sh infra/scripts/check-ports.sh up HTTP_PORT $(SHARED_PORTS)
-	@$(COMPOSE) up -d --wait || $(EXPLAIN_FAILURE)
+	@$(COMPOSE) $(OFFLINE_FILE) up -d --wait || $(EXPLAIN_FAILURE)
 	@echo
 	@echo "Web:      $(WEB_URL)"
 	@echo "API:      $(API_URL)"
 	@echo "E-mails:  $(MAIL_URL)"
+	@$(TELL_OFFLINE)
 
 up-localhost: WEB_URL := $(call with_port,http://localhost,$(WEB_PORT))
 up-localhost: API_URL := $(call with_port,http://localhost,$(API_PORT))
 up-localhost: MAIL_URL := $(call with_port,http://localhost,$(MAILPIT_UI_PORT))
 up-localhost: check-env mount-points
 	@sh infra/scripts/check-ports.sh up-localhost WEB_PORT API_PORT $(SHARED_PORTS)
-	@$(COMPOSE_LOCALHOST) up -d --wait || $(EXPLAIN_FAILURE)
+	@$(COMPOSE_LOCALHOST) $(OFFLINE_FILE) up -d --wait || $(EXPLAIN_FAILURE)
 	@echo
 	@echo "Web:      $(WEB_URL)"
 	@echo "API:      $(API_URL)"
 	@echo "E-mails:  $(MAIL_URL)"
+	@$(TELL_OFFLINE)
 	@echo
 	@echo "Celular por cabo:"
 	@echo "  adb reverse tcp:$(WEB_PORT) tcp:$(WEB_PORT)"

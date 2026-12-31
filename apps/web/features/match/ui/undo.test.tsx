@@ -79,7 +79,7 @@ describe("the notice of what was just recorded", () => {
       "another account signed in, whose groups could not be read",
       async (api) => {
         await signInOnAnotherTab({ ...api, ...auth })
-        api.handlers["GET /groups"] = lost
+        api.handlers["GET /groups"] = () => refusal(429, "rate_limited", "Muitas tentativas.")
       },
       /^Outra conta entrou neste navegador\./,
     ],

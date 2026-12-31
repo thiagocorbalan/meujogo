@@ -16,22 +16,22 @@ afterEach(() => {
   Reflect.deleteProperty(Element.prototype, "getAnimations")
 })
 
-type ModalProps = { open: boolean; children: ReactNode }
+type ModalProps = { open: boolean; onClickCapture?: () => void; children: ReactNode }
 
 const MODALS = {
-  sheet: ({ open, children }: ModalProps) => (
+  sheet: ({ open, children, ...content }: ModalProps) => (
     <Sheet open={open}>
-      <SheetContent>{children}</SheetContent>
+      <SheetContent {...content}>{children}</SheetContent>
     </Sheet>
   ),
-  dialog: ({ open, children }: ModalProps) => (
+  dialog: ({ open, children, ...content }: ModalProps) => (
     <Dialog open={open}>
-      <DialogContent>{children}</DialogContent>
+      <DialogContent {...content}>{children}</DialogContent>
     </Dialog>
   ),
-  "alert dialog": ({ open, children }: ModalProps) => (
+  "alert dialog": ({ open, children, ...content }: ModalProps) => (
     <AlertDialog open={open}>
-      <AlertDialogContent>{children}</AlertDialogContent>
+      <AlertDialogContent {...content}>{children}</AlertDialogContent>
     </AlertDialog>
   ),
 }
@@ -61,4 +61,22 @@ it.each(["sheet", "dialog", "alert dialog"] as const)("a %s takes no answer on i
   rerender(modal(true))
   answerAll()
   expect(onSave).toHaveBeenCalledTimes(8)
+})
+
+it.each(["sheet", "dialog", "alert dialog"] as const)("a %s that listens to its taps hears them, but not on its way out", (name) => {
+  const Modal = MODALS[name]
+  const onTap = vi.fn()
+  const onSave = vi.fn()
+  const modal = (open: boolean) => (
+    <Modal open={open} onClickCapture={onTap}>
+      <button onClick={onSave}>Salvar</button>
+    </Modal>
+  )
+  const { rerender } = render(modal(true))
+  fireEvent.click(screen.getByText("Salvar"))
+  rerender(modal(false))
+  fireEvent.click(screen.getByText("Salvar"))
+
+  expect(onTap).toHaveBeenCalledTimes(1)
+  expect(onSave).toHaveBeenCalledTimes(1)
 })

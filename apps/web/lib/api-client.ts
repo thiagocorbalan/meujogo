@@ -52,16 +52,30 @@ export async function apiWrite<T>(method: WriteMethod, path: string, schema: Sch
   return readBody(await send(path, { method, ...jsonOf(body) }), schema)
 }
 
-/** Names the account that asked, and the API refuses the write when the session is of another one: `isSenderChanged`. */
+export type Sender = {
+  accountId: string
+  /** Rejects when the session is not of that account. */
+  confirm: () => Promise<void>
+}
+
+/** Names the account that asked, and rejects as `confirm` does when the API finds out that the session is of another one. */
 export async function apiWriteAs<T>(
-  accountId: string,
+  { accountId, confirm }: Sender,
   method: WriteMethod,
   path: string,
   schema: Schema<T>,
   body?: unknown
 ): Promise<T> {
   const { headers, ...init } = jsonOf(body)
-  return readBody(await send(path, { method, ...init, headers: { ...headers, [SENDER_ACCOUNT_HEADER]: accountId } }), schema)
+  const signed = { method, ...init, headers: { ...headers, [SENDER_ACCOUNT_HEADER]: accountId } }
+  try {
+    return await readBody(await send(path, signed), schema)
+  } catch (error) {
+    if (codeOf(error) !== "sender_changed") throw error
+    await confirm()
+    // The same account is back since then.
+    throw new AccountNotConfirmedError(error)
+  }
 }
 
 /** For a write that the API answers without a body. */
@@ -133,11 +147,6 @@ export function mayHaveBeenWritten(error: Error): boolean {
 
 export function codeOf(error: unknown): string | null {
   return error instanceof ApiError ? error.code : null
-}
-
-/** The session is of another account since the write was asked for. Nothing was written. */
-export function isSenderChanged(error: unknown): boolean {
-  return codeOf(error) === "sender_changed"
 }
 
 export function isSessionOver(error: unknown): boolean {

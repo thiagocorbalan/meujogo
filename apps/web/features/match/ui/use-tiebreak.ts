@@ -3,13 +3,14 @@ import { matchSchema, type TiebreakRequest } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { MAYBE_SAVED } from "../../../lib/account-errors"
-import { ApiError, apiWrite, codeOf, errorText } from "../../../lib/api-client"
+import { ApiError, apiWriteAs, codeOf, errorText } from "../../../lib/api-client"
 import { received } from "../../../lib/device-clock"
 import { useDoubt } from "../../../lib/use-doubt"
 import { confirmAccount } from "../../access/access-query"
 import { isSavingSession, refreshAfterRefusal, sessionsKey } from "../../sessions/session-queries"
+import { matchPathOf } from "../adapters/http-match-gateway"
 import type { ReceivedMatch } from "../application/match-gateway"
-import { matchPathOf, rereadMatch, storeMatch, type MatchPlace } from "./match-queries"
+import { addressOf, rereadMatch, storeMatch, type MatchPlace } from "./match-queries"
 import { settledText, unsettledText } from "./match-texts"
 
 type TiebreakOptions = {
@@ -88,7 +89,7 @@ async function settle(
   const confirm = () => confirmAccount(queryClient, accountId, isInDoubt ? MAYBE_SAVED : unsettledText(request))
   await confirm()
   try {
-    const match = received(await apiWrite("POST", `${matchPathOf(place)}/tiebreak`, matchSchema, request))
+    const match = received(await apiWriteAs({ accountId, confirm }, "POST", `${matchPathOf(addressOf(place))}/tiebreak`, matchSchema, request))
     await storeMatch(queryClient, place, match, accountId)
   } catch (error) {
     if (codeOf(error) !== NO_LONGER_TIED && codeOf(error) !== ANOTHER_END) throw error

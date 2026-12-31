@@ -11,8 +11,6 @@ import { toAppError, toSenderError } from "./match-errors"
 
 export type MatchPlace = { slug: string; sessionId: string; matchId: string }
 
-export const matchPathOf = ({ slug, sessionId, matchId }: MatchPlace) => `${sessionPathOf(slug, sessionId)}/matches/${matchId}`
-
 /** `null` when the session has no such match. */
 export function matchQuery(place: MatchPlace) {
   const { slug, sessionId, matchId } = place
@@ -45,7 +43,8 @@ export function matchGateway(queryClient: QueryClient, place: MatchPlace, accoun
   return createHttpMatchGateway({ ...addressOf(place), sender: { accountId, confirm } })
 }
 
-function addressOf({ slug, sessionId, matchId }: MatchPlace) {
+/** For whoever asks the API about the match. */
+export function addressOf({ slug, sessionId, matchId }: MatchPlace) {
   return { sessionPath: sessionPathOf(slug, sessionId), matchId, receive: received }
 }
 

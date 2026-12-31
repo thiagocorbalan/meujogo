@@ -12,7 +12,8 @@ import {
   type SetAssistRequest,
   type SubstituteInMatchRequest,
 } from "@meujogo/shared"
-import { ApiError, apiGet, apiWriteAs, isSenderChanged } from "../../../lib/api-client"
+import { AccountNotConfirmedError } from "../../../lib/account-errors"
+import { ApiError, apiGet, apiWriteAs, type Sender } from "../../../lib/api-client"
 import {
   AnswerLost,
   GatewayUnavailable,
@@ -33,12 +34,8 @@ type HttpMatchReaderOptions = {
 }
 
 type HttpMatchGatewayOptions = HttpMatchReaderOptions & {
-  sender: {
-    /** Goes with each write, for the API to compare with the session. */
-    accountId: string
-    /** Runs right before each read and each write, and rejects when it would not be signed by who asked for it. */
-    confirm: () => Promise<void>
-  }
+  /** Confirmed right before each read and each write. */
+  sender: Sender
 }
 
 const CAPABILITIES: InSession = { corrections: true, session: true, outlivesScreen: true }
@@ -71,18 +68,15 @@ export function createHttpMatchGateway(options: HttpMatchGatewayOptions): MatchG
     try {
       if (command.type === "goalkeeper_change") {
         const change = goalkeeperRequestOf(command, matchId)
-        await apiWriteAs(sender.accountId, "POST", `${sessionPath}/goalkeeper-changes`, sessionSchema, change)
+        await apiWriteAs(sender, "POST", `${sessionPath}/goalkeeper-changes`, sessionSchema, change)
       } else {
         const write = writeOf(command)
-        const match = await apiWriteAs(sender.accountId, write.method, `${path}${write.path}`, matchSchema, write.body)
+        const match = await apiWriteAs(sender, write.method, `${path}${write.path}`, matchSchema, write.body)
         return { status: "accepted", match: receive(match) }
       }
     } catch (error) {
-      if (isSenderChanged(error)) {
-        await sender.confirm()
-        // The same account is back since then.
-        throw new GatewayUnavailable(error)
-      }
+      if (error instanceof AccountNotConfirmedError) throw new GatewayUnavailable(error)
+      if (error instanceof GatewayUnavailable || error instanceof SignInRequired) throw error
       const failure = toGatewayError(error)
       if (failure instanceof GatewayUnavailable && !isBusy(error)) throw new AnswerLost(error)
       if (!(failure instanceof ApiError) || failure.code === null) throw failure
@@ -104,7 +98,7 @@ export function createHttpMatchGateway(options: HttpMatchGatewayOptions): MatchG
   return { capabilities: CAPABILITIES, load, send }
 }
 
-function matchPathOf({ sessionPath, matchId }: Pick<HttpMatchReaderOptions, "sessionPath" | "matchId">): string {
+export function matchPathOf({ sessionPath, matchId }: Pick<HttpMatchReaderOptions, "sessionPath" | "matchId">): string {
   return `${sessionPath}/matches/${matchId}`
 }
 

@@ -16,6 +16,9 @@ interface Call {
   sender?: string
 }
 
+/** What the API only takes with the account that asked. */
+const NAMES_SENDER = /^[A-Z]+ .*\/(matches\/[\w-]+\/(?!queue-team|rotation).+|goalkeeper-changes)$/
+
 type Handler = (call: Call) => Response | Promise<Response>
 
 /** Stands in for the API: one handler per "METHOD /path", and every call is recorded, except those of the shell. */
@@ -29,6 +32,9 @@ export function stubApi(handlers: Record<string, Handler>) {
     const call: Call = { route: `${init?.method ?? "GET"} ${new URL(url).pathname}`, body, ...(sender === null ? {} : { sender }) }
     if (call.route === `GET /groups/${SLUG}`) return Response.json(groupDetail(SLUG, "Temporada 2026"))
     calls.push(call)
+    if (sender === null && !call.route.startsWith("GET ") && NAMES_SENDER.test(call.route)) {
+      return refusal(400, "validation_failed", "Dados inválidos.")
+    }
     const handler = handlers[call.route]
     if (!handler) throw new Error(`No handler for ${call.route}`)
     return handler(call)

@@ -8,8 +8,8 @@ import type {
 } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useMutation, useQueryClient, type MutateOptions } from "@tanstack/react-query"
-import { AccountChangedError, AccountNotConfirmedError, MAYBE_SAVED } from "../../lib/account-errors"
-import { ApiError, apiWrite, apiWriteAs, isSenderChanged, mayHaveBeenWritten } from "../../lib/api-client"
+import { AccountChangedError, MAYBE_SAVED } from "../../lib/account-errors"
+import { ApiError, apiWrite, apiWriteAs, mayHaveBeenWritten, type Sender } from "../../lib/api-client"
 import { readAgain } from "../../lib/read-again"
 import { useDoubt, wasRead } from "../../lib/use-doubt"
 import { confirmAccount, isStillSignedIn } from "../access/access-query"
@@ -58,8 +58,7 @@ type LineupWrite<Request> = {
   unsaved: string
   /** For a try without an answer. */
   maybeSaved: string
-  /** `senderId` is the account that asked. */
-  send: (request: Request, attemptId: string, senderId: string) => Promise<TimedSession>
+  send: (request: Request, attemptId: string, sender: Sender) => Promise<TimedSession>
   /** Reads whether what is saved already is as it was asked. */
   isSaved: (request: Request) => Promise<boolean>
 }
@@ -89,13 +88,8 @@ function useLineupWrite<Request>(
       }
       try {
         // Not in `onSuccess`, which would have the account of the last render.
-        await storeSession(queryClient, slug, await send(request, attemptId, accountId), accountId)
+        await storeSession(queryClient, slug, await send(request, attemptId, { accountId, confirm }), accountId)
       } catch (error) {
-        if (isSenderChanged(error)) {
-          await confirm()
-          // The same account is back since then.
-          throw new AccountNotConfirmedError(error)
-        }
         if (!isRepeated || !(error instanceof ApiError) || error.status !== 409) throw error
         // The first try can be saved only now, and what it changed is what refuses the second.
         await confirm()
@@ -185,9 +179,9 @@ export function useChangeNextGoalkeeper(slug: string, id: string, accountId: str
   return useLineupWrite(slug, id, accountId, {
     unsaved: "O goleiro não mudou.",
     maybeSaved: "Ficamos sem resposta: confira se o goleiro mudou.",
-    send: (request: NextGoalkeeperRequest, clientEventId, senderId) => {
+    send: (request: NextGoalkeeperRequest, clientEventId, sender) => {
       const body: ChangeGoalkeeperRequest = { clientEventId, ...request }
-      return apiWriteAs(senderId, "POST", `${sessionPathOf(slug, id)}/goalkeeper-changes`, timedSessionSchema, body)
+      return apiWriteAs(sender, "POST", `${sessionPathOf(slug, id)}/goalkeeper-changes`, timedSessionSchema, body)
     },
     isSaved: async (request) => {
       const { goals } = await readAgain(queryClient, nextGoalsQuery(slug, id, request.nextMatch))

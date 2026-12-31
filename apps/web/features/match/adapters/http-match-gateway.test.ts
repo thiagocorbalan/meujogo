@@ -1,3 +1,4 @@
+import { AccountNotConfirmedError } from "../../../lib/account-errors"
 import { MAX_PAUSES, matchSchema, type Match, type Session } from "@meujogo/shared"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { AnswerLost, GatewayUnavailable, SignInRequired, type GatewayCommand } from "../application/match-gateway"
@@ -76,6 +77,8 @@ describe("sending", () => {
 
     expect(error).toBeInstanceOf(GatewayUnavailable)
     expect(error).not.toBeInstanceOf(AnswerLost)
+    // And not the refusal, whose words are for who is not that account.
+    expect((error as Error).cause).toBeInstanceOf(AccountNotConfirmedError)
   })
 
   test("leaves out the pause without an answer when the server already has as many as it takes", async () => {

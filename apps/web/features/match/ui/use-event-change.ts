@@ -3,16 +3,17 @@ import { matchSchema, type Match } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { notifyManager, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { MAYBE_SAVED } from "../../../lib/account-errors"
-import { ApiError, apiWrite, codeOf, mayHaveBeenWritten } from "../../../lib/api-client"
+import { ApiError, apiWriteAs, codeOf, mayHaveBeenWritten, type Sender } from "../../../lib/api-client"
 import { received } from "../../../lib/device-clock"
 import { confirmAccount, isStillSignedIn } from "../../access/access-query"
 import { isSavingSession, refreshAfterRefusal, sessionsKey } from "../../sessions/session-queries"
+import { matchPathOf } from "../adapters/http-match-gateway"
 import { hasLanded, readsFirst, standingOf, subjectOf, type AskedChange, type EventChange } from "../application/event-change"
 import type { ReceivedMatch } from "../application/match-gateway"
 import { createRequestIds, type RequestIds } from "../application/request-ids"
 import { keptOf } from "./kept-of"
 import { REFUSAL_TEXTS } from "./match-errors"
-import { matchPathOf, rereadMatch, storeMatch, type MatchPlace } from "./match-queries"
+import { addressOf, rereadMatch, storeMatch, type MatchPlace } from "./match-queries"
 import { changedText, CHANGED_ELSEWHERE_TEXT, EARLIER_LANDED_TEXT, unchangedText } from "./match-texts"
 
 type EventChangeOptions = {
@@ -91,7 +92,7 @@ async function sendChange(
     if (standing === "changed_elsewhere") throw refusal(standing, CHANGED_ELSEWHERE_TEXT)
     await confirm()
   }
-  await storeMatch(queryClient, place, received(await write(place, asking).catch(rethrowClearer(change))), accountId)
+  await storeMatch(queryClient, place, received(await write(place, { accountId, confirm }, asking).catch(rethrowClearer(change))), accountId)
   // The screen gets it before the sheet closes, or the focus would go to a row that is about to leave.
   await new Promise<void>((resolve) => notifyManager.schedule(resolve))
 }
@@ -102,15 +103,15 @@ async function readMatch(queryClient: QueryClient, place: MatchPlace): Promise<R
   return match
 }
 
-function write(place: MatchPlace, { change, asked: { id: clientEventId } }: AskedChange): Promise<Match> {
-  const path = `${matchPathOf(place)}/events`
+function write(place: MatchPlace, sender: Sender, { change, asked: { id: clientEventId } }: AskedChange): Promise<Match> {
+  const path = `${matchPathOf(addressOf(place))}/events`
   switch (change.type) {
     case "correct":
-      return apiWrite("PATCH", `${path}/${change.event.id}`, matchSchema, { ...change.correction, clientEventId })
+      return apiWriteAs(sender, "PATCH", `${path}/${change.event.id}`, matchSchema, { ...change.correction, clientEventId })
     case "delete":
-      return apiWrite("DELETE", `${path}/${change.event.id}`, matchSchema)
+      return apiWriteAs(sender, "DELETE", `${path}/${change.event.id}`, matchSchema)
     case "late":
-      return apiWrite("POST", `${path}/late`, matchSchema, { ...change.goal, clientEventId })
+      return apiWriteAs(sender, "POST", `${path}/late`, matchSchema, { ...change.goal, clientEventId })
   }
 }
 

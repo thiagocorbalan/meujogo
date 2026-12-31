@@ -83,6 +83,7 @@ test("after a correction that leaves a draw, whoever chooses stays on the match,
   expect(within(dialog).queryByRole("button", { name: "Cancelar" })).toBeNull()
   expect(api.writes().at(-1)).toEqual({
     route: TIEBREAK,
+    sender: ACCOUNT.user.id,
     body: { action: "advance", teamId: red.id, endedAt: ENDED.endedAt },
   })
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { applyMatchCommand, type MatchCommand } from "./apply-match-command.ts"
+import { withinPlayedTime } from "./late-pause.ts"
 import { scoreOf } from "./score-of.ts"
 import {
   PAUSE_1,
@@ -54,6 +55,10 @@ const apply = (state: MatchState, command: MatchCommand, elapsed = 60) =>
   applyMatchCommand(state, command, second(elapsed))
 const eventsAfter = (state: MatchState, command: MatchCommand, elapsed = 60) =>
   stateOf(apply(state, command, elapsed)).events
+
+/** As somebody reads them, with the time stopped by an open pause. */
+const shownAfter = (state: MatchState, command: MatchCommand, elapsed = 60) =>
+  withinPlayedTime(stateOf(apply(state, command, elapsed))).events
 
 const ended = (at: number) => ({ ...clockWith([]), endedAt: second(at) })
 
@@ -139,7 +144,7 @@ describe("the second of an event, from a device that missed a pause", () => {
     elapsed: number
   ) => {
     const command = { ...GOAL, playedS, seenPauses }
-    return eventsAfter(stateWith({ clock }), command, elapsed)[0]?.minuteS
+    return shownAfter(stateWith({ clock }), command, elapsed)[0]?.minuteS
   }
 
   it.each([GOAL, OWN_GOAL, PENALTY])(
@@ -147,7 +152,7 @@ describe("the second of an event, from a device that missed a pause", () => {
     (command) => {
       const state = stateWith({ clock: STOPPED })
       const late = { ...command, playedS: 660 }
-      expect(eventsAfter(state, late, 660)).toMatchObject([
+      expect(shownAfter(state, late, 660)).toMatchObject([
         { type: command.type, minuteS: 60 },
       ])
     }
@@ -452,7 +457,7 @@ describe("completing an assist", () => {
   it("is accepted when a late pause left the goal after the end of the played time", () => {
     const state = stateWith({
       events: [goal({ minuteS: 300 })],
-      clock: { ...clockWith([pause(PAUSE_1, 60, 400)]), endedAt: second(400) },
+      clock: { ...clockWith([pause(PAUSE_1, 60, null)]), endedAt: second(400) },
       stays: [
         stay("ana", "A", { leftAtS: 60 }),
         stay("bia", "A", { leftAtS: 60 }),

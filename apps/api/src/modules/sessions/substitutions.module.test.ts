@@ -375,7 +375,7 @@ describe("a pause that arrives late", () => {
     const again = { type: "temporary", playedS: 10, seenPauses: [PAUSE] }
     const second = await match.substitute(queued, waiting, SECOND, again)
     expect(second.status).toBe(200)
-    expect(staysOf(queued)).toEqual([[60, 60]])
+    expect(staysOf(queued)).toEqual([[60, 70]])
     expect((await match.undo(SECOND)).status).toBe(200)
     expect(staysOf(queued)).toEqual([[60, null]])
 

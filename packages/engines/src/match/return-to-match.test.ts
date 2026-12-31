@@ -202,7 +202,7 @@ describe("what who came back does", () => {
       isPenalty: true,
     }
     const correct = (from: MatchState) =>
-      correctEvent(from, { eventId: "goal 95", corrected }, second(200))
+      correctEvent(from, { eventId: "goal 95", corrected })
     expect(correct(ended).accepted).toBe(true)
     const events = [...ended.events.slice(0, -1), at70] as MatchState["events"]
     expect(correct({ ...ended, events })).toEqual(

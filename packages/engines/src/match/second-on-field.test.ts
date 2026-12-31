@@ -4,7 +4,7 @@ import { completeAssist } from "./assist.ts"
 import { correctEvent } from "./correct-event.ts"
 import { stayOnClock, withExitsOnClock } from "./second-on-field.ts"
 import { PAUSE_1, clockWith, pause, second } from "./testing/clocks.ts"
-import { goal, stateWith, stay } from "./testing/states.ts"
+import { goal, pausedUntil, stateWith, stay } from "./testing/states.ts"
 
 const PEOPLE = ["ana", "bia", "davi", "caio"]
 
@@ -60,11 +60,12 @@ describe("stayOnClock", () => {
     })
 
     it.each([null, 120])("with the pause until %s", (resumedAt) => {
-      const state = paused(resumedAt)
+      const state =
+        resumedAt === null ? paused() : pausedUntil(paused(), resumedAt)
       const corrects = (id: string) =>
-        correctEvent(state, { eventId: "goal-1", corrected: author(id) }, at)
+        correctEvent(state, { eventId: "goal-1", corrected: author(id) })
       const completes = (assistPlayerId: string) =>
-        completeAssist(state, { goalEventId: "goal-1", assistPlayerId }, at)
+        completeAssist(state, { goalEventId: "goal-1", assistPlayerId })
       const adds = (id: string) =>
         addLateGoal(state, { ...author(id), minuteS: 30 }, at)
 

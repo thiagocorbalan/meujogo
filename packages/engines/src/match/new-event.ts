@@ -1,10 +1,11 @@
-import { assistRefusal } from "./assist.ts"
-import { fieldAt } from "./second-on-field.ts"
-import { goalkeeperAgainst, stayAt } from "./stays.ts"
+import { assistedSecond } from "./assist.ts"
+import { secondTogether, staysIn, type Moment } from "./moment.ts"
+import { goalkeeperAgainst, lastToStart } from "./stays.ts"
 import type {
   MatchEvent,
   MatchRefusal,
   MatchState,
+  MatchStay,
   MissedPenaltyEvent,
 } from "./types.ts"
 
@@ -34,23 +35,49 @@ export type NewEventResult =
   | { readonly accepted: true; readonly event: MatchEvent }
   | { readonly accepted: false; readonly refusal: MatchRefusal }
 
-/** The event as it is in that minute, with the team and the goalkeeper of then. */
+/**
+ * The event as it is in that moment, with the team and the goalkeeper of then. `teamId` is
+ * of the author when it is known, and `moment` is null when nobody knows the minute.
+ */
 export function eventAt(
-  received: MatchState,
+  state: MatchState,
   created: NewEvent,
-  minuteS: number | null,
-  now: number
+  moment: Moment | null,
+  knownTeamId?: string
 ): NewEventResult {
-  const { stays, second } = fieldAt(received, minuteS, now)
-  const state = { ...received, stays }
-  const stay = stayAt(stays, created.playerId, second)
-  if (!stay) return { accepted: false, refusal: "player_not_on_field" }
-
-  const { teamId } = stay
-  const refusal = newAssistRefusal(state, created, { teamId, second })
-  if (refusal) return { accepted: false, refusal }
   const { clientEventId, playerId } = created
-  const goalkeeper = goalkeeperAgainst(stays, teamId, second)
+  const { stays } = state
+  const scorerStays =
+    knownTeamId === undefined
+      ? staysIn(stays, playerId, moment)
+      : stays.filter(
+          (stay) => stay.playerId === playerId && stay.teamId === knownTeamId
+        )
+  const teamId = scorerStays[0]?.teamId
+  const alone = moment && secondTogether(moment, scorerStays)
+  if (teamId === undefined || (moment && alone === null)) {
+    return { accepted: false, refusal: "player_not_on_field" }
+  }
+  let minuteS = alone
+  if (created.type === "goal" && created.assistPlayerId) {
+    const { isPenalty, assistPlayerId } = created
+    const second = assistedSecond(
+      state,
+      { playerId, teamId, isPenalty },
+      { assistPlayerId, scorerStays, moment }
+    )
+    if (!second.accepted) return second
+    minuteS = second.minuteS
+  }
+  let goalkeeper = goalkeeperAgainst(stays, teamId, minuteS)
+  if (moment && (moment.saw === "all" || moment.saw === "later")) {
+    const latest = latestGoalkeeperAgainst(stays, teamId, moment)
+    const second = latest && secondTogether(moment, scorerStays, [latest])
+    if (created.type === "missed_penalty" && second != null) {
+      goalkeeper = latest
+      minuteS = second
+    }
+  }
   return {
     accepted: true,
     event: {
@@ -60,19 +87,21 @@ export function eventAt(
   }
 }
 
-/** `null` also when the event brings no assist. */
-function newAssistRefusal(
-  state: MatchState,
-  created: NewEvent,
-  {
-    teamId,
-    second,
-  }: { readonly teamId: string; readonly second: number | null }
-): MatchRefusal | null {
-  if (created.type !== "goal" || !created.assistPlayerId) return null
-  const { playerId, isPenalty, assistPlayerId } = created
-  const scored = { playerId, isPenalty, teamId, minuteS: second }
-  return assistRefusal(state, scored, assistPlayerId)
+/** Who the device had in the goal, when the seconds since the start of a pause were one. */
+function latestGoalkeeperAgainst(
+  stays: readonly MatchStay[],
+  teamId: string,
+  { from, to }: Moment
+): MatchStay | undefined {
+  return lastToStart(
+    stays.filter(
+      (stay) =>
+        stay.role === "goalkeeper" &&
+        stay.teamId !== teamId &&
+        stay.enteredAtS <= to &&
+        (stay.leftAtS === null || stay.leftAtS >= from)
+    )
+  )
 }
 
 function detailsOf(created: NewEvent, goalkeeperId: string | null) {

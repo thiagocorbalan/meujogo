@@ -300,9 +300,7 @@ describe("the admin", () => {
       }
       const refusal = refusedAs("event_not_correctable")
       expect(deleteEvent(state, eventId)).toEqual(refusal)
-      expect(correctEvent(state, { eventId, corrected }, second(100))).toEqual(
-        refusal
-      )
+      expect(correctEvent(state, { eventId, corrected })).toEqual(refusal)
     }
   )
 })

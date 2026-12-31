@@ -2,17 +2,18 @@ import { describe, expect, it } from "vitest"
 import { seededRandom, type SeededRandom } from "../draw/seeded-random.ts"
 import { sessionElo } from "../elo/session-elo.ts"
 import { rankScorers } from "../standings/rank-scorers.ts"
+import { addLateGoal } from "./add-late-goal.ts"
 import { applyMatchCommand, type MatchCommand } from "./apply-match-command.ts"
+import { correctEvent } from "./correct-event.ts"
 import { endClock } from "./end-clock.ts"
-import { withClock, withinPlayedTime } from "./late-pause.ts"
-import { onField } from "./lineup.ts"
+import { withClock, withinPlayedTime, withoutPause } from "./late-pause.ts"
+import { isLineupEvent, onField } from "./lineup.ts"
 import { playedSeconds } from "./played-seconds.ts"
 import { scoreOf } from "./score-of.ts"
 import { stayAt } from "./stays.ts"
 import { second } from "./testing/clocks.ts"
 import { SQUAD, TEAMS, stateWith } from "./testing/states.ts"
-import type { MatchState } from "./types.ts"
-import { isLineupEvent } from "./lineup.ts"
+import type { MatchChange, MatchEvent, MatchState } from "./types.ts"
 
 const RUNS = 300
 const PEOPLE = SQUAD.players.map(({ playerId }) => playerId)
@@ -133,10 +134,15 @@ const pauseCommands = (state: MatchState, { id, from, to }: OfflinePause) => {
 const outOfTheField = ({ events, stays }: MatchState) =>
   events
     .filter((event) => !event.isVoided && !isLineupEvent(event))
-    .flatMap(({ clientEventId, playerId, relatedPlayerId, minuteS }) =>
+    .flatMap(({ clientEventId, playerId, relatedPlayerId, minuteS, teamId }) =>
       [playerId, relatedPlayerId]
         .filter((id) => id !== null)
-        .filter((id) => !stayAt(stays, id, minuteS))
+        .filter((id) => {
+          const own = stays.filter(
+            (stay) => id !== playerId || stay.teamId === teamId
+          )
+          return !stayAt(own, id, minuteS)
+        })
         .map((id) => `${id} in ${clientEventId}`)
     )
 
@@ -233,9 +239,213 @@ function playOnTime(
       playedS: playedSeconds(state.clock, second(at)),
       seenPauses: state.clock.pauses.map(({ clientEventId }) => clientEventId),
     }
-    return accept(state, { ...command, ...seen }, at)
+    const marked = accept(state, { ...command, ...seen }, at)
+    expect(withinPlayedTime(marked).events.at(-1)?.minuteS).toBe(seen.playedS)
+    return marked
   }, start)
 }
+
+/** What people saw when they marked it, whatever the server makes of it. */
+interface Counted {
+  readonly teamId: string
+  readonly type: MatchEvent["type"]
+}
+
+const PLAYED = ["goal", "own_goal", "missed_penalty"]
+
+/** For whom each accepted event counts, as it was marked. */
+class Book {
+  private readonly marked = new Map<string, Counted>()
+
+  add(id: string, one: Counted) {
+    this.marked.set(id, one)
+  }
+
+  remove(id: string) {
+    this.marked.delete(id)
+  }
+
+  score() {
+    const goalsFor = (teamId: string) =>
+      [...this.marked.values()].filter(({ type, ...one }) =>
+        type === "goal"
+          ? one.teamId === teamId
+          : type === "own_goal" && one.teamId !== teamId
+      ).length
+    return { a: goalsFor("A"), b: goalsFor("B") }
+  }
+}
+
+const teamShown = (state: MatchState, playerId: string, minuteS: number) => {
+  const { stays } = withinPlayedTime(state)
+  return stayAt(stays, playerId, minuteS)?.teamId
+}
+
+function expectPossible(state: MatchState, book: Book, at: number) {
+  const { stays, events, clock } = state
+  const open = clock.pauses.find(({ resumedAt }) => resumedAt === null)
+  const recordedClock = open ? withoutPause(clock, open) : clock
+  const playedS = playedSeconds(recordedClock, second(at))
+  const outOfOrder = PEOPLE.filter((playerId) => {
+    const seconds = stays
+      .filter((stay) => stay.playerId === playerId)
+      .flatMap(({ enteredAtS, leftAtS }) => [enteredAtS, leftAtS ?? playedS])
+    return [...seconds, playedS].some(
+      (one, index) => one < (seconds[index - 1] ?? 0)
+    )
+  })
+  expect({
+    score: scoreOf(events, TEAMS),
+    out: [...outOfTheField(state), ...outOfTheField(withinPlayedTime(state))],
+    notPlayed: events.filter(({ minuteS }) => (minuteS ?? 0) > playedS),
+    outOfOrder,
+  }).toEqual({ score: book.score(), out: [], notPlayed: [], outOfOrder: [] })
+}
+
+/** With devices that miss pauses, goals that take long to arrive, and an admin who corrects. */
+function playWithEverybody(random: SeededRandom) {
+  let state = stateWith()
+  const book = new Book()
+  const pauses = randomPauses(random, 90)
+  const onTheWay: { arrivesAt: number; command: Marked; teamId: string }[] = []
+  const last = pauses.at(-1)!.endArrivesAt + 200
+  const counts = { delayed: 0, refused: 0, corrected: 0, late: 0, assisted: 0 }
+
+  const take = (change: MatchChange, at: number, teamId?: string) => {
+    if (!change.accepted) return false
+    const known = new Set(state.events.map((one) => one.clientEventId))
+    const added = change.state.events.find((e) => !known.has(e.clientEventId))
+    state = change.state
+    for (const { clientEventId, isVoided } of state.events) {
+      if (isVoided) book.remove(clientEventId)
+    }
+    if (added && PLAYED.includes(added.type)) {
+      book.add(added.clientEventId, { type: added.type, teamId: teamId ?? "?" })
+    }
+    expectPossible(state, book, at)
+    return true
+  }
+
+  for (let at = 1; at <= last; at += 1) {
+    for (const pause of pauses) {
+      const [start, end] = pauseCommands(state, pause)
+      if (pause.arrivesAt === at) state = accept(state, start, at)
+      if (pause.endArrivesAt === at) {
+        const before = outcomeOf(state)
+        state = accept(state, { ...end, playedS: startOf(state, pause) }, at)
+        const { clock } = state
+        const received = clock.pauses.map((one) =>
+          one.clientEventId === pause.id
+            ? { ...one, resumeReceivedAt: second(at) }
+            : one
+        )
+        state = { ...state, clock: { ...clock, pauses: received } }
+        expect(outcomeOf(state)).toEqual(before)
+        expectPossible(state, book, at)
+      }
+    }
+    for (const { command, teamId } of onTheWay.filter(
+      ({ arrivesAt }) => arrivesAt === at
+    )) {
+      counts.delayed += 1
+      if (take(applyMatchCommand(state, command, second(at)), at, teamId)) {
+        continue
+      }
+      counts.refused += 1
+      // Only when it cannot be told for which team it was, or the entry was undone.
+      const { playerId, assistPlayerId } = {
+        ...{ playerId: undefined, assistPlayerId: undefined },
+        ...command,
+      }
+      const teams = state.stays
+        .filter((s) => s.playerId === playerId || s.playerId === assistPlayerId)
+        .map((stay) => stay.teamId)
+      const wasUndone = state.events
+        .filter((event) => event.isVoided && isLineupEvent(event))
+        .some((event) =>
+          [event.playerId, event.relatedPlayerId].some(
+            (id) => id === playerId || id === assistPlayerId
+          )
+        )
+      expect(wasUndone || new Set(teams).size === 2).toBe(true)
+    }
+    if (random.below(8) > 0) continue
+
+    const { clock } = state
+    const open = clock.pauses.find(({ resumedAt }) => resumedAt === null)
+    const ownClock =
+      open && random.below(2) === 0 ? withoutPause(clock, open) : clock
+    const seen = {
+      playedS: playedSeconds(ownClock, second(at)),
+      seenPauses: ownClock.pauses.map(({ clientEventId }) => clientEventId),
+    }
+    const id = `event-${String(at)}`
+    const present = state.stays.filter(({ leftAtS }) => leftAtS === null)
+    const author = pick(random, present)
+    const recorded = state.events.filter(
+      ({ type, isVoided }) => !isVoided && PLAYED.includes(type)
+    )
+    const some = recorded.length > 0 ? pick(random, recorded) : undefined
+    const kind = random.below(10)
+    if (kind < 3) {
+      const mate = present.find(
+        ({ playerId, teamId }) =>
+          teamId === author.teamId && playerId !== author.playerId
+      )
+      const command: Marked = {
+        ...{ type: "goal", clientEventId: id, ...seen, isPenalty: false },
+        ...{ playerId: author.playerId, assistPlayerId: mate?.playerId },
+      }
+      const arrivesAt = at + 1 + random.below(200)
+      onTheWay.push({ arrivesAt, command, teamId: author.teamId })
+    } else if (kind === 3) {
+      const minuteS = random.below(playedSeconds(clock, second(at)) + 1)
+      const teamId = teamShown(state, author.playerId, minuteS)
+      const { playerId } = author
+      const goal = { type: "goal", clientEventId: id, playerId } as const
+      const late = { ...goal, minuteS, isPenalty: false }
+      const change = addLateGoal(state, late, second(at))
+      expect(change.accepted).toBe(teamId !== undefined)
+      if (take(change, at, teamId)) counts.late += 1
+    } else if (kind === 4 && some) {
+      const playerId = pick(random, state.stays).playerId
+      const teamId =
+        playerId === some.playerId
+          ? some.teamId
+          : teamShown(state, playerId, shownMinute(state, some))
+      const type = pick(random, ["goal", "own_goal"] as const)
+      const change = correctEvent(state, {
+        eventId: some.clientEventId,
+        corrected: {
+          ...{ type, clientEventId: id, playerId },
+          ...{ isPenalty: false, assistPlayerId: null },
+        },
+      })
+      expect(change.accepted).toBe(teamId !== undefined)
+      if (take(change, at, teamId)) counts.corrected += 1
+    } else if (kind === 5 && some) {
+      const assistPlayerId = pick(random, state.stays).playerId
+      const goalEventId = some.clientEventId
+      const assist = { type: "assist", goalEventId, assistPlayerId } as const
+      const before = state
+      take(applyMatchCommand(state, assist, second(at)), at)
+      if (state !== before) counts.assisted += 1
+    } else {
+      const command = randomCommand(random, state, id, seen)
+      const teamId =
+        "playerId" in command
+          ? present.find((stay) => stay.playerId === command.playerId)?.teamId
+          : undefined
+      take(applyMatchCommand(state, command, second(at)), at, teamId)
+    }
+  }
+  return counts
+}
+
+const shownMinute = (state: MatchState, { clientEventId }: MatchEvent) =>
+  withinPlayedTime(state).events.find(
+    (event) => event.clientEventId === clientEventId
+  )?.minuteS ?? 0
 
 describe("any match with pauses that arrive late", () => {
   it("ends with the seconds it would have had if they had arrived on time", () => {
@@ -256,6 +466,20 @@ describe("any match with pauses that arrive late", () => {
         expect(leftAtS ?? 0).toBeLessThanOrEqual(playedS)
       }
     }
+  })
+
+  it("counts every event for the team it was marked for, with its people on the field", () => {
+    const total = { delayed: 0, refused: 0, corrected: 0, late: 0, assisted: 0 }
+    for (let seed = 1; seed <= RUNS; seed += 1) {
+      const counts = playWithEverybody(seededRandom(seed))
+      for (const kind of Object.keys(total) as (keyof typeof total)[]) {
+        total[kind] += counts[kind]
+      }
+    }
+    expect(total.refused).toBeLessThan(total.delayed / 20)
+    expect(
+      Math.min(total.corrected, total.late, total.assisted)
+    ).toBeGreaterThan(RUNS / 3)
   })
 
   it("keeps them too when it ends paused, and when it is only shown", () => {

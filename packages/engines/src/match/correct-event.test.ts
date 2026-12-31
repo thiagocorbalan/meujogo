@@ -32,7 +32,7 @@ const PENALTY = {
 
 const withGoal = (change = {}) => stateWith({ events: [goal(change)] })
 const correct = (state: MatchState, corrected: NewEvent) =>
-  correctEvent(state, { eventId: "goal-1", corrected }, second(600))
+  correctEvent(state, { eventId: "goal-1", corrected })
 const scoreIn = ({ events, teams }: MatchState) => scoreOf(events, teams)
 
 describe("correcting an event", () => {
@@ -195,12 +195,12 @@ describe("correcting an event", () => {
     const left = { leftAtS: 60 }
     const state = stateWith({
       events: [goal({ minuteS: 300 })],
-      clock: { ...clockWith([pause(PAUSE_1, 60, 400)]), endedAt: second(400) },
+      clock: { ...clockWith([pause(PAUSE_1, 60, null)]), endedAt: second(400) },
       stays: [stay("ana", "A", left), stay("bia", "A", left)],
     })
     expect(
       stateOf(correct(state, { ...GOAL, playerId: "bia" })).events.at(-1)
-    ).toMatchObject({ playerId: "bia", minuteS: 300 })
+    ).toMatchObject({ playerId: "bia", minuteS: 60 })
   })
 
   it("does not know an event that is not there, nor a voided one", () => {

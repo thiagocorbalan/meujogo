@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { applyMatchCommand } from "./apply-match-command.ts"
+import { correctEvent } from "./correct-event.ts"
 import { endClock } from "./end-clock.ts"
 import { withClock, withinPlayedTime } from "./late-pause.ts"
 import { PAUSE_1, PAUSE_2, clockWith, pause, second } from "./testing/clocks.ts"
@@ -89,7 +90,7 @@ describe("a pause that arrives late (RN-072)", () => {
     )
   })
 
-  it("leaves alone what was marked while it was open", () => {
+  it("takes back what was marked after it arrived by who did not know of it", () => {
     const marked = stateOf(
       applyMatchCommand(
         pausedLate({}),
@@ -101,7 +102,8 @@ describe("a pause that arrives late (RN-072)", () => {
       )
     )
 
-    expect(minutesOf(resumed(marked, 520))).toEqual([300])
+    expect(minutesOf(withinPlayedTime(marked))).toEqual([300])
+    expect(minutesOf(resumed(marked, 520))).toEqual([380])
   })
 
   it("takes who came in before it arrived and left while it was open off the field", () => {
@@ -124,7 +126,7 @@ describe("a pause that arrives late (RN-072)", () => {
     )
 
     expect(secondsOf(resumed(injured, 490))).toEqual([
-      [360, 360],
+      [360, 370],
       [0, null],
     ])
   })
@@ -195,7 +197,7 @@ describe("what is marked while a pause that arrived late is open", () => {
     const state = changedAt360()
     const later = { ...state, events: goalsAt([400]).map(byBia) }
 
-    expect(minutesOf(resumedSoon(scoredBy(later, "ana")))).toEqual([360, 320])
+    expect(minutesOf(resumedSoon(scoredBy(later, "ana")))).toEqual([360, 300])
   })
 
   it("is a change of who had scored after its start, after the goal", () => {
@@ -212,9 +214,9 @@ describe("what is marked while a pause that arrived late is open", () => {
     )
 
     const over = resumedSoon(state)
-    expect(minutesOf(over)).toEqual([320, 320])
-    expect(over.stays).toContainEqual(stay("ana", "A", { leftAtS: 320 }))
-    expect(over.stays).toContainEqual(stay("eva", "A", { enteredAtS: 320 }))
+    expect(minutesOf(over)).toEqual([320, 445])
+    expect(over.stays).toContainEqual(stay("ana", "A", { leftAtS: 445 }))
+    expect(over.stays).toContainEqual(stay("eva", "A", { enteredAtS: 445 }))
   })
 
   describe("and that only arrives after its end", () => {
@@ -242,6 +244,51 @@ describe("what is marked while a pause that arrived late is open", () => {
       }
     )
 
+    describe("of who changed since then", () => {
+      const received = (state: MatchState) => ({
+        ...state,
+        clock: clockWith([
+          { ...pause(PAUSE_1, 300, 340), resumeReceivedAt: second(490) },
+        ]),
+      })
+      const scoredWith = (stays: MatchState["stays"], playerId = "eva") =>
+        applyMatchCommand(
+          received(stateWith({ stays })),
+          {
+            ...{ type: "goal", clientEventId: "goal-9", ...seen },
+            ...{ playerId, isPenalty: false },
+          },
+          second(900)
+        )
+      const first = stay("eva", "A", { enteredAtS: 320, leftAtS: 500 })
+
+      it.each(["A", "B"])(
+        "is for the team of then when they came back for %s",
+        (teamId) => {
+          const back = stay("eva", teamId, { enteredAtS: 800 })
+
+          expect(stateOf(scoredWith([first, back])).events).toMatchObject([
+            { teamId: "A", minuteS: 320 },
+          ])
+        }
+      )
+
+      it("is refused when they only came in later", () => {
+        const later = stay("eva", "B", { enteredAtS: 800 })
+
+        expect(scoredWith([later])).toEqual(refusedAs("player_not_on_field"))
+      })
+
+      it("is refused when nobody can tell for which team it was", () => {
+        const other = stay("eva", "B", { enteredAtS: 330 })
+        const one = stay("eva", "A", { leftAtS: 330 })
+
+        expect(scoredWith([one, other])).toEqual(
+          refusedAs("player_not_on_field")
+        )
+      })
+    })
+
     it("is refused to who was not there in a second that the device saw go by", () => {
       const refusal = refusedAs("player_not_on_field")
 
@@ -251,12 +298,118 @@ describe("what is marked while a pause that arrived late is open", () => {
     })
   })
 
-  it("does not follow an event that was undone", () => {
-    const events = goalsAt([400]).map((one) => ({ ...one, isVoided: true }))
+  it("is a goal in the second that the device saw, when it did not know of the pause", () => {
+    const state = pausedLate({ events: goalsAt([480]) })
+    const unaware = { playedS: 330, seenPauses: [] }
+    const command = {
+      type: "goal",
+      ...{ clientEventId: "goal-9", playerId: "bia" },
+      ...{ isPenalty: false, ...unaware },
+    } as const
+    const marked = stateOf(applyMatchCommand(state, command, second(485)))
+    const after = stateOf(
+      applyMatchCommand(resumed(state, 490), command, second(495))
+    )
 
-    const over = resumedSoon(scoredBy(pausedLate({ events }), "bia"))
+    expect(minutesOf(resumed(marked, 490))).toEqual([360, 300])
+    expect(minutesOf(after)).toEqual([360, 300])
+  })
 
-    expect(minutesOf(over)).toEqual([360, 300])
+  describe("and is a change that the admin makes to a goal", () => {
+    const withGoalAt = (minuteS: number) => ({
+      ...changedAt360(),
+      events: [goal({ playerId: "bia", minuteS })],
+    })
+    const correctedTo = (state: MatchState, playerId: string, id = "goal-2") =>
+      correctEvent(state, {
+        eventId: state.events.at(-1)?.clientEventId ?? "",
+        corrected: {
+          ...{ type: "goal", clientEventId: id, playerId },
+          ...{ isPenalty: false, assistPlayerId: null },
+        },
+      })
+
+    it.each([
+      ["ana", 470],
+      ["eva", 310],
+    ])(
+      "keeps %s, now the author of the goal of %i, on the field",
+      (playerId, minuteS) => {
+        const over = resumedSoon(
+          stateOf(correctedTo(withGoalAt(minuteS), playerId))
+        )
+
+        expect(minutesOf(over).at(-1)).toBe(320)
+        const own = { type: "own_goal", clientEventId: "goal-3" } as const
+        const again = correctEvent(over, {
+          ...{ eventId: "goal-2", corrected: { ...own, playerId } },
+        })
+        expect(again.accepted).toBe(true)
+      }
+    )
+
+    it("keeps who assisted on the field", () => {
+      const assist = { goalEventId: "goal-1", assistPlayerId: "eva" }
+      const state = stateOf(
+        applyMatchCommand(
+          withGoalAt(310),
+          { type: "assist", ...assist },
+          second(485)
+        )
+      )
+
+      expect(minutesOf(resumedSoon(state))).toEqual([320])
+    })
+
+    it("refuses two that were never on the field together", () => {
+      const state = pausedLate({
+        stays: [
+          stay("ana", "A", { leftAtS: 340 }),
+          stay("bia", "A"),
+          stay("eva", "A", { enteredAtS: 360 }),
+        ],
+        events: [goal({ playerId: "ana", minuteS: 310 })],
+      })
+
+      expect(
+        applyMatchCommand(
+          state,
+          { type: "assist", goalEventId: "goal-1", assistPlayerId: "eva" },
+          second(485)
+        )
+      ).toEqual(refusedAs("player_not_on_field"))
+    })
+  })
+
+  it.each([
+    ["before its end arrives", false],
+    ["after its end arrived", true],
+  ])("is a penalty for who was in the goal, %s", (_when, isOver) => {
+    const saved = (state: MatchState, at: number) =>
+      stateOf(
+        applyMatchCommand(
+          state,
+          {
+            ...{ type: "missed_penalty", clientEventId: "penalty-1", ...seen },
+            ...{ playerId: "ana", result: "saved" },
+          },
+          second(at)
+        )
+      )
+    const changed = pausedLate({
+      stays: [
+        stay("ana", "A"),
+        stay("keo", "B", { role: "goalkeeper", leftAtS: 360 }),
+        stay("kim", "B", { role: "goalkeeper", enteredAtS: 360 }),
+      ],
+    })
+    const over = isOver
+      ? saved(resumedSoon(changed), 600)
+      : resumedSoon(saved(changed, 485))
+
+    expect(over.events).toMatchObject([
+      { relatedPlayerId: "kim", minuteS: 320 },
+    ])
   })
 
   it.each([

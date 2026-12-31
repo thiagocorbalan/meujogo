@@ -10,7 +10,8 @@ import type {
   MissedPenaltyEvent,
   OwnGoalEvent,
 } from "../types.ts"
-import { clockWith } from "./clocks.ts"
+import { withClock } from "../late-pause.ts"
+import { clockWith, second } from "./clocks.ts"
 
 export const TEAMS = { teamAId: "A", teamBId: "B" }
 
@@ -153,5 +154,15 @@ export function stateOf(change: MatchChange): MatchState {
   if (!change.accepted) throw new Error(`refused: ${change.refusal}`)
   return change.state
 }
+
+/** The match after the end of its open pause. */
+export const pausedUntil = (state: MatchState, to: number): MatchState =>
+  withClock(state, {
+    ...state.clock,
+    pauses: state.clock.pauses.map((pause) => ({
+      ...pause,
+      resumedAt: pause.resumedAt ?? second(to),
+    })),
+  })
 
 export const refusedAs = (refusal: string) => ({ accepted: false, refusal })

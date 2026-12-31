@@ -13,10 +13,10 @@ export class CorrectEvent {
   ): Promise<void> {
     return this.corrector.apply(
       { ...request, replaces: eventId },
-      ({ state, now }) =>
+      ({ state }) =>
         isRepeated(state.events, corrected, eventId)
           ? { accepted: true, state }
-          : correctEvent(state, { eventId, corrected }, now.getTime())
+          : correctEvent(state, { eventId, corrected })
     )
   }
 }

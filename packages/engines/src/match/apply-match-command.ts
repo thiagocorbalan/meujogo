@@ -49,7 +49,7 @@ export function applyMatchCommand(
     case "undo":
       return undoEvent(state, command)
     case "assist":
-      return completeAssist(state, command, now)
+      return completeAssist(state, command)
     case "pause":
       return changeClock(state, pauseAt(state.clock, command, now))
     case "resume":

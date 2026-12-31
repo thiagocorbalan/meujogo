@@ -149,6 +149,18 @@ describe("a pause that arrives late (RN-072)", () => {
     expect(status).toBe(200)
   })
 
+  it("moves the goal with the assist of who came in after it", async () => {
+    await playUnaware(true)
+    await pauseAt(480)
+    const assist = { assistPlayerId: entering }
+    const path = `/events/${INSIDE}/assist`
+    expect((await match.send("ana", "PUT", path, assist)).status).toBe(200)
+
+    await resumeAt(490, 40)
+
+    expect(savedMinutes()).toMatchObject({ [INSIDE]: 320, [CHANGE]: 320 })
+  })
+
   it("takes a change that another device made while it was open", async () => {
     await playUnaware()
     await pauseAt(480)
@@ -160,9 +172,9 @@ describe("a pause that arrives late (RN-072)", () => {
 
     await resumeAt(490)
 
-    expect(savedMinutes()).toEqual({ ...STOPPED, [BACK]: 300 })
+    expect(savedMinutes()).toEqual({ ...STOPPED, [BACK]: 365 })
     expect(savedStay(entering)).toMatchObject({
-      ...{ enteredAtS: 300, leftAtS: 300 },
+      ...{ enteredAtS: 300, leftAtS: 365 },
     })
     expect(match.onField(0)).toContain(match.player(0))
     expect(match.onField(0)).not.toContain(entering)

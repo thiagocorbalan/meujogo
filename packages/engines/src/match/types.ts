@@ -8,6 +8,8 @@ export interface ClockPause {
   readonly pausedAt: number
   /** Null while the match is paused. */
   readonly resumedAt: number | null
+  /** When the server learned that the match went on. Without it, nobody knows. */
+  readonly resumeReceivedAt?: number | null
 }
 
 export interface MatchClock {
@@ -18,7 +20,7 @@ export interface MatchClock {
 }
 
 export interface ReceivedPause extends ClockPause {
-  /** When the server learned that the match went on, later than `resumedAt` on a slow network. */
+  /** Later than `resumedAt` on a slow network. */
   readonly resumeReceivedAt: number | null
 }
 

@@ -2,7 +2,8 @@ import type { Session, SessionMatch } from "@meujogo/shared"
 import { ListGroup } from "@meujogo/ui/components/mj/list"
 import { MatchRow, type MatchRowProps } from "@meujogo/ui/components/mj/match-row"
 import { standingsOf } from "./standings-of"
-import { StandingsSection, standingsRows } from "./standings-section"
+import { standingsRows } from "./standings-rows"
+import { StandingsSection } from "./standings-section"
 
 type Night = Pick<Session, "teams" | "matches" | "plannedMatches">
 

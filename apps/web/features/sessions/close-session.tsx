@@ -20,12 +20,11 @@ import { ApiError, errorText } from "../../lib/api-client"
 import { useSettled } from "../../lib/use-settled"
 import { SaveFailure } from "../courts/save-failure"
 import { SaveButton } from "../forms/save-button"
-import { championsOf } from "./closed-summary"
 import { closingPreviewQuery, useCloseSession } from "./closing-queries"
 import { championsText, closingFailureText, ONLY_ADMIN_CLOSES } from "./closing-texts"
 import { isSavingSession } from "./session-queries"
 import { canClose, isHeldForAdmin } from "./session-status"
-import { standingsRows } from "./standings-section"
+import { championsOf, standingsRows } from "./standings-rows"
 
 const LABEL = "Encerrar a sessão"
 const SHOWN_TEAMS = 3

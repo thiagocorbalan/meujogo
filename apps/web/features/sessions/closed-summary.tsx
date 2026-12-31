@@ -1,5 +1,5 @@
 import type { RefObject } from "react"
-import type { Session, SessionResult, SessionTeam } from "@meujogo/shared"
+import type { Session, SessionResult } from "@meujogo/shared"
 import { ChampionHero } from "@meujogo/ui/components/mj/champion-hero"
 import { EloChangeRow } from "@meujogo/ui/components/mj/elo-change-row"
 import { ListGroup } from "@meujogo/ui/components/mj/list"
@@ -7,7 +7,8 @@ import { initialsOf } from "@meujogo/ui/lib/initials"
 import { displayName } from "../players/player-names"
 import { championsText } from "./closing-texts"
 import { NightMatches } from "./night"
-import { StandingsSection, standingsRows } from "./standings-section"
+import { championsOf, standingsRows } from "./standings-rows"
+import { StandingsSection } from "./standings-section"
 import { WhenAndWhere } from "./when-and-where"
 
 type ClosedSummaryProps = {
@@ -53,8 +54,4 @@ export function ClosedSummary({ session, result, championRef }: ClosedSummaryPro
       ) : null}
     </>
   )
-}
-
-export function championsOf(teams: readonly SessionTeam[], { champions }: Pick<SessionResult, "champions">): SessionTeam[] {
-  return champions.flatMap((championId) => teams.filter(({ id }) => id === championId))
 }

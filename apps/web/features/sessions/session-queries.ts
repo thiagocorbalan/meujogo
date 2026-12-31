@@ -44,6 +44,7 @@ export const timedSessionSchema = {
 export const sessionsPath = (slug: string) => `/groups/${slug}/sessions`
 export const sessionPathOf = (slug: string, id: string) => `${sessionsPath(slug)}/${id}`
 export const sessionsKey = (slug: string) => ["groups", slug, "sessions"] as const
+const sessionDetailKey = (slug: string, id: string) => [...sessionsKey(slug), "detail", id] as const
 /** What the keys of all the matches of a session start with. */
 export const matchesKey = (slug: string, sessionId: string) => [...sessionsKey(slug), "match", sessionId] as const
 export const matchKey = (slug: string, sessionId: string, matchId: string) =>
@@ -71,11 +72,11 @@ export function currentSessionQuery(slug: string) {
 /** `null` when the group has no such game. */
 export function sessionQuery(slug: string, id: string) {
   return queryOptions({
-    queryKey: [...sessionsKey(slug), "detail", id],
+    queryKey: sessionDetailKey(slug, id),
     queryFn: async ({ client }) => {
       try {
         const session = await apiGet(sessionPathOf(slug, id), timedSessionSchema)
-        settleClosing(client, slug, session)
+        refreshAfterClosing(client, slug, session)
         if (!isOpen(session.status)) forgetCurrentSession(client, slug)
         return session
       } catch (error) {
@@ -94,12 +95,14 @@ export function sessionQuery(slug: string, id: string) {
   })
 }
 
-/** Before a session that has just closed, here or elsewhere, takes the place of the one that was open. */
-function settleClosing(client: QueryClient, slug: string, { id, status }: TimedSession): void {
-  const before = client.getQueryData<TimedSession | null>([...sessionsKey(slug), "detail", id])
+/**
+ * For a session that has just closed, here or elsewhere: takes away what could still be undone, and reads the ELO of
+ * everybody again. Called before it takes the place of the open one in the cache, which is what tells that it is news.
+ */
+function refreshAfterClosing(client: QueryClient, slug: string, { id, status }: TimedSession): void {
+  const before = client.getQueryData<TimedSession | null>(sessionDetailKey(slug, id))
   if (status !== "closed" || !before || !isOpen(before.status)) return
   withdrawActions()
-  // Everybody who played has another ELO.
   refreshPlayers(client, slug)
 }
 
@@ -256,7 +259,7 @@ export async function storeSession(queryClient: QueryClient, slug: string, sessi
   if (!isStillSignedIn(queryClient, sender)) return
   await queryClient.cancelQueries({ queryKey })
   if (!isStillSignedIn(queryClient, sender)) return
-  settleClosing(queryClient, slug, session)
+  refreshAfterClosing(queryClient, slug, session)
   queryClient.setQueryData(queryKey, session)
   void queryClient.invalidateQueries({ queryKey: attendanceKey(slug, session.id) })
   void queryClient.invalidateQueries({ queryKey: nextMatchKey(slug, session.id) })

@@ -370,11 +370,11 @@ describe("the account that signs", () => {
   const tapAnd = (label: string) => () => fireEvent.click(button(label))
   const finish = async () => fireEvent.click((await askToFinish()).getByRole("button", { name: "Encerrar partida" }))
 
-  test.each([
-    ["the pause", matchOf(), tapAnd("Pausar o cronômetro"), "1 lance não foi enviado."],
-    ["the resume", paused(), tapAnd("Retomar o cronômetro"), "1 lance não foi enviado."],
+  test.each<[string, Match, () => unknown, string?]>([
+    ["the pause", matchOf(), tapAnd("Pausar o cronômetro")],
+    ["the resume", paused(), tapAnd("Retomar o cronômetro")],
     ["the end", matchOf(), finish, "A partida não foi encerrada."],
-    ["a goal", matchOf(), tapAnd("Marcar gol de Ana"), "1 lance não foi enviado."],
+    ["a goal", matchOf(), tapAnd("Marcar gol de Ana")],
   ])("%s is not taken as of another one that signed in, and says so without whose it was", async (_, fields, change, unsaved) => {
     const api = await open(fields)
     await signInOnAnotherTab({ ...api, ...auth })
@@ -387,17 +387,17 @@ describe("the account that signs", () => {
   })
 
   test.each([
-    ["the pause", matchOf(), tapAnd("Pausar o cronômetro"), "1 lance não foi enviado."],
-    ["the resume", paused(), tapAnd("Retomar o cronômetro"), "1 lance não foi enviado."],
-    ["a goal", matchOf(), tapAnd("Marcar gol de Ana"), "1 lance não foi enviado."],
-  ])("tells that %s was not sent when who signed in is not in the group", async (_, fields, change, unsaved) => {
+    ["the pause", matchOf(), tapAnd("Pausar o cronômetro")],
+    ["the resume", paused(), tapAnd("Retomar o cronômetro")],
+    ["a goal", matchOf(), tapAnd("Marcar gol de Ana")],
+  ])("tells only that another account is in after %s, also when who signed in is not in the group", async (_, fields, change) => {
     const api = await open(fields)
     await signInOnAnotherTab({ ...api, ...auth })
     api.handlers["GET /groups"] = () => Response.json({ groups: [] })
     api.handlers[GET] = () => refusal(404, "not_found", "Não encontramos.")
     change()
 
-    await expectChangeNotice(unsaved)
+    await expectChangeNotice()
     expect(screen.queryByText(/Não encontramos\./)).toBeNull()
     expect(api.writes()).toMatchObject([{ sender: SESSION.user.id }])
   })
@@ -507,7 +507,7 @@ describe("RN-064 and RN-065: a goal with one tap", () => {
     await passTimers(600)
     fireEvent.click(button("Assistência de Marcão"))
 
-    await expectChangeNotice("1 lance não foi enviado.")
+    await expectChangeNotice()
     expect(api.writes().map(({ sender }) => sender)).toEqual([SESSION.user.id, SESSION.user.id])
   })
 

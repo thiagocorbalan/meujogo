@@ -282,7 +282,7 @@ describe("\"Desfazer último\"", () => {
     api.handlers["GET /groups"] = () => Response.json({ groups: [] })
     fireEvent.click(question.getByRole("button", { name: "Desfazer" }))
 
-    await expectChangeNotice("1 lance não foi enviado.")
+    await expectChangeNotice()
     expect(api.writes()).toMatchObject([{ sender: ACCOUNT.user.id }])
   })
 })

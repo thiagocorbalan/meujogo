@@ -48,7 +48,7 @@ describe("what waits on the device", () => {
 
   test.each([
     ["the session is over", new SignInRequired(new ApiError(401, "unauthenticated", "Entre.")), /^1 lance para enviar\. Sua sessão acabou/],
-    ["another account signed in", new SignInRequired(new AccountChangedError(null)), new RegExp(`^${ACCOUNT_CHANGED_TEXT} 1 lance não foi enviado\\.$`)],
+    ["another account signed in", new SignInRequired(new AccountChangedError(null)), new RegExp(`^${ACCOUNT_CHANGED_TEXT}$`)],
   ])("when %s, says it", async (_, error, text) => {
     tellStop("m1", stopOf({ error }))
 

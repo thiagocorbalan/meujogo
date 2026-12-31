@@ -188,7 +188,7 @@ test("is not taken as of who signed in on another tab from outside of the group"
   api.handlers["GET /groups"] = () => Response.json({ groups: [] })
   tap(/Kim$/)
 
-  await expectChangeNotice("1 lance não foi enviado.")
+  await expectChangeNotice()
   expect(api.writes()).toMatchObject([{ sender: ACCOUNT.user.id }])
 })
 

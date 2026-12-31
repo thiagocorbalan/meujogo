@@ -1,6 +1,6 @@
 import { toast, toastFailure, toastNotice } from "@meujogo/ui/components/ui/sonner"
 import { AccountChangedError } from "../../../lib/account-errors"
-import { warnAccountChanged } from "../../../lib/account-notice"
+import { warnMaybeSaved } from "../../../lib/account-notice"
 import { isSessionOver, SESSION_OVER_TEXT } from "../../../lib/api-client"
 import type { NightSquad } from "../../lineup/squad"
 import { shortDay } from "../../sessions/game-clock"
@@ -8,7 +8,7 @@ import { EXPIRED, type Rejection, type SendingStop } from "../application/comman
 import type { ReceivedMatch } from "../application/match-gateway"
 import { reasonOf } from "./failure-notice"
 import { toAppError } from "./match-errors"
-import { expiredText, failureText, rejectedText, toSendText, unsentText } from "./match-texts"
+import { expiredText, failureText, rejectedText, toSendText } from "./match-texts"
 
 export function tellNotKept(): void {
   toastFailure("O lance não foi registrado. Este aparelho não conseguiu guardar.")
@@ -21,7 +21,8 @@ const stopIdOf = (matchId: string) => `unsent ${matchId}`
 export function tellStop(matchId: string, { error, pending: { length: count }, isRepeated }: SendingStop): void {
   if (count === 0 || isRepeated) return
   const reason = toAppError(error)
-  if (reason instanceof AccountChangedError) return warnAccountChanged(unsentText(count))
+  // Read by the other account, which cannot know that there is something of this one.
+  if (reason instanceof AccountChangedError) return warnMaybeSaved()
   const text = isSessionOver(reason) ? `${toSendText(count)}. ${SESSION_OVER_TEXT}` : `Sem conexão · ${toSendText(count)}`
   toastFailure(text, { id: stopIdOf(matchId) })
 }

@@ -17,3 +17,7 @@ test.each(["/invite/:path*", "/sign-in/:path*"])("%s is not indexed, stored on t
     "Cache-Control": "private, no-store",
   })
 })
+
+test("the error page that Next builds ahead is not stored on the way, because it goes out with a nonce", async () => {
+  expect(await headersOf("/_global-error")).toEqual({ "Cache-Control": "private, no-store" })
+})

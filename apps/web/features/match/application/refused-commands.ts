@@ -43,12 +43,22 @@ export function createRefusedCommands({ queue, now, isOfPage, onRejected }: Refu
   }
 
   /** The tab that sent it may have told it already, but not to who gave it here. Gives whether that is left to do. */
-  function learn(one: QueuedCommand, { code }: Pick<RejectionElsewhere, "code">, isGivenHere: boolean): boolean {
+  function learn(one: QueuedCommand, { code }: RejectionElsewhere, isGivenHere: boolean): boolean {
     if (reasons.has(one.key)) return false
     lost.push(one.command)
-    reasons.set(one.key, new CommandRefused(code))
-    if (isGivenHere) unwritten = [...unwritten, { ...one, code }]
+    note(one, code, isGivenHere)
     return isGivenHere
+  }
+
+  /** Left the device, and the server does not have it. A pause may be there under another id, so its end still goes. */
+  function miss(one: QueuedCommand, code: string, isToTell: boolean): void {
+    if (one.command.type !== "pause") lost.push(one.command)
+    note(one, code, isToTell)
+  }
+
+  function note(one: QueuedCommand, code: string, isToTell: boolean): void {
+    reasons.set(one.key, new CommandRefused(code))
+    if (isToTell) unwritten = [...unwritten, { ...one, code }]
   }
 
   /** Why it did not go in, when that is known. */
@@ -94,6 +104,7 @@ export function createRefusedCommands({ queue, now, isOfPage, onRejected }: Refu
     /** Whether the person has to be told of something that is not on the device. */
     hasUnwritten: () => unwritten.length > 0,
     learn,
+    miss,
     reasonOf,
     isLost,
     /** Never got to the queue, and takes along what was given about it. */

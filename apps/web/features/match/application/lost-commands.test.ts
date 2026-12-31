@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { MatchIntent } from "./command-of"
 import { GatewayUnavailable } from "./match-gateway"
 import { arrive, Device } from "./testing/device"
-import { idOf, PLAYERS } from "./testing/example"
+import { exampleMatch, idOf, instant, PLAYERS } from "./testing/example"
 
 const { ANA, BIA, CAIO } = PLAYERS
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -119,4 +119,85 @@ test.each([
   await tryAgain()
 
   expect(told()).toEqual(lost.length > 0 ? [["expired", lost]] : [])
+})
+
+describe("a pause that another tab sent while the match was already paused by another device", () => {
+  const OTHER = 7
+  /** By the clock of the match, whose pause here is at 60 s and ends at 180 s. */
+  const pausedAt = (from: number, to?: number) =>
+    exampleMatch({
+      pauses: [{ clientEventId: idOf(OTHER), pausedAt: instant(from), resumedAt: to === undefined ? null : instant(to) }],
+      serverNow: instant(200),
+      receivedAtMs: device.ms,
+      receivedAtWallMs: device.ms,
+    })
+  async function pauseAndLose(...rest: MatchIntent[]) {
+    device.submit({ type: "pause" })
+    device.ms += 120_000
+    rest.forEach((intent) => device.submit(intent))
+    await arrive()
+    device.gateway.answer(OFFLINE)
+    await arrive()
+  }
+  const takePauseOut = () => (device.queue.pending = device.queue.pending.filter(({ command }) => command.type !== "pause"))
+
+  test("is not told as lost", async () => {
+    await pauseAndLose()
+    device.gateway.loaded = pausedAt(40)
+    takePauseOut()
+    await tryAgain()
+
+    expect(told()).toEqual([])
+    expect(device.told.emptied).toEqual([{ hasSent: true }])
+  })
+
+  test("nor is its end, once the pause that stayed is over", async () => {
+    await pauseAndLose({ type: "resume" })
+    device.gateway.loaded = pausedAt(40, 180)
+    takenOutOfTheDevice()
+    await tryAgain()
+
+    expect(told()).toEqual([])
+  })
+
+  test("its end, that waited here, ends the pause that stayed", async () => {
+    await pauseAndLose({ type: "resume" })
+    device.gateway.loaded = pausedAt(40)
+    takePauseOut()
+    await tryAgain()
+    device.gateway.answer({ status: "rejected", code: "unknown_pause", message: "" })
+    await arrive()
+    expect(device.gateway.sent.at(-1)).toMatchObject({ type: "resume", clientEventId: idOf(OTHER) })
+    device.gateway.accept(pausedAt(40, 180))
+    await arrive()
+
+    expect(told()).toEqual([])
+    expect(device.shown.pauses).toMatchObject([{ resumedAt: instant(180) }])
+  })
+})
+
+test("the end of a pause that nobody can tell whether it got there still goes to the server, which decides", async () => {
+  device.submit({ type: "pause" })
+  device.ms += 120_000
+  const { command } = device.submit({ type: "resume" })
+  await arrive()
+  device.gateway.answer(OFFLINE)
+  await arrive()
+  device.queue.pending = device.queue.pending.slice(1)
+  await tryAgain()
+
+  expect(device.gateway.sent.at(-1)).toEqual(command)
+})
+
+test("a pause and its end that left the device are told as one", async () => {
+  device.submit({ type: "pause" })
+  device.ms += 120_000
+  device.submit({ type: "resume" })
+  await arrive()
+  device.gateway.answer(OFFLINE)
+  await arrive()
+  takenOutOfTheDevice()
+  await tryAgain()
+
+  expect(told()).toEqual([["expired", ["pause"]]])
 })

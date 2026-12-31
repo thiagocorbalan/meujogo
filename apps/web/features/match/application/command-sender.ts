@@ -4,7 +4,7 @@ import { createCommandDelivery } from "./command-delivery"
 import type { CommandQueue, GivenCommand, QueuedCommand, QueuedCommands, RejectionElsewhere } from "./command-queue"
 import { CommandRefused, GatewayUnavailable, rethrowUnanswered, SignInRequired, type MatchGateway, type ReceivedMatch } from "./match-gateway"
 import { createDoubtfulCommands, type Correction } from "./doubtful-commands"
-import { dependentsOf, isExpired, isForgettable } from "./queue-rules"
+import { dependentsOf, dependsOn, isExpired, isForgettable } from "./queue-rules"
 import { createSendingStops, type SendingStopsOptions } from "./sending-stops"
 import { createQueueView, type Settlement } from "./queue-view"
 import { createRefusedCommands, type RefusedCommandsOptions } from "./refused-commands"
@@ -272,9 +272,10 @@ export function createCommandSender(options: CommandSenderOptions) {
     const match = await gateway.load().catch(rethrowUnanswered)
     if (isClosed) return
     if (match) await storeMatch(match)
-    for (const one of missing) {
-      const isKnown = refused.reasonOf(one) !== null || (match !== null && isRecorded(one.command, match))
-      if (!isKnown) refused.learn(one, { code: EXPIRED }, view.isOfPage(one.key))
+    const lost = missing.filter((one) => !refused.reasonOf(one) && !(match && isRecorded(doubtful.asSettled(one), match)))
+    for (const one of lost) {
+      const isOfAnother = lost.some((other) => dependsOn(one.command, other.command))
+      refused.miss(one, EXPIRED, view.isOfPage(one.key) && !isOfAnother)
     }
   }
 

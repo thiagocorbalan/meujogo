@@ -79,6 +79,8 @@ export { sumGoals } from "./goals.ts"
 export { addLateGoal } from "./match/add-late-goal.ts"
 export type { LateGoal } from "./match/add-late-goal.ts"
 export { applyMatchCommand } from "./match/apply-match-command.ts"
+export { goalkeepersAfterMatch } from "./match/goalkeepers-after-match.ts"
+export type { GoalkeepersAfterMatchInput } from "./match/goalkeepers-after-match.ts"
 export type {
   ClockCommand,
   LineupCommand,

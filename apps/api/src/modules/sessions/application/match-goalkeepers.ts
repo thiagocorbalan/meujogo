@@ -1,8 +1,7 @@
 import {
-  isSameSlot,
+  goalkeepersAfterMatch,
   type GoalkeeperAssignment,
   type GoalkeeperRequest,
-  type GoalkeeperSlot,
 } from "@meujogo/engines"
 import type { MatchTeams } from "../domain/match.js"
 import type { Session, SessionConfig } from "../domain/session.js"
@@ -47,27 +46,19 @@ export class MatchGoalkeepers {
     return assignments
   }
 
-  /**
-   * Each goal of the match stays with the last one who defended it and can go on. Who has
-   * a team or waits in the queue was there for a single match.
-   */
-  async keepAfter(ref: SessionRef, match: EndedMatch): Promise<void> {
-    const { roster, config } = match
-    const available = sessionPlayersOf(roster.players, config, null)
-      .filter(({ situation }) => situation === "available_goalkeeper")
-      .map(({ id }) => id)
-    const goals = goalsOf(match)
-    await this.change(ref, (goalkeepers) => {
-      const others = goalkeepers.filter(
-        ({ slot, playerId }) =>
-          available.includes(playerId) &&
-          !goals.some((goal) => isSameSlot(goal.slot, slot))
-      )
-      const free = available.filter(
-        (id) => !others.some(({ playerId }) => playerId === id)
-      )
-      return [...others, ...keptGoals(goals, free)]
-    })
+  async keepAfter(
+    ref: SessionRef,
+    { teams, config, roster, participations }: EndedMatch
+  ): Promise<void> {
+    await this.change(ref, (chosen) =>
+      goalkeepersAfterMatch({
+        mode: config.goalkeeperMode,
+        match: teams,
+        chosen,
+        players: sessionPlayersOf(roster.players, config, null),
+        stays: participations,
+      })
+    )
   }
 
   /** The goals of who changed place, and the ones where they gave the line to somebody. */
@@ -91,57 +82,4 @@ export class MatchGoalkeepers {
     if (isSameSetup(saved, changed)) return
     await this.writer.saveSetup(ref, changed)
   }
-}
-
-interface DefendedGoal {
-  readonly slot: GoalkeeperSlot
-  readonly stays: readonly Participation[]
-}
-
-function goalsOf({
-  teams: { teamAId, teamBId },
-  config: { goalkeeperMode },
-  participations,
-}: EndedMatch): DefendedGoal[] {
-  if (goalkeeperMode === "none") return []
-  const sides = [
-    { side: "a", teamId: teamAId },
-    { side: "b", teamId: teamBId },
-  ] as const
-  return sides.map(({ side, teamId }) => ({
-    slot: goalkeeperMode === "fixed" ? { side } : { teamId },
-    stays: participations.filter(
-      (one) => one.teamId === teamId && one.role === "goalkeeper"
-    ),
-  }))
-}
-
-/** Who defended both goals keeps only the one where they were last. */
-function keptGoals(
-  goals: readonly DefendedGoal[],
-  available: readonly string[]
-): GoalkeeperRequest[] {
-  const latest = goals
-    .flatMap(({ slot, stays }) => stays.map((stay) => ({ slot, stay })))
-    .filter(({ stay }) => available.includes(stay.playerId))
-    // Among those of the same second, the last one recorded comes first.
-    .toReversed()
-    .toSorted((one, other) => byLatest(one.stay, other.stay))
-  const kept: GoalkeeperRequest[] = []
-  for (const { slot, stay } of latest) {
-    const { playerId } = stay
-    const isTaken = kept.some(
-      (goal) => goal.playerId === playerId || isSameSlot(goal.slot, slot)
-    )
-    if (!isTaken) kept.push({ slot, playerId })
-  }
-  return goals.flatMap(({ slot }) =>
-    kept.filter((goal) => isSameSlot(goal.slot, slot))
-  )
-}
-
-function byLatest(one: Participation, other: Participation): number {
-  const leftAt = ({ leftAtS }: Participation) => leftAtS ?? Infinity
-  if (leftAt(one) !== leftAt(other)) return leftAt(other) - leftAt(one)
-  return other.enteredAtS - one.enteredAtS
 }

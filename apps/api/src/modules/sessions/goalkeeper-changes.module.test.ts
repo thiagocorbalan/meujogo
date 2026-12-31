@@ -135,47 +135,15 @@ describe("changing the goalkeeper in the match (RN-082)", () => {
   })
 })
 
-describe("the goal after a match that ended with somebody improvised", () => {
-  const improvise = (outPlayerId: string) =>
-    match.changeGoalkeeper(match.player(0, 0), SECOND, { outPlayerId })
-  const inTheGoals = () => savedGoals()?.map(({ playerId }) => playerId)
-
-  it("goes back to who left it", async () => {
-    await improvise(keeper)
-    await winning()
-    expect(savedGoals()).toMatchObject([
-      { slot: { side: "a" }, playerId: keeper },
-      { slot: { side: "b" }, playerId: rival },
-    ])
+it("gives the goal of who was improvised back, once the match ends", async () => {
+  await match.changeGoalkeeper(match.player(0, 0), SECOND, {
+    outPlayerId: keeper,
   })
-
-  it("goes back to the last of the goalkeepers who can still be there", async () => {
-    await match.changeGoalkeeper(spare, CHANGE, { outPlayerId: keeper })
-    await improvise(spare)
-    const declined = { status: "declined" }
-    const url = `/attendance/${spare}`
-    const { status } = await night.send("mila", "PUT", url, declined)
-    expect(status).toBe(200)
-    await winning()
-    expect(inTheGoals()).toEqual([keeper, rival])
-  })
-
-  it("stays empty when that one is in the other goal", async () => {
-    await improvise(keeper)
-    const { status } = await match.changeGoalkeeper(keeper, CHANGE, {
-      ...{ slot: { side: "b" }, outPlayerId: rival },
-    })
-    expect(status).toBe(200)
-    await winning()
-    expect(savedGoals()).toEqual([{ slot: { side: "b" }, playerId: keeper }])
-  })
-
-  it("stays empty when that one got hurt", async () => {
-    await match.substitute(keeper, undefined, CHANGE, { reason: "injury" })
-    await match.changeGoalkeeper(match.player(0, 0), SECOND)
-    await winning()
-    expect(inTheGoals()).toEqual([rival])
-  })
+  await winning()
+  expect(savedGoals()).toMatchObject([
+    { slot: { side: "a" }, playerId: keeper },
+    { slot: { side: "b" }, playerId: rival },
+  ])
 })
 
 describe("the goalkeeper of a team that waits", () => {

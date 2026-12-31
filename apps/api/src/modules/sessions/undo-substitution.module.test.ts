@@ -197,3 +197,35 @@ describe("the games that have not started", () => {
     expect(lock).toHaveBeenCalledTimes(times * 2)
   })
 })
+
+describe("undoing an event that was still being recorded", () => {
+  /** The first read comes before the lock, which waits for who records it. */
+  const notYetThere = () =>
+    vi.spyOn(night.store, "listEvents").mockResolvedValueOnce([])
+
+  it.each([
+    ["a goal", () => match.score(ana, CHANGE)],
+    ["a change", () => match.substitute(ana, queued, CHANGE)],
+  ])("waits for %s", async (_what, record) => {
+    await record()
+    notYetThere()
+    const { status, body } = await match.undo(CHANGE)
+    expect(status).toBe(200)
+    expect(body.voidedEventIds).toEqual([CHANGE])
+  })
+
+  it("asks to try again after an injury, which needs the other games", async () => {
+    await match.substitute(ana, queued, CHANGE, { reason: "injury" })
+    const before = structuredClone(night.store.tables)
+    const lock = vi.spyOn(night.store, "lockWithNotStarted")
+    notYetThere()
+
+    await expect(match.undo(CHANGE)).resolves.toMatchObject({
+      ...{ status: 503, body: { code: "session_busy" } },
+    })
+
+    expect(lock).not.toHaveBeenCalled()
+    expect(night.store.tables).toEqual(before)
+    expect((await match.undo(CHANGE)).status).toBe(200)
+  })
+})

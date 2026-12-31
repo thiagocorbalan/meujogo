@@ -6,6 +6,7 @@ import {
   undoableEventIdOf,
   wasVoidedBy,
 } from "../domain/match-correction.js"
+import { SessionBusyError } from "../domain/session-errors.js"
 import type { SquadRecord } from "../domain/squad-record.js"
 import type { EventRequest } from "./event-request.js"
 import type { LineupNews } from "./lineup-news.js"
@@ -37,10 +38,13 @@ export class UndoEvent {
   async execute({ userId, eventId, ...ref }: EventRequest): Promise<void> {
     const undone = await this.transactions.run(async () => {
       // Which sessions to lock depends on the type, that an event never changes.
-      const { type } = eventOf(await this.reader.listEvents(ref), eventId)
+      const seen = findEvent(await this.reader.listEvents(ref), eventId)
       const { session, match, state, now, notStarted } =
-        await this.matches.loadFor(type, ref)
-      const event = eventOf(state.events, eventId)
+        await this.matches.loadFor(seen?.type, ref)
+      const event = findEvent(state.events, eventId)
+      if (!event) throw new NotFoundError()
+      // It was still being recorded, and to lock the other games now is out of order.
+      if (!seen && event.type === "injury") throw new SessionBusyError()
       if (wasVoidedBy(userId, event)) return null
       requireNotVoided(event)
 
@@ -77,8 +81,9 @@ export class UndoEvent {
   }
 }
 
-function eventOf(events: readonly StoredEvent[], eventId: string): StoredEvent {
-  const event = events.find(({ clientEventId }) => clientEventId === eventId)
-  if (!event) throw new NotFoundError()
-  return event
+function findEvent(
+  events: readonly StoredEvent[],
+  eventId: string
+): StoredEvent | undefined {
+  return events.find(({ clientEventId }) => clientEventId === eventId)
 }

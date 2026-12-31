@@ -19,6 +19,7 @@ afterEach(() => {
 })
 
 test.each([
+  ["preparing", true],
   ["in_progress", true],
   ["closed", false],
 ] as const)("the admin can simulate a match from a game that is %s: %s", async (status, canSimulate) => {

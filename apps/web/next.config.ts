@@ -1,6 +1,7 @@
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 import type { NextConfig } from "next"
+import { API_URL } from "./lib/api-url"
 import { libraryStyleHashes } from "./lib/library-style-hashes"
 
 /** The address of an invite opens the group to whoever has it. */
@@ -31,7 +32,12 @@ const isDev = process.env.NODE_ENV === "development"
 const isShellOn = process.env.OFFLINE_SHELL === "on" && !isDev
 
 const nextConfig: NextConfig = {
-  env: { CSP_STYLE_HASHES: libraryStyleHashes(SONNER_FILE), OFFLINE_SHELL: isShellOn ? "on" : "off" },
+  env: {
+    // The build of the worker reads them from here, so that the page it keeps has the policy of the others.
+    API_ORIGIN: new URL(API_URL).origin,
+    CSP_STYLE_HASHES: libraryStyleHashes(SONNER_FILE),
+    OFFLINE_SHELL: isShellOn ? "on" : "off",
+  },
   transpilePackages: ["@meujogo/ui"],
   turbopack: {
     rules: {

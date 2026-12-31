@@ -9,7 +9,7 @@ type Handler = (event: { waitUntil: (work: Promise<unknown>) => void; respondWit
 type Asked = { method?: string; mode?: string }
 
 /** A worker running over a network that answers what `server` holds; an address that it does not hold cannot be reached. */
-export function startWorker(source: string, server: Record<string, () => Response>) {
+export function startWorker(source: string, server: Record<string, () => Response | Promise<Response>>) {
   const handlers = new Map<string, Handler>()
   const caches = fakeCaches()
   const sent: Request[] = []
@@ -43,6 +43,8 @@ export function startWorker(source: string, server: Record<string, () => Respons
   caches.fetch = fetchWithIntegrity
   new Function("self", "caches", "fetch", "Request", source)(self, caches, fetchWithIntegrity, SiteRequest)
 
+  const extended: Promise<unknown>[] = []
+
   async function lifecycle(type: "install" | "activate") {
     const work: Promise<unknown>[] = []
     handlers.get(type)?.({ waitUntil: (promise) => void work.push(promise), respondWith: () => {} })
@@ -57,12 +59,14 @@ export function startWorker(source: string, server: Record<string, () => Respons
     listensTo: () => [...handlers.keys()],
     install: () => lifecycle("install"),
     activate: () => lifecycle("activate"),
+    /** What goes on after the answers. */
+    background: () => Promise.all(extended),
     /** `null` when the worker leaves the request to the browser. */
     ask(url: string, { method = "GET", mode = "no-cors" }: Asked = {}): Promise<Response> | null {
       let answer: Promise<Response> | null = null
       // A page is the only one that can ask with the mode `navigate`, which `Request` refuses to be built with.
       const request = { url: new URL(url, ORIGIN).href, method, mode, integrity: "" }
-      handlers.get("fetch")?.({ request, waitUntil: () => {}, respondWith: (promise) => void (answer = promise) })
+      handlers.get("fetch")?.({ request, waitUntil: (promise) => void extended.push(promise), respondWith: (promise) => void (answer = promise) })
       return answer
     },
   }
@@ -85,6 +89,7 @@ function fakeCaches() {
         },
         put: (url: string, response: Response) => Promise.resolve(void store.set(url, response)),
         match: (url: string) => Promise.resolve(store.get(url)?.clone()),
+        keys: () => Promise.resolve([...store.keys()]),
       })
     },
     /** What is kept in all of them. */

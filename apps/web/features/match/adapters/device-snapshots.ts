@@ -115,10 +115,10 @@ function sinceThisPage<Answer extends Received<{ serverNow: string }>>(answer: A
   return { ...answer, receivedAtMs: ms - Math.max(0, wallMs - answer.receivedAtWallMs) }
 }
 
-async function inStore<Result>(name: StoreName, use: (storage: Storage) => Promise<Result>): Promise<Result> {
+async function inStore<Result>(name: StoreName, work: (storage: Storage) => Promise<Result>): Promise<Result> {
   const storage = createStorage(name)
   try {
-    return await use(storage)
+    return await work(storage)
   } finally {
     storage.close()
   }

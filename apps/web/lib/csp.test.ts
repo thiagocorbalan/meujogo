@@ -41,13 +41,16 @@ describe("contentSecurityPolicy", () => {
   })
 })
 
-it("the page kept on the device runs only its own scripts and talks to nobody", () => {
-  expect(directivesOf(shellSecurityPolicy(["'sha256-aaa='", "'sha256-bbb='"]))).toEqual({
+it("the page kept on the device runs only its own scripts and talks only to the API", () => {
+  const { apiOrigin, styleHashes } = SOURCES
+
+  expect(directivesOf(shellSecurityPolicy({ scriptHashes: "'sha256-ccc='", styleHashes, apiOrigin }))).toEqual({
     "default-src": "'none'",
-    "script-src": "'self' 'sha256-aaa=' 'sha256-bbb='",
-    "style-src": "'self'",
-    "img-src": "'self'",
+    "script-src": "'self' 'sha256-ccc='",
+    "style-src": "'self' 'sha256-aaa=' 'sha256-bbb='",
+    "img-src": "'self' https://api.example.com",
     "font-src": "'self'",
+    "connect-src": "https://api.example.com",
     "base-uri": "'none'",
     "form-action": "'none'",
     "frame-ancestors": "'none'",

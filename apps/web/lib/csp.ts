@@ -29,14 +29,17 @@ export function contentSecurityPolicy({ nonce, apiOrigin, styleHashes, hasWorker
   })
 }
 
-/** For the page kept on the device: it is the same for everyone, so its scripts go by hash, and it only asks to be reloaded. */
-export function shellSecurityPolicy(scriptHashes: string[]): string {
+type ShellSources = Pick<PolicySources, "apiOrigin" | "styleHashes"> & { scriptHashes: string }
+
+/** For the page kept on the device: it is the same for everyone, so its scripts go by hash. */
+export function shellSecurityPolicy({ scriptHashes, styleHashes, apiOrigin }: ShellSources): string {
   return policyOf({
     "default-src": "'none'",
-    "script-src": `'self' ${scriptHashes.join(" ")}`,
-    "style-src": "'self'",
-    "img-src": "'self'",
+    "script-src": `'self' ${scriptHashes}`,
+    "style-src": `'self' ${styleHashes}`,
+    "img-src": `'self' ${apiOrigin}`,
     "font-src": "'self'",
+    "connect-src": apiOrigin,
     "base-uri": "'none'",
     "form-action": "'none'",
     "frame-ancestors": "'none'",

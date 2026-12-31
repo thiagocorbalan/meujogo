@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { toast, Toaster } from "@meujogo/ui/components/ui/sonner"
@@ -32,7 +33,7 @@ function Shell() {
     <NavigationContext value={navigation}>
       <div onClickCapture={holdLink}>
         <Back />
-        <a href="/g/racha">Jogo</a>
+        <Link href="/g/racha">Jogo</Link>
         <a href="/sign-in" target="_blank">Entrar</a>
       </div>
       <Toaster />

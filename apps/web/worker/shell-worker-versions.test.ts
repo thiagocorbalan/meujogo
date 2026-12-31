@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
-import { cacheNameOf, installed, published, SCRIPT, STYLE } from "./shell-worker-testing"
+import { cacheNameOf, installed, MATCH, published, type PublishedWorker, SCRIPT, STYLE } from "./shell-worker-testing"
 
 describe("installing", () => {
   it("keeps the shell and the files of the build, each checked, without cookies and without following redirects", async () => {
@@ -32,6 +32,39 @@ describe("installing", () => {
 
     expect(worker.self.skipWaiting).not.toHaveBeenCalled()
     expect(worker.self.clients.claim).not.toHaveBeenCalled()
+  })
+})
+
+describe("what was kept and is gone", () => {
+  const visit = async (worker: PublishedWorker, url = MATCH) => {
+    await worker.ask(url, { mode: "navigate" })
+    await worker.background()
+  }
+
+  it.each([MATCH, "/g/racha"])("is kept again by a visit to %s with network, each file checked", async (url) => {
+    const worker = await installed()
+    await worker.caches.delete(await cacheNameOf(worker))
+    worker.server[MATCH] = () => new Response("partida")
+    await visit(worker, url)
+
+    expect(worker.caches.addresses().sort()).toEqual([STYLE, SCRIPT, "/offline/match"])
+    expect(worker.sent.filter(({ integrity }) => integrity)).toHaveLength(3)
+  })
+
+  it("is not kept again with what is not of the build", async () => {
+    const worker = await installed()
+    await worker.caches.delete(await cacheNameOf(worker))
+    worker.server[SCRIPT] = () => new Response("steal()")
+    await visit(worker, "/g/racha")
+
+    expect(worker.caches.addresses()).toEqual([])
+  })
+
+  it("costs nothing while nothing is missing", async () => {
+    const worker = await installed()
+    await visit(worker, "/g/racha")
+
+    expect(worker.sent).toEqual([])
   })
 })
 

@@ -12,10 +12,15 @@ const KINDS: Record<string, string> = { ".js": "javascript", ".css": "css", ".wo
 
 /** The text of the worker for what `next build` left in `buildDir`, or nothing when it was made with the shell off. */
 export function buildShellWorker(buildDir: string): string | null {
-  if (!isShellOn(buildDir)) return null
+  const setting = settingsOf(buildDir)
+  if (!isShellOn(setting("OFFLINE_SHELL"))) return null
 
   const html = shellPageIn(buildDir)
-  const policy = shellSecurityPolicy(inlineScriptsOf(html).map((script) => `'sha256-${sha256(script)}'`))
+  const policy = shellSecurityPolicy({
+    scriptHashes: inlineScriptsOf(html).map((script) => `'sha256-${sha256(script)}'`).join(" "),
+    styleHashes: setting("CSP_STYLE_HASHES"),
+    apiOrigin: setting("API_ORIGIN"),
+  })
   return shellWorker(filesOf(html, buildDir), {
     url: SHELL_URL,
     hash: sha256(html),
@@ -36,10 +41,17 @@ export function shellWorker(files: KeptFile[], shell: Shell): string {
 }
 
 /** What the build itself was made with, so that the worker never disagrees with the pages. */
-function isShellOn(buildDir: string): boolean {
+function settingsOf(buildDir: string): (name: string) => string {
   const { config } = JSON.parse(readBuilt(buildDir, "required-server-files.json").toString()) as { config: { env?: Record<string, string> } }
-  const value = config.env?.OFFLINE_SHELL
-  if (value !== "on" && value !== "off") throw new Error("The build does not say if OFFLINE_SHELL is on or off. next.config.ts has to pass it on.")
+  return (name) => {
+    const value = config.env?.[name]
+    if (!value) throw new Error(`The build does not say its ${name}. next.config.ts has to pass it on.`)
+    return value
+  }
+}
+
+function isShellOn(value: string): boolean {
+  if (value !== "on" && value !== "off") throw new Error(`OFFLINE_SHELL is ${value} in the build, and has to be on or off.`)
   return value === "on"
 }
 

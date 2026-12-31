@@ -1,4 +1,4 @@
-import type { MatchState } from "@meujogo/engines"
+import { withClock, type MatchClock } from "@meujogo/engines"
 import { toPause } from "./match-clock.js"
 import type {
   EventMinute,
@@ -12,13 +12,14 @@ import type {
   StaySeconds,
 } from "./ports/match-store.js"
 
-export interface ClockChange {
-  readonly before: Pick<MatchState, "clock"> & {
+export interface ClockUpdate {
+  /** The match as it is recorded. */
+  readonly recorded: {
     readonly stays: readonly Participation[]
     readonly events: readonly StoredEvent[]
+    readonly clock: MatchClock
   }
-  /** What the engine made of it: the same stays and events, in the same order. */
-  readonly after: Pick<MatchState, "clock" | "stays" | "events">
+  readonly clock: MatchClock
   /** When the server learned of it. */
   readonly now: number
 }
@@ -32,44 +33,44 @@ export class ClockWriter {
 
   async save(
     ref: MatchRef,
-    { before, after, now }: ClockChange
+    { recorded, clock, now }: ClockUpdate
   ): Promise<void> {
-    const pauses = after.clock.pauses.filter(
-      (pause) => !before.clock.pauses.includes(pause)
+    const pauses = clock.pauses.filter(
+      (pause) => !recorded.clock.pauses.includes(pause)
     )
     for (const pause of pauses) {
       await this.matches.savePause(ref, toPause(pause, now))
     }
-    const stays = correctedStays(before.stays, after.stays)
+    const corrected = withClock(recorded, clock)
+    const stays = changedStays(recorded.stays, corrected.stays)
     if (stays.length > 0) await this.matches.correctStays(ref, stays)
-    const minutes = correctedMinutes(before.events, after.events)
+    const minutes = changedMinutes(recorded.events, corrected.events)
     if (minutes.length > 0) await this.events.correctMinutes(ref, minutes)
   }
 }
 
-function correctedStays(
-  before: ClockChange["before"]["stays"],
-  after: MatchState["stays"]
+function changedStays(
+  recorded: readonly Participation[],
+  corrected: readonly Participation[]
 ): StaySeconds[] {
-  return before.flatMap(({ id, enteredAtS, leftAtS }, index) => {
-    const stay = after[index]
-    if (!stay) throw new Error("The clock took somebody off the match")
-    const isSame = stay.enteredAtS === enteredAtS && stay.leftAtS === leftAtS
-    return isSame
-      ? []
-      : [{ id, enteredAtS: stay.enteredAtS, leftAtS: stay.leftAtS }]
+  const known = new Map(recorded.map((stay) => [stay.id, stay]))
+  return corrected.flatMap(({ id, enteredAtS, leftAtS }) => {
+    const before = known.get(id)
+    const isSame =
+      before?.enteredAtS === enteredAtS && before.leftAtS === leftAtS
+    return isSame ? [] : [{ id, enteredAtS, leftAtS }]
   })
 }
 
-function correctedMinutes(
-  before: ClockChange["before"]["events"],
-  after: MatchState["events"]
+function changedMinutes(
+  recorded: readonly StoredEvent[],
+  corrected: readonly StoredEvent[]
 ): EventMinute[] {
-  const minutes = new Map(
-    before.map(({ clientEventId, minuteS }) => [clientEventId, minuteS])
+  const known = new Map(
+    recorded.map(({ clientEventId, minuteS }) => [clientEventId, minuteS])
   )
-  return after.flatMap(({ clientEventId, minuteS }) =>
-    minuteS === null || minuteS === minutes.get(clientEventId)
+  return corrected.flatMap(({ clientEventId, minuteS }) =>
+    minuteS === null || minuteS === known.get(clientEventId)
       ? []
       : [{ clientEventId, minuteS }]
   )

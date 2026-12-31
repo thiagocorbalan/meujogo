@@ -28,8 +28,10 @@ export class ChangeMatchClock {
         changed.clock.pauses.length,
         MAX_REQUESTED_PAUSES
       )
-      const change = { before: state, after: changed, now: now.getTime() }
-      await this.writer.save(ref, change)
+      const { clock } = changed
+      await this.writer.save(ref, {
+        ...{ recorded: state, clock, now: now.getTime() },
+      })
       return true
     })
     if (hasChanged) this.updates.publish({ ...ref, changes: ["match"] })

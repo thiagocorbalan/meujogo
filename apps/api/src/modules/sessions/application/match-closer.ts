@@ -1,7 +1,6 @@
 import {
   endClock,
   playedSeconds,
-  withClock,
   type MatchEvent,
   type ReceivedClock,
 } from "@meujogo/engines"
@@ -67,12 +66,15 @@ export class MatchCloser {
     endedAt: number
   ): Promise<void> {
     if (clock.pauses.every(({ resumedAt }) => resumedAt !== null)) return
-    const before = {
+    const recorded = {
       clock,
       stays: await this.reader.listParticipations(ref),
       events: await this.events.listEvents(ref),
     }
-    const after = withClock(before, endClock(clock, endedAt))
-    await this.clocks.save(ref, { before, after, now: endedAt })
+    await this.clocks.save(ref, {
+      recorded,
+      clock: endClock(clock, endedAt),
+      now: endedAt,
+    })
   }
 }

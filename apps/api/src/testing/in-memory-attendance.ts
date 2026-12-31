@@ -724,12 +724,13 @@ export class InMemoryAttendance
     if (this.failOn === "saveParticipations") throw new Error("refused")
   }
 
-  async correctStays(_ref: MatchRef, stays: readonly StaySeconds[]) {
+  async correctStays(ref: MatchRef, stays: readonly StaySeconds[]) {
     this.requireTurn()
-    const rows = this.tables.participations.map((row) => ({
-      ...row,
-      ...stays.find(({ id }) => id === row.id),
-    }))
+    const rows = this.tables.participations.map((row) =>
+      isOfMatch(row, ref)
+        ? { ...row, ...stays.find(({ id }) => id === row.id) }
+        : row
+    )
     requirePossible(rows)
     this.tables.participations = rows
   }

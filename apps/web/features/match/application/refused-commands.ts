@@ -13,12 +13,14 @@ export type Rejection = {
 export type RefusedCommandsOptions = {
   queue: Pick<CommandQueue, "read" | "reject" | "dismissRejected">
   now: () => DeviceMoment
+  /** Whether it is for this page to tell: another tab tells what was given there. */
+  isOfPage: (key: number) => boolean
   /** Whether the person was told. Otherwise it is asked again later, also after the app was closed. */
   onRejected: (rejection: Rejection) => Promise<boolean>
 }
 
 /** What never went in, until the person is told why. */
-export function createRefusedCommands({ queue, now, onRejected }: RefusedCommandsOptions) {
+export function createRefusedCommands({ queue, now, isOfPage, onRejected }: RefusedCommandsOptions) {
   const lost: MatchCommand[] = []
   /** Not written down on the device as rejected, or already told by another tab. */
   let unwritten: readonly RejectedCommand[] = []
@@ -63,7 +65,7 @@ export function createRefusedCommands({ queue, now, onRejected }: RefusedCommand
     const old = rejected.filter((one) => isForgettable(one, wallMs)).map(({ key }) => key)
     if (old.length > 0) await queue.dismissRejected(old)
     const known = new Map([...unwritten, ...rejected].map((one) => [one.key, one]))
-    const untold = [...known.values()].filter(({ key }) => !old.includes(key) && !telling.has(key))
+    const untold = [...known.values()].filter(({ key }) => isOfPage(key) && !old.includes(key) && !telling.has(key))
     for (const code of new Set(untold.map((one) => one.code))) {
       const commands = untold.filter((one) => one.code === code)
       const error = commands.map(({ key }) => reasons.get(key)).find((known) => known !== undefined) ?? new CommandRefused(code)

@@ -44,7 +44,7 @@ export type CommandSender = ReturnType<typeof createCommandSender>
 export function createCommandSender(options: CommandSenderOptions) {
   const { gateway, queue, now, storeMatch, reread, canSend, onNotKept, onRejected } = options
   const { answerTo, deliver } = createCommandDelivery(gateway)
-  const refused = createRefusedCommands({ queue, now, onRejected })
+  const refused = createRefusedCommands({ queue, now, isOfPage: (key) => ofPage.has(key), onRejected })
   const stops = createSendingStops(options)
   const listeners = new Set<() => void>()
   let pending: readonly GivenCommand[] = []
@@ -56,6 +56,8 @@ export function createCommandSender(options: CommandSenderOptions) {
   let landed: readonly GivenCommand[] = []
   /** Given in this page. */
   const waiting = new Map<number, { one: QueuedCommand; resolve: (settlement: Settlement) => void }>()
+  /** Given in this page, or left by one that was closed before it opened. */
+  const ofPage = new Set<number>()
   let status: QueueStatus = "reading"
   /** How many times what is known of the queue changed: a reading asked before the last one is already old. */
   let changes = 0
@@ -100,6 +102,7 @@ export function createCommandSender(options: CommandSenderOptions) {
         (one) => {
           if (isClosed) return
           waiting.set(one.key, { one, resolve })
+          ofPage.add(one.key)
           unkept.delete(given)
           changes += 1
           if (!kept.some(({ key }) => key === one.key)) kept = [...kept, one]
@@ -289,6 +292,7 @@ export function createCommandSender(options: CommandSenderOptions) {
     if (before !== changes) return refresh()
     changes += 1
     read.rejected.forEach((one) => refused.learn(one, one, waiting.has(one.key)))
+    if (status !== "ready") [...read.pending, ...read.rejected].forEach(({ key }) => ofPage.add(key))
     kept = read.pending
     status = "ready"
     publish()

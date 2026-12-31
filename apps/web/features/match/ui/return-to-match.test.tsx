@@ -125,3 +125,17 @@ describe("who improvised in the goal, when somebody from outside takes it", () =
     expect(sent<ChangeGoalkeeperRequest>(api)).not.toHaveProperty("replacementPlayerId")
   })
 })
+
+test("the guest who gives the goal to the line goes to it as somebody of a team that waits", async () => {
+  const teams = { a: { ...a, players: [{ ...EVA, role: "goalkeeper" as const }, { ...ANA, role: "outfield" as const }] }, b }
+  const api = await openLineup({ mode: "fixed", match: { teams, ...lineupSinceStart(teams) } })
+  await choose("Trocar goleiro")
+  tap("Lado A")
+  tap(/Ana$/)
+  expect(offered()).toEqual({ "Na fila": ["Gil"], "Times esperando": ["EvaTime Preto"] })
+  tap(/EvaTime Preto$/)
+
+  await waitFor(() =>
+    expect(sent<ChangeGoalkeeperRequest>(api)).toMatchObject({ inPlayerId: ANA.id, replacementPlayerId: EVA.id })
+  )
+})

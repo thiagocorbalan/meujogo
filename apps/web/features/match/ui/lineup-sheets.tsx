@@ -173,11 +173,9 @@ function goalSections({ match, squad, teams }: Night, players: readonly Attendan
 }
 
 function lineSections({ match, squad, teams }: Night, players: readonly AttendancePlayer[]): PickerSection[] {
-  const isOut = isOffField(match)
-  const { team_on_field, queue, team } = byOrigin({ ...outsideOf(match, squad), teams, players: players.filter(isOut) })
-  const fromGoal = players.filter((player) => !isOut(player))
+  const { team_on_field, queue, team } = byOrigin({ ...outsideOf(match, squad), teams, players })
   return [
-    ownTeamSection([...fromGoal, ...team_on_field]),
+    ownTeamSection(team_on_field),
     { title: "Na fila", players: queue.map(pickerPlayer) },
     waitingSection(team, teams),
   ]

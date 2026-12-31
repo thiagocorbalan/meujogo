@@ -18,6 +18,7 @@ const nextConfig: NextConfig = {
   },
   headers: () =>
     Promise.resolve([
+      { source: "/:path*", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }] },
       { source: "/invite/:path*", headers: PRIVATE_ADDRESS },
       { source: "/sign-in/:path*", headers: PRIVATE_ADDRESS },
     ]),

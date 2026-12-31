@@ -173,6 +173,7 @@ const SESSION: Session = {
   setup: null,
   matches: [],
   changeover: null,
+  result: null,
 }
 
 describe("who changes on the field", () => {

@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { apiErrorSchema } from "./api-error.ts"
 import { playerIdentitySchema, teamIdentitySchema } from "./attendance.ts"
+import { sessionResultSchema } from "./closing.ts"
 import { editableGroupSettingsSchema } from "./group-settings.ts"
 import { sessionMatchSchema } from "./matches.ts"
 import { setupSchema } from "./setup.ts"
@@ -78,6 +79,8 @@ export const sessionSchema = z.object({
       serverNow: z.iso.datetime(),
     })
     .nullable(),
+  /** Only while the session is `closed`. */
+  result: sessionResultSchema.nullable(),
 })
 
 export const createSessionRequestSchema = z.object({

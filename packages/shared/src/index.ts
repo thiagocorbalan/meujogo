@@ -54,6 +54,16 @@ export {
   type TeamIdentity,
 } from "./attendance.ts"
 export {
+  closingPreviewSchema,
+  playerEloChangeSchema,
+  sessionResultSchema,
+  teamStandingSchema,
+  type ClosingPreview,
+  type PlayerEloChange,
+  type SessionResult,
+  type TeamStanding,
+} from "./closing.ts"
+export {
   INVALID_REQUEST_ID,
   createGroupRequestSchema,
   type CreateGroupRequest,

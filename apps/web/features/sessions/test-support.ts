@@ -162,6 +162,7 @@ export function sessionOf(fields: Partial<Session> = {}): Session {
     setup: null,
     matches: [],
     changeover: null,
+    result: null,
     ...fields,
   }
 }

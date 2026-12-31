@@ -50,6 +50,7 @@ export class SessionPresenter {
         lastFinishedAt: changeover.lastFinishedAt.toISOString(),
         serverNow: changeover.serverNow.toISOString(),
       },
+      result: null,
     })
   }
 }

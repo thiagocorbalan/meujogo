@@ -1,12 +1,13 @@
 import { closingPreviewSchema, type PlayerIdentity, type Session } from "@meujogo/shared"
 import { queryOptions, skipToken, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { AccountChangedError, MAYBE_SAVED } from "../../lib/account-errors"
-import { apiGet, apiWrite, mayHaveBeenWritten } from "../../lib/api-client"
+import { apiGet, apiWrite } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import { readAgain } from "../../lib/read-again"
-import { useDoubt } from "../../lib/use-doubt"
+import { wasRead } from "../../lib/use-doubt"
 import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { statusOf, unratedPlayersKey } from "../players/player-queries"
+import { mayHaveClosed } from "./closing-doubt"
 import {
   closingPreviewKey,
   refreshAfterRefusal,
@@ -68,21 +69,20 @@ const NOT_CLOSED_TEXT = "A sessão não foi encerrada."
 /** Closing it again answers with what was saved, so any try can be repeated. */
 export function useCloseSession(slug: string, id: string, email: string) {
   const queryClient = useQueryClient()
-  const { isInDoubt, noteTry } = useDoubt()
   return useMutation({
     mutationKey: sessionsKey(slug),
     mutationFn: async () => {
+      const isInDoubt = queryClient.getQueryData(reminderKey(id)) === true
       await confirmAccount(queryClient, email, isInDoubt ? MAYBE_SAVED : NOT_CLOSED_TEXT)
       const session = await closeSession(queryClient, { slug, id, email })
       // Not in `onSuccess`, because the screen that asked can be gone by then.
       if (!isStillSignedIn(queryClient, email)) return
-      queryClient.setQueryData(reminderKey(id), true)
+      keepReminder(queryClient, id)
       await storeSession(queryClient, slug, session, email)
     },
     networkMode: "always",
-    onSuccess: () => noteTry(null),
     onError: (error) => {
-      noteTry(error)
+      if (wasRead(error)) dropReminder(queryClient, id)
       refreshAfterRefusal(queryClient, slug, error)
     },
   })
@@ -95,7 +95,9 @@ async function closeSession(queryClient: QueryClient, closing: Closing): Promise
   try {
     return await apiWrite("POST", `${sessionPathOf(slug, id)}/close`, timedSessionSchema)
   } catch (error) {
-    if (!(error instanceof Error) || !mayHaveBeenWritten(error)) throw error
+    if (!(error instanceof Error) || !mayHaveClosed(error) || !isStillSignedIn(queryClient, closing.email)) throw error
+    // Before looking, because it can be another read, much later, that finds the session closed.
+    keepReminder(queryClient, id)
     const session = await findSession(queryClient, closing)
     if (session?.status !== "closed") throw error
     return session
@@ -116,9 +118,19 @@ async function findSession(queryClient: QueryClient, { slug, id, email }: Closin
 /** Kept outside the screen, because who closes the session can be led to another one before the answer. */
 const reminderKey = (id: Session["id"]) => ["closed-here", id]
 
-/** Whether this person has just closed the session here, and was not reminded of who is not rated yet. */
+function keepReminder(queryClient: QueryClient, id: Session["id"]): void {
+  // Finding out that the session was closed can take longer than a query without a screen lasts.
+  queryClient.setQueryDefaults(reminderKey(id), { gcTime: Infinity })
+  queryClient.setQueryData(reminderKey(id), true)
+}
+
+function dropReminder(queryClient: QueryClient, id: Session["id"]): void {
+  queryClient.setQueryData(reminderKey(id), false)
+}
+
+/** Whether this person closed the session here, or may have, and was not reminded of who is not rated yet. */
 export function useClosingReminder(id: Session["id"]) {
   const queryClient = useQueryClient()
   const { data: isDue = false } = useQuery<boolean>({ queryKey: reminderKey(id), queryFn: skipToken })
-  return { isDue, settle: () => void queryClient.setQueryData(reminderKey(id), false) }
+  return { isDue, settle: () => dropReminder(queryClient, id) }
 }

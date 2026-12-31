@@ -1,6 +1,7 @@
 import type { TeamIdentity } from "@meujogo/shared"
 import { AccountChangedError, AccountNotConfirmedError } from "../../lib/account-errors"
-import { ApiError, mayHaveBeenWritten } from "../../lib/api-client"
+import { codeOf } from "../../lib/api-client"
+import { mayHaveClosed } from "./closing-doubt"
 
 const LIST = new Intl.ListFormat("pt-BR", { type: "conjunction" })
 
@@ -24,6 +25,6 @@ export function unratedTitle(count: number): string {
 export function closingFailureText(error: Error): string | null {
   if (error instanceof AccountChangedError) return null
   if (error instanceof AccountNotConfirmedError) return NOTHING_SAVED
-  if (mayHaveBeenWritten(error)) return MAYBE_CLOSED
-  return error instanceof ApiError && error.status >= 500 ? NOTHING_SAVED : null
+  if (mayHaveClosed(error)) return MAYBE_CLOSED
+  return codeOf(error) === "session_busy" ? NOTHING_SAVED : null
 }

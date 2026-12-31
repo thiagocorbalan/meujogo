@@ -206,3 +206,62 @@ describe("the reminder of who is not rated", () => {
     expect(reminder()).not.toBeNull()
   })
 })
+
+describe("when nobody knows whether the try closed the session", () => {
+  const lost = () => Promise.reject(new TypeError("Failed to fetch"))
+
+  /** The answer is lost, and so is the read that would tell. */
+  async function closeInTheDark() {
+    const api = await ask({ preview: seven })
+    const read = api.handlers[ROUTES.session]!
+    api.handlers[ROUTES.close] = lost
+    api.handlers[ROUTES.session] = lost
+    await confirm()
+    await pass(5_000)
+    api.handlers[ROUTES.session] = read
+    return api
+  }
+
+  test("the reminder opens once the session is seen closed, and only then", async () => {
+    const api = await closeInTheDark()
+    expect(reminder()).toBeNull()
+    api.has.session = closed
+    await hear()
+    await wait()
+    expect(champion()).not.toBeNull()
+    expect(reminder()).not.toBeNull()
+
+    await tap("Depois")
+    await hear()
+    await wait()
+    expect(reminder()).toBeNull()
+  })
+
+  test("a failure of the API after saving is looked into before anything is said", async () => {
+    const api = await ask({ preview: seven })
+    api.handlers[ROUTES.close] = () => {
+      api.has.session = closed
+      return refusal(500, "internal_error", "Algo deu errado.")
+    }
+    await confirm()
+    await wait()
+
+    expect(champion()).not.toBeNull()
+    expect(reminder()).not.toBeNull()
+  })
+
+  test("a later refusal tells that it did not, and then it is not for a closing elsewhere", async () => {
+    const api = await closeInTheDark()
+    await hear()
+    await wait()
+    api.handlers[ROUTES.close] = () => refusal(409, "match_in_progress", "Tem partida em andamento.")
+    await confirm()
+    await wait()
+    api.has.session = closed
+    await hear()
+    await wait()
+
+    expect(champion()).not.toBeNull()
+    expect(reminder()).toBeNull()
+  })
+})

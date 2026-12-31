@@ -25,6 +25,7 @@ describe("why it was not closed", () => {
     ["found the session busy", new ApiError(503, "session_busy", "Tenta de novo."), NOTHING_SAVED],
     ["got no answer", new NetworkError(), MAYBE_CLOSED],
     ["got an answer that is not of the API", new ApiError(502), MAYBE_CLOSED],
+    ["the API failed to answer, maybe after saving", new ApiError(500, "internal_error", "Algo deu errado."), MAYBE_CLOSED],
     ["was refused", new ApiError(403, "only_admin_before_limit", "Só o admin encerra."), null],
   ])("a try that %s", (_, error, text) => {
     expect(closingFailureText(error)).toBe(text)

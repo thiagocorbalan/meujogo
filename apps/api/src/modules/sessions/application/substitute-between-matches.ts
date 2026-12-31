@@ -1,21 +1,19 @@
 import { originOf, squadMovesOf, type SquadMove } from "@meujogo/engines"
-import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import {
   PlayerNotAvailableError,
   SecondGoalkeeperError,
 } from "../domain/match-errors.js"
 import { requireBetweenMatches } from "../domain/match.js"
-import { hasNotStarted } from "../domain/session-status.js"
 import type { Session } from "../domain/session.js"
 import type { LineupNews } from "./lineup-news.js"
 import type { MatchGoalkeepers } from "./match-goalkeepers.js"
 import { squadOf } from "./match-squad.js"
 import type { Roster, RosterReader } from "./ports/attendance-roster.js"
 import type { MatchReader } from "./ports/match-store.js"
-import type { OpenSessionsLock } from "./ports/session-lock.js"
 import type { SessionRef } from "./session-ref.js"
 import type { SquadLedger } from "./squad-ledger.js"
+import type { SquadLock } from "./squad-lock.js"
 
 export interface ExchangeBetweenMatches {
   readonly kind: "permanent" | "injury"
@@ -29,7 +27,7 @@ export interface ExchangeBetweenMatches {
 export class SubstituteBetweenMatches {
   constructor(
     private readonly transactions: TransactionRunner,
-    private readonly sessions: OpenSessionsLock,
+    private readonly squads: SquadLock,
     private readonly rosters: RosterReader,
     private readonly matches: MatchReader,
     private readonly ledger: SquadLedger,
@@ -43,12 +41,12 @@ export class SubstituteBetweenMatches {
     exchange: ExchangeBetweenMatches
   ): Promise<void> {
     const record = await this.transactions.run(async () => {
-      const locked = await this.sessions.lockWithNotStarted(ref)
-      const session = locked.find(({ id }) => id === ref.sessionId)
-      if (!session) throw new NotFoundError()
+      const { session, notStarted } =
+        exchange.kind === "injury"
+          ? await this.squads.lockForInjury(ref)
+          : await this.squads.lock(ref)
       requireBetweenMatches(session, await this.matches.listMatches(ref))
       const moves = movesOf(exchange, await this.rosters.read(ref), session)
-      const notStarted = locked.filter(({ status }) => hasNotStarted(status))
       const made = await this.ledger.make({ ref, session, notStarted }, moves, {
         changedBy: userId,
         at: this.now(),

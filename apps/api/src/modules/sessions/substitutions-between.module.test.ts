@@ -89,6 +89,18 @@ describe("a change between two matches (RN-082)", () => {
   })
 
   it.each([
+    ["none", 0],
+    ["injury", 1],
+  ])(
+    "locks the games that have not started only for an injury (%s)",
+    async (reason, times) => {
+      const lock = vi.spyOn(store, "lockWithNotStarted")
+      expect((await change({ reason })).status).toBe(200)
+      expect(lock).toHaveBeenCalledTimes(times)
+    }
+  )
+
+  it.each([
     ["nobody in the place", () => undefined, 2],
     ["somebody of the queue", () => queued, 3],
     ["somebody of the team that waits", () => bia, 3],

@@ -139,6 +139,7 @@ import { SetAssist } from "./application/set-assist.js"
 import { SetPlayerAttendance } from "./application/set-player-attendance.js"
 import { SettleTiebreak } from "./application/settle-tiebreak.js"
 import { SquadLedger } from "./application/squad-ledger.js"
+import { SquadLock } from "./application/squad-lock.js"
 import { StartMatch } from "./application/start-match.js"
 import { SubstituteBetweenMatches } from "./application/substitute-between-matches.js"
 import { TeamMoves } from "./application/team-moves.js"
@@ -636,18 +637,18 @@ const matchUseCases: Provider[] = [
   },
   {
     provide: LockedMatchLoader,
-    inject: [
-      SESSION_LOCK,
-      OPEN_SESSIONS_LOCK,
-      MATCH_READER,
-      MATCH_EVENT_READER,
-    ],
+    inject: [SquadLock, MATCH_READER, MATCH_EVENT_READER],
     useFactory: (
-      sessions: SessionLock,
-      openSessions: OpenSessionsLock,
+      squads: SquadLock,
       matches: MatchReader,
       events: MatchEventReader
-    ) => new LockedMatchLoader(sessions, openSessions, matches, events, now),
+    ) => new LockedMatchLoader(squads, matches, events, now),
+  },
+  {
+    provide: SquadLock,
+    inject: [SESSION_LOCK, OPEN_SESSIONS_LOCK],
+    useFactory: (sessions: SessionLock, openSessions: OpenSessionsLock) =>
+      new SquadLock(sessions, openSessions),
   },
   {
     provide: RecordEvent,
@@ -752,7 +753,7 @@ const lineupUseCases: Provider[] = [
     provide: SubstituteBetweenMatches,
     inject: [
       SessionTransactionRunner,
-      OPEN_SESSIONS_LOCK,
+      SquadLock,
       ROSTER_READER,
       MATCH_READER,
       SquadLedger,
@@ -761,7 +762,7 @@ const lineupUseCases: Provider[] = [
     ],
     useFactory: (
       transactions: TransactionRunner,
-      sessions: OpenSessionsLock,
+      squads: SquadLock,
       rosters: RosterReader,
       matches: MatchReader,
       ledger: SquadLedger,
@@ -770,7 +771,7 @@ const lineupUseCases: Provider[] = [
     ) =>
       new SubstituteBetweenMatches(
         transactions,
-        sessions,
+        squads,
         rosters,
         matches,
         ledger,

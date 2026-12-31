@@ -109,6 +109,7 @@ describe("the database of the device", () => {
   test.each([
     ["application/use-case.ts", "indexedDB.open('x')"],
     ["adapters/http-match-gateway.ts", "indexedDB.open('x')"],
+    ["adapters/device-command-queue.ts", "indexedDB.open('x')"],
     ["ui/kept-commands.ts", "window.indexedDB"],
     ["ui/kept-commands.ts", `globalThis["indexedDB"]`],
     ["../sessions/session-queries.ts", "indexedDB.open('x')"],
@@ -117,10 +118,10 @@ describe("the database of the device", () => {
     expect(await violationsOf(`export const read = () => ${code}`, file, STORAGE)).toHaveLength(1)
   })
 
-  test("is for its queue and for the tests", async () => {
+  test("is for its storage and for the tests", async () => {
     const code = "export const read = () => indexedDB.open('x')"
 
-    expect(await violationsOf(code, "adapters/device-command-queue.ts", STORAGE)).toEqual([])
+    expect(await violationsOf(code, "adapters/device-storage.ts", STORAGE)).toEqual([])
     expect(await violationsOf(code, "adapters/device-command-queue.test.ts", STORAGE)).toEqual([])
   })
 })

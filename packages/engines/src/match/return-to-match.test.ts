@@ -276,10 +276,10 @@ describe("a pause that arrives after somebody came back", () => {
     )
     expect(staysOf(state, "bia")).toEqual([
       ...[
-        [0, 60],
-        [80, 80],
+        [0, 40],
+        [40, 45],
       ],
-      [80, null],
+      [50, null],
     ])
     const undone = applyMatchCommand(
       state,
@@ -287,8 +287,8 @@ describe("a pause that arrives after somebody came back", () => {
       second(110)
     )
     expect(staysOf(stateOf(undone), "bia")).toEqual([
-      [0, 60],
-      [80, 80],
+      [0, 40],
+      [40, 45],
     ])
   })
 })

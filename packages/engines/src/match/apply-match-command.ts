@@ -9,6 +9,7 @@ import {
   changeGoalkeeperInMatch,
   type ChangeGoalkeeperInMatch,
 } from "./change-goalkeeper-in-match.ts"
+import { withClock } from "./late-pause.ts"
 import { accepted, refused } from "./match-change.ts"
 import { recordEvent, type RecordEvent } from "./record-event.ts"
 import { substitute, type Injure, type Substitute } from "./substitute.ts"
@@ -50,18 +51,18 @@ export function applyMatchCommand(
     case "assist":
       return completeAssist(state, command, now)
     case "pause":
-      return withClock(state, pauseAt(state.clock, command, now))
+      return changeClock(state, pauseAt(state.clock, command, now))
     case "resume":
-      return withClock(state, resumeAfter(state.clock, command, now))
+      return changeClock(state, resumeAfter(state.clock, command, now))
   }
 }
 
-function withClock(state: MatchState, change: ClockChange): MatchChange {
+function changeClock(state: MatchState, change: ClockChange): MatchChange {
   if (!change.accepted) {
     return refused(
       change.refusal === "match_ended" ? "match_not_running" : change.refusal
     )
   }
   const { clock } = change
-  return accepted(clock === state.clock ? state : { ...state, clock })
+  return accepted(clock === state.clock ? state : withClock(state, clock))
 }

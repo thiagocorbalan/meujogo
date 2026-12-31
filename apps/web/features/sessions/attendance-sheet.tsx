@@ -17,6 +17,8 @@ const CHOICES: Record<AttendanceStatus, { label: string; icon: string }> = {
 type AttendanceSheetProps = {
   player: AttendancePlayer
   session: Session
+  /** In the match that is not over yet. */
+  isOnField: boolean
   isOpen: boolean
   isSaving: boolean
   onChoose: (status: AttendanceStatus) => void
@@ -26,7 +28,16 @@ type AttendanceSheetProps = {
 }
 
 /** Where who runs the game marks a player. */
-export function AttendanceSheet({ player, session, isOpen, isSaving, onChoose, onClose, returnFocus }: AttendanceSheetProps) {
+export function AttendanceSheet({
+  player,
+  session,
+  isOnField,
+  isOpen,
+  isSaving,
+  onChoose,
+  onClose,
+  returnFocus,
+}: AttendanceSheetProps) {
   const noteId = useId()
   const hasNote = joinsQueue(player, session)
 
@@ -37,7 +48,7 @@ export function AttendanceSheet({ player, session, isOpen, isSaving, onChoose, o
           <SheetTitle className="wrap-anywhere">Presença de {displayName(player)}</SheetTitle>
         </SheetHeader>
         <div className="flex min-h-0 flex-col gap-2 overflow-y-auto px-4 pt-1 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-          {statusChoices(player, session).map((status) => {
+          {statusChoices(player, session, isOnField).map((status) => {
             const isNoted = hasNote && status === "confirmed"
             return (
               <div key={status} className="flex flex-col gap-1">

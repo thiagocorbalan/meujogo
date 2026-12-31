@@ -9,6 +9,8 @@ import {
   attendanceOf,
   attendancePlayerOf,
   identityOf,
+  matchOf,
+  playedMatchOf,
   sessionOf,
   sessionTeamsOf,
   SESSIONS_PATH,
@@ -220,6 +222,46 @@ describe("the screen", () => {
     renderInGroup(<Page />, "player")
 
     expect(await screen.findByText("Não encontramos esse jogo.")).toBeDefined()
+  })
+})
+
+describe("while a match is played", () => {
+  const kim = attendancePlayerOf({ name: "Kim", status: "confirmed", position: "goalkeeper" })
+  const players = [igor, kim]
+  const [a, b] = sessionTeamsOf([], []) as [SessionTeam, SessionTeam]
+  const kimInGoal = matchOf({
+    teams: { a: { ...a, players: [{ ...kim, role: "goalkeeper" }] }, b: { ...b, players: [] } },
+  })
+  const MATCH = `GET ${PATH}/matches/${kimInGoal.id}`
+
+  async function openPlaying() {
+    const matches = [playedMatchOf({ id: kimInGoal.id, status: "in_progress" })]
+    const api = stubApi({
+      [`GET ${PATH}`]: () => Response.json({ ...session, status: "in_progress", matches }),
+      [`GET ${PATH}/attendance`]: () => Response.json(attendanceOf({ players })),
+      [MATCH]: () => Response.json(kimInGoal),
+    })
+    renderInGroup(<Page />, "moderator")
+    await screen.findByText("Kim")
+    return api
+  }
+
+  test("who is on the field has nothing to change here, and who waits does", async () => {
+    await openPlaying()
+
+    await waitFor(() => expect(within(rowOf("Kim")).queryByRole("button")).toBeNull())
+    expect(within(rowOf("Igor")).getByRole("button")).toBeDefined()
+  })
+
+  test("who had just come in stays, and the reason of the API is told", async () => {
+    const api = await openPlaying()
+    api.handlers[`PUT ${PATH}/attendance/${igor.id}`] = () =>
+      refusal(409, "invalid_transition", "Isso não dá mais para fazer neste jogo.")
+    fireEvent.click(within(rowOf("Igor")).getByRole("button"))
+    fireEvent.click(await screen.findByRole("button", { name: "Não vai" }))
+
+    expect(await screen.findByText("Isso não dá mais para fazer neste jogo.")).toBeDefined()
+    expect(screen.getByText("A presença de Igor não mudou.")).toBeDefined()
   })
 })
 

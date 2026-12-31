@@ -51,6 +51,16 @@ describe("what the operator can choose", () => {
   })
 })
 
+test.each([
+  ["a goalkeeper without a team", goalkeeper({ status: "confirmed" })],
+  ["who came in from the queue", outfield({ status: "queued" })],
+])("%s neither gives up nor is injured here while they play", (_, player) => {
+  const game = gameOf("in_progress")
+
+  expect(statusChoices(player, game, true)).toEqual([])
+  expect(statusChoices(player, game, false)).toContain("declined")
+})
+
 describe("where confirming leads", () => {
   test.each([
     ["preparing", outfield(), "per_team", false],

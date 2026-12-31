@@ -33,11 +33,13 @@ export function joinsQueue(player: Pick<AttendancePlayer, "position">, session: 
 }
 
 /** What the operator can turn the player into. Only chooses what to offer: the API decides. */
-export function statusChoices(player: AttendancePlayer, session: Session): AttendanceStatus[] {
+export function statusChoices(player: AttendancePlayer, session: Session, isOnField = false): AttendanceStatus[] {
   const isPlaying = session.status === "in_progress" && player.teamId !== null
   if (!isOpen(session.status) || isPlaying) return []
   const choices = isUpcoming(session.status) ? CHOICES_BEFORE_START : CHOICES_IN_PROGRESS
   return choices[player.status ?? "no_answer"].filter((choice) => {
+    // Who plays only leaves by a substitution, which also says who comes in.
+    if (isOnField && (choice === "declined" || choice === "injured")) return false
     if (choice === "queued") return !isGoalkeeper(player, session)
     const staysInQueue = player.status === "queued" && joinsQueue(player, session)
     return choice !== "confirmed" || !staysInQueue

@@ -2,7 +2,10 @@ import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import type { AttendancePlayer, AttendanceResponse, GroupSummary, Session } from "@meujogo/shared"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
+import { useQuery } from "@tanstack/react-query"
 import { LoadError } from "../group-shell/load-error"
+import { teamOfPlayer } from "../match/application/on-field"
+import { matchQuery } from "../match/ui/match-queries"
 import { statusChoices, type AttendanceChange } from "./attendance-choices"
 import { AttendanceHero } from "./attendance-hero"
 import { AttendanceList } from "./attendance-list"
@@ -13,7 +16,7 @@ import { MyAnswer } from "./my-answer"
 import { OpenSpots } from "./open-spots"
 import { drawPath } from "./session-paths"
 import { isOperatorRole } from "./session-roles"
-import { isOpen, isUpcoming } from "./session-status"
+import { isOpen, isUpcoming, openMatchOf } from "./session-status"
 import { useHasPassed } from "./use-has-passed"
 
 type AttendancePanelProps = { group: GroupSummary; session: Session; email: string }
@@ -23,6 +26,14 @@ export function AttendancePanel({ group: { slug, role }, session, email }: Atten
   const router = useRouter()
   const { attendance, readAt, savingIds, error, reload } = useAttendance(slug, session, email)
   const save = useSaveAttendance(slug, session.id, email)
+  const isOperator = isOperatorRole(role)
+  const openMatchId = openMatchOf(session)?.id
+  const { data: match } = useQuery({
+    ...matchQuery({ slug, sessionId: session.id, matchId: openMatchId ?? "" }),
+    enabled: isOperator && openMatchId !== undefined,
+  })
+  const isOnField = ({ id }: AttendancePlayer) =>
+    match != null && match.status !== "finished" && teamOfPlayer(match, id) !== undefined
 
   if (!attendance) return error ? <LoadError onRetry={reload} /> : <AttendanceLoading />
   return (
@@ -30,7 +41,8 @@ export function AttendancePanel({ group: { slug, role }, session, email }: Atten
       attendance={attendance}
       readAt={readAt}
       session={session}
-      isOperator={isOperatorRole(role)}
+      isOperator={isOperator}
+      isOnField={isOnField}
       savingIds={savingIds}
       onSave={(player, change) => save({ player, change })}
       onDraw={() => router.push(drawPath(slug, session.id))}
@@ -43,6 +55,8 @@ type LoadedAttendanceProps = {
   readAt: number
   session: Session
   isOperator: boolean
+  /** In the match that is played now, or that waits for the tiebreak. */
+  isOnField: (player: AttendancePlayer) => boolean
   savingIds: ReadonlySet<string>
   onSave: (player: AttendancePlayer, change: AttendanceChange) => void
   onDraw: () => void
@@ -54,7 +68,16 @@ type Marking = {
   leaving: AttendancePlayer | null
 }
 
-function LoadedAttendance({ attendance, readAt, session, isOperator, savingIds, onSave, onDraw }: LoadedAttendanceProps) {
+function LoadedAttendance({
+  attendance,
+  readAt,
+  session,
+  isOperator,
+  isOnField,
+  savingIds,
+  onSave,
+  onDraw,
+}: LoadedAttendanceProps) {
   const { players, counter, openSpots } = attendance
   const [marking, setMarking] = useState<Marking | null>(null)
   const listRef = useRef<HTMLElement>(null)
@@ -111,13 +134,14 @@ function LoadedAttendance({ attendance, readAt, session, isOperator, savingIds, 
         isOperator={isOperator}
         listRef={listRef}
         onOpen={(player) =>
-          isOperator && statusChoices(player, session).length > 0 ? () => open(player) : undefined
+          isOperator && statusChoices(player, session, isOnField(player)).length > 0 ? () => open(player) : undefined
         }
       />
       {marking && marked ? (
         <AttendanceSheet
           player={marked}
           session={session}
+          isOnField={isOnField(marked)}
           isOpen={marking.leaving === null}
           isSaving={savingIds.has(marked.id)}
           onChoose={(status) => {
@@ -132,7 +156,7 @@ function LoadedAttendance({ attendance, readAt, session, isOperator, savingIds, 
   )
 }
 
-type MyAttendanceAnswerProps = Omit<LoadedAttendanceProps, "isOperator" | "onDraw">
+type MyAttendanceAnswerProps = Omit<LoadedAttendanceProps, "isOperator" | "isOnField" | "onDraw">
 
 function MyAttendanceAnswer({ attendance, readAt, session, savingIds, onSave }: MyAttendanceAnswerProps) {
   const { me, players, serverNow } = attendance

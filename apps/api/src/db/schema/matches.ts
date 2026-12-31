@@ -5,11 +5,13 @@ import {
   index,
   integer,
   pgTable,
+  text,
   timestamp,
   unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core"
+import { user } from "./auth.js"
 import { matchRole, matchStatus } from "./enums.js"
 import { gameSession } from "./game-sessions.js"
 import { group } from "./groups.js"
@@ -37,6 +39,9 @@ export const match = pgTable(
     endedAt: timestamp({ withTimezone: true }),
     /** Who was chosen to stay after a draw. */
     advancingTeamId: uuid(),
+    /** After a draw, the team that receives the queue. */
+    queueTeamId: uuid(),
+    endedBy: text().references(() => user.id, { onDelete: "set null" }),
     ...timestamps,
   },
   (table) => [
@@ -66,11 +71,16 @@ export const match = pgTable(
     uniqueIndex(OPEN_MATCH_KEY)
       .on(table.sessionId)
       .where(sql`${table.status} <> 'finished'`),
+    index("match_ended_by_idx").on(table.endedBy),
     check("match_number_min", sql`${table.number} >= 1`),
     check("match_different_teams", sql`${table.teamAId} <> ${table.teamBId}`),
     check(
       "match_advancing_team_played",
       sql`${table.advancingTeamId} in (${table.teamAId}, ${table.teamBId})`
+    ),
+    check(
+      "match_queue_team_played",
+      sql`${table.queueTeamId} in (${table.teamAId}, ${table.teamBId})`
     ),
     check(
       "match_only_in_progress_has_no_end",
@@ -79,6 +89,10 @@ export const match = pgTable(
     check(
       "match_ends_after_start",
       sql`${table.endedAt} >= ${table.startedAt}`
+    ),
+    check(
+      "match_ended_by_has_end",
+      sql`${table.endedBy} is null or ${table.endedAt} is not null`
     ),
   ]
 )

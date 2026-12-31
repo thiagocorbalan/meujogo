@@ -14,6 +14,8 @@ export type OpenMatchView = {
   match: ReceivedMatch
   /** The match as the server last gave it. */
   confirmed: ReceivedMatch
+  /** Whether that was since the screen opened. */
+  isRead: boolean
   /** Missing until the session is read. */
   assistsEnabled: boolean | undefined
   submit: MatchCommands["submit"]
@@ -30,7 +32,7 @@ export function useOpenMatch(place: MatchPlace, email: string) {
   const queryClient = useQueryClient()
   const [commands] = useState(() => keptCommands(queryClient, place, email))
   const snapshot = useSyncExternalStore(commands.subscribe, commands.getSnapshot, commands.getSnapshot)
-  const { data: match, error, refetch } = useQuery(matchQuery(place))
+  const { data: match, error, isFetchedAfterMount, refetch } = useQuery(matchQuery(place))
   const night = useQuery(sessionQuery(place.slug, place.sessionId))
   const assistsEnabled = night.data?.config.assistsEnabled
   useSessionLive(place.slug, place.sessionId)
@@ -43,7 +45,13 @@ export function useOpenMatch(place: MatchPlace, email: string) {
   }, [commands, snapshot.failures, match, assistsEnabled])
 
   function viewOf(server: ServerState): OpenMatchView {
-    return { match: buildMatchView(server, snapshot.pending), confirmed: server.match, assistsEnabled, submit: commands.submit }
+    return {
+      match: buildMatchView(server, snapshot.pending),
+      confirmed: server.match,
+      isRead: isFetchedAfterMount,
+      assistsEnabled,
+      submit: commands.submit,
+    }
   }
 
   return { view: match && viewOf({ match, assistsEnabled }), night, error, reload: () => void refetch() }

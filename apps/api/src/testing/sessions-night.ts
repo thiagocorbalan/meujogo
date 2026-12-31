@@ -124,6 +124,60 @@ export class SessionsNight {
     return { teamIds, keepers, queued }
   }
 
+  /** Of whom is in the team now. */
+  membersOf(teamId: string): string[] {
+    return this.store.tables.members
+      .filter((row) => row.teamId === teamId && row.leftAt === null)
+      .map(({ playerId }) => playerId)
+  }
+
+  /** In the order of the queue. */
+  queue(): string[] {
+    return this.store.tables.answers
+      .filter(({ sessionId, status }) => {
+        return sessionId === TONIGHT && status === "queued"
+      })
+      .toSorted((a, b) => (a.queuePosition ?? 0) - (b.queuePosition ?? 0))
+      .map(({ playerId }) => playerId)
+  }
+
+  /** Adds one active player per name to the end of the queue. */
+  enqueue(names: readonly string[], extra: Partial<StoredPlayer> = {}) {
+    return names.map((name) => {
+      const id = this.register(name, extra)
+      this.answered(id, "queued", { queuePosition: this.queue().length + 1 })
+      return id
+    })
+  }
+
+  score(matchId: string, teamId: string): void {
+    const [playerId = ""] = this.membersOf(teamId)
+    this.store.tables.events.push({
+      ...{ groupId: "racha", sessionId: TONIGHT, matchId },
+      event: {
+        ...({ type: "goal", clientEventId: this.newId(), minuteS: 1 } as const),
+        ...{ teamId, playerId, relatedPlayerId: null },
+        ...{ isPenalty: false, isVoided: false, voidedBy: null },
+        ...{ recordedBy: "mila", replaces: null },
+      },
+    })
+  }
+
+  /** Starts and ends a match. Without a winner, it is a draw. */
+  async play(
+    [teamAId, teamBId]: readonly (string | undefined)[],
+    winnerId?: string
+  ): Promise<string> {
+    const { status, body } = await this.send("mila", "POST", "/matches", {
+      teamAId,
+      teamBId,
+    })
+    if (status !== 201) throw new Error(`Not started: ${body.code}`)
+    if (winnerId) this.score(body.id, winnerId)
+    await this.send("ana", "POST", `/matches/${body.id}/finish`)
+    return body.id
+  }
+
   register(name: string, extra: Partial<StoredPlayer> = {}): string {
     const id = this.newId()
     this.store.tables.players.push({

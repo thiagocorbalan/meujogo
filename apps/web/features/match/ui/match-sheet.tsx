@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from "react"
 import { Sheet, SheetContent } from "@meujogo/ui/components/ui/sheet"
-import { useSettled } from "./use-settled"
+import { useSettled } from "../../../lib/use-settled"
 
 type MatchSheetProps = {
   isOpen: boolean

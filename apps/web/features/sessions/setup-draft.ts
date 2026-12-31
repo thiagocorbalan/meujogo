@@ -67,7 +67,11 @@ export type SetupErrors = {
   other?: string
 }
 
-export type EmptyGoal = { key: string; slot: GoalkeeperSlot; team: SessionTeam; fallbacks: GoalkeeperFallbacks }
+/** A goal that nobody defends. */
+export type OpenGoal = { key: string; slot: GoalkeeperSlot; team: SessionTeam }
+
+/** With who can go to it. */
+export type EmptyGoal = OpenGoal & { fallbacks: GoalkeeperFallbacks }
 
 export const NO_EDITS: SetupEdits = { vests: {}, goals: {}, match: null, placedMatch: null }
 
@@ -275,7 +279,7 @@ export function teamIdsIn({ vests, goalkeepers, firstMatch }: SetupRequestDraft)
   ]
 }
 
-function goalKeyOf(slot: GoalkeeperSlot): string {
+export function goalKeyOf(slot: GoalkeeperSlot): string {
   return "side" in slot ? slot.side : slot.teamId
 }
 
@@ -284,7 +288,7 @@ function slotsOf({ config, teams }: DrawnSession): GoalkeeperSlot[] {
   return config.goalkeeperMode === "fixed" ? SIDES.map((side) => ({ side })) : teams.map(({ id }) => ({ teamId: id }))
 }
 
-function defenderId(slot: GoalkeeperSlot, { teamAId, teamBId }: MatchTeams): string | null {
+export function defenderId(slot: GoalkeeperSlot, { teamAId, teamBId }: MatchTeams): string | null {
   if ("teamId" in slot) return slot.teamId
   return slot.side === "a" ? teamAId : teamBId
 }

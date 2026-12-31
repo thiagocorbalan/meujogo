@@ -25,6 +25,10 @@ export function toMatchResponse(
     teams: { a: toTeam(view.teams.a), b: toTeam(view.teams.b) },
     startedAt: view.startedAt.toISOString(),
     endedAt: view.endedAt?.toISOString() ?? null,
+    endedBy: view.endedBy && {
+      name: view.endedBy.name,
+      isMe: view.endedBy.userId === reader.userId,
+    },
     pauses: view.pauses.map(({ clientEventId, pausedAt, resumedAt }) => ({
       clientEventId,
       pausedAt: pausedAt.toISOString(),

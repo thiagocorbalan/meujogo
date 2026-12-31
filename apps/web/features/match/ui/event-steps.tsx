@@ -3,12 +3,12 @@ import type { Match } from "@meujogo/shared"
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
 import { Button } from "@meujogo/ui/components/ui/button"
+import { useSettled } from "../../../lib/use-settled"
 import { SheetStep } from "../../forms/sheet-step"
 import { draftAssistants, withAuthor, type EventDraft, type EventKind } from "../application/event-draft"
 import { teamOfPlayer, teamsOf } from "../application/on-field"
 import { FieldPlayerPicker } from "./field-player-picker"
 import { playerNameIn } from "./match-texts"
-import { useSettled } from "./use-settled"
 
 export type EventStep = "form" | "author" | "assist"
 

@@ -84,7 +84,11 @@ const memberOf = (index: number, place: number) =>
 
 /** The first match, with a goalkeeper on each side, read at its second 60. */
 async function playing(config: Partial<SessionConfig> = {}, teamCount = 3) {
-  ;({ teamIds, keepers } = night.drawTeams(config, teamCount))
+  ;({ teamIds, keepers } = night.drawTeams(
+    // Nobody has to leave between two matches.
+    { leftoverPolicy: "substitution_only", ...config },
+    teamCount
+  ))
   ana = memberOf(0, 0)
   bia = memberOf(0, 1)
   caio = memberOf(1, 0)

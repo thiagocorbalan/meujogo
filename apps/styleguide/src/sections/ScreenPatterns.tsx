@@ -19,6 +19,8 @@ import { StatusChip, ListRow, ListGroup, SectionTitle } from "@meujogo/ui/compon
 import { OperatorActions, PlayerRow, TeamPanel } from "@meujogo/ui/components/mj/operator"
 import { AssistPicker } from "@meujogo/ui/components/mj/assist-picker"
 import { MatchRow } from "@meujogo/ui/components/mj/match-row"
+import { MatchupCard } from "@meujogo/ui/components/mj/matchup-card"
+import { PlayerCheckRow } from "@meujogo/ui/components/mj/player-check-row"
 import { StandingsTable, type StandingsTeam } from "@meujogo/ui/components/mj/standings-table"
 import { TimelineRow } from "@meujogo/ui/components/mj/timeline-row"
 import { Stat, StatGroup } from "@meujogo/ui/components/mj/stat"
@@ -520,6 +522,27 @@ function Upload(props: Pick<React.ComponentProps<typeof ImageUpload>, "label" | 
 
 const DRAWN_TEAM = { averageElo: 1238, goalsPerMatch: 1.4 }
 const DRAWN_TEAM_ATTRIBUTES = { positions: { defense: 1, midfield: 2, attack: 1 }, skill: 8, pace: 7 }
+
+function PlayersToMark() {
+  const [marked, setMarked] = React.useState<readonly string[]>(["Dudu"])
+  return (
+    <ListGroup title="Quem sai? Escolha 2">
+      {[
+        { name: "Dudu", initials: "DU" },
+        { name: "Marcão", initials: "MA" },
+        { name: "Rafa Nogueira", initials: "RN" },
+      ].map(({ name, initials }) => (
+        <PlayerCheckRow
+          key={name}
+          name={name}
+          initials={initials}
+          isChecked={marked.includes(name)}
+          onChange={(isMarked) => setMarked(isMarked ? [...marked, name] : marked.filter((other) => other !== name))}
+        />
+      ))}
+    </ListGroup>
+  )
+}
 
 function DrawnTeam(balance: DrawBalanceProps) {
   return (
@@ -1457,6 +1480,24 @@ export function ScreenPatterns() {
             <MatchRow number={3} match={{ home: { color: "yellow", name: "Amarelo" }, away: { hex: "#0FA3A3", name: "Verde-água florescente" }, homeGoals: 0, awayGoals: 1, live: true }} />
             <MatchRow number={4} />
           </ListGroup>
+        </Demo>
+      </Block>
+
+      <Block title="Próxima partida" note="Os dois coletes na cor real e a regra em uma linha. A ação é uma só, em texto; nome comprido quebra e não empurra o ×.">
+        <Demo>
+          <MatchupCard
+            home={{ color: "red", name: "Vermelho" }}
+            away={{ color: "black", name: "Preto" }}
+            rule="Amarelo completou 2 seguidas e sai."
+            action={<Button variant="ghost">Trocar times</Button>}
+          />
+          <MatchupCard home={{ color: "white", name: "Branco" }} away={{ hex: "#0FA3A3", name: "Verde-água florescente" }} />
+        </Demo>
+      </Block>
+
+      <Block title="Marcar jogadores" note="Vários de uma lista, como quem sai no rodízio. A linha inteira marca; a marcada fica em roxo 6%.">
+        <Demo>
+          <PlayersToMark />
         </Demo>
       </Block>
 

@@ -1,6 +1,7 @@
 import {
   SCORING_TYPES,
   type MatchEvent,
+  type LeftoverMove,
   type ScoringEvent,
 } from "@meujogo/engines"
 import { AsyncLocalStorage } from "node:async_hooks"
@@ -56,6 +57,11 @@ import type {
   PlayerRef,
   PlayerRegistry,
 } from "../modules/sessions/application/ports/player-registry.js"
+import type {
+  QueueFormedTeam,
+  RotationReader,
+  RotationWriter,
+} from "../modules/sessions/application/ports/rotation-store.js"
 import type { SessionFinder } from "../modules/sessions/application/ports/session-finder.js"
 import type {
   OpenSessionsLock,
@@ -89,13 +95,17 @@ import type { VenueChanges, Vest } from "../modules/venues/domain/venue.js"
 type StoredPlayer = Omit<RosterPlayer, "answer" | "queuePosition" | "teamId"> &
   PlayerAttributes & { groupId: string }
 type StoredSession = Session & { groupId: string }
-type StoredTeam = RosterTeam & { sessionId: string }
+type StoredTeam = Omit<RosterTeam, "matchesBeforeCreation"> &
+  Partial<RosterTeam> & { sessionId: string }
 type StoredAnswer = PlayerInSession & SavedAnswer
 type StoredMember = PlayerInSession & { teamId: string; leftAt: Date | null }
 type StoredInjury = Injury & { releasedAt: Date | null }
 
-type StoredMatch = Match & SessionRef
+type StoredMatch = Omit<Match, "queueTeamId" | "endedBy"> &
+  Partial<Match> &
+  SessionRef
 type StoredParticipation = Participation & MatchRef
+type StoredMove = LeftoverMove & MatchRef
 type EventRow = MatchRef & { event: StoredEvent }
 
 interface Tables {
@@ -109,6 +119,7 @@ interface Tables {
   matches: StoredMatch[]
   participations: StoredParticipation[]
   events: EventRow[]
+  moves: StoredMove[]
   /** Of the sessions that are closed. */
   tallies: GoalTally[]
   /** Of the only venue. */
@@ -144,6 +155,8 @@ export class InMemoryAttendance
     MatchWriter,
     MatchEventReader,
     MatchEventWriter,
+    RotationReader,
+    RotationWriter,
     GoalHistory
 {
   tables: Tables = {
@@ -157,6 +170,7 @@ export class InMemoryAttendance
     matches: [],
     participations: [],
     events: [],
+    moves: [],
     tallies: [],
     vestSet: [
       { name: "Amarelo", hex: "#F2C200", isDefault: true },
@@ -175,10 +189,15 @@ export class InMemoryAttendance
     | "joinTeam"
     | "savePause"
     | "endMatch"
+    | "settleMatch"
+    | "reopenMatch"
+    | "saveQueueTeam"
+    | "saveMoves"
     | "recordEvent"
     | "saveAssist"
     | "voidEvent"
     | null = null
+  accountNames: Record<string, string> = {}
   /** What reached who follows the sessions. */
   published: SessionChange[] = []
   /** Offered by the module of the venues. */
@@ -300,7 +319,9 @@ export class InMemoryAttendance
             teamId: member?.teamId ?? null,
           }
         }),
-      teams: teams.filter((team) => team.sessionId === sessionId),
+      teams: teams
+        .filter((team) => team.sessionId === sessionId)
+        .map((team) => ({ matchesBeforeCreation: null, ...team })),
     }
   }
 
@@ -500,9 +521,11 @@ export class InMemoryAttendance
   }
 
   async listMatches({ groupId, sessionId }: SessionRef) {
-    return this.tables.matches.filter(
-      (match) => match.groupId === groupId && match.sessionId === sessionId
-    )
+    return this.tables.matches
+      .filter(
+        (match) => match.groupId === groupId && match.sessionId === sessionId
+      )
+      .map((match) => ({ queueTeamId: null, endedBy: null, ...match }))
   }
 
   async findMatch({ matchId, ...ref }: MatchRef) {
@@ -577,13 +600,57 @@ export class InMemoryAttendance
     if (this.failOn === "savePause") throw new Error("refused")
   }
 
-  async endMatch(ref: MatchRef, end: MatchEnd) {
-    this.changeMatch(ref, end)
+  async endMatch(ref: MatchRef, { endedBy, ...end }: MatchEnd) {
+    const accountName = this.accountNames[endedBy] ?? ""
+    this.changeMatch(ref, { ...end, endedBy: { userId: endedBy, accountName } })
     if (this.failOn === "endMatch") throw new Error("refused")
   }
 
-  async saveAdvancingTeam(ref: MatchRef, advancingTeamId: string) {
-    this.changeMatch(ref, { advancingTeamId })
+  async settleMatch(ref: MatchRef, advancingTeamId: string | null) {
+    this.changeMatch(ref, { status: "finished", advancingTeamId })
+    if (this.failOn === "settleMatch") throw new Error("refused")
+  }
+
+  async reopenMatch(ref: MatchRef) {
+    this.changeMatch(ref, {
+      status: "in_progress",
+      endedAt: null,
+      endedBy: null,
+    })
+    if (this.failOn === "reopenMatch") throw new Error("refused")
+  }
+
+  async listMoves(ref: MatchRef) {
+    return this.tables.moves
+      .filter((row) => isOfMatch(row, ref))
+      .map(({ teamId, playerInId, playerOutId }) => ({
+        teamId,
+        playerInId,
+        playerOutId,
+      }))
+  }
+
+  async saveQueueTeam(ref: MatchRef, queueTeamId: string | null) {
+    this.changeMatch(ref, { queueTeamId })
+    if (this.failOn === "saveQueueTeam") throw new Error("refused")
+  }
+
+  async saveMoves(
+    { groupId, sessionId, matchId }: MatchRef,
+    moves: readonly LeftoverMove[]
+  ) {
+    this.requireTurn()
+    this.tables.moves.push(
+      ...moves.map((move) => ({ groupId, sessionId, matchId, ...move }))
+    )
+    if (this.failOn === "saveMoves") throw new Error("refused")
+  }
+
+  async createTeam({ sessionId }: SessionRef, team: QueueFormedTeam) {
+    this.requireTurn()
+    const id = randomUUID()
+    this.tables.teams.push({ ...team, id, sessionId })
+    return id
   }
 
   async closeParticipations({ matchId }: MatchRef, leftAtS: number) {

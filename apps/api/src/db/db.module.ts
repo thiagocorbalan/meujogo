@@ -5,6 +5,7 @@ import {
   type OnApplicationShutdown,
 } from "@nestjs/common"
 import type { Pool } from "pg"
+import { READ_SNAPSHOT } from "../kernel/read-snapshot.js"
 import {
   AFTER_COMMIT,
   TRANSACTION_RUNNER,
@@ -19,6 +20,7 @@ import { databaseProviders } from "./database.providers.js"
   exports: [
     DATABASE,
     TRANSACTION_RUNNER,
+    READ_SNAPSHOT,
     AFTER_COMMIT,
     DatabaseHealthIndicator,
   ],

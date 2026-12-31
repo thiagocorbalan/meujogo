@@ -30,6 +30,7 @@ import {
   withoutVenueColors,
   type DrawnSession,
   type EmptyGoal,
+  type OpenGoal,
   type GoalChoice,
   type GoalkeeperRequest,
   type MatchTeams,
@@ -209,7 +210,7 @@ export function useSetup({ slug, session, email, canAddToVenue, starting }: Setu
     setErrors(errorsByPlace(request, fieldsOf(parsed.error.issues), draft.match))
   }
 
-  function leaveEmpty({ key }: EmptyGoal) {
+  function leaveEmpty({ key }: OpenGoal) {
     if (!isAsking || isSavingSession(queryClient, slug)) return
     resetOutcome()
     const next = { ...attempt, leftEmpty: new Set([...attempt.leftEmpty, key]) }
@@ -217,7 +218,7 @@ export function useSetup({ slug, session, email, canAddToVenue, starting }: Setu
   }
 
   /** Whoever closes the question did not agree to start the match like that. */
-  function dismissGoal(goal: EmptyGoal) {
+  function dismissGoal(goal: OpenGoal) {
     if (attempt.intent === "start") closeQuestion()
     else leaveEmpty(goal)
   }

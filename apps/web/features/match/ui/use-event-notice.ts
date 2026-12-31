@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react"
 import { toast, toastNotice, toastUndo } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
-import { DOUBLE_TAP_MS, type MatchCommands } from "../application/create-match-commands"
+import { DOUBLE_TAP_MS } from "../../../lib/double-tap"
+import type { MatchCommands } from "../application/create-match-commands"
 import type { ReceivedMatch } from "../application/match-gateway"
 
 export type Notice = string | number

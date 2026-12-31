@@ -1,10 +1,11 @@
 "use client"
 
-import { useRef } from "react"
+import { useEffect, useRef, type ComponentProps, type RefObject } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import type { GroupSummary } from "@meujogo/shared"
+import type { GameSessionStatus, GroupSummary } from "@meujogo/shared"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
+import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQuery } from "@tanstack/react-query"
 import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
@@ -16,12 +17,13 @@ import { CanceledNotice } from "./canceled-notice"
 import { DrawnGame } from "./drawn-game"
 import { DrawnActions } from "./drawn-actions"
 import { GameHero } from "./game-hero"
+import { lostChoiceText } from "./next-match-texts"
 import { NightPanel } from "./night-panel"
 import { SessionDetails } from "./session-details"
 import { SessionLoading } from "./session-loading"
 import { newSessionPath } from "./session-paths"
 import { SessionNotFound } from "./session-not-found"
-import { sessionQuery, type TimedSession } from "./session-queries"
+import { sessionQuery } from "./session-queries"
 import { isOperatorRole } from "./session-roles"
 import { isUpcoming } from "./session-status"
 import { WhenAndWhere } from "./when-and-where"
@@ -35,9 +37,12 @@ export function SessionScreen() {
   ) : null
 }
 
-function SessionTop({ slug, session }: { slug: string; session: TimedSession }) {
+type SessionTopProps = ComponentProps<typeof NightPanel>
+
+function SessionTop(props: SessionTopProps) {
+  const { session } = props
   if (isUpcoming(session.status)) return <WhenAndWhere session={session} />
-  if (session.status === "in_progress") return <NightPanel slug={slug} session={session} />
+  if (session.status === "in_progress") return <NightPanel {...props} />
   return <GameHero session={session} />
 }
 
@@ -47,14 +52,16 @@ function Game({ group, id, email }: GameProps) {
   const { slug, role } = group
   const canceledRef = useRef<HTMLDivElement>(null)
   const { data: session, error, refetch } = useQuery(sessionQuery(slug, id))
+  const isUnsavedRef = useRef(false)
   useSessionLive(slug, id)
+  useLostChoice(session?.status, isUnsavedRef)
 
   if (session === undefined) return error ? <LoadError onRetry={() => void refetch()} /> : <SessionLoading />
   if (session === null) return <SessionNotFound slug={slug} />
   return (
     <div className="flex flex-col gap-6">
       {session.status === "canceled" ? <CanceledNotice ref={canceledRef} /> : null}
-      <SessionTop slug={slug} session={session} />
+      <SessionTop slug={slug} role={role} session={session} email={email} isUnsavedRef={isUnsavedRef} />
       {session.status === "preparing" ? <AttendancePanel group={group} session={session} email={email} /> : null}
       {session.status === "drawn" ? <DrawnGame group={group} session={session} email={email} /> : null}
       <DrawnActions group={group} session={session} email={email} />
@@ -67,4 +74,13 @@ function Game({ group, id, email }: GameProps) {
       {isAdminRole(role) ? <CancelSession slug={slug} session={session} email={email} noticeRef={canceledRef} /> : null}
     </div>
   )
+}
+
+/** What was being chosen goes away with the part of the screen that is only for a game in progress. */
+function useLostChoice(status: GameSessionStatus | undefined, isUnsavedRef: RefObject<boolean>): void {
+  useEffect(() => {
+    if (!status || status === "in_progress") return
+    if (isUnsavedRef.current) toast.info(lostChoiceText(status))
+    isUnsavedRef.current = false
+  }, [status, isUnsavedRef])
 }

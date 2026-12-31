@@ -31,8 +31,12 @@ export class FinishMatch {
   /** A match that already ended stays as it was saved, whoever asks. */
   async execute({
     role,
+    userId,
     ...ref
-  }: MatchRef & { readonly role: GroupRole }): Promise<void> {
+  }: MatchRef & {
+    readonly role: GroupRole
+    readonly userId: string
+  }): Promise<void> {
     const hasChanged = await this.transactions.run(async () => {
       const session = await this.sessions.lock(ref)
       const match = session && (await this.matches.findMatch(ref))
@@ -51,10 +55,13 @@ export class FinishMatch {
       const roster = await this.rosters.read(ref)
       const score = scoreOf(await this.events.listEvents(ref), match)
       const status = statusAfterEnd(match.number, roster.teams.length, score)
+      await this.writer.endMatch(ref, {
+        status,
+        endedAt: new Date(endedAt),
+        endedBy: userId,
+      })
       if (status === "finished") {
         await this.closer.close(ref, { clock, endedAt, roster })
-      } else {
-        await this.writer.endMatch(ref, { status, endedAt: new Date(endedAt) })
       }
       return true
     })

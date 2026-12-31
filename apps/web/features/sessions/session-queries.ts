@@ -47,6 +47,7 @@ export const matchesKey = (slug: string, sessionId: string) => [...sessionsKey(s
 export const matchKey = (slug: string, sessionId: string, matchId: string) =>
   [...matchesKey(slug, sessionId), matchId] as const
 export const attendanceKey = (slug: string, id: string) => [...sessionsKey(slug), "attendance", id] as const
+export const nextMatchKey = (slug: string, id: string) => [...sessionsKey(slug), "next-match", id] as const
 
 /** The game of the tab Jogo, and what a new one would have. */
 export function currentSessionQuery(slug: string) {
@@ -116,7 +117,12 @@ export function useRereadSession(slug: string, id: string, email: string, unsave
 
 /** Wherever a session is kept, without its matches. */
 export function sessionKeys(slug: string, id: string): QueryKey[] {
-  return [sessionQuery(slug, id).queryKey, attendanceKey(slug, id), currentSessionQuery(slug).queryKey]
+  return [
+    sessionQuery(slug, id).queryKey,
+    attendanceKey(slug, id),
+    nextMatchKey(slug, id),
+    currentSessionQuery(slug).queryKey,
+  ]
 }
 
 /** For what changes the session without telling how it is now. */
@@ -238,6 +244,7 @@ async function storeSession(queryClient: QueryClient, slug: string, session: Tim
   if (!isStillSignedIn(queryClient, sender)) return
   queryClient.setQueryData(queryKey, session)
   void queryClient.invalidateQueries({ queryKey: attendanceKey(slug, session.id) })
+  void queryClient.invalidateQueries({ queryKey: nextMatchKey(slug, session.id) })
   if (isOpen(session.status)) void queryClient.invalidateQueries({ queryKey: currentSessionQuery(slug).queryKey })
   else forgetCurrentSession(queryClient, slug)
 }

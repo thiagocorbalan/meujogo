@@ -23,6 +23,7 @@ import { AUTHORIZE_GROUP_MEMBER } from "../../kernel/group-access.js"
 import { hasMinimumRole, type GroupRole } from "../../kernel/group-role.js"
 import { IMAGE_STORE } from "../../kernel/image-store.js"
 import { LIVE_UPDATES } from "../../kernel/live-updates.js"
+import { READ_SNAPSHOT } from "../../kernel/read-snapshot.js"
 import {
   AFTER_COMMIT,
   TRANSACTION_RUNNER,
@@ -192,6 +193,7 @@ beforeEach(async () => {
   const shared = [
     { provide: DATABASE, useValue: null },
     { provide: TRANSACTION_RUNNER, useValue: null },
+    { provide: READ_SNAPSHOT, useValue: null },
     { provide: AFTER_COMMIT, useValue: null },
     { provide: IMAGE_STORE, useValue: null },
     { provide: VENUE_VESTS, useValue: null },

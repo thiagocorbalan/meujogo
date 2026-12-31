@@ -90,6 +90,17 @@ describe("suggestNextMatch in two_in_a_row", () => {
     ])
   })
 
+  it("who wins the first match stays, whoever was chosen to", () => {
+    const first = { ...match("RB", "R wins"), stayingTeamId: "B" }
+    expect(
+      suggestNextMatch({
+        mode: "two_in_a_row",
+        teams: teams("RBG"),
+        matches: [first],
+      })
+    ).toMatchObject({ teamAId: "R", teamBId: "G", reason: "loser_leaves" })
+  })
+
   it("RN-092 RN-093: 6 teams", () => {
     expectNight("two_in_a_row", teams("RBGYWK"), [
       ["RB", "draw, R stays", "RxG, waiting YWKB, chosen_stays"],

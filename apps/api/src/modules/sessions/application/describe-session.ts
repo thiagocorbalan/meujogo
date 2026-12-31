@@ -1,7 +1,6 @@
-import { scoreOf } from "@meujogo/engines"
+import { awaitsNextMatch, scoreOf } from "@meujogo/engines"
 import {
   lastFinishedAtOf,
-  openMatchOf,
   type MatchSummary,
   type Score,
 } from "../domain/match.js"
@@ -77,14 +76,12 @@ export class DescribeSession {
   }
 
   private describeChangeover(
-    { status, config, plannedMatches }: Session,
+    session: Session,
     matches: readonly MatchSummary[]
   ): Changeover | null {
     const isAwaited =
-      status === "in_progress" &&
-      config.changeoverEnabled &&
-      matches.length < plannedMatches &&
-      !openMatchOf(matches)
+      session.config.changeoverEnabled &&
+      awaitsNextMatch({ ...session, matches })
     const lastFinishedAt = lastFinishedAtOf(matches)
     return isAwaited && lastFinishedAt
       ? { lastFinishedAt, serverNow: this.now() }

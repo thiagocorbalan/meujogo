@@ -390,6 +390,7 @@ describe("DrizzlePlayerRepository by id (RN-002)", () => {
     "attendance_player_fk",
     "player_injury_player_fk",
     "match_player_player_fk",
+    "rotation_move_player_out_fk",
   ])(
     "does not delete who is still in %s: it is history (RN-004)",
     async (constraint) => {

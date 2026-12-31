@@ -119,8 +119,12 @@ export type {
   LeftoverRotationRefusal,
   LeftoverRotationRefused,
 } from "./rotation/apply-leftover-rotation.ts"
+export { awaitsNextMatch } from "./rotation/awaits-next-match.ts"
+export type { SessionProgress } from "./rotation/awaits-next-match.ts"
 export { canFormTeam } from "./rotation/can-form-team.ts"
 export type { CanFormTeamInput } from "./rotation/can-form-team.ts"
+export { changeoverEnd } from "./rotation/changeover-end.ts"
+export type { ChangeoverEndInput } from "./rotation/changeover-end.ts"
 export { leftoverRotation } from "./rotation/leftover-rotation.ts"
 export type {
   LeftoverPolicy,

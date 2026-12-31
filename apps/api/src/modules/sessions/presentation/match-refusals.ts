@@ -13,6 +13,8 @@ const TEXTS: FieldTexts = {
   ...CLOCK_FIELD_TEXTS,
   teamAId: TEAM_GONE,
   teamBId: TEAM_GONE,
+  teamId: "Esse time não jogou essa partida.",
+  leavingPlayerIds: "Escolha só quem está no time que recebe a fila.",
 }
 
 /** Answers a refused request as any other invalid field of the body. */

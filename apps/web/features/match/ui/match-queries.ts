@@ -72,6 +72,17 @@ export async function storeMatch(
   invalidateSession(queryClient, place.slug, place.sessionId)
 }
 
+/** The match as it is now, and not through a read that started before what changed it. */
+export async function rereadMatch(
+  queryClient: QueryClient,
+  place: MatchPlace,
+  options: { retry?: false } = {}
+): Promise<ReceivedMatch | null> {
+  const query = matchQuery(place)
+  await queryClient.cancelQueries({ queryKey: query.queryKey })
+  return queryClient.fetchQuery({ ...query, staleTime: 0, ...options })
+}
+
 function newestOf(shown: ReceivedMatch | null | undefined, arrived: ReceivedMatch | null): ReceivedMatch | null {
   return shown && arrived ? newestMatch(shown, arrived) : arrived
 }

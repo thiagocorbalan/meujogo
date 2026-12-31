@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { databaseAnswering } from "../../../testing/fake-database.js"
+import { UnauthenticatedError } from "../../../kernel/domain-error.js"
 import { MatchInProgressError } from "../domain/match-errors.js"
 import { SessionInProgressError } from "../domain/session-errors.js"
 import { DrizzleMatches } from "./drizzle-matches.js"
@@ -126,20 +127,6 @@ describe("DrizzleMatches: writing", () => {
     expect(queries[0]?.params.at(-1)).toBe("group_1")
   })
 
-  it("saves who stays only in that match of the group", async () => {
-    const { matches, queries } = using()
-
-    await matches.saveAdvancingTeam(ref, "team_1")
-
-    expect(queries[0]?.text).toMatch(
-      /^update "match" set "advancing_team_id" = \$1/
-    )
-    expect(queries[0]?.params[0]).toBe("team_1")
-    expect(queries[0]?.params.slice(-3)).toEqual([
-      ...["group_1", "session_1", "match_1"],
-    ])
-  })
-
   it("starts only the session of the group (RN-002)", async () => {
     const { matches, queries } = using()
 
@@ -155,12 +142,53 @@ describe("DrizzleMatches: writing", () => {
   it("ends the match, and closes only who is on the field", async () => {
     const { matches, queries } = using()
 
-    await matches.endMatch(ref, { status: "finished", endedAt: LATER })
+    await matches.endMatch(ref, {
+      status: "finished",
+      endedAt: LATER,
+      endedBy: "ana",
+    })
     await matches.closeParticipations(ref, 600)
 
     const [match, players] = queries
     expect(match?.params.slice(-3)).toEqual(["group_1", "session_1", "match_1"])
     expect(players?.text).toContain(`"match_player"."left_at_s" is null)`)
     expect(players?.params[0]).toBe(600)
+  })
+
+  it("keeps who ended the match, and forgets it with the end", async () => {
+    const { matches, queries } = using()
+
+    await matches.endMatch(ref, {
+      status: "awaiting_tiebreak",
+      endedAt: LATER,
+      endedBy: "ana",
+    })
+    await matches.reopenMatch(ref)
+    await matches.settleMatch(ref, "team_1")
+
+    const [ended, reopened, settled] = queries
+    expect(ended?.text).toContain(`"ended_by" = `)
+    expect(ended?.params).toContain("ana")
+    expect(reopened?.text).toMatch(/"ended_at" = \$\d+, "ended_by" = \$\d+/)
+    expect(reopened?.params.slice(0, 3)).toEqual(["in_progress", null, null])
+    expect(settled?.text).not.toContain("ended_")
+    expect(settled?.params.slice(0, 2)).toEqual(["finished", "team_1"])
+    for (const { params } of queries) {
+      expect(params.slice(-3)).toEqual(["group_1", "session_1", "match_1"])
+    }
+  })
+
+  it("takes an account deleted meanwhile for a session that is over", async () => {
+    const end = {
+      status: "finished",
+      endedAt: LATER,
+      endedBy: "ana",
+    } as const
+    await expect(
+      refusing("match_ended_by_user_id_fk", "23503").endMatch(ref, end)
+    ).rejects.toBeInstanceOf(UnauthenticatedError)
+    await expect(
+      refusing("another_fk", "23503").endMatch(ref, end)
+    ).rejects.not.toBeInstanceOf(UnauthenticatedError)
   })
 })

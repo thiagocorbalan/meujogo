@@ -16,6 +16,7 @@ import { AUTHORIZE_GROUP_MEMBER } from "../kernel/group-access.js"
 import { hasMinimumRole, type GroupRole } from "../kernel/group-role.js"
 import { IMAGE_STORE } from "../kernel/image-store.js"
 import { LIVE_UPDATES } from "../kernel/live-updates.js"
+import { READ_SNAPSHOT } from "../kernel/read-snapshot.js"
 import {
   AFTER_COMMIT,
   TRANSACTION_RUNNER,
@@ -38,6 +39,10 @@ import {
 import { OPEN_GAMES_READER } from "../modules/sessions/application/ports/open-games-reader.js"
 import { PLAYER_ATTRIBUTES_READER } from "../modules/sessions/application/ports/player-attributes-reader.js"
 import { PLAYER_REGISTRY } from "../modules/sessions/application/ports/player-registry.js"
+import {
+  ROTATION_READER,
+  ROTATION_WRITER,
+} from "../modules/sessions/application/ports/rotation-store.js"
 import { SESSION_FINDER } from "../modules/sessions/application/ports/session-finder.js"
 import {
   OPEN_SESSIONS_LOCK,
@@ -71,6 +76,10 @@ export async function openSessionsApp(
   const shared = [
     { provide: DATABASE, useValue: null },
     { provide: TRANSACTION_RUNNER, useValue: store },
+    {
+      provide: READ_SNAPSHOT,
+      useValue: { inSnapshot: (work: () => unknown) => work() },
+    },
     { provide: AFTER_COMMIT, useValue: store },
     { provide: VENUE_VESTS, useValue: store.venueVests },
     {
@@ -159,6 +168,8 @@ export async function openSessionsApp(
     MATCH_EVENT_READER,
     MATCH_EVENT_WRITER,
     GOAL_HISTORY,
+    ROTATION_READER,
+    ROTATION_WRITER,
   ]) {
     builder.overrideProvider(port).useValue(store)
   }

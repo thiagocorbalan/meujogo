@@ -1,6 +1,9 @@
 import { and, asc, eq, isNull, type SQL } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
-import { isUniqueViolation } from "../../../db/postgres-error.js"
+import {
+  isForeignKeyViolation,
+  isUniqueViolation,
+} from "../../../db/postgres-error.js"
 import {
   MATCH_NUMBER_KEY,
   OPEN_MATCH_KEY,
@@ -9,7 +12,9 @@ import {
   match,
   matchPause,
   matchPlayer,
+  user,
 } from "../../../db/schema/index.js"
+import { UnauthenticatedError } from "../../../kernel/domain-error.js"
 import type {
   MatchEnd,
   MatchReader,
@@ -22,6 +27,7 @@ import type { SessionRef } from "../application/session-ref.js"
 import { MatchInProgressError } from "../domain/match-errors.js"
 import type { Match, MatchPause, MatchSummary } from "../domain/match.js"
 import { SessionInProgressError } from "../domain/session-errors.js"
+import { isMatch } from "./match-scope.js"
 import { isSession } from "./session-rows.js"
 
 const MATCH_COLUMNS = {
@@ -31,9 +37,12 @@ const MATCH_COLUMNS = {
   teamAId: match.teamAId,
   teamBId: match.teamBId,
   advancingTeamId: match.advancingTeamId,
+  queueTeamId: match.queueTeamId,
   startedAt: match.startedAt,
   endedAt: match.endedAt,
 }
+
+const ENDED_BY_KEY = "match_ended_by_user_id_fk"
 
 export class DrizzleMatches implements MatchReader, MatchWriter {
   constructor(private readonly db: Database) {}
@@ -50,8 +59,12 @@ export class DrizzleMatches implements MatchReader, MatchWriter {
     // Read after the end of the match, a pause that the end closed would seem to be in a running one.
     const pauses = await this.listPauses(ref)
     const [found] = await this.db
-      .select(MATCH_COLUMNS)
+      .select({
+        ...MATCH_COLUMNS,
+        endedBy: { userId: user.id, accountName: user.name },
+      })
       .from(match)
+      .leftJoin(user, eq(user.id, match.endedBy))
       .where(isMatch(ref))
     return found ? { ...found, pauses } : null
   }
@@ -120,15 +133,39 @@ export class DrizzleMatches implements MatchReader, MatchWriter {
       })
   }
 
-  async endMatch(ref: MatchRef, { status, endedAt }: MatchEnd): Promise<void> {
-    await this.db.update(match).set({ status, endedAt }).where(isMatch(ref))
+  async endMatch(
+    ref: MatchRef,
+    { status, endedAt, endedBy }: MatchEnd
+  ): Promise<void> {
+    try {
+      await this.db
+        .update(match)
+        .set({ status, endedAt, endedBy })
+        .where(isMatch(ref))
+    } catch (error) {
+      // The account was deleted while its request was on the way.
+      if (isForeignKeyViolation(error, ENDED_BY_KEY)) {
+        throw new UnauthenticatedError()
+      }
+      throw error
+    }
   }
 
-  async saveAdvancingTeam(
+  async settleMatch(
     ref: MatchRef,
-    advancingTeamId: string
+    advancingTeamId: string | null
   ): Promise<void> {
-    await this.db.update(match).set({ advancingTeamId }).where(isMatch(ref))
+    await this.db
+      .update(match)
+      .set({ status: "finished", advancingTeamId })
+      .where(isMatch(ref))
+  }
+
+  async reopenMatch(ref: MatchRef): Promise<void> {
+    await this.db
+      .update(match)
+      .set({ status: "in_progress", endedAt: null, endedBy: null })
+      .where(isMatch(ref))
   }
 
   async closeParticipations(ref: MatchRef, leftAtS: number): Promise<void> {
@@ -171,14 +208,6 @@ export class DrizzleMatches implements MatchReader, MatchWriter {
       throw error
     }
   }
-}
-
-function isMatch({ groupId, sessionId, matchId }: MatchRef): SQL | undefined {
-  return and(
-    eq(match.groupId, groupId),
-    eq(match.sessionId, sessionId),
-    eq(match.id, matchId)
-  )
 }
 
 function isInMatch({ groupId, sessionId, matchId }: MatchRef): SQL | undefined {

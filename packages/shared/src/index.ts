@@ -233,7 +233,11 @@ export {
   type TransferOwnershipRequest,
   type UpdateMemberRequest,
 } from "./members.ts"
-export { MAX_PAUSES, MAX_PLAYED_SECONDS } from "./played-seconds.ts"
+export {
+  MAX_PAUSES,
+  MAX_PLAYED_SECONDS,
+  MAX_REQUESTED_PAUSES,
+} from "./played-seconds.ts"
 export {
   MAX_BATCH_NAMES,
   MAX_NICKNAME,
@@ -278,6 +282,24 @@ export {
   type UpdateMyPlayerRequest,
   type UpdatePlayerRequest,
 } from "./players.ts"
+export {
+  formTeamRequestSchema,
+  nextMatchReasonSchema,
+  nextMatchSchema,
+  nextMatchStepSchema,
+  queueTeamRequestSchema,
+  rotationRequestSchema,
+  tiebreakRequestSchema,
+  wrongLeavingCountErrorSchema,
+  type FormTeamRequest,
+  type NextMatch,
+  type NextMatchReason,
+  type NextMatchStep,
+  type QueueTeamRequest,
+  type RotationRequest,
+  type TiebreakRequest,
+  type WrongLeavingCountError,
+} from "./rotation.ts"
 export {
   createSessionRequestSchema,
   currentSessionResponseSchema,

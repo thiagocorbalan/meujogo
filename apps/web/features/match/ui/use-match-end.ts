@@ -1,0 +1,52 @@
+import { useEffect, useRef } from "react"
+import { useRouter } from "next/navigation"
+import { toast } from "@meujogo/ui/components/ui/sonner"
+import { nextMatchPath } from "../../sessions/session-paths"
+import type { ReceivedMatch } from "../application/match-gateway"
+import type { MatchPlace } from "./match-queries"
+import { endedText } from "./match-texts"
+
+type MatchEndOptions = {
+  place: MatchPlace
+  /** As the server last gave it. */
+  match: ReceivedMatch
+  /** Whether it was read since the screen opened, and is not just what was kept from before. */
+  isRead: boolean
+  isOperator: boolean
+  /** While there is something open that leaving would throw away. */
+  isHeld: boolean
+}
+
+/** For who operates the match: tells who else ended it, and leads to what comes next once it is over. */
+export function useMatchEnd({ place: { slug, sessionId }, match, isRead, isOperator, isHeld }: MatchEndOptions) {
+  const router = useRouter()
+  const path = nextMatchPath(slug, sessionId)
+  /** A match that was already over when the screen opened did not end here. */
+  const seen = useRef<ReceivedMatch | null>(null)
+  const isLeaving = useRef(false)
+  const isEndingHere = useRef(false)
+
+  useEffect(() => {
+    if (!isRead) return
+    const before = seen.current
+    seen.current = match
+    if (before && isOperator) {
+      const hasEndedNow = match.endedAt !== null && match.endedAt !== before.endedAt
+      // Without a name, nobody else can be told apart from who ended it here.
+      const isMine = match.endedBy ? match.endedBy.isMe : isEndingHere.current
+      if (hasEndedNow && !isMine) toast.info(endedText(match))
+      if (before.status !== "finished" && match.status === "finished") isLeaving.current = true
+    }
+    if (!isLeaving.current || isHeld) return
+    isLeaving.current = false
+    router.replace(path)
+  }, [match, isRead, isOperator, isHeld, router, path])
+
+  return {
+    /** Whoever ends the match saw it being played, even if it was not read since the screen opened. */
+    noteEnding() {
+      seen.current ??= match
+      isEndingHere.current = true
+    },
+  }
+}

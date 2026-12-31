@@ -1,6 +1,6 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import type { GroupSummary } from "@meujogo/shared"
@@ -12,6 +12,7 @@ import { LoadError } from "../../group-shell/load-error"
 import { isAdminRole } from "../../group-shell/roles"
 import { useCurrentGroup } from "../../group-shell/use-current-group"
 import { SessionNotFound } from "../../sessions/session-not-found"
+import { TIEBREAK_TEXT } from "../../sessions/next-match-texts"
 import { sessionPath } from "../../sessions/session-paths"
 import { isOperatorRole } from "../../sessions/session-roles"
 import { canCompleteAssist } from "../application/can-complete-assist"
@@ -24,6 +25,8 @@ import { MatchHeader, MatchMenu, MatchTop } from "./match-top"
 import { NightPending } from "./night-pending"
 import { ScoreTab } from "./score-tab"
 import { TableTab } from "./table-tab"
+import { TiebreakDialog } from "./tiebreak-dialog"
+import { useMatchEnd } from "./use-match-end"
 import { useOpenMatch, type OpenMatchView, type OpenNight } from "./use-open-match"
 import { useScoring } from "./use-scoring"
 
@@ -59,13 +62,24 @@ type LiveMatchProps = OpenMatchProps & { view: OpenMatchView; night: OpenNight }
 
 function LiveMatch({ place, group: { name, role }, email, view, night }: LiveMatchProps) {
   const session = night.data
-  const { match, assistsEnabled, submit } = view
+  const { match, confirmed, isRead, assistsEnabled, submit } = view
   const scoring = useScoring({ match, assistsEnabled, submit })
   const gamePath = sessionPath(place.slug, place.sessionId)
   const isOperator = isOperatorRole(role)
   const isOperated = isOperator && match.status === "in_progress"
+  const isTied = match.status === "awaiting_tiebreak"
+  const [isCorrecting, setIsCorrecting] = useState(false)
+  const [isAskingAssist, setIsAskingAssist] = useState(false)
+  const isHeld = isCorrecting || isAskingAssist
+  const tiebreakRef = useRef<HTMLDivElement>(null)
+  const { noteEnding } = useMatchEnd({ place, match: confirmed, isRead, isOperator, isHeld })
   const { tab, open } = useMatchTab(isOperated ? ["score", "timeline", "table"] : ["timeline", "table"])
   const toggleClock = () => submit({ type: openPauseOf(match) ? "resume" : "pause" })
+
+  const finish: typeof submit = (...asked) => {
+    noteEnding()
+    return submit(...asked)
+  }
 
   const header = (
     <MatchHeader
@@ -81,6 +95,8 @@ function LiveMatch({ place, group: { name, role }, email, view, night }: LiveMat
       place={place}
       email={email}
       view={view}
+      onCorrecting={setIsCorrecting}
+      onAskingAssist={setIsAskingAssist}
       canCorrect={isAdminRole(role) && session?.status === "in_progress"}
       canComplete={(event) =>
         canCompleteAssist(event, {
@@ -105,6 +121,11 @@ function LiveMatch({ place, group: { name, role }, email, view, night }: LiveMat
 
   return (
     <MatchFrame top={<MatchTop match={match} header={header} onToggleClock={isOperated ? toggleClock : undefined} />}>
+      {isTied && !isOperator ? (
+        <p role="status" className="text-center text-sm font-medium text-muted-foreground">
+          {TIEBREAK_TEXT}
+        </p>
+      ) : null}
       <MatchTabs
         tab={tab}
         onOpen={open}
@@ -122,8 +143,17 @@ function LiveMatch({ place, group: { name, role }, email, view, night }: LiveMat
       {isOperator ? (
         // Its question outlives the tab, which goes away with the end of the match.
         <div hidden={tab !== "score"}>
-          <FinishMatch place={place} role={role} match={match} submit={submit} />
+          <FinishMatch slug={place.slug} role={role} match={match} submit={finish} outcomeRef={tiebreakRef} />
         </div>
+      ) : null}
+      {isOperator ? (
+        <TiebreakDialog
+          place={place}
+          email={email}
+          match={confirmed}
+          isOpen={isTied && !isHeld}
+          popupRef={tiebreakRef}
+        />
       ) : null}
     </MatchFrame>
   )

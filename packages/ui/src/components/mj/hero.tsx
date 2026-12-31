@@ -59,7 +59,7 @@ function HeroAction({ variant = "filled", className, type = "button", ...props }
       type={type}
       data-slot="hero-action"
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 font-body outline-none transition-[background-color,transform] duration-150 focus-visible:ring-3 focus-visible:ring-ring active:translate-y-px disabled:opacity-60 [&_svg]:size-5",
+        "inline-flex items-center justify-center gap-1.5 font-body outline-none transition-[background-color,transform] duration-150 focus-visible:ring-3 focus-visible:ring-ring active:not-aria-disabled:translate-y-px disabled:opacity-60 aria-disabled:cursor-default aria-disabled:opacity-60 [&_svg]:size-5",
         ACTION_VARIANTS[variant],
         className
       )}

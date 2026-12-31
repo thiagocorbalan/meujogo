@@ -3,6 +3,7 @@ import { ConfigService } from "@nestjs/config"
 import { drizzle } from "drizzle-orm/node-postgres"
 import { Pool } from "pg"
 import type { Env } from "../config/env.js"
+import { READ_SNAPSHOT } from "../kernel/read-snapshot.js"
 import {
   AFTER_COMMIT,
   TRANSACTION_RUNNER,
@@ -57,5 +58,6 @@ export const databaseProviders: Provider[] = [
     useFactory: ({ database }: DatabaseTransactions): Database => database,
   },
   { provide: TRANSACTION_RUNNER, useExisting: DatabaseTransactions },
+  { provide: READ_SNAPSHOT, useExisting: DatabaseTransactions },
   { provide: AFTER_COMMIT, useExisting: DatabaseTransactions },
 ]

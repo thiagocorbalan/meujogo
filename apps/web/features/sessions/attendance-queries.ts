@@ -21,7 +21,7 @@ import { isNotFound } from "../group-shell/group-queries"
 import { displayName } from "../players/player-names"
 import { refreshPlayers } from "../players/player-queries"
 import { expectedStatus, type AttendanceChange } from "./attendance-choices"
-import { attendanceKey, refreshAfterRefusal, sessionPathOf, sessionQuery } from "./session-queries"
+import { attendanceKey, nextMatchKey, refreshAfterRefusal, sessionPathOf, sessionQuery } from "./session-queries"
 
 export type AttendanceWrite = { player: AttendancePlayer; change: AttendanceChange }
 
@@ -86,12 +86,17 @@ export function useSaveAttendance(slug: string, id: string, email: string): (wri
       return sendWrite(sessionPathOf(slug, id), write)
     },
     networkMode: "always",
-    onSuccess: async (saved, { sender }) => {
+    onSuccess: async (saved, { sender, player, change }) => {
       // Canceling would stop what the next account is reading.
       if (!isStillSignedIn(queryClient, sender)) return
       await queryClient.cancelQueries({ queryKey: attendanceQuery(slug, id).queryKey })
       if (!isStillSignedIn(queryClient, sender)) return
       storeAttendance(queryClient, slug, id, saved)
+      const isPlaying = queryClient.getQueryData(sessionQuery(slug, id).queryKey)?.status === "in_progress"
+      const isQueued = saved.players.some(({ id: savedId, status }) => savedId === player.id && status === "queued")
+      if (isPlaying && isQueued && "status" in change && change.status === "confirmed") {
+        toast.success(`${displayName(player)} chegou e foi para o fim da fila.`)
+      }
       // An injury, and the end of one, also change the player.
       refreshPlayers(queryClient, slug)
       refreshTeams(queryClient, slug, id)
@@ -136,7 +141,9 @@ function storeAttendance(queryClient: QueryClient, slug: string, id: string, sav
 /** Once the teams are drawn, the attendance also changes who is in them. */
 function refreshTeams(queryClient: QueryClient, slug: string, id: string): void {
   const { queryKey } = sessionQuery(slug, id)
-  if (queryClient.getQueryData(queryKey)?.status !== "preparing") void queryClient.invalidateQueries({ queryKey })
+  if (queryClient.getQueryData(queryKey)?.status === "preparing") return
+  void queryClient.invalidateQueries({ queryKey })
+  void queryClient.invalidateQueries({ queryKey: nextMatchKey(slug, id) })
 }
 
 function refusalText(error: Error): string {

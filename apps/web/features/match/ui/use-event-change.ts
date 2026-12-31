@@ -12,7 +12,7 @@ import type { ReceivedMatch } from "../application/match-gateway"
 import { createRequestIds, type RequestIds } from "../application/request-ids"
 import { keptOf } from "./kept-of"
 import { REFUSAL_TEXTS } from "./match-errors"
-import { matchPathOf, matchQuery, storeMatch, type MatchPlace } from "./match-queries"
+import { matchPathOf, rereadMatch, storeMatch, type MatchPlace } from "./match-queries"
 import { changedText, CHANGED_ELSEWHERE_TEXT, EARLIER_LANDED_TEXT, unchangedText } from "./match-texts"
 
 type EventChangeOptions = {
@@ -91,9 +91,7 @@ async function sendChange(
 }
 
 async function readMatch(queryClient: QueryClient, place: MatchPlace): Promise<ReceivedMatch> {
-  const query = matchQuery(place)
-  await queryClient.cancelQueries({ queryKey: query.queryKey })
-  const match = await queryClient.fetchQuery({ ...query, staleTime: 0 })
+  const match = await rereadMatch(queryClient, place)
   if (!match) throw refusal("not_found", REFUSAL_TEXTS.not_found)
   return match
 }

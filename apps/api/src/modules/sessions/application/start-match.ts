@@ -7,10 +7,11 @@ import {
   requireStartable,
   type MatchTeams,
 } from "../domain/match.js"
+import { requireRotationDone } from "../domain/next-match.js"
+import type { BetweenMatchesReader } from "./between-matches.js"
 import type { MatchGoalkeepers } from "./match-goalkeepers.js"
 import { lineupOf } from "./match-lineup.js"
-import type { RosterReader } from "./ports/attendance-roster.js"
-import type { MatchReader, MatchRef, MatchWriter } from "./ports/match-store.js"
+import type { MatchRef, MatchWriter } from "./ports/match-store.js"
 import type { SessionLock } from "./ports/session-lock.js"
 import type { SessionRef } from "./session-ref.js"
 import { measureTeams } from "./session-roster.js"
@@ -20,9 +21,8 @@ export class StartMatch {
   constructor(
     private readonly transactions: TransactionRunner,
     private readonly sessions: SessionLock,
-    private readonly rosters: RosterReader,
+    private readonly between: BetweenMatchesReader,
     private readonly goalkeepers: MatchGoalkeepers,
-    private readonly matches: MatchReader,
     private readonly writer: MatchWriter,
     private readonly now: () => Date,
     private readonly updates: LiveUpdates
@@ -37,9 +37,13 @@ export class StartMatch {
     const started = await this.transactions.run(async () => {
       const session = await this.sessions.lock(ref)
       if (!session) throw new NotFoundError()
-      const played = await this.matches.listMatches(ref)
+      const {
+        matches: played,
+        roster,
+        step,
+      } = await this.between.read(ref, session)
       requireStartable(session, played, teams)
-      const roster = await this.rosters.read(ref)
+      requireRotationDone(step)
       const goneTeam = teamOutsideSession(teams, roster)
       if (goneTeam) throw new InvalidMatchRequestError(goneTeam)
       requirePlayersInTeams(

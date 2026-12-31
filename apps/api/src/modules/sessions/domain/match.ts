@@ -9,6 +9,7 @@ import {
   SameTeamError,
   TooManyEventsError,
   TooManyPausesError,
+  TooManyReopeningsError,
 } from "./match-errors.js"
 import { InvalidTransitionError } from "./session-errors.js"
 import { takesIntoTeams, type SessionStatus } from "./session-status.js"
@@ -33,6 +34,8 @@ export interface MatchSummary extends MatchTeams {
   readonly status: MatchStatus
   /** Who was chosen to stay after a draw. */
   readonly advancingTeamId: string | null
+  /** After a draw, the team that receives the queue. */
+  readonly queueTeamId: string | null
   readonly startedAt: Date
   readonly endedAt: Date | null
 }
@@ -45,7 +48,14 @@ export interface MatchPause {
   readonly resumeReceivedAt: Date | null
 }
 
+export interface MatchEnder {
+  readonly userId: string
+  readonly accountName: string
+}
+
 export interface Match extends MatchSummary {
+  /** `null` also when that account was deleted. */
+  readonly endedBy: MatchEnder | null
   readonly pauses: readonly MatchPause[]
 }
 
@@ -76,6 +86,14 @@ export function requirePlayersInTeams(
 
 export function requirePausesWithinLimit(count: number, limit: number): void {
   if (count > limit) throw new TooManyPausesError()
+}
+
+/** Each one adds a pause, and every device reads all of them. */
+export function requireReopeningWithinLimit(
+  pauseCount: number,
+  limit: number
+): void {
+  if (pauseCount >= limit) throw new TooManyReopeningsError()
 }
 
 export function requireEventsWithinLimit(count: number): void {
@@ -117,6 +135,15 @@ export function statusAfterEnd(
   const needsTiebreak =
     matchNumber === 1 && teamCount >= TEAMS_FOR_TIEBREAK && a === b
   return needsTiebreak ? "awaiting_tiebreak" : "finished"
+}
+
+/** `null` in a draw. */
+export function winnerOf(
+  { teamAId, teamBId }: MatchTeams,
+  { a, b }: Score
+): string | null {
+  if (a === b) return null
+  return a > b ? teamAId : teamBId
 }
 
 export function openMatchOf(

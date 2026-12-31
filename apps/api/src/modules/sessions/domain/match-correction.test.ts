@@ -87,6 +87,7 @@ describe("advancingAfterCorrection", () => {
     teamAId: "yellow",
     teamBId: "red",
     advancingTeamId: null,
+    queueTeamId: null,
     startedAt: new Date(0),
     endedAt: new Date(1),
   }

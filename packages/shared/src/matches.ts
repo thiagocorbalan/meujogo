@@ -61,6 +61,11 @@ export const matchSchema = z.object({
   startedAt: z.iso.datetime(),
   /** `null` while the match is played. */
   endedAt: z.iso.datetime().nullable(),
+  /**
+   * Who ended it, by the name shown in the group. `null` while the match is
+   * played, or when nobody knows any more.
+   */
+  endedBy: z.object({ name: z.string().min(1), isMe: z.boolean() }).nullable(),
   pauses: z.array(matchPauseSchema),
   /** In the order that the server recorded them, without the voided ones. */
   events: z.array(matchEventSchema),

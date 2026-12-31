@@ -10,7 +10,7 @@ export interface MatchToClose {
   readonly roster: Roster
 }
 
-/** Leaves the match finished, with no open pause, nobody on the field and no improvised goalkeeper. */
+/** What a match that is over leaves behind. While the tiebreak is awaited, it may still go on. */
 export class MatchCloser {
   constructor(
     private readonly writer: MatchWriter,
@@ -21,10 +21,6 @@ export class MatchCloser {
     ref: MatchRef,
     { clock, endedAt, roster }: MatchToClose
   ): Promise<void> {
-    await this.writer.endMatch(ref, {
-      status: "finished",
-      endedAt: new Date(endedAt),
-    })
     await this.closePause(ref, clock, endedAt)
     await this.writer.closeParticipations(ref, playedSeconds(clock, endedAt))
     await this.goalkeepers.releaseImprovised(ref, roster)

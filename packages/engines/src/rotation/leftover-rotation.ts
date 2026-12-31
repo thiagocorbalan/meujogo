@@ -1,3 +1,4 @@
+import { assertTeamsOfTheSession } from "../field-teams.ts"
 import { assertIntegerAtLeast, assertUniqueIds } from "../validation.ts"
 import { opponentOf } from "./finished-match.ts"
 import type { FinishedMatch } from "./types.ts"
@@ -11,9 +12,15 @@ const LEFTOVER_POLICIES = [
 
 export type LeftoverPolicy = (typeof LEFTOVER_POLICIES)[number]
 
+export interface TeamSize {
+  readonly id: string
+  readonly size: number
+}
+
 export interface LeftoverRotationInput {
   readonly policy: LeftoverPolicy
-  readonly teamCount: number
+  /** Every team of the session, as it is now. */
+  readonly teams: readonly TeamSize[]
   /** Player ids, from the first to enter to the last. */
   readonly queue: readonly string[]
   readonly playersPerTeam: number
@@ -44,21 +51,25 @@ export function leftoverRotation(
   input: LeftoverRotationInput
 ): LeftoverRotation {
   assertInput(input)
-  const { policy, teamCount, queue, playersPerTeam } = input
-  if (policy !== "rotate_loser" || teamCount !== 2 || queue.length === 0) {
+  const { policy, teams, queue, playersPerTeam } = input
+  if (policy !== "rotate_loser" || teams.length !== 2 || queue.length === 0) {
     return { status: "nothing_to_do" }
   }
 
   const teamId = receivingTeamOf(input)
   if (teamId === undefined) return { status: "queue_team_missing" }
 
-  const enteringPlayerIds = queue.slice(0, playersPerTeam)
+  // Nobody could choose as many to leave as enter in a team that is short.
+  const exchanged = Math.min(playersPerTeam, sizeOf(teams, teamId))
+  if (exchanged === 0) return { status: "nothing_to_do" }
+
+  const enteringPlayerIds = queue.slice(0, exchanged)
   return {
     status: "ready",
     teamId,
     enteringPlayerIds,
     leavingCount: enteringPlayerIds.length,
-    stillQueuedPlayerIds: queue.slice(playersPerTeam),
+    stillQueuedPlayerIds: queue.slice(exchanged),
   }
 }
 
@@ -71,9 +82,13 @@ function receivingTeamOf({
     : opponentOf(lastMatch, lastMatch.winnerId)
 }
 
+function sizeOf(teams: readonly TeamSize[], teamId: string): number {
+  return teams.find(({ id }) => id === teamId)?.size ?? 0
+}
+
 function assertInput({
   policy,
-  teamCount,
+  teams,
   queue,
   playersPerTeam,
   lastMatch,
@@ -82,11 +97,19 @@ function assertInput({
   if (!LEFTOVER_POLICIES.includes(policy)) {
     throw new RangeError(`unknown leftover policy: ${policy}`)
   }
-  assertIntegerAtLeast("teamCount", teamCount, 2)
+  assertIntegerAtLeast("teams", teams.length, 2)
+  assertUniqueIds("teams", teams)
+  for (const { id, size } of teams) {
+    assertIntegerAtLeast(`size of ${id}`, size, 0)
+  }
   assertIntegerAtLeast("playersPerTeam", playersPerTeam, 1)
   assertUniqueIds(
     "queue",
     queue.map((id) => ({ id }))
+  )
+  assertTeamsOfTheSession(
+    lastMatch,
+    teams.map(({ id }) => id)
   )
   assertFinishedMatch(lastMatch)
   if (queueTeamId !== undefined) {

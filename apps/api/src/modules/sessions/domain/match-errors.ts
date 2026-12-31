@@ -30,6 +30,10 @@ export class TooManyPausesError extends DomainError {
   readonly code = "too_many_pauses"
 }
 
+export class TooManyReopeningsError extends DomainError {
+  readonly code = "too_many_reopenings"
+}
+
 export class TooManyEventsError extends DomainError {
   readonly code = "too_many_events"
 }
@@ -59,7 +63,14 @@ export class OnlyAdminBeforeTimeError extends DomainError {
 }
 
 export type MatchRequestField =
-  "teamAId" | "teamBId" | "clientEventId" | "playedS" | "pausedForS" | "minuteS"
+  | "teamAId"
+  | "teamBId"
+  | "teamId"
+  | "leavingPlayerIds"
+  | "clientEventId"
+  | "playedS"
+  | "pausedForS"
+  | "minuteS"
 
 /** Something that a device in step with the server would not send. */
 export class InvalidMatchRequestError extends DomainError {

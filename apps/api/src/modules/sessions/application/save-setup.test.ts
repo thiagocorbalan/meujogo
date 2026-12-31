@@ -34,6 +34,7 @@ const teamOf = (id: string, colorName: string, position: number) => ({
   colorName,
   colorHex: `#00000${String(position)}`,
   position,
+  matchesBeforeCreation: null,
 })
 
 const KEEPER: RosterPlayer = {

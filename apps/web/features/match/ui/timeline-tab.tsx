@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import type { MatchEvent } from "@meujogo/shared"
 import { ListGroup } from "@meujogo/ui/components/mj/list"
 import { TimelineRow } from "@meujogo/ui/components/mj/timeline-row"
@@ -19,10 +19,20 @@ type TimelineTabProps = {
   onComplete: (goal: MatchEvent, assistPlayerId: string) => void
   canCorrect: (event: MatchEvent) => boolean
   onCorrect: (event: MatchEvent) => void
+  onAskingAssist: (isAsking: boolean) => void
 }
 
-export function TimelineTab({ match, canComplete, onComplete, canCorrect, onCorrect }: TimelineTabProps) {
+export function TimelineTab({ match, canComplete, onComplete, canCorrect, onCorrect, onAskingAssist }: TimelineTabProps) {
   const [goalId, setGoalId] = useState<string | null>(null)
+  // The sheet also closes by itself, when the goal is no longer in the match.
+  const goal = match.events.find(({ id }) => id === goalId)
+  const isAsking = goal !== undefined
+
+  useEffect(() => {
+    onAskingAssist(isAsking)
+    return () => onAskingAssist(false)
+  }, [onAskingAssist, isAsking])
+
   if (match.events.length === 0) {
     return <p className="py-6 text-center text-sm font-medium text-muted-foreground">Nenhum lance ainda.</p>
   }
@@ -42,7 +52,7 @@ export function TimelineTab({ match, canComplete, onComplete, canCorrect, onCorr
       </ListGroup>
       <AssistSheet
         match={match}
-        goal={match.events.find(({ id }) => id === goalId)}
+        goal={goal}
         onChoose={onComplete}
         onClose={() => setGoalId(null)}
       />

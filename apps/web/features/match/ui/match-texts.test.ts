@@ -3,7 +3,7 @@ import { CommandRefused, type GatewayCommand } from "../application/match-gatewa
 import { exampleMatch, idOf, PLAYERS } from "../application/testing/example"
 import { failureReason } from "../../courts/save-failure"
 import { toAppError } from "./match-errors"
-import { failureText } from "./match-texts"
+import { failureText, settledText } from "./match-texts"
 
 const GOAL_ID = idOf(50)
 const { ANA } = PLAYERS
@@ -20,4 +20,8 @@ test.each<[string, GatewayCommand, string]>([
   const reason = failureReason(toAppError(new CommandRefused("voided_event")))
 
   expect(failureText(match, { command, mayBeWritten: false }, reason)).toBe(text)
+})
+
+test("a match that may have gone on from here is not told as brought back by somebody else", () => {
+  expect(settledText({ status: "in_progress", advancingTeamId: null }, true)).toBe("A partida já voltou.")
 })

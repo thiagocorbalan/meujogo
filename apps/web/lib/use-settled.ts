@@ -1,6 +1,6 @@
 import { useState } from "react"
-import { deviceNow } from "../../../lib/device-clock"
-import { DOUBLE_TAP_MS } from "../application/create-match-commands"
+import { deviceNow } from "./device-clock"
+import { DOUBLE_TAP_MS } from "./double-tap"
 
 /**
  * What shows up under the finger that just tapped would take the second tap of a double one. The actions that go

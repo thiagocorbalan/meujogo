@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 import { VestAlreadyTakenError } from "./session-errors.js"
-import { requireDifferentColors, teamColorsOf } from "./team-colors.js"
+import {
+  nextFreeColor,
+  requireDifferentColors,
+  teamColorsOf,
+} from "./team-colors.js"
 
 const YELLOW = { name: "Amarelo", hex: "#F2C200" }
 const RED = { name: "Vermelho", hex: "#D93636" }
@@ -74,5 +78,33 @@ describe("requireDifferentColors (RN-048)", () => {
         details: { teamName: "Time Amarelo" },
       })
     )
+  })
+})
+
+describe("nextFreeColor", () => {
+  const next = (
+    inUse: readonly { name: string; hex: string }[],
+    vestSet = [
+      { ...GREEN, isDefault: false },
+      { ...YELLOW, isDefault: true },
+    ]
+  ) =>
+    nextFreeColor({
+      vestSet,
+      palette: PALETTE,
+      teams: inUse.map((color) => ({ name: `Time ${color.name}`, color })),
+      comparableName,
+    })
+
+  it("tries the default colors, then the extras, then the palette", () => {
+    expect(next([RED])).toEqual(YELLOW)
+    expect(next([YELLOW])).toEqual(GREEN)
+    expect(next([YELLOW, GREEN])).toEqual(RED)
+  })
+
+  it("skips what looks like a color in use", () => {
+    expect(next([{ name: " amarelo", hex: "#000000" }])).toEqual(GREEN)
+    expect(next([{ name: "Ouro", hex: YELLOW.hex }])).toEqual(GREEN)
+    expect(next(PALETTE)).toBeNull()
   })
 })

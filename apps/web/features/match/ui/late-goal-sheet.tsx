@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { TextField } from "@meujogo/ui/components/mj/text-field"
 import { fieldErrorsOf } from "../../../lib/api-client"
+import { useSettled } from "../../../lib/use-settled"
 import { SaveFailure } from "../../courts/save-failure"
 import { SaveButton } from "../../forms/save-button"
 import { lateGoalOf, minuteDigits, type EventDraft } from "../application/event-draft"
@@ -8,7 +9,6 @@ import type { EventSheetProps } from "./correct-event-sheet"
 import { EventSteps, GOAL_CHOICE, type EventStep } from "./event-steps"
 import { MatchSheet } from "./match-sheet"
 import { useEventChange } from "./use-event-change"
-import { useSettled } from "./use-settled"
 
 /** Mounted again each time that it opens. */
 export function LateGoalSheet({ isOpen, assistsEnabled, onClose, ...props }: EventSheetProps) {

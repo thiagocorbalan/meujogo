@@ -13,6 +13,7 @@ import {
 } from "@meujogo/ui/components/ui/alert-dialog"
 import { Button } from "@meujogo/ui/components/ui/button"
 import { codeOf } from "../../../lib/api-client"
+import { useSettled } from "../../../lib/use-settled"
 import { SaveFailure } from "../../courts/save-failure"
 import { SaveButton } from "../../forms/save-button"
 import { isStillThere } from "../application/event-change"
@@ -23,7 +24,6 @@ import type { MatchPlace } from "./match-queries"
 import { MatchSheet } from "./match-sheet"
 import { CHANGED_ELSEWHERE_TEXT, EARLIER_LANDED_TEXT, eventText, questionAbout } from "./match-texts"
 import { useEventChange } from "./use-event-change"
-import { useSettled } from "./use-settled"
 
 export type EventSheetProps = {
   isOpen: boolean

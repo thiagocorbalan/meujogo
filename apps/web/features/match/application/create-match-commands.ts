@@ -1,3 +1,4 @@
+import { DOUBLE_TAP_MS } from "../../../lib/double-tap"
 import { hasClockStopped, serverTimeAt, type DeviceMoment } from "../../../lib/server-clock"
 import { buildMatchView, changeOf, type ServerState } from "./build-match-view"
 import { createCommandDelivery, type CommandDeliveryOptions, type Settlement } from "./command-delivery"
@@ -9,9 +10,6 @@ import { stateOf } from "./match-state"
 
 /** How long a second tap for the same player is taken as the same one. */
 export const REPEATED_TAP_MS = 1800
-
-/** Longer than the time between the taps of a double one. */
-export const DOUBLE_TAP_MS = 500
 
 export type MatchCommandsOptions = Pick<CommandDeliveryOptions, "gateway" | "storeMatch" | "onFailure"> & {
   /** Only differences are used. */

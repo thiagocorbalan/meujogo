@@ -6,19 +6,23 @@ import { Button } from "@meujogo/ui/components/ui/button"
 import { Sheet, SheetContent } from "@meujogo/ui/components/ui/sheet"
 import { SheetStep } from "../forms/sheet-step"
 import { pickerPlayer } from "../players/picker-player"
-import type { EmptyGoal, GoalkeeperRequest } from "./setup-draft"
+import type { EmptyGoal, GoalkeeperRequest, OpenGoal } from "./setup-draft"
 import { SetupFailure } from "./setup-failure"
+
+/** Without who can go to it, the team can only play like that. */
+type AskedGoal = OpenGoal & Partial<Pick<EmptyGoal, "fallbacks">>
 
 type EmptyGoalSheetProps = {
   /** Without one, the sheet is closed. */
-  goal: EmptyGoal | null
+  goal: AskedGoal | null
   session: Session
   failure: Error | null
   isSaving: boolean
-  onFill: (goalkeeper: GoalkeeperRequest) => void
-  onLeaveEmpty: (goal: EmptyGoal) => void
+  /** Missing where nobody can be put in the goal. */
+  onFill?: (goalkeeper: GoalkeeperRequest) => void
+  onLeaveEmpty: (goal: OpenGoal) => void
   /** Closed without an answer. */
-  onDismiss: (goal: EmptyGoal) => void
+  onDismiss: (goal: OpenGoal) => void
 }
 
 /** A team without a goalkeeper plays anyway, or somebody goes to the goal. */
@@ -43,11 +47,12 @@ export function EmptyGoalSheet({ goal, onLeaveEmpty, onDismiss, ...props }: Empt
 
 type Step = { name: "options" | "guest" | "fieldPlayer" } | { name: "replacement"; playerId: string }
 
-type GoalStepsProps = Omit<EmptyGoalSheetProps, "goal" | "onLeaveEmpty" | "onDismiss"> & { goal: EmptyGoal; onLeaveEmpty: () => void }
+type GoalStepsProps = Omit<EmptyGoalSheetProps, "goal" | "onLeaveEmpty" | "onDismiss"> & { goal: AskedGoal; onLeaveEmpty: () => void }
 
 function GoalSteps({ goal: { slot, team, fallbacks }, onFill, onLeaveEmpty, ...props }: GoalStepsProps) {
   const [step, setStep] = useState<Step>({ name: "options" })
   const picking = { ...props, teamName: team.name }
+  const { guestIds = [], fieldPlayerIds = [], replacementIds = [] } = (onFill && fallbacks) ?? {}
 
   // The keys mount each step again, and its title takes the focus.
   switch (step.name) {
@@ -56,7 +61,8 @@ function GoalSteps({ goal: { slot, team, fallbacks }, onFill, onLeaveEmpty, ...p
         <OptionsStep
           key="options"
           teamName={team.name}
-          fallbacks={fallbacks}
+          hasGuests={guestIds.length > 0}
+          canSwap={fieldPlayerIds.length > 0 && replacementIds.length > 0}
           failure={props.failure}
           onLeaveEmpty={onLeaveEmpty}
           onGuest={() => setStep({ name: "guest" })}
@@ -69,8 +75,8 @@ function GoalSteps({ goal: { slot, team, fallbacks }, onFill, onLeaveEmpty, ...p
           key="guest"
           {...picking}
           title="Quem vai para o gol?"
-          ids={fallbacks.guestIds}
-          onChoose={(playerId) => onFill({ slot, playerId })}
+          ids={guestIds}
+          onChoose={(playerId) => onFill?.({ slot, playerId })}
           onBack={() => setStep({ name: "options" })}
         />
       )
@@ -80,7 +86,7 @@ function GoalSteps({ goal: { slot, team, fallbacks }, onFill, onLeaveEmpty, ...p
           key="fieldPlayer"
           {...picking}
           title="Quem vai para o gol?"
-          ids={fallbacks.fieldPlayerIds}
+          ids={fieldPlayerIds}
           onChoose={(playerId) => setStep({ name: "replacement", playerId })}
           onBack={() => setStep({ name: "options" })}
         />
@@ -91,16 +97,18 @@ function GoalSteps({ goal: { slot, team, fallbacks }, onFill, onLeaveEmpty, ...p
           key="replacement"
           {...picking}
           title="Quem entra na linha?"
-          ids={fallbacks.replacementIds}
-          onChoose={(replacementPlayerId) => onFill({ slot, playerId: step.playerId, replacementPlayerId })}
+          ids={replacementIds}
+          onChoose={(replacementPlayerId) => onFill?.({ slot, playerId: step.playerId, replacementPlayerId })}
           onBack={() => setStep({ name: "fieldPlayer" })}
         />
       )
   }
 }
 
-type OptionsStepProps = Pick<EmptyGoal, "fallbacks"> & {
+type OptionsStepProps = {
   teamName: string
+  hasGuests: boolean
+  canSwap: boolean
   failure: Error | null
   onLeaveEmpty: () => void
   onGuest: () => void
@@ -108,17 +116,16 @@ type OptionsStepProps = Pick<EmptyGoal, "fallbacks"> & {
 }
 
 /** Only the ways out that somebody can take. */
-function OptionsStep({ teamName, fallbacks, failure, onLeaveEmpty, onGuest, onSwap }: OptionsStepProps) {
-  const canSwap = fallbacks.fieldPlayerIds.length > 0 && fallbacks.replacementIds.length > 0
+function OptionsStep({ teamName, hasGuests, canSwap, failure, onLeaveEmpty, onGuest, onSwap }: OptionsStepProps) {
   return (
     <StepPanel
       title={`${teamName} está sem goleiro`}
-      description="Dá para jogar assim mesmo, ou pôr alguém no gol."
+      description={canSwap || hasGuests ? "Dá para jogar assim mesmo, ou pôr alguém no gol." : "Dá para jogar assim mesmo."}
       failure={failure}
     >
       <ListGroup>
         <ListRow height="auto" title="Jogar assim" meta="Ninguém fica registrado no gol." onClick={onLeaveEmpty} />
-        {fallbacks.guestIds.length > 0 ? (
+        {hasGuests ? (
           <ListRow
             height="auto"
             title="Goleiro convidado"

@@ -1,4 +1,7 @@
+import { createRequire } from "node:module"
+import { dirname, join } from "node:path"
 import type { NextConfig } from "next"
+import { libraryStyleHashes } from "./lib/library-style-hashes"
 
 /** The address of an invite opens the group to whoever has it. */
 const PRIVATE_ADDRESS = [
@@ -7,7 +10,12 @@ const PRIVATE_ADDRESS = [
   { key: "Cache-Control", value: "private, no-store" },
 ]
 
+/** The file that the bundle takes, from the package that shows the toasts. */
+const uiRequire = createRequire(join(process.cwd(), "../../packages/ui/package.json"))
+const SONNER_FILE = join(dirname(uiRequire.resolve("sonner")), "index.mjs")
+
 const nextConfig: NextConfig = {
+  env: { CSP_STYLE_HASHES: libraryStyleHashes(SONNER_FILE) },
   transpilePackages: ["@meujogo/ui"],
   turbopack: {
     rules: {

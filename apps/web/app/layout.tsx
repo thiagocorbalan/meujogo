@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { headers } from "next/headers"
 import type { ReactNode } from "react"
 import { lexend, manrope, rajdhani } from "./fonts"
 import { Providers } from "./providers"
@@ -8,7 +9,10 @@ export const metadata: Metadata = {
   title: { template: "%s · Meu Jogo", default: "Meu Jogo" },
 }
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+/** Reading the request also keeps every page out of the build, where Next could not put the nonce on its scripts. */
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined
+
   return (
     // next-themes writes the theme class on <html> before hydration.
     <html
@@ -17,7 +21,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       suppressHydrationWarning
     >
       <body>
-        <Providers>{children}</Providers>
+        <Providers nonce={nonce}>{children}</Providers>
       </body>
     </html>
   )

@@ -76,6 +76,16 @@ describe("who changes on the field", () => {
     expect(undoneText(inGoal, KIM)).toBe("Troca de goleiro desfeita.")
   })
 
+  test("not undone, says what stays and why", () => {
+    const hurt = { ...recorded, type: "injury", relatedPlayerId: null } as const
+    const command: GatewayCommand = { type: "undo", targetId: GOAL_ID }
+    const reason = failureReason(toAppError(new CommandRefused("not_last_event")))
+
+    expect(failureText({ ...match, events: [hurt] }, { command, mayBeWritten: false }, reason)).toBe(
+      `Lesão de ${ANA} não foi desfeita. Esse não é mais o seu último lance.`
+    )
+  })
+
   test("failed, names who did not get into the match", () => {
     const squad = exampleSquad()
     const command: GatewayCommand = {

@@ -118,6 +118,51 @@ test("each time that somebody comes back or leaves again can be undone, and done
   expect(shown().events).toHaveLength(steps.length)
 })
 
+describe("undoing an injury whose place somebody else took meanwhile", () => {
+  const playersOf = (ids: string[], keeperId: string) =>
+    ids.map((id) => {
+      const player = exampleSquad().players.find((one) => one.id === id)!
+      return { ...player, role: id === keeperId ? ("goalkeeper" as const) : ("outfield" as const) }
+    })
+  const hurtId = idOf(101)
+
+  async function record(intent: LineupIntent) {
+    submitAfter(10, intent)
+    await arrive()
+    gateway.accept({ ...shown(), undoableEventId: hurtId })
+    await arrive()
+  }
+
+  /** Bia got hurt, and another operator sent Ana from the goal to the line. */
+  beforeEach(async () => {
+    const { a, b } = exampleMatch().teams
+    const teams = { a: { ...a, players: playersOf([ANA, BIA, GIL], ANA) }, b }
+    server = { ...server, match: exampleMatch({ teams }) }
+    await record({ type: "injury", outPlayerId: BIA })
+    const slot = { side: "a" } as const
+    await record({ type: "goalkeeper_change", slot, outPlayerId: ANA, inPlayerId: KIM, replacementPlayerId: ANA })
+    expect(idsOf("a")).toEqual([KIM, ANA, GIL])
+  })
+
+  test("is refused at once, and not sent", () => {
+    expect(submitAfter(10, { type: "undo", targetId: hurtId })).toEqual({ status: "refused" })
+    expect(onFailure.mock.calls).toMatchObject([[{ error: { code: "not_last_event" } }]])
+  })
+
+  test("is taken back when only the server knows how many fit in the line", async () => {
+    server = { ...server, squad: undefined }
+    submitAfter(10, { type: "undo", targetId: hurtId })
+    expect(idsOf("a")).toContain(BIA)
+    await arrive()
+    gateway.answer({ status: "rejected", code: "not_last_event", message: "Esse não é mais o seu último lance." })
+    await arrive()
+
+    expect(idsOf("a")).toEqual([KIM, ANA, GIL])
+    expect(shown().events).toHaveLength(2)
+    expect(onFailure.mock.calls).toMatchObject([[{ command: { type: "undo" }, error: { code: "not_last_event" } }]])
+  })
+})
+
 test("an injury without anybody to come in leaves the team one short", () => {
   submitAfter(0, { type: "injury", outPlayerId: BIA })
   expect(idsOf("a")).toEqual([KEEPER_A, ANA])

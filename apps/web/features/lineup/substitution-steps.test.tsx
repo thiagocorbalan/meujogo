@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { Sheet, SheetContent } from "@meujogo/ui/components/ui/sheet"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { SubstitutionSteps, type ChangeType } from "./substitution-steps"
+import { NO_EXCHANGE, SubstitutionSteps, type ChangeType, type ExchangeDraft } from "./substitution-steps"
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date", "performance"] })
@@ -14,13 +14,13 @@ afterEach(() => {
 
 const personOf = (name: string) => ({ id: name, name, fullName: name, initials: name.slice(0, 1) })
 
-function save(types: ChangeType[]) {
+function open(draft: ExchangeDraft, types: ChangeType[] = []) {
   const onSubmit = vi.fn()
   render(
     <Sheet open>
       <SheetContent>
         <SubstitutionSteps
-          draft={{ outPlayerId: "Ana", inPlayerId: "Gil", reason: "none", type: "temporary" }}
+          draft={draft}
           onDraft={vi.fn()}
           leaving={[{ title: "Time Amarelo", players: [personOf("Ana")] }]}
           isInGoal={() => false}
@@ -32,10 +32,22 @@ function save(types: ChangeType[]) {
       </SheetContent>
     </Sheet>
   )
+  return onSubmit
+}
+
+function save(types: ChangeType[]) {
+  const onSubmit = open({ outPlayerId: "Ana", inPlayerId: "Gil", reason: "none", type: "temporary" }, types)
   vi.advanceTimersByTime(500)
   fireEvent.click(screen.getByRole("button", { name: "Substituir" }))
   return onSubmit
 }
+
+test("who comes in can be searched for", () => {
+  open({ ...NO_EXCHANGE, outPlayerId: "Ana" })
+
+  expect(screen.getByRole("heading", { name: "Quem entra?" })).toBeDefined()
+  expect(screen.getByRole("searchbox")).toBeDefined()
+})
 
 test("a change that can be neither for the match nor for good is not chosen for the person", () => {
   expect(save([])).not.toHaveBeenCalled()

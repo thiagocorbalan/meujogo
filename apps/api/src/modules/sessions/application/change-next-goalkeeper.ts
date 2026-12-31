@@ -20,6 +20,7 @@ import {
 import { InvalidTransitionError } from "../domain/session-errors.js"
 import type { Session } from "../domain/session.js"
 import { errorOf } from "./match-refusal-errors.js"
+import { sessionPlayersOf } from "./match-squad.js"
 import type { Roster, RosterReader } from "./ports/attendance-roster.js"
 import type {
   MatchEventReader,
@@ -28,7 +29,6 @@ import type {
 import type { MatchReader, MatchRef } from "./ports/match-store.js"
 import type { SessionLock } from "./ports/session-lock.js"
 import type { SetupReader, SetupWriter } from "./ports/setup-store.js"
-import { sessionPlayersOf } from "./session-players.js"
 import type { SessionRef } from "./session-ref.js"
 import { currentGoalkeepers, teamOutsideSession } from "./setup-goalkeepers.js"
 

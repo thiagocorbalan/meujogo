@@ -6,15 +6,15 @@ import type {
   GoalkeeperMode,
   GoalkeeperRefused,
   GoalkeeperSlot,
-  SessionPlayer,
 } from "../goalkeepers/types.ts"
 import {
   changeLineup,
   type LineupChange,
   type NewLineupEvent,
 } from "./change-lineup.ts"
-import { enterField, leaveField, openStayOf } from "./lineup.ts"
-import { findInSquad, originOf, type Squad } from "./squad.ts"
+import { enterField, leaveField } from "./lineup.ts"
+import { sessionPlayerOf } from "./session-player-of.ts"
+import type { Squad } from "./squad.ts"
 import type {
   MatchChange,
   MatchRefusal,
@@ -79,7 +79,7 @@ function changeAt(
     teamIds: [teams.teamAId, teams.teamBId],
     match: teams,
     players: [...new Set(people)].map((playerId) =>
-      sessionPlayerOf(playerId, { stays, teams, squad })
+      sessionPlayerOf(playerId, squad, { teams, stays })
     ),
     replacementId: replacementPlayerId,
     freedForTheLine: outPlayerId,
@@ -154,38 +154,4 @@ function assignmentsOf(
     const slot = mode === "fixed" ? { side } : { teamId }
     return [{ slot, playerId: goalkeeper.playerId, isImprovised: false }]
   })
-}
-
-function sessionPlayerOf(
-  id: string,
-  {
-    stays,
-    teams,
-    squad,
-  }: Pick<MatchState, "stays" | "teams"> & { readonly squad: Squad }
-): SessionPlayer {
-  const stay = openStayOf(stays, id)
-  const isOfTheTeam =
-    stay && findInSquad(squad.players, id)?.teamId === stay.teamId
-  if (stay && (stay.role === "outfield" || isOfTheTeam)) {
-    return { id, situation: "on_field", teamId: stay.teamId }
-  }
-  return { id, situation: situationOf(squad, id, teams) }
-}
-
-function situationOf(
-  squad: Squad,
-  playerId: string,
-  teams: FieldTeams
-): Exclude<SessionPlayer["situation"], "on_field"> {
-  switch (originOf(squad, playerId, teams)?.from) {
-    case "goalkeepers":
-      return "available_goalkeeper"
-    case "team":
-      return "waiting_team"
-    case "queue":
-      return "queue"
-    default:
-      return "unavailable"
-  }
 }

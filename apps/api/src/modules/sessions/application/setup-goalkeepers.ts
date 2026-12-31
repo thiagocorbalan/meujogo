@@ -15,9 +15,9 @@ import {
   InvalidSetupError,
 } from "../domain/session-errors.js"
 import type { SessionConfig } from "../domain/session.js"
+import { sessionPlayersOf } from "./match-squad.js"
 import type { Roster } from "./ports/attendance-roster.js"
 import type { Setup } from "./ports/setup-store.js"
-import { sessionPlayersOf } from "./session-players.js"
 
 type Rule = Pick<SessionConfig, "goalkeeperMode">
 type Goal = Omit<AssignGoalkeepersInput, "requests">

@@ -7,9 +7,9 @@ import {
 } from "@meujogo/engines"
 import type { SessionConfig } from "../domain/session.js"
 import type { VestColor } from "../domain/team-colors.js"
+import { sessionPlayersOf } from "./match-squad.js"
 import type { Roster, RosterPlayer } from "./ports/attendance-roster.js"
 import type { Setup } from "./ports/setup-store.js"
-import { sessionPlayersOf } from "./session-players.js"
 import { valueOf } from "./session-roster.js"
 import {
   areTeamsOfSession,

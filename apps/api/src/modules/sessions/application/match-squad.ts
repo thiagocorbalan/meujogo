@@ -1,13 +1,14 @@
 import {
+  sessionPlayerOf,
   teamDefendedBy,
   type FieldTeams,
+  type SessionPlayer,
   type Squad,
   type SquadPlayer,
 } from "@meujogo/engines"
 import type { SessionConfig } from "../domain/session.js"
 import type { Roster, RosterPlayer } from "./ports/attendance-roster.js"
 import type { Setup } from "./ports/setup-store.js"
-import { sessionPlayersOf } from "./session-players.js"
 
 type Rule = Pick<SessionConfig, "goalkeeperMode">
 
@@ -27,6 +28,17 @@ export function squadOf(
       position: player.position,
     })),
   }
+}
+
+/** Where each player of the group is before `match`, or without one. */
+export function sessionPlayersOf(
+  players: readonly RosterPlayer[],
+  config: Rule,
+  match: FieldTeams | null
+): SessionPlayer[] {
+  const squad = squadOf({ players }, config, [])
+  const field = match && { teams: match }
+  return players.map(({ id }) => sessionPlayerOf(id, squad, field))
 }
 
 /** Of the teams that do not play `match`: they wait for the one of their team. */

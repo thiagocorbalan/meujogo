@@ -6,6 +6,7 @@ import type { NewEvent } from "./new-event.ts"
 import { clockWith, second } from "./testing/clocks.ts"
 import {
   SQUAD,
+  TEAMS,
   goalkeeperChange,
   injury,
   refusedAs,
@@ -90,6 +91,27 @@ describe("undoing a change of who is on the field", () => {
       refusedAs("not_last_event")
     )
   })
+
+  it.each(["fixed", "per_team"] as const)(
+    "is refused when somebody else is in the goal by now (%s)",
+    (goalkeeperMode) => {
+      const squad = { ...SQUAD, goalkeeperMode }
+      const slot =
+        goalkeeperMode === "fixed"
+          ? { side: "a" as const }
+          : { teamId: TEAMS.teamAId }
+      const state = after(
+        { ...at("hurt"), type: "injury", outPlayerId: "kai" },
+        {
+          ...{ ...at("taken"), type: "goalkeeper_change", squad, slot },
+          ...{ inPlayerId: "kim" },
+        }
+      )
+      expect(undo(state, "hurt")).toEqual(refusedAs("not_last_event"))
+      const emptied = stateOf(undo(state, "taken"))
+      expect(undo(emptied, "hurt").accepted).toBe(true)
+    }
+  )
 
   it("is not stopped by who has nothing to do with it, nor by what was undone", () => {
     const state = after(change("bia", "gil"), goalBy("gil"), goalBy("caio"))

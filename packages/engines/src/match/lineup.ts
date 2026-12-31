@@ -97,9 +97,17 @@ export function staysWithout(
       .filter((playerId) => !wasTakenOff(before, playerId))
       .map((playerId) => lastStayOf(remaining, playerId))
   )
-  return remaining.map((stay) =>
+  const restored = remaining.map((stay) =>
     reopened.has(stay) ? { ...stay, leftAtS: null } : stay
   )
+  return hasSecondGoalkeeper(restored) ? null : restored
+}
+
+function hasSecondGoalkeeper(stays: readonly MatchStay[]): boolean {
+  const defended = stays
+    .filter(({ role, leftAtS }) => role === "goalkeeper" && leftAtS === null)
+    .map(({ teamId }) => teamId)
+  return new Set(defended).size < defended.length
 }
 
 /** By the last change that had to do with the player. */

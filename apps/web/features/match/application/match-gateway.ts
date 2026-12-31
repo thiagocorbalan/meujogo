@@ -14,8 +14,9 @@ export type SendResult =
 /** What there is in a match besides playing it. The screen leaves out what depends on what its gateway does not have. */
 export type MatchCapabilities = InSession | OnItsOwn
 
-/** The match is one of a session, which has a page and a table. */
+/** Of a match that is one of a session. */
 export type InSession = {
+  /** Only tells the two kinds apart: what the screen shows of the session comes from where the match is. */
   readonly session: true
   /** An admin can change the events that are no longer the last one, and add a forgotten one. */
   readonly corrections: boolean

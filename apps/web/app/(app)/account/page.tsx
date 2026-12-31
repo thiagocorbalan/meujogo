@@ -1,8 +1,0 @@
-import type { Metadata } from "next"
-import { AccountScreen } from "../../../features/account/account-screen"
-
-export const metadata: Metadata = { title: "Minha conta" }
-
-export default function Page() {
-  return <AccountScreen />
-}

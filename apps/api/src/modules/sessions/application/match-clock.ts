@@ -32,14 +32,3 @@ export function toPause(
     resumeReceivedAt: isOpen ? null : new Date(Math.max(resumedAt, now)),
   }
 }
-
-/** `now`, or the last instant that the match has when the clock went back. */
-export function endOf(
-  { startedAt, pauses }: ReceivedClock,
-  now: number
-): number {
-  return pauses.reduce(
-    (last, { pausedAt, resumedAt }) => Math.max(last, resumedAt ?? pausedAt),
-    Math.max(startedAt, now)
-  )
-}

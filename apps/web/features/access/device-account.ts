@@ -8,7 +8,7 @@ export type DeviceAccount = {
   /** Tries to send what the account marked. Tells how many are known to have stayed. */
   sendBeforeLeaving: (client: QueryClient, accountId: string) => Promise<number>
   /** Nothing of the account opens on this device any more. What waits to be sent stays. */
-  forget: () => Promise<void>
+  forget: (accountId: string) => Promise<void>
 }
 
 export const DeviceAccountContext = createContext<DeviceAccount | null>(null)

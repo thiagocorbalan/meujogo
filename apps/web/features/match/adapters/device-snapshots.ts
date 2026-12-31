@@ -56,20 +56,33 @@ export async function forgetEverySnapshot(): Promise<void> {
   )
 }
 
-/** One that is broken goes too. */
-export async function forgetSnapshots(isForgotten: (snapshot: SnapshotHeader) => boolean): Promise<void> {
-  await inStores([SNAPSHOTS], ({ run }) =>
-    run("readwrite", (snapshots) => {
-      const reading = snapshots.openCursor()
+/** The same, only for this account: another one may have signed in since then. */
+export async function forgetSnapshotsOf(accountId: string): Promise<void> {
+  await inStores([DEVICE, SNAPSHOTS], ({ run }) =>
+    run("readwrite", (device, snapshots) => {
+      const reading = device.get(ACTIVE_ACCOUNT)
       reading.onsuccess = () => {
-        const cursor = reading.result
-        if (!cursor) return
-        const header = headerOf(cursor.value)
-        if (!header || isForgotten(header)) cursor.delete()
-        cursor.continue()
+        if (reading.result === accountId) device.clear()
       }
+      deleteWhere(snapshots, (one) => one.accountId === accountId)
     })
   )
+}
+
+/** One that is broken goes too. */
+export async function forgetSnapshots(isForgotten: (snapshot: SnapshotHeader) => boolean): Promise<void> {
+  await inStores([SNAPSHOTS], ({ run }) => run("readwrite", (snapshots) => deleteWhere(snapshots, isForgotten)))
+}
+
+function deleteWhere(snapshots: IDBObjectStore, isForgotten: (snapshot: SnapshotHeader) => boolean): void {
+  const reading = snapshots.openCursor()
+  reading.onsuccess = () => {
+    const cursor = reading.result
+    if (!cursor) return
+    const header = headerOf(cursor.value)
+    if (!header || isForgotten(header)) cursor.delete()
+    cursor.continue()
+  }
 }
 
 export function isTooOld({ match: { receivedAtWallMs } }: Pick<SnapshotHeader, "match">, wallMs: number): boolean {

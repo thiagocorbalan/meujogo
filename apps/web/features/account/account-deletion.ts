@@ -66,7 +66,7 @@ export function useAccountDeletion(accountId: string) {
     } else if (isAnotherSignedIn(queryClient, sender)) {
       return
     } else if (isSessionOver(error)) {
-      if (mayBeDeleted.current) return forgetAccount(device)
+      if (mayBeDeleted.current) return forgetAccount(device, sender)
       toast.error(SESSION_OVER_TEXT)
       forgetSignedOutAccount(queryClient)
     } else {
@@ -86,7 +86,7 @@ export function useAccountDeletion(accountId: string) {
     networkMode: "always",
     onMutate,
     onSuccess: (_output, _confirmation, sender) => {
-      if (!isAnotherSignedIn(queryClient, sender)) return forgetAccount(device)
+      if (!isAnotherSignedIn(queryClient, sender)) return forgetAccount(device, sender)
     },
     onError,
   })

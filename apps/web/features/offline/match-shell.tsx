@@ -73,8 +73,8 @@ function KeptMatch({ snapshot: { accountId, matchId, session, group: kept }, rel
   useEffect(() => {
     if (!isRefused) return
     // The page of the server says it better, and has the way out.
-    void (isSameAccount ? forgetSnapshotsOfGroup(slug) : forgetDeviceAccount()).then(reload)
-  }, [isRefused, isSameAccount, slug, reload])
+    void (isSameAccount ? forgetSnapshotsOfGroup(slug) : forgetDeviceAccount(accountId)).then(reload)
+  }, [isRefused, isSameAccount, accountId, slug, reload])
 
   if (!group || isRestored) return <LoadingScreen />
   return (

@@ -12,6 +12,7 @@ import { playerOf, SLUG, stubApi } from "../../players/test-support"
 import { attendanceQuery } from "../../sessions/attendance-queries"
 import { sessionQuery } from "../../sessions/session-queries"
 import { createDeviceCommandQueue } from "../adapters/device-command-queue"
+import { activeAccount, setActiveAccount } from "../adapters/device-snapshots"
 import { matchQuery } from "./match-queries"
 import { restoreMatch } from "./match-snapshots"
 import { SnapshotEraser } from "./snapshot-eraser"
@@ -229,6 +230,19 @@ describe("is thrown away", () => {
 
     await waitFor(async () => expect(await openedAgain()).toBeNull())
     expect(await everything()).toContain(goal.clientEventId)
+  })
+
+  test("only of the person whose session is over, when somebody else is already on the device", async () => {
+    const client = openApp()
+    await readMatch(client)
+    await setActiveAccount("u2")
+    await act(async () => {
+      client.setQueryData(ACCESS_QUERY_KEY, { status: "signed_out" })
+      await settle()
+    })
+
+    await waitFor(async () => expect(await everything()).not.toContain(PLACE.matchId))
+    expect(await activeAccount()).toBe("u2")
   })
 
   test("when another account signs in", async () => {

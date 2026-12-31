@@ -42,21 +42,21 @@ async function leave({ client, accountId, device, leavesUnsent = false }: Signin
       return { kind: "account_changed" }
     }
     if (!isSessionOver(error)) return { kind: "no_answer" }
-    await forgetAccount(device)
+    await forgetAccount(device, accountId)
     return null
   }
   const count = leavesUnsent ? 0 : await device.sendBeforeLeaving(client, accountId)
   if (count > 0) return { kind: "unsent", count }
   const failure = await endSession()
-  if (failure === null) await forgetAccount(device)
+  if (failure === null) await forgetAccount(device, accountId)
   return failure
 }
 
 /** For a session that is already over: this browser keeps nothing of the account, except what it still has to send. */
-export async function forgetAccount(device: DeviceAccount): Promise<void> {
+export async function forgetAccount(device: DeviceAccount, accountId: string): Promise<void> {
   clearStorage()
   // Leaving would interrupt it.
-  await device.forget()
+  await device.forget(accountId)
   leaveApp()
 }
 

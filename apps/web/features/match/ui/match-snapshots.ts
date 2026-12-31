@@ -7,13 +7,13 @@ import { attendanceQuery } from "../../sessions/attendance-queries"
 import { matchesKey, sessionQuery } from "../../sessions/session-queries"
 import { isOperatorRole } from "../../sessions/session-roles"
 import { matchesWithCommands } from "../adapters/device-command-queue"
-import { activeAccount, forgetEverySnapshot, forgetSnapshots, isTooOld, readSnapshot, setActiveAccount, writeSnapshot, type Snapshot } from "../adapters/device-snapshots"
+import { activeAccount, forgetEverySnapshot, forgetSnapshots, forgetSnapshotsOf, isTooOld, readSnapshot, setActiveAccount, writeSnapshot, type Snapshot } from "../adapters/device-snapshots"
 import type { ReceivedMatch } from "../application/match-gateway"
 import { matchQuery, type MatchPlace } from "./match-queries"
 
-/** Nothing of who used this device opens any more. What waits to be sent stays. */
-export function forgetDeviceAccount(): Promise<void> {
-  return quietly(forgetEverySnapshot)
+/** Nothing of the account opens on this device any more, or of anybody without one. What waits to be sent stays. */
+export function forgetDeviceAccount(accountId?: string): Promise<void> {
+  return quietly(() => (accountId === undefined ? forgetEverySnapshot() : forgetSnapshotsOf(accountId)))
 }
 
 export function forgetSnapshotsOfGroup(slug: string): Promise<void> {

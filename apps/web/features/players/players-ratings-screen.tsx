@@ -27,13 +27,14 @@ import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
 import { useCurrentGroup } from "../group-shell/use-current-group"
 import { useLeaveGuard } from "../navigation/use-leave-guard"
+import { unratedPlayersQuery } from "../sessions/closing-queries"
 import { displayName, matchesSearch } from "./player-names"
 import { isPlayerRemoved, playerAttributesQuery, statusOf, useAttributesCleanup, useRatePlayers } from "./player-queries"
 import { PlayersMessage } from "./players-message"
 import { countTouched, forgetSaved, ratingsToSave, touch, type RatingBoard } from "./rating-board"
 import { useRatingBoard } from "./use-rating-board"
 
-type Filter = "all" | "unrated"
+type Filter = "all" | "unrated" | "last-session"
 
 export function PlayersRatingsScreen() {
   const { group, signedIn } = useCurrentGroup()
@@ -70,7 +71,15 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
   const guard = useLeaveGuard(touchedCount > 0)
   const [wasEmptySave, setWasEmptySave] = useState(false)
   const [search, setSearch] = useState("")
-  const filter: Filter = useSearchParams().get("filter") === "unrated" ? "unrated" : "all"
+  const params = useSearchParams()
+  const sessionId = params.get("session")
+  const lastSession = useQuery({
+    ...unratedPlayersQuery(slug, sessionId ?? ""),
+    enabled: sessionId !== null && canRate && !isSessionOver,
+  })
+  const hasSession = lastSession.data !== undefined
+  const filter = filterOf(params.get("filter"), hasSession)
+  const isFilterLoading = sessionId !== null && params.get("filter") === "last-session" && lastSession.isPending
   const rate = useCallback(
     (id: string, values: AttributeValues) => setBoard((current) => touch(current, id, values)),
     [setBoard]
@@ -97,7 +106,9 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
 
   const { players, touched, missing } = board
   const unrated = players.filter(isUnrated)
-  const filtered = filter === "unrated" ? unrated : players
+  const playedIds = new Set(lastSession.data?.map(({ id }) => id))
+  const unratedOfSession = unrated.filter(({ id }) => playedIds.has(id))
+  const filtered = { all: players, unrated, "last-session": unratedOfSession }[filter]
   const found = filtered.filter((player) => matchesSearch(player, search))
   const hiddenCount = touchedCount - found.filter(({ id }) => touched.has(id)).length
   const hasBoard = data !== undefined && (players.length > 0 || missing.length > 0)
@@ -154,8 +165,8 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
         ) : undefined
       }
     >
-      {!data ? (
-        loadError ? (
+      {!data || isFilterLoading ? (
+        loadError && !data ? (
           <LoadError onRetry={retry} />
         ) : (
           <RatingsLoading />
@@ -189,6 +200,9 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
               options={[
                 { value: "all", label: "Todos" },
                 { value: "unrated", label: "Sem avaliação", count: unrated.length },
+                ...(hasSession
+                  ? [{ value: "last-session" as const, label: "Jogaram na última sessão", count: unratedOfSession.length }]
+                  : []),
               ]}
               value={filter}
               onChange={writeFilter}
@@ -325,6 +339,12 @@ function RatingsLoading() {
 
 function isUnrated({ attributesRatedAt }: PlayerWithAttributes): boolean {
   return attributesRatedAt === null
+}
+
+/** One that cannot be used, or read, shows everybody. */
+function filterOf(asked: string | null, hasSession: boolean): Filter {
+  if (asked === "unrated" || (asked === "last-session" && hasSession)) return asked
+  return "all"
 }
 
 /** In the address, so that a link opens the list already filtered. */

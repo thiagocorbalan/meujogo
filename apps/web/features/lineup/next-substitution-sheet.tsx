@@ -67,7 +67,7 @@ function Substitution({
 
   function choose(chosen: ExchangeDraft) {
     saving.reset()
-    if (chosen.outPlayerId !== undefined && chosen.outPlayerId !== leavingId) {
+    if (chosen.outPlayerId !== undefined && stepOf(steps) === "leaving") {
       setSeenTeamId(teamIdOf(session, chosen.outPlayerId))
     }
     setDraft(chosen)

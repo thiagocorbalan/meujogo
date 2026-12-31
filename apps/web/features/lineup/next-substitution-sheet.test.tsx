@@ -178,6 +178,23 @@ test("who went to another team meanwhile is asked to leave the one that the pers
   expect(offered()).toMatchObject({ "Time Preto": ["Duda", "Caio"] })
 })
 
+test("a goalkeeper who went to a team meanwhile leaves that team when chosen again", async () => {
+  const api = await open()
+  saveAs(api, ROUTES.substitutions, api.changed)
+  await tap(/Kim$/)
+  api.handlers[ROUTES.attendance] = () =>
+    Response.json(
+      attendanceOf({ players: Object.values(PEOPLE).map((one) => (one.id === KIM.id ? { ...one, teamId: yellow.id } : one)) })
+    )
+  await act(() => api.queryClient.invalidateQueries({ queryKey: attendanceQuery(SLUG, api.session.id).queryKey }))
+  await changeSession(api, { teams: [{ ...yellow, players: [...yellow.players, KIM] }, red, black] })
+  await tap(/Kim$/)
+  await tap(/Gil$/)
+  await tap("Substituir")
+
+  expect(api.writes()[0]?.body).toMatchObject({ outPlayerId: KIM.id, inPlayerId: GIL.id, teamId: yellow.id })
+})
+
 test("what changes while everybody is being read is not lost", async () => {
   const api = await openNextLineup()
   let answer: () => void = () => {}

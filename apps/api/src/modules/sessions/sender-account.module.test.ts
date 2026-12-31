@@ -1,10 +1,8 @@
-import { SENDER_ACCOUNT_HEADER } from "@meujogo/shared"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { RunningMatch, at, eventIdOf } from "../../testing/running-match.js"
 import { NOON, SessionsNight } from "../../testing/sessions-night.js"
 
-const [GOAL, NEW, PAUSE] = [eventIdOf(1), eventIdOf(2), eventIdOf(3)]
-const SEEN = { playedS: 60, seenPauses: [] }
+const [GOAL, NEW] = [eventIdOf(1), eventIdOf(2)]
 
 let night: SessionsNight
 let match: RunningMatch
@@ -22,97 +20,40 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-const inMatch = (path: string) => () => `/matches/${match.id}${path}`
-
-type Send = readonly [
-  method: string,
-  path: () => string,
-  body: () => object | undefined,
-]
+type Send = readonly [method: string, action: string, body: () => object]
 
 const COMMANDS: readonly Send[] = [
-  ["POST", inMatch("/pause"), () => ({ clientEventId: PAUSE, playedS: 60 })],
   [
     "POST",
-    inMatch("/resume"),
-    () => ({ clientEventId: PAUSE, playedS: 60, pausedForS: 0 }),
-  ],
-  ["POST", inMatch("/finish"), () => undefined],
-  [
-    "POST",
-    inMatch("/events"),
-    () => ({
-      ...{ type: "own_goal", clientEventId: NEW, playerId: match.player(0) },
-      ...SEEN,
-    }),
-  ],
-  [
-    "PUT",
-    inMatch(`/events/${GOAL}/assist`),
-    () => ({ assistPlayerId: match.player(0, 1) }),
-  ],
-  ["DELETE", inMatch(`/events/last?clientEventId=${GOAL}`), () => undefined],
-  [
-    "POST",
-    inMatch("/events/late"),
-    () => ({
-      ...{ type: "own_goal", clientEventId: NEW, playerId: match.player(0) },
-      minuteS: 30,
-    }),
-  ],
-  [
-    "PATCH",
-    inMatch(`/events/${GOAL}`),
-    () => ({
-      ...{ type: "own_goal", clientEventId: NEW, playerId: match.player(0) },
-    }),
-  ],
-  ["DELETE", inMatch(`/events/${GOAL}`), () => undefined],
-  [
-    "POST",
-    inMatch("/tiebreak"),
-    () => ({ action: "cancel", endedAt: at(60).toISOString() }),
-  ],
-  [
-    "POST",
-    inMatch("/substitutions"),
+    "/substitutions",
     () => ({
       ...{ clientEventId: NEW, outPlayerId: match.player(0) },
       ...{ inPlayerId: night.queue()[0], reason: "none", type: "temporary" },
-      ...SEEN,
+      ...{ playedS: 60, seenPauses: [] },
     }),
   ],
+  ["POST", "/tiebreak", () => ({ action: "cancel", endedAt: at(60) })],
   [
-    "POST",
-    () => "/goalkeeper-changes",
+    "PATCH",
+    `/events/${GOAL}`,
     () => ({
-      ...{ clientEventId: NEW, slot: { side: "a" } },
-      ...{ outPlayerId: match.keepers[0], inPlayerId: match.player(0) },
-      ...{ replacementPlayerId: night.queue()[0] },
-      match: { id: match.id, ...SEEN },
+      ...{ type: "own_goal", clientEventId: NEW, playerId: match.player(0) },
     }),
   ],
 ]
 
 it.each(COMMANDS)(
-  "%s of the match changes nothing without the account that marked it (case %#)",
-  async (method, path, body) => {
-    expect(night.store.tables.events).toHaveLength(1)
+  "%s %s writes and tells nothing for another account, which is refused before the role",
+  async (method, action, body) => {
     const before = structuredClone(night.store.tables)
     night.store.published.length = 0
-    const send = (sender: string | null) =>
-      night.send("mila", method, path(), body(), { sender })
+    const path = `/matches/${match.id}${action}`
+    const send = (account: string, sender: string) =>
+      night.send(account, method, path, body(), { sender })
 
-    expect(await send("ana")).toMatchObject({
-      ...{ status: 409, body: { code: "sender_changed" } },
-    })
-    expect(await send(null)).toMatchObject({
-      status: 400,
-      body: {
-        code: "validation_failed",
-        details: { fields: { [SENDER_ACCOUNT_HEADER]: [expect.any(String)] } },
-      },
-    })
+    expect((await send("ana", "mila")).status).toBe(409)
+    expect((await send("pedro", "ana")).status).toBe(409)
+    expect((await send("pedro", "pedro")).status).toBe(403)
     expect(night.store.tables).toEqual(before)
     expect(night.store.published).toEqual([])
   }

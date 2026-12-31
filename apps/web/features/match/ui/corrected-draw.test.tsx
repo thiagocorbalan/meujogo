@@ -73,7 +73,7 @@ test("after a correction that leaves a draw, whoever chooses stays on the match,
   ])
   await idle(api)
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Corrigir lance" })).toBeNull())
-  expect(dialog.contains(document.activeElement)).toBe(true)
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
   expect(navigation.replace).not.toHaveBeenCalled()
 
   settle()

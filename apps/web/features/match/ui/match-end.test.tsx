@@ -145,7 +145,7 @@ describe("a first match that ended in a draw", () => {
 
     await waitFor(() => expect(window.scrollTo).toHaveBeenCalled())
     await idle(api)
-    expect(dialog.contains(document.activeElement)).toBe(true)
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
     expect(navigation.replace).not.toHaveBeenCalled()
     expect(screen.queryByText(/foi encerrada/)).toBeNull()
   })

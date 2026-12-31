@@ -1,4 +1,5 @@
-import type { GameSessionStatus, Session, SessionMatch } from "@meujogo/shared"
+import type { GameSessionStatus, GroupRole, Session, SessionMatch } from "@meujogo/shared"
+import { isAdminRole } from "../group-shell/roles"
 
 /** Scheduled, and without a match yet. */
 export function isUpcoming(status: GameSessionStatus): boolean {
@@ -13,6 +14,11 @@ export function isOpen(status: GameSessionStatus): boolean {
 /** Whether nothing holds the closing but the role of who asks. */
 export function canClose(session: Session): boolean {
   return session.status === "in_progress" && !openMatchOf(session)
+}
+
+/** Before the last match, only the admin closes it. */
+export function isHeldForAdmin({ matches, plannedMatches }: Session, role: GroupRole): boolean {
+  return !isAdminRole(role) && matches.length < plannedMatches
 }
 
 /** The one that is played or waits for the tiebreak: there is never another next to it. */

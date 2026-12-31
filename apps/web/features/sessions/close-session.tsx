@@ -20,12 +20,11 @@ import { ApiError, errorText } from "../../lib/api-client"
 import { useSettled } from "../../lib/use-settled"
 import { SaveFailure } from "../courts/save-failure"
 import { SaveButton } from "../forms/save-button"
-import { isAdminRole } from "../group-shell/roles"
 import { championsOf } from "./closed-summary"
 import { closingPreviewQuery, useCloseSession } from "./closing-queries"
 import { championsText, closingFailureText, ONLY_ADMIN_CLOSES } from "./closing-texts"
 import { isSavingSession } from "./session-queries"
-import { canClose } from "./session-status"
+import { canClose, isHeldForAdmin } from "./session-status"
 import { standingsRows } from "./standings-section"
 
 const LABEL = "Encerrar a sessão"
@@ -49,7 +48,7 @@ export function CloseSession({ slug, session, role, email, isInHero, isBusy, out
   const [isAsking, setIsAsking] = useState(false)
   const reasonId = useId()
   const isAvailable = canClose(session)
-  const isBlocked = !isAdminRole(role) && session.matches.length < session.plannedMatches
+  const isBlocked = isHeldForAdmin(session, role)
 
   function ask() {
     closing.reset()

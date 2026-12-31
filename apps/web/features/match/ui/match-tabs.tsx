@@ -7,10 +7,10 @@ export type MatchTab = "score" | "timeline" | "table"
 const LABELS: Record<MatchTab, string> = { score: "Marcar", timeline: "Linha do tempo", table: "Tabela" }
 
 /** The tab of the address, or the first one when it is not among the ones of the reader. */
-export function useMatchTab(tabs: readonly [MatchTab, ...MatchTab[]]) {
+export function useMatchTab(tabs: readonly MatchTab[]) {
   const params = useSearchParams()
   const asked = params.get("tab")
-  const [first] = tabs
+  const [first = "timeline"] = tabs
   const tab = tabs.find((one) => one === asked) ?? first
 
   function open(next: MatchTab): void {

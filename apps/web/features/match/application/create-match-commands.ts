@@ -5,7 +5,7 @@ import { createCommandDelivery, type CommandDeliveryOptions, type Settlement } f
 import { createCommandIds } from "./command-ids"
 import { commandOf, isEventIntent, type MatchIntent } from "./command-of"
 import { createCommandStore, type CommandsSnapshot, type CommandStore, type FailedCommand, type GivenCommand } from "./command-store"
-import { CommandRefused, type GatewayCommand, type ReceivedMatch } from "./match-gateway"
+import { CommandRefused, type GatewayCommand, type MatchCapabilities, type ReceivedMatch } from "./match-gateway"
 import { stateOf } from "./match-state"
 
 /** How long a second tap for the same player is taken as the same one. */
@@ -31,6 +31,8 @@ export type Submission =
 type Asker = Pick<GivenCommand, "isAwaited">
 
 export type MatchCommands = {
+  /** Of the gateway that takes them. */
+  capabilities: MatchCapabilities
   /** The only way in for whatever changes the match. */
   submit: (intent: MatchIntent, asker?: Asker) => Submission
   getSnapshot: () => CommandsSnapshot
@@ -108,7 +110,8 @@ export function createMatchCommands(options: MatchCommandsOptions): MatchCommand
     return isOfClock(intent) && store.getSnapshot().pending.some(({ command }) => isOfClock(command))
   }
 
-  return { submit, getSnapshot: store.getSnapshot, subscribe: store.subscribe, forget }
+  const { capabilities } = options.gateway
+  return { capabilities, submit, getSnapshot: store.getSnapshot, subscribe: store.subscribe, forget }
 }
 
 /** Without the rules of the session, nobody knows whether the goal has to ask for its assist. */

@@ -1,19 +1,18 @@
 import type { QueryClient } from "@tanstack/react-query"
-import { toast, toastFailure } from "@meujogo/ui/components/ui/sonner"
 import { AccountChangedError } from "../../../lib/account-errors"
 import { warnAccountChanged } from "../../../lib/account-notice"
 import { codeOf } from "../../../lib/api-client"
 import { deviceMoment } from "../../../lib/device-clock"
 import { isStillSignedIn } from "../../access/access-query"
-import { failureReason } from "../../courts/save-failure"
 import { refreshAfterRefusal, sessionQuery } from "../../sessions/session-queries"
 import type { FailedCommand } from "../application/command-store"
 import { createMatchCommands, type MatchCommands } from "../application/create-match-commands"
 import type { ReceivedMatch } from "../application/match-gateway"
+import { dismissFailure, tellFailure } from "./failure-notice"
 import { toAppError } from "./match-errors"
 import { keptOf } from "./kept-of"
 import { matchGateway, matchQuery, storeMatch, type MatchPlace } from "./match-queries"
-import { failureText, unsentText } from "./match-texts"
+import { unsentText } from "./match-texts"
 
 const KEY = "match-commands"
 
@@ -30,7 +29,7 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, email: string):
     const reason = toAppError(failure.error)
     if (reason instanceof AccountChangedError) return warnAccountChanged(unsentText(failure.command))
     if (codeOf(reason) === "not_last_event") return void tellAfterReading(failure, reason)
-    tell(failure, reason, readMatch())
+    tell(failure, readMatch())
     refreshAfterRefusal(queryClient, slug, reason)
   }
 
@@ -43,13 +42,12 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, email: string):
     await queryClient.cancelQueries({ queryKey: query.queryKey })
     // Whoever is waiting to know why does not wait for a second try.
     await queryClient.fetchQuery({ ...query, staleTime: 0, retry: false }).catch(() => null)
-    if (commands.getSnapshot().failures.includes(failure)) tell(failure, reason, readMatch() ?? known)
+    if (commands.getSnapshot().failures.includes(failure)) tell(failure, readMatch() ?? known)
     refreshAfterRefusal(queryClient, slug, reason)
   }
 
-  function tell(failure: FailedCommand, reason: Error, match: ReceivedMatch | null | undefined): void {
-    if (failure.isAwaited() || !match || !isStillSignedIn(queryClient, email)) return
-    toastFailure(failureText(match, failure, failureReason(reason)), { id: toastIdOf(failure) })
+  function tell(failure: FailedCommand, match: ReceivedMatch | null | undefined): void {
+    if (match && isStillSignedIn(queryClient, email)) tellFailure(match, failure)
   }
 
   const commands = createMatchCommands({
@@ -63,12 +61,7 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, email: string):
     },
     storeMatch: (match) => storeMatch(queryClient, place, match, email),
     onFailure: handleFailure,
-    onForgotten: (failure) => void toast.dismiss(toastIdOf(failure)),
+    onForgotten: dismissFailure,
   })
   return commands
-}
-
-/** Another one each time, because a retry can fail with the same identity. */
-function toastIdOf({ clientEventId, momentMs }: FailedCommand): string {
-  return `${clientEventId} ${String(momentMs)}`
 }

@@ -127,9 +127,19 @@ function TeamSide({ match, team, goals, scoring, isWaiting }: TeamSideProps) {
 /** Shows who just scored as locked while another tap on them would be ignored. */
 function useTapLock() {
   const [lockedIds, setLockedIds] = useState<readonly string[]>([])
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
+  useEffect(() => {
+    const running = timers.current
+    return () => running.forEach((timer) => clearTimeout(timer))
+  }, [])
+
   function lock(playerId: string): void {
     setLockedIds((ids) => [...ids, playerId])
-    setTimeout(() => setLockedIds((ids) => ids.filter((id) => id !== playerId)), REPEATED_TAP_MS + 1)
+    const timer = setTimeout(() => {
+      timers.current.delete(timer)
+      setLockedIds((ids) => ids.filter((id) => id !== playerId))
+    }, REPEATED_TAP_MS + 1)
+    timers.current.add(timer)
   }
   return { lockedIds, lock }
 }

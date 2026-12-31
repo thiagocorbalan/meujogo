@@ -1,4 +1,4 @@
-import { applyMatchCommand, scoreOf, type MatchChange, type MatchState } from "@meujogo/engines"
+import { applyMatchCommand, scoreOf, withinPlayedTime, type MatchChange, type MatchState } from "@meujogo/engines"
 import type { MatchEvent, Score } from "@meujogo/shared"
 import { idIn } from "./command-ids"
 import type { GatewayCommand, ReceivedMatch } from "./match-gateway"
@@ -22,9 +22,22 @@ export type PendingCommand = {
 
 /** The match as the operator sees it: the last one of the server, with the commands that it did not answer yet. */
 export function buildMatchView(server: ServerState, pending: readonly PendingCommand[]): ReceivedMatch {
-  const { match, assistsEnabled, squad } = server
+  return applyAll(server, pending, withinPlayedTime)
+}
+
+/** The same with every second as it was recorded, which is what the next command is checked against. */
+export function recordedMatch(server: ServerState, pending: readonly PendingCommand[]): ReceivedMatch {
+  return applyAll(server, pending, (state) => state)
+}
+
+function applyAll(
+  { match, assistsEnabled, squad }: ServerState,
+  pending: readonly PendingCommand[],
+  finish: (state: MatchState) => MatchState
+): ReceivedMatch {
   if (pending.length === 0) return match
-  return withState(match, pending.reduce(applyPending(match), stateOf(match, assistsEnabled, squad?.fieldPlayersPerTeam)), squad?.players)
+  const state = pending.reduce(applyPending(match), stateOf(match, assistsEnabled, squad?.fieldPlayersPerTeam))
+  return withState(match, finish(state), squad?.players)
 }
 
 export function scoreWithout(match: ReceivedMatch, eventId: MatchEvent["id"]): Score {

@@ -91,6 +91,33 @@ describe("somebody who comes in", () => {
   })
 })
 
+test("each time that somebody comes back or leaves again can be undone, and done again", async () => {
+  /** Who is in the place of Bia once the server recorded it. */
+  async function placeAfter(intent: MatchIntent) {
+    expect(submitAfter(10, intent).status).toBe("sent")
+    await arrive()
+    gateway.accept(shown())
+    await arrive()
+    return idsOf("a").at(-1)
+  }
+
+  const back: LineupIntent = { ...FATIGUE, outPlayerId: GIL, inPlayerId: BIA }
+  const steps = [
+    { step: FATIGUE, from: BIA, to: GIL },
+    { step: back, from: GIL, to: BIA },
+    { step: FATIGUE, from: BIA, to: GIL },
+    { step: back, from: GIL, to: BIA },
+  ]
+  for (const { step, from, to } of steps) {
+    expect(await placeAfter(step)).toBe(to)
+    const { participations, undoableEventId } = shown()
+    expect(await placeAfter({ type: "undo", targetId: undoableEventId! })).toBe(from)
+    expect(await placeAfter(step)).toBe(to)
+    expect(shown().participations).toHaveLength(participations.length)
+  }
+  expect(shown().events).toHaveLength(steps.length)
+})
+
 test("an injury without anybody to come in leaves the team one short", () => {
   submitAfter(0, { type: "injury", outPlayerId: BIA })
   expect(idsOf("a")).toEqual([KEEPER_A, ANA])

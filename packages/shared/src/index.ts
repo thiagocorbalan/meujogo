@@ -316,6 +316,7 @@ export {
   type TiebreakRequest,
   type WrongLeavingCountError,
 } from "./rotation.ts"
+export { SENDER_ACCOUNT_HEADER } from "./sender-account.ts"
 export {
   createSessionRequestSchema,
   currentSessionResponseSchema,

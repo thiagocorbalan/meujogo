@@ -5,8 +5,20 @@ import { AccountChangedError, AccountNotConfirmedError } from "../../../lib/acco
 import { COMMANDS_PENDING } from "../application/command-sender"
 import { CommandRefused, GatewayUnavailable, SignInRequired } from "../application/match-gateway"
 
-/** What the API says for each of them, for when the device refuses first. A voided event is refused only here. */
-export const REFUSAL_TEXTS: Record<MatchRefusal | "not_found" | "voided_event" | "session_closed" | "forbidden" | typeof COMMANDS_PENDING, string> = {
+/** Of the API, for a command of the match that the device let through. */
+type RefusalOfApi =
+  | "not_found"
+  | "forbidden"
+  | "session_closed"
+  | "invalid_transition"
+  | "too_many_pauses"
+  | "too_many_events"
+  | "only_admin_before_time"
+/** Only this device knows of them. */
+type RefusalOfDevice = "voided_event" | typeof COMMANDS_PENDING
+
+/** What the API says for each of them, for when the device refuses first, or only the code was kept. */
+export const REFUSAL_TEXTS: Record<MatchRefusal | RefusalOfApi | RefusalOfDevice, string> = {
   match_not_running: "Essa partida já acabou.",
   impossible_played_second: CLOCK_FIELD_TEXTS.playedS,
   impossible_pause_length: CLOCK_FIELD_TEXTS.pausedForS,
@@ -26,11 +38,18 @@ export const REFUSAL_TEXTS: Record<MatchRefusal | "not_found" | "voided_event" |
   unknown_slot: SUBSTITUTION_FIELD_TEXTS.slot,
   event_not_correctable: "Trocas e lesões não são corrigidas por aqui.",
   not_found: "Não encontramos.",
-  session_closed: "Esse jogo já foi encerrado.",
+  session_closed: "A sessão já foi encerrada.",
+  invalid_transition: "Isso não dá mais para fazer neste jogo.",
+  too_many_pauses: "Essa partida já teve pausas demais.",
+  too_many_events: "Essa partida já teve lances demais.",
+  only_admin_before_time: "Só o admin pode encerrar antes.",
   forbidden: "Você não tem permissão para isso.",
   [COMMANDS_PENDING]: "Precisa de internet para encerrar.",
   voided_event: "Esse lance já foi mexido em outro aparelho.",
 }
+
+/** It did answer, so this is not a lack of connection. */
+const UNKNOWN_REFUSAL_TEXT = "O servidor não aceitou."
 
 /** In the words of the match, why nothing can be read or sent. */
 export function toSenderError(error: unknown): unknown {
@@ -49,5 +68,5 @@ export function toAppError(error: unknown): Error {
 }
 
 function refusalText(code: string): string {
-  return code in REFUSAL_TEXTS ? REFUSAL_TEXTS[code as keyof typeof REFUSAL_TEXTS] : ""
+  return Object.hasOwn(REFUSAL_TEXTS, code) ? REFUSAL_TEXTS[code as keyof typeof REFUSAL_TEXTS] : UNKNOWN_REFUSAL_TEXT
 }

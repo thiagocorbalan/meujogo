@@ -8,6 +8,7 @@ import { EXPIRED } from "../application/command-sender"
 import { CommandRefused, GatewayUnavailable, SignInRequired } from "../application/match-gateway"
 import type { SendingStop } from "../application/sending-stops"
 import { exampleMatch, idOf, PLAYERS } from "../application/testing/example"
+import { tellFailure } from "./failure-notice"
 import { tellEmptied, tellNotKept, tellRejection, tellStop } from "./queue-notices"
 
 const goal: MatchCommand = { type: "goal", clientEventId: idOf(5), playedS: 60, seenPauses: [], playerId: PLAYERS.ANA, isPenalty: false }
@@ -96,4 +97,13 @@ describe("what did not go in", () => {
 
     await showsOnly("1 lance não entrou: a partida já tinha acabado.")
   })
+})
+
+test.each([
+  ["may have ended", true, "A partida 1 pode não ter sido encerrada. Ficamos sem resposta: confira a partida."],
+  ["did not end", false, expect.stringMatching(/^A partida 1 não foi encerrada\. /)],
+])("the end without an answer says that the match %s", async (_, mayBeWritten, text) => {
+  tellFailure(exampleMatch(), { command: { type: "finish" }, error: new GatewayUnavailable(), mayBeWritten, isAwaited: () => false })
+
+  await showsOnly(text)
 })

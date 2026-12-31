@@ -22,7 +22,18 @@ test.each<[string, GatewayCommand, string]>([
   const match = exampleMatch({ voidedEventIds: [GOAL_ID] })
   const reason = failureReason(toAppError(new CommandRefused("voided_event")))
 
-  expect(failureText(match, { command, mayBeWritten: false }, reason)).toBe(text)
+  expect(failureText(match, { command }, reason)).toBe(text)
+})
+
+test.each<[string, string]>([
+  ["too_many_pauses", "Essa partida já teve pausas demais."],
+  ["too_many_events", "Essa partida já teve lances demais."],
+  ["session_closed", "A sessão já foi encerrada."],
+  ["invalid_match_request", "O servidor não aceitou."],
+  ["something_new", "O servidor não aceitou."],
+  ["constructor", "O servidor não aceitou."],
+])("a refusal that only left its code (%s) is never told as a lack of connection", (code, text) => {
+  expect(failureReason(toAppError(new CommandRefused(code)))).toBe(text)
 })
 
 test("a match that may have gone on from here is not told as brought back by somebody else", () => {
@@ -81,7 +92,7 @@ describe("who changes on the field", () => {
     const command: GatewayCommand = { type: "undo", targetId: GOAL_ID }
     const reason = failureReason(toAppError(new CommandRefused("not_last_event")))
 
-    expect(failureText({ ...match, events: [hurt] }, { command, mayBeWritten: false }, reason)).toBe(
+    expect(failureText({ ...match, events: [hurt] }, { command }, reason)).toBe(
       `Lesão de ${ANA} não foi desfeita. Esse não é mais o seu último lance.`
     )
   })
@@ -99,7 +110,7 @@ describe("who changes on the field", () => {
       isTemporary: true,
       squad: { goalkeeperMode: "fixed", reservedGoalkeeperIds: [], players: [] },
     }
-    expect(failureText(base, { command, mayBeWritten: false, squad }, "Sem conexão.")).toBe(
+    expect(failureText(base, { command, squad }, "Sem conexão.")).toBe(
       `Troca de ${ANA} por ${GIL} não foi registrada. Sem conexão.`
     )
   })

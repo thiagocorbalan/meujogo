@@ -49,5 +49,5 @@ function textOf(match: ReceivedMatch | null, { error, commands: rejected }: Reje
   const known = match && { ...match, people: [...match.people, ...(squad?.players ?? [])] }
   if (error.code === "match_not_running") return rejectedText(known, commands, "A partida já tinha acabado.")
   if (!first || commands.length > 1 || !known) return rejectedText(known, commands, first ? reasonOf({ command: first, error }) : "")
-  return failureText(known, { command: first, mayBeWritten: false }, reasonOf({ command: first, error }))
+  return failureText(known, { command: first }, reasonOf({ command: first, error }))
 }

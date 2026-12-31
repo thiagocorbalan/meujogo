@@ -123,19 +123,22 @@ export function lineupNoticeOf(match: Told, intent: LineupIntent): string {
 
 const VOIDED_BY_ADMIN_TEXT = "Esse lance já foi mexido pelo admin."
 
-type Failure = Pick<FailedCommand, "command" | "mayBeWritten"> & {
+type Failure = Pick<FailedCommand, "command"> & {
   /** Who was asked to come in may not be in the match. */
   readonly squad?: NightSquad | undefined
 }
 
 type ToldMatch = Pick<Match, "people" | "number" | "events" | "voidedEventIds">
 
-/** Without an answer, only the match can tell whether it worked. */
-export function failureText(match: ToldMatch, { command, mayBeWritten, squad }: Failure, reason: string): string {
-  if (command.type === "undo" && !mayBeWritten && match.voidedEventIds.includes(command.targetId)) return VOIDED_BY_ADMIN_TEXT
-  const { subject, done, whereToCheck } = failedOf({ ...match, people: [...match.people, ...(squad?.players ?? [])] }, command)
-  if (mayBeWritten) return `${subject} pode não ter sido ${done}. Ficamos sem resposta: confira ${whereToCheck}.`
+export function failureText(match: ToldMatch, { command, squad }: Failure, reason: string): string {
+  if (command.type === "undo" && match.voidedEventIds.includes(command.targetId)) return VOIDED_BY_ADMIN_TEXT
+  const { subject, done } = failedOf({ ...match, people: [...match.people, ...(squad?.players ?? [])] }, command)
   return `${subject} não foi ${done}. ${reason}`
+}
+
+/** Only the match can tell whether it ended, because nobody asks for the end again. */
+export function unansweredEndText({ number }: Pick<Match, "number">): string {
+  return `A partida ${String(number)} pode não ter sido encerrada. Ficamos sem resposta: confira a partida.`
 }
 
 /** For whoever signed in since then, so without the score or the number of the match. */
@@ -169,39 +172,33 @@ function uncapitalized(text: string): string {
 }
 
 function failedOf(match: ToldMatch, command: GatewayCommand) {
-  const recorded = (subject: string, whereToCheck: string) => ({ subject, done: "registrado", whereToCheck })
+  const recorded = (subject: string) => ({ subject, done: "registrado" })
   switch (command.type) {
     case "goal":
-      return recorded(`${command.isPenalty ? "Gol de pênalti" : "Gol"} de ${playerNameIn(match, command.playerId)}`, "o placar")
+      return recorded(`${command.isPenalty ? "Gol de pênalti" : "Gol"} de ${playerNameIn(match, command.playerId)}`)
     case "own_goal":
-      return recorded(`Gol contra de ${playerNameIn(match, command.playerId)}`, "o placar")
+      return recorded(`Gol contra de ${playerNameIn(match, command.playerId)}`)
     case "missed_penalty":
-      return recorded(`Pênalti de ${playerNameIn(match, command.playerId)}`, "a linha do tempo")
-    case "assist": {
-      const subject = `Assistência de ${playerNameIn(match, command.assistPlayerId)}`
-      return { subject, done: "registrada", whereToCheck: "a linha do tempo" }
-    }
-    case "substitution": {
-      const subject = `Troca de ${playerNameIn(match, command.outPlayerId)} por ${playerNameIn(match, command.inPlayerId)}`
-      return { subject, done: "registrada", whereToCheck: "a linha do tempo" }
-    }
-    case "injury": {
-      const subject = `Lesão de ${playerNameIn(match, command.outPlayerId)}`
-      return { subject, done: "registrada", whereToCheck: "a linha do tempo" }
-    }
+      return recorded(`Pênalti de ${playerNameIn(match, command.playerId)}`)
+    case "assist":
+      return { subject: `Assistência de ${playerNameIn(match, command.assistPlayerId)}`, done: "registrada" }
+    case "substitution":
+      return { subject: `Troca de ${playerNameIn(match, command.outPlayerId)} por ${playerNameIn(match, command.inPlayerId)}`, done: "registrada" }
+    case "injury":
+      return { subject: `Lesão de ${playerNameIn(match, command.outPlayerId)}`, done: "registrada" }
     case "goalkeeper_change":
-      return { subject: "Troca de goleiro", done: "registrada", whereToCheck: "a linha do tempo" }
+      return { subject: "Troca de goleiro", done: "registrada" }
     case "undo": {
       const event = match.events.find(({ id }) => id === command.targetId)
       const subject = event ? capitalized(namedOf(event, playerNameIn(match, event.playerId))) : "O lance"
-      return { subject, done: event && isOfLineup(event) ? "desfeita" : "desfeito", whereToCheck: "a linha do tempo" }
+      return { subject, done: event && isOfLineup(event) ? "desfeita" : "desfeito" }
     }
     case "pause":
-      return { subject: "A pausa", done: "registrada", whereToCheck: "o cronômetro" }
+      return { subject: "A pausa", done: "registrada" }
     case "resume":
-      return { subject: "A volta do cronômetro", done: "registrada", whereToCheck: "o cronômetro" }
+      return { subject: "A volta do cronômetro", done: "registrada" }
     case "finish":
-      return { subject: `A partida ${String(match.number)}`, done: "encerrada", whereToCheck: "a partida" }
+      return { subject: `A partida ${String(match.number)}`, done: "encerrada" }
   }
 }
 

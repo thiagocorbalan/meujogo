@@ -21,7 +21,7 @@ import {
   type RulesFormat,
 } from "@meujogo/ui/lib/rules-commands"
 import type { RulesDocument } from "@meujogo/ui/lib/rules-document"
-import { cleanPastedHtml, parsePastedText } from "@meujogo/ui/lib/rules-paste"
+import { cleanPastedHtml, parsePastedText, pastedHtmlParser } from "@meujogo/ui/lib/rules-paste"
 import { rulesTextStyles } from "@meujogo/ui/lib/rules-styles"
 import { cn } from "@meujogo/ui/lib/utils"
 
@@ -100,6 +100,7 @@ function RulesVisualEditor({ rules, onWrite, label, describedBy, isInvalid, isRe
         if (transaction.docChanged) write(next)
       },
       transformPastedHTML: cleanPastedHtml,
+      clipboardParser: pastedHtmlParser,
       clipboardTextParser: (text, $context) => parsePastedText(text, $context.marks()),
       scrollMargin: KEEP_IN_SIGHT,
       scrollThreshold: KEEP_IN_SIGHT,

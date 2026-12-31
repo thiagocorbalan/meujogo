@@ -1,4 +1,4 @@
-import { Fragment, Slice, type Mark, type Node } from "prosemirror-model"
+import { DOMParser as SchemaParser, Fragment, Slice, type Mark, type Node, type ParseOptions } from "prosemirror-model"
 import { MAX_EDITED_CONTAINERS } from "./rules-markdown"
 import { rulesSchema } from "./rules-schema"
 
@@ -7,6 +7,7 @@ const { paragraph, hard_break } = rulesSchema.nodes
 const MAX_DEPTH = 200
 
 const EMBEDDED = "script, style, template, noscript, iframe, object, embed, svg, math, canvas, audio, video, head, title"
+const PASTED_STYLE = "data-pasted-style"
 const EMOJI = /^[\p{Extended_Pictographic}\p{Emoji_Component}]+$/u
 
 /** Rewrites what the schema would lose from another app. The parsed document is inert: it runs and loads nothing. */
@@ -22,8 +23,31 @@ export function cleanPastedHtml(html: string): string {
     line.textContent = Array.from(row.cells, (cell) => cell.textContent.trim().replace(/\s+/g, " ")).join(" | ")
     row.replaceWith(line)
   })
+  setStylesAside(pasted.body)
   return pasted.body.innerHTML
 }
+
+/** A Content Security Policy refuses `style` in the HTML that the editor reads, and the bold and the italic with it. */
+function setStylesAside(body: HTMLElement) {
+  for (const element of body.querySelectorAll("[style]")) {
+    element.setAttribute(PASTED_STYLE, element.getAttribute("style") ?? "")
+    element.removeAttribute("style")
+    // ProseMirror swaps the hard space of a span that has neither a style nor a class.
+    if (!element.hasAttribute("class")) element.setAttribute("class", "")
+  }
+}
+
+/** Reads what `cleanPastedHtml` left. The policy lets a script set the styles, and only the schema sees them. */
+class PastedHtmlParser extends SchemaParser {
+  override parseSlice(dom: globalThis.Node, options?: ParseOptions): Slice {
+    for (const element of (dom as HTMLElement).querySelectorAll<HTMLElement>(`[${PASTED_STYLE}]`)) {
+      element.style.cssText = element.getAttribute(PASTED_STYLE) ?? ""
+    }
+    return super.parseSlice(dom, options)
+  }
+}
+
+export const pastedHtmlParser: SchemaParser = new PastedHtmlParser(rulesSchema, SchemaParser.fromSchema(rulesSchema).rules)
 
 /** A blank line starts another paragraph, and the other line breaks stay inside it. */
 export function parsePastedText(text: string, marks: readonly Mark[]): Slice {

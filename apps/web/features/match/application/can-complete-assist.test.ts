@@ -38,7 +38,7 @@ test.each<[string, boolean, MatchEvent, Partial<AssistOffer>]>([
     "anybody, without a teammate on the field",
     false,
     goal,
-    { match: { ...match, teams: { a: { ...a, players: a.players.filter(({ id }) => id === PLAYERS.ANA) }, b } } },
+    { match: exampleMatch({ teams: { a: { ...a, players: a.players.filter(({ id }) => id === PLAYERS.ANA) }, b } }) },
   ],
 ])("%s: %s", (_, expected, event, fields) => {
   expect(canCompleteAssist(event, { ...offer, ...fields })).toBe(expected)

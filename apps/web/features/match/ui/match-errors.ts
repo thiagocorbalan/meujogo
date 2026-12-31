@@ -1,5 +1,5 @@
 import type { MatchRefusal } from "@meujogo/engines"
-import { CLOCK_FIELD_TEXTS, EVENT_FIELD_TEXTS } from "@meujogo/shared"
+import { CLOCK_FIELD_TEXTS, EVENT_FIELD_TEXTS, SUBSTITUTION_FIELD_TEXTS } from "@meujogo/shared"
 import { ApiError, isSessionOver } from "../../../lib/api-client"
 import { AccountChangedError, AccountNotConfirmedError } from "../../../lib/account-errors"
 import { CommandRefused, GatewayUnavailable, SignInRequired } from "../application/match-gateway"
@@ -17,6 +17,11 @@ export const REFUSAL_TEXTS: Record<MatchRefusal | "not_found" | "voided_event", 
   not_last_event: "Esse não é mais o seu último lance.",
   event_id_taken: EVENT_FIELD_TEXTS.clientEventId,
   impossible_minute: EVENT_FIELD_TEXTS.minuteS,
+  player_not_available: "Essa pessoa não pode entrar agora.",
+  second_goalkeeper: "Esse time já tem goleiro. Use Trocar goleiro.",
+  guest_only_for_the_match: SUBSTITUTION_FIELD_TEXTS.type,
+  unknown_slot: SUBSTITUTION_FIELD_TEXTS.slot,
+  event_not_correctable: "Trocas e lesões não são corrigidas por aqui.",
   not_found: "Não encontramos.",
   voided_event: "Esse lance já foi mexido em outro aparelho.",
 }

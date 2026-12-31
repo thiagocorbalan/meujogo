@@ -1,6 +1,5 @@
 import { useState } from "react"
 import { isSameEvent } from "@meujogo/engines"
-import type { MatchEvent } from "@meujogo/shared"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import {
   AlertDialog,
@@ -17,8 +16,9 @@ import { useSettled } from "../../../lib/use-settled"
 import { SaveFailure } from "../../courts/save-failure"
 import { SaveButton } from "../../forms/save-button"
 import { isStillThere } from "../application/event-change"
-import { correctionOf, draftOf } from "../application/event-draft"
+import { correctionOf, draftOf, type CorrectableEvent } from "../application/event-draft"
 import type { ReceivedMatch } from "../application/match-gateway"
+import { matchAt } from "../application/on-field"
 import { EventSteps, GOAL_CHOICE, PENALTY_CHOICE, type EventStep } from "./event-steps"
 import type { MatchPlace } from "./match-queries"
 import { MatchSheet } from "./match-sheet"
@@ -37,7 +37,7 @@ export type EventSheetProps = {
 
 type CorrectEventSheetProps = EventSheetProps & {
   /** As it was when the sheet opened. */
-  event: MatchEvent
+  event: CorrectableEvent
   /** Takes the focus when the event is gone. */
   timelineOf: () => HTMLElement | null
 }
@@ -60,7 +60,8 @@ export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, o
   // What this device did itself is not told as the work of another one.
   const goneText = codeOf(changing.error) === "earlier_landed" ? EARLIER_LANDED_TEXT : CHANGED_ELSEWHERE_TEXT
   const gone = isGone ? goneText : null
-  const correction = correctionOf(draft, { event, match, assistsEnabled })
+  const matchThen = matchAt(match, event.minuteS)
+  const correction = correctionOf(draft, { event, match: matchThen, assistsEnabled })
   const failureOf = (type: "correct" | "delete") => (changing.change?.type === type ? changing.error : null)
 
   return (
@@ -73,7 +74,7 @@ export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, o
       <EventSteps
         title="Corrigir lance"
         description={eventText(match, event)}
-        match={match}
+        match={matchThen}
         assistsEnabled={assistsEnabled}
         choice={event.type === "missed_penalty" ? PENALTY_CHOICE : GOAL_CHOICE}
         step={step}

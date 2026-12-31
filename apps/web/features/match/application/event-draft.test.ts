@@ -1,18 +1,17 @@
-import type { MatchEvent } from "@meujogo/shared"
 import { expect, test } from "vitest"
-import { correctionOf, draftOf, lateGoalOf, minuteDigits, withAuthor, type EventDraft } from "./event-draft"
+import { correctionOf, draftOf, lateGoalOf, minuteDigits, withAuthor, type CorrectableEvent, type EventDraft } from "./event-draft"
 import { exampleMatch, idOf, PLAYERS } from "./testing/example"
 
 const { KEEPER_A, ANA, BIA, CAIO } = PLAYERS
 const match = exampleMatch()
 const recorded = { id: idOf(50), minuteS: 60, teamId: match.teams.a.id, playerId: ANA, recordedByMe: true }
-const goal: MatchEvent = { ...recorded, type: "goal", isPenalty: false, relatedPlayerId: BIA }
-const saved: MatchEvent = { ...recorded, type: "missed_penalty", result: "saved", relatedPlayerId: CAIO }
+const goal: CorrectableEvent = { ...recorded, type: "goal", isPenalty: false, relatedPlayerId: BIA }
+const saved: CorrectableEvent = { ...recorded, type: "missed_penalty", result: "saved", relatedPlayerId: CAIO }
 
 const UNTOUCHED = { type: "goal", isPenalty: false, playerId: ANA }
-const alone: MatchEvent = { ...goal, relatedPlayerId: null }
+const alone: CorrectableEvent = { ...goal, relatedPlayerId: null }
 
-test.each<[string, MatchEvent, Partial<EventDraft>, object]>([
+test.each<[string, CorrectableEvent, Partial<EventDraft>, object]>([
   ["the assist that nobody touched is not said", goal, {}, UNTOUCHED],
   ["nor the lack of one", alone, {}, UNTOUCHED],
   ["nor with a teammate as the author", goal, { playerId: KEEPER_A }, { ...UNTOUCHED, playerId: KEEPER_A }],

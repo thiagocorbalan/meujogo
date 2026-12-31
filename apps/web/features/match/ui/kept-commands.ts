@@ -4,10 +4,12 @@ import { warnAccountChanged } from "../../../lib/account-notice"
 import { codeOf } from "../../../lib/api-client"
 import { deviceMoment } from "../../../lib/device-clock"
 import { isStillSignedIn } from "../../access/access-query"
+import { attendanceQuery } from "../../sessions/attendance-queries"
 import { refreshAfterRefusal, sessionQuery } from "../../sessions/session-queries"
 import type { FailedCommand } from "../application/command-store"
 import { createMatchCommands, type MatchCommands } from "../application/create-match-commands"
 import type { InSession, ReceivedMatch } from "../application/match-gateway"
+import { nightSquadOf } from "./night-squad"
 import { dismissFailure, tellFailure } from "./failure-notice"
 import { toAppError } from "./match-errors"
 import { keptOf } from "./kept-of"
@@ -57,7 +59,9 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, email: string):
     readServer: () => {
       const match = readMatch()
       const session = queryClient.getQueryData(sessionQuery(slug, sessionId).queryKey)
-      return match ? { match, assistsEnabled: session?.config.assistsEnabled } : null
+      const attendance = queryClient.getQueryData(attendanceQuery(slug, sessionId).queryKey)
+      const squad = nightSquadOf(session, attendance)
+      return match ? { match, assistsEnabled: session?.config.assistsEnabled, squad } : null
     },
     storeMatch: (match) => storeMatch(queryClient, place, match, email),
     onFailure: handleFailure,

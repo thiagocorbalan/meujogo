@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 import type { Session } from "@meujogo/shared"
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
 import { useSessionLive } from "../../live/use-session-live"
+import { attendanceQuery } from "../../sessions/attendance-queries"
 import { sessionQuery, type TimedSession } from "../../sessions/session-queries"
 import { buildMatchView, isInMatch, type ServerState } from "../application/build-match-view"
 import type { FailedCommand } from "../application/command-store"
@@ -9,6 +10,7 @@ import type { MatchCommands } from "../application/create-match-commands"
 import { GatewayUnavailable, type InSession, type MatchCapabilities, type ReceivedMatch } from "../application/match-gateway"
 import { keptCommands } from "./kept-commands"
 import { matchQuery, type MatchPlace } from "./match-queries"
+import { nightSquadOf } from "./night-squad"
 
 export type OpenMatchView<Capabilities extends MatchCapabilities = MatchCapabilities> = {
   /** The match with what was given and has no answer yet. */
@@ -19,6 +21,8 @@ export type OpenMatchView<Capabilities extends MatchCapabilities = MatchCapabili
   isRead: boolean
   /** Missing until the session is read. */
   assistsEnabled: boolean | undefined
+  /** Who can come in. Missing until it is read. */
+  squad?: ServerState["squad"]
   /** Missing until the session is read. */
   sessionStatus: Session["status"] | undefined
   capabilities: Capabilities
@@ -39,6 +43,9 @@ export function useOpenMatch(place: MatchPlace, email: string) {
   const { data: match, error, isFetchedAfterMount, refetch } = useQuery(matchQuery(place))
   const night = useQuery(sessionQuery(place.slug, place.sessionId))
   const assistsEnabled = night.data?.config.assistsEnabled
+  // Read by who is about to change somebody.
+  const { data: attendance } = useQuery({ ...attendanceQuery(place.slug, place.sessionId), enabled: false })
+  const squad = nightSquadOf(night.data, attendance)
   useSessionLive(place.slug, place.sessionId)
 
   useEffect(() => {
@@ -54,13 +61,14 @@ export function useOpenMatch(place: MatchPlace, email: string) {
       confirmed: server.match,
       isRead: isFetchedAfterMount,
       assistsEnabled,
+      squad,
       sessionStatus: night.data?.status,
       capabilities: commands.capabilities,
       submit: commands.submit,
     }
   }
 
-  return { view: match && viewOf({ match, assistsEnabled }), night, error, reload: () => void refetch() }
+  return { view: match && viewOf({ match, assistsEnabled, squad }), night, error, reload: () => void refetch() }
 }
 
 /** The answer can get lost after the API did what was asked, and then there is nothing to tell. */

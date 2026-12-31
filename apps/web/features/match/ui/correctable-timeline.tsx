@@ -1,7 +1,7 @@
 import { useRef, useState, type ComponentProps } from "react"
-import type { MatchEvent } from "@meujogo/shared"
 import { Button } from "@meujogo/ui/components/ui/button"
 import { isStillThere } from "../application/event-change"
+import type { CorrectableEvent } from "../application/event-draft"
 import { CorrectEventSheet } from "./correct-event-sheet"
 import { LateGoalSheet } from "./late-goal-sheet"
 import type { MatchPlace } from "./match-queries"
@@ -19,7 +19,7 @@ type CorrectableTimelineProps = Pick<ComponentProps<typeof TimelineTab>, "canCom
 }
 
 /** `number` is another one each time that something opens. */
-type Opened = { number: number; isOpen: boolean; event: MatchEvent | null }
+type Opened = { number: number; isOpen: boolean; event: CorrectableEvent | null }
 
 /** The timeline, with what the admin does to the events. */
 export function CorrectableTimeline({ view, corrector, canCorrect, onCorrecting, ...timeline }: CorrectableTimelineProps) {
@@ -27,7 +27,7 @@ export function CorrectableTimeline({ view, corrector, canCorrect, onCorrecting,
   const [opened, setOpened] = useState<Opened | null>(null)
   const ref = useRef<HTMLDivElement>(null)
 
-  function open(event: MatchEvent | null) {
+  function open(event: CorrectableEvent | null) {
     setOpened({ number: (opened?.number ?? 0) + 1, isOpen: true, event })
     onCorrecting(true)
   }

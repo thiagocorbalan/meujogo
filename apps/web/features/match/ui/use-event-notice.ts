@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react"
 import { toast, toastNotice, toastUndo } from "@meujogo/ui/components/ui/sonner"
-import { iconPath } from "@meujogo/ui/icons"
 import { DOUBLE_TAP_MS } from "../../../lib/double-tap"
 import type { MatchCommands } from "../application/create-match-commands"
 import type { MatchCapabilities, ReceivedMatch } from "../application/match-gateway"
@@ -8,7 +7,7 @@ import type { MatchCapabilities, ReceivedMatch } from "../application/match-gate
 export type Notice = string | number
 
 type Settled = Promise<{ isDone: boolean }>
-type Told = { eventId: string; text: string; undoneText: string }
+type Told = { eventId: string; text: string; undoneText: string; icon: string }
 
 type EventNoticeOptions = {
   match: Pick<ReceivedMatch, "undoableEventId">
@@ -27,24 +26,24 @@ export function useEventNotice({ match: { undoableEventId }, submit, capabilitie
     offered.current = null
   }, [undoableEventId])
 
-  function offerUndo({ eventId, text, undoneText }: Told, settled: Settled, id?: Notice): Notice {
+  function offerUndo({ eventId, text, undoneText, icon }: Told, settled: Settled, id?: Notice): Notice {
     if (offered.current && offered.current.eventId !== eventId) toast.dismiss(offered.current.notice)
-    const options = { icon: iconPath("goal"), id, settleMs: DOUBLE_TAP_MS }
-    const notice = toastUndo(text, () => undo(eventId, undoneText), options)
+    const options = { icon, id, settleMs: DOUBLE_TAP_MS }
+    const notice = toastUndo(text, () => undo(eventId, undoneText, icon), options)
     offered.current = { eventId, notice }
     dismissOnLeave(notice)
     return dismissOnFailure(notice, settled)
   }
 
-  function undo(eventId: string, undoneText: string): void {
+  function undo(eventId: string, undoneText: string, icon: string): void {
     // The notice can still be tapped on its way out.
     if (hasLeft()) return
     const submission = submit({ type: "undo", targetId: eventId })
-    if (submission.status === "sent") tell(undoneText, submission.settled)
+    if (submission.status === "sent") tell(undoneText, icon, submission.settled)
   }
 
-  function tell(text: string, settled: Settled, id?: Notice): Notice {
-    const notice = toastNotice(text, { icon: iconPath("goal"), id })
+  function tell(text: string, icon: string, settled: Settled, id?: Notice): Notice {
+    const notice = toastNotice(text, { icon, id })
     dismissOnLeave(notice)
     return dismissOnFailure(notice, settled)
   }

@@ -48,7 +48,8 @@ export function matchGateway(queryClient: QueryClient, place: MatchPlace, email:
 
 function gatewayOf(place: MatchPlace, confirmSender: () => Promise<void>): MatchGateway<InSession> {
   return createHttpMatchGateway({
-    path: matchPathOf(place),
+    sessionPath: sessionPathOf(place.slug, place.sessionId),
+    matchId: place.matchId,
     receive: received,
     confirmSender,
   })

@@ -1,13 +1,14 @@
 import { isSameEvent } from "@meujogo/engines"
-import type { Match, MatchEvent } from "@meujogo/shared"
-import type { EventCorrection, LateGoal } from "./event-draft"
+import type { Match } from "@meujogo/shared"
+import { isOfLineup } from "./command-of"
+import type { CorrectableEvent, EventCorrection, LateGoal } from "./event-draft"
 import { hasRecorded, type RequestId } from "./request-ids"
 
 /** What only the admin does to the events, also after the end of the match. */
 export type EventChange =
   /** With the event as the person saw it. */
-  | { readonly type: "correct"; readonly event: MatchEvent; readonly correction: EventCorrection }
-  | { readonly type: "delete"; readonly event: MatchEvent }
+  | { readonly type: "correct"; readonly event: CorrectableEvent; readonly correction: EventCorrection }
+  | { readonly type: "delete"; readonly event: CorrectableEvent }
   | { readonly type: "late"; readonly goal: LateGoal }
 
 export type AskedChange = { readonly change: EventChange; readonly asked: RequestId }
@@ -26,9 +27,10 @@ export function hasLanded(match: Current, { change, asked }: AskedChange): boole
 }
 
 /** Whether nobody changed what can be corrected since the event was seen. */
-export function isStillThere({ events }: Pick<Match, "events">, seen: MatchEvent): boolean {
+export function isStillThere({ events }: Pick<Match, "events">, seen: CorrectableEvent): boolean {
   const current = events.find(({ id }) => id === seen.id)
-  return current !== undefined && isSameEvent(current, seen.type === "goal" ? { ...seen, assistPlayerId: seen.relatedPlayerId } : seen)
+  if (!current || isOfLineup(current)) return false
+  return isSameEvent(current, seen.type === "goal" ? { ...seen, assistPlayerId: seen.relatedPlayerId } : seen)
 }
 
 /** The server takes a change of an event that somebody else changed, so it is compared right before. */

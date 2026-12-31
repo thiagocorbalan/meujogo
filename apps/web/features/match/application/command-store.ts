@@ -1,11 +1,14 @@
 import type { PendingCommand } from "./build-match-view"
 import type { MatchIntent } from "./command-of"
+import type { NightSquad } from "./squad"
 
 export type GivenCommand = PendingCommand & {
   readonly intent: MatchIntent
   /** Of the tap, by the clock of the device. */
   readonly momentMs: number
   readonly clientEventId: string
+  /** As it was at the tap. */
+  readonly squad: NightSquad | undefined
   /** Its second depends on a match that has to be read again. */
   readonly needsNewClock: boolean
   /** Whether whoever asked is still there to tell what came out of it. */

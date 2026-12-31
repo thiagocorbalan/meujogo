@@ -1,5 +1,6 @@
 import { EXAMPLE_MATCH } from "@meujogo/engines/testing"
 import type { MatchTeam } from "@meujogo/shared"
+import { lineupSinceStart } from "../lineup-since-start"
 import type { ReceivedMatch } from "../match-gateway"
 
 const START = Date.UTC(2026, 10, 10, 23)
@@ -42,14 +43,17 @@ function teamOf(id: string, colorName: string, colorHex: string): MatchTeam {
 
 /** Of 10 minutes, read right at the start with the clock of the device at zero. */
 export function exampleMatch(fields: Partial<ReceivedMatch> = {}): ReceivedMatch {
+  const teams = fields.teams ?? {
+    a: teamOf(EXAMPLE_MATCH.teams.teamAId, "Amarelo", "#F2C200"),
+    b: teamOf(EXAMPLE_MATCH.teams.teamBId, "Vermelho", "#D93636"),
+  }
   return {
     id: idOf(1),
     number: 1,
     status: "in_progress",
-    teams: {
-      a: teamOf(EXAMPLE_MATCH.teams.teamAId, "Amarelo", "#F2C200"),
-      b: teamOf(EXAMPLE_MATCH.teams.teamBId, "Vermelho", "#D93636"),
-    },
+    teams,
+    ...lineupSinceStart(teams),
+    reservedGoalkeeperIds: [],
     startedAt: instant(0),
     endedAt: null,
     endedBy: null,

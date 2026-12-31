@@ -6,6 +6,30 @@ export function teamsOf({ teams }: Field): [MatchTeam, MatchTeam] {
   return [teams.a, teams.b]
 }
 
+/** The match with who was on the field in that second or, when nobody knows it, with everybody who played. */
+export function matchAt<Shown extends Pick<Match, "teams" | "participations" | "people">>(
+  match: Shown,
+  minuteS: MatchEvent["minuteS"]
+): Shown {
+  const { teams, participations, people } = match
+  const stays = participations
+    .filter(({ enteredAtS, leftAtS }) => minuteS === null || (enteredAtS <= minuteS && minuteS <= (leftAtS ?? Infinity)))
+    .toSorted((one, other) => one.enteredAtS - other.enteredAtS)
+  // Who left and came back, or went to the goal, is where they were last.
+  const lastStays = new Map(stays.map((stay) => [stay.playerId, stay]))
+  const withWhoPlayed = (team: MatchTeam): MatchTeam => {
+    const players = people.flatMap((player) => {
+      const stay = lastStays.get(player.id)
+      return stay?.teamId === team.id ? [{ ...player, role: stay.role }] : []
+    })
+    return {
+      ...team,
+      players: [...players.filter(({ role }) => role === "goalkeeper"), ...players.filter(({ role }) => role === "outfield")],
+    }
+  }
+  return { ...match, teams: { a: withWhoPlayed(teams.a), b: withWhoPlayed(teams.b) } }
+}
+
 export function teamOfPlayer(field: Field, playerId: string): MatchTeam | undefined {
   return teamsOf(field).find(({ players }) => players.some(({ id }) => id === playerId))
 }

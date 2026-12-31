@@ -3,12 +3,15 @@ import type { MatchEvent, Score } from "@meujogo/shared"
 import { idIn } from "./command-ids"
 import type { GatewayCommand, ReceivedMatch } from "./match-gateway"
 import { stateOf, withState } from "./match-state"
+import type { NightSquad } from "./squad"
 
 /** What the server last said about the match. */
 export type ServerState = {
   readonly match: ReceivedMatch
   /** Of the session, and not of the match. Missing until the session is read. */
   readonly assistsEnabled: boolean | undefined
+  /** Who can come in. Missing until somebody is about to. */
+  readonly squad?: NightSquad | undefined
 }
 
 export type PendingCommand = {
@@ -19,9 +22,9 @@ export type PendingCommand = {
 
 /** The match as the operator sees it: the last one of the server, with the commands that it did not answer yet. */
 export function buildMatchView(server: ServerState, pending: readonly PendingCommand[]): ReceivedMatch {
-  const { match, assistsEnabled } = server
+  const { match, assistsEnabled, squad } = server
   if (pending.length === 0) return match
-  return withState(match, pending.reduce(applyPending(match), stateOf(match, assistsEnabled)))
+  return withState(match, pending.reduce(applyPending(match), stateOf(match, assistsEnabled)), squad?.players)
 }
 
 export function scoreWithout(match: ReceivedMatch, eventId: MatchEvent["id"]): Score {

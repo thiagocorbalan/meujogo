@@ -5,6 +5,7 @@ import { useSettled } from "../../../lib/use-settled"
 import { SaveFailure } from "../../courts/save-failure"
 import { SaveButton } from "../../forms/save-button"
 import { lateGoalOf, minuteDigits, type EventDraft } from "../application/event-draft"
+import { matchAt } from "../application/on-field"
 import type { EventSheetProps } from "./correct-event-sheet"
 import { EventSteps, GOAL_CHOICE, type EventStep } from "./event-steps"
 import { MatchSheet } from "./match-sheet"
@@ -21,7 +22,7 @@ export function LateGoalSheet({ isOpen, assistsEnabled, onClose, ...props }: Eve
     <MatchSheet isOpen={isOpen} step={step} onClose={() => (isPending ? undefined : onClose())}>
       <EventSteps
         title="Adicionar gol esquecido"
-        match={props.confirmed}
+        match={matchAt(props.confirmed, null)}
         assistsEnabled={assistsEnabled}
         choice={GOAL_CHOICE}
         step={step}

@@ -1,15 +1,15 @@
-import type { MatchEvent } from "@meujogo/shared"
 import { describe, expect, test } from "vitest"
 import { isStillThere, readsFirst, standingOf, type AskedChange, type EventChange } from "./event-change"
+import type { CorrectableEvent } from "./event-draft"
 import { exampleMatch, idOf, PLAYERS } from "./testing/example"
 
 const { ANA, BIA, CAIO } = PLAYERS
 const match = exampleMatch()
 const recorded = { id: idOf(50), minuteS: 60, teamId: match.teams.a.id, playerId: ANA, recordedByMe: true }
-const goal: MatchEvent = { ...recorded, type: "goal", isPenalty: false, relatedPlayerId: BIA }
-const saved: MatchEvent = { ...recorded, type: "missed_penalty", result: "saved", relatedPlayerId: CAIO }
+const goal: CorrectableEvent = { ...recorded, type: "goal", isPenalty: false, relatedPlayerId: BIA }
+const saved: CorrectableEvent = { ...recorded, type: "missed_penalty", result: "saved", relatedPlayerId: CAIO }
 
-test.each<[string, MatchEvent, MatchEvent[], boolean]>([
+test.each<[string, CorrectableEvent, CorrectableEvent[], boolean]>([
   ["as it was seen", goal, [{ ...goal, recordedByMe: false }], true],
   ["without its assist", goal, [{ ...goal, relatedPlayerId: null }], false],
   ["with an assist that it did not have", { ...goal, relatedPlayerId: null }, [goal], false],

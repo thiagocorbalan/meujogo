@@ -1,4 +1,5 @@
 import type { CorrectEventRequest, LateGoalRequest, Match, MatchEvent } from "@meujogo/shared"
+import type { LineupIntent } from "./command-of"
 import { assistantsOf, teamOfPlayer } from "./on-field"
 
 type WithoutId<Request> = Request extends unknown ? Omit<Request, "clientEventId"> : never
@@ -15,7 +16,10 @@ export type EventDraft = {
   readonly assistPlayerId: string | null
 }
 
-export function draftOf(event: MatchEvent): EventDraft {
+/** Who came in or out cannot be corrected, only undone. */
+export type CorrectableEvent = Exclude<MatchEvent, { type: LineupIntent["type"] }>
+
+export function draftOf(event: CorrectableEvent): EventDraft {
   const { playerId } = event
   switch (event.type) {
     case "goal":
@@ -40,7 +44,8 @@ export function draftAssistants(match: Pick<Match, "teams">, { playerId }: Pick<
 
 type Corrected = {
   /** As the person saw it. */
-  readonly event: MatchEvent
+  readonly event: CorrectableEvent
+  /** With who was on the field then. */
   readonly match: Pick<Match, "teams">
   readonly assistsEnabled: boolean
 }

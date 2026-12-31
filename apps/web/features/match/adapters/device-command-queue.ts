@@ -79,8 +79,20 @@ export function createDeviceCommandQueue(owner: QueueOwner): CommandQueue {
     settle: (keys) => wherePossible((queue) => queue.settle(keys)),
     reject: (...rejection) => wherePossible((queue) => queue.reject(...rejection)),
     dismissRejected: (keys) => wherePossible((queue) => queue.dismissRejected(keys)),
-    // Without locks two tabs can send the same command, and the server takes it once.
-    runAsOnlySender: (send) => (navigator.locks ? navigator.locks.request(name, send) : send()),
+    async runAsOnlySender(send) {
+      // Without locks two tabs can send the same command, and the server takes it once.
+      if (!navigator.locks) return send()
+      let hasStarted = false
+      try {
+        return await navigator.locks.request(name, () => {
+          hasStarted = true
+          return send()
+        })
+      } catch (error) {
+        if (hasStarted) throw error
+        return send()
+      }
+    },
     subscribe(onChange) {
       const listen = ({ data }: MessageEvent<unknown>) => onChange(rejectionElsewhereSchema.safeParse(data).data ?? null)
       channel?.addEventListener("message", listen)

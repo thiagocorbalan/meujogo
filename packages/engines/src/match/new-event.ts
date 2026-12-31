@@ -1,5 +1,5 @@
 import { assistRefusal } from "./assist.ts"
-import { secondOnField, staysOnClock } from "./second-on-field.ts"
+import { fieldAt } from "./second-on-field.ts"
 import { goalkeeperAgainst, stayAt } from "./stays.ts"
 import type {
   MatchEvent,
@@ -41,10 +41,8 @@ export function eventAt(
   minuteS: number | null,
   now: number
 ): NewEventResult {
-  const { clock } = received
-  const stays = staysOnClock(received.stays, clock, now)
+  const { stays, second } = fieldAt(received, minuteS, now)
   const state = { ...received, stays }
-  const second = secondOnField(minuteS, clock, now)
   const stay = stayAt(stays, created.playerId, second)
   if (!stay) return { accepted: false, refusal: "player_not_on_field" }
 

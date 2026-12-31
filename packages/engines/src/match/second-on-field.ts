@@ -1,35 +1,47 @@
 import { pausesOf, playedSeconds } from "./played-seconds.ts"
 import { onField } from "./lineup.ts"
+import { stayAt } from "./stays.ts"
 import type { MatchClock, MatchState, MatchStay } from "./types.ts"
 
+type Field = Pick<MatchState, "stays" | "clock">
+
 /**
- * Where to look for who was on the field in that minute. A pause that arrives late
- * takes back played time, and the event may be beyond what is left.
+ * Where the player was in that minute, or in the match when it is not known. For a new
+ * event, `field` comes from `withExitsOnClock`.
  */
-export function secondOnField(
+export function stayOnClock(
+  field: Field,
+  playerId: string,
   minuteS: number | null,
-  clock: MatchClock,
   now: number
-): number | null {
-  return minuteS === null ? null : Math.min(minuteS, playedSeconds(clock, now))
+): MatchStay | undefined {
+  const { stays, second } = fieldAt(field, minuteS, now)
+  return stayAt(stays, playerId, second)
 }
 
 /**
- * With the entries that such a pause left beyond the played time back to its start,
- * so that who is on the field already is there.
+ * Where to look for who was on the field in that minute. A pause that arrives late takes
+ * back played time: an event beyond what is left is looked up at its end, and an entry
+ * beyond it goes back to the start of the pause, so that who is on the field already is
+ * there.
  */
-export function staysOnClock(
-  stays: readonly MatchStay[],
-  clock: MatchClock,
+export function fieldAt(
+  { stays, clock }: Field,
+  minuteS: number | null,
   now: number
-): readonly MatchStay[] {
+): { readonly stays: readonly MatchStay[]; readonly second: number | null } {
+  const playedS = playedSeconds(clock, now)
+  const second = minuteS === null ? null : Math.min(minuteS, playedS)
   const lost = secondsLost(clock, now)
-  if (!lost) return stays
-  return stays.map((stay) =>
-    stay.enteredAtS > lost.playedS
-      ? { ...stay, enteredAtS: lost.pausedAtS }
-      : stay
-  )
+  if (!lost) return { stays, second }
+  return {
+    second,
+    stays: stays.map((stay) =>
+      stay.enteredAtS > lost.playedS
+        ? { ...stay, enteredAtS: lost.pausedAtS }
+        : stay
+    ),
+  }
 }
 
 /**
@@ -37,7 +49,9 @@ export function staysOnClock(
  * were off the field since the pause started. An event from before the pause arrived is
  * looked up with the exits of then.
  */
-export function withExitsOnClock(state: MatchState, now: number): MatchState {
+export function withExitsOnClock<
+  State extends Pick<MatchState, "stays" | "events" | "clock">,
+>(state: State, now: number): State {
   const { stays, clock } = state
   const lost = secondsLost(clock, now)
   if (!lost) return state

@@ -6,12 +6,7 @@ export interface SquadPlayer {
   readonly playerId: string
   /** Null for who did not answer. Who left the group is `inactive`, whatever the answer. */
   readonly status:
-    | "confirmed"
-    | "queued"
-    | "injured"
-    | "declined"
-    | "inactive"
-    | null
+    "confirmed" | "queued" | "injured" | "declined" | "inactive" | null
   readonly teamId: string | null
   readonly position: "outfield" | "goalkeeper"
 }

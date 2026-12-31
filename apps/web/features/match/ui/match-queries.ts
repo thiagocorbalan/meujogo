@@ -31,7 +31,7 @@ export function matchQuery(place: MatchPlace) {
   })
 }
 
-/** Signs only as the person who opened the match, whoever signed in on another tab since then. */
+/** Reads and writes only as the person who opened the match, whoever signed in on another tab since then. */
 export function matchGateway(queryClient: QueryClient, place: MatchPlace, accountId: string): MatchGateway<InSession> {
   async function confirm(): Promise<void> {
     try {

@@ -47,7 +47,7 @@ test("the example of the engines ends with the same score and the same time", as
   expect(match.score).toEqual(EXAMPLE_MATCH.score)
   // 30 of the 710 seconds were a pause.
   expect(playedSeconds(clockOf(match), second(900))).toBe(680)
-  expect(remainingAt(match, 710_000)).toBe(0)
+  expect(remainingAt(match, { ms: 710_000, wallMs: 710_000 })).toBe(0)
   expect(matchSchema.parse(match)).toMatchObject({ status: "finished", endedAt: instant(710) })
   expect(await gateway.load()).toMatchObject({ score: EXAMPLE_MATCH.score, status: "finished" })
 })

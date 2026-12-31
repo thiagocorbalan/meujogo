@@ -24,7 +24,12 @@ export function toClock(instant: string): Clock {
 /** "Terça, 10/11" */
 export function dayLabel(instant: string): string {
   const name = weekday(instant)
-  return `${name.charAt(0).toUpperCase()}${name.slice(1)}, ${dayFormat.format(new Date(instant))}`
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}, ${shortDay(instant)}`
+}
+
+/** "10/11" */
+export function shortDay(instant: string): string {
+  return dayFormat.format(new Date(instant))
 }
 
 /** "terça" */

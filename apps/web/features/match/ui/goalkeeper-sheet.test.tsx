@@ -7,7 +7,7 @@ import { SESSION as ACCOUNT } from "../../group-shell/testing"
 import { lineupSinceStart } from "../../lineup/lineup-since-start"
 import { offered } from "../../lineup/testing"
 import { choose, openLineup, openMenu, OUTSIDE, settle, tap } from "./lineup-testing"
-import { button, changeElsewhere, matchWith, PLACE, PLAYERS, ROUTES } from "./testing"
+import { button, changeElsewhere, matchWith, PLACE, PLAYERS } from "./testing"
 
 const { KEEPER, ANA, CAIO } = PLAYERS
 const { KIM, EVA, GIL } = OUTSIDE
@@ -180,17 +180,7 @@ test("a double tap on the first question does not answer the second one", async 
   expect(api.writes()).toEqual([])
 })
 
-test("without an answer, tells to check", async () => {
-  const api = await openLineup({ mode: "fixed" })
-  api.handlers[ROUTES.goalkeeperChanges] = () => Promise.reject(new TypeError("Failed to fetch"))
-  await choose("Trocar goleiro")
-  tap("Lado A")
-  tap(/Kim$/)
-
-  await screen.findByText(/^Troca de goleiro pode não ter sido registrada/)
-})
-
-test("sends nothing as who signed in on another tab from outside of the group", async () => {
+test("is not taken as of who signed in on another tab from outside of the group", async () => {
   const api = await openLineup({ mode: "fixed" })
   await choose("Trocar goleiro")
   tap("Lado A")
@@ -198,8 +188,8 @@ test("sends nothing as who signed in on another tab from outside of the group", 
   api.handlers["GET /groups"] = () => Response.json({ groups: [] })
   tap(/Kim$/)
 
-  await expectChangeNotice("A troca de goleiro não foi registrada.")
-  expect(api.writes()).toEqual([])
+  await expectChangeNotice("1 lance não foi enviado.")
+  expect(api.writes()).toMatchObject([{ sender: ACCOUNT.user.id }])
 })
 
 test("is not offered in a game without goalkeepers", async () => {

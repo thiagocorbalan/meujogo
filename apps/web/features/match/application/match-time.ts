@@ -1,6 +1,6 @@
 import { playedSeconds, remainingSeconds, type MatchClock } from "@meujogo/engines"
 import type { Match, MatchPause } from "@meujogo/shared"
-import { serverTimeAt } from "../../../lib/server-clock"
+import { serverTimeAt, type DeviceMoment } from "../../../lib/server-clock"
 import type { ReceivedMatch } from "./match-gateway"
 
 export function clockOf({ startedAt, endedAt, pauses }: Match): MatchClock {
@@ -15,13 +15,13 @@ export function clockOf({ startedAt, endedAt, pauses }: Match): MatchClock {
   }
 }
 
-/** The played time that the server had at a moment of the clock of the device. */
-export function playedAt(match: ReceivedMatch, momentMs: number): number {
-  return playedSeconds(clockOf(match), serverTimeAt(match, momentMs))
+/** The played time at an hour of the server. */
+export function playedAt(match: ReceivedMatch, atMs: number): number {
+  return playedSeconds(clockOf(match), atMs)
 }
 
-export function remainingAt(match: ReceivedMatch, momentMs: number): number {
-  return remainingSeconds({ durationMin: match.durationMin, playedS: playedAt(match, momentMs) })
+export function remainingAt(match: ReceivedMatch, moment: DeviceMoment): number {
+  return remainingSeconds({ durationMin: match.durationMin, playedS: playedAt(match, serverTimeAt(match, moment)) })
 }
 
 export function openPauseOf({ pauses }: Match): MatchPause | undefined {

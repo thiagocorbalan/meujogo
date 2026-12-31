@@ -1,7 +1,8 @@
-import { applyMatchCommand, scoreOf, withinPlayedTime, type MatchChange, type MatchState } from "@meujogo/engines"
+import { applyMatchCommand, scoreOf, withinPlayedTime, type MatchChange, type MatchCommand, type MatchState } from "@meujogo/engines"
 import type { MatchEvent, Score } from "@meujogo/shared"
 import { idIn } from "./command-ids"
-import type { GatewayCommand, ReceivedMatch } from "./match-gateway"
+import type { GivenCommand } from "./command-queue"
+import type { ReceivedMatch } from "./match-gateway"
 import { stateOf, withState } from "./match-state"
 import type { NightSquad } from "../../lineup/squad"
 
@@ -14,11 +15,7 @@ export type ServerState = {
   readonly squad?: NightSquad | undefined
 }
 
-export type PendingCommand = {
-  readonly command: GatewayCommand
-  /** When it was given, by the clock of the server. */
-  readonly givenAtMs: number
-}
+export type PendingCommand = Pick<GivenCommand, "command" | "givenAtMs">
 
 /** The match as the operator sees it: the last one of the server, with the commands that it did not answer yet. */
 export function buildMatchView(server: ServerState, pending: readonly PendingCommand[]): ReceivedMatch {
@@ -45,24 +42,13 @@ export function scoreWithout(match: ReceivedMatch, eventId: MatchEvent["id"]): S
   return scoreOf(events.filter(({ clientEventId }) => clientEventId !== eventId), teams)
 }
 
-/** Whether the engines take the command as one that is already in the match of the server. */
-export function isInMatch({ match, assistsEnabled, squad }: ServerState, pending: PendingCommand): boolean {
-  const { command } = pending
-  // The engines have nothing to undo in a match that does not have the event yet.
-  if (command.type === "undo") return match.voidedEventIds.includes(command.targetId)
-  const state = stateOf(match, assistsEnabled, squad?.fieldPlayersPerTeam)
-  const change = changeOf(state, pending, match)
-  return change.accepted && change.state === state
-}
-
-/** Without an answer for the end of the match, which only the server gives. */
 export function changeOf(state: MatchState, { command, givenAtMs }: PendingCommand, match: ReceivedMatch): MatchChange {
-  if (command.type === "finish" || isVoided(command, match)) return { accepted: true, state }
+  if (isVoided(command, match)) return { accepted: true, state }
   return applyMatchCommand(state, command, Math.max(givenAtMs, Date.parse(match.serverNow)))
 }
 
 /** The engines are not told about the events that the server no longer counts, and would take it for a new one. */
-export function isVoided(command: GatewayCommand, { voidedEventIds }: ReceivedMatch): boolean {
+export function isVoided(command: MatchCommand, { voidedEventIds }: ReceivedMatch): boolean {
   const id = idIn(command)
   return id !== null && voidedEventIds.includes(id)
 }

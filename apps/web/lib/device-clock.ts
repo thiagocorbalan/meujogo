@@ -15,7 +15,7 @@ export function deviceMoment(): DeviceMoment {
 
 /** The hour of the server, in milliseconds. */
 export function serverTimeNow(answer: Received<{ serverNow: string }>): number {
-  return serverTimeAt(answer, deviceNow())
+  return serverTimeAt(answer, deviceMoment())
 }
 
 /** A clock that nobody can adjust, in milliseconds. */

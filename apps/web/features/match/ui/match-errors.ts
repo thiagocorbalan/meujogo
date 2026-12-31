@@ -5,7 +5,7 @@ import { AccountChangedError, AccountNotConfirmedError } from "../../../lib/acco
 import { CommandRefused, GatewayUnavailable, SignInRequired } from "../application/match-gateway"
 
 /** What the API says for each of them, for when the device refuses first. A voided event is refused only here. */
-export const REFUSAL_TEXTS: Record<MatchRefusal | "not_found" | "voided_event", string> = {
+export const REFUSAL_TEXTS: Record<MatchRefusal | "not_found" | "voided_event" | "session_closed" | "forbidden", string> = {
   match_not_running: "Essa partida já acabou.",
   impossible_played_second: CLOCK_FIELD_TEXTS.playedS,
   impossible_pause_length: CLOCK_FIELD_TEXTS.pausedForS,
@@ -25,10 +25,12 @@ export const REFUSAL_TEXTS: Record<MatchRefusal | "not_found" | "voided_event", 
   unknown_slot: SUBSTITUTION_FIELD_TEXTS.slot,
   event_not_correctable: "Trocas e lesões não são corrigidas por aqui.",
   not_found: "Não encontramos.",
+  session_closed: "Esse jogo já foi encerrado.",
+  forbidden: "Você não tem permissão para isso.",
   voided_event: "Esse lance já foi mexido em outro aparelho.",
 }
 
-/** In the words of the match, why the write was not sent. */
+/** In the words of the match, why nothing can be read or sent. */
 export function toSenderError(error: unknown): unknown {
   if (isSessionOver(error) || error instanceof AccountChangedError) return new SignInRequired(error)
   if (error instanceof AccountNotConfirmedError) return new GatewayUnavailable(error)

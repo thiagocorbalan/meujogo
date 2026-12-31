@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { TextField } from "@meujogo/ui/components/mj/text-field"
 import { fieldErrorsOf } from "../../../lib/api-client"
-import { deviceNow } from "../../../lib/device-clock"
+import { deviceMoment } from "../../../lib/device-clock"
 import { useSettled } from "../../../lib/use-settled"
 import { SaveFailure } from "../../courts/save-failure"
 import { SaveButton } from "../../forms/save-button"
@@ -23,7 +23,7 @@ export function LateGoalSheet({ isOpen, assistsEnabled, onClose, onHold, ...prop
     <QuestionSheet isOpen={isOpen} step={step} onClose={() => (isPending ? undefined : onClose())} onHold={onHold}>
       <EventSteps
         title="Adicionar gol esquecido"
-        match={matchAtNew(props.confirmed, minuteSOf(minute), deviceNow())}
+        match={matchAtNew(props.confirmed, minuteSOf(minute), deviceMoment())}
         assistsEnabled={assistsEnabled}
         choice={GOAL_CHOICE}
         step={step}

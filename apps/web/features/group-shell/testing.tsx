@@ -1,5 +1,5 @@
 import { groupListSchema, groupRoleSchema, type GroupRole } from "@meujogo/shared"
-import { QueryClientProvider } from "@tanstack/react-query"
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query"
 import { render } from "@testing-library/react"
 import { Fragment, type ReactNode } from "react"
 import { vi } from "vitest"
@@ -56,8 +56,13 @@ export function OfAccount({ children }: { children: ReactNode }) {
   return <Fragment key={useAccountId()}>{children}</Fragment>
 }
 
+let rendered: QueryClient | undefined
+
 export function renderSignedIn(children: ReactNode, { role = "owner" }: { role?: GroupRole } = {}) {
+  // What a test before this one left to be sent does not go to the API of this one.
+  rendered?.clear()
   const queryClient = createQueryClient()
+  rendered = queryClient
   queryClient.setQueryData(ACCESS_QUERY_KEY, {
     status: "signed_in",
     account: { id: "u1", name: "Rodrigo Ferraz", email: "rodrigo@email.com", image: null },

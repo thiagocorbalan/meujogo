@@ -2,8 +2,8 @@ import type { Match, MatchEvent, MatchTeam, TiebreakRequest } from "@meujogo/sha
 import { enteredText, goalNameOf, inGoalText, injuredText } from "../../lineup/lineup-texts"
 import { displayName } from "../../players/player-names"
 import { isOfLineup, type EventIntent, type LineupIntent } from "../application/command-of"
-import type { FailedCommand } from "../application/command-store"
 import type { EventChange } from "../application/event-change"
+import type { FailedCommand } from "../application/create-match-commands"
 import type { GatewayCommand } from "../application/match-gateway"
 import { teamsOf } from "../application/on-field"
 import type { NightSquad } from "../../lineup/squad"
@@ -138,26 +138,39 @@ export function failureText(match: ToldMatch, { command, mayBeWritten, squad }: 
   return `${subject} não foi ${done}. ${reason}`
 }
 
-/** For whoever signed in since then, so without the players, the score or the number of the match. */
-export function unsentText({ type }: GatewayCommand): string {
-  switch (type) {
-    case "pause":
-      return "A pausa não foi registrada."
-    case "resume":
-      return "A volta do cronômetro não foi registrada."
-    case "finish":
-      return "A partida não foi encerrada."
-    case "undo":
-      return "O lance não foi desfeito."
-    case "substitution":
-      return "A troca não foi registrada."
-    case "injury":
-      return "A lesão não foi registrada."
-    case "goalkeeper_change":
-      return "A troca de goleiro não foi registrada."
-    default:
-      return "O lance não foi registrado."
-  }
+/** For whoever signed in since then, so without the score or the number of the match. */
+export const UNFINISHED_TEXT = "A partida não foi encerrada."
+
+/** Also for whoever signed in since then, so without the players. */
+export function unsentText(count: number): string {
+  return count === 1 ? "1 lance não foi enviado." : `${String(count)} lances não foram enviados.`
+}
+
+/** "2 lances para enviar" */
+export function toSendText(count: number): string {
+  return `${String(count)} ${count === 1 ? "lance" : "lances"} para enviar`
+}
+
+export function expiredText(count: number, day: string): string {
+  return count === 1 ? `1 lance do jogo de ${day} não foi enviado.` : `${String(count)} lances do jogo de ${day} não foram enviados.`
+}
+
+/** How many did not go in, why, and which: "2 lances não entraram: a partida já tinha acabado. Gol de Ana e pausa." */
+export function rejectedText(match: ToldMatch | null, commands: readonly GatewayCommand[], reason: string): string {
+  const count = commands.length === 1 ? "1 lance não entrou" : `${String(commands.length)} lances não entraram`
+  const which = match ? commands.map((command) => failedOf(match, command).subject) : []
+  return [`${count}: ${uncapitalized(reason)}`, which.length > 0 ? `${capitalized(listed(which))}.` : ""].filter(Boolean).join(" ")
+}
+
+const list = new Intl.ListFormat("pt-BR")
+
+/** What starts each one is a common word, and not a name. */
+function listed(subjects: readonly string[]): string {
+  return list.format(subjects.map(uncapitalized))
+}
+
+function uncapitalized(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1)
 }
 
 function failedOf(match: ToldMatch, command: GatewayCommand) {

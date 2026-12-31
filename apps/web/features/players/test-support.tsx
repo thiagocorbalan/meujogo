@@ -18,6 +18,8 @@ interface Call {
 
 /** What the API only takes with the account that asked. */
 const NAMES_SENDER = /^[A-Z]+ .*\/(matches\/[\w-]+\/(?!queue-team|rotation).+|goalkeeper-changes)$/
+/** Of the writes that name an account, once another one is signed in. */
+export const REFUSED_SENDER = "writes of another account"
 
 type Handler = (call: Call) => Response | Promise<Response>
 
@@ -35,7 +37,7 @@ export function stubApi(handlers: Record<string, Handler>) {
     if (sender === null && !call.route.startsWith("GET ") && NAMES_SENDER.test(call.route)) {
       return refusal(400, "validation_failed", "Dados inválidos.")
     }
-    const handler = handlers[call.route]
+    const handler = (sender !== null && handlers[REFUSED_SENDER]) || handlers[call.route]
     if (!handler) throw new Error(`No handler for ${call.route}`)
     return handler(call)
   })

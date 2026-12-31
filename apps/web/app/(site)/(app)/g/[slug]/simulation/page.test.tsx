@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react"
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { IDBFactory } from "fake-indexeddb"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { GroupRole } from "@meujogo/shared"
 import { toast, toastFailure, toastNotice, toastUndo } from "@meujogo/ui/components/ui/sonner"
@@ -149,6 +150,8 @@ const cacheOf = (queryClient: QueryClient) =>
   new Map(queryClient.getQueryCache().getAll().map(({ queryHash, state }) => [queryHash, state.data]))
 
 test("a whole match works, and nothing of it leaves the screen", async () => {
+  vi.stubGlobal("indexedDB", new IDBFactory())
+  const openDatabase = vi.spyOn(indexedDB, "open")
   const { queryClient, reads, writes } = await open()
   playForReal(queryClient)
   await settle()
@@ -189,6 +192,7 @@ test("a whole match works, and nothing of it leaves the screen", async () => {
   expect(cacheOf(queryClient)).toEqual(cached)
   expect(queryClient.getMutationCache().getAll()).toEqual([])
   expect(JSON.stringify(window.localStorage)).toBe(stored)
+  expect(openDatabase).not.toHaveBeenCalled()
   expect(navigation.replace).not.toHaveBeenCalled()
 })
 

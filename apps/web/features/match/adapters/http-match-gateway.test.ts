@@ -66,7 +66,7 @@ describe("sending", () => {
   test("a session that changed on the way is told as another account, and never as a refusal", async () => {
     refuse(409, { code: "sender_changed", message: "Outra conta entrou." })
     const changed = new SignInRequired(new Error("another account"))
-    confirmSender.mockResolvedValueOnce().mockRejectedValueOnce(changed)
+    confirmSender.mockRejectedValueOnce(changed)
 
     await expect(gateway.send(FINISH)).rejects.toBe(changed)
   })
@@ -99,11 +99,31 @@ describe("sending", () => {
     })
   })
 
-  test("sends nothing that another account would sign", async () => {
-    confirmSender.mockRejectedValue(new SignInRequired())
+  test("asks for nothing before it, because the write itself says whose it is", async () => {
+    await gateway.send(FINISH)
 
-    await expect(gateway.send(FINISH)).rejects.toBeInstanceOf(SignInRequired)
-    expect(fetchStub).not.toHaveBeenCalled()
+    expect(confirmSender).not.toHaveBeenCalled()
+    expect(fetchStub).toHaveBeenCalledOnce()
+  })
+
+  test("waits longer after each one that ran out of time, and as usual after an answer", async () => {
+    vi.useFakeTimers()
+    fetchStub.mockImplementation((_, init) => new Promise((__, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason as Error))))
+    const limitOf = async () => {
+      const startedAt = Date.now()
+      const sending = gateway.send(FINISH).catch(() => {})
+      await vi.advanceTimersToNextTimerAsync()
+      await sending
+      return (Date.now() - startedAt) / 1000
+    }
+    const limits = [await limitOf(), await limitOf(), await limitOf(), await limitOf()]
+    fetchStub.mockImplementationOnce(async () => Response.json(match))
+    await gateway.send(FINISH)
+    vi.clearAllTimers()
+    limits.push(await limitOf())
+    vi.useRealTimers()
+
+    expect(limits).toEqual([15, 30, 60, 60, 15])
   })
 })
 
@@ -115,6 +135,7 @@ describe.each([
     ["without a connection", () => failWith(new TypeError("Failed to fetch"))],
     ["after the time limit", () => failWith(new DOMException("too long", "TimeoutError"))],
     ["with the API busy", () => refuse(503, { code: "session_busy", message: "Tenta de novo." })],
+    ["asked too many times", () => refuse(429, { code: "too_many_requests", message: "Calma." })],
     ["at a gateway in the way", () => refuse(502, null)],
     ["when who refuses is not the API", () => refuse(403, null)],
     ["when the answer is not a match", () => refuse(200, { score: "1 x 0" })],
@@ -159,7 +180,7 @@ describe("whether what was sent may have been written", () => {
     ["when the API itself says that it could not", () => refuse(503, { code: "session_busy", message: "Tenta de novo." }), false],
     ["when the API breaks", () => refuse(500, { code: "internal_error", message: "Deu ruim." }), true],
     ["when the API is out for another reason", () => refuse(503, { code: "unavailable", message: "Já volta." }), true],
-    ["when it was not even sent", () => confirmSender.mockRejectedValue(new GatewayUnavailable()), false],
+    ["when the API does not take any more for now", () => refuse(429, { code: "too_many_requests", message: "Calma." }), false],
   ])("%s", async (_, prepare, expected) => {
     prepare()
     const error: unknown = await gateway.send(FINISH).catch((reason: unknown) => reason)
@@ -256,7 +277,7 @@ describe("who changes on the field", () => {
     })
     expect(read.endsWith(PATH)).toBe(true)
     expect(result).toEqual({ status: "accepted", match: { ...match, ...received } })
-    expect(confirmSender).toHaveBeenCalledTimes(2)
+    expect(confirmSender).toHaveBeenCalledOnce()
   })
 
   test.each<[string, () => void]>([
@@ -264,7 +285,7 @@ describe("who changes on the field", () => {
     ["is gone", () => refuse(404, { code: "not_found", message: "Não encontramos." })],
     [
       "is no longer of who asked",
-      () => void confirmSender.mockResolvedValueOnce().mockRejectedValueOnce(new SignInRequired(new Error("another account"))),
+      () => void confirmSender.mockRejectedValueOnce(new SignInRequired(new Error("another account"))),
     ],
   ])("is in doubt, and never told as not sent, when after it the match %s", async (_, fail) => {
     fail()

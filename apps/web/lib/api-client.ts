@@ -64,12 +64,13 @@ export async function apiWriteAs<T>(
   method: WriteMethod,
   path: string,
   schema: Schema<T>,
-  body?: unknown
+  body?: unknown,
+  limitMs?: number
 ): Promise<T> {
   const { headers, ...init } = jsonOf(body)
   const signed = { method, ...init, headers: { ...headers, [SENDER_ACCOUNT_HEADER]: accountId } }
   try {
-    return await readBody(await send(path, signed), schema)
+    return await readBody(await send(path, signed, limitMs), schema)
   } catch (error) {
     if (codeOf(error) !== "sender_changed") throw error
     await confirm()

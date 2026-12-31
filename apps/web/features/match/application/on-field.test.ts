@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest"
 import { assistantsOf, hasGoalkeeperAgainst, matchAt, matchAtNew, playingIdsOf } from "./on-field"
 import { exampleMatch, idOf, instant, PLAYERS } from "./testing/example"
+import { momentOf } from "./testing/device"
 
 const { KEEPER_A, ANA, BIA, CAIO } = PLAYERS
 const match = exampleMatch()
@@ -48,14 +49,14 @@ describe("with a pause of second 30 that arrived after a change of second 119", 
     teams.a.players.filter(({ role }) => role === "outfield").map(({ id }) => id)
 
   test("a goal of before it can be of who left and of who came in", () => {
-    expect(lineOf(matchAt(paused(null), 30, 125_000))).toEqual([ANA, BIA, DAVI])
+    expect(lineOf(matchAt(paused(null), 30, momentOf(125_000)))).toEqual([ANA, BIA, DAVI])
   })
 
   test("a new one cannot be of who had left by then, unless nobody knows the minute", () => {
     const match = paused(instant(120))
 
-    expect(lineOf(matchAtNew(match, 33, 125_000))).toEqual([ANA, DAVI])
-    expect(lineOf(matchAtNew(match, null, 125_000))).toEqual([ANA, BIA, DAVI])
+    expect(lineOf(matchAtNew(match, 33, momentOf(125_000)))).toEqual([ANA, DAVI])
+    expect(lineOf(matchAtNew(match, null, momentOf(125_000)))).toEqual([ANA, BIA, DAVI])
   })
 })
 
@@ -79,7 +80,7 @@ describe("with somebody who left at 60, came back at 80, left again at 100 and i
     [130, true],
     [null, true],
   ])("in second %s: there to score or to assist, before or in a new goal, is %s", (minuteS, isThere) => {
-    for (const then of [matchAt(returned, minuteS, 140_000), matchAtNew(returned, minuteS, 140_000)]) {
+    for (const then of [matchAt(returned, minuteS, momentOf(140_000)), matchAtNew(returned, minuteS, momentOf(140_000))]) {
       const scorers = then.teams.a.players.map(({ id }) => id)
       const assistants = assistantsOf(then, { teamId: a.id, playerId: ANA }).map(({ id }) => id)
       expect(scorers).toEqual(isThere ? [KEEPER_A, ANA, BIA] : [KEEPER_A, ANA])

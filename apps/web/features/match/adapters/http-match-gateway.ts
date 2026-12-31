@@ -13,7 +13,7 @@ import {
   type SubstituteInMatchRequest,
 } from "@meujogo/shared"
 import { AccountNotConfirmedError } from "../../../lib/account-errors"
-import { ApiError, apiGet, apiWriteAs, type Sender } from "../../../lib/api-client"
+import { ApiError, ApiTimeoutError, apiGet, apiWriteAs, type Sender } from "../../../lib/api-client"
 import {
   AnswerLost,
   GatewayUnavailable,
@@ -34,9 +34,12 @@ type HttpMatchReaderOptions = {
 }
 
 type HttpMatchGatewayOptions = HttpMatchReaderOptions & {
-  /** Confirmed right before each read and each write. */
+  /** Confirmed right before each read, and when the API refuses a write for being of another account. */
   sender: Sender
 }
+
+const LIMIT_MS = 15_000
+const LONGEST_LIMIT_MS = 60_000
 
 const CAPABILITIES: InSession = { corrections: true, session: true, outlivesScreen: true }
 
@@ -57,22 +60,33 @@ export async function readHttpMatch(options: HttpMatchReaderOptions): Promise<Re
 export function createHttpMatchGateway(options: HttpMatchGatewayOptions): MatchGateway<InSession> {
   const { sessionPath, matchId, receive, sender } = options
   const path = matchPathOf(options)
+  /** Longer after each write that ran out of time, or a slow network would never bring an answer. */
+  let limitMs = LIMIT_MS
 
   async function load(): Promise<ReceivedMatch | null> {
     await sender.confirm()
     return readHttpMatch(options)
   }
 
+  async function write<Answer>({ method, path, body }: Write, schema: Parameters<typeof apiWriteAs<Answer>>[3]): Promise<Answer> {
+    try {
+      const answer = await apiWriteAs(sender, method, path, schema, body, limitMs)
+      limitMs = LIMIT_MS
+      return answer
+    } catch (error) {
+      if (error instanceof ApiTimeoutError) limitMs = Math.min(limitMs * 2, LONGEST_LIMIT_MS)
+      throw error
+    }
+  }
+
   async function send(command: GatewayCommand): Promise<SendResult> {
-    await sender.confirm()
     try {
       if (command.type === "goalkeeper_change") {
-        const change = goalkeeperRequestOf(command, matchId)
-        await apiWriteAs(sender, "POST", `${sessionPath}/goalkeeper-changes`, sessionSchema, change)
+        const body = goalkeeperRequestOf(command, matchId)
+        await write({ method: "POST", path: `${sessionPath}/goalkeeper-changes`, body }, sessionSchema)
       } else {
-        const write = writeOf(command)
-        const match = await apiWriteAs(sender, write.method, `${path}${write.path}`, matchSchema, write.body)
-        return { status: "accepted", match: receive(match) }
+        const { path: route, ...request } = writeOf(command)
+        return { status: "accepted", match: receive(await write({ ...request, path: `${path}${route}` }, matchSchema)) }
       }
     } catch (error) {
       if (error instanceof AccountNotConfirmedError) throw new GatewayUnavailable(error)
@@ -157,9 +171,10 @@ function sendable(seconds: number): number {
   return Math.min(Math.max(0, seconds), MAX_PLAYED_SECONDS)
 }
 
-/** The only failure of the API that comes before anything is written: the others can come after it. */
+/** The only failures of the API that come before anything is written: the others can come after it. */
 function isBusy(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 503 && error.code !== null && error.code.endsWith("_busy")
+  if (!(error instanceof ApiError) || error.code === null) return false
+  return error.status === 429 || (error.status === 503 && error.code.endsWith("_busy"))
 }
 
 /** Leaves alone what the API itself said about the request. */
@@ -168,5 +183,5 @@ function toGatewayError(error: unknown): unknown {
   if (!(error instanceof ApiError)) return new GatewayUnavailable(error)
   if (error.status === 401) return new SignInRequired(error)
   // Without a code, it was not the API that answered.
-  return error.status >= 500 || error.code === null ? new GatewayUnavailable(error) : error
+  return error.status >= 500 || error.status === 429 || error.code === null ? new GatewayUnavailable(error) : error
 }

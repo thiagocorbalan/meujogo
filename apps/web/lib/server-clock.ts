@@ -12,15 +12,16 @@ export type DeviceMoment = { readonly ms: number; readonly wallMs: number }
 /** More than what an adjustment by the network usually is. */
 const CLOCK_TOLERANCE_MS = 2_000
 
-/** The hour of the server, in milliseconds, at a moment of the clock of the device, which only gives the difference. */
+/**
+ * The hour of the server, in milliseconds, at a moment of the device, whose clocks only give the difference. The one on
+ * the wall is believed only when it is well ahead, which is what a device that slept looks like: a small difference is
+ * an adjustment, and one that was put back would take away time that did pass.
+ */
 export function serverTimeAt(
-  { serverNow, receivedAtMs }: Pick<Received<{ serverNow: string }>, "serverNow" | "receivedAtMs">,
-  momentMs: number
+  { serverNow, receivedAtMs, receivedAtWallMs }: Received<{ serverNow: string }>,
+  { ms, wallMs }: DeviceMoment
 ): number {
-  return Date.parse(serverNow) + momentMs - receivedAtMs
-}
-
-/** Whether the device slept since the answer, and `serverTimeAt` is in the past. */
-export function hasClockStopped(answer: Received<{ serverNow: string }>, { ms, wallMs }: DeviceMoment): boolean {
-  return wallMs - answer.receivedAtWallMs - (ms - answer.receivedAtMs) > CLOCK_TOLERANCE_MS
+  const awakeMs = ms - receivedAtMs
+  const onWallMs = wallMs - receivedAtWallMs
+  return Date.parse(serverNow) + (onWallMs - awakeMs > CLOCK_TOLERANCE_MS ? onWallMs : awakeMs)
 }

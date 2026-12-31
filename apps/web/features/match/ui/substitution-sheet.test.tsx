@@ -152,31 +152,6 @@ test("refused by the API, names who did not come in", async () => {
   expect(button("Marcar gol de Ana")).toBeDefined()
 })
 
-test("without an answer, tells to check, and forgets it once the match has the change", async () => {
-  const api = await openLineup()
-  api.handlers[ROUTES.substitutions] = () => Promise.reject(new TypeError("Failed to fetch"))
-  await choose("Substituir jogador")
-  tap(/Ana$/)
-  tap(/Gil$/)
-  tap("Substituir")
-  const told = /Troca de Ana por Gil pode não ter sido registrada/
-  await screen.findByText(told)
-  const event = {
-    id: sent(api).clientEventId,
-    type: "substitution",
-    minuteS: 0,
-    teamId: api.has.match.teams.a.id,
-    playerId: ANA.id,
-    relatedPlayerId: GIL.id,
-    reason: "none",
-    isTemporary: true,
-    recordedByMe: true,
-  } as const
-  await changeElsewhere(api, matchWith([event]))
-
-  await waitFor(() => expect(screen.queryByText(told)).toBeNull())
-})
-
 describe("who can come in", () => {
   test("not read yet, waits, and once it fails, can be read again", async () => {
     const api = await openLineup()
@@ -206,7 +181,7 @@ describe("who can come in", () => {
   })
 })
 
-test("sends nothing as who signed in on another tab from outside of the group", async () => {
+test("is not taken as of who signed in on another tab from outside of the group", async () => {
   const api = await openLineup()
   await choose("Substituir jogador")
   tap(/Ana$/)
@@ -215,8 +190,8 @@ test("sends nothing as who signed in on another tab from outside of the group", 
   api.handlers["GET /groups"] = () => Response.json({ groups: [] })
   tap("Substituir")
 
-  await expectChangeNotice("A troca não foi registrada.")
-  expect(api.writes()).toEqual([])
+  await expectChangeNotice("1 lance não foi enviado.")
+  expect(api.writes()).toMatchObject([{ sender: ACCOUNT.user.id }])
 })
 
 describe("closes by itself", () => {

@@ -1,9 +1,12 @@
+import { toast } from "@meujogo/ui/components/ui/sonner"
 import { QueryClient, queryOptions } from "@tanstack/react-query"
 import { deviceMoment, received } from "../../../lib/device-clock"
+import { createMemoryCommandQueue } from "../adapters/memory-command-queue"
 import { createSimulationMatchGateway, SIMULATION_ASSISTS_ENABLED } from "../adapters/simulation-match-gateway"
 import { simulationTeams } from "../adapters/simulation-teams"
 import { createMatchCommands } from "../application/create-match-commands"
-import { dismissFailure, tellFailure } from "./failure-notice"
+import { tellFailure } from "./failure-notice"
+import { tellRejection } from "./queue-notices"
 
 export type Simulation = ReturnType<typeof openSimulation>
 
@@ -36,8 +39,11 @@ export function openSimulation() {
   const { queryKey } = query
   const readMatch = () => queryClient.getQueryData(queryKey) ?? null
 
+  const notices: (string | number)[] = []
+
   const commands = createMatchCommands({
     gateway,
+    queue: createMemoryCommandQueue(),
     now: deviceMoment,
     newId,
     readServer: () => {
@@ -50,10 +56,20 @@ export function openSimulation() {
     },
     onFailure: (failure) => {
       const match = readMatch()
-      if (match) tellFailure(match, failure)
+      const notice = match && tellFailure(match, failure)
+      if (notice !== null) notices.push(notice)
     },
-    onForgotten: dismissFailure,
+    // Nothing here depends on a network, a storage or an account.
+    reread: async () => {},
+    canSend: () => true,
+    onNotKept: () => {},
+    onRejected: async (rejection) => {
+      notices.push(tellRejection(readMatch(), rejection))
+      return true
+    },
+    onStopped: () => {},
+    onSent: () => {},
   })
 
-  return { queryClient, query, commands, close: () => commands.getSnapshot().failures.forEach(commands.forget) }
+  return { queryClient, query, commands, close: () => notices.forEach((notice) => toast.dismiss(notice)) }
 }

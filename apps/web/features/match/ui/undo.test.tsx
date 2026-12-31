@@ -275,14 +275,14 @@ describe("\"Desfazer último\"", () => {
     })
   })
 
-  test("sends nothing as somebody else that signed in on another tab", async () => {
+  test("is not taken as of somebody else that signed in on another tab", async () => {
     const api = await openMatch(withLast())
     const question = await ask()
     await signInOnAnotherTab({ ...api, ...auth })
     api.handlers["GET /groups"] = () => Response.json({ groups: [] })
     fireEvent.click(question.getByRole("button", { name: "Desfazer" }))
 
-    await expectChangeNotice("O lance não foi desfeito.")
-    expect(api.writes()).toEqual([])
+    await expectChangeNotice("1 lance não foi enviado.")
+    expect(api.writes()).toMatchObject([{ sender: ACCOUNT.user.id }])
   })
 })

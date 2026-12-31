@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query"
 import { act, screen } from "@testing-library/react"
 import { expect, type Mock } from "vitest"
 import { SESSION } from "../group-shell/testing"
+import { REFUSED_SENDER, refusal } from "../players/test-support"
 import { accessQuery, checkAccountChange } from "./access-query"
 
 export const OTHER_SESSION = {
@@ -26,6 +27,7 @@ export async function signInOnAnotherTab({ queryClient, handlers, getSession }: 
   // As in the app, where what is in the cache has an owner since the access was first read.
   await act(() => queryClient.fetchQuery({ ...accessQuery, staleTime: 0 }))
   session.mockResolvedValue(OTHER_SESSION)
+  handlers[REFUSED_SENDER] = () => refusal(409, "sender_changed", "Outra conta entrou neste navegador.")
 }
 
 /** The person comes back to this tab, which finds out who is signed in. */

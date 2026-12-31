@@ -35,6 +35,19 @@ describe("before the queue is read", () => {
     expect(other.gateway.sent).toEqual([])
   })
 
+  test("a first reading that fails late does not take away what another one brought", async () => {
+    let fail = () => {}
+    vi.spyOn(device.queue, "read").mockImplementationOnce(() => new Promise((_, reject) => (fail = () => reject(new Error("late")))))
+    const other = await open()
+    device.queue.tellOtherTabs()
+    await arrive()
+    expect(other.commands.getQueueStatus()).toBe("ready")
+    fail()
+    await arrive()
+
+    expect(other.commands.getQueueStatus()).toBe("ready")
+  })
+
   test("a reading that fails is known, and asking to send reads again", async () => {
     vi.spyOn(device.queue, "read").mockRejectedValueOnce(new Error("broken"))
     const other = await open()
@@ -139,6 +152,38 @@ describe("what was given here, sent by another tab and refused", () => {
     await arrive()
     expect(other.told.rejections).toMatchObject([{ commands: [{ command: goal.command }] }])
     expect(other.told.rejections[0]!.commands).toHaveLength(1)
+  })
+
+  test("is told by the tab that sent it when the device cannot write it down", async () => {
+    const other = await open()
+    device.submit(goalOf(CAIO))
+    await arrive()
+    const goal = other.submit(goalOf(ANA))
+    await arrive()
+    device.gateway.accept(device.matchWith(device.gateway.sent[0]!, 61))
+    await arrive()
+    device.queue.failing.add("reject")
+    device.gateway.answer(refusal("player_not_on_field"))
+    await arrive()
+
+    expect(device.told.rejections).toMatchObject([{ commands: [{ command: goal.command }] }])
+  })
+
+  test("is told once, even when the device cannot take it out after that", async () => {
+    device.queue.failing.add("dismissRejected")
+    device.submit(goalOf(ANA))
+    await arrive()
+    device.gateway.answer(refusal("player_not_on_field"))
+    await arrive()
+    device.commands.sendPending()
+    await arrive()
+    expect(device.told.rejections).toHaveLength(1)
+    device.queue.failing.clear()
+    device.commands.sendPending()
+    await arrive()
+
+    expect(device.told.rejections).toHaveLength(1)
+    expect(device.queue.rejected).toEqual([])
   })
 
   test("is told on opening when the tab that gave it is gone", async () => {

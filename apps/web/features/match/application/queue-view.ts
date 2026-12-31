@@ -79,7 +79,9 @@ export function createQueueView() {
     startReading(): void {
       status = "reading"
     },
+    /** Unless another reading brought it meanwhile. */
     failReading(): void {
+      if (status !== "reading") return
       status = "failed"
       publish()
     },

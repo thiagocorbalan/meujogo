@@ -13,7 +13,7 @@ export type Rejection = {
 export type RefusedCommandsOptions = {
   queue: Pick<CommandQueue, "read" | "reject" | "dismissRejected">
   now: () => DeviceMoment
-  /** Whether it is for this page to tell: another tab tells what was given there. */
+  /** Whether what is on the device is for this page to tell: another tab tells what was given there. */
   isOfPage: (key: number) => boolean
   /** Whether the person was told. Otherwise it is asked again later, also after the app was closed. */
   onRejected: (rejection: Rejection) => Promise<boolean>
@@ -26,6 +26,8 @@ export function createRefusedCommands({ queue, now, isOfPage, onRejected }: Refu
   let unwritten: readonly RejectedCommand[] = []
   const reasons = new Map<number, CommandRefused>()
   const telling = new Set<number>()
+  /** Here, even if the device could not take them out yet. */
+  const told = new Set<number>()
 
   /** Whether the device could write it down. */
   async function add(one: QueuedCommand, error: CommandRefused, dependents: readonly number[]): Promise<boolean> {
@@ -62,10 +64,10 @@ export function createRefusedCommands({ queue, now, isOfPage, onRejected }: Refu
   async function tell(): Promise<void> {
     const { rejected } = await queue.read()
     const { wallMs } = now()
-    const old = rejected.filter((one) => isForgettable(one, wallMs)).map(({ key }) => key)
-    if (old.length > 0) await queue.dismissRejected(old)
-    const known = new Map([...unwritten, ...rejected].map((one) => [one.key, one]))
-    const untold = [...known.values()].filter(({ key }) => isOfPage(key) && !old.includes(key) && !telling.has(key))
+    const done = rejected.filter((one) => told.has(one.key) || isForgettable(one, wallMs)).map(({ key }) => key)
+    if (done.length > 0) await queue.dismissRejected(done).catch(() => {})
+    const known = new Map([...unwritten, ...rejected.filter(({ key }) => isOfPage(key))].map((one) => [one.key, one]))
+    const untold = [...known.values()].filter(({ key }) => !done.includes(key) && !telling.has(key))
     for (const code of new Set(untold.map((one) => one.code))) {
       const commands = untold.filter((one) => one.code === code)
       const error = commands.map(({ key }) => reasons.get(key)).find((known) => known !== undefined) ?? new CommandRefused(code)
@@ -78,6 +80,7 @@ export function createRefusedCommands({ queue, now, isOfPage, onRejected }: Refu
     keys.forEach((key) => telling.add(key))
     try {
       if (!(await onRejected(rejection))) return
+      keys.forEach((key) => told.add(key))
       unwritten = unwritten.filter(({ key }) => !keys.includes(key))
       await queue.dismissRejected(keys)
     } finally {

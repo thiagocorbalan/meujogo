@@ -11,6 +11,7 @@ import { apiDelete, ApiError, isSessionOver, mayHaveBeenWritten } from "../../li
 import { AccountChangedError } from "../../lib/account-errors"
 import { warnAccountChanged } from "../../lib/account-notice"
 import { confirmAccount, isAnotherSignedIn } from "../access/access-query"
+import { useDeviceAccount } from "../access/device-account"
 import { forgetAccount, forgetSignedOutAccount } from "../access/sign-out"
 import { accountQuery, rereadAccount } from "./account-queries"
 
@@ -51,6 +52,7 @@ const DELETION_KEY = ["delete-account"]
 
 export function useAccountDeletion(accountId: string) {
   const queryClient = useQueryClient()
+  const device = useDeviceAccount()
   /** The answer of a try was lost, so a missing session tells that it worked. */
   const mayBeDeleted = useRef(false)
 
@@ -64,7 +66,7 @@ export function useAccountDeletion(accountId: string) {
     } else if (isAnotherSignedIn(queryClient, sender)) {
       return
     } else if (isSessionOver(error)) {
-      if (mayBeDeleted.current) return forgetAccount()
+      if (mayBeDeleted.current) return forgetAccount(device)
       toast.error(SESSION_OVER_TEXT)
       forgetSignedOutAccount(queryClient)
     } else {
@@ -84,7 +86,7 @@ export function useAccountDeletion(accountId: string) {
     networkMode: "always",
     onMutate,
     onSuccess: (_output, _confirmation, sender) => {
-      if (!isAnotherSignedIn(queryClient, sender)) return forgetAccount()
+      if (!isAnotherSignedIn(queryClient, sender)) return forgetAccount(device)
     },
     onError,
   })

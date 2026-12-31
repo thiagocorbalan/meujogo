@@ -1,9 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { QueryClient } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { AccessGate } from "../../../../features/access/access-gate"
 import { leaveApp } from "../../../../features/access/leave-app"
-import { groupsAs, RACHA, renderSignedIn, SESSION } from "../../../../features/group-shell/testing"
+import { groupsAs, InApp, RACHA, renderSignedIn, SESSION } from "../../../../features/group-shell/testing"
 import { refusal, stubApi } from "../../../../features/players/test-support"
 import { authClient } from "../../../../lib/auth-client"
 import Page from "./page"
@@ -86,11 +86,11 @@ describe("requests to enter a group", () => {
     })
     const queryClient = new QueryClient()
     render(
-      <QueryClientProvider client={queryClient}>
+      <InApp client={queryClient}>
         <AccessGate>
           <Page />
         </AccessGate>
-      </QueryClientProvider>
+      </InApp>
     )
     return { api, server, queryClient }
   }
@@ -161,11 +161,11 @@ describe("requests to enter a group", () => {
     server.requests = []
     server.groups = [racha]
     render(
-      <QueryClientProvider client={queryClient}>
+      <InApp client={queryClient}>
         <AccessGate>
           <Page />
         </AccessGate>
-      </QueryClientProvider>
+      </InApp>
     )
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/g/${RACHA}`))

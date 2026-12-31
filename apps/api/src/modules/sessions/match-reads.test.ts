@@ -1,5 +1,6 @@
 import { playedSeconds } from "@meujogo/engines"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import type { ReadSnapshot } from "../../kernel/read-snapshot.js"
 import { NOON, SessionsNight, TONIGHT } from "../../testing/sessions-night.js"
 import { DescribeSession } from "./application/describe-session.js"
 import { GetMatch } from "./application/get-match.js"
@@ -8,6 +9,8 @@ import { toClock } from "./application/match-clock.js"
 const session = { groupId: "racha", sessionId: TONIGHT }
 const END = new Date(NOON.getTime() + 600_000)
 const now = () => END
+/** Lets a write in between two reads. */
+const unisolated: ReadSnapshot = { inSnapshot: (work) => work() }
 
 let night: SessionsNight
 
@@ -86,6 +89,7 @@ describe("reading while the match ends", () => {
       const { ref, store, countReads, readStatus } = await endingAt(moment)
 
       const match = await new GetMatch(
+        unisolated,
         store,
         store,
         store,
@@ -108,6 +112,7 @@ describe("reading while the match ends", () => {
     const hourOfRead = () => new Date(NOON.getTime() + countReads() * 1000)
 
     const match = await new GetMatch(
+      unisolated,
       store,
       store,
       store,
@@ -130,6 +135,7 @@ describe("reading while the match ends", () => {
       const before = new Date(NOON.getTime() + (playedS || -1) * 1000)
 
       const match = await new GetMatch(
+        unisolated,
         store,
         store,
         store,

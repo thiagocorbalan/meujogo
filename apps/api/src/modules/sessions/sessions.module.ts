@@ -572,6 +572,7 @@ const matchUseCases: Provider[] = [
   {
     provide: GetMatch,
     inject: [
+      READ_SNAPSHOT,
       SESSION_FINDER,
       ROSTER_READER,
       SETUP_READER,
@@ -579,12 +580,14 @@ const matchUseCases: Provider[] = [
       MATCH_EVENT_READER,
     ],
     useFactory: (
+      snapshot: ReadSnapshot,
       sessions: SessionFinder,
       rosters: RosterReader,
       setups: SetupReader,
       matches: MatchReader,
       events: MatchEventReader
-    ) => new GetMatch(sessions, rosters, setups, matches, events, now),
+    ) =>
+      new GetMatch(snapshot, sessions, rosters, setups, matches, events, now),
   },
   {
     provide: ChangeMatchClock,

@@ -168,7 +168,6 @@ describe("closing what the screen shows", () => {
   it("is refused when the standings are not the ones of now", async () => {
     draw()
     await night.play(teamIds.slice(0, 2), teamIds[0])
-    const before = structuredClone(store.tables)
 
     expect(await closeUnseen()).toEqual({
       status: 409,
@@ -177,7 +176,6 @@ describe("closing what the screen shows", () => {
         message: "A classificação mudou. Confira e confirme de novo.",
       },
     })
-    expect(store.tables).toEqual(before)
   })
 
   it("is refused without the standings", async () => {

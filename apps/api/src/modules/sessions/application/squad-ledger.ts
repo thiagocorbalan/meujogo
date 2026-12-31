@@ -193,10 +193,10 @@ function requireStillThere(
   roster: Roster
 ): void {
   const playersById = byId(roster)
-  const isGone = places.some(({ playerId, after }) =>
+  const wasMovedAgain = places.some(({ playerId, after }) =>
     hasMoved(after, valueOf(playersById, playerId))
   )
-  if (isGone) throw new NotLastEventError()
+  if (wasMovedAgain) throw new NotLastEventError()
 }
 
 function fitsInTeams(places: readonly PlaceChange[], roster: Roster): boolean {

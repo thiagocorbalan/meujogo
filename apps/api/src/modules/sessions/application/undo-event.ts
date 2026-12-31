@@ -1,4 +1,9 @@
-import { applyMatchCommand, isLineupEvent } from "@meujogo/engines"
+import {
+  applyMatchCommand,
+  isLineupEvent,
+  type MatchChange,
+  type MatchState,
+} from "@meujogo/engines"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import {
@@ -19,6 +24,7 @@ import type {
   StoredEvent,
 } from "./ports/match-event-store.js"
 import type { MatchWriter } from "./ports/match-store.js"
+import type { SessionRef } from "./session-ref.js"
 import type { SquadLedger } from "./squad-ledger.js"
 
 const NOBODY_MOVED: SquadRecord = { places: [], injuredAt: null }
@@ -51,7 +57,7 @@ export class UndoEvent {
       const { groupId, sessionId } = ref
       const sessionRef = { groupId, sessionId }
       const undoableEventId = undoableEventIdOf(match, state.events, userId)
-      const change = applyMatchCommand(
+      const outcome = applyMatchCommand(
         { ...state, undoableEventId },
         { type: "undo", targetId: eventId },
         now.getTime()
@@ -59,11 +65,7 @@ export class UndoEvent {
       const record = isLineupEvent(event)
         ? await this.reader.readSquadRecord(ref, eventId)
         : null
-      if (record && !change.accepted && change.refusal === "place_taken") {
-        // To free the place would not be enough for who was moved again.
-        await this.ledger.requireUnmoved(sessionRef, record)
-      }
-      const changed = requireAccepted(change)
+      const restored = await this.requireUndoable(outcome, sessionRef, record)
       await this.events.voidEvent(ref, eventId, {
         voidedBy: userId,
         voidedAt: now,
@@ -72,7 +74,7 @@ export class UndoEvent {
 
       await this.writer.saveParticipations(
         ref,
-        participationChangesOf(state.stays, changed.stays)
+        participationChangesOf(state.stays, restored.stays)
       )
       if (!record) return NOBODY_MOVED
       await this.ledger.giveBack(
@@ -84,6 +86,18 @@ export class UndoEvent {
       return record
     })
     if (undone) this.news.matchChanged(ref, undone)
+  }
+
+  private async requireUndoable(
+    outcome: MatchChange,
+    ref: SessionRef,
+    record: SquadRecord | null
+  ): Promise<MatchState> {
+    if (record && !outcome.accepted && outcome.refusal === "place_taken") {
+      // To free the place would not be enough for who was moved again.
+      await this.ledger.requireUnmoved(ref, record)
+    }
+    return requireAccepted(outcome)
   }
 }
 

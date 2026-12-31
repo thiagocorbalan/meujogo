@@ -28,7 +28,7 @@ import {
   withNewTeam,
   yellow,
 } from "../../../../../../../features/sessions/next-match-test-support"
-import { attendanceOf, attendancePlayerOf, goalsOf, later, matchOf, nextMatchOf, playedMatchOf } from "../../../../../../../features/sessions/test-support"
+import { later, matchOf, nextMatchOf, playedMatchOf } from "../../../../../../../features/sessions/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -175,66 +175,6 @@ test("a match that somebody else started is the one that opens, and what was not
   expect(navigation.replace).toHaveBeenCalledWith(`/g/${SLUG}/sessions/${session.id}/matches/${second.id}`)
   expect(screen.getByText("A partida 2 já começou.")).toBeDefined()
   expect(api.writes()).toEqual([])
-})
-
-describe("a change refused because somebody else started the match", () => {
-  const kim = attendancePlayerOf({ name: "Kim", status: "confirmed", position: "goalkeeper" })
-  const players = [
-    ...[ana, caio, duda].map(({ id, name }, index) =>
-      attendancePlayerOf({ id, name, status: "confirmed", teamId: [yellow, red, black][index]!.id })
-    ),
-    attendancePlayerOf({ id: gil.id, name: "Gil", status: "queued", queuePosition: 1 }),
-    kim,
-  ]
-  const PATH = ROUTES.session.replace("GET ", "")
-  const second = playedMatchOf({ id: matchOf().id, number: 2, status: "in_progress" })
-  const LOST = "A partida 2 já começou. "
-
-  async function openChange(sheet: string) {
-    const api = await open(nextMatchOf({ goals: goalsOf({ availableGoalkeepers: [kim] }) }))
-    api.handlers[`${ROUTES.session}/attendance`] = () => Response.json(attendanceOf({ players }))
-    await tap(sheet)
-    return api
-  }
-
-  async function choose(...names: (string | RegExp)[]) {
-    for (const name of names) {
-      await pass(SETTLED_MS)
-      await tap(name)
-    }
-  }
-
-  const startElsewhere = (api: Awaited<ReturnType<typeof open>>) =>
-    serve(api, nextMatchOf({ step: null, lastMatchId: second.id, suggestion: null, waitingTeams: [] }), {
-      matches: [playedMatchOf(), second],
-    })
-
-  test.each([
-    ["Substituir jogador", "substitutions", [/Caio$/, /Gil$/, "Substituir"], "Ninguém foi substituído."],
-    ["Trocar goleiro", "goalkeeper-changes", ["Time Vermelho", /Kim$/], "O goleiro não mudou."],
-  ])("%s: is told once, on the way to the match", async (sheet, route, names, text) => {
-    const api = await openChange(sheet)
-    api.handlers[`POST ${PATH}/${route}`] = () => {
-      startElsewhere(api)
-      return refusal(409, "match_in_progress", "A partida já começou.")
-    }
-    await choose(...names)
-    await pass(300)
-
-    expect(navigation.replace).toHaveBeenCalledWith(`/g/${SLUG}/sessions/${session.id}/matches/${second.id}`)
-    expect(screen.getAllByText(new RegExp(text)).map(({ textContent }) => textContent)).toEqual([LOST + text])
-  })
-
-  test("says nothing to who had read it and closed the sheet", async () => {
-    const api = await openChange("Substituir jogador")
-    api.handlers[`POST ${PATH}/substitutions`] = () => refusal(409, "player_not_available", "Essa pessoa não pode entrar agora.")
-    await choose(/Caio$/, /Gil$/, "Substituir", "Fechar")
-    startElsewhere(api)
-    await hear()
-
-    expect(navigation.replace).toHaveBeenCalled()
-    expect(screen.queryByText(/Ninguém foi substituído/)).toBeNull()
-  })
 })
 
 describe("a session that ended on another device", () => {

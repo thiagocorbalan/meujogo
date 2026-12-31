@@ -30,6 +30,9 @@ import {
 import { goalKeyOf } from "./setup-draft"
 import { setupFailureText } from "./setup-failure"
 
+/** The refusal that arrives after the screen led elsewhere takes the place of what was told on the way. */
+export const LOST_TOAST_ID = "lost-choice"
+
 /** For the two teams about to play. */
 export type NextGoalkeeperRequest = Omit<ChangeGoalkeeperRequest, "clientEventId" | "match" | "nextMatch"> & {
   readonly nextMatch: Pair
@@ -39,8 +42,8 @@ type Asked<Request> = {
   request: Request
   /** Told once it is saved, even with the sheet that asked already gone. */
   doneText?: string
-  /** Called with what to tell of a failure that the sheet is showing, for when the screen leads elsewhere. */
-  onFailure?: (text: string) => void
+  /** Called with what to tell of it if the screen leads elsewhere, or `null` when there is nothing to tell. */
+  onUnsaved?: (text: string | null) => void
   /** Called after the answer, whatever it is. */
   onAnswer?: () => void
 }
@@ -103,16 +106,18 @@ function useLineupWrite<Request>(
       if (doneText && isStillSignedIn(queryClient, email)) toast.success(doneText)
     },
     onError: (error, attempt) => {
-      noteTry(error)
+      // What refuses another request says nothing about the one in doubt.
+      const isStillInDoubt = inDoubt !== null && (attempt.id !== inDoubt.id || !wasRead(error))
+      if (!isStillInDoubt) noteTry(error)
       if (mayHaveBeenWritten(error)) setTried(attempt)
       refreshAfterRefusal(queryClient, slug, error)
       // That the account changed has its own notice.
       if (!attempt.doneText || error instanceof AccountChangedError) return
       if (!isStillSignedIn(queryClient, email)) return
-      const isUnknown = mayHaveBeenWritten(error) || (inDoubt !== null && !wasRead(error))
+      const isUnknown = mayHaveBeenWritten(error) || isStillInDoubt
       // The sheet tells it, unless it is gone.
-      if (isShown()) attempt.onFailure?.(isUnknown ? maybeSaved : unsaved)
-      else toast.error(isUnknown ? maybeSaved : `${unsaved} ${setupFailureText(error)}`)
+      if (isShown()) attempt.onUnsaved?.(isUnknown ? maybeSaved : unsaved)
+      else toast.error(isUnknown ? maybeSaved : `${unsaved} ${setupFailureText(error)}`, { id: LOST_TOAST_ID })
     },
     onSettled: (_data, _error, { onAnswer }) => onAnswer?.(),
   })
@@ -120,6 +125,7 @@ function useLineupWrite<Request>(
   return {
     ...writing,
     write(asked: Asked<Request>, options?: MutateOptions<void, Error, Attempt<Request>>) {
+      asked.onUnsaved?.(null)
       const isRepeated = inDoubt !== null && isSameRequest(inDoubt.request, asked.request)
       mutate({ ...asked, id: isRepeated ? inDoubt.id : crypto.randomUUID() }, options)
     },
@@ -128,6 +134,7 @@ function useLineupWrite<Request>(
     isLastLost: inDoubt !== null && writing.variables?.id === inDoubt.id,
     /** For `lost` that turned out to be saved. */
     settleLost() {
+      inDoubt?.onUnsaved?.(null)
       noteTry(null)
       if (writing.variables?.id === inDoubt?.id) writing.reset()
     },

@@ -20,10 +20,11 @@ import { ChangeNotice } from "./change-notice"
 import { ClosedGame } from "./closed-game"
 import { EmptyGoalSheet } from "./empty-goal-sheet"
 import { FreshGame } from "./fresh-game"
+import { LOST_TOAST_ID } from "./lineup-writes"
 import { NewTeamSheet } from "./new-team-sheet"
 import { lastTeamsOf, LastMatchHero, NextMatchHero } from "./next-match-hero"
 import { nextMatchQuery, type TimedNextMatch } from "./next-match-queries"
-import { CHOOSE_QUEUE_TEAM, CHOOSE_WHO_LEAVES, lostChoiceText, ONLY_ADMIN_CHOOSES } from "./next-match-texts"
+import { CHOOSE_QUEUE_TEAM, CHOOSE_WHO_LEAVES, lostChoiceText, ONLY_ADMIN_CHOOSES, sessionOverText } from "./next-match-texts"
 import { changesBetween, changesWhileForming, teamsInGame } from "./next-match-view"
 import { NextMatchup } from "./next-matchup"
 import { NextQueue, WaitingTeams } from "./next-queue"
@@ -83,35 +84,41 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
   const gamePath = sessionPath(slug, session.id)
   const openMatch = openMatchOf(session)
   const startedId = starting.data?.id ?? openMatch?.id
+  // The two are read apart, and one can be from before the last match ended.
+  const isCurrent = next?.step != null && next.lastMatchId === session.matches.at(-1)?.id
+  const isLimitReached = isCurrent && next.step === "limit_reached"
   useSessionLive(slug, session.id, { staysWhenSessionIsOver: true })
 
+  useEffect(() => {
+    if (isLimitReached) unsavedChangeRef.current = null
+  }, [isLimitReached])
+
   if (startedId) {
-    const lostText = starting.data || !openMatch ? undefined : `A partida ${String(openMatch.number)} já começou.`
+    const reason = starting.data || !openMatch ? undefined : `A partida ${String(openMatch.number)} já começou.`
     return (
       <Lead
         path={matchPath(slug, session.id, startedId)}
         gamePath={gamePath}
-        lostText={lostText}
+        reason={reason}
+        lostText={reason}
         isUnsavedRef={isUnsavedRef}
         unsavedChangeRef={unsavedChangeRef}
       />
     )
   }
   if (session.status !== "in_progress") {
-    const lostText = lostChoiceText(session.status)
     return (
       <Lead
         path={gamePath}
         gamePath={gamePath}
-        lostText={lostText}
+        reason={sessionOverText(session.status)}
+        lostText={lostChoiceText(session.status)}
         isUnsavedRef={isUnsavedRef}
         unsavedChangeRef={unsavedChangeRef}
       />
     )
   }
 
-  // The two are read apart, and one can be from before the last match ended.
-  const isCurrent = next?.step != null && next.lastMatchId === session.matches.at(-1)?.id
   if (!isCurrent) {
     return (
       <DetailScreen title={TITLE} parentPath={gamePath}>
@@ -119,7 +126,7 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
       </DetailScreen>
     )
   }
-  if (next.step === "limit_reached") {
+  if (isLimitReached) {
     return (
       <DetailScreen title={TITLE} parentPath={gamePath}>
         <LastMatchHero session={session} />
@@ -142,23 +149,25 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
 type LeadProps = {
   path: string
   gamePath: string
-  /** Why what was being chosen here is lost, for who had chosen something. */
+  /** Why the screen leads elsewhere, when it was not this person who did it. */
+  reason?: string
+  /** The same, for who had chosen something that is lost. */
   lostText?: string
   isUnsavedRef: RefObject<boolean>
   /** What a sheet was telling that was not saved. */
   unsavedChangeRef: RefObject<string | null>
 }
 
-function Lead({ path, gamePath, lostText, isUnsavedRef, unsavedChangeRef }: LeadProps) {
+function Lead({ path, gamePath, reason, lostText, isUnsavedRef, unsavedChangeRef }: LeadProps) {
   const router = useRouter()
   useEffect(() => {
     const unsavedChange = unsavedChangeRef.current
-    if (lostText && unsavedChange) toast.info(`${lostText} ${unsavedChange}`)
-    else if (lostText && isUnsavedRef.current) toast.info(lostText)
+    if (reason && unsavedChange) toast.info(`${reason} ${unsavedChange}`)
+    else if (lostText && isUnsavedRef.current) toast.info(lostText, { id: LOST_TOAST_ID })
     isUnsavedRef.current = false
     unsavedChangeRef.current = null
     router.replace(path)
-  }, [router, path, lostText, isUnsavedRef, unsavedChangeRef])
+  }, [router, path, reason, lostText, isUnsavedRef, unsavedChangeRef])
 
   return (
     <DetailScreen title={TITLE} parentPath={gamePath}>

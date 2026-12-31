@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { teamDefendedBy } from "@meujogo/engines"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -88,9 +88,6 @@ export function NextGoalkeeperSheet({
   useLanded(saving, (request) => isInNextGoal(goals, pair, request), onClose)
 
   const { error, isPending } = saving
-  useEffect(() => {
-    if (!error) unsavedChangeRef.current = null
-  }, [error, unsavedChangeRef])
   const failure =
     codeOf(error) === "second_goalkeeper" ? (
       <ErrorMessage>{GOALKEEPER_CHANGED_TEXT}</ErrorMessage>
@@ -109,7 +106,7 @@ export function NextGoalkeeperSheet({
       {
         request: { slot, outPlayerId: keeper?.id, inPlayerId, replacementPlayerId, nextMatch: pair },
         doneText: `${inGoalText(nameAmong(steps.candidatesFor(goal), inPlayerId), goal.name)}.`,
-        onFailure: (text) => {
+        onUnsaved: (text) => {
           unsavedChangeRef.current = text
         },
         onAnswer: follow([teamDefendedBy(slot, pair) ?? null]),

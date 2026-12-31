@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import type { Session } from "@meujogo/shared"
 import { QuestionSheet } from "../forms/question-sheet"
 import { pickerPlayer } from "../players/picker-player"
@@ -50,9 +50,6 @@ export function NextSubstitutionSheet({
   useLanded(saving, (request) => isSubstituted(session, players, request), onClose)
 
   const { error, isPending } = saving
-  useEffect(() => {
-    if (!error) unsavedChangeRef.current = null
-  }, [error, unsavedChangeRef])
   const { outPlayerId: leavingId } = draft
   // Refused because they are no longer where the person saw them: who leaves is chosen again.
   if (error && !saving.isLastLost && leavingId !== undefined && teamIdOf(session, leavingId) !== seenTeamId) {
@@ -79,7 +76,7 @@ export function NextSubstitutionSheet({
           inPlayerId === null
             ? injuredText(outName)
             : enteredText(nameAmong(steps.enteringFor(outPlayerId), inPlayerId), outName),
-        onFailure: (text) => {
+        onUnsaved: (text) => {
           unsavedChangeRef.current = text
         },
         onAnswer: follow([seenTeamId, teamIdOf(session, inPlayerId)]),

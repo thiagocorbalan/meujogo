@@ -9,7 +9,7 @@ const OPENING_LIMIT_MS = 3_000
 /** Another tab can hold the storage for as long as it wants, and neither the match nor the next command waits for it. */
 const CHANGE_LIMIT_MS = 3_000
 
-type StoreName = typeof COMMANDS | typeof SNAPSHOTS | typeof DEVICE
+export type StoreName = typeof COMMANDS | typeof SNAPSHOTS | typeof DEVICE
 
 export type Storage = ReturnType<typeof createStorage>
 

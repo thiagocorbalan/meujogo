@@ -2,6 +2,7 @@ import { useState } from "react"
 import { originOf, teamDefendedBy } from "@meujogo/engines"
 import type { AttendancePlayer } from "@meujogo/shared"
 import type { PickerSection } from "@meujogo/ui/components/mj/player-picker"
+import { isUnreachable } from "../../../lib/api-client"
 import { QuestionSheet } from "../../forms/question-sheet"
 import { goalOptions } from "../../lineup/goal-options"
 import { GoalkeeperSteps, goalkeeperStepOf, type GoalkeeperDraft, type GoalOption } from "../../lineup/goalkeeper-steps"
@@ -34,17 +35,18 @@ type LineupSheetProps = {
   finalFocus: () => HTMLElement | null
 }
 
-function useReading({ place, accountId }: Pick<LineupSheetProps, "place" | "accountId">, unsaved: string) {
-  return useSquadReading({ slug: place.slug, sessionId: place.sessionId, accountId, unsaved })
-}
-
 const NOBODY: NightSquad = { goalkeeperMode: "none", fieldPlayersPerTeam: 0, players: [] }
+
+/** Read again as the sheet opens or, without network, as it came with the match. */
+function useSquad({ place, accountId, squad }: Pick<LineupSheetProps, "place" | "accountId" | "squad">, unsaved: string) {
+  const reading = useSquadReading({ slug: place.slug, sessionId: place.sessionId, accountId, unsaved })
+  const isRead = squad !== undefined && (reading.players !== undefined || isUnreachable(reading.error))
+  return { reading, isRead, squad: squad ?? NOBODY }
+}
 
 /** Mounted again each time that it opens. */
 export function SubstitutionSheet({ place, accountId, squad: known, isOpen, match, teams, onChange, onClose, finalFocus }: LineupSheetProps) {
-  const reading = useReading({ place, accountId }, "Ninguém foi substituído.")
-  const isRead = known !== undefined && reading.players !== undefined
-  const squad = known ?? NOBODY
+  const { reading, isRead, squad } = useSquad({ place, accountId, squad: known }, "Ninguém foi substituído.")
   const [draft, setDraft] = useState(NO_EXCHANGE)
   const typesFor = (outPlayerId: string, inPlayerId: string): ChangeType[] =>
     (["temporary", "permanent"] as const).filter((type) =>
@@ -94,9 +96,7 @@ function intentOf({ outPlayerId, inPlayerId, reason, type }: Exchange): LineupIn
 
 /** Mounted again each time that it opens. */
 export function GoalkeeperSheet({ place, accountId, squad: known, isOpen, match, teams, onChange, onClose, finalFocus }: LineupSheetProps) {
-  const reading = useReading({ place, accountId }, "O goleiro não mudou.")
-  const isRead = known !== undefined && reading.players !== undefined
-  const squad = known ?? NOBODY
+  const { reading, isRead, squad } = useSquad({ place, accountId, squad: known }, "O goleiro não mudou.")
   const [draft, setDraft] = useState<GoalkeeperDraft>({})
   const change = (goal: GoalOption, inPlayerId: string, replacementPlayerId?: string): LineupIntent => ({
     type: "goalkeeper_change",

@@ -36,7 +36,7 @@ type OpenMatchProps = { place: MatchPlace; group: GroupSummary; accountId: strin
 
 function OpenMatch({ place, group, accountId }: OpenMatchProps) {
   const { slug, sessionId } = place
-  const { view, night, hasFailed, reload } = useOpenMatch(place, accountId)
+  const { view, night, hasFailed, reload } = useOpenMatch(place, accountId, isOperatorRole(group.role))
   const gamePath = sessionPath(slug, sessionId)
 
   if (view) return <SessionMatch place={place} group={group} accountId={accountId} view={view} night={night} />

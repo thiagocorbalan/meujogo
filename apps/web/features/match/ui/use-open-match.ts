@@ -36,7 +36,7 @@ export type OpenNight = Pick<UseQueryResult<TimedSession | null>, "data" | "erro
  * The match of the screen, `null` when there is none, and the only entry for its commands. Both are read by the same
  * component: a command leaves the list as its answer is stored, and apart one of them would be drawn before the other.
  */
-export function useOpenMatch(place: MatchPlace, accountId: string) {
+export function useOpenMatch(place: MatchPlace, accountId: string, isOperator: boolean) {
   const queryClient = useQueryClient()
   const [commands] = useState(() => keptCommands(queryClient, place, accountId))
   const pending = useSyncExternalStore(commands.subscribe, commands.getPending, commands.getPending)
@@ -44,8 +44,9 @@ export function useOpenMatch(place: MatchPlace, accountId: string) {
   const { data: match, error, isFetchedAfterMount, refetch } = useQuery(matchQuery(place))
   const night = useQuery(sessionQuery(place.slug, place.sessionId))
   const assistsEnabled = night.data?.config.assistsEnabled
-  // Read by who is about to change somebody.
-  const { data: attendance } = useQuery({ ...attendanceQuery(place.slug, place.sessionId), enabled: false })
+  // Before anybody is changed, because the connection may be gone by then.
+  const canChange = isOperator && match?.status === "in_progress"
+  const { data: attendance } = useQuery({ ...attendanceQuery(place.slug, place.sessionId), enabled: canChange })
   const squad = nightSquadOf(night.data, attendance)
   useSessionLive(place.slug, place.sessionId, { onReconnected: commands.sendPending })
 

@@ -157,6 +157,13 @@ export function isSessionOver(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401
 }
 
+/** Nothing answered, also when it was only to find out who is signed in. */
+export function isUnreachable(error: unknown): boolean {
+  const cause = error instanceof AccountNotConfirmedError ? error.cause : error
+  // What `fetch` rejects with, as the sign-in client passes it on.
+  return cause instanceof NetworkError || cause instanceof TypeError
+}
+
 /** Turns what `fetch` rejects with into the errors of this module: a bare `TypeError` means no connection. */
 export async function reach<T>(call: () => Promise<T>): Promise<T> {
   try {

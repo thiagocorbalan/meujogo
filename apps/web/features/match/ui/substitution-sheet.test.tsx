@@ -7,7 +7,7 @@ import { SESSION as ACCOUNT } from "../../group-shell/testing"
 import { offered } from "../../lineup/testing"
 import { refusal } from "../../players/test-support"
 import { changeAccess } from "../../sessions/test-support"
-import { choose, openLineup, openMenu, OUTSIDE, settle, tap } from "./lineup-testing"
+import { choose, loseConnection, openLineup, openMenu, OUTSIDE, settle, tap } from "./lineup-testing"
 import { button, changeElsewhere, ENDED, matchWith, PLACE, PLAYERS, ROUTES, startMatch } from "./testing"
 
 const { KEEPER, ANA } = PLAYERS
@@ -60,6 +60,28 @@ test.each([
   await screen.findByText(`${entering.name} entrou no lugar de Ana.`)
   expect(button(`Marcar gol de ${entering.name}`)).toBeDefined()
   await waitFor(() => expect(sent(api)).toMatchObject({ outPlayerId: ANA.id, inPlayerId: entering.id, ...expected }))
+})
+
+test("without network, somebody of the list that came with the match comes in", async () => {
+  await loseConnection(await openLineup(), auth.getSession)
+  await choose("Substituir jogador")
+  tap(/Ana$/)
+  tap(/Gil$/)
+  tap("Cansaço")
+  tap("Temporária")
+  tap("Substituir")
+
+  expect(await screen.findByRole("button", { name: "Marcar gol de Gil" })).toBeDefined()
+})
+
+test("without network and without the list, says that it could not be read", async () => {
+  const api = await openLineup()
+  api.handlers[ROUTES.attendance] = () => Promise.reject(new TypeError("Failed to fetch"))
+  await openMenu()
+  fireEvent.click(screen.getByRole("menuitem", { name: "Substituir jogador" }))
+
+  // The API is asked twice.
+  expect(await screen.findByText("Sem conexão. Tenta de novo em instantes.", {}, { timeout: 3_000 })).toBeDefined()
 })
 
 describe("an injury", () => {

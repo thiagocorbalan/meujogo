@@ -1,8 +1,9 @@
-import { fireEvent, screen } from "@testing-library/react"
-import { vi } from "vitest"
+import { act, fireEvent, screen } from "@testing-library/react"
+import { vi, type Mock } from "vitest"
 import type { AttendancePlayer, GroupRole, Match, Session } from "@meujogo/shared"
+import { attendanceQuery } from "../../sessions/attendance-queries"
 import { attendanceOf, attendancePlayerOf } from "../../sessions/test-support"
-import { button, matchWith, openMatch, PLAYERS, ROUTES, SESSION, type Player } from "./testing"
+import { button, matchWith, openMatch, PLACE, PLAYERS, ROUTES, SESSION, type Player } from "./testing"
 
 const { KEEPER, ANA, CAIO } = PLAYERS
 const [yellow, red, black] = SESSION.teams as [Team, Team, Team]
@@ -44,6 +45,14 @@ export async function openLineup({ mode = "per_team", fieldPlayersPerTeam = 5, r
   api.handlers[ROUTES.substitutions] = unanswered
   api.handlers[ROUTES.goalkeeperChanges] = unanswered
   return api
+}
+
+/** The list that came with the match, and then no answer at all. */
+export async function loseConnection({ handlers, queryClient }: Awaited<ReturnType<typeof openLineup>>, getSession: Mock) {
+  await act(() => queryClient.refetchQueries({ queryKey: attendanceQuery(PLACE.slug, PLACE.sessionId).queryKey }))
+  const lost = () => Promise.reject(new TypeError("Failed to fetch"))
+  getSession.mockImplementation(lost)
+  for (const route of Object.keys(handlers)) handlers[route] = lost
 }
 
 /** What just showed up starts to take the taps. */

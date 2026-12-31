@@ -17,12 +17,17 @@ export const accessQuery = queryOptions({
   ...apiQueryDefaults,
 })
 
+/** Older than any answer of the API. */
+const RESTORED_AT = 0
+
 export function useAccess() {
   const query = useQuery(accessQuery)
   const access: Access = query.data ?? { status: query.isError ? "error" : "loading" }
   return {
     access,
     updatedAt: query.dataUpdatedAt,
+    /** The API has already said who it is, in this document. */
+    isConfirmed: query.dataUpdatedAt > RESTORED_AT,
     hasFailed: query.errorUpdateCount > 0,
     isReloading: query.isFetching,
     reload: () => void query.refetch(),
@@ -103,6 +108,19 @@ export function isAnotherSignedIn(client: QueryClient, accountId: string): boole
 export function signedInAccount(client: QueryClient): Account | null {
   const access = client.getQueryData(accessQuery.queryKey)
   return access?.status === "signed_in" ? access.account : null
+}
+
+/** What the list of this account says, while it is the one signed in. */
+export function groupsOf(client: QueryClient, accountId: string): GroupSummary[] {
+  const access = client.getQueryData(accessQuery.queryKey)
+  return access?.status === "signed_in" && access.account.id === accountId ? access.groups : []
+}
+
+/** With no network, who the device knows that is signed in. It counts as old, so the API is asked at once. */
+export function restoreAccess(client: QueryClient, accountId: string, group: GroupSummary): void {
+  const account = { id: accountId, name: "", email: "", image: null }
+  client.setQueryData(accessQuery.queryKey, { status: "signed_in", account, groups: [group] }, { updatedAt: RESTORED_AT })
+  dataOwners.set(client, accountId)
 }
 
 /** Of the account of the screen, for the writes that it asks for. */

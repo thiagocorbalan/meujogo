@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query"
-import { isSessionOver, NetworkError } from "../../lib/api-client"
-import { AccountChangedError, AccountNotConfirmedError } from "../../lib/account-errors"
+import { isSessionOver, isUnreachable } from "../../lib/api-client"
+import { AccountChangedError } from "../../lib/account-errors"
 import { accessQuery, confirmAccount, isStillSignedIn } from "../access/access-query"
 import { sessionQuery } from "../sessions/session-queries"
 import type { LivePlace } from "./live-query-keys"
@@ -43,12 +43,6 @@ async function answerOf(isAllowed: () => Promise<boolean>, onSessionOver: OnSess
     onSessionOver()
     return "denied"
   }
-}
-
-function isUnreachable(error: unknown): boolean {
-  const cause = error instanceof AccountNotConfirmedError ? error.cause : error
-  // What `fetch` rejects with, as the sign-in client passes it on.
-  return cause instanceof NetworkError || cause instanceof TypeError
 }
 
 async function isSameAccount(client: QueryClient): Promise<boolean> {

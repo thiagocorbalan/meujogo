@@ -14,6 +14,7 @@ const TAB_IDS = Object.keys(TAB_PATHS) as TabId[]
 const PUSHED_SCREENS = new Map<string, TabId>([
   ["/rules", "group"],
   ["/sessions", "game"],
+  ["/simulation", "game"],
 ])
 
 /** The tab that owns a route below `/g/[slug]`, and whether the route is the tab itself or a screen pushed over it. */

@@ -1,4 +1,4 @@
-import { useRef } from "react"
+import { useEffect, useRef, type RefObject } from "react"
 import type { Session } from "@meujogo/shared"
 import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
 import { useOpenedSheet } from "../forms/use-opened-sheet"
@@ -17,9 +17,11 @@ type NextLineupProps = {
   begin: () => boolean
   /** Called as a change of these teams is sent. What it gives back is called after the answer. */
   follow: (teamIds: readonly (string | null)[]) => () => void
+  /** What a sheet is telling that was not saved, for when the screen has to lead to another one. */
+  unsavedChangeRef: RefObject<string | null>
 }
 
-export type LineupDialogProps = Pick<NextLineupProps, "slug" | "session" | "email" | "begin" | "follow"> & {
+export type LineupDialogProps = Pick<NextLineupProps, "slug" | "session" | "email" | "begin" | "follow" | "unsavedChangeRef"> & {
   isOpen: boolean
   onClose: () => void
   finalFocus: () => HTMLElement | null
@@ -32,6 +34,12 @@ export function NextLineup({ pair, isBusy, ...props }: NextLineupProps) {
   const goalkeeperRef = useRef<HTMLButtonElement>(null)
   const canChangeGoalkeeper = pair !== null && props.session.config.goalkeeperMode !== "none"
   if (sheet?.name === "goalkeeper" && !canChangeGoalkeeper) sheets.discard()
+
+  const { unsavedChangeRef } = props
+  const isTelling = sheet?.isOpen ?? false
+  useEffect(() => {
+    if (!isTelling) unsavedChangeRef.current = null
+  }, [isTelling, unsavedChangeRef])
 
   const dialog = sheet && { ...props, isOpen: sheet.isOpen, onClose: sheets.close }
 

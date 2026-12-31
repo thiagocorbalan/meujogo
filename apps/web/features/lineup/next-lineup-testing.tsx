@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { act, fireEvent, screen } from "@testing-library/react"
 import { useQuery } from "@tanstack/react-query"
 import { vi } from "vitest"
@@ -81,6 +81,7 @@ export async function openNextLineup({ mode = "fixed", pair = PAIR, goals = goal
   let showPair: (pair: Pair) => void = () => {}
 
   function Lineup() {
+    const unsavedChangeRef = useRef<string | null>(null)
     const [shownPair, setShownPair] = useState(pair)
     useEffect(() => {
       showPair = setShownPair
@@ -93,6 +94,7 @@ export async function openNextLineup({ mode = "fixed", pair = PAIR, goals = goal
         slug={SLUG}
         email="rodrigo@email.com"
         isBusy={false}
+        unsavedChangeRef={unsavedChangeRef}
       />
     )
   }

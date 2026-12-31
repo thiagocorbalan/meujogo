@@ -79,6 +79,7 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
   const { data: next, error, refetch } = upcoming
   const starting = useStartMatch(slug, session.id, email)
   const isUnsavedRef = useRef(false)
+  const unsavedChangeRef = useRef<string | null>(null)
   const gamePath = sessionPath(slug, session.id)
   const openMatch = openMatchOf(session)
   const startedId = starting.data?.id ?? openMatch?.id
@@ -92,12 +93,21 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
         gamePath={gamePath}
         lostText={lostText}
         isUnsavedRef={isUnsavedRef}
+        unsavedChangeRef={unsavedChangeRef}
       />
     )
   }
   if (session.status !== "in_progress") {
     const lostText = lostChoiceText(session.status)
-    return <Lead path={gamePath} gamePath={gamePath} lostText={lostText} isUnsavedRef={isUnsavedRef} />
+    return (
+      <Lead
+        path={gamePath}
+        gamePath={gamePath}
+        lostText={lostText}
+        isUnsavedRef={isUnsavedRef}
+        unsavedChangeRef={unsavedChangeRef}
+      />
+    )
   }
 
   // The two are read apart, and one can be from before the last match ended.
@@ -124,6 +134,7 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
       next={next}
       starting={starting}
       isUnsavedRef={isUnsavedRef}
+      unsavedChangeRef={unsavedChangeRef}
     />
   )
 }
@@ -134,15 +145,20 @@ type LeadProps = {
   /** Why what was being chosen here is lost, for who had chosen something. */
   lostText?: string
   isUnsavedRef: RefObject<boolean>
+  /** What a sheet was telling that was not saved. */
+  unsavedChangeRef: RefObject<string | null>
 }
 
-function Lead({ path, gamePath, lostText, isUnsavedRef }: LeadProps) {
+function Lead({ path, gamePath, lostText, isUnsavedRef, unsavedChangeRef }: LeadProps) {
   const router = useRouter()
   useEffect(() => {
-    if (lostText && isUnsavedRef.current) toast.info(lostText)
+    const unsavedChange = unsavedChangeRef.current
+    if (lostText && unsavedChange) toast.info(`${lostText} ${unsavedChange}`)
+    else if (lostText && isUnsavedRef.current) toast.info(lostText)
     isUnsavedRef.current = false
+    unsavedChangeRef.current = null
     router.replace(path)
-  }, [router, path, lostText, isUnsavedRef])
+  }, [router, path, lostText, isUnsavedRef, unsavedChangeRef])
 
   return (
     <DetailScreen title={TITLE} parentPath={gamePath}>
@@ -157,9 +173,19 @@ type BetweenMatchesProps = OperatorProps & {
   starting: ReturnType<typeof useStartMatch>
   /** Kept for when the screen has to lead to another one. */
   isUnsavedRef: RefObject<boolean>
+  unsavedChangeRef: RefObject<string | null>
 }
 
-function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedRef }: BetweenMatchesProps) {
+function BetweenMatches({
+  slug,
+  role,
+  email,
+  session,
+  next,
+  starting,
+  isUnsavedRef,
+  unsavedChangeRef,
+}: BetweenMatchesProps) {
   const { step, suggestion, rotation, waitingTeams } = next
   const isAdmin = isAdminRole(role)
   const gap = { session, next }
@@ -240,6 +266,7 @@ function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedR
             isBusy={isBusy}
             begin={choices.begin}
             follow={choices.follow}
+            unsavedChangeRef={unsavedChangeRef}
           />
         </div>
         <EmptyGoalSheet

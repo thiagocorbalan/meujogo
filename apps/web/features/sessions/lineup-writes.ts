@@ -39,6 +39,8 @@ type Asked<Request> = {
   request: Request
   /** Told once it is saved, even with the sheet that asked already gone. */
   doneText?: string
+  /** Called with what to tell of a failure that the sheet is showing, for when the screen leads elsewhere. */
+  onFailure?: (text: string) => void
   /** Called after the answer, whatever it is. */
   onAnswer?: () => void
 }
@@ -104,11 +106,13 @@ function useLineupWrite<Request>(
       noteTry(error)
       if (mayHaveBeenWritten(error)) setTried(attempt)
       refreshAfterRefusal(queryClient, slug, error)
-      // The sheet tells it, unless it is gone. That the account changed has its own notice.
-      if (isShown() || !attempt.doneText || error instanceof AccountChangedError) return
+      // That the account changed has its own notice.
+      if (!attempt.doneText || error instanceof AccountChangedError) return
       if (!isStillSignedIn(queryClient, email)) return
       const isUnknown = mayHaveBeenWritten(error) || (inDoubt !== null && !wasRead(error))
-      toast.error(isUnknown ? maybeSaved : `${unsaved} ${setupFailureText(error)}`)
+      // The sheet tells it, unless it is gone.
+      if (isShown()) attempt.onFailure?.(isUnknown ? maybeSaved : unsaved)
+      else toast.error(isUnknown ? maybeSaved : `${unsaved} ${setupFailureText(error)}`)
     },
     onSettled: (_data, _error, { onAnswer }) => onAnswer?.(),
   })

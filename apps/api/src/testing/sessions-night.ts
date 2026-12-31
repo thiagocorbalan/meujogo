@@ -153,6 +153,13 @@ export class SessionsNight {
       .map(({ playerId }) => playerId)
   }
 
+  /** With the standings of the preview, as who confirms it on the screen. */
+  async closeSession(account = "ana") {
+    const { body } = await this.send(account, "GET", "/closing-preview")
+    const { standings } = body
+    return this.send(account, "POST", "/close", { standings })
+  }
+
   /** Adds one active player per name to the end of the queue. */
   enqueue(names: readonly string[], extra: Partial<StoredPlayer> = {}) {
     return names.map((name) => {

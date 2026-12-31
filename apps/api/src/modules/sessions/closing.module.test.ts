@@ -32,8 +32,10 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-const close = (account = "ana", where = {}) =>
-  night.send(account, "POST", "/close", undefined, where)
+const close = (account?: string) => night.closeSession(account)
+/** What nobody saw: it is refused, unless something else comes before. */
+const closeUnseen = (account = "ana", where = {}) =>
+  night.send(account, "POST", "/close", { standings: [] }, where)
 const preview = (account = "ana", where = {}) =>
   night.send(account, "GET", "/closing-preview", undefined, where)
 
@@ -109,7 +111,9 @@ describe("closing the session (UC-21)", () => {
     await night.play(teamIds.slice(1, 3))
 
     const { standings, champions } = previewIn(await preview("ana"))
-    const saved = resultIn(await close())
+    const saved = resultIn(
+      await night.send("ana", "POST", "/close", { standings })
+    )
 
     expect(saved.standings).toEqual(standings)
     expect(saved.champions).toEqual(champions)
@@ -160,6 +164,33 @@ describe("closing the session (UC-21)", () => {
   })
 })
 
+describe("closing what the screen shows", () => {
+  it("is refused when the standings are not the ones of now", async () => {
+    draw()
+    await night.play(teamIds.slice(0, 2), teamIds[0])
+    const before = structuredClone(store.tables)
+
+    expect(await closeUnseen()).toEqual({
+      status: 409,
+      body: {
+        code: "standings_changed",
+        message: "A classificação mudou. Confira e confirme de novo.",
+      },
+    })
+    expect(store.tables).toEqual(before)
+  })
+
+  it("is refused without the standings", async () => {
+    draw()
+    await night.play(teamIds.slice(0, 2), teamIds[0])
+
+    expect(await night.send("ana", "POST", "/close")).toMatchObject({
+      status: 400,
+      body: { code: "validation_failed" },
+    })
+  })
+})
+
 describe("closing it only once (RN-100)", () => {
   it.each(["saveStandings", "saveElo", "applyElo", "closeSession"] as const)(
     "saves nothing when %s fails, and works later",
@@ -184,7 +215,7 @@ describe("closing it only once (RN-100)", () => {
     const saved = structuredClone(store.tables)
     vi.setSystemTime(NOON.getTime() + 60_000)
 
-    const again = resultIn(await close("mila"))
+    const again = resultIn(await closeUnseen("mila"))
 
     expect(again).toEqual(first)
     expect(store.tables).toEqual(saved)
@@ -215,7 +246,7 @@ describe("who can close it, and when", () => {
     }
 
     expect(await preview("mila")).toEqual(refused)
-    expect(await close("mila")).toEqual(refused)
+    expect(await closeUnseen("mila")).toEqual(refused)
   })
 
   it.each([
@@ -252,7 +283,7 @@ describe("who can close it, and when", () => {
       { slug: "racha", sessionId: UNKNOWN_ID },
     ]) {
       expect(await preview("olga", where)).toMatchObject({ status: 404 })
-      expect(await close("olga", where)).toMatchObject({ status: 404 })
+      expect(await closeUnseen("olga", where)).toMatchObject({ status: 404 })
     }
     expect(store.tables).toEqual(before)
   })
@@ -267,7 +298,7 @@ describe("who can close it, and when", () => {
     const participations = structuredClone(store.tables.participations)
 
     expect(await preview()).toMatchObject(MATCH_IN_PROGRESS)
-    expect(await close()).toMatchObject(MATCH_IN_PROGRESS)
+    expect(await closeUnseen()).toMatchObject(MATCH_IN_PROGRESS)
 
     const endedAt = NOON.toISOString()
     const choice = { action: "advance", teamId, endedAt }

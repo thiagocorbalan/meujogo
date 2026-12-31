@@ -1,21 +1,28 @@
 import { z } from "zod"
 import { playerIdentitySchema } from "./attendance.ts"
+import { MAX_DRAW_TEAMS } from "./draw.ts"
 
-const countSchema = z.int().min(0)
+const STANDINGS_INVALID = "Classificação inválida."
 
-export const teamStandingSchema = z.object({
-  teamId: z.uuid(),
-  /** Tied teams share it, and the next one skips: 1, 1, 3. */
-  position: z.int().min(1),
-  points: countSchema,
-  matches: countSchema,
-  wins: countSchema,
-  draws: countSchema,
-  losses: countSchema,
-  goalsFor: countSchema,
-  goalsAgainst: countSchema,
-  goalDifference: z.int(),
-})
+const integerSchema = z.int(STANDINGS_INVALID)
+const countSchema = integerSchema.min(0, STANDINGS_INVALID)
+
+export const teamStandingSchema = z.object(
+  {
+    teamId: z.uuid(STANDINGS_INVALID),
+    /** Tied teams share it, and the next one skips: 1, 1, 3. */
+    position: integerSchema.min(1, STANDINGS_INVALID),
+    points: countSchema,
+    matches: countSchema,
+    wins: countSchema,
+    draws: countSchema,
+    losses: countSchema,
+    goalsFor: countSchema,
+    goalsAgainst: countSchema,
+    goalDifference: integerSchema,
+  },
+  STANDINGS_INVALID
+)
 
 export const playerEloChangeSchema = playerIdentitySchema.extend({
   /** At the start of the session. */
@@ -37,6 +44,15 @@ export const closingPreviewSchema = rankingSchema.extend({
   unratedPlayers: z.array(playerIdentitySchema).optional(),
 })
 
+export const closeSessionRequestSchema = z.object({
+  /** As the preview showed them. They are only compared, never saved. */
+  standings: z
+    .array(z.unknown(), STANDINGS_INVALID)
+    // Before the items, so that a huge list does not answer with an error per item.
+    .max(MAX_DRAW_TEAMS, STANDINGS_INVALID)
+    .pipe(z.array(teamStandingSchema)),
+})
+
 export const sessionResultSchema = rankingSchema.extend({
   /** Only of who has matches that count for it, by name. */
   elo: z.array(playerEloChangeSchema),
@@ -46,4 +62,5 @@ export const sessionResultSchema = rankingSchema.extend({
 export type TeamStanding = z.infer<typeof teamStandingSchema>
 export type PlayerEloChange = z.infer<typeof playerEloChangeSchema>
 export type ClosingPreview = z.infer<typeof closingPreviewSchema>
+export type CloseSessionRequest = z.infer<typeof closeSessionRequestSchema>
 export type SessionResult = z.infer<typeof sessionResultSchema>

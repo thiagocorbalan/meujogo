@@ -1,8 +1,10 @@
+import type { TeamStanding } from "@meujogo/shared"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { GroupRole } from "../../../kernel/group-role.js"
 import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { requireClosable } from "../domain/closing.js"
+import { StandingsChangedError } from "../domain/match-errors.js"
 import type { Session } from "../domain/session.js"
 import type { RosterReader } from "./ports/attendance-roster.js"
 import type { ClosingReader } from "./ports/closing-reader.js"
@@ -11,8 +13,15 @@ import type { MatchReader } from "./ports/match-store.js"
 import type { PlayerRegistry } from "./ports/player-registry.js"
 import type { SessionLock } from "./ports/session-lock.js"
 import type { SessionResultWriter } from "./ports/session-result-store.js"
+import { isSameStandings } from "./same-standings.js"
 import type { SessionRef } from "./session-ref.js"
 import { playerIdsOf, resultOf, type SessionResult } from "./session-result.js"
+
+interface Closing extends SessionRef {
+  readonly role: GroupRole
+  /** What the person saw and confirmed. Only compared: what is saved is calculated here. */
+  readonly standings: readonly TeamStanding[]
+}
 
 export class CloseSession {
   constructor(
@@ -29,15 +38,16 @@ export class CloseSession {
   ) {}
 
   /** One that is already closed stays as it was saved, whoever asks. */
-  async execute({
-    role,
-    ...ref
-  }: SessionRef & { readonly role: GroupRole }): Promise<Session> {
+  async execute({ role, standings, ...ref }: Closing): Promise<Session> {
     const { session, hasChanged } = await this.transactions.run(async () => {
       const session = await this.sessions.lock(ref)
       if (!session) throw new NotFoundError()
       if (session.status === "closed") return { session, hasChanged: false }
-      await this.save(ref, await this.calculate(ref, role, session))
+      const result = await this.calculate(ref, role, session)
+      if (!isSameStandings(result.standings, standings)) {
+        throw new StandingsChangedError()
+      }
+      await this.save(ref, result)
       return {
         session: { ...session, status: "closed" } as const,
         hasChanged: true,

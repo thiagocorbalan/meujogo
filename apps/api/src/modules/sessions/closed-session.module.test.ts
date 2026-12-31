@@ -20,7 +20,7 @@ async function closedNight() {
   const { teamIds, keepers, queued } = night.drawTeams()
   const [teamAId = "", teamBId = ""] = teamIds
   const matchId = await night.play([teamAId, teamBId], teamAId)
-  const { status } = await night.send("ana", "POST", "/close")
+  const { status } = await night.closeSession()
   expect(status).toBe(200)
   store.published = []
   return {
@@ -212,7 +212,7 @@ describe("a session that is closed", () => {
       const path = `/matches/${String(match.id)}`
       await night.send("ana", "POST", `${path}/pause`, pause)
       await night.send("ana", "POST", `${path}/finish`)
-      expect((await night.send("ana", "POST", "/close")).status).toBe(200)
+      expect((await night.closeSession()).status).toBe(200)
       const { body: ended } = await night.send("ana", "GET", path)
       night.store.published = []
       vi.setSystemTime(NOON.getTime() + 60_000)
@@ -261,7 +261,7 @@ describe("a session that is closed", () => {
     const matchId = await night.play(teamIds, winner)
     const awaited = await night.send("ana", "GET", "/next-match")
     expect(awaited.body).toMatchObject({ step })
-    await night.send("ana", "POST", "/close")
+    await night.closeSession()
     const saved = structuredClone(night.store.tables)
 
     const response = await night.send(

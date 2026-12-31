@@ -54,10 +54,12 @@ export {
   type TeamIdentity,
 } from "./attendance.ts"
 export {
+  closeSessionRequestSchema,
   closingPreviewSchema,
   playerEloChangeSchema,
   sessionResultSchema,
   teamStandingSchema,
+  type CloseSessionRequest,
   type ClosingPreview,
   type PlayerEloChange,
   type SessionResult,

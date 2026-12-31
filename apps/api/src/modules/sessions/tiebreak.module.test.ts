@@ -33,9 +33,17 @@ const team = (index: number) => String(teamIds[index])
 
 const settle = (matchId: string, choice: object, account = "mila") =>
   night.send(account, "POST", `/matches/${matchId}/tiebreak`, choice)
-const advance = (matchId: string, teamId: string, account?: string) =>
-  settle(matchId, { action: "advance", teamId }, account)
 /** The end that the screen shows is, by default, the first one. */
+const advance = (
+  matchId: string,
+  teamId: string,
+  { endedAt = at(600), account = "mila" } = {}
+) =>
+  settle(
+    matchId,
+    { action: "advance", teamId, endedAt: endedAt.toISOString() },
+    account
+  )
 const cancel = (matchId: string, endedAt = at(600)) =>
   settle(matchId, { action: "cancel", endedAt: endedAt.toISOString() })
 const finish = (matchId: string) =>
@@ -80,6 +88,11 @@ async function expectRefused(
 const NOT_AWAITING = {
   code: "not_awaiting_tiebreak",
   message: "Essa partida não está esperando desempate.",
+}
+
+const END_CHANGED = {
+  code: "match_end_changed",
+  message: "A partida foi encerrada de novo. Confira antes de continuar.",
 }
 
 describe("choosing who stays", () => {
@@ -136,9 +149,19 @@ describe("choosing who stays", () => {
     const matchId = await drawnMatch()
     const answers = await Promise.all([
       advance(matchId, team(0)),
-      advance(matchId, team(1), "ana"),
+      advance(matchId, team(1), { account: "ana" }),
     ])
     expect(answers.map(({ status }) => status).toSorted()).toEqual([200, 409])
+  })
+
+  it("does not settle a draw that came after the one that the person saw", async () => {
+    const matchId = await drawnMatch()
+    await cancel(matchId)
+    goTo(800)
+    await finish(matchId)
+
+    await expectRefused(() => advance(matchId, team(0)), 409, END_CHANGED)
+    matchIn(await advance(matchId, team(0), { endedAt: at(800) }))
   })
 
   it("refuses a team that did not play", async () => {
@@ -179,7 +202,7 @@ describe("cancelling the end", () => {
     })
     goTo(910)
     await finish(matchId)
-    await advance(matchId, team(0))
+    await advance(matchId, team(0), { endedAt: at(910) })
     expect(store.tables.participations[0]?.leftAtS).toBe(610)
   })
 
@@ -210,10 +233,7 @@ describe("cancelling the end", () => {
     goTo(800)
     const { endedAt } = matchIn(await finish(matchId))
 
-    await expectRefused(() => cancel(matchId), 409, {
-      code: "match_end_changed",
-      message: "A partida foi encerrada de novo. Confira antes de cancelar.",
-    })
+    await expectRefused(() => cancel(matchId), 409, END_CHANGED)
     const { status } = matchIn(await cancel(matchId, new Date(String(endedAt))))
     expect(status).toBe("in_progress")
   })

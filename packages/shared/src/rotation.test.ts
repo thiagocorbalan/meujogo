@@ -83,9 +83,11 @@ describe("nextMatchSchema", () => {
 describe("the choices between two matches", () => {
   it("compares ids in one spelling", () => {
     const id = "3F0C2B1E-8A4D-4C6F-9B7E-000000000001"
-    expect(
-      tiebreakRequestSchema.parse({ action: "advance", teamId: id })
-    ).toEqual({ action: "advance", teamId: idOf(1) })
+    const advance = { action: "advance", endedAt: "2026-12-29T23:10:00.123Z" }
+    expect(tiebreakRequestSchema.parse({ ...advance, teamId: id })).toEqual({
+      ...advance,
+      teamId: idOf(1),
+    })
     expect(
       queueTeamRequestSchema.parse({ teamId: id, currentTeamId: id })
     ).toEqual({ teamId: idOf(1), currentTeamId: idOf(1) })
@@ -103,15 +105,22 @@ describe("the choices between two matches", () => {
     expect(issuesOf(tiebreakRequestSchema, {})).toEqual([
       ["action", "Escolha quem fica ou cancele."],
     ])
-    expect(issuesOf(tiebreakRequestSchema, { action: "advance" })).toEqual([
-      ["teamId", "Time inválido."],
-    ])
-    for (const endedAt of [undefined, "ontem"]) {
-      expect(
-        issuesOf(tiebreakRequestSchema, { action: "cancel", endedAt })
-      ).toEqual([["endedAt", "Fim da partida inválido."]])
-    }
+    const { endedAt } = cancel
+    expect(
+      issuesOf(tiebreakRequestSchema, { action: "advance", endedAt })
+    ).toEqual([["teamId", "Time inválido."]])
   })
+
+  it.each([{ action: "advance", teamId: idOf(1) }, { action: "cancel" }])(
+    "asks which end $action is about",
+    (choice) => {
+      for (const endedAt of [undefined, "ontem"]) {
+        expect(issuesOf(tiebreakRequestSchema, { ...choice, endedAt })).toEqual(
+          [["endedAt", "Fim da partida inválido."]]
+        )
+      }
+    }
+  )
 
   it.each([
     [undefined, "Escolha quem sai."],

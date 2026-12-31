@@ -119,6 +119,7 @@ describe("POST /teams", () => {
     await night.send("mila", "POST", `/matches/${body.id}/tiebreak`, {
       action: "advance",
       teamId: team(0),
+      endedAt: end.body.endedAt,
     })
     expect(await read()).toMatchObject({
       step: "ready",

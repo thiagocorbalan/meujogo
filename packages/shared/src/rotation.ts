@@ -99,15 +99,18 @@ export const nextMatchSchema = z.object({
 const teamIdSchema = z.uuid(TEAM_INVALID).toLowerCase()
 const playerIdSchema = z.uuid(PLAYER_INVALID).toLowerCase()
 
+/** The end that the screen showed, so that a late request does not settle another one. */
+const seenEndedAtSchema = z.iso.datetime(END_INVALID)
+
 export const tiebreakRequestSchema = z.discriminatedUnion(
   "action",
   [
-    z.object({ action: z.literal("advance"), teamId: teamIdSchema }),
     z.object({
-      action: z.literal("cancel"),
-      /** The end that the screen showed, so that a repeated request does not undo a later one. */
-      endedAt: z.iso.datetime(END_INVALID),
+      action: z.literal("advance"),
+      teamId: teamIdSchema,
+      endedAt: seenEndedAtSchema,
     }),
+    z.object({ action: z.literal("cancel"), endedAt: seenEndedAtSchema }),
   ],
   {
     error: ({ code }) =>

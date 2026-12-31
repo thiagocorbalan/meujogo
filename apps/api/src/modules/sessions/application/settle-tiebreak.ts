@@ -14,13 +14,13 @@ import type { RosterReader } from "./ports/attendance-roster.js"
 import type { MatchReader, MatchRef, MatchWriter } from "./ports/match-store.js"
 import type { SessionLock } from "./ports/session-lock.js"
 
-export type TiebreakChoice =
+export type TiebreakChoice = {
+  /** The end that the person saw. */
+  readonly endedAt: string
+} & (
   | { readonly action: "advance"; readonly teamId: string }
-  | {
-      readonly action: "cancel"
-      /** The end that the person saw. */
-      readonly endedAt: string
-    }
+  | { readonly action: "cancel" }
+)
 
 /** After a draw in the first match, chooses who stays or goes back to the match. */
 export class SettleTiebreak {
@@ -41,9 +41,10 @@ export class SettleTiebreak {
       const session = await this.sessions.lock(ref)
       const match = session && (await this.matches.findMatch(ref))
       if (!match) throw new NotFoundError()
+      const seenEndedAt = Date.parse(choice.endedAt)
       return choice.action === "advance"
-        ? this.advance(ref, match, choice.teamId)
-        : this.cancel(ref, match, Date.parse(choice.endedAt))
+        ? this.advance(ref, match, choice.teamId, seenEndedAt)
+        : this.cancel(ref, match, seenEndedAt)
     })
     if (hasChanged) {
       this.updates.publish({ ...ref, changes: ["session", "match"] })
@@ -53,7 +54,8 @@ export class SettleTiebreak {
   private async advance(
     ref: MatchRef,
     match: Match,
-    teamId: string
+    teamId: string,
+    seenEndedAt: number
   ): Promise<boolean> {
     if (![match.teamAId, match.teamBId].includes(teamId)) {
       throw new InvalidMatchRequestError("teamId")
@@ -61,7 +63,7 @@ export class SettleTiebreak {
     if (match.status === "finished" && match.advancingTeamId === teamId) {
       return false
     }
-    const endedAt = endOfDraw(match)
+    const endedAt = endOfDraw(match, seenEndedAt)
     await this.writer.settleMatch(ref, teamId)
     const roster = await this.rosters.read(ref)
     await this.closer.close(ref, { clock: toClock(match), endedAt, roster })
@@ -74,8 +76,7 @@ export class SettleTiebreak {
     seenEndedAt: number
   ): Promise<boolean> {
     if (match.status === "in_progress") return false
-    const endedAt = endOfDraw(match)
-    if (endedAt !== seenEndedAt) throw new MatchEndChangedError()
+    const endedAt = endOfDraw(match, seenEndedAt)
     await this.writer.reopenMatch(ref)
     if (match.pauses.some(({ resumedAt }) => resumedAt === null)) return true
 
@@ -93,9 +94,10 @@ export class SettleTiebreak {
   }
 }
 
-function endOfDraw({ status, endedAt }: Match): number {
+function endOfDraw({ status, endedAt }: Match, seenEndedAt: number): number {
   if (status !== "awaiting_tiebreak" || !endedAt) {
     throw new NotAwaitingTiebreakError()
   }
-  return endedAt.getTime()
+  if (endedAt.getTime() !== seenEndedAt) throw new MatchEndChangedError()
+  return seenEndedAt
 }

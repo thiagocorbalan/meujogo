@@ -21,7 +21,7 @@ export const ROTATION_ERROR_RESPONSES: DomainErrorResponses = {
   },
   [new MatchEndChangedError().code]: {
     status: HttpStatus.CONFLICT,
-    message: "A partida foi encerrada de novo. Confira antes de cancelar.",
+    message: "A partida foi encerrada de novo. Confira antes de continuar.",
   },
   [new RotationPendingError().code]: {
     status: HttpStatus.CONFLICT,

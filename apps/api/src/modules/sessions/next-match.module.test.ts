@@ -109,7 +109,11 @@ describe("access to what comes between two matches (RN-001, RN-002)", () => {
     [
       "POST",
       "/matches/:id/tiebreak",
-      { action: "advance", teamId: UNKNOWN_ID },
+      {
+        action: "advance",
+        teamId: UNKNOWN_ID,
+        endedAt: NOON.toISOString(),
+      },
       "moderator",
     ],
     [

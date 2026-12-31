@@ -44,3 +44,10 @@ it("says whose choice it is in the name of the group", () => {
   expect(screen.getByRole("group", { name: "Posição, Dudu" })).toBeDefined()
   expect(screen.getByText("Posição")).toBeDefined()
 })
+
+it("describes the group with what the chosen option means", () => {
+  render(<ChoiceField label="Posição" options={options} value="outfield" description="Joga na linha." onChange={() => {}} />)
+
+  const group = screen.getByRole("group", { name: "Posição" })
+  expect(document.getElementById(group.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Joga na linha.")
+})

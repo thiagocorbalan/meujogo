@@ -479,6 +479,29 @@ function PositionChoice() {
   return <ChoiceField label="Posição" options={POSITIONS} value={position} onChange={setPosition} />
 }
 
+const REASONS = [
+  { value: "injury", label: "Lesão" },
+  { value: "fatigue", label: "Cansaço" },
+  { value: "rotation", label: "Rodízio" },
+  { value: "none", label: "Sem motivo" },
+]
+
+function ReasonChoice() {
+  const [reason, setReason] = React.useState("fatigue")
+  return <ChoiceField label="Motivo" options={REASONS} columns={2} value={reason} onChange={setReason} />
+}
+
+const CHANGE_TYPES = [
+  { value: "temporary", label: "Temporária", description: "Só nesta partida; na próxima o time volta ao que era." },
+  { value: "permanent", label: "Permanente", description: "Muda o time." },
+]
+
+function TypeChoice() {
+  const [type, setType] = React.useState("temporary")
+  const description = CHANGE_TYPES.find(({ value }) => value === type)?.description
+  return <ChoiceField label="Tipo" options={CHANGE_TYPES} value={type} description={description} onChange={setType} />
+}
+
 type RatingExampleProps = Pick<AttributeRatingProps, "whenChosenAgain"> & { initialValue: Partial<AttributeValues> }
 
 function Rating({ initialValue, whenChosenAgain }: RatingExampleProps) {
@@ -648,6 +671,16 @@ const WAITING_PLAYERS: PickerSection[] = [
     title: "Time Creme do colete velho que o Sandro trouxe em 2019",
     vestHex: "#FFF6D6",
     players: [{ id: "lo", name: "Zé do Churrasco da Vila Madalena 2026", initials: "ZM" }],
+  },
+]
+
+/** Quem não pode ser escolhido fica na lista com o motivo. */
+const ENTERING_PLAYERS: PickerSection[] = [
+  { title: "Na fila", players: [{ id: "be", name: "Bento", initials: "B" }] },
+  { title: "Times esperando", players: [{ id: "lu", name: "Lucas", initials: "L", meta: "Time Preto" }] },
+  {
+    title: "Goleiros",
+    players: [{ id: "ma", name: "Marcão", initials: "M", meta: "Para pôr no gol, use Trocar goleiro", disabled: true }],
   },
 ]
 
@@ -1204,10 +1237,12 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Escolha e atributos de jogo" note="Uma entre poucas opções curtas, em pílulas da mesma largura. Os atributos são três escolhas de três níveis; com whenChosenAgain, tocar de novo desmarca ou confirma.">
+      <Block title="Escolha e atributos de jogo" note="Uma entre poucas opções curtas, em pílulas da mesma largura; com columns, em duas colunas quando não cabem numa linha. A descrição diz o que a opção marcada muda. Os atributos são três escolhas de três níveis; com whenChosenAgain, tocar de novo desmarca ou confirma.">
         <Demo>
           <div className="flex flex-col gap-6 rounded-xl bg-surface p-4">
             <PositionChoice />
+            <ReasonChoice />
+            <TypeChoice />
             <Rating initialValue={{ skill: "medium", fieldPosition: "midfield", pace: "medium" }} />
           </div>
           <div className="rounded-xl bg-surface p-4">
@@ -1361,7 +1396,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Escolha de jogador" note="Uma pessoa com um toque, em seções. A busca ignora acento e maiúscula e também acha pelo nome completo. Durante o envio, todas as linhas esperam e o foco do teclado continua onde estava.">
+      <Block title="Escolha de jogador" note="Uma pessoa com um toque, em seções. A busca ignora acento e maiúscula e também acha pelo nome completo. Durante o envio, todas as linhas esperam e o foco do teclado continua onde estava. Quem não pode ser escolhido continua na lista, com o motivo.">
         <Demo>
           <div className="rounded-xl bg-surface p-4">
             <GuestGoalkeeper />
@@ -1372,6 +1407,9 @@ export function ScreenPatterns() {
           </div>
           <div className="rounded-xl bg-surface p-4">
             <GuestGoalkeeper sections={[]} />
+          </div>
+          <div className="rounded-xl bg-surface p-4">
+            <GuestGoalkeeper sections={ENTERING_PLAYERS} />
           </div>
         </Demo>
       </Block>

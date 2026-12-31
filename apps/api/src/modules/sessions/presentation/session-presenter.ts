@@ -1,7 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common"
 import { sessionSchema, type Session as SessionResponse } from "@meujogo/shared"
 import { IMAGE_STORE, type ImageStore } from "../../../kernel/image-store.js"
-import { DescribeSession } from "../application/describe-session.js"
+import {
+  DescribeSession,
+  type SessionDescription,
+} from "../application/describe-session.js"
 import type { RosterPlayer } from "../application/ports/attendance-roster.js"
 import type { SessionRef } from "../application/session-ref.js"
 import type { Session } from "../domain/session.js"
@@ -16,13 +19,21 @@ export class SessionPresenter {
     @Inject(IMAGE_STORE) private readonly images: ImageStore
   ) {}
 
-  /** The session with its saved teams and setup, for the account of who reads. */
+  /** The session with what is saved of it now, for the account of who reads. */
   async show(
     session: Session,
     { groupId, userId }: Pick<SessionRef, "groupId"> & { userId: string }
   ): Promise<SessionResponse> {
-    const { teams, queue, setup, matches, changeover } =
-      await this.describeSession.execute(groupId, session)
+    return this.present(
+      await this.describeSession.execute(groupId, session),
+      userId
+    )
+  }
+
+  present(
+    { session, teams, queue, setup, matches, changeover }: SessionDescription,
+    userId: string
+  ): SessionResponse {
     const toResponse = (player: RosterPlayer) =>
       toPlayerResponse(player, { userId, images: this.images })
     return sessionSchema.parse({

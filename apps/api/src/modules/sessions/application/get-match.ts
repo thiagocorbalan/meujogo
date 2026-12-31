@@ -2,13 +2,16 @@ import { onField, scoreOf, type MatchEvent } from "@meujogo/engines"
 import { fromFirstVisible } from "@meujogo/shared"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import { playerNameFromAccount } from "../../../kernel/player-name.js"
+import type { ReadSnapshot } from "../../../kernel/read-snapshot.js"
 import { undoableEventIdOf } from "../domain/match-correction.js"
 import {
   lastFinishedAtOf,
   type Match,
   type MatchEnder,
+  type MatchSummary,
   type Score,
 } from "../domain/match.js"
+import type { Session } from "../domain/session.js"
 import { toClock } from "./match-clock.js"
 import { reservedGoalkeepersOf } from "./match-squad.js"
 import type {
@@ -28,7 +31,7 @@ import type {
   Participation,
 } from "./ports/match-store.js"
 import type { SessionFinder } from "./ports/session-finder.js"
-import type { SetupReader } from "./ports/setup-store.js"
+import type { Setup, SetupReader } from "./ports/setup-store.js"
 
 export interface TeamOnField extends RosterTeam {
   /** The goalkeeper first. */
@@ -53,8 +56,19 @@ export interface MatchView extends Omit<Match, "endedBy"> {
   readonly serverNow: Date
 }
 
+interface StoredMatch {
+  readonly session: Session
+  readonly roster: Roster
+  readonly saved: Setup | null
+  readonly participations: readonly Participation[]
+  readonly match: Match
+  readonly events: readonly StoredEvent[]
+  readonly matches: readonly MatchSummary[]
+}
+
 export class GetMatch {
   constructor(
+    private readonly snapshot: ReadSnapshot,
     private readonly sessions: SessionFinder,
     private readonly rosters: RosterReader,
     private readonly setups: SetupReader,
@@ -66,18 +80,8 @@ export class GetMatch {
   async execute(ref: MatchRef, userId: string): Promise<MatchView> {
     // Before the first read: whoever has two answers keeps the later one, which must not know less.
     const serverNow = this.now()
-    const session = await this.sessions.find(ref)
-    if (!session) throw new NotFoundError()
-    const roster = await this.rosters.read(ref)
-    const saved = await this.setups.readSetup(ref)
-    // Before the match: read after its end, nobody would be on the field of a running one.
-    const participations = await this.matches.listParticipations(ref)
-    const match = await this.matches.findMatch(ref)
-    if (!match) throw new NotFoundError()
-    // After the match: read before its end, the last goal would be missing from an ended one.
-    const events = await this.events.listEvents(ref)
-    const lastFinishedAt = lastFinishedAtOf(await this.matches.listMatches(ref))
-
+    const stored = await this.snapshot.inSnapshot(() => this.read(ref))
+    const { session, roster, saved, participations, match, events } = stored
     const { teamAId, teamBId } = match
     const present = onField({
       ...{ stays: participations, events, clock: toClock(match) },
@@ -105,8 +109,29 @@ export class GetMatch {
       undoableEventId: undoableEventIdOf(match, events, userId),
       score: scoreOf(events, match),
       durationMin: session.config.matchDurationMin,
-      lastFinishedAt,
+      lastFinishedAt: lastFinishedAtOf(stored.matches),
       serverNow,
+    }
+  }
+
+  private async read(ref: MatchRef): Promise<StoredMatch> {
+    const session = await this.sessions.find(ref)
+    if (!session) throw new NotFoundError()
+    const roster = await this.rosters.read(ref)
+    const saved = await this.setups.readSetup(ref)
+    const participations = await this.matches.listParticipations(ref)
+    const match = await this.matches.findMatch(ref)
+    if (!match) throw new NotFoundError()
+    const events = await this.events.listEvents(ref)
+    const matches = await this.matches.listMatches(ref)
+    return {
+      session,
+      roster,
+      saved,
+      participations,
+      match,
+      events,
+      matches,
     }
   }
 }

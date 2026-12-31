@@ -193,7 +193,10 @@ beforeEach(async () => {
   const shared = [
     { provide: DATABASE, useValue: null },
     { provide: TRANSACTION_RUNNER, useValue: null },
-    { provide: READ_SNAPSHOT, useValue: null },
+    {
+      provide: READ_SNAPSHOT,
+      useValue: { inSnapshot: (work: () => unknown) => work() },
+    },
     { provide: AFTER_COMMIT, useValue: null },
     { provide: IMAGE_STORE, useValue: null },
     { provide: VENUE_VESTS, useValue: null },

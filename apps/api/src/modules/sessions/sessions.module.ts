@@ -283,9 +283,12 @@ const adapters: Provider[] = [
 const useCases: Provider[] = [
   {
     provide: GetCurrentSession,
-    inject: [CURRENT_SESSION_READER],
-    useFactory: (sessions: CurrentSessionReader) =>
-      new GetCurrentSession(sessions, now),
+    inject: [READ_SNAPSHOT, CURRENT_SESSION_READER, DescribeSession],
+    useFactory: (
+      snapshot: ReadSnapshot,
+      sessions: CurrentSessionReader,
+      describeSession: DescribeSession
+    ) => new GetCurrentSession(snapshot, sessions, describeSession, now),
   },
   {
     provide: CreateSession,
@@ -298,8 +301,12 @@ const useCases: Provider[] = [
   },
   {
     provide: GetSession,
-    inject: [SESSION_FINDER],
-    useFactory: (sessions: SessionFinder) => new GetSession(sessions),
+    inject: [READ_SNAPSHOT, SESSION_FINDER, DescribeSession],
+    useFactory: (
+      snapshot: ReadSnapshot,
+      sessions: SessionFinder,
+      describeSession: DescribeSession
+    ) => new GetSession(snapshot, sessions, describeSession, now),
   },
   {
     provide: DescribeSession,
@@ -572,6 +579,7 @@ const matchUseCases: Provider[] = [
   {
     provide: GetMatch,
     inject: [
+      READ_SNAPSHOT,
       SESSION_FINDER,
       ROSTER_READER,
       SETUP_READER,
@@ -579,12 +587,14 @@ const matchUseCases: Provider[] = [
       MATCH_EVENT_READER,
     ],
     useFactory: (
+      snapshot: ReadSnapshot,
       sessions: SessionFinder,
       rosters: RosterReader,
       setups: SetupReader,
       matches: MatchReader,
       events: MatchEventReader
-    ) => new GetMatch(sessions, rosters, setups, matches, events, now),
+    ) =>
+      new GetMatch(snapshot, sessions, rosters, setups, matches, events, now),
   },
   {
     provide: ChangeMatchClock,

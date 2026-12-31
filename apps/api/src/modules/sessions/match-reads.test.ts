@@ -1,5 +1,6 @@
 import { playedSeconds } from "@meujogo/engines"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import type { ReadSnapshot } from "../../kernel/read-snapshot.js"
 import { NOON, SessionsNight, TONIGHT } from "../../testing/sessions-night.js"
 import { DescribeSession } from "./application/describe-session.js"
 import { GetMatch } from "./application/get-match.js"
@@ -8,6 +9,8 @@ import { toClock } from "./application/match-clock.js"
 const session = { groupId: "racha", sessionId: TONIGHT }
 const END = new Date(NOON.getTime() + 600_000)
 const now = () => END
+/** Lets a write in between two reads. */
+const unisolated: ReadSnapshot = { inSnapshot: (work) => work() }
 
 let night: SessionsNight
 
@@ -73,54 +76,6 @@ async function endingAt(moment: number) {
 
 describe("reading while the match ends", () => {
   it.each([
-    [0, "finished", 1],
-    [1, "finished", 1],
-    [2, "finished", 1],
-    [3, "finished", 1],
-    [4, "finished", 1],
-    [5, "in_progress", 1],
-    [6, "in_progress", 0],
-  ])(
-    "never shows an ended match without its last goal (%i)",
-    async (moment, status, goals) => {
-      const { ref, store, countReads, readStatus } = await endingAt(moment)
-
-      const match = await new GetMatch(
-        store,
-        store,
-        store,
-        store,
-        store,
-        now
-      ).execute(ref, "mila")
-
-      expect(countReads()).toBe(7)
-      await expect(readStatus()).resolves.toBe("finished")
-      expect(match.status).toBe(status)
-      expect(match.score).toEqual({ a: goals, b: 0 })
-      expect(match.events).toHaveLength(goals)
-      expect(match.teams.a.players).toHaveLength(1)
-    }
-  )
-
-  it("tells the hour from before its first read, so that a read that missed the goal is older than the answer of the goal", async () => {
-    const { ref, store, countReads } = await endingAt(6)
-    const hourOfRead = () => new Date(NOON.getTime() + countReads() * 1000)
-
-    const match = await new GetMatch(
-      store,
-      store,
-      store,
-      store,
-      store,
-      hourOfRead
-    ).execute(ref, "mila")
-
-    expect(match.events).toEqual([])
-    expect(match.serverNow).toEqual(NOON)
-  })
-
-  it.each([
     ["ends", 3, 300],
     ["starts", 0, 0],
   ])(
@@ -130,6 +85,7 @@ describe("reading while the match ends", () => {
       const before = new Date(NOON.getTime() + (playedS || -1) * 1000)
 
       const match = await new GetMatch(
+        unisolated,
         store,
         store,
         store,

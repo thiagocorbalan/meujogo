@@ -87,7 +87,7 @@ describe("undoing", () => {
     device.submit(GOAL)
     device.submit({ type: "own_goal", playerId: CAIO })
 
-    expect(device.commands.submit(UNDO)).toEqual({ status: "refused" })
+    expect(device.commands.submit(UNDO)).toMatchObject({ status: "refused" })
     expect(device.told.failures).toMatchObject([{ error: { code: "not_last_event" } }])
   })
 

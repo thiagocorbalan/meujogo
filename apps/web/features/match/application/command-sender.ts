@@ -20,6 +20,9 @@ const LONGEST_WAIT_MS = 60_000
 /** The code of what was given too long ago to be sent. */
 export const EXPIRED = "expired"
 
+/** The end was asked with something of the score still without an answer. */
+export const COMMANDS_PENDING = "commands_pending"
+
 /** What the answer about a pause that nobody else knows can be. The API says the same of any request that it cannot take. */
 const PAUSE_REFUSALS: readonly string[] = ["unknown_pause", "validation_failed", "invalid_match_request"]
 
@@ -124,24 +127,32 @@ export function createCommandSender(options: CommandSenderOptions) {
     }).catch(() => {})
   }
 
-  /** The end of the match is only for the score that the person saw, and never waits in the queue. */
-  function finish(): Promise<Settlement> {
-    return inTurn(async () => {
-      const lostBefore = refusals.size
-      const stop = await sendAll({ isRepeated: false })
-      if (stop) return { isDone: false, error: stop.error }
-      const refusal = [...refusals.values()][lostBefore]
-      if (refusal) return { isDone: false, error: refusal }
-      try {
-        const match = await answerTo({ type: "finish" })
-        await storeMatch(match)
-        return { isDone: true, match }
-      } catch (error) {
-        const match = error instanceof GatewayUnavailable ? await gateway.load().catch(() => null) : null
-        if (match) await storeMatch(match)
-        return match && match.status !== "in_progress" ? { isDone: true, match } : { isDone: false, error }
-      }
-    })
+  /** Only for the score that the person saw, so it never waits for a command nor goes after one. */
+  async function finish(): Promise<Settlement> {
+    try {
+      return await inTurn(async () => {
+        if (!canSend()) throw new SignInRequired()
+        if ((await readLeft()).length > 0) {
+          send()
+          throw new CommandRefused(COMMANDS_PENDING)
+        }
+        return endMatch()
+      })
+    } catch (error) {
+      return { isDone: false, error }
+    }
+  }
+
+  async function endMatch(): Promise<Settlement> {
+    try {
+      const match = await answerTo({ type: "finish" })
+      await storeMatch(match)
+      return { isDone: true, match }
+    } catch (error) {
+      const match = error instanceof GatewayUnavailable ? await gateway.load().catch(() => null) : null
+      if (match) await storeMatch(match)
+      return match && match.status !== "in_progress" ? { isDone: true, match } : { isDone: false, error }
+    }
   }
 
   function inTurn<Result>(task: () => Promise<Result>): Promise<Result> {
@@ -150,22 +161,19 @@ export function createCommandSender(options: CommandSenderOptions) {
     return turn
   }
 
-  async function sendAll({ isRepeated }: { isRepeated: boolean }): Promise<{ error: unknown } | null> {
+  async function sendAll({ isRepeated }: { isRepeated: boolean }): Promise<void> {
     clearTimeout(timer)
-    let stop: { error: unknown } | null = null
     try {
       await sendInOrder()
       failures = 0
       if (toldPending > 0) onSent()
       toldPending = 0
     } catch (error) {
-      stop = { error }
       if (!(error instanceof SignInRequired)) tryLater()
       onStopped({ error, pending, isRepeated: isRepeated && pending.length === toldPending })
       toldPending = pending.length
     }
     await tellRejected().catch(() => {})
-    return stop
   }
 
   function tryLater(): void {
@@ -177,7 +185,7 @@ export function createCommandSender(options: CommandSenderOptions) {
     if (answered.size > 0) await takeOut([...answered])
     for (;;) {
       if (!canSend()) throw new SignInRequired()
-      const left = (await refresh()).pending.filter(({ key }) => !answered.has(key))
+      const left = await readLeft()
       const [next] = left
       if (!next) return
       const { wallMs } = now()
@@ -187,6 +195,10 @@ export function createCommandSender(options: CommandSenderOptions) {
       else if (lost.some((other) => dependsOn(next.command, other))) await settle([next], { isDone: false, error: new CommandRefused("not_found") })
       else await deliver(next, left)
     }
+  }
+
+  async function readLeft(): Promise<QueuedCommand[]> {
+    return (await refresh()).pending.filter(({ key }) => !answered.has(key))
   }
 
   async function deliver(one: QueuedCommand, left: readonly QueuedCommand[]): Promise<void> {

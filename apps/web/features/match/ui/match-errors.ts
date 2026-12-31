@@ -2,10 +2,11 @@ import type { MatchRefusal } from "@meujogo/engines"
 import { CLOCK_FIELD_TEXTS, EVENT_FIELD_TEXTS, SUBSTITUTION_FIELD_TEXTS } from "@meujogo/shared"
 import { ApiError, isSessionOver } from "../../../lib/api-client"
 import { AccountChangedError, AccountNotConfirmedError } from "../../../lib/account-errors"
+import { COMMANDS_PENDING } from "../application/command-sender"
 import { CommandRefused, GatewayUnavailable, SignInRequired } from "../application/match-gateway"
 
 /** What the API says for each of them, for when the device refuses first. A voided event is refused only here. */
-export const REFUSAL_TEXTS: Record<MatchRefusal | "not_found" | "voided_event" | "session_closed" | "forbidden", string> = {
+export const REFUSAL_TEXTS: Record<MatchRefusal | "not_found" | "voided_event" | "session_closed" | "forbidden" | typeof COMMANDS_PENDING, string> = {
   match_not_running: "Essa partida já acabou.",
   impossible_played_second: CLOCK_FIELD_TEXTS.playedS,
   impossible_pause_length: CLOCK_FIELD_TEXTS.pausedForS,
@@ -27,6 +28,7 @@ export const REFUSAL_TEXTS: Record<MatchRefusal | "not_found" | "voided_event" |
   not_found: "Não encontramos.",
   session_closed: "Esse jogo já foi encerrado.",
   forbidden: "Você não tem permissão para isso.",
+  [COMMANDS_PENDING]: "Precisa de internet para encerrar.",
   voided_event: "Esse lance já foi mexido em outro aparelho.",
 }
 

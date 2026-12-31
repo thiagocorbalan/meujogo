@@ -987,6 +987,18 @@ describe("CA9: who can end it, and when", () => {
     expect(api.writes()).toEqual([{ route: FINISH, body: undefined, sender: SESSION.user.id }])
   })
 
+  test("with a goal that did not get there, is not asked, and the question says what it needs", async () => {
+    const api = await open(overtime)
+    api.handlers[EVENTS] = () => new Promise(() => {})
+    fireEvent.click(button("Marcar gol de Ana"))
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    const question = await askToFinish()
+    fireEvent.click(question.getByRole("button", { name: "Encerrar partida" }))
+
+    expect((await question.findByRole("alert")).textContent).toBe("Precisa de internet para encerrar.")
+    expect(api.writes()).toHaveLength(1)
+  })
+
   test("a refusal stays in the question, and the match goes on", async () => {
     const api = await open(overtime, "moderator")
     api.handlers[FINISH] = () => refusal(403, "only_admin_before_time", "Só o admin pode encerrar antes.")

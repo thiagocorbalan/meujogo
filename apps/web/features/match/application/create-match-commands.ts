@@ -3,7 +3,7 @@ import { serverTimeAt } from "../../../lib/server-clock"
 import { changeOf, recordedMatch, type ServerState } from "./build-match-view"
 import { commandOf, isEventIntent, isOfLineup, type CommandIntent, type MatchIntent } from "./command-of"
 import type { GivenCommand } from "./command-queue"
-import { createCommandSender, type CommandSenderOptions, type Settlement } from "./command-sender"
+import { COMMANDS_PENDING, createCommandSender, type CommandSenderOptions, type Settlement } from "./command-sender"
 import { AnswerLost, CommandRefused, type GatewayCommand, type MatchCapabilities, type MatchGateway } from "./match-gateway"
 import { stateOf } from "./match-state"
 
@@ -32,7 +32,7 @@ export type Submission =
   | { readonly status: "sent"; readonly command: GatewayCommand; readonly settled: Promise<Settlement> }
   /** Repeated, already so in the match, or before there is enough to know what it means. */
   | { readonly status: "ignored" }
-  | { readonly status: "refused" }
+  | { readonly status: "refused"; readonly error: CommandRefused }
 
 /** Who tells by itself what came out of the command, while it is there. */
 type Asker = Pick<FailedCommand, "isAwaited">
@@ -68,6 +68,7 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
 
   function finish(asker: Asker): Submission {
     const command = { type: "finish" } as const
+    if (sender.getPending().length > 0) return refuse(command, COMMANDS_PENDING, asker)
     const settled = sender.finish().then((settlement) => {
       if (!settlement.isDone) {
         const { error } = settlement
@@ -76,6 +77,12 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
       return settlement
     })
     return { status: "sent", command, settled }
+  }
+
+  function refuse(command: GatewayCommand, code: string, asker: Asker): Submission {
+    const error = new CommandRefused(code)
+    onFailure({ command, error, mayBeWritten: false, ...asker })
+    return { status: "refused", error }
   }
 
   function give(intent: CommandIntent, server: ServerState, asker: Asker): Submission {
@@ -89,10 +96,7 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
     const given = { command, givenAtMs, givenAtWallMs: moment.wallMs }
     const state = stateOf(recorded, server.assistsEnabled, server.squad?.fieldPlayersPerTeam)
     const change = changeOf(state, given, recorded)
-    if (!change.accepted) {
-      onFailure({ command, error: new CommandRefused(change.refusal), mayBeWritten: false, ...asker })
-      return { status: "refused" }
-    }
+    if (!change.accepted) return refuse(command, change.refusal, asker)
     if (change.state === state) return IGNORED
 
     taps.remember(intent, moment.ms)

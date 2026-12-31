@@ -122,7 +122,7 @@ describe("undoing an injury whose place somebody else took meanwhile", () => {
   })
 
   test("is refused at once, and not sent", () => {
-    expect(submitAfter(10, { type: "undo", targetId: hurtId })).toEqual({ status: "refused" })
+    expect(submitAfter(10, { type: "undo", targetId: hurtId })).toMatchObject({ status: "refused" })
     expect(device.told.failures).toMatchObject([{ error: { code: "place_taken" } }])
   })
 

@@ -57,7 +57,8 @@ function useFinish(slug: string, submit: MatchCommands["submit"]) {
     mutationKey: sessionsKey(slug),
     mutationFn: async () => {
       const submission = submit({ type: "finish" }, { isAwaited: () => isAwaited.current })
-      if (submission.status !== "sent") return null
+      if (submission.status === "refused") throw toAppError(submission.error)
+      if (submission.status === "ignored") return null
       const settlement = await submission.settled
       if (!settlement.isDone) throw toAppError(settlement.error)
       return settlement.match

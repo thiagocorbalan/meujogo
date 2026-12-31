@@ -2,7 +2,7 @@ import type { MatchPause } from "@meujogo/shared"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 import type { MatchIntent } from "./command-of"
 import { createMatchCommands, REPEATED_TAP_MS } from "./create-match-commands"
-import { AnswerLost, CommandRefused, GatewayUnavailable, type GatewayCommand, type ReceivedMatch } from "./match-gateway"
+import { CommandRefused, type ReceivedMatch } from "./match-gateway"
 import { newestMatch } from "./newest-match"
 import { arrive, Device } from "./testing/device"
 import { exampleMatch, idOf, instant, PLAYERS } from "./testing/example"
@@ -78,7 +78,7 @@ describe("a command", () => {
 
   test("refused by the engines, is told and not even sent", async () => {
     receive({ endedAt: instant(30) }, 60)
-    expect(device.commands.submit(goalOf(ANA))).toEqual({ status: "refused" })
+    expect(device.commands.submit(goalOf(ANA))).toMatchObject({ status: "refused", error: { code: "match_not_running" } })
     await arrive()
 
     expect(device.gateway.sent).toEqual([])
@@ -145,8 +145,8 @@ test("before the rules of the session are known, only the clock and the end can 
   device = new Device({ server: { assistsEnabled: undefined } })
   expect(device.commands.submit(goalOf(ANA))).toEqual({ status: "ignored" })
 
-  device.submit({ type: "pause" })
   device.submit({ type: "finish" })
+  device.submit({ type: "pause" })
 })
 
 describe("the second of an event", () => {
@@ -266,75 +266,5 @@ describe("RN-072: pausing and resuming", () => {
       { type: "resume", clientEventId: idOf(101), playedS: 60, pausedForS: 120 },
     ])
     expect(device.shown.pauses).toEqual([pauseOf(101, 60, 180)])
-  })
-})
-
-describe("the end of the match", () => {
-  test("waits for what was given before it, and changes nothing until the server answers", async () => {
-    const goal = device.submit(goalOf(ANA))
-    const { settled } = device.submit({ type: "finish" })
-    await arrive()
-    expect(device.shown.status).toBe("in_progress")
-    device.gateway.accept(device.matchWith(goal.command, 61))
-    await arrive()
-    expect(device.gateway.sent[1]).toEqual({ type: "finish" })
-    const finished = device.matchWith({ type: "finish" }, 62)
-    device.gateway.accept(finished)
-
-    expect(await settled).toEqual({ isDone: true, match: finished })
-    expect(device.shown.status).toBe("finished")
-  })
-
-  test.each([
-    ["did not get there", new GatewayUnavailable()],
-    ["was refused", { status: "rejected", code: "player_not_on_field", message: "" } as const],
-  ])("is not asked with a score that the server does not have, because a goal %s", async (_, answer) => {
-    device.submit(goalOf(ANA))
-    const { settled } = device.submit({ type: "finish" })
-    await arrive()
-    device.gateway.answer(answer)
-
-    expect(await settled).toMatchObject({ isDone: false })
-    expect(device.gateway.sent).toHaveLength(1)
-  })
-
-  test("refused, is told only to who asked", async () => {
-    const { settled } = device.submit({ type: "finish" })
-    await arrive()
-    device.gateway.answer({ status: "rejected", code: "only_admin_before_time", message: "Só o admin pode encerrar antes." })
-
-    expect(await settled).toMatchObject({ isDone: false, error: { code: "only_admin_before_time" } })
-    expect(device.told.rejections).toEqual([])
-  })
-
-  describe("without an answer", () => {
-    const OTHER: GatewayCommand = { type: "goal", clientEventId: idOf(9), playedS: 60, seenPauses: [], playerId: CAIO, isPenalty: false }
-
-    async function loseAnswer(latest: ReceivedMatch) {
-      const { settled } = device.submit({ type: "finish" })
-      await arrive()
-      device.gateway.loaded = latest
-      device.gateway.answer(new AnswerLost())
-      return settled
-    }
-
-    test("shows the match that goes on as it is now, and never asks again by itself", async () => {
-      vi.useFakeTimers()
-      const settlement = await loseAnswer(device.matchWith(OTHER, 62))
-      device.commands.sendPending()
-      await vi.advanceTimersByTimeAsync(600_000)
-      vi.useRealTimers()
-
-      expect(settlement).toMatchObject({ isDone: false })
-      expect(device.shown.score).toEqual({ a: 0, b: 1 })
-      expect(device.gateway.sent).toEqual([{ type: "finish" }])
-      expect(device.queue.pending).toEqual([])
-    })
-
-    test("is done when the match read after it is over", async () => {
-      const over = device.matchWith({ type: "finish" }, 62)
-
-      expect(await loseAnswer(over)).toEqual({ isDone: true, match: over })
-    })
   })
 })

@@ -245,7 +245,7 @@ test("can be tried again when the account that asked is back after the API refus
   api.handlers[ROUTES.goalkeeperChanges] = () => refusal(409, "sender_changed", "Outra conta entrou.")
   await tap(/Rey$/)
 
-  expect(screen.getByRole("alert").textContent).toContain("Sem conexão. Tenta de novo em instantes.")
+  expect(screen.getByRole("alert").textContent).toContain("Não deu para salvar. Tenta de novo.")
   expect(screen.queryByText(/Ficamos sem resposta|Outra conta/)).toBeNull()
 })
 

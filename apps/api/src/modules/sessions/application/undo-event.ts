@@ -35,7 +35,7 @@ export class UndoEvent {
   /** An event that the account already undid stays undone, and no other goes with it. */
   async execute({ userId, eventId, ...ref }: EventRequest): Promise<void> {
     const undone = await this.transactions.run(async () => {
-      const { match, state, now, notStarted } =
+      const { session, match, state, now, notStarted } =
         await this.matches.loadWithNotStarted(ref)
       const event = state.events.find(
         ({ clientEventId }) => clientEventId === eventId
@@ -66,7 +66,7 @@ export class UndoEvent {
       if (!record) return NOBODY_MOVED
       const { groupId, sessionId } = ref
       await this.ledger.giveBack(
-        { ref: { groupId, sessionId }, notStarted },
+        { ref: { groupId, sessionId }, session, notStarted },
         event.playerId,
         record,
         { changedBy: userId, at: now }

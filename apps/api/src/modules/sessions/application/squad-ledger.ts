@@ -18,9 +18,11 @@ import type { AttendanceWriter } from "./ports/attendance-writer.js"
 import type { PlayerRegistry } from "./ports/player-registry.js"
 import type { SessionRef } from "./session-ref.js"
 import {
+  countGoalkeepers,
   endOfQueue,
   freePlaceOf,
   measureTeams,
+  toAttendanceSession,
   valueOf,
 } from "./session-roster.js"
 import type { TeamMoves } from "./team-moves.js"
@@ -74,9 +76,9 @@ export class SquadLedger {
     return { places: [...places, ...reached], injuredAt: author.at }
   }
 
-  /** Throws `NotLastEventError` when somebody was moved again since then. */
+  /** Throws `NotLastEventError` when somebody was moved again since then, or took a place that has to be given back. */
   async giveBack(
-    { ref, notStarted }: Omit<LockedSessions, "session">,
+    { ref, session, notStarted }: LockedSessions,
     playerId: string,
     { places, injuredAt }: SquadRecord,
     author: Author
@@ -86,6 +88,7 @@ export class SquadLedger {
     const roster = await this.rosters.read(ref)
     const here = places.filter((place) => place.sessionId === sessionId)
     requireStillThere(here, roster)
+    requireRoomInGoal(here, roster, session)
     await this.restore(ref, here, roster, author)
     if (!injuredAt) return
     await this.injuries.takeBack(
@@ -178,6 +181,29 @@ function requireStillThere(
         (sizes.get(before.teamId) ?? 0) > (previousTeamSize ?? 0))
   )
   if (isGone) throw new NotLastEventError()
+}
+
+/** Another goalkeeper may have confirmed since then. */
+function requireRoomInGoal(
+  places: readonly PlaceChange[],
+  { players }: Roster,
+  session: Session
+): void {
+  const { goalkeeperLimit, ...rule } = toAttendanceSession(session)
+  if (goalkeeperLimit === null) return
+  const answers = new Map(
+    places.map(({ playerId, before }) => [playerId, before.answer])
+  )
+  const restored = players.map((player) => ({
+    ...player,
+    answer: answers.has(player.id)
+      ? (answers.get(player.id) ?? null)
+      : player.answer,
+  }))
+  const count = countGoalkeepers(restored, rule)
+  if (count > goalkeeperLimit && count > countGoalkeepers(players, rule)) {
+    throw new NotLastEventError()
+  }
 }
 
 function byId({ players }: Roster): Map<string, RosterPlayer> {

@@ -139,6 +139,23 @@ test("saved after the sheet is gone, is told all the same", async () => {
   expect(api.endWrite).toHaveBeenCalledTimes(1)
 })
 
+test.each([
+  ["refused", () => refusal(409, "slot_taken", "Esse gol já tem goleiro."), "O goleiro não mudou. Esse gol já tem goleiro."],
+  ["lost", () => Promise.reject(new TypeError("Failed to fetch")), "Ficamos sem resposta: confira se o goleiro mudou."],
+])("%s after the sheet is gone, is told all the same", async (_, answerWith, text) => {
+  const api = await open()
+  let answer: () => void = () => {}
+  api.handlers[ROUTES.goalkeeperChanges] = () =>
+    new Promise<Response>((resolve) => (answer = () => resolve(answerWith())))
+  await tap("Lado A")
+  await tap(/Rey$/)
+  await changeSession(api, { config: { ...api.session.config, goalkeeperMode: "none" } })
+  answer()
+  await pass(50)
+
+  expect(screen.getByText(text)).toBeDefined()
+})
+
 test("reads nothing before the account is confirmed, even with everybody read before", async () => {
   const api = await openNextLineup({ goals: kimInGoal })
   await readBefore(api)

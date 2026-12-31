@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import type {
   AttendancePlayer,
   ChangeGoalkeeperRequest,
@@ -8,8 +8,9 @@ import type {
 } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useMutation, useQueryClient, type MutateOptions } from "@tanstack/react-query"
-import { MAYBE_SAVED } from "../../lib/account-errors"
-import { apiWrite, mayHaveBeenWritten } from "../../lib/api-client"
+import { AccountChangedError, MAYBE_SAVED } from "../../lib/account-errors"
+import { ApiError, apiWrite, mayHaveBeenWritten } from "../../lib/api-client"
+import { readAgain } from "../../lib/read-again"
 import { useDoubt } from "../../lib/use-doubt"
 import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { refreshPlayers } from "../players/player-queries"
@@ -27,6 +28,7 @@ import {
   type TimedSession,
 } from "./session-queries"
 import { goalKeyOf } from "./setup-draft"
+import { setupFailureText } from "./setup-failure"
 
 /** For the two teams about to play. */
 export type NextGoalkeeperRequest = Omit<ChangeGoalkeeperRequest, "clientEventId" | "match" | "nextMatch"> & {
@@ -49,6 +51,8 @@ type Attempt<Request> = Asked<Request> & {
 type LineupWrite<Request> = {
   /** For the notice that another account signed in. */
   unsaved: string
+  /** For a try without an answer. */
+  maybeSaved: string
   send: (request: Request, attemptId: string) => Promise<TimedSession>
   /** Reads whether what is saved already is as it was asked. */
   isSaved: (request: Request) => Promise<boolean>
@@ -59,24 +63,34 @@ function useLineupWrite<Request>(
   slug: string,
   id: string,
   email: string,
-  { unsaved, send, isSaved }: LineupWrite<Request>
+  { unsaved, maybeSaved, send, isSaved }: LineupWrite<Request>
 ) {
   const queryClient = useQueryClient()
   const { isInDoubt, noteTry } = useDoubt()
   const [tried, setTried] = useState<Attempt<Request> | null>(null)
   const inDoubt = isInDoubt ? tried : null
+  const isShown = useIsShown()
   const { mutate, ...writing } = useMutation({
     mutationKey: sessionsKey(slug),
     mutationFn: async ({ request, id: attemptId }: Attempt<Request>) => {
       const confirm = () => confirmAccount(queryClient, email, inDoubt ? MAYBE_SAVED : unsaved)
       await confirm()
-      if (attemptId === inDoubt?.id) {
-        if (await isSaved(request)) return
+      const isRepeated = attemptId === inDoubt?.id
+      const refreshNext = () => queryClient.invalidateQueries({ queryKey: nextMatchKey(slug, id) })
+      if (isRepeated) {
+        if (await isSaved(request)) return refreshNext()
         await confirm()
       }
-      // Not in `onSuccess`, which would have the account of the last render.
-      await storeSession(queryClient, slug, await send(request, attemptId), email)
-      await queryClient.invalidateQueries({ queryKey: nextMatchKey(slug, id) })
+      try {
+        // Not in `onSuccess`, which would have the account of the last render.
+        await storeSession(queryClient, slug, await send(request, attemptId), email)
+      } catch (error) {
+        if (!isRepeated || !(error instanceof ApiError) || error.status !== 409) throw error
+        // The first try can be saved only now, and what it changed is what refuses the second.
+        await confirm()
+        if (!(await isSaved(request))) throw error
+      }
+      await refreshNext()
     },
     networkMode: "always",
     // Here, and not with `mutate`, whose callbacks go away with the sheet.
@@ -90,6 +104,10 @@ function useLineupWrite<Request>(
       noteTry(error)
       if (mayHaveBeenWritten(error)) setTried(attempt)
       refreshAfterRefusal(queryClient, slug, error)
+      // The sheet tells it, unless it is gone. That the account changed has its own notice.
+      if (isShown() || !attempt.doneText || error instanceof AccountChangedError) return
+      if (!isStillSignedIn(queryClient, email)) return
+      toast.error(mayHaveBeenWritten(error) ? maybeSaved : `${unsaved} ${setupFailureText(error)}`)
     },
     onSettled: (_data, _error, { onAnswer }) => onAnswer?.(),
   })
@@ -111,6 +129,18 @@ function useLineupWrite<Request>(
   }
 }
 
+/** For what can be answered after the component is gone. */
+function useIsShown(): () => boolean {
+  const ref = useRef(false)
+  useEffect(() => {
+    ref.current = true
+    return () => {
+      ref.current = false
+    }
+  }, [])
+  return () => ref.current
+}
+
 const isSameRequest = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other)
 
 export type LineupWriting<Request> = ReturnType<typeof useLineupWrite<Request>>
@@ -119,12 +149,13 @@ export function useSubstituteBetweenMatches(slug: string, id: string, email: str
   const queryClient = useQueryClient()
   return useLineupWrite(slug, id, email, {
     unsaved: "Ninguém foi substituído.",
+    maybeSaved: "Ficamos sem resposta: confira se a substituição foi feita.",
     send: (request: SubstituteBetweenMatchesRequest) =>
       apiWrite("POST", `${sessionPathOf(slug, id)}/substitutions`, timedSessionSchema, request),
     isSaved: async (request) => {
       const [session, attendance] = await Promise.all([
-        queryClient.fetchQuery({ ...sessionQuery(slug, id), staleTime: 0 }),
-        queryClient.fetchQuery(attendanceQuery(slug, id)),
+        readAgain(queryClient, sessionQuery(slug, id)),
+        readAgain(queryClient, attendanceQuery(slug, id)),
       ])
       return session !== null && isSubstituted(session, attendance.players, request)
     },
@@ -135,12 +166,13 @@ export function useChangeNextGoalkeeper(slug: string, id: string, email: string)
   const queryClient = useQueryClient()
   return useLineupWrite(slug, id, email, {
     unsaved: "O goleiro não mudou.",
+    maybeSaved: "Ficamos sem resposta: confira se o goleiro mudou.",
     send: (request: NextGoalkeeperRequest, clientEventId) => {
       const body: ChangeGoalkeeperRequest = { clientEventId, ...request }
       return apiWrite("POST", `${sessionPathOf(slug, id)}/goalkeeper-changes`, timedSessionSchema, body)
     },
     isSaved: async (request) => {
-      const { goals } = await queryClient.fetchQuery(nextGoalsQuery(slug, id, request.nextMatch))
+      const { goals } = await readAgain(queryClient, nextGoalsQuery(slug, id, request.nextMatch))
       return isInGoal(goals, request)
     },
   })

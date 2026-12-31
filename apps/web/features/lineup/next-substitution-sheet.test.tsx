@@ -146,6 +146,22 @@ test("tried again after a lost answer, is looked for before it is sent", async (
   expect(screen.getByText("Gil entrou no lugar de Caio.")).toBeDefined()
 })
 
+test("refused because the lost try was saved meanwhile, is told as done", async () => {
+  const api = await open()
+  api.handlers[ROUTES.substitutions] = lostAnswer
+  await chooseGilForCaio()
+  await tap("Substituir")
+  saveAs(api, ROUTES.substitutions, api.changed, () =>
+    refusal(409, "player_not_available", "Essa pessoa não pode entrar agora.")
+  )
+  await tap("Substituir")
+
+  expect(api.writes()).toHaveLength(2)
+  expect(screen.getByText("Gil entrou no lugar de Caio.")).toBeDefined()
+  expect(screen.queryByText("Essa pessoa não pode entrar agora.")).toBeNull()
+  expect(isOpen()).toBe(false)
+})
+
 test("a lost change that shows up later is told as itself, and not as the one tried after it", async () => {
   const api = await open()
   api.handlers[ROUTES.substitutions] = lostAnswer

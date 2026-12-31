@@ -135,6 +135,7 @@ export type MatchRefusal =
   | "assist_already_set"
   | "unknown_event"
   | "not_last_event"
+  | "place_taken"
   | "event_id_taken"
   | "impossible_minute"
   | "player_not_available"

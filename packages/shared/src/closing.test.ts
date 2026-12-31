@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest"
-import { closingPreviewSchema, sessionResultSchema } from "./closing.ts"
+import {
+  closeSessionRequestSchema,
+  closingPreviewSchema,
+  sessionResultSchema,
+} from "./closing.ts"
+import { MAX_DRAW_TEAMS } from "./draw.ts"
 
 const TEAM_ID = "3f0c2b1e-8a4d-4c6f-9b7e-00000000000a"
 
@@ -86,5 +91,39 @@ describe("sessionResultSchema", () => {
     expect(
       sessionResultSchema.safeParse({ ...result, ...change }).success
     ).toBe(false)
+  })
+})
+
+describe("closeSessionRequestSchema", () => {
+  const issuesOf = (request: unknown) =>
+    closeSessionRequestSchema
+      .safeParse(request)
+      .error?.issues.map(({ path, message }) => [path.join("."), message])
+
+  it("keeps only the standings of the preview", () => {
+    expect(closeSessionRequestSchema.parse(preview)).toEqual({
+      standings: [standing],
+    })
+  })
+
+  it.each([
+    [{}, "standings"],
+    [{ standings: [null] }, "standings.0"],
+    [{ standings: [{ ...standing, teamId: "amarelo" }] }, "standings.0.teamId"],
+    [{ standings: [{ ...standing, points: "4" }] }, "standings.0.points"],
+    [{ standings: [{ ...standing, wins: -1 }] }, "standings.0.wins"],
+    [
+      { standings: [{ ...standing, goalDifference: 0.5 }] },
+      "standings.0.goalDifference",
+    ],
+  ])("refuses %j", (request, path) => {
+    expect(issuesOf(request)).toEqual([[path, "Classificação inválida."]])
+  })
+
+  it("answers once to more teams than there can be", () => {
+    const junk = Array.from({ length: MAX_DRAW_TEAMS + 1 }, () => null)
+    expect(issuesOf({ standings: junk })).toEqual([
+      ["standings", "Classificação inválida."],
+    ])
   })
 })

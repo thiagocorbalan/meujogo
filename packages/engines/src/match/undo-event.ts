@@ -1,10 +1,16 @@
 import { findUnvoidedEvent } from "./find-unvoided-event.ts"
 import { lineLimitOf, lineSizeOf } from "./line-size.ts"
-import { isLineupEvent, staysUntil, staysWithout } from "./lineup.ts"
+import {
+  hasSecondGoalkeeper,
+  isLineupEvent,
+  staysUntil,
+  staysWithout,
+} from "./lineup.ts"
 import { accepted, refused } from "./match-change.ts"
 import type {
   LineupEvent,
   MatchChange,
+  MatchRefusal,
   MatchState,
   MatchStay,
 } from "./types.ts"
@@ -27,14 +33,22 @@ export function undoEvent(
   const undone = withoutEvent(state, targetId)
   if (!isLineupEvent(event)) return accepted(undone)
   const stays = staysWithout(state, event)
-  if (!stays || wasPlaceTaken(state, event, stays)) {
-    return refused("not_last_event")
+  if (!stays) return refused("not_last_event")
+  if (hasSecondGoalkeeper(stays) || wasPlaceInLineTaken(state, event, stays)) {
+    return refused(refusalOfTakenPlace(event))
   }
   return accepted({ ...undone, stays })
 }
 
+/** Of an event that cannot be undone because there is no room for who left. */
+export function refusalOfTakenPlace({
+  type,
+}: Pick<LineupEvent, "type">): MatchRefusal {
+  return type === "injury" ? "place_taken" : "not_last_event"
+}
+
 /** Somebody went to the line only because of the event, and it does not fit everybody back. */
-function wasPlaceTaken(
+function wasPlaceInLineTaken(
   state: MatchState,
   event: LineupEvent,
   undone: readonly MatchStay[]

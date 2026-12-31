@@ -73,7 +73,7 @@ describe("the closing", () => {
 
   it("does not read who is not rated for a moderator", async () => {
     const store = await playedNight()
-    await night.send("ana", "POST", "/close")
+    await night.closeSession()
 
     await new PreviewClosing(
       log.snapshot,
@@ -86,12 +86,13 @@ describe("the closing", () => {
 
   it("reads the ELO and the goals only after the session and who played are locked", async () => {
     const store = await playedNight()
+    const { body } = await night.send("ana", "GET", "/closing-preview")
 
     await new CloseSession(
       ...([store, store, store, store, store, store, store, store] as const),
       log.clockAt(NOON),
       { publish: () => log.steps.push("publish") }
-    ).execute({ ...session, role: "admin" })
+    ).execute({ ...session, role: "admin", standings: body.standings })
 
     expect(log.steps).toEqual([
       ...["run", "lock", "listMatches", "listStays", "lockAll"],

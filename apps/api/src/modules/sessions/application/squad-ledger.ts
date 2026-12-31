@@ -1,4 +1,8 @@
-import type { SquadMove } from "@meujogo/engines"
+import {
+  refusalOfTakenPlace,
+  type LineupEvent,
+  type SquadMove,
+} from "@meujogo/engines"
 import { NotLastEventError } from "../domain/match-errors.js"
 import type { Session } from "../domain/session.js"
 import {
@@ -8,6 +12,7 @@ import {
 } from "../domain/squad-record.js"
 import type { Author } from "./attendance-recorder.js"
 import type { InjuryLedger } from "./injury-ledger.js"
+import { errorOf } from "./match-refusal-errors.js"
 import { changedPlacesOf } from "./places.js"
 import type {
   Roster,
@@ -76,19 +81,28 @@ export class SquadLedger {
     return { places: [...places, ...reached], injuredAt: author.at }
   }
 
-  /** Throws `NotLastEventError` when somebody was moved again since then, or took a place that has to be given back. */
+  /** Throws `NotLastEventError` when somebody was moved again since then. */
+  async requireUnmoved(ref: SessionRef, record: SquadRecord): Promise<void> {
+    requireStillThere(placesIn(ref, record), await this.rosters.read(ref))
+  }
+
+  /** Throws when somebody was moved again since then, or took a place that has to be given back. */
   async giveBack(
     { ref, session, notStarted }: LockedSessions,
-    playerId: string,
-    { places, injuredAt }: SquadRecord,
+    event: LineupEvent,
+    record: SquadRecord,
     author: Author
   ): Promise<void> {
     const { groupId, sessionId } = ref
+    const { playerId } = event
+    const { places, injuredAt } = record
     if (injuredAt) await this.registry.lock({ groupId, playerId })
     const roster = await this.rosters.read(ref)
-    const here = places.filter((place) => place.sessionId === sessionId)
+    const here = placesIn(ref, record)
     requireStillThere(here, roster)
-    requireRoomInGoal(here, roster, session)
+    if (!fitsInTeams(here, roster) || !fitsInGoal(here, roster, session)) {
+      throw errorOf(refusalOfTakenPlace(event))
+    }
     await this.restore(ref, here, roster, author)
     if (!injuredAt) return
     await this.injuries.takeBack(
@@ -167,30 +181,41 @@ export class SquadLedger {
   }
 }
 
+function placesIn(
+  { sessionId }: SessionRef,
+  { places }: SquadRecord
+): PlaceChange[] {
+  return places.filter((place) => place.sessionId === sessionId)
+}
+
 function requireStillThere(
   places: readonly PlaceChange[],
   roster: Roster
 ): void {
   const playersById = byId(roster)
-  const sizes = new Map(measureTeams(roster).map(({ id, size }) => [id, size]))
-  const isGone = places.some(
-    ({ playerId, before, after, previousTeamSize }) =>
-      hasMoved(after, valueOf(playersById, playerId)) ||
-      // Somebody else took the place.
-      (before.teamId !== null &&
-        (sizes.get(before.teamId) ?? 0) > (previousTeamSize ?? 0))
+  const wasMovedAgain = places.some(({ playerId, after }) =>
+    hasMoved(after, valueOf(playersById, playerId))
   )
-  if (isGone) throw new NotLastEventError()
+  if (wasMovedAgain) throw new NotLastEventError()
+}
+
+function fitsInTeams(places: readonly PlaceChange[], roster: Roster): boolean {
+  const sizes = new Map(measureTeams(roster).map(({ id, size }) => [id, size]))
+  return places.every(
+    ({ before, previousTeamSize }) =>
+      before.teamId === null ||
+      (sizes.get(before.teamId) ?? 0) <= (previousTeamSize ?? 0)
+  )
 }
 
 /** Another goalkeeper may have confirmed since then. */
-function requireRoomInGoal(
+function fitsInGoal(
   places: readonly PlaceChange[],
   { players }: Roster,
   session: Session
-): void {
+): boolean {
   const { goalkeeperLimit, ...rule } = toAttendanceSession(session)
-  if (goalkeeperLimit === null) return
+  if (goalkeeperLimit === null) return true
   const answers = new Map(
     places.map(({ playerId, before }) => [playerId, before.answer])
   )
@@ -201,9 +226,7 @@ function requireRoomInGoal(
       : player.answer,
   }))
   const count = countGoalkeepers(restored, rule)
-  if (count > goalkeeperLimit && count > countGoalkeepers(players, rule)) {
-    throw new NotLastEventError()
-  }
+  return count <= goalkeeperLimit || count <= countGoalkeepers(players, rule)
 }
 
 function byId({ players }: Roster): Map<string, RosterPlayer> {

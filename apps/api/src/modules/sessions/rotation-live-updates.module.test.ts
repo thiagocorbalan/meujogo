@@ -237,9 +237,12 @@ describe("closing the session", () => {
     const { teamIds } = night.drawTeams()
     await night.play(teamIds, teamIds[0])
 
-    const changes = ["session"]
+    const preview = await night.send("ana", "GET", "/closing-preview")
+    const { standings } = preview.body
+
     await expectToldOnce("closeSession", {
-      ...{ method: "POST", path: "/close", changes },
+      ...{ method: "POST", path: "/close", body: { standings } },
+      changes: ["session"],
     })
   })
 })

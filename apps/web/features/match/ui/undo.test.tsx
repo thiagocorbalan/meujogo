@@ -1,11 +1,11 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import type { MatchEvent, RecordEventRequest } from "@meujogo/shared"
+import type { Match, MatchEvent, RecordEventRequest } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { expectChangeNotice, signInOnAnotherTab } from "../../access/test-support"
 import { SESSION as ACCOUNT } from "../../group-shell/testing"
 import { refusal } from "../../players/test-support"
-import { later } from "../../sessions/test-support"
+import { identityOf, later } from "../../sessions/test-support"
 import { button, changeElsewhere, goalOf, idOf, matchWith, openMatch, PLACE, PLAYERS, ROUTES, scoreIs, startMatch, type OpenedMatch } from "./testing"
 
 const { KEEPER, ANA, CAIO } = PLAYERS
@@ -225,6 +225,54 @@ describe("\"Desfazer último\"", () => {
     fireEvent.click((await ask()).getByRole("button", { name: "Desfazer" }))
 
     expect((await screen.findByRole("alert")).textContent).toBe(text)
+  })
+
+  describe("of an injury whose place somebody else took", () => {
+    const { a, b } = matchWith([]).teams
+    const bento = { ...identityOf("Bento"), role: "outfield" as const }
+    const injury: MatchEvent = {
+      type: "injury",
+      id: idOf(3),
+      minuteS: 60,
+      teamId: a.id,
+      playerId: ANA.id,
+      relatedPlayerId: null,
+      recordedByMe: true,
+    }
+    const stay = { teamId: a.id, role: "outfield", enteredAtS: 0, leftAtS: null } as const
+    const participations: Match["participations"] = [
+      { ...stay, playerId: KEEPER.id, role: "goalkeeper" },
+      { ...stay, playerId: ANA.id, leftAtS: 60 },
+      { ...stay, playerId: CAIO.id, teamId: b.id },
+    ]
+    const hurt = () =>
+      matchWith([injury], { undoableEventId: injury.id, teams: { a: { ...a, players: [KEEPER] }, b }, participations })
+    const taken = (fields: Partial<Match>) => ({
+      ...hurt(),
+      teams: { a: { ...a, players: [KEEPER, bento] }, b },
+      people: [...hurt().people, bento],
+      participations: [...participations, { ...stay, playerId: bento.id, enteredAtS: 60 }],
+      ...fields,
+    })
+
+    test.each<[string, Partial<Match>, string]>([
+      ["says so", {}, "Lesão de Ana não foi desfeita. A vaga já foi ocupada."],
+      [
+        "says that the admin changed it, when that is why",
+        { events: [], voidedEventIds: [injury.id], undoableEventId: null },
+        "Esse lance já foi mexido pelo admin.",
+      ],
+    ])("%s, and shows who is there", async (_, fields, text) => {
+      const api = await openMatch(hurt())
+      api.handlers[ROUTES.undo] = () => {
+        api.has.match = taken(fields)
+        return refusal(409, "place_taken", "A vaga já foi ocupada.")
+      }
+      fireEvent.click((await ask()).getByRole("button", { name: "Desfazer" }))
+
+      expect((await screen.findByRole("alert")).textContent).toBe(text)
+      expect(button("Marcar gol de Bento")).toBeDefined()
+    })
   })
 
   test("sends nothing as somebody else that signed in on another tab", async () => {

@@ -10,11 +10,13 @@ import {
   NotLastEventError,
   OnlyAdminBeforeLimitError,
   OnlyAdminBeforeTimeError,
+  PlaceTakenError,
   PlayerNotAvailableError,
   PlayerNotOnFieldError,
   SameTeamError,
   SecondGoalkeeperError,
   SessionClosedError,
+  StandingsChangedError,
   TooManyEventsError,
   TooManyPausesError,
   TooManyReopeningsError,
@@ -78,6 +80,10 @@ export const MATCH_ERROR_RESPONSES: DomainErrorResponses = {
     status: HttpStatus.CONFLICT,
     message: "Esse não é mais o seu último lance.",
   },
+  [new PlaceTakenError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "A vaga já foi ocupada.",
+  },
   [new SessionClosedError().code]: {
     status: HttpStatus.CONFLICT,
     message: "A sessão já foi encerrada.",
@@ -89,5 +95,9 @@ export const MATCH_ERROR_RESPONSES: DomainErrorResponses = {
   [new OnlyAdminBeforeLimitError().code]: {
     status: HttpStatus.FORBIDDEN,
     message: "Só o admin encerra antes da última partida.",
+  },
+  [new StandingsChangedError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "A classificação mudou. Confira e confirme de novo.",
   },
 }

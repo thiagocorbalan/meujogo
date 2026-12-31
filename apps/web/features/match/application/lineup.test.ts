@@ -146,7 +146,7 @@ describe("undoing an injury whose place somebody else took meanwhile", () => {
 
   test("is refused at once, and not sent", () => {
     expect(submitAfter(10, { type: "undo", targetId: hurtId })).toEqual({ status: "refused" })
-    expect(onFailure.mock.calls).toMatchObject([[{ error: { code: "not_last_event" } }]])
+    expect(onFailure.mock.calls).toMatchObject([[{ error: { code: "place_taken" } }]])
   })
 
   test("is taken back when only the server knows how many fit in the line", async () => {
@@ -154,12 +154,12 @@ describe("undoing an injury whose place somebody else took meanwhile", () => {
     submitAfter(10, { type: "undo", targetId: hurtId })
     expect(idsOf("a")).toContain(BIA)
     await arrive()
-    gateway.answer({ status: "rejected", code: "not_last_event", message: "Esse não é mais o seu último lance." })
+    gateway.answer({ status: "rejected", code: "place_taken", message: "A vaga já foi ocupada." })
     await arrive()
 
     expect(idsOf("a")).toEqual([KIM, ANA, GIL])
     expect(shown().events).toHaveLength(2)
-    expect(onFailure.mock.calls).toMatchObject([[{ command: { type: "undo" }, error: { code: "not_last_event" } }]])
+    expect(onFailure.mock.calls).toMatchObject([[{ command: { type: "undo" }, error: { code: "place_taken" } }]])
   })
 })
 

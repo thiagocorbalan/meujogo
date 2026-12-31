@@ -17,7 +17,7 @@ import { useSessionLive } from "../live/use-session-live"
 import { focusTitle } from "../navigation/focus-title"
 import { useLeaveGuard } from "../navigation/use-leave-guard"
 import { ChangeNotice } from "./change-notice"
-import { CloseSession } from "./close-session"
+import { AskToClose, ClosingDialog, useClosing } from "./close-session"
 import { ClosedGame } from "./closed-game"
 import { EmptyGoalSheet } from "./empty-goal-sheet"
 import { FreshGame } from "./fresh-game"
@@ -88,6 +88,10 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
   // The two are read apart, and one can be from before the last match ended, or was a draw.
   const isCurrent = next?.step != null && next.step !== "tiebreak" && next.lastMatchId === session.matches.at(-1)?.id
   const isLimitReached = isCurrent && next.step === "limit_reached"
+  const isOver = startedId !== undefined || session.status !== "in_progress"
+  const closing = useClosing({ ...props, session })
+  // Or it would come back by itself after the match.
+  if (closing.isAsking && isOver) closing.dismiss()
   useSessionLive(slug, session.id, { staysWhenSessionIsOver: true })
 
   useEffect(() => {
@@ -120,32 +124,35 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
     )
   }
 
-  if (!isCurrent) {
-    return (
-      <DetailScreen title={TITLE} parentPath={gamePath}>
-        {error ? <LoadError onRetry={() => void refetch()} /> : <SessionLoading />}
-      </DetailScreen>
-    )
-  }
-  if (isLimitReached) {
-    return (
-      <BehindModals>
-        <DetailScreen title={TITLE} parentPath={gamePath}>
-          <LastMatchHero session={session} action={<CloseSession {...props} session={session} isInHero />} />
-        </DetailScreen>
-      </BehindModals>
-    )
-  }
   return (
-    <BetweenMatches
-      key={next.lastMatchId}
-      {...props}
-      session={session}
-      next={next}
-      starting={starting}
-      isUnsavedRef={isUnsavedRef}
-      unsavedChangeRef={unsavedChangeRef}
-    />
+    <>
+      {!isCurrent ? (
+        <BehindModals>
+          <DetailScreen title={TITLE} parentPath={gamePath}>
+            {error ? <LoadError onRetry={() => void refetch()} /> : <SessionLoading />}
+          </DetailScreen>
+        </BehindModals>
+      ) : isLimitReached ? (
+        <BehindModals>
+          <DetailScreen title={TITLE} parentPath={gamePath}>
+            <LastMatchHero session={session} action={<AskToClose state={closing} isInHero />} />
+          </DetailScreen>
+        </BehindModals>
+      ) : (
+        <BetweenMatches
+          key={next.lastMatchId}
+          {...props}
+          session={session}
+          next={next}
+          starting={starting}
+          closing={closing}
+          isUnsavedRef={isUnsavedRef}
+          unsavedChangeRef={unsavedChangeRef}
+        />
+      )}
+      {/* Outlives what is behind it, which a match played meanwhile replaces. */}
+      <ClosingDialog state={closing} />
+    </>
   )
 }
 
@@ -185,6 +192,7 @@ type BetweenMatchesProps = OperatorProps & {
   session: Session
   next: TimedNextMatch
   starting: ReturnType<typeof useStartMatch>
+  closing: ReturnType<typeof useClosing>
   /** Kept for when the screen has to lead to another one. */
   isUnsavedRef: RefObject<boolean>
   unsavedChangeRef: RefObject<string | null>
@@ -197,6 +205,7 @@ function BetweenMatches({
   session,
   next,
   starting,
+  closing,
   isUnsavedRef,
   unsavedChangeRef,
 }: BetweenMatchesProps) {
@@ -282,7 +291,7 @@ function BetweenMatches({
             follow={choices.follow}
             unsavedChangeRef={unsavedChangeRef}
           />
-          <CloseSession slug={slug} session={session} role={role} email={email} isBusy={isBusy} />
+          <AskToClose state={closing} isBusy={isBusy} />
         </div>
         <EmptyGoalSheet
           goal={choices.emptyGoal}

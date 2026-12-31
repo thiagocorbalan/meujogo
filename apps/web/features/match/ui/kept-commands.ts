@@ -17,6 +17,8 @@ import { matchGateway, matchQuery, storeMatch, type MatchPlace } from "./match-q
 import { unsentText } from "./match-texts"
 
 const KEY = "match-commands"
+/** Of an undo, when the match changed since the one on the screen. */
+const UNDO_REFUSALS: readonly (string | null)[] = ["not_last_event", "place_taken"]
 
 /** The commands of a match, with what is on its way and the identity of what may have been written. */
 export function keptCommands(queryClient: QueryClient, place: MatchPlace, email: string): MatchCommands<InSession> {
@@ -30,12 +32,12 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, email: string):
   function handleFailure(failure: FailedCommand): void {
     const reason = toAppError(failure.error)
     if (reason instanceof AccountChangedError) return warnAccountChanged(unsentText(failure.command))
-    if (codeOf(reason) === "not_last_event") return void tellAfterReading(failure, reason)
+    if (UNDO_REFUSALS.includes(codeOf(reason))) return void tellAfterReading(failure, reason)
     tell(failure, readMatch())
     refreshAfterRefusal(queryClient, slug, reason)
   }
 
-  /** Only the match of now says who changed the event. */
+  /** Only the match of now says who changed the event, or took the place. */
   async function tellAfterReading(failure: FailedCommand, reason: Error): Promise<void> {
     // Canceling would stop what the next account is reading.
     if (!isStillSignedIn(queryClient, email)) return

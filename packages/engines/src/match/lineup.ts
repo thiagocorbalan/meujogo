@@ -89,8 +89,7 @@ export function staysWithout(
   })
   if (isNeeded) return null
 
-  const restored = staysBefore(stays, event, events.slice(0, index))
-  return hasSecondGoalkeeper(restored) ? null : restored
+  return staysBefore(stays, event, events.slice(0, index))
 }
 
 /** As they were when that event was recorded, in a match that is played. */
@@ -145,7 +144,7 @@ function staysBefore(
   )
 }
 
-function hasSecondGoalkeeper(stays: readonly MatchStay[]): boolean {
+export function hasSecondGoalkeeper(stays: readonly MatchStay[]): boolean {
   const defended = stays
     .filter(({ role, leftAtS }) => role === "goalkeeper" && leftAtS === null)
     .map(({ teamId }) => teamId)

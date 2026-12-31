@@ -63,6 +63,10 @@ export class NotLastEventError extends DomainError {
   readonly code = "not_last_event"
 }
 
+export class PlaceTakenError extends DomainError {
+  readonly code = "place_taken"
+}
+
 export class SessionClosedError extends DomainError {
   readonly code = "session_closed"
 }
@@ -73,6 +77,10 @@ export class OnlyAdminBeforeTimeError extends DomainError {
 
 export class OnlyAdminBeforeLimitError extends DomainError {
   readonly code = "only_admin_before_limit"
+}
+
+export class StandingsChangedError extends DomainError {
+  readonly code = "standings_changed"
 }
 
 export type MatchRequestField =

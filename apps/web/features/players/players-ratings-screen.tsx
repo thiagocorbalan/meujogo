@@ -2,7 +2,6 @@
 
 import { useCallback, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
 import type { GroupSummary, PlayerWithAttributes } from "@meujogo/shared"
 import { Icon } from "@meujogo/ui/components/icon"
 import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
@@ -27,14 +26,12 @@ import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
 import { useCurrentGroup } from "../group-shell/use-current-group"
 import { useLeaveGuard } from "../navigation/use-leave-guard"
-import { unratedPlayersQuery } from "../sessions/closing-queries"
 import { displayName, matchesSearch } from "./player-names"
 import { isPlayerRemoved, playerAttributesQuery, statusOf, useAttributesCleanup, useRatePlayers } from "./player-queries"
 import { PlayersMessage } from "./players-message"
 import { countTouched, forgetSaved, ratingsToSave, touch, type RatingBoard } from "./rating-board"
 import { useRatingBoard } from "./use-rating-board"
-
-type Filter = "all" | "unrated" | "last-session"
+import { isUnrated, useRatingFilter, type RatingFilter } from "./use-rating-filter"
 
 export function PlayersRatingsScreen() {
   const { group, signedIn } = useCurrentGroup()
@@ -71,15 +68,7 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
   const guard = useLeaveGuard(touchedCount > 0)
   const [wasEmptySave, setWasEmptySave] = useState(false)
   const [search, setSearch] = useState("")
-  const params = useSearchParams()
-  const sessionId = params.get("session")
-  const lastSession = useQuery({
-    ...unratedPlayersQuery(slug, sessionId ?? ""),
-    enabled: sessionId !== null && canRate && !isSessionOver,
-  })
-  const hasSession = lastSession.data !== undefined
-  const filter = filterOf(params.get("filter"), hasSession)
-  const isFilterLoading = sessionId !== null && params.get("filter") === "last-session" && lastSession.isPending
+  const filtering = useRatingFilter({ slug, players: board.players, canRead: canRate && !isSessionOver })
   const rate = useCallback(
     (id: string, values: AttributeValues) => setBoard((current) => touch(current, id, values)),
     [setBoard]
@@ -90,26 +79,10 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
   if (!wasRefused && [save.error, loadError].some((error) => statusOf(error) === 403)) setWasRefused(true)
 
   const listPath = `/g/${slug}/manage/players`
-  if (!canRate) {
-    return (
-      <DetailScreen title="Atributos de jogo" parentPath={listPath}>
-        <PlayersMessage
-          description={wereMarksLost ? "O que você marcou não foi salvo." : undefined}
-          action={<PlayersLink path={listPath} />}
-          isAlert={wereMarksLost}
-        >
-          Só quem é admin avalia os atributos.
-        </PlayersMessage>
-      </DetailScreen>
-    )
-  }
+  if (!canRate) return <OnlyAdminRates listPath={listPath} wereMarksLost={wereMarksLost} />
 
   const { players, touched, missing } = board
-  const unrated = players.filter(isUnrated)
-  const playedIds = new Set(lastSession.data?.players.map(({ id }) => id))
-  const unratedOfSession = unrated.filter(({ id }) => playedIds.has(id))
-  const filtered = { all: players, unrated, "last-session": unratedOfSession }[filter]
-  const found = filtered.filter((player) => matchesSearch(player, search))
+  const found = filtering.filtered.filter((player) => matchesSearch(player, search))
   const hiddenCount = touchedCount - found.filter(({ id }) => touched.has(id)).length
   const hasBoard = data !== undefined && (players.length > 0 || missing.length > 0)
 
@@ -141,13 +114,34 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
     void refetch()
   }
 
+  let content: ReactNode
+  if (!data) {
+    content = loadError ? <LoadError onRetry={retry} /> : <RatingsLoading />
+  } else if (filtering.isLoading) {
+    content = <RatingsLoading />
+  } else if (players.length === 0) {
+    content = <NobodyToRate listPath={listPath} />
+  } else {
+    content = (
+      <RatingList
+        filtering={filtering}
+        search={search}
+        onSearch={setSearch}
+        found={found}
+        touched={touched}
+        onRate={rate}
+        isLocked={save.isPending}
+      />
+    )
+  }
+
   return (
     <DetailScreen
       title="Atributos de jogo"
       subtitle={
-        unrated.length > 0 ? (
+        filtering.unratedCount > 0 ? (
           <>
-            <span className="font-num font-semibold">{unrated.length}</span> sem avaliação
+            <span className="font-num font-semibold">{filtering.unratedCount}</span> sem avaliação
           </>
         ) : undefined
       }
@@ -165,60 +159,78 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
         ) : undefined
       }
     >
-      {!data || isFilterLoading ? (
-        loadError && !data ? (
-          <LoadError onRetry={retry} />
-        ) : (
-          <RatingsLoading />
-        )
-      ) : players.length === 0 ? (
-        <PlayersMessage
-          icon="group"
-          description="Quem joga na linha aparece aqui depois do cadastro."
-          action={<PlayersLink path={listPath} />}
-        >
-          Ninguém para avaliar ainda.
-        </PlayersMessage>
-      ) : (
-        <div className="flex flex-1 flex-col gap-6">
-          <div className="flex flex-col gap-1 text-sm text-muted-foreground">
-            <p>Só você e os admins veem isso. Vale para os próximos sorteios.</p>
-            <p>Se o nível marcado já está certo, toque nele para confirmar.</p>
-          </div>
-          <div className="flex flex-col gap-3">
-            <Input
-              type="search"
-              icon={iconPath("search")}
-              aria-label="Buscar jogador"
-              placeholder="Buscar jogador"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              className="bg-surface"
-            />
-            <FilterPills<Filter>
-              label="Filtrar jogadores"
-              options={[
-                { value: "all", label: "Todos" },
-                { value: "unrated", label: "Sem avaliação", count: unrated.length },
-                ...(hasSession
-                  ? [{ value: "last-session" as const, label: "Jogaram na última sessão", count: unratedOfSession.length }]
-                  : []),
-              ]}
-              value={filter}
-              onChange={writeFilter}
-            />
-          </div>
-          {found.length > 0 ? (
-            <RatingRows players={found} touched={touched} onRate={rate} isLocked={save.isPending} />
-          ) : (
-            <PlayersMessage>
-              {filtered.length === 0 ? "Todo mundo já foi avaliado." : "Ninguém com esse nome."}
-            </PlayersMessage>
-          )}
-        </div>
-      )}
+      {content}
       <LeaveDialog open={guard.isAsking} onStay={guard.stay} onLeave={guard.leave} />
     </DetailScreen>
+  )
+}
+
+function OnlyAdminRates({ listPath, wereMarksLost }: { listPath: string; wereMarksLost: boolean }) {
+  return (
+    <DetailScreen title="Atributos de jogo" parentPath={listPath}>
+      <PlayersMessage
+        description={wereMarksLost ? "O que você marcou não foi salvo." : undefined}
+        action={<PlayersLink path={listPath} />}
+        isAlert={wereMarksLost}
+      >
+        Só quem é admin avalia os atributos.
+      </PlayersMessage>
+    </DetailScreen>
+  )
+}
+
+function NobodyToRate({ listPath }: { listPath: string }) {
+  return (
+    <PlayersMessage
+      icon="group"
+      description="Quem joga na linha aparece aqui depois do cadastro."
+      action={<PlayersLink path={listPath} />}
+    >
+      Ninguém para avaliar ainda.
+    </PlayersMessage>
+  )
+}
+
+type RatingListProps = Omit<RatingRowsProps, "players"> & {
+  filtering: ReturnType<typeof useRatingFilter>
+  search: string
+  onSearch: (search: string) => void
+  /** What the filter and the search leave. */
+  found: RatingRowsProps["players"]
+}
+
+function RatingList({ filtering, search, onSearch, found, ...rows }: RatingListProps) {
+  return (
+    <div className="flex flex-1 flex-col gap-6">
+      <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+        <p>Só você e os admins veem isso. Vale para os próximos sorteios.</p>
+        <p>Se o nível marcado já está certo, toque nele para confirmar.</p>
+      </div>
+      <div className="flex flex-col gap-3">
+        <Input
+          type="search"
+          icon={iconPath("search")}
+          aria-label="Buscar jogador"
+          placeholder="Buscar jogador"
+          value={search}
+          onChange={(event) => onSearch(event.target.value)}
+          className="bg-surface"
+        />
+        <FilterPills<RatingFilter>
+          label="Filtrar jogadores"
+          options={filtering.options}
+          value={filtering.filter}
+          onChange={filtering.choose}
+        />
+      </div>
+      {found.length > 0 ? (
+        <RatingRows players={found} {...rows} />
+      ) : (
+        <PlayersMessage>
+          {filtering.filtered.length === 0 ? "Todo mundo já foi avaliado." : "Ninguém com esse nome."}
+        </PlayersMessage>
+      )}
+    </div>
   )
 }
 
@@ -335,23 +347,6 @@ function RatingsLoading() {
       </div>
     </div>
   )
-}
-
-function isUnrated({ attributesRatedAt }: PlayerWithAttributes): boolean {
-  return attributesRatedAt === null
-}
-
-/** One that cannot be used, or read, shows everybody. */
-function filterOf(asked: string | null, hasSession: boolean): Filter {
-  if (asked === "unrated" || (asked === "last-session" && hasSession)) return asked
-  return "all"
-}
-
-/** In the address, so that a link opens the list already filtered. */
-function writeFilter(filter: Filter): void {
-  const params = new URLSearchParams(window.location.search)
-  params.set("filter", filter)
-  window.history.replaceState(null, "", `?${params.toString()}`)
 }
 
 function missingText(missing: readonly PlayerWithAttributes[]): string {

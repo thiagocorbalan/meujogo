@@ -20,7 +20,8 @@ vi.mock("next/navigation", () => ({
 vi.mock("../../../../../../../lib/auth-client", () => ({ authClient: auth }))
 
 const PATH = `/g/${SLUG}/manage/players/ratings`
-const PREVIEW = `GET ${SESSIONS_PATH}/s1/closing-preview`
+const ID = "33333333-3333-4333-8333-999999999999"
+const PREVIEW = `GET ${SESSIONS_PATH}/${ID}/closing-preview`
 const dudu = playerOf({ name: "Dudu" })
 const lucao = playerOf({ name: "Lucão" })
 const bia = playerOf({ name: "Bia", attributesRatedAt: "2026-12-01T12:00:00.000Z" })
@@ -40,7 +41,7 @@ function onAddressChange(listener: () => void) {
 beforeEach(() => {
   navigation.slug = SLUG
   auth.getSession.mockResolvedValue({ data: SESSION, error: null })
-  window.history.replaceState(null, "", `${PATH}?filter=last-session&session=s1`)
+  window.history.replaceState(null, "", `${PATH}?filter=last-session&session=${ID}`)
   const replaceState = window.history.replaceState.bind(window.history)
   vi.spyOn(window.history, "replaceState").mockImplementation((...change) => {
     replaceState(...change)
@@ -56,12 +57,13 @@ afterEach(() => {
 })
 
 async function open(preview: () => Response) {
-  stubApi({
+  const api = stubApi({
     [`GET ${PLAYERS_PATH}/attributes`]: () => Response.json({ players: [dudu, lucao, bia] }),
     [PREVIEW]: preview,
   })
   renderInGroup(<Page />, "admin")
   await screen.findByText("Dudu")
+  return api
 }
 
 const names = () => screen.queryAllByRole("group", { name: /^Atributos de / }).map((group) => group.getAttribute("aria-label")?.slice(13))
@@ -76,7 +78,7 @@ test("shows who played in the session and is still to rate, and lets the reader 
   expect(names()).toHaveLength(3)
   fireEvent.click(pills()[2]!)
   expect(names()).toEqual(["Dudu"])
-  expect(window.location.search).toBe("?filter=last-session&session=s1")
+  expect(window.location.search).toBe(`?filter=last-session&session=${ID}`)
 })
 
 test("a session that cannot be read shows everybody", async () => {
@@ -84,4 +86,12 @@ test("a session that cannot be read shows everybody", async () => {
 
   expect(names()).toHaveLength(3)
   expect(pills().map(({ textContent }) => textContent)).toEqual(["Todos", "Sem avaliação 2"])
+})
+
+test.each(["", "s1", "../../outro-grupo/sessions/s1"])("an address with the session %j asks for none, and shows everybody", async (id) => {
+  window.history.replaceState(null, "", `${PATH}?${new URLSearchParams({ filter: "last-session", session: id }).toString()}`)
+  const api = await open(() => Response.json(played))
+
+  expect(names()).toHaveLength(3)
+  expect(api.reads().map(({ route }) => route)).toEqual([`GET ${PLAYERS_PATH}/attributes`])
 })

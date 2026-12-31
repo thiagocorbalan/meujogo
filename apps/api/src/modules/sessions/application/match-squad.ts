@@ -53,8 +53,7 @@ function statusOf({
     case "active":
       return answer
     case "injured":
-      return "injured"
     case "inactive":
-      return "declined"
+      return registration
   }
 }

@@ -15,6 +15,7 @@ describe("originOf", () => {
   it.each([
     ["is injured", "leo"],
     ["does not come", "mel"],
+    ["left the group", "nina"],
     ["is not in the squad", "nobody"],
     ["is of a team that plays", "ana"],
     ["is a goalkeeper who did not confirm", "kaua"],

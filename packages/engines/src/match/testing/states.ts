@@ -144,6 +144,7 @@ export const SQUAD: Squad = {
     playerOf("kaua", { status: null, position: "goalkeeper" }),
     playerOf("leo", { status: "injured" }),
     playerOf("mel", { status: "declined" }),
+    playerOf("nina", { status: "inactive" }),
   ],
 }
 

@@ -25,8 +25,11 @@ export class MatchCloser {
       MatchReader,
       "listParticipations" | "listMatches"
     >,
-    private readonly writer: MatchWriter,
-    private readonly goalkeepers: MatchGoalkeepers,
+    private readonly writer: Pick<
+      MatchWriter,
+      "closeParticipations" | "savePause"
+    >,
+    private readonly goalkeepers: Pick<MatchGoalkeepers, "keepAfter">,
     private readonly events: Pick<MatchEventReader, "listEvents">
   ) {}
 
@@ -42,7 +45,10 @@ export class MatchCloser {
     await this.goalkeepers.keepAfter(ref, {
       teams: { teamAId, teamBId },
       ...{ config: session.config, roster, participations },
-      eventsBefore: await this.listEventsBefore(ref, match),
+      eventsBefore:
+        session.config.goalkeeperMode === "none"
+          ? []
+          : await this.listEventsBefore(ref, match),
     })
   }
 

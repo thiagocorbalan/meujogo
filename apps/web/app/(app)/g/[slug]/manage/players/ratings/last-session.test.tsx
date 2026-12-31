@@ -1,8 +1,8 @@
 import type { ClosingPreview } from "@meujogo/shared"
 import { cleanup, fireEvent, screen, within } from "@testing-library/react"
-import { useSyncExternalStore } from "react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { SESSION } from "../../../../../../../features/group-shell/testing"
+import { startAt, useSearchParams } from "../../../../../../../features/navigation/address-testing"
 import { PLAYERS_PATH, playerOf, refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
 import { ranking } from "../../../../../../../features/sessions/closing-test-support"
 import { identityOf, SESSIONS_PATH } from "../../../../../../../features/sessions/test-support"
@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({ slug: navigation.slug }),
   useRouter: () => navigation,
   useSelectedLayoutSegments: () => ["manage", "players", "ratings"],
-  useSearchParams: () => new URLSearchParams(useSyncExternalStore(onAddressChange, () => window.location.search)),
+  useSearchParams: () => useSearchParams(),
 }))
 vi.mock("../../../../../../../lib/auth-client", () => ({ authClient: auth }))
 
@@ -31,22 +31,10 @@ const played: ClosingPreview = {
   unratedPlayers: [dudu, bia].map(({ id, name }) => identityOf(name, { id })).concat(identityOf("Zico")),
 }
 
-/** Next tells `useSearchParams` about `replaceState`; here it is the stub of the history that does. */
-const addressListeners = new Set<() => void>()
-function onAddressChange(listener: () => void) {
-  addressListeners.add(listener)
-  return () => addressListeners.delete(listener)
-}
-
 beforeEach(() => {
   navigation.slug = SLUG
   auth.getSession.mockResolvedValue({ data: SESSION, error: null })
-  window.history.replaceState(null, "", `${PATH}?filter=last-session&session=${ID}`)
-  const replaceState = window.history.replaceState.bind(window.history)
-  vi.spyOn(window.history, "replaceState").mockImplementation((...change) => {
-    replaceState(...change)
-    addressListeners.forEach((listener) => listener())
-  })
+  startAt(`${PATH}?filter=last-session&session=${ID}`)
 })
 
 afterEach(() => {

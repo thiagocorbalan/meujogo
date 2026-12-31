@@ -1,10 +1,11 @@
-import { useState, useSyncExternalStore } from "react"
+import { useState } from "react"
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest"
 import type { GroupRole, Match, MatchEvent, PauseRequest, RecordEventRequest, ResumeRequest, SessionMatch } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION } from "../../../../../../../../features/group-shell/testing"
 import { FakeEventSource } from "../../../../../../../../features/live/test-support"
+import { startAt, useSearchParams } from "../../../../../../../../features/navigation/address-testing"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../../features/players/test-support"
 import { later, matchOf as anyMatchOf, sessionOf, SESSIONS_PATH, sessionTeamsOf, signInAsMarta } from "../../../../../../../../features/sessions/test-support"
 import { comeBackToTab, expectChangeNotice, signInOnAnotherTab } from "../../../../../../../../features/access/test-support"
@@ -18,18 +19,12 @@ const navigation = vi.hoisted(() => ({
   replace: vi.fn(),
   back: vi.fn(),
 }))
-/** Next tells `useSearchParams` about `replaceState`; here it is the stub of the history that does. */
-const addressListeners = new Set<() => void>()
-function onAddressChange(listener: () => void) {
-  addressListeners.add(listener)
-  return () => addressListeners.delete(listener)
-}
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 
 vi.mock("next/navigation", () => ({
   useParams: () => navigation,
   useRouter: () => navigation,
-  useSearchParams: () => new URLSearchParams(useSyncExternalStore(onAddressChange, () => window.location.search)),
+  useSearchParams: () => useSearchParams(),
   useSelectedLayoutSegments: () => ["sessions", navigation.sessionId, "matches", navigation.matchId],
 }))
 vi.mock("../../../../../../../../lib/auth-client", () => ({ authClient: auth }))
@@ -107,12 +102,7 @@ beforeEach(() => {
   auth.getSession.mockResolvedValue({ data: SESSION, error: null })
   Object.assign(navigation, { slug: SLUG, sessionId: session.id, matchId: match.id })
   vi.stubGlobal("scrollTo", vi.fn())
-  const replaceState = window.history.replaceState.bind(window.history)
-  replaceState(null, "", "/")
-  vi.spyOn(window.history, "replaceState").mockImplementation((...change) => {
-    replaceState(...change)
-    addressListeners.forEach((listener) => listener())
-  })
+  startAt("/")
 })
 
 afterEach(() => {

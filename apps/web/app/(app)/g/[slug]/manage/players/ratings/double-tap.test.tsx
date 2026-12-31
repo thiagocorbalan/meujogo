@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, within } from "@testing-library/react"
-import { useSyncExternalStore } from "react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { SESSION } from "../../../../../../../features/group-shell/testing"
+import { startAt, useSearchParams } from "../../../../../../../features/navigation/address-testing"
 import { PLAYERS_PATH, playerOf, renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
 import { pass } from "../../../../../../../features/sessions/next-match-test-support"
 import { later } from "../../../../../../../features/sessions/test-support"
@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({ slug: navigation.slug }),
   useRouter: () => navigation,
   useSelectedLayoutSegments: () => ["manage", "players", "ratings"],
-  useSearchParams: () => new URLSearchParams(useSyncExternalStore(onAddressChange, () => window.location.search)),
+  useSearchParams: () => useSearchParams(),
 }))
 vi.mock("../../../../../../../lib/auth-client", () => ({ authClient: auth }))
 
@@ -22,23 +22,11 @@ const dudu = playerOf({ name: "Dudu" })
 const lucao = playerOf({ name: "Lucão" })
 const bia = playerOf({ name: "Bia", attributesRatedAt: "2026-12-01T12:00:00.000Z" })
 
-/** Next tells `useSearchParams` about `replaceState`; here it is the stub of the history that does. */
-const addressListeners = new Set<() => void>()
-function onAddressChange(listener: () => void) {
-  addressListeners.add(listener)
-  return () => addressListeners.delete(listener)
-}
-
 beforeEach(() => {
   vi.useFakeTimers()
   navigation.slug = SLUG
   auth.getSession.mockResolvedValue({ data: SESSION, error: null })
-  window.history.replaceState(null, "", `/g/${SLUG}/manage/players/ratings`)
-  const replaceState = window.history.replaceState.bind(window.history)
-  vi.spyOn(window.history, "replaceState").mockImplementation((...change) => {
-    replaceState(...change)
-    addressListeners.forEach((listener) => listener())
-  })
+  startAt(`/g/${SLUG}/manage/players/ratings`)
 })
 
 afterEach(() => {

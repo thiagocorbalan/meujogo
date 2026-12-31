@@ -66,6 +66,7 @@ function KeptMatch({ snapshot: { accountId, matchId, session, group: kept }, rel
   const isForbidden = useIsGroupRefused(slug)
   const isRestored = useIsRestored(accountId, reload)
   const { navigation, holdLink } = useHeldNavigation()
+  const isSignedOut = access.status === "signed_out"
   const isSameAccount = access.status === "signed_in" && access.account.id === accountId
   const group = isSameAccount && detail !== null && !isForbidden ? access.groups.find(({ id }) => id === kept.id) : undefined
   const isRefused = group === undefined
@@ -73,8 +74,8 @@ function KeptMatch({ snapshot: { accountId, matchId, session, group: kept }, rel
   useEffect(() => {
     if (!isRefused) return
     // The page of the server says it better, and has the way out.
-    void (isSameAccount ? forgetSnapshotsOfGroup(slug) : forgetDeviceAccount(accountId)).then(reload)
-  }, [isRefused, isSameAccount, accountId, slug, reload])
+    void (isSameAccount ? forgetSnapshotsOfGroup(slug) : forgetDeviceAccount(isSignedOut ? undefined : accountId)).then(reload)
+  }, [isRefused, isSameAccount, isSignedOut, accountId, slug, reload])
 
   if (!group || isRestored) return <LoadingScreen />
   return (

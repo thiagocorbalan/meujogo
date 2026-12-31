@@ -2,7 +2,7 @@ import type { CommandQueue } from "../application/command-queue"
 import { isForgettable } from "../application/queue-rules"
 import { BY_MATCH, COMMANDS, createStorage, DATABASE, StorageUnavailable, type Storage } from "./device-storage"
 import { createMemoryCommandQueue } from "./memory-command-queue"
-import { newRecordSchema, queuedOf, recordOf, rejectedOf, rejectionElsewhereSchema, type CommandRecord } from "./queue-records"
+import { headerOf, newRecordSchema, queuedOf, recordOf, rejectedOf, rejectionElsewhereSchema, type CommandRecord } from "./queue-records"
 
 /** Of an account in a match. */
 export type QueueOwner = Pick<CommandRecord, "accountId" | "slug" | "sessionId" | "matchId">
@@ -96,10 +96,14 @@ export function createDeviceCommandQueue(owner: QueueOwner): CommandQueue {
 export async function matchesWithCommands(accountId: string, wallMs: number): Promise<QueueOwner[]> {
   const storage = createStorage(COMMANDS)
   try {
-    const records = await withoutBroken(storage, await storage.run("readonly", (commands) => commands.getAll()))
-    const old = records.filter((record) => isForgettable(record, wallMs))
-    if (old.length > 0) await storage.run("readwrite", (commands) => remove(commands, old.map(({ key }) => key))).catch(() => {})
-    return ownersOf(records.filter((record) => record.accountId === accountId && !old.includes(record)))
+    const stored = await storage.run<unknown[]>("readonly", (commands) => commands.getAll())
+    const old = stored.filter((one) => {
+      const header = headerOf(one)
+      return header !== null && isForgettable(header, wallMs)
+    })
+    if (old.length > 0) await storage.run("readwrite", (commands) => remove(commands, old.map(keyOf))).catch(() => {})
+    const records = await withoutBroken(storage, stored.filter((one) => !old.includes(one)))
+    return ownersOf(records.filter((record) => record.accountId === accountId))
   } finally {
     storage.close()
   }
@@ -116,13 +120,16 @@ function ownersOf(records: readonly CommandRecord[]): QueueOwner[] {
   })
 }
 
+/** What this version can use. The others stay for the one that kept them. */
 async function withoutBroken(storage: Storage, stored: readonly unknown[] = []): Promise<CommandRecord[]> {
-  const broken = stored.filter((one) => recordOf(one) === null)
-  if (broken.length > 0) {
-    const keys = broken.map((one) => Number((one as { key: unknown }).key))
-    await storage.run("readwrite", (commands) => remove(commands, keys)).catch(() => {})
-  }
+  const broken = stored.filter((one) => headerOf(one) === null)
+  if (broken.length > 0) await storage.run("readwrite", (commands) => remove(commands, broken.map(keyOf))).catch(() => {})
   return stored.flatMap((one) => recordOf(one) ?? [])
+}
+
+/** The storage gives one to each, whatever is in it. */
+function keyOf(stored: unknown): number {
+  return Number((stored as { key: unknown }).key)
 }
 
 function remove(commands: IDBObjectStore, keys: readonly number[]): void {

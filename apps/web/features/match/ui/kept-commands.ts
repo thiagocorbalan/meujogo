@@ -79,8 +79,14 @@ export function holdNotices(queryClient: QueryClient): () => void {
   let stay = () => {}
   departures.set(queryClient, new Promise((resolve) => (stay = resolve)))
   // The browser can bring this page back after it was left, and somebody signs in on it.
-  window.addEventListener("pageshow", () => departures.delete(queryClient), { once: true })
+  function release({ persisted }: PageTransitionEvent) {
+    if (!persisted) return
+    window.removeEventListener("pageshow", release)
+    departures.delete(queryClient)
+  }
+  window.addEventListener("pageshow", release)
   return () => {
+    window.removeEventListener("pageshow", release)
     departures.delete(queryClient)
     stay()
   }

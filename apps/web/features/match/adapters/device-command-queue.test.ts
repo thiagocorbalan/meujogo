@@ -116,15 +116,40 @@ describe("what is on the device", () => {
   })
 
   test.each<[string, object]>([
-    ["without its command", { command: undefined }],
-    ["with a command of another version", { command: { type: "red_card", playerId: PLAYERS.ANA } }],
-  ])("%s is thrown away, and the others stay", async (_, fields) => {
+    ["without the time of the tap", { givenAtWallMs: undefined }],
+    ["with an e-mail for its account", { accountId: "ana@email.com" }],
+    ["without a match that can be one", { matchId: "" }],
+  ])("one %s is thrown away, and the others stay", async (_, fields) => {
     const queue = createDeviceCommandQueue(OWNER)
     const one = await queue.append(given())
     await store({ ...OWNER, ...given(), refusalCode: null, ...fields })
+    await matchesWithCommands("u1", NOW)
 
     expect(await queue.read()).toEqual({ pending: [one], rejected: [] })
     expect(await stored()).toHaveLength(1)
+  })
+
+  test("a day of the game that cannot be read does not take the command along", async () => {
+    const queue = createDeviceCommandQueue(OWNER)
+    await queue.read()
+    await store({ ...OWNER, ...given(), refusalCode: null, gameStartsAt: "terça" })
+
+    expect((await queue.read()).pending).toEqual([{ ...given(), key: 1 }])
+  })
+
+  test.each<[string, object]>([
+    ["a kind", { command: { type: "red_card", playerId: PLAYERS.ANA } }],
+    ["a value", { command: { ...goal, isPenalty: "maybe" } }],
+  ])("with %s that this version does not know, stays for 7 days without being used", async (_, fields) => {
+    const queue = createDeviceCommandQueue(OWNER)
+    await queue.read()
+    await store({ ...OWNER, ...given(), refusalCode: null, ...fields })
+    expect(await matchesWithCommands("u1", NOW)).toEqual([])
+    expect(await queue.read()).toEqual({ pending: [], rejected: [] })
+    expect(await stored()).toMatchObject([fields])
+    await matchesWithCommands("u1", NOW + 8 * DAY_MS)
+
+    expect(await stored()).toEqual([])
   })
 
   test("what a newer version of the app kept with more in it is used without that, and stays there as it was", async () => {

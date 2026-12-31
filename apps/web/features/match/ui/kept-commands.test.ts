@@ -116,9 +116,23 @@ describe("before the account leaves", () => {
     await vi.waitFor(() => expect(notices()).toEqual([REFUSED]))
   })
 
+  const showPage = (persisted: boolean) => window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted }))
+
+  test("what is refused is not told because the page was still opening", async () => {
+    await mark()
+    const client = openApp()
+    holdNotices(client)
+    showPage(false)
+    await sendBeforeLeaving(client, ACCOUNT_ID)
+    await settle()
+
+    expect(notices()).toEqual([])
+  })
+
   test("what is refused is told in the page that the browser brings back, once the account is in again", async () => {
     const { client } = await leaveWithRefusal()
-    window.dispatchEvent(new Event("pageshow"))
+    showPage(false)
+    showPage(true)
     client.removeQueries({ queryKey: ["match-commands"] })
     void sendLeftCommands(client, ACCOUNT_ID)
 

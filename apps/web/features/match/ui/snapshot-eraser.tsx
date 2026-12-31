@@ -13,12 +13,14 @@ export function SnapshotEraser() {
   useEffect(() => {
     if (!isShellOn) return void forgetDeviceAccount()
     const [root] = accessQuery.queryKey
-    /** The last one of this page. Another tab may have signed in somebody else, whose matches are not for it to erase. */
     let accountId: string | undefined
     function follow() {
       const access = queryClient.getQueryData(accessQuery.queryKey)
-      if (access?.status === "signed_in") accountId = access.account.id
-      if (access?.status === "signed_out") void forgetDeviceAccount(accountId)
+      if (access?.status === "signed_out") return void forgetDeviceAccount()
+      if (access?.status !== "signed_in" || access.account.id === accountId) return
+      // The matches of who is signed in now are not for this page to erase.
+      if (accountId !== undefined) void forgetDeviceAccount(accountId)
+      accountId = access.account.id
     }
     follow()
     return queryClient.getQueryCache().subscribe(({ type, query }) => (type === "updated" && query.queryKey[0] === root ? follow() : undefined))

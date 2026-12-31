@@ -239,7 +239,7 @@ describe("is thrown away", () => {
     expect(await everything()).toContain(goal.clientEventId)
   })
 
-  test("only of the person whose session is over, when somebody else is already on the device", async () => {
+  test("of anybody, when the API says that nobody is signed in", async () => {
     const client = openApp()
     await readMatch(client)
     await setActiveAccount("u2")
@@ -249,7 +249,7 @@ describe("is thrown away", () => {
     })
 
     await waitFor(async () => expect(await everything()).not.toContain(PLACE.matchId))
-    expect(await activeAccount()).toBe("u2")
+    expect(await activeAccount()).toBeNull()
   })
 
   test("when another account signs in", async () => {

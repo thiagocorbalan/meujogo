@@ -89,7 +89,18 @@ function newRecordSchemaWith(object: typeof z.object) {
 export const newRecordSchema = newRecordSchemaWith(z.strictObject as typeof z.object)
 
 /** A newer version of the app may have kept more in it, which this one leaves out of what it uses. */
-const recordSchema = newRecordSchemaWith(z.object).extend({ key: z.int() })
+const recordSchema = newRecordSchemaWith(z.object).extend({
+  key: z.int(),
+  gameStartsAt: z.iso.datetime().optional().catch(undefined),
+})
+
+/** What there is to know of one that only another version of the app can use. */
+const headerSchema = z.object({ accountId: nameSchema, matchId: nameSchema, givenAtWallMs: z.number() })
+
+/** `null` for one that is broken. */
+export function headerOf(stored: unknown): z.infer<typeof headerSchema> | null {
+  return headerSchema.safeParse(stored).data ?? null
+}
 
 export type CommandRecord = z.infer<typeof recordSchema>
 

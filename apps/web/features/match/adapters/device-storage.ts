@@ -29,7 +29,7 @@ export function createStorage<Names extends readonly StoreName[]>(...names: Name
   let hasOpened = false
 
   async function connect(): Promise<IDBDatabase> {
-    opening ??= openDatabase([name], close)
+    opening ??= openDatabase(names, close)
     try {
       const database = await opening
       hasOpened = true

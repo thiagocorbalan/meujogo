@@ -181,6 +181,9 @@ describe("a first match that ended in a draw", () => {
 
     await waitFor(() => expect(question()).toBeNull())
     expect(button("Marcar gol de Ana")).toBeDefined()
+    await changeElsewhere(api, tied({ endedAt: LATER_END }))
+    await waitFor(() => expect(question()).not.toBeNull())
+    expect(screen.queryByText(text)).toBeNull()
   })
 
   test("what may have been chosen from here is not told as chosen by somebody else", async () => {

@@ -41,21 +41,21 @@ export function useTiebreak({ place, email, match }: TiebreakOptions) {
     },
   })
   const { variables: asked } = settling
-  /** The one that took the place of the end that was asked about. */
-  const [newEnd, setNewEnd] = useState<string | null>(null)
-  if (codeOf(settling.error) === ANOTHER_END && !newEnd && endedAt && endedAt !== asked?.endedAt) setNewEnd(endedAt)
+  /** What took the place of the end that was asked about: another one or, when it is `null`, a match that goes on. */
+  const [newEnd, setNewEnd] = useState<string | null>()
+  if (codeOf(settling.error) === ANOTHER_END && newEnd === undefined && endedAt !== asked?.endedAt) setNewEnd(endedAt)
   const isOfThisEnd = endedAt === asked?.endedAt || endedAt === newEnd
 
   function choose(chosenId: string): void {
     if (!endedAt || isSavingSession(queryClient, place.slug)) return
     settling.reset()
-    setNewEnd(null)
+    setNewEnd(undefined)
     setChoice({ endedAt, teamId: chosenId })
   }
 
   function send(request: TiebreakRequest): void {
     if (isSavingSession(queryClient, place.slug)) return
-    setNewEnd(null)
+    setNewEnd(undefined)
     settling.mutate(request, {
       onError: (failure) => {
         if (codeOf(failure) !== NO_LONGER_TIED) return

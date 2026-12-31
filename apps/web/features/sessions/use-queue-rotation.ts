@@ -61,7 +61,7 @@ export function useQueueRotation({ slug, gap: { session, next }, email, news, be
       {
         onError: (error) => {
           if (codeOf(error) !== "queue_team_changed") return
-          news.tell([errorText(error)])
+          news.tell([queueing.isInDoubt ? CHANGE_TEXTS.queueTeamChosen : errorText(error)])
           queueing.reset()
         },
         onSettled: news.endWrite,

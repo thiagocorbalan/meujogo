@@ -204,6 +204,19 @@ describe("a session that ended on another device", () => {
   })
 })
 
+test("the team of the queue that may have been chosen from here is not told as chosen by somebody else", async () => {
+  const api = await open(leaving({ canChangeTeam: true }), twoTeams)
+  api.handlers[ROUTES.queueTeam] = () => Promise.reject(new TypeError("Failed to fetch"))
+  await tap("Time Vermelho")
+  await pass(SETTLED_MS)
+  api.handlers[ROUTES.queueTeam] = () =>
+    refusal(409, "queue_team_changed", "Outra pessoa já escolheu o time que recebe a fila.")
+  await tap("Time Vermelho")
+
+  expect(notice()).toContain("O time que recebe a fila já foi escolhido.")
+  expect(screen.queryByText(/Outra pessoa/)).toBeNull()
+})
+
 test("the team that somebody else chose for the queue changes only with a second tap", async () => {
   const api = await open(queueTeamMissing, twoTeams)
   const chosen = leaving({ canChangeTeam: true })

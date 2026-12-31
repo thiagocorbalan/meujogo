@@ -5,6 +5,7 @@ import { isAdminRole } from "../../group-shell/roles"
 import { TIEBREAK_TEXT } from "../../sessions/next-match-texts"
 import { isOperatorRole } from "../../sessions/session-roles"
 import { canCompleteAssist } from "../application/can-complete-assist"
+import type { InSession, OnItsOwn } from "../application/match-gateway"
 import { openPauseOf } from "../application/match-time"
 import { CorrectableTimeline } from "./correctable-timeline"
 import { FinishMatch } from "./finish-match"
@@ -19,11 +20,8 @@ import { useScoring } from "./use-scoring"
 
 type LiveMatchProps = {
   group: GroupSummary
-  view: OpenMatchView
   /** Where the back button leads when the match was opened by its address. */
   parentPath: string
-  /** Where the match is in the API, for what only a match that is there has. */
-  source?: { place: MatchPlace; email: string; night: OpenNight }
   /** There is something open that leaving would throw away. */
   onHold?: (isHeld: boolean) => void
   /** The person confirmed the end, which is about to be sent. */
@@ -34,7 +32,14 @@ type LiveMatchProps = {
   outcome: ReactNode
   /** Over the match. */
   children?: ReactNode
-}
+} & (
+  | {
+      view: OpenMatchView<InSession>
+      /** Where the match is, and who opened it. */
+      source: { place: MatchPlace; email: string; night: OpenNight }
+    }
+  | { view: OpenMatchView<OnItsOwn>; source?: undefined }
+)
 
 /** The match on the screen, whoever keeps it. */
 export function LiveMatch({
@@ -55,12 +60,9 @@ export function LiveMatch({
   const [isCorrecting, setIsCorrecting] = useState(false)
   const [isAskingAssist, setIsAskingAssist] = useState(false)
   const isHeld = isCorrecting || isAskingAssist
-  const table = capabilities.session && source ? <TableTab match={match} night={source.night} /> : null
-  const { tab, open } = useMatchTab([
-    ...(isOperated ? (["score"] as const) : []),
-    "timeline",
-    ...(table ? (["table"] as const) : []),
-  ])
+  const table = source ? <TableTab match={match} night={source.night} /> : null
+  const others = table ? (["timeline", "table"] as const) : (["timeline"] as const)
+  const { tab, open } = useMatchTab(isOperated ? ["score", ...others] : others)
   const toggleClock = () => submit({ type: openPauseOf(match) ? "resume" : "pause" })
 
   useEffect(() => onHold?.(isHeld), [onHold, isHeld])
@@ -73,10 +75,10 @@ export function LiveMatch({
   const header = (
     <MatchHeader
       groupName={name}
-      sessionPath={parentPath}
+      parentPath={parentPath}
       number={match.number}
       session={source?.night.data}
-      action={isOperator && capabilities.session ? <MatchMenu sessionPath={parentPath} /> : undefined}
+      action={isOperator && source ? <MatchMenu sessionPath={parentPath} /> : undefined}
     />
   )
   const timeline = (

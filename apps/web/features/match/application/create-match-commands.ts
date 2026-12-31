@@ -5,13 +5,17 @@ import { createCommandDelivery, type CommandDeliveryOptions, type Settlement } f
 import { createCommandIds } from "./command-ids"
 import { commandOf, isEventIntent, type MatchIntent } from "./command-of"
 import { createCommandStore, type CommandsSnapshot, type CommandStore, type FailedCommand, type GivenCommand } from "./command-store"
-import { CommandRefused, type GatewayCommand, type MatchCapabilities, type ReceivedMatch } from "./match-gateway"
+import { CommandRefused, type GatewayCommand, type MatchCapabilities, type MatchGateway, type ReceivedMatch } from "./match-gateway"
 import { stateOf } from "./match-state"
 
 /** How long a second tap for the same player is taken as the same one. */
 export const REPEATED_TAP_MS = 1800
 
-export type MatchCommandsOptions = Pick<CommandDeliveryOptions, "gateway" | "storeMatch" | "onFailure"> & {
+export type MatchCommandsOptions<Capabilities extends MatchCapabilities = MatchCapabilities> = Pick<
+  CommandDeliveryOptions,
+  "storeMatch" | "onFailure"
+> & {
+  gateway: MatchGateway<Capabilities>
   /** Only differences are used. */
   now: () => DeviceMoment
   newId: () => string
@@ -30,9 +34,9 @@ export type Submission =
 /** Who tells by itself what came out of the command, while it is there. */
 type Asker = Pick<GivenCommand, "isAwaited">
 
-export type MatchCommands = {
+export type MatchCommands<Capabilities extends MatchCapabilities = MatchCapabilities> = {
   /** Of the gateway that takes them. */
-  capabilities: MatchCapabilities
+  capabilities: Capabilities
   /** The only way in for whatever changes the match. */
   submit: (intent: MatchIntent, asker?: Asker) => Submission
   getSnapshot: () => CommandsSnapshot
@@ -45,7 +49,9 @@ const NOBODY: Asker = { isAwaited: () => false }
 const IGNORED: Submission = { status: "ignored" }
 
 /** Shows each command at once, and lets through only what holds in the match of the screen. */
-export function createMatchCommands(options: MatchCommandsOptions): MatchCommands {
+export function createMatchCommands<Capabilities extends MatchCapabilities>(
+  options: MatchCommandsOptions<Capabilities>
+): MatchCommands<Capabilities> {
   const { now, newId, readServer, onForgotten, ...delivering } = options
   const store = createCommandStore()
   const ids = createCommandIds(newId)

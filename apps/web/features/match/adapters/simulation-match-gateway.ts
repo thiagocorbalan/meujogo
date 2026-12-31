@@ -1,7 +1,7 @@
 import { applyMatchCommand, endClock, type MatchCommand, type MatchState } from "@meujogo/engines"
 import type { Match } from "@meujogo/shared"
 import type { DeviceMoment } from "../../../lib/server-clock"
-import type { GatewayCommand, MatchCapabilities, MatchGateway, ReceivedMatch, SendResult } from "../application/match-gateway"
+import type { GatewayCommand, MatchGateway, OnItsOwn, ReceivedMatch, SendResult } from "../application/match-gateway"
 import { stateOf, withState } from "../application/match-state"
 
 type SimulationMatchGatewayOptions = Pick<Match, "teams" | "durationMin"> & {
@@ -11,14 +11,14 @@ type SimulationMatchGatewayOptions = Pick<Match, "teams" | "durationMin"> & {
   receive: (match: Match) => ReceivedMatch
 }
 
-export type SimulationMatchGateway = MatchGateway & {
+export type SimulationMatchGateway = MatchGateway<OnItsOwn> & {
   /** Without waiting, for the first drawing of the screen. */
   read: () => ReceivedMatch
 }
 
 export const SIMULATION_ASSISTS_ENABLED = true
 
-const CAPABILITIES: MatchCapabilities = { corrections: false, session: false, outlivesScreen: false }
+const CAPABILITIES: OnItsOwn = { corrections: false, session: false, outlivesScreen: false }
 
 /** A match that starts when it is created, is played by one admin and exists only in the memory of this object. */
 export function createSimulationMatchGateway(options: SimulationMatchGatewayOptions): SimulationMatchGateway {

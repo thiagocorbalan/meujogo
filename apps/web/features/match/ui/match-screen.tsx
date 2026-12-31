@@ -13,6 +13,7 @@ import { useCurrentGroup } from "../../group-shell/use-current-group"
 import { SessionNotFound } from "../../sessions/session-not-found"
 import { sessionPath } from "../../sessions/session-paths"
 import { isOperatorRole } from "../../sessions/session-roles"
+import type { InSession } from "../application/match-gateway"
 import { LiveMatch, MatchFrame } from "./live-match"
 import type { MatchPlace } from "./match-queries"
 import { MatchHeader } from "./match-top"
@@ -39,7 +40,7 @@ function OpenMatch({ place, group, email }: OpenMatchProps) {
 
   if (view) return <SessionMatch place={place} group={group} email={email} view={view} night={night} />
   if (view === undefined && !error) {
-    return <MatchLoading header={<MatchHeader groupName={group.name} sessionPath={gamePath} session={night.data} />} />
+    return <MatchLoading header={<MatchHeader groupName={group.name} parentPath={gamePath} session={night.data} />} />
   }
   return (
     <DetailScreen title="Partida" parentPath={gamePath}>
@@ -48,7 +49,7 @@ function OpenMatch({ place, group, email }: OpenMatchProps) {
   )
 }
 
-type SessionMatchProps = OpenMatchProps & { view: OpenMatchView; night: OpenNight }
+type SessionMatchProps = OpenMatchProps & { view: OpenMatchView<InSession>; night: OpenNight }
 
 /** With what the end of a match does in its session. */
 function SessionMatch({ place, group, email, view, night }: SessionMatchProps) {

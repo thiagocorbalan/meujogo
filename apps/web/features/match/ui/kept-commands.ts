@@ -7,7 +7,7 @@ import { isStillSignedIn } from "../../access/access-query"
 import { refreshAfterRefusal, sessionQuery } from "../../sessions/session-queries"
 import type { FailedCommand } from "../application/command-store"
 import { createMatchCommands, type MatchCommands } from "../application/create-match-commands"
-import type { ReceivedMatch } from "../application/match-gateway"
+import type { InSession, ReceivedMatch } from "../application/match-gateway"
 import { dismissFailure, tellFailure } from "./failure-notice"
 import { toAppError } from "./match-errors"
 import { keptOf } from "./kept-of"
@@ -17,11 +17,11 @@ import { unsentText } from "./match-texts"
 const KEY = "match-commands"
 
 /** The commands of a match, with what is on its way and the identity of what may have been written. */
-export function keptCommands(queryClient: QueryClient, place: MatchPlace, email: string): MatchCommands {
+export function keptCommands(queryClient: QueryClient, place: MatchPlace, email: string): MatchCommands<InSession> {
   return keptOf(queryClient, { kind: KEY, place, email }, () => commandsOf(queryClient, place, email))
 }
 
-function commandsOf(queryClient: QueryClient, place: MatchPlace, email: string): MatchCommands {
+function commandsOf(queryClient: QueryClient, place: MatchPlace, email: string): MatchCommands<InSession> {
   const { slug, sessionId } = place
   const readMatch = () => queryClient.getQueryData(matchQuery(place).queryKey)
 

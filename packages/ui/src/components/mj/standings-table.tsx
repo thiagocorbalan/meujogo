@@ -3,6 +3,7 @@ import { Icon } from "@meujogo/ui/components/icon"
 import { Vest, type VestFill } from "@meujogo/ui/components/mj/vest"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@meujogo/ui/components/ui/table"
 import { iconPath } from "@meujogo/ui/icons"
+import { signed } from "@meujogo/ui/lib/signed"
 
 type StandingsTeam = VestFill & {
   id: string
@@ -24,6 +25,8 @@ type StandingsTableProps = {
   teams: readonly StandingsTeam[]
   /** Nome acessível da tabela. */
   label: string
+  /** Só pontos, jogos e saldo, sem a regra do desempate, para caber em um diálogo. */
+  compact?: boolean
 }
 
 const COLUMNS = [
@@ -34,9 +37,13 @@ const COLUMNS = [
   { key: "losses", short: "D", name: "Derrotas" },
   { key: "goalDifference", short: "SG", name: "Saldo de gols" },
 ] as const
+type Column = (typeof COLUMNS)[number]
+
+const COMPACT_COLUMNS = COLUMNS.filter(({ key }) => key === "points" || key === "played" || key === "goalDifference")
 
 /** Classificação dos times na noite, com a regra do desempate embaixo. */
-function StandingsTable({ teams, label }: StandingsTableProps) {
+function StandingsTable({ teams, label, compact = false }: StandingsTableProps) {
+  const columns = compact ? COMPACT_COLUMNS : COLUMNS
   return (
     <div data-slot="standings-table" className="flex flex-col gap-2">
       <div className="overflow-hidden rounded-xl bg-surface">
@@ -47,7 +54,7 @@ function StandingsTable({ teams, label }: StandingsTableProps) {
                 <Short text="#" name="Posição" />
               </TableHead>
               <TableHead className="px-1">Time</TableHead>
-              {COLUMNS.map(({ key, short, name }) => (
+              {columns.map(({ key, short, name }) => (
                 <TableHead key={key} className="px-1 text-right last:pr-4 sm:px-1.5">
                   <Short text={short} name={name} />
                 </TableHead>
@@ -56,19 +63,21 @@ function StandingsTable({ teams, label }: StandingsTableProps) {
           </TableHeader>
           <TableBody>
             {teams.map((team) => (
-              <TeamRow key={team.id} {...team} />
+              <TeamRow key={team.id} columns={columns} {...team} />
             ))}
           </TableBody>
         </Table>
       </div>
-      <p className="px-1 text-[13px] leading-tight font-medium text-muted-foreground">
-        Desempate: pontos › saldo › gols pró › confronto direto
-      </p>
+      {compact ? null : (
+        <p className="px-1 text-[13px] leading-tight font-medium text-muted-foreground">
+          Desempate: pontos › saldo › gols pró › confronto direto
+        </p>
+      )}
     </div>
   )
 }
 
-function TeamRow({ name, position, leader, color, hex, ...numbers }: StandingsTeam) {
+function TeamRow({ columns, name, position, leader, color, hex, ...numbers }: StandingsTeam & { columns: readonly Column[] }) {
   const vest = { color, hex } as VestFill
   return (
     <TableRow className="hover:bg-transparent">
@@ -86,7 +95,7 @@ function TeamRow({ name, position, leader, color, hex, ...numbers }: StandingsTe
           <span className="min-w-0 wrap-break-word">{name}</span>
         </span>
       </TableCell>
-      {COLUMNS.map(({ key }) => (
+      {columns.map(({ key }) => (
         <TableCell
           key={key}
           className={cn(
@@ -109,11 +118,6 @@ function Short({ text, name }: { text: string; name: string }) {
       <span className="sr-only">{name}</span>
     </>
   )
-}
-
-function signed(difference: number): string {
-  if (difference === 0) return "0"
-  return difference > 0 ? `+${difference}` : `−${-difference}`
 }
 
 export { StandingsTable }

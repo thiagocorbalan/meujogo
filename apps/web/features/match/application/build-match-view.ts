@@ -13,6 +13,8 @@ export type ServerState = {
   readonly assistsEnabled: boolean | undefined
   /** Who can come in. Missing until somebody is about to. */
   readonly squad?: NightSquad | undefined
+  /** Of the session too. */
+  readonly gameStartsAt?: string | undefined
 }
 
 export type PendingCommand = Pick<GivenCommand, "command" | "givenAtMs">

@@ -4,12 +4,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { MatchCommand } from "@meujogo/engines"
 import { ACCOUNT_CHANGED_TEXT, AccountChangedError } from "../../../lib/account-errors"
 import { ApiError } from "../../../lib/api-client"
-import { EXPIRED } from "../application/command-sender"
 import { CommandRefused, GatewayUnavailable, SignInRequired } from "../application/match-gateway"
 import type { SendingStop } from "../application/sending-stops"
 import { exampleMatch, idOf, PLAYERS } from "../application/testing/example"
 import { tellFailure } from "./failure-notice"
-import { tellEmptied, tellNotKept, tellRejection, tellStop } from "./queue-notices"
+import { tellEmptied, tellExpired, tellNotKept, tellRejection, tellStop } from "./queue-notices"
 
 const goal: MatchCommand = { type: "goal", clientEventId: idOf(5), playedS: 60, seenPauses: [], playerId: PLAYERS.ANA, isPenalty: false }
 const pause: MatchCommand = { type: "pause", clientEventId: idOf(6), playedS: 60 }
@@ -74,7 +73,6 @@ describe("what waits on the device", () => {
 
 describe("what did not go in", () => {
   const ended = new CommandRefused("match_not_running")
-  const expired = new CommandRefused(EXPIRED)
 
   test.each([
     ["one, of a match that was over", ended, [goal], `1 lance não entrou: a partida já tinha acabado. Gol de ${nameOf(PLAYERS.ANA)}.`],
@@ -84,12 +82,40 @@ describe("what did not go in", () => {
       [goal, pause],
       `2 lances não entraram: a partida já tinha acabado. Gol de ${nameOf(PLAYERS.ANA)} e a pausa.`,
     ],
-    ["one that was too old", expired, [goal], "1 lance do jogo de 10/11 não foi enviado."],
-    ["two that were too old", expired, [goal, pause], "2 lances do jogo de 10/11 não foram enviados."],
   ])("%s, is told in one notice", async (_, error, commands, text) => {
     tellRejection(exampleMatch(), { error, commands: commands.map((command, key) => rejected(command, key)) })
 
     await showsOnly(text)
+  })
+
+  describe("because it was too old", () => {
+    const AFTER_MIDNIGHT = Date.UTC(2026, 10, 11, 3, 20)
+    const GAME = "2026-11-10T23:00:00.000Z"
+    const old = (key: number, gameStartsAt?: string) => ({ ...rejected(goal, key), givenAtWallMs: AFTER_MIDNIGHT, gameStartsAt })
+
+    test("is told with the day of the game, in one notice for all its matches", async () => {
+      tellExpired("s1", [old(1, GAME)])
+      await showsOnly("1 lance do jogo de 10/11 não foi enviado.")
+      tellExpired("s1", [old(2, GAME), old(3, GAME)])
+
+      await showsOnly("3 lances do jogo de 10/11 não foram enviados.")
+    })
+
+    test("is told apart for each game, and counts again after the notice is gone", async () => {
+      tellExpired("s1", [old(1, GAME)])
+      toast.dismiss()
+      await waitFor(() => expect(texts()).toEqual([]))
+      tellExpired("s1", [old(2, GAME)])
+      tellExpired("s2", [old(3, "2026-11-03T23:00:00.000Z")])
+
+      await waitFor(() => expect(texts().toSorted()).toEqual(["1 lance do jogo de 03/11 não foi enviado.", "1 lance do jogo de 10/11 não foi enviado."]))
+    })
+
+    test("without the day of the game, is told with the one of the tap", async () => {
+      tellExpired("s1", [old(1)])
+
+      await showsOnly("1 lance do jogo de 11/11 não foi enviado.")
+    })
   })
 
   test("is told without names when the match cannot be read", async () => {

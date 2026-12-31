@@ -133,6 +133,16 @@ describe("a command that the server refuses", () => {
 })
 
 describe("RN-181: what was given too long ago", () => {
+  test("is known by its game, whatever the day of the tap", async () => {
+    const GAME = "2026-11-10T23:00:00.000Z"
+    device = new Device({ server: { gameStartsAt: GAME } })
+    await arrive()
+    device.submit(goalOf(ANA))
+    await arrive()
+
+    expect(device.queue.pending).toMatchObject([{ gameStartsAt: GAME }])
+  })
+
   async function giveAndWait(hours: number, ...intents: MatchIntent[]) {
     device.isSignedIn = false
     intents.forEach((intent) => device.submit(intent))

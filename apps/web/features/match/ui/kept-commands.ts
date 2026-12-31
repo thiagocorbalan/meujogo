@@ -18,7 +18,7 @@ import { toAppError } from "./match-errors"
 import { matchGateway, matchQuery, rereadMatch, storeMatch, type MatchPlace } from "./match-queries"
 import { UNFINISHED_TEXT } from "./match-texts"
 import { nightSquadOf } from "./night-squad"
-import { tellEmptied, tellNotKept, tellRejection, tellStop } from "./queue-notices"
+import { tellEmptied, tellExpired, tellNotKept, tellRejection, tellStop } from "./queue-notices"
 
 const KEY = "match-commands"
 /** Of an undo, when the match changed since the one on the screen: only the match of now says who did it. */
@@ -98,7 +98,7 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, accountId: stri
     const session = queryClient.getQueryData(sessionQuery(slug, sessionId).queryKey)
     const attendance = queryClient.getQueryData(attendanceQuery(slug, sessionId).queryKey)
     const squad = nightSquadOf(session, attendance)
-    return match ? { match, assistsEnabled: session?.config.assistsEnabled, squad } : null
+    return match ? { match, assistsEnabled: session?.config.assistsEnabled, squad, gameStartsAt: session?.startsAt } : null
   }
 
   async function handleFailure(failure: FailedCommand): Promise<void> {
@@ -114,6 +114,7 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, accountId: stri
   }
 
   async function handleRejection(rejection: Rejection): Promise<boolean> {
+    if (rejection.error.code === EXPIRED) return handleExpired(rejection)
     // The match may be gone by then, and the one on the screen still names who was in it.
     const before = readServer()
     if (!before || UNDO_REFUSALS.includes(rejection.error.code)) await reread()
@@ -121,7 +122,14 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, accountId: stri
     if (!isOfAccount()) return false
     const server = readServer() ?? before
     tellRejection(server?.match ?? null, rejection, server?.squad)
-    if (rejection.error.code !== EXPIRED) refreshAfterRefusal(queryClient, slug, toAppError(rejection.error))
+    refreshAfterRefusal(queryClient, slug, toAppError(rejection.error))
+    return true
+  }
+
+  async function handleExpired({ commands }: Rejection): Promise<boolean> {
+    await departures.get(queryClient)
+    if (!isOfAccount()) return false
+    tellExpired(sessionId, commands)
     return true
   }
 

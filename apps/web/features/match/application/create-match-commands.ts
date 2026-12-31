@@ -108,7 +108,7 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
       const recorded = recordedMatch(server, before)
       const givenAtMs = serverTimeAt(answer, moment)
       const command = commandOf(intent, { match: recorded, atMs: givenAtMs, clientEventId, squad: server.squad })
-      return { recorded, given: command && { command, givenAtMs, givenAtWallMs: moment.wallMs } }
+      return { recorded, given: command && { command, givenAtMs, givenAtWallMs: moment.wallMs, gameStartsAt: server.gameStartsAt } }
     }
     const { recorded, given } = commandBy(server.match, pending)
     if (!given) return IGNORED

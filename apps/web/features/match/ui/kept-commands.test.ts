@@ -4,21 +4,34 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { ReactElement } from "react"
 import type { MatchCommand } from "@meujogo/engines"
 import { toast } from "@meujogo/ui/components/ui/sonner"
+import { received } from "../../../lib/device-clock"
 import { ACCESS_QUERY_KEY } from "../../../lib/query-client"
 import { forgetSignedOutAccount } from "../../access/sign-out"
 import { groupsAs, SESSION as ACCOUNT } from "../../group-shell/testing"
 import { refusal } from "../../players/test-support"
+import { sessionQuery } from "../../sessions/session-queries"
 import { createDeviceCommandQueue } from "../adapters/device-command-queue"
 import { holdNotices, keptCommands, sendBeforeLeaving, sendLeftCommands } from "./kept-commands"
-import { PLACE, PLAYERS } from "./testing"
+import { matchQuery } from "./match-queries"
+import { matchWith, PLACE, PLAYERS, SESSION } from "./testing"
 
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 vi.mock("../../../lib/auth-client", () => ({ authClient: auth }))
 
 const ACCOUNT_ID = ACCOUNT.user.id
 
+const opened: QueryClient[] = []
+
+afterEach(() => {
+  opened.splice(0).forEach((client) => client.clear())
+  toast.dismiss()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
 function openApp(accountId = ACCOUNT_ID): QueryClient {
   const client = new QueryClient()
+  opened.push(client)
   const account = { ...ACCOUNT.user, id: accountId }
   client.setQueryData(ACCESS_QUERY_KEY, { status: "signed_in", account, groups: groupsAs("admin") })
   auth.getSession.mockResolvedValue({ data: { ...ACCOUNT, user: account }, error: null })
@@ -44,6 +57,18 @@ test("go away with the data of the account", () => {
   expect(keptCommands(client, PLACE, ACCOUNT_ID)).not.toBe(commands)
 })
 
+test("take along the day of the game", async () => {
+  vi.stubGlobal("indexedDB", new IDBFactory())
+  const client = openApp()
+  client.setQueryData(matchQuery(PLACE).queryKey, received(matchWith([])))
+  client.setQueryData(sessionQuery(PLACE.slug, PLACE.sessionId).queryKey, { ...SESSION, changeover: null })
+  const commands = keptCommands(client, PLACE, ACCOUNT_ID)
+  await vi.waitFor(() => expect(commands.getQueueStatus()).toBe("ready"))
+  commands.submit({ type: "goal", playerId: PLAYERS.ANA.id, isPenalty: false })
+
+  expect(commands.getOutbox().unsent).toMatchObject([{ gameStartsAt: SESSION.startsAt }])
+})
+
 describe("before the account leaves", () => {
   const goal: MatchCommand = { type: "goal", clientEventId: "99999999-9999-4999-8999-000000000101", playedS: 60, seenPauses: [], playerId: PLAYERS.ANA.id, isPenalty: false }
   const mark = () => createDeviceCommandQueue({ accountId: ACCOUNT_ID, ...PLACE }).append({ command: goal, givenAtMs: 0, givenAtWallMs: Date.now() })
@@ -61,12 +86,6 @@ describe("before the account leaves", () => {
       throw new TypeError("Failed to fetch")
     })
     answer = () => refusal(409, "match_not_running", "Essa partida já acabou.")
-  })
-
-  afterEach(() => {
-    toast.dismiss()
-    vi.unstubAllGlobals()
-    vi.restoreAllMocks()
   })
 
   async function leaveWithRefusal() {

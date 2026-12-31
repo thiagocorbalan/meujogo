@@ -7,6 +7,8 @@ export type GivenCommand = {
   readonly givenAtMs: number
   /** The same by the clock on the wall of the device, which is all that there is to tell how old it is. */
   readonly givenAtWallMs: number
+  /** By which the person knows the game, when it was known at the tap. */
+  readonly gameStartsAt?: string | undefined
 }
 
 export type QueuedCommand = GivenCommand & {

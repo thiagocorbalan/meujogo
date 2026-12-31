@@ -5,7 +5,7 @@ import { isSessionOver, SESSION_OVER_TEXT } from "../../../lib/api-client"
 import type { NightSquad } from "../../lineup/squad"
 import { heldText, toSendText } from "../../connection/connection-view"
 import { shortDay } from "../../sessions/game-clock"
-import { EXPIRED } from "../application/command-sender"
+import type { RejectedCommand } from "../application/command-queue"
 import type { ReceivedMatch } from "../application/match-gateway"
 import type { Rejection } from "../application/refused-commands"
 import type { SendingStop } from "../application/sending-stops"
@@ -41,6 +41,24 @@ export function tellEmptied(matchId: string, { hasSent }: { hasSent: boolean }):
   if (hasSent) toastNotice("Lances enviados.")
 }
 
+/** How many each notice counts, by its game. */
+const expired = new Map<string, number>()
+
+/** One for each game, which counts what comes from its other matches while it is on the screen. */
+export function tellExpired(sessionId: string, commands: readonly RejectedCommand[]): void {
+  const id = `expired ${sessionId}`
+  const isShown = toast.getToasts().some((shown) => shown.id === id)
+  const count = commands.length + (isShown ? (expired.get(id) ?? 0) : 0)
+  expired.set(id, count)
+  toastFailure(expiredText(count, gameDayOf(commands)), { id })
+}
+
+/** One kept without its game has the day of the tap, which after midnight is the next one. */
+function gameDayOf(commands: readonly RejectedCommand[]): string {
+  const known = commands.find(({ gameStartsAt }) => gameStartsAt !== undefined)?.gameStartsAt
+  return shortDay(known ?? new Date(Math.min(...commands.map(({ givenAtWallMs }) => givenAtWallMs))).toISOString())
+}
+
 /** Without the match, there is nobody to name. */
 export function tellRejection(match: ReceivedMatch | null, { error, commands }: Rejection, squad?: NightSquad): string | number {
   return toastFailure(textOf(match, { error, commands }, squad))
@@ -49,9 +67,6 @@ export function tellRejection(match: ReceivedMatch | null, { error, commands }: 
 function textOf(match: ReceivedMatch | null, { error, commands: rejected }: Rejection, squad?: NightSquad): string {
   const commands = rejected.map(({ command }) => command)
   const [first] = commands
-  if (error.code === EXPIRED) {
-    return expiredText(commands.length, shortDay(new Date(Math.min(...rejected.map((one) => one.givenAtWallMs))).toISOString()))
-  }
   const known = match && { ...match, people: [...match.people, ...(squad?.players ?? [])] }
   if (error.code === "match_not_running") return rejectedText(known, commands, "A partida já tinha acabado.")
   if (!first || commands.length > 1 || !known) return rejectedText(known, commands, first ? reasonOf({ command: first, error }) : "")

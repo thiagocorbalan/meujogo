@@ -71,10 +71,12 @@ describe.each([
 
 describe("what is on the device", () => {
   test("is still there for the app opened again, as it was given", async () => {
+    const ofGame = given(goal, { gameStartsAt: "2026-11-10T23:00:00.000Z" })
+    await createDeviceCommandQueue(OWNER).append(ofGame)
     await createDeviceCommandQueue(OWNER).append(given())
     const { pending } = await createDeviceCommandQueue(OWNER).read()
 
-    expect(pending).toMatchObject([given()])
+    expect(pending).toEqual([{ ...ofGame, key: 1 }, { ...given(), key: 2 }])
   })
 
   test.each<[string, Partial<QueueOwner>]>([

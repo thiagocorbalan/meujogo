@@ -77,6 +77,7 @@ export const newRecordSchema = z.strictObject({
   command: commandSchema,
   givenAtMs: z.number(),
   givenAtWallMs: z.number(),
+  gameStartsAt: z.iso.datetime().optional(),
   /** `null` until the server says that it does not hold. */
   refusalCode: codeSchema.nullable(),
 })
@@ -90,8 +91,8 @@ export function recordOf(stored: unknown): CommandRecord | null {
   return recordSchema.safeParse(stored).data ?? null
 }
 
-export function queuedOf({ key, command, givenAtMs, givenAtWallMs }: CommandRecord): QueuedCommand {
-  return { key, command, givenAtMs, givenAtWallMs }
+export function queuedOf({ key, command, givenAtMs, givenAtWallMs, gameStartsAt }: CommandRecord): QueuedCommand {
+  return { key, command, givenAtMs, givenAtWallMs, gameStartsAt }
 }
 
 export function rejectedOf(record: CommandRecord): RejectedCommand | null {

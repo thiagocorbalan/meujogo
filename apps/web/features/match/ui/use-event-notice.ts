@@ -15,6 +15,15 @@ type EventNoticeOptions = {
   capabilities: Pick<MatchCapabilities, "outlivesScreen">
 }
 
+/** Of every match, what was told as done. */
+const told = new Set<Notice>()
+
+/** For when what they tell turns out to be waiting: none of them stays, nor acts on a tap on its way out. */
+export function withdrawEventNotices(): void {
+  told.forEach((notice) => toast.dismiss(notice))
+  told.clear()
+}
+
 /** Tells what was recorded, with a way back for as long as the event can still be undone. */
 export function useEventNotice({ match: { undoableEventId }, submit, capabilities: { outlivesScreen } }: EventNoticeOptions) {
   const offered = useRef<{ eventId: string; notice: Notice } | null>(null)
@@ -29,7 +38,8 @@ export function useEventNotice({ match: { undoableEventId }, submit, capabilitie
   function offerUndo({ eventId, text, undoneText, icon }: Told, settled: Settled, id?: Notice): Notice {
     if (offered.current && offered.current.eventId !== eventId) toast.dismiss(offered.current.notice)
     const options = { icon, id, settleMs: DOUBLE_TAP_MS }
-    const notice = toastUndo(text, () => undo(eventId, undoneText, icon), options)
+    const notice = toastUndo(text, () => (told.has(notice) ? undo(eventId, undoneText, icon) : undefined), options)
+    told.add(notice)
     offered.current = { eventId, notice }
     dismissOnLeave(notice)
     return dismissOnFailure(notice, settled)
@@ -44,6 +54,7 @@ export function useEventNotice({ match: { undoableEventId }, submit, capabilitie
 
   function tell(text: string, icon: string, settled: Settled, id?: Notice): Notice {
     const notice = toastNotice(text, { icon, id })
+    told.add(notice)
     dismissOnLeave(notice)
     return dismissOnFailure(notice, settled)
   }
@@ -53,11 +64,11 @@ export function useEventNotice({ match: { undoableEventId }, submit, capabilitie
 
 /** Takes away the notices with the screen, when what they tell goes away with it too. */
 function useNoticesOfScreen(outlivesScreen: boolean) {
-  const told = useRef(new Set<Notice>())
+  const ofScreen = useRef(new Set<Notice>())
   const hasLeft = useRef(false)
 
   useEffect(() => {
-    const notices = told.current
+    const notices = ofScreen.current
     hasLeft.current = false
     return () => {
       if (outlivesScreen) return
@@ -66,7 +77,7 @@ function useNoticesOfScreen(outlivesScreen: boolean) {
     }
   }, [outlivesScreen])
 
-  return { hasLeft: () => hasLeft.current, dismissOnLeave: (notice: Notice) => void told.current.add(notice) }
+  return { hasLeft: () => hasLeft.current, dismissOnLeave: (notice: Notice) => void ofScreen.current.add(notice) }
 }
 
 function dismissOnFailure(notice: Notice, settled: Settled): Notice {

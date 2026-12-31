@@ -11,6 +11,7 @@ import type { SendingStop } from "../application/sending-stops"
 import { reasonOf } from "./failure-notice"
 import { toAppError } from "./match-errors"
 import { expiredText, failureText, rejectedText, toSendText } from "./match-texts"
+import { withdrawEventNotices } from "./use-event-notice"
 
 export function tellNotKept(): void {
   toastFailure("O lance não foi registrado. Este aparelho não conseguiu guardar.")
@@ -23,8 +24,12 @@ const stopIdOf = (matchId: string) => `unsent ${matchId}`
 export function tellStop(matchId: string, { error, pending: { length: count }, isRepeated }: SendingStop): void {
   const reason = toAppError(error)
   // Read by the other account, which cannot know that there is something of this one.
-  if (reason instanceof AccountChangedError) return warnMaybeSaved()
+  if (reason instanceof AccountChangedError) {
+    withdrawEventNotices()
+    return warnMaybeSaved()
+  }
   if (count === 0 || isRepeated) return
+  if (isSessionOver(reason)) withdrawEventNotices()
   const text = isSessionOver(reason) ? `${toSendText(count)}. ${SESSION_OVER_TEXT}` : `Sem conexão · ${toSendText(count)}`
   toastFailure(text, { id: stopIdOf(matchId) })
 }

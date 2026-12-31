@@ -60,7 +60,7 @@ export type {
   GoalkeepersOnField,
   GoalkeepersOnFieldInput,
 } from "./goalkeepers/goalkeepers-on-field.ts"
-export { goalkeeperSlots, teamDefendedBy } from "./goalkeepers/slots.ts"
+export { goalkeeperSlots, isSameSlot, teamDefendedBy } from "./goalkeepers/slots.ts"
 export type {
   FieldSide,
   GoalkeeperAssignment,

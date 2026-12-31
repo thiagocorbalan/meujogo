@@ -1,7 +1,5 @@
-import type { GoalkeeperRequest } from "@meujogo/engines"
+import { isSameSlot, type GoalkeeperRequest } from "@meujogo/engines"
 import type { Setup } from "./ports/setup-store.js"
-
-type Slot = GoalkeeperRequest["slot"]
 
 /** The goalkeepers have no order, and each goal has one at most. */
 export function isSameSetup(one: Setup, other: Setup): boolean {
@@ -26,9 +24,4 @@ function isSameGoalkeeper(
     one.playerId === other.playerId &&
     one.replacementId === other.replacementId
   )
-}
-
-export function isSameSlot(one: Slot, other: Slot): boolean {
-  if ("side" in one) return "side" in other && one.side === other.side
-  return "teamId" in other && one.teamId === other.teamId
 }

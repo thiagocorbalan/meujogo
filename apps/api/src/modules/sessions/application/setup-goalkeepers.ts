@@ -1,6 +1,7 @@
 import {
   assignGoalkeepers,
   goalkeeperSlots,
+  isSameSlot,
   type AssignGoalkeepersInput,
   type AssignmentRefused,
   type FieldTeams,
@@ -118,9 +119,4 @@ function errorOf(
     `goalkeepers.${String(index)}.${REFUSED_FIELDS[refusal]}`,
     isOldTeam ? "team_gone" : refusal
   )
-}
-
-function isSameSlot(one: GoalkeeperSlot, other: GoalkeeperSlot): boolean {
-  if ("side" in one) return "side" in other && one.side === other.side
-  return "teamId" in other && one.teamId === other.teamId
 }

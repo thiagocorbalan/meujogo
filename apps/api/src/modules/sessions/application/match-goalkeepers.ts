@@ -1,14 +1,15 @@
-import type {
-  GoalkeeperAssignment,
-  GoalkeeperRequest,
-  GoalkeeperSlot,
+import {
+  isSameSlot,
+  type GoalkeeperAssignment,
+  type GoalkeeperRequest,
+  type GoalkeeperSlot,
 } from "@meujogo/engines"
 import type { MatchTeams } from "../domain/match.js"
 import type { Session, SessionConfig } from "../domain/session.js"
 import type { Roster } from "./ports/attendance-roster.js"
 import type { Participant } from "./ports/match-store.js"
 import type { SetupReader, SetupWriter } from "./ports/setup-store.js"
-import { isSameSetup, isSameSlot } from "./same-setup.js"
+import { isSameSetup } from "./same-setup.js"
 import { sessionPlayersOf } from "./session-players.js"
 import type { SessionRef } from "./session-ref.js"
 import { currentGoalkeepers } from "./setup-goalkeepers.js"

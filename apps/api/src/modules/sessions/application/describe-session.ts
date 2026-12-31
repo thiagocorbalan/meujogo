@@ -55,7 +55,6 @@ export class DescribeSession {
   async execute(
     groupId: string,
     session: Session,
-    // Before the first read: whoever has two answers keeps the later one, which must not know less.
     serverNow = this.now()
   ): Promise<SessionDescription> {
     const ref = { groupId, sessionId: session.id }

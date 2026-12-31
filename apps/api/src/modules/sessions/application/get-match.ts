@@ -119,11 +119,9 @@ export class GetMatch {
     if (!session) throw new NotFoundError()
     const roster = await this.rosters.read(ref)
     const saved = await this.setups.readSetup(ref)
-    // Before the match: read after its end, nobody would be on the field of a running one.
     const participations = await this.matches.listParticipations(ref)
     const match = await this.matches.findMatch(ref)
     if (!match) throw new NotFoundError()
-    // After the match: read before its end, the last goal would be missing from an ended one.
     const events = await this.events.listEvents(ref)
     const matches = await this.matches.listMatches(ref)
     return {

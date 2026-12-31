@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { ReactNode, Ref } from "react"
 import { useRouter } from "next/navigation"
 import type { Match, MatchTeam } from "@meujogo/shared"
 import { HeaderButton, ImmersiveBlock, ImmersiveHeader } from "@meujogo/ui/components/mj/header"
@@ -44,14 +44,34 @@ export function MatchHeader({ groupName, parentPath, number, session, action }: 
   )
 }
 
-export function MatchMenu({ sessionPath }: { sessionPath: string }) {
+type MatchMenuProps = {
+  sessionPath: string
+  /** Missing while nobody can be changed. */
+  onSubstitute?: () => void
+  /** Missing also in a game without goalkeepers. */
+  onChangeGoalkeeper?: () => void
+  triggerRef?: Ref<HTMLButtonElement>
+}
+
+export function MatchMenu({ sessionPath, onSubstitute, onChangeGoalkeeper, triggerRef }: MatchMenuProps) {
   const router = useRouter()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
+        ref={triggerRef}
         render={<HeaderButton tone="immersive" icon={iconPath("more-vertical")} label="Mais opções" />}
       />
       <DropdownMenuContent align="end" className="min-w-44">
+        {onSubstitute ? (
+          <DropdownMenuItem className="min-h-11" onClick={onSubstitute}>
+            Substituir jogador
+          </DropdownMenuItem>
+        ) : null}
+        {onChangeGoalkeeper ? (
+          <DropdownMenuItem className="min-h-11" onClick={onChangeGoalkeeper}>
+            Trocar goleiro
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem className="min-h-11" onClick={() => router.push(sessionPath)}>
           Ver a sessão
         </DropdownMenuItem>

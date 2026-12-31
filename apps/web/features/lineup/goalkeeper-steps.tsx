@@ -1,0 +1,124 @@
+import type { ReactNode } from "react"
+import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
+import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
+import { PlayerPicker, type PickerSection } from "@meujogo/ui/components/mj/player-picker"
+import { Button } from "@meujogo/ui/components/ui/button"
+import type { GoalkeeperSlot } from "@meujogo/shared"
+import { useSettled } from "../../lib/use-settled"
+import { SheetStep } from "../forms/sheet-step"
+import { isAmong, nameAmong } from "./who-comes-in"
+
+/** One of the two goals of a match. */
+export type GoalOption = {
+  /** The side or the id of the team. */
+  readonly key: string
+  readonly label: string
+  readonly slot: GoalkeeperSlot
+  /** Missing when the goal is empty. */
+  readonly keeper?: { readonly id: string; readonly name: string }
+}
+
+export type GoalkeeperChange = {
+  readonly goal: GoalOption
+  readonly inPlayerId: string
+  readonly replacementPlayerId?: string
+}
+
+export type GoalkeeperDraft = { readonly goalKey?: string; readonly inPlayerId?: string }
+
+type GoalkeeperStepsProps = {
+  draft: GoalkeeperDraft
+  onDraft: (draft: GoalkeeperDraft) => void
+  goals: readonly GoalOption[]
+  candidatesFor: (goal: GoalOption) => readonly PickerSection[]
+  /** Who can take the line in the place of that player. `null` for who does not leave it. */
+  replacementsFor: (goal: GoalOption, inPlayerId: string) => readonly PickerSection[] | null
+  /** Whether the team can go on with one less in the line. */
+  canPlayShort: boolean
+  isSaving: boolean
+  /** Why it was not saved. */
+  failure?: ReactNode
+  onSubmit: (change: GoalkeeperChange) => void
+}
+
+export type GoalkeeperStep = "goalkeeper" | "replacement"
+
+/** Goes back by itself when who was chosen can no longer go to the goal. */
+export function goalkeeperStepOf({
+  draft: { goalKey, inPlayerId },
+  goals,
+  candidatesFor,
+}: Pick<GoalkeeperStepsProps, "draft" | "goals" | "candidatesFor">): GoalkeeperStep {
+  const goal = goals.find(({ key }) => key === goalKey)
+  return goal && inPlayerId !== undefined && isAmong(candidatesFor(goal), inPlayerId) ? "replacement" : "goalkeeper"
+}
+
+/** Which goal, who goes to it and, for who leaves the line, who takes their place. */
+export function GoalkeeperSteps(props: GoalkeeperStepsProps) {
+  const { draft, onDraft, goals, candidatesFor, replacementsFor, canPlayShort, isSaving, failure, onSubmit } = props
+  const goal = goals.find(({ key }) => key === draft.goalKey)
+  const settled = useSettled(`${draft.goalKey ?? ""} ${goalkeeperStepOf(props)}`)
+  const { inPlayerId } = draft
+
+  function choose(chosen: GoalOption, playerId: string): void {
+    if (replacementsFor(chosen, playerId)) onDraft({ ...draft, inPlayerId: playerId })
+    else onSubmit({ goal: chosen, inPlayerId: playerId })
+  }
+
+  // The keys mount each step again, and its title takes the focus.
+  if (goal && inPlayerId !== undefined && goalkeeperStepOf(props) === "replacement") {
+    const inName = nameAmong(candidatesFor(goal), inPlayerId)
+    return (
+      <SheetStep key="replacement" title="Quem entra na linha?" description={`${inName} vai para o gol`}>
+        {failure}
+        <PlayerPicker
+          label="Quem entra na linha?"
+          sections={replacementsFor(goal, inPlayerId) ?? []}
+          emptyMessage="Não tem mais ninguém disponível."
+          disabled={isSaving}
+          onChoose={settled((replacementPlayerId) => onSubmit({ goal, inPlayerId, replacementPlayerId }))}
+        />
+        {canPlayShort ? (
+          <ListGroup>
+            <ListRow
+              height="auto"
+              title="Ninguém"
+              meta="O time fica com um a menos na linha."
+              disabled={isSaving}
+              onClick={settled(() => onSubmit({ goal, inPlayerId }))}
+            />
+          </ListGroup>
+        ) : null}
+        <Button variant="ghost" disabled={isSaving} onClick={() => onDraft({ goalKey: goal.key })}>
+          Voltar
+        </Button>
+      </SheetStep>
+    )
+  }
+  return (
+    <SheetStep
+      key="goalkeeper"
+      title="Quem vai para o gol?"
+      description={goal?.keeper ? `Sai ${goal.keeper.name}` : undefined}
+    >
+      <ChoiceField
+        label="Qual gol?"
+        options={goals.map(({ key, label }) => ({ value: key, label }))}
+        value={goal?.key}
+        onChange={(goalKey) => onDraft({ goalKey })}
+        disabled={isSaving}
+      />
+      {failure}
+      {goal ? (
+        <PlayerPicker
+          key={goal.key}
+          label="Quem vai para o gol?"
+          sections={candidatesFor(goal)}
+          emptyMessage="Não tem mais ninguém disponível."
+          disabled={isSaving}
+          onChoose={settled((playerId) => choose(goal, playerId))}
+        />
+      ) : null}
+    </SheetStep>
+  )
+}

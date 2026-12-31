@@ -211,6 +211,28 @@ describe("DrizzlePlayerRegistry (RN-002)", () => {
   })
 })
 
+describe("DrizzlePlayerRegistry: an injury that did not happen", () => {
+  const injury = {
+    ...{ groupId: "group_1", playerId: "player_1", sessionId: "session_1" },
+    injuredAt: AT,
+  }
+
+  it.each([
+    ["still open", [[null]], true],
+    ["already over", [["2026-12-30 12:00:00+00"]], false],
+    ["not there", [], false],
+  ])("is erased, and tells whether it was %s", async (_what, rows, isOpen) => {
+    const { db, queries } = databaseAnswering(() => rows)
+    await expect(
+      new DrizzlePlayerRegistry(db).eraseInjury(injury)
+    ).resolves.toBe(isOpen)
+    expect(queries[0]?.text).toMatch(/^delete from "player_injury" where/)
+    expect(queries[0]?.params).toEqual([
+      ...["group_1", "player_1", "session_1", AT.toISOString()],
+    ])
+  })
+})
+
 describe("DrizzleAccountAttendance (RN-239)", () => {
   it("locks in the same order as everyone, and erases only what is of the account", async () => {
     const { db, queries } = databaseAnswering((text) =>

@@ -35,11 +35,15 @@ export interface MissingGoalkeeper {
   readonly fallbacks: GoalkeeperFallbacks
 }
 
-export interface SetupView {
-  readonly vestSet: readonly VestColor[]
+/** Who defends each goal in a match, and who can defend the ones without anybody. */
+export interface GoalsView {
   readonly goalkeepers: readonly ChosenGoalkeeper[]
   readonly missingGoalkeepers: readonly MissingGoalkeeper[]
   readonly availableGoalkeepers: readonly RosterPlayer[]
+}
+
+export interface SetupView extends GoalsView {
+  readonly vestSet: readonly VestColor[]
   readonly firstMatch: FieldTeams | null
 }
 
@@ -58,18 +62,30 @@ export function describeSetup({
   // The teams may have been saved again between the two reads.
   const setup =
     saved && areTeamsOfSession(saved.firstMatch, roster) ? saved : null
-  const firstMatch = setup?.firstMatch ?? null
+  return {
+    vestSet,
+    ...describeGoals(setup, roster, config),
+    firstMatch: setup?.firstMatch ?? null,
+  }
+}
+
+/** Without a match, nobody knows yet who could stand in for a goalkeeper. */
+export function describeGoals(
+  setup: Setup | null,
+  roster: Roster,
+  config: Pick<SessionConfig, "goalkeeperMode">
+): GoalsView {
+  const match = setup?.firstMatch ?? null
   const { assignments, missing } = setup
     ? currentGoalkeepers(setup, roster, config)
     : { assignments: [], missing: slotsOf(roster, config) }
-  const players = sessionPlayersOf(roster.players, config, firstMatch)
+  const players = sessionPlayersOf(roster.players, config, match)
   return {
-    vestSet,
     goalkeepers: describeGoalkeepers(assignments, roster),
     missingGoalkeepers: missing.map((slot) => ({
       slot,
-      fallbacks: firstMatch
-        ? goalkeeperFallbacks({ slot, match: firstMatch, players, assignments })
+      fallbacks: match
+        ? goalkeeperFallbacks({ slot, match, players, assignments })
         : NO_FALLBACKS,
     })),
     availableGoalkeepers: roster.players.filter(
@@ -77,7 +93,6 @@ export function describeSetup({
         players[index]?.situation === "available_goalkeeper" &&
         !assignments.some(({ playerId }) => playerId === id)
     ),
-    firstMatch,
   }
 }
 

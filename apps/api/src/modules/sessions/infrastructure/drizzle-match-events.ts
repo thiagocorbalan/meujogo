@@ -18,6 +18,7 @@ import type {
 } from "../application/ports/match-event-store.js"
 import type { MatchRef } from "../application/ports/match-store.js"
 import type { SessionRef } from "../application/session-ref.js"
+import type { SquadRecord } from "../domain/squad-record.js"
 
 const recordedSchema = z.object({
   clientEventId: z.string(),
@@ -45,13 +46,55 @@ const eventSchema = z.discriminatedUnion("type", [
     relatedPlayerId: z.string().nullable(),
     result: z.enum(["saved", "off_target"]),
   }),
+  recordedSchema.extend({
+    type: z.literal("substitution"),
+    relatedPlayerId: z.string(),
+    reason: z.enum(["fatigue", "rotation", "none"]),
+    isTemporary: z.boolean(),
+  }),
+  recordedSchema.extend({
+    type: z.literal("injury"),
+    relatedPlayerId: z.string().nullable(),
+  }),
+  recordedSchema.extend({
+    type: z.literal("goalkeeper_change"),
+    relatedPlayerId: z.string().nullable(),
+    slot: z.union([
+      z.object({ side: z.enum(["a", "b"]) }),
+      z.object({ teamId: z.string() }),
+    ]),
+    replacementPlayerId: z.string().nullable(),
+    isBetweenMatches: z.boolean(),
+  }),
 ])
+
+const placeSchema = z.object({
+  answer: z.enum(["confirmed", "queued", "injured", "declined"]).nullable(),
+  queuePosition: z.number().nullable(),
+  teamId: z.string().nullable(),
+})
+
+const squadRecordSchema = z.object({
+  places: z.array(
+    z.object({
+      sessionId: z.string(),
+      playerId: z.string(),
+      before: placeSchema,
+      after: placeSchema,
+      previousTeamSize: z.number().nullable(),
+    })
+  ),
+  injuredAt: z.coerce.date().nullable(),
+})
 
 /** The table also has types that are not read here, and none of them may pass for another. */
 const READ_TYPES = [
   "goal",
   "own_goal",
   "missed_penalty",
+  "substitution",
+  "injury",
+  "goalkeeper_change",
 ] as const satisfies readonly MatchEvent["type"][]
 
 const scoringSchema = z.object({
@@ -97,10 +140,31 @@ export class DrizzleMatchEvents implements MatchEventReader, MatchEventWriter {
     return byMatch
   }
 
+  async hasEvent(ref: SessionRef, eventId: string): Promise<boolean> {
+    const rows = await this.db
+      .select({ id: matchEvent.id })
+      .from(matchEvent)
+      .where(and(isInSession(ref), eq(matchEvent.clientEventId, eventId)))
+      .limit(1)
+    return rows.length > 0
+  }
+
+  async readSquadRecord(
+    ref: MatchRef,
+    eventId: string
+  ): Promise<SquadRecord | null> {
+    const [found] = await this.db
+      .select({ payload: matchEvent.payload })
+      .from(matchEvent)
+      .where(and(isInMatch(ref), eq(matchEvent.clientEventId, eventId)))
+    const squad = found?.payload["squad"]
+    return squad === undefined ? null : squadRecordSchema.parse(squad)
+  }
+
   async recordEvent(
     { groupId, sessionId, matchId }: MatchRef,
     event: MatchEvent,
-    { recordedBy, recordedAt, replaces }: EventRecord
+    { recordedBy, recordedAt, replaces, squad }: EventRecord
   ): Promise<void> {
     const { clientEventId, type, minuteS, teamId, playerId, relatedPlayerId } =
       event
@@ -116,7 +180,11 @@ export class DrizzleMatchEvents implements MatchEventReader, MatchEventWriter {
         teamId,
         playerId,
         relatedPlayerId,
-        payload: { ...payloadOf(event), ...(replaces && { replaces }) },
+        payload: {
+          ...payloadOf(event),
+          ...(replaces && { replaces }),
+          ...(squad && { squad }),
+        },
         createdBy: recordedBy,
         createdAt: recordedAt,
       })
@@ -206,6 +274,14 @@ function payloadOf(event: MatchEvent): Readonly<Record<string, unknown>> {
       return {}
     case "missed_penalty":
       return { result: event.result }
+    case "substitution":
+      return { reason: event.reason, isTemporary: event.isTemporary }
+    case "injury":
+      return {}
+    case "goalkeeper_change": {
+      const { slot, replacementPlayerId, isBetweenMatches } = event
+      return { slot, replacementPlayerId, isBetweenMatches }
+    }
   }
 }
 

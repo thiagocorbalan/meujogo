@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { rankScorers, type Score } from "@meujogo/engines"
 import { EXAMPLE_MATCH } from "@meujogo/engines/testing"
 import {
@@ -356,7 +357,7 @@ describe("POST /events", () => {
       pauses: [],
     })
     store.tables.participations.push(
-      ...stays.map((stay) => ({ ...ref, ...stay }))
+      ...stays.map((stay) => ({ id: randomUUID(), ...ref, ...stay }))
     )
     const MATCH = `/matches/${UNKNOWN_ID}`
 

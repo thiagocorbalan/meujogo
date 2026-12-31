@@ -2,6 +2,7 @@ import {
   canFormTeam,
   changeoverEnd,
   suggestNextMatch,
+  type FieldTeams,
   type GoalkeeperSlot,
   type NextMatch,
 } from "@meujogo/engines"
@@ -9,6 +10,7 @@ import { VEST_PALETTE, comparableVestName } from "@meujogo/shared"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import { hasMinimumRole, type GroupRole } from "../../../kernel/group-role.js"
 import type { ReadSnapshot } from "../../../kernel/read-snapshot.js"
+import { InvalidMatchRequestError } from "../domain/match-errors.js"
 import { lastFinishedAtOf } from "../domain/match.js"
 import { hasMatchToCome } from "../domain/new-team.js"
 import type { NextMatchStep } from "../domain/next-match.js"
@@ -23,17 +25,14 @@ import {
   type BetweenMatches,
   type BetweenMatchesReader,
 } from "./between-matches.js"
-import type {
-  Roster,
-  RosterPlayer,
-  RosterTeam,
-} from "./ports/attendance-roster.js"
+import type { RosterPlayer, RosterTeam } from "./ports/attendance-roster.js"
 import type { SessionFinder } from "./ports/session-finder.js"
 import type { SetupReader } from "./ports/setup-store.js"
 import type { VestSetReader } from "./ports/vest-set-reader.js"
 import type { SessionRef } from "./session-ref.js"
 import { queueOf, valueOf } from "./session-roster.js"
-import { currentGoalkeepers } from "./setup-goalkeepers.js"
+import { teamOutsideSession } from "./setup-goalkeepers.js"
+import { describeGoals, type GoalsView } from "./setup-view.js"
 import { coloredTeam } from "./team-vests.js"
 
 export interface NextMatchView {
@@ -61,6 +60,8 @@ export interface NextMatchView {
     readonly players: readonly RosterPlayer[]
   } | null
   readonly missingGoalkeeperSlots: readonly GoalkeeperSlot[]
+  /** Of the teams that were asked for or, without them, of the suggestion. */
+  readonly goals: GoalsView | null
   readonly changeoverEndsAt: Date | null
   readonly serverNow: Date
 }
@@ -77,24 +78,43 @@ export class GetNextMatch {
 
   async execute({
     role,
+    teams,
     ...ref
-  }: SessionRef & { readonly role: GroupRole }): Promise<NextMatchView> {
+  }: SessionRef & {
+    readonly role: GroupRole
+    readonly teams?: FieldTeams | undefined
+  }): Promise<NextMatchView> {
     // Before the first read: whoever has two answers keeps the later one, which must not know less.
     const serverNow = this.now()
-    const read = await this.snapshot.inSnapshot(() => this.read(ref, role))
+    const read = await this.snapshot.inSnapshot(() =>
+      this.read(ref, role, teams)
+    )
     return { ...read, serverNow }
   }
 
   private async read(
     ref: SessionRef,
-    role: GroupRole
+    role: GroupRole,
+    asked: FieldTeams | undefined
   ): Promise<Omit<NextMatchView, "serverNow">> {
     const session = await this.sessions.find(ref)
     if (!session) throw new NotFoundError()
     const between = await this.between.read(ref, session)
     const { roster, matches, step } = between
+    const goneTeam = asked && teamOutsideSession(asked, roster)
+    if (goneTeam) throw new InvalidMatchRequestError(goneTeam)
     const next = between.awaitsNextMatch ? suggestionOf(session, between) : null
     const teamsById = byId(roster.teams)
+    const saved = next && (await this.setups.readSetup(ref))
+    const goalsOf = ({ teamAId, teamBId }: FieldTeams) =>
+      describeGoals(
+        {
+          firstMatch: { teamAId, teamBId },
+          goalkeepers: saved?.goalkeepers ?? [],
+        },
+        roster,
+        session.config
+      )
     return {
       step,
       lastMatchId: matches.at(-1)?.id ?? null,
@@ -111,8 +131,9 @@ export class GetNextMatch {
         ? await this.offerTeam(ref, session, between)
         : null,
       missingGoalkeeperSlots: next
-        ? await this.listMissingGoalkeepers(ref, session, roster, next)
+        ? goalsOf(next).missingGoalkeepers.map(({ slot }) => slot)
         : [],
+      goals: next && goalsOf(asked ?? next),
       changeoverEndsAt: next && changeoverEndOf(session, between),
     }
   }
@@ -154,23 +175,6 @@ export class GetNextMatch {
         players: queue.slice(0, fieldPlayersPerTeam),
       }
     )
-  }
-
-  private async listMissingGoalkeepers(
-    ref: SessionRef,
-    { config }: Session,
-    roster: Roster,
-    { teamAId, teamBId }: NextMatch
-  ): Promise<readonly GoalkeeperSlot[]> {
-    const saved = await this.setups.readSetup(ref)
-    return currentGoalkeepers(
-      {
-        firstMatch: { teamAId, teamBId },
-        goalkeepers: saved?.goalkeepers ?? [],
-      },
-      roster,
-      config
-    ).missing
   }
 }
 

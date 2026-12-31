@@ -19,6 +19,7 @@ export interface Participant {
 }
 
 export interface Participation extends Participant {
+  readonly id: string
   /** In seconds of played time, as when the player left. */
   readonly enteredAtS: number
   /** `null` while on the field. */
@@ -37,6 +38,13 @@ export interface NewMatch extends MatchTeams {
   readonly number: number
   readonly startedAt: Date
   readonly participants: readonly Participant[]
+}
+
+export interface ParticipationChanges {
+  readonly removedIds: readonly string[]
+  /** Who left the field, or came back when `leftAtS` is `null`. */
+  readonly changed: readonly Pick<Participation, "id" | "leftAtS">[]
+  readonly entered: readonly (Participant & Pick<Participation, "enteredAtS">)[]
 }
 
 export interface MatchEnd {
@@ -61,6 +69,10 @@ export interface MatchWriter {
   settleMatch(ref: MatchRef, advancingTeamId: string | null): Promise<void>
   /** As if nobody had ended it. */
   reopenMatch(ref: MatchRef): Promise<void>
-  /** Of who is still on the field. */
+  saveParticipations(
+    ref: MatchRef,
+    changes: ParticipationChanges
+  ): Promise<void>
+  /** Of who is still on the field. Whoever entered after `leftAtS` leaves at once. */
   closeParticipations(ref: MatchRef, leftAtS: number): Promise<void>
 }

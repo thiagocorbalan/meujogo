@@ -7,8 +7,7 @@ import {
   type Score,
 } from "../domain/match.js"
 import type { LockedMatch } from "./locked-match-loader.js"
-import { toClock } from "./match-clock.js"
-import type { MatchCloser } from "./match-closer.js"
+import type { MatchCloser, MatchToClose } from "./match-closer.js"
 import type { Roster, RosterReader } from "./ports/attendance-roster.js"
 import type { MatchReader, MatchRef, MatchWriter } from "./ports/match-store.js"
 import type { RotationWriter } from "./ports/rotation-store.js"
@@ -25,7 +24,11 @@ export class CorrectedResult {
 
   async settle(
     ref: MatchRef,
-    { match, state }: Pick<LockedMatch, "match" | "state">,
+    {
+      session,
+      match,
+      state,
+    }: Pick<LockedMatch, "match" | "state"> & Pick<MatchToClose, "session">,
     corrected: readonly MatchEvent[]
   ): Promise<void> {
     if (match.endedAt === null) return
@@ -43,7 +46,7 @@ export class CorrectedResult {
     if (status === "finished") {
       await this.writer.settleMatch(ref, null)
       const endedAt = match.endedAt.getTime()
-      await this.closer.close(ref, { clock: toClock(match), endedAt, roster })
+      await this.closer.close(ref, { session, match, endedAt, roster })
     }
   }
 

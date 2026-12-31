@@ -76,6 +76,14 @@ export function requireStartable(
   if (teamAId === teamBId) throw new SameTeamError()
 }
 
+export function requireBetweenMatches(
+  { status }: Pick<Session, "status">,
+  matches: readonly MatchSummary[]
+): void {
+  if (status !== "in_progress") throw new InvalidTransitionError()
+  if (openMatchOf(matches)) throw new MatchInProgressError()
+}
+
 /** A team may play short, but not without anybody. */
 export function requirePlayersInTeams(
   teams: readonly { readonly name: string; readonly size: number }[]

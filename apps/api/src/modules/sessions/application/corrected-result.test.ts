@@ -37,6 +37,7 @@ beforeEach(() => {
     endMatch: unexpected,
     settleMatch: unexpected,
     reopenMatch: unexpected,
+    saveParticipations: unexpected,
     closeParticipations: unexpected,
   }
   const setups = {
@@ -44,20 +45,21 @@ beforeEach(() => {
     saveVests: unexpected,
     saveSetup: unexpected,
   }
+  const matches = {
+    listMatches: async () => [DRAWN],
+    findMatch: unexpected,
+    listParticipations: unexpected,
+  }
   result = new CorrectedResult(
     { read: async () => ({ players: [], teams: [] }) },
-    {
-      listMatches: async () => [DRAWN],
-      findMatch: unexpected,
-      listParticipations: unexpected,
-    },
+    matches,
     writer,
     {
       saveQueueTeam: async (_ref, teamId) => void queueTeams.push(teamId),
       saveMoves: unexpected,
       createTeam: unexpected,
     },
-    new MatchCloser(writer, new MatchGoalkeepers(setups, setups))
+    new MatchCloser(matches, writer, new MatchGoalkeepers(setups, setups))
   )
 })
 
@@ -67,7 +69,8 @@ const settle = (match: Match, corrected: readonly MatchEvent[]) => {
     ...{ teams: { teamAId, teamBId }, stays: [], events: [] },
     ...{ clock: toClock(match), assistsEnabled: true, undoableEventId: null },
   }
-  return result.settle(ref, { match, state }, corrected)
+  const session = { config: { goalkeeperMode: "none" } } as const
+  return result.settle(ref, { session, match, state }, corrected)
 }
 
 describe("the team chosen in a draw to receive the queue", () => {

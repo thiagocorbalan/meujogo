@@ -79,6 +79,8 @@ function reading({
     {
       listEvents: async () => [],
       listScoringEvents: async () => new Map([["match_1", events]]),
+      hasEvent: async () => false,
+      readSquadRecord: async () => null,
     },
     { listMoves: async () => moves }
   ).read(ref, SESSION)

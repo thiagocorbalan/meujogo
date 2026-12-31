@@ -62,7 +62,7 @@ export class FinishMatch {
         endedBy: userId,
       })
       if (status === "finished") {
-        await this.closer.close(ref, { clock, endedAt, roster })
+        await this.closer.close(ref, { session, match, endedAt, roster })
       }
       return true
     })

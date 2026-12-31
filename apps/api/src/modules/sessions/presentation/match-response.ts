@@ -23,6 +23,7 @@ export function toMatchResponse(
   return matchSchema.parse({
     ...view,
     teams: { a: toTeam(view.teams.a), b: toTeam(view.teams.b) },
+    people: view.people.map((player) => toPlayerResponse(player, reader)),
     startedAt: view.startedAt.toISOString(),
     endedAt: view.endedAt?.toISOString() ?? null,
     endedBy: view.endedBy && {

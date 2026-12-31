@@ -152,7 +152,40 @@ describe("DrizzleMatches: writing", () => {
     const [match, players] = queries
     expect(match?.params.slice(-3)).toEqual(["group_1", "session_1", "match_1"])
     expect(players?.text).toContain(`"match_player"."left_at_s" is null)`)
+    // A late pause may take back the time in which somebody entered.
+    expect(players?.text).toContain(
+      `set "left_at_s" = greatest("match_player"."entered_at_s", $1)`
+    )
     expect(players?.params[0]).toBe(600)
+  })
+
+  it("changes who is on the field without anybody twice there", async () => {
+    const { matches, queries } = using()
+
+    await matches.saveParticipations(ref, {
+      removedIds: ["stay_9"],
+      changed: [{ id: "stay_1", leftAtS: 300 }],
+      entered: [
+        {
+          playerId: "caio",
+          teamId: "team_1",
+          role: "outfield",
+          enteredAtS: 300,
+        },
+      ],
+    })
+
+    const scope = ["group_1", "session_1", "match_1"]
+    const [removed, left, entered] = queries
+    expect(removed?.text).toMatch(/^delete from "match_player"/)
+    expect(removed?.params).toEqual([...scope, "stay_9"])
+    expect(left?.text).toMatch(/^update "match_player" set "left_at_s" = \$1/)
+    expect(left?.params[0]).toBe(300)
+    expect(left?.params.slice(-4)).toEqual([...scope, "stay_1"])
+    expect(entered?.params).toEqual([
+      ...scope,
+      ...["team_1", "caio", "outfield", 300],
+    ])
   })
 
   it("keeps who ended the match, and forgets it with the end", async () => {

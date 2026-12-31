@@ -28,7 +28,7 @@ function isSameGoalkeeper(
   )
 }
 
-function isSameSlot(one: Slot, other: Slot): boolean {
+export function isSameSlot(one: Slot, other: Slot): boolean {
   if ("side" in one) return "side" in other && one.side === other.side
   return "teamId" in other && one.teamId === other.teamId
 }

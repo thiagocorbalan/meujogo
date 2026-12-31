@@ -292,6 +292,18 @@ describe("changing the goalkeeper between two matches (RN-082)", () => {
     expect(savedGoals()).toEqual([expect.objectContaining({ playerId: rival })])
   })
 
+  it("gives the goal back to who was there and is still here, once the next match ends", async () => {
+    const [ana = ""] = night.membersOf(team(0))
+    await change({ inPlayerId: ana, replacementPlayerId: queued })
+    const next = await night.send("mila", "POST", "/matches", pair())
+    expect(next.body.teams.a.players[0]).toMatchObject({ id: ana })
+    await night.send("ana", "POST", `/matches/${next.body.id}/finish`)
+    expect(savedGoals()).toMatchObject([
+      { slot: { side: "a" }, playerId: keeper },
+      { slot: { side: "b" }, playerId: rival },
+    ])
+  })
+
   it("tells who serves in each goal of the pair that was asked for", async () => {
     const asking = async (teamBId: string) =>
       night.send(

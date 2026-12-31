@@ -4,7 +4,7 @@ import {
   goalkeepersAfterMatch,
   type GoalkeepersAfterMatchInput,
 } from "./goalkeepers-after-match.ts"
-import { TEAMS, stay } from "./testing/states.ts"
+import { TEAMS, goalkeeperChange, stay } from "./testing/states.ts"
 
 const [SIDE_A, SIDE_B] = [{ side: "a" }, { side: "b" }] as const
 
@@ -35,6 +35,7 @@ const after = (
       { id: "ana", situation: "waiting_team" },
     ],
     stays,
+    eventsBefore: [],
     ...change,
   })
 
@@ -95,6 +96,49 @@ describe("goalkeepersAfterMatch", () => {
       inGoal("ana", "A", 60),
     ]
     expect(after(stays)).toEqual([{ slot: SIDE_A, playerId: "kim" }])
+  })
+
+  describe("when who was improvised was already chosen before the match", () => {
+    const chose = (
+      playerId: string,
+      relatedPlayerId: string | null,
+      more = {}
+    ) =>
+      goalkeeperChange({
+        ...{ playerId, relatedPlayerId, minuteS: null, isBetweenMatches: true },
+        ...more,
+      })
+    const chosen = [{ slot: SIDE_B, playerId: "keo" }]
+    const stays = [inGoal("ana", "A"), inGoal("keo", "B")]
+    const goalA = (
+      eventsBefore: GoalkeepersAfterMatchInput["eventsBefore"],
+      more: Partial<GoalkeepersAfterMatchInput> = {}
+    ) =>
+      after(stays, { chosen, eventsBefore, ...more }).find(
+        ({ slot }) => "side" in slot && slot.side === "a"
+      )?.playerId
+
+    it("gives the goal back to the last one who gave it and can be there", () => {
+      expect(goalA([chose("ana", "kai")])).toBe("kai")
+      expect(goalA([chose("kim", "kai"), chose("ana", "kim")])).toBe("kim")
+      expect(goalA([chose("bia", "kai"), chose("ana", "bia")])).toBe("kai")
+    })
+
+    it("prefers who defended it in the match", () => {
+      const played = [inGoal("kim", "A", 0, 60), inGoal("ana", "A", 60)]
+      expect(goalA([chose("kim", "kai")], { stays: played })).toBe("kim")
+    })
+
+    it.each([
+      ["who is gone", [chose("ana", "kai")], { players: available("keo") }],
+      ["who is in the other goal", [chose("ana", "keo")], {}],
+      ["nobody, of an empty goal", [chose("ana", null)], {}],
+      ["who left the other goal", [chose("ana", "kai", { slot: SIDE_B })], {}],
+      ["what was undone", [chose("ana", "kai", { isVoided: true })], {}],
+      ["who left in that match", [goalkeeperChange()], {}],
+    ])("does not call %s", (_who, eventsBefore, more) => {
+      expect(goalA(eventsBefore, more)).toBeUndefined()
+    })
   })
 
   it("leaves the goals of the teams that did not play as they were", () => {

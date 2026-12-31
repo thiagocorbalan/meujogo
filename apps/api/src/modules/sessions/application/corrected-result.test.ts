@@ -59,7 +59,9 @@ beforeEach(() => {
       saveMoves: unexpected,
       createTeam: unexpected,
     },
-    new MatchCloser(matches, writer, new MatchGoalkeepers(setups, setups))
+    new MatchCloser(matches, writer, new MatchGoalkeepers(setups, setups), {
+      listEvents: unexpected,
+    })
   )
 })
 

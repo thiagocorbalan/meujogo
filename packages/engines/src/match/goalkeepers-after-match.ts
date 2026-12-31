@@ -11,7 +11,7 @@ import type {
   GoalkeeperSlot,
   SessionPlayer,
 } from "../goalkeepers/types.ts"
-import type { MatchStay } from "./types.ts"
+import type { MatchEvent, MatchStay } from "./types.ts"
 
 export interface GoalkeepersAfterMatchInput {
   readonly mode: GoalkeeperMode
@@ -22,11 +22,14 @@ export interface GoalkeepersAfterMatchInput {
   readonly players: readonly SessionPlayer[]
   /** Everyone who passed by the match, in the order they were recorded. */
   readonly stays: readonly MatchStay[]
+  /** Of the match before this one, that has the changes made between the two. */
+  readonly eventsBefore: readonly MatchEvent[]
 }
 
 /**
- * Each goal of the match stays with the last one who defended it and can go on. Who has a
- * team or waits in the queue was there for a single match.
+ * Each goal of the match stays with the last one who defended it and can go on or, without
+ * any, who gave it to somebody before the match. Who has a team or waits in the queue was
+ * there for a single match.
  */
 export function goalkeepersAfterMatch({
   mode,
@@ -34,6 +37,7 @@ export function goalkeepersAfterMatch({
   chosen,
   players,
   stays,
+  eventsBefore,
 }: GoalkeepersAfterMatchInput): GoalkeeperRequest[] {
   const available = players
     .filter(({ situation }) => situation === "available_goalkeeper")
@@ -44,9 +48,16 @@ export function goalkeepersAfterMatch({
       available.includes(playerId) && !includesSlot(slots, slot)
   )
   const kept: GoalkeeperRequest[] = []
-  for (const { teamId, playerId } of latestInGoal(stays)) {
-    const slot = slots.find((one) => teamDefendedBy(one, match) === teamId)
-    if (!slot || !available.includes(playerId)) continue
+  const defended = latestInGoal(stays).map(({ teamId, playerId }) => ({
+    slot: slots.find((one) => teamDefendedBy(one, match) === teamId),
+    playerId,
+  }))
+  for (const { slot, playerId } of [
+    ...defended,
+    ...latestToGive(eventsBefore),
+  ]) {
+    if (!slot || !includesSlot(slots, slot)) continue
+    if (!available.includes(playerId)) continue
     const taken = [...others, ...kept]
     if (!isTaken(taken, slot, playerId)) kept.push({ slot, playerId })
   }
@@ -64,6 +75,19 @@ function isTaken(
   return taken.some(
     (goal) => goal.playerId === playerId || isSameSlot(goal.slot, slot)
   )
+}
+
+function latestToGive(events: readonly MatchEvent[]): GoalkeeperRequest[] {
+  return events
+    .flatMap((event) => {
+      if (event.type !== "goalkeeper_change") return []
+      const { slot, relatedPlayerId, isBetweenMatches, isVoided } = event
+      const gaveTheGoal = isBetweenMatches && !isVoided
+      return gaveTheGoal && relatedPlayerId !== null
+        ? [{ slot, playerId: relatedPlayerId }]
+        : []
+    })
+    .toReversed()
 }
 
 function latestInGoal(stays: readonly MatchStay[]): MatchStay[] {

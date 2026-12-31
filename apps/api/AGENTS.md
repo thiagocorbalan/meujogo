@@ -15,13 +15,13 @@ flowchart LR
 
 ## Camadas
 
-| Pasta | Guarda | Pode importar |
-|---|---|---|
-| `domain/` | Entidades, value objects e erros de domínio, em TypeScript puro | `domain` e `src/kernel` |
-| `application/` | Um caso de uso por arquivo (`get-current-user.ts`) e, em `application/ports/`, as interfaces que ele precisa | `domain`, `src/kernel`, `@meujogo/shared`, `@meujogo/engines` |
-| `infrastructure/` | Adapters de saída que implementam os ports, mais a config das libs | `application`, `domain`, `src/kernel`, libs, `src/db` |
-| `presentation/` | Adapters de entrada: controller e a tabela de respostas dos erros próprios | `application`, `domain`, `@nestjs/*`, `@meujogo/shared`, `src/kernel`, `src/http` e o resto do compartilhado de `src/` |
-| `<domínio>.module.ts` | **Composition root:** liga cada port ao adapter por token de injeção | todas |
+| Pasta                 | Guarda                                                                                                       | Pode importar                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `domain/`             | Entidades, value objects e erros de domínio, em TypeScript puro                                              | `domain` e `src/kernel`                                                                                                |
+| `application/`        | Um caso de uso por arquivo (`get-current-user.ts`) e, em `application/ports/`, as interfaces que ele precisa | `domain`, `src/kernel`, `@meujogo/shared`, `@meujogo/engines`                                                          |
+| `infrastructure/`     | Adapters de saída que implementam os ports, mais a config das libs                                           | `application`, `domain`, `src/kernel`, libs, `src/db`                                                                  |
+| `presentation/`       | Adapters de entrada: controller e a tabela de respostas dos erros próprios                                   | `application`, `domain`, `@nestjs/*`, `@meujogo/shared`, `src/kernel`, `src/http` e o resto do compartilhado de `src/` |
+| `<domínio>.module.ts` | **Composition root:** liga cada port ao adapter por token de injeção                                         | todas                                                                                                                  |
 
 - **Ports** levam o nome do que o caso de uso precisa (`SessionReader`, `SignInCodeMailer`). **Adapters** levam a tecnologia na frente (`BetterAuthSessionReader`, `ResendEmailSender`). Um port com mais de um adapter (Resend, SMTP e log) é escolhido na composition root, pelo ambiente.
 - **Regra de negócio calculável** (sorteio, ELO, classificação) mora em `packages/engines`, como função pura. O caso de uso chama a engine. O domínio do módulo fica com o que é do agregado: invariantes, validação, estados.
@@ -53,7 +53,7 @@ flowchart LR
 - **Lances da partida:** quem diz se um lance, uma pausa ou uma retomada vale, e o que faz, é `applyMatchCommand`, da engine, e o placar é sempre `scoreOf`, nunca gravado. O `:eventId` do endereço é o `clientEventId`, procurado só dentro da partida, da sessão e do grupo do endereço. Repetir o mesmo devolve a partida como está. O lance leva, com o `playedS`, os ids das pausas que o aparelho conhecia (`seenPauses`), e a engine grava o segundo em que a partida estava de verdade; id que a partida não tem é ignorado. Quem lê partida e lances sem trava lê os lances por último. O adapter só lê os tipos que o código conhece: tipo novo entra na lista e no schema de leitura dele.
 - **Desfazer e corrigir lance:** lance nunca é apagado nem alterado. Ele é anulado (`voided_at`, `voided_by`), e a correção é um lance novo com `payload.replaces`. O que a pessoa pode desfazer é só `undoableEventIdOf`, do domínio, que conta os anulados e ignora as correções.
   - O que o admin muda nos lances passa pelo `MatchCorrector`: sessão em andamento, limite de lances, gravação, resultado e aviso. A regra do lance vem da engine. Partida que já acabou avisa `session` e `match`, porque o placar dela também decide quem fica.
-  - Quem deixa uma partida `finished` usa o `MatchCloser`, que fecha pausa e participações e deixa cada gol com o último goleiro que o ocupou e ainda pode continuar, nunca com o improvisado.
+  - Quem deixa uma partida `finished` usa o `MatchCloser`, que fecha pausa e participações e deixa cada gol com o último goleiro que o ocupou e ainda pode continuar, nunca com o improvisado. Sem nenhum, vale quem cedeu o gol antes da partida, pelo lance entre partidas da anterior.
   - A resposta diz só os ids dos lances anulados, nunca a conta de quem registrou ou anulou.
 - **Quem está em campo:** só a engine decide quem entra e quem sai. O caso de uso monta o `Squad` do elenco (`squadOf`), manda o comando a `applyMatchCommand` e grava a diferença das participações com `participationChangesOf`.
   - Time, fila e lesão mudam só pelo `SquadLedger`, com a sessão travada e, só na lesão, também os jogos não começados (`SquadLock`). O tipo do lance decide a trava, que nunca é ampliada depois. O que ele mudou fica no `payload` do lance, e desfazer devolve tudo ou recusa com `not_last_event`. Esse registro nunca vai para a resposta.

@@ -2,6 +2,7 @@ import {
   goalkeepersAfterMatch,
   type GoalkeeperAssignment,
   type GoalkeeperRequest,
+  type MatchEvent,
 } from "@meujogo/engines"
 import type { MatchTeams } from "../domain/match.js"
 import type { Session, SessionConfig } from "../domain/session.js"
@@ -19,6 +20,8 @@ export interface EndedMatch {
   readonly roster: Roster
   /** Of everyone who passed by it, open for who was on the field at the end. */
   readonly participations: readonly Participation[]
+  /** Of the match before this one. */
+  readonly eventsBefore: readonly MatchEvent[]
 }
 
 /** What each match does to the goalkeepers that the setup chose. */
@@ -48,7 +51,7 @@ export class MatchGoalkeepers {
 
   async keepAfter(
     ref: SessionRef,
-    { teams, config, roster, participations }: EndedMatch
+    { teams, config, roster, participations, eventsBefore }: EndedMatch
   ): Promise<void> {
     await this.change(ref, (chosen) =>
       goalkeepersAfterMatch({
@@ -57,6 +60,7 @@ export class MatchGoalkeepers {
         chosen,
         players: sessionPlayersOf(roster.players, config, null),
         stays: participations,
+        eventsBefore,
       })
     )
   }

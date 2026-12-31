@@ -70,6 +70,7 @@ const settle = (match: Match, corrected: readonly MatchEvent[]) => {
   const state = {
     ...{ teams: { teamAId, teamBId }, stays: [], events: [] },
     ...{ clock: toClock(match), assistsEnabled: true, undoableEventId: null },
+    playersPerTeam: 3,
   }
   const session = { config: { goalkeeperMode: "none" } } as const
   return result.settle(ref, { session, match, state }, corrected)

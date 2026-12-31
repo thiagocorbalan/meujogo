@@ -104,17 +104,17 @@ describe("changing the goalkeeper in the match (RN-082)", () => {
 
   it("sends who was improvised back to the line only while it has a place", async () => {
     const ana = match.player(0, 0)
-    await match.changeGoalkeeper(ana, CHANGE, { outPlayerId: keeper })
-    expect(sideA()).toEqual({ goal: [ana], line: 2 })
+    const out = { outPlayerId: keeper, replacementPlayerId: queued }
+    await match.changeGoalkeeper(ana, CHANGE, out)
+    expect(sideA()).toEqual({ goal: [ana], line: 3 })
     const back = { outPlayerId: ana, replacementPlayerId: ana }
-    const { config } = night.store.tables.sessions[0] ?? {}
-    night.turnInto("in_progress", { fieldPlayersPerTeam: 2 })
     await expect(
       match.changeGoalkeeper(spare, SECOND, back)
     ).resolves.toMatchObject({
       ...{ status: 409, body: { code: "player_not_available" } },
     })
-    night.turnInto("in_progress", config)
+    const hurt = { reason: "injury" }
+    await match.substitute(queued, undefined, GOAL, hurt)
     expect((await match.changeGoalkeeper(spare, SECOND, back)).status).toBe(200)
     expect(sideA()).toEqual({ goal: [spare], line: 3 })
   })

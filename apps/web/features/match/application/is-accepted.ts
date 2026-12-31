@@ -6,5 +6,6 @@ import { stateOf } from "./match-state"
 export function isAccepted({ match, squad }: Pick<ServerState, "match" | "squad">, intent: LineupIntent): boolean {
   const command = commandOf(intent, { match, momentMs: match.receivedAtMs, clientEventId: "preview", squad })
   if (!command) return false
-  return changeOf(stateOf(match), { command, givenAtMs: Date.parse(match.serverNow) }, match).accepted
+  const state = stateOf(match, undefined, squad?.fieldPlayersPerTeam)
+  return changeOf(state, { command, givenAtMs: Date.parse(match.serverNow) }, match).accepted
 }

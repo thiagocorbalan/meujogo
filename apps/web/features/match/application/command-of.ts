@@ -10,7 +10,7 @@ import type {
 import { serverTimeAt } from "../../../lib/server-clock"
 import type { GatewayCommand, ReceivedMatch } from "./match-gateway"
 import { openPauseOf, playedAt } from "./match-time"
-import { matchSquadOf, type NightSquad } from "../../lineup/squad"
+import { squadOf, type NightSquad } from "../../lineup/squad"
 
 /** What the operator asked for, before it has an identity and a time. */
 export type MatchIntent =
@@ -67,7 +67,7 @@ export function commandOf(intent: MatchIntent, { match, momentMs, clientEventId,
     case "substitution":
     case "injury":
     case "goalkeeper_change":
-      return squad ? { ...intent, ...seenSecondOf(match, momentMs), clientEventId, squad: matchSquadOf(squad, match) } : null
+      return squad ? { ...intent, ...seenSecondOf(match, momentMs), clientEventId, squad: squadOf(squad, match) } : null
     default:
       return { ...intent, ...seenSecondOf(match, momentMs), clientEventId }
   }

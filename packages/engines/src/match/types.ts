@@ -121,6 +121,8 @@ export interface MatchState {
   readonly events: readonly MatchEvent[]
   readonly clock: MatchClock
   readonly assistsEnabled: boolean
+  /** In the line, without the goalkeeper. Null while the device does not know it. */
+  readonly playersPerTeam: number | null
   /** The `clientEventId` of the last event of who is asking, while that person can undo it. */
   readonly undoableEventId: string | null
 }

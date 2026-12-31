@@ -1,4 +1,4 @@
-import type { MatchSquad, Squad } from "@meujogo/engines"
+import type { Squad } from "@meujogo/engines"
 import type { AttendancePlayer, Match, Session } from "@meujogo/shared"
 
 /** Everybody of the group, as the session last gave them. */
@@ -23,9 +23,4 @@ export function squadOf(
       position,
     })),
   }
-}
-
-/** The same, for the match that is played. */
-export function matchSquadOf(squad: NightSquad, match: Pick<Match, "reservedGoalkeeperIds">): MatchSquad {
-  return { ...squadOf(squad, match), playersPerTeam: squad.fieldPlayersPerTeam }
 }

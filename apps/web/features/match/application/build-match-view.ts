@@ -24,7 +24,7 @@ export type PendingCommand = {
 export function buildMatchView(server: ServerState, pending: readonly PendingCommand[]): ReceivedMatch {
   const { match, assistsEnabled, squad } = server
   if (pending.length === 0) return match
-  return withState(match, pending.reduce(applyPending(match), stateOf(match, assistsEnabled)), squad?.players)
+  return withState(match, pending.reduce(applyPending(match), stateOf(match, assistsEnabled, squad?.fieldPlayersPerTeam)), squad?.players)
 }
 
 export function scoreWithout(match: ReceivedMatch, eventId: MatchEvent["id"]): Score {
@@ -33,11 +33,11 @@ export function scoreWithout(match: ReceivedMatch, eventId: MatchEvent["id"]): S
 }
 
 /** Whether the engines take the command as one that is already in the match of the server. */
-export function isInMatch({ match, assistsEnabled }: ServerState, pending: PendingCommand): boolean {
+export function isInMatch({ match, assistsEnabled, squad }: ServerState, pending: PendingCommand): boolean {
   const { command } = pending
   // The engines have nothing to undo in a match that does not have the event yet.
   if (command.type === "undo") return match.voidedEventIds.includes(command.targetId)
-  const state = stateOf(match, assistsEnabled)
+  const state = stateOf(match, assistsEnabled, squad?.fieldPlayersPerTeam)
   const change = changeOf(state, pending, match)
   return change.accepted && change.state === state
 }

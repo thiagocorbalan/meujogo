@@ -89,7 +89,31 @@ export function staysWithout(
   })
   if (isNeeded) return null
 
-  const before = events.slice(0, index)
+  const restored = staysBefore(stays, event, events.slice(0, index))
+  return hasSecondGoalkeeper(restored) ? null : restored
+}
+
+/** Of who started the match, in a match that is played. */
+export function staysAtStart({
+  stays,
+  events,
+}: Pick<MatchState, "stays" | "events">): readonly MatchStay[] {
+  return events.reduceRight<readonly MatchStay[]>(
+    (current, event, index) =>
+      !isLineupEvent(event) || event.isVoided || isForNextMatch(event)
+        ? current
+        : staysBefore(current, event, events.slice(0, index)),
+    stays
+  )
+}
+
+/** Without what the event did, when nothing that came later depends on it. */
+function staysBefore(
+  stays: readonly MatchStay[],
+  event: LineupEvent,
+  before: readonly MatchEvent[]
+): MatchStay[] {
+  const [entered, left] = [enteredIn(event), leftIn(event)]
   const opened = entered.map((playerId) => openStayOf(stays, playerId))
   const remaining = stays.filter((stay) => !opened.includes(stay))
   const reopened = new Set(
@@ -97,10 +121,9 @@ export function staysWithout(
       .filter((playerId) => !wasTakenOff(before, playerId))
       .map((playerId) => lastStayOf(remaining, playerId))
   )
-  const restored = remaining.map((stay) =>
+  return remaining.map((stay) =>
     reopened.has(stay) ? { ...stay, leftAtS: null } : stay
   )
-  return hasSecondGoalkeeper(restored) ? null : restored
 }
 
 function hasSecondGoalkeeper(stays: readonly MatchStay[]): boolean {

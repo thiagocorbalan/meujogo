@@ -4,7 +4,7 @@ import type { LineupIntent, MatchIntent } from "./command-of"
 import { createMatchCommands, REPEATED_TAP_MS, type MatchCommands } from "./create-match-commands"
 import { AnswerLost, CommandRefused } from "./match-gateway"
 import { matchAt } from "./on-field"
-import { matchSquadOf, type NightSquad } from "../../lineup/squad"
+import { squadOf, type NightSquad } from "../../lineup/squad"
 import { exampleMatch, idOf, instant, PLAYERS } from "./testing/example"
 import { FakeGateway } from "./testing/fake-gateway"
 import { exampleSquad, OUTSIDE } from "./testing/squad"
@@ -70,7 +70,7 @@ describe("somebody who comes in", () => {
     submitAfter(0, FATIGUE)
     await arrive()
 
-    const squad = matchSquadOf(exampleSquad(), { reservedGoalkeeperIds: [] })
+    const squad = squadOf(exampleSquad(), { reservedGoalkeeperIds: [] })
     expect(gateway.sent).toEqual([{ ...FATIGUE, clientEventId: idOf(101), playedS: 60, seenPauses: [], squad }])
   })
 

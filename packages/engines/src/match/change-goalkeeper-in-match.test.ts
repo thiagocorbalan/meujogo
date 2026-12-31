@@ -126,6 +126,25 @@ describe("changing the goalkeeper in a match", () => {
       expect(onTheField(stateOf(apply(out, full)))).toHaveLength(3)
     })
 
+    /** Of who started with one more in the line than the size of the teams. */
+    it("has a place while the line is smaller than at the start", () => {
+      const stays = [
+        stay("bia", "A", { role: "goalkeeper" }),
+        ...["ana", "gil", "hugo"].map((id) => stay(id, "A")),
+      ]
+      const full = stateWith({ stays })
+      expect(apply(leave, full)).toEqual(refusedAs("player_not_available"))
+      const hurt = applyMatchCommand(
+        full,
+        {
+          ...{ type: "injury", clientEventId: "hurt", playedS: 70 },
+          ...{ seenPauses: [], outPlayerId: "ana", squad: SQUAD },
+        },
+        second(100)
+      )
+      expect(onTheField(stateOf(apply(leave, stateOf(hurt))))).toHaveLength(4)
+    })
+
     it.each([
       ["a goalkeeper", "kai", "kim"],
       ["a guest of another team", "eva", "kai"],

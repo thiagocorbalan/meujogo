@@ -94,16 +94,12 @@ export type { EventCorrection } from "./match/correct-event.ts"
 export { endClock } from "./match/end-clock.ts"
 export { GOALKEEPER_REFUSALS } from "./match/change-goalkeeper-in-match.ts"
 export type { ChangeGoalkeeperInMatch } from "./match/change-goalkeeper-in-match.ts"
+export { lineLimitOf, lineSizeOf } from "./match/line-size.ts"
 export { isLineupEvent, onField } from "./match/lineup.ts"
 export { sessionPlayerOf } from "./match/session-player-of.ts"
 export type { MatchOnField } from "./match/session-player-of.ts"
 export { originOf } from "./match/squad.ts"
-export type {
-  MatchSquad,
-  PlayerOrigin,
-  Squad,
-  SquadPlayer,
-} from "./match/squad.ts"
+export type { PlayerOrigin, Squad, SquadPlayer } from "./match/squad.ts"
 export { squadMovesOf } from "./match/squad-moves.ts"
 export type { ExchangeInSquad, SquadMove } from "./match/squad-moves.ts"
 export type { Injure, Substitute } from "./match/substitute.ts"

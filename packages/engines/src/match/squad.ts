@@ -20,12 +20,6 @@ export interface Squad {
   readonly players: readonly SquadPlayer[]
 }
 
-/** The same while a match is played. */
-export interface MatchSquad extends Squad {
-  /** In the line of each team, without the goalkeeper. */
-  readonly playersPerTeam: number
-}
-
 /** Where somebody who can enter the field comes from. */
 export type PlayerOrigin =
   | { readonly from: "queue" }

@@ -3,8 +3,8 @@ import type { Match, MatchEvent, MatchTeam, PlayerIdentity } from "@meujogo/shar
 import type { ReceivedMatch } from "./match-gateway"
 import { clockOf } from "./match-time"
 
-/** A match as the engines read it. */
-export function stateOf(match: Match, assistsEnabled = false): MatchState {
+/** A match as the engines read it. Without `playersPerTeam`, only the server says whether somebody fits in the line. */
+export function stateOf(match: Match, assistsEnabled = false, playersPerTeam: number | null = null): MatchState {
   const { a, b } = match.teams
   return {
     teams: { teamAId: a.id, teamBId: b.id },
@@ -12,6 +12,7 @@ export function stateOf(match: Match, assistsEnabled = false): MatchState {
     events: match.events.map((event) => ({ ...event, clientEventId: event.id, isVoided: false })),
     clock: clockOf(match),
     assistsEnabled,
+    playersPerTeam,
     undoableEventId: match.undoableEventId,
   }
 }

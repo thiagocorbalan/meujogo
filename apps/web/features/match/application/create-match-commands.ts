@@ -66,7 +66,7 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
     const shown = buildMatchView(server, store.getSnapshot().pending)
     const given = give(intent, { ...server, match: shown }, moment, asker)
     if (!given) return IGNORED
-    const state = stateOf(shown, server.assistsEnabled)
+    const state = stateOf(shown, server.assistsEnabled, server.squad?.fieldPlayersPerTeam)
     const change = changeOf(state, given, shown)
     const retried = store.failureOf(intent)
     if (retried) forget(retried)

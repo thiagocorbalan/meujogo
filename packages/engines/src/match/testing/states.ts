@@ -1,4 +1,4 @@
-import type { MatchSquad, SquadPlayer } from "../squad.ts"
+import type { Squad, SquadPlayer } from "../squad.ts"
 import type {
   GoalkeeperChangeEvent,
   InjuryEvent,
@@ -34,6 +34,7 @@ export const stateWith = (change: Partial<MatchState> = {}): MatchState => ({
   events: [],
   clock: clockWith([]),
   assistsEnabled: true,
+  playersPerTeam: 2,
   undoableEventId: null,
   ...change,
 })
@@ -129,8 +130,7 @@ const playerOf = (
 })
 
 /** Team C and two of the queue wait, with Kim free for a goal. */
-export const SQUAD: MatchSquad = {
-  playersPerTeam: 2,
+export const SQUAD: Squad = {
   goalkeeperMode: "fixed",
   reservedGoalkeeperIds: [],
   players: [

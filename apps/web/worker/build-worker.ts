@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, globSync, readFileSync } from "node:fs"
 import { extname, join } from "node:path"
 import { shellSecurityPolicy } from "../lib/csp.ts"
 
@@ -14,7 +14,7 @@ const KINDS: Record<string, string> = { ".js": "javascript", ".css": "css", ".wo
 export function buildShellWorker(buildDir: string): string | null {
   if (!isShellOn(buildDir)) return null
 
-  const html = readBuilt(buildDir, `server/app${SHELL_URL}.html`).toString()
+  const html = shellPageIn(buildDir)
   const policy = shellSecurityPolicy(inlineScriptsOf(html).map((script) => `'sha256-${sha256(script)}'`))
   return shellWorker(filesOf(html, buildDir), {
     url: SHELL_URL,
@@ -41,6 +41,13 @@ function isShellOn(buildDir: string): boolean {
   const value = config.env?.OFFLINE_SHELL
   if (value !== "on" && value !== "off") throw new Error("The build does not say if OFFLINE_SHELL is on or off. next.config.ts has to pass it on.")
   return value === "on"
+}
+
+/** A build with an adapter, which a hosting platform can set, leaves its pages in the second place. */
+function shellPageIn(buildDir: string): string {
+  const [page] = globSync([`server/app${SHELL_URL}.html`, `server/route-cache/APP_PAGE/*/$${SHELL_URL}.html`], { cwd: buildDir })
+  if (!page) throw new Error(`The page ${SHELL_URL} is not in ${buildDir}, so there is no shell to keep. Was "next build" run?`)
+  return readBuilt(buildDir, page).toString()
 }
 
 function filesOf(html: string, buildDir: string): KeptFile[] {

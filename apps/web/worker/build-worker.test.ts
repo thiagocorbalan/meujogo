@@ -90,6 +90,12 @@ describe("with the shell on", () => {
     ])
   })
 
+  it("finds the page where Next leaves it when a platform takes part in the build", async () => {
+    const source = workerOf({ [HTML]: null, "server/route-cache/APP_PAGE/4ac183/$/offline/match.html": PAGE })
+
+    expect((await requestsOf(source))["/offline/match"]).toBe(integrityOf(PAGE))
+  })
+
   it("serves the shell with a policy that runs only its own scripts", async () => {
     const id = "33333333-3333-4333-8333-333333333333"
     const worker = startWorker(workerOf() ?? "", {})
@@ -112,7 +118,7 @@ describe("with the shell on", () => {
 
   it.each([
     [{ "static/chunks/a.css": null }, "/_next/static/chunks/a.css"],
-    [{ [HTML]: null }, "server/app/offline/match.html"],
+    [{ [HTML]: null }, "The page /offline/match is not in"],
     [{ [HTML]: "<p>nothing</p>" }, "names no script"],
     [{ [HTML]: PAGE.replace("/_next/static/chunks/a.js", "/assets/a.js") }, "/assets/a.js"],
     [{ [HTML]: PAGE.replace("/_next/static/chunks/a.css", "https://cdn.example/_next/static/chunks/a.css") }, "https://cdn.example"],

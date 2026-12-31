@@ -160,6 +160,20 @@ export function openMatchOf(
   return matches.find(({ status }) => status !== "finished")
 }
 
+/**
+ * Whether the tiebreak may still go back to the match. Not when a correction asked for it:
+ * everyone had left the field, and what came after that end stays.
+ */
+export function canReopen(
+  { status }: Pick<MatchSummary, "status">,
+  stays: readonly { readonly leftAtS: number | null }[]
+): boolean {
+  return (
+    status === "awaiting_tiebreak" &&
+    stays.some(({ leftAtS }) => leftAtS === null)
+  )
+}
+
 export function teamIdsOnField(matches: readonly MatchSummary[]): string[] {
   const open = openMatchOf(matches)
   return open ? [open.teamAId, open.teamBId] : []

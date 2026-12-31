@@ -1,5 +1,10 @@
 import { NotLastEventError, SessionClosedError } from "./match-errors.js"
-import { statusAfterEnd, type MatchSummary, type Score } from "./match.js"
+import {
+  statusAfterEnd,
+  winnerOf,
+  type MatchSummary,
+  type Score,
+} from "./match.js"
 import type { SessionStatus } from "./session-status.js"
 
 export interface EventHistory {
@@ -57,24 +62,26 @@ export interface CorrectedMatch {
   readonly after: Score
 }
 
+export type ChoiceAfterCorrection = "ask" | "forget" | "keep"
+
 /**
- * Who stays when a correction leaves a finished match in a draw that would have asked for
- * a choice: the team that had won, which was already the one to stay. `null` when there is
- * nothing to choose, or it was already chosen or played.
+ * What the new score does to the choice of who stays after the first match. Once the next
+ * one started, the choice was already played.
  */
-export function advancingAfterCorrection({
+export function choiceAfterCorrection({
   match,
   matches,
   teamCount,
   before,
   after,
-}: CorrectedMatch): string | null {
+}: CorrectedMatch): ChoiceAfterCorrection {
+  const hasNextMatch = matches.some(({ number }) => number > match.number)
+  if (hasNextMatch) return "keep"
+  if (winnerOf(match, after) !== null) {
+    return match.advancingTeamId === null ? "keep" : "forget"
+  }
   const asksForChoice =
     statusAfterEnd(match.number, teamCount, after) === "awaiting_tiebreak"
-  const hasNextMatch = matches.some(({ number }) => number > match.number)
-  if (!asksForChoice || hasNextMatch || match.advancingTeamId !== null) {
-    return null
-  }
-  if (before.a === before.b) return null
-  return before.a > before.b ? match.teamAId : match.teamBId
+  const wasWon = winnerOf(match, before) !== null
+  return asksForChoice && wasWon ? "ask" : "keep"
 }

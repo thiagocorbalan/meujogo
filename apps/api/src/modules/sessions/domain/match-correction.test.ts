@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
-  advancingAfterCorrection,
+  choiceAfterCorrection,
   requireNotVoided,
   requireOpenToCorrect,
   undoableEventIdOf,
@@ -79,7 +79,7 @@ describe("requireOpenToCorrect (RN-068)", () => {
   })
 })
 
-describe("advancingAfterCorrection", () => {
+describe("choiceAfterCorrection (RN-068, RN-091)", () => {
   const match: MatchSummary = {
     id: "match_1",
     number: 1,
@@ -91,32 +91,42 @@ describe("advancingAfterCorrection", () => {
     startedAt: new Date(0),
     endedAt: new Date(1),
   }
-  const advancing = (change: Partial<CorrectedMatch> = {}) =>
-    advancingAfterCorrection({
-      match,
-      matches: [match],
-      teamCount: 3,
-      before: { a: 1, b: 0 },
-      after: { a: 1, b: 1 },
-      ...change,
+  const chosen = { ...match, advancingTeamId: "red" }
+  const won = { a: 1, b: 0 }
+  const lost = { a: 0, b: 1 }
+  const drawn = { a: 1, b: 1 }
+  const choice = (change: Partial<CorrectedMatch> = {}) =>
+    choiceAfterCorrection({
+      ...{ match, matches: [match], teamCount: 3 },
+      ...{ before: won, after: drawn, ...change },
     })
 
-  it("is who had won the first match, when it becomes a draw", () => {
-    expect(advancing()).toBe("yellow")
-    expect(advancing({ before: { a: 1, b: 2 } })).toBe("red")
+  it("asks who stays when the win of either team becomes a draw", () => {
+    expect(choice()).toBe("ask")
+    expect(choice({ before: lost })).toBe("ask")
+  })
+
+  it("forgets who was chosen when somebody wins", () => {
+    expect(choice({ match: chosen, before: drawn, after: won })).toBe("forget")
   })
 
   it.each<[string, Partial<CorrectedMatch>]>([
-    ["somebody still wins", { after: { a: 1, b: 2 } }],
-    ["it already was a draw", { before: { a: 0, b: 0 } }],
+    ["somebody else wins", { after: lost }],
+    [
+      "a draw becomes another one",
+      { match: chosen, before: { a: 0, b: 0 }, after: drawn },
+    ],
     ["there are only 2 teams", { teamCount: 2 }],
     ["it is not the first match", { match: { ...match, number: 2 } }],
-    ["the next match was played", { matches: [match, { number: 2 }] }],
+    ["the next match already started", { matches: [match, { number: 2 }] }],
     [
-      "somebody was already chosen",
-      { match: { ...match, advancingTeamId: "red" } },
+      "somebody wins after the next match started",
+      {
+        ...{ match: chosen, matches: [chosen, { number: 2 }] },
+        ...{ before: drawn, after: won },
+      },
     ],
-  ])("is nobody new when %s", (_when, change) => {
-    expect(advancing(change)).toBeNull()
+  ])("changes nothing when %s", (_when, change) => {
+    expect(choice(change)).toBe("keep")
   })
 })

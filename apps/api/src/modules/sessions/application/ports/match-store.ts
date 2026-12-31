@@ -67,6 +67,8 @@ export interface MatchWriter {
   endMatch(ref: MatchRef, end: MatchEnd): Promise<void>
   /** Of one that ended: when and by whom stays as it was. `null` when nobody had to be chosen. */
   settleMatch(ref: MatchRef, advancingTeamId: string | null): Promise<void>
+  /** Of one that ended: when and by whom stays as it was, and who was chosen is forgotten. */
+  askTiebreak(ref: MatchRef): Promise<void>
   /** As if nobody had ended it. */
   reopenMatch(ref: MatchRef): Promise<void>
   saveParticipations(

@@ -9,6 +9,7 @@ import {
   SameTeamError,
 } from "./match-errors.js"
 import {
+  canReopen,
   lastFinishedAtOf,
   requireAssistAuthor,
   requireOpenToAssist,
@@ -173,5 +174,19 @@ describe("lastFinishedAtOf (RN-071)", () => {
         matchOf({ number: 3, status: "awaiting_tiebreak", endedAt: at(40) }),
       ])
     ).toEqual(at(22))
+  })
+})
+
+describe("canReopen (UC-18)", () => {
+  const playing = { leftAtS: null }
+  const left = { leftAtS: 600 }
+
+  it("is only while the tiebreak is awaited and somebody is still on the field", () => {
+    const awaiting = { status: "awaiting_tiebreak" } as const
+    expect(canReopen(awaiting, [left, playing])).toBe(true)
+    expect(canReopen(awaiting, [left])).toBe(false)
+    for (const status of ["in_progress", "finished"] as const) {
+      expect(canReopen({ status }, [playing])).toBe(false)
+    }
   })
 })

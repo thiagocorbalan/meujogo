@@ -1,6 +1,7 @@
 import { scoreOf, type MatchEvent } from "@meujogo/engines"
-import { advancingAfterCorrection } from "../domain/match-correction.js"
+import { choiceAfterCorrection } from "../domain/match-correction.js"
 import {
+  canReopen,
   statusAfterEnd,
   winnerOf,
   type Match,
@@ -40,30 +41,30 @@ export class CorrectedResult {
     }
     if (match.status === "finished") {
       const before = scoreOf(state.events, match)
-      return this.keepWhoStays(ref, match, roster, { before, after })
+      return this.settleChoice(ref, match, roster, { before, after })
     }
     const status = statusAfterEnd(match.number, roster.teams.length, after)
-    if (status === "finished") {
-      await this.writer.settleMatch(ref, null)
+    if (status === "awaiting_tiebreak") return
+    await this.writer.settleMatch(ref, null)
+    if (canReopen(match, state.stays)) {
       const endedAt = match.endedAt.getTime()
       await this.closer.close(ref, { session, match, endedAt, roster })
     }
   }
 
-  private async keepWhoStays(
+  private async settleChoice(
     ref: MatchRef,
     match: Match,
     { teams }: Roster,
     scores: { readonly before: Score; readonly after: Score }
   ): Promise<void> {
-    const advancingTeamId = advancingAfterCorrection({
+    const choice = choiceAfterCorrection({
       match,
       matches: await this.matches.listMatches(ref),
       teamCount: teams.length,
       ...scores,
     })
-    if (advancingTeamId) {
-      await this.writer.settleMatch(ref, advancingTeamId)
-    }
+    if (choice === "ask") await this.writer.askTiebreak(ref)
+    if (choice === "forget") await this.writer.settleMatch(ref, null)
   }
 }

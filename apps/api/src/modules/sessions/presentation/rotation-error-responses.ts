@@ -2,6 +2,7 @@ import { HttpStatus } from "@nestjs/common"
 import type { DomainErrorResponses } from "../../../http/domain-error-response.js"
 import {
   EnteringPlayersChangedError,
+  MatchCannotReopenError,
   MatchEndChangedError,
   NotAwaitingTiebreakError,
   QueueTeamChangedError,
@@ -22,6 +23,11 @@ export const ROTATION_ERROR_RESPONSES: DomainErrorResponses = {
   [new MatchEndChangedError().code]: {
     status: HttpStatus.CONFLICT,
     message: "A partida foi encerrada de novo. Confira antes de continuar.",
+  },
+  [new MatchCannotReopenError().code]: {
+    status: HttpStatus.CONFLICT,
+    message:
+      "Essa partida já tinha sido encerrada e não volta. Escolha quem fica.",
   },
   [new RotationPendingError().code]: {
     status: HttpStatus.CONFLICT,

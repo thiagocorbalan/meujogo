@@ -122,6 +122,7 @@ describe("matchSchema", () => {
       endedAt: "2026-12-29T23:10:00.000Z",
       endedBy: { name: "Pedro", isMe: false },
       advancingTeamId: TEAM_B,
+      canReopen: false,
       lastFinishedAt: "2026-12-29T23:10:00.000Z",
     }
     expect(matchSchema.parse(over)).toEqual(over)
@@ -158,6 +159,7 @@ describe("matchSchema", () => {
     { undoableEventId: undefined },
     { score: undefined },
     { durationMin: 0 },
+    { canReopen: null },
     { serverNow: undefined },
     { lastFinishedAt: undefined },
   ])("refuses %j", (change) => {

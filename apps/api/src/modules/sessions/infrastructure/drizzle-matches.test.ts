@@ -198,14 +198,17 @@ describe("DrizzleMatches: writing", () => {
     })
     await matches.reopenMatch(ref)
     await matches.settleMatch(ref, "team_1")
+    await matches.askTiebreak(ref)
 
-    const [ended, reopened, settled] = queries
+    const [ended, reopened, settled, asked] = queries
     expect(ended?.text).toContain(`"ended_by" = `)
     expect(ended?.params).toContain("ana")
     expect(reopened?.text).toMatch(/"ended_at" = \$\d+, "ended_by" = \$\d+/)
     expect(reopened?.params.slice(0, 3)).toEqual(["in_progress", null, null])
     expect(settled?.text).not.toContain("ended_")
     expect(settled?.params.slice(0, 2)).toEqual(["finished", "team_1"])
+    expect(asked?.text).not.toContain("ended_")
+    expect(asked?.params.slice(0, 2)).toEqual(["awaiting_tiebreak", null])
     for (const { params } of queries) {
       expect(params.slice(-3)).toEqual(["group_1", "session_1", "match_1"])
     }

@@ -46,8 +46,7 @@ export class SessionsController {
     const { session, suggestedStartsAt, newSession } =
       await this.getCurrentSession.execute(groupId)
     return currentSessionResponseSchema.parse({
-      session:
-        session && (await this.presenter.show(session, { groupId, userId })),
+      session: session && this.presenter.present(session, userId),
       suggestedStartsAt: suggestedStartsAt?.toISOString() ?? null,
       newSession,
     })
@@ -78,7 +77,7 @@ export class SessionsController {
     @Param("sessionId", UuidParamPipe) sessionId: string
   ): Promise<SessionResponse> {
     const session = await this.getSession.execute({ groupId, sessionId })
-    return this.presenter.show(session, { groupId, userId })
+    return this.presenter.present(session, userId)
   }
 
   @Post(":sessionId/cancel")

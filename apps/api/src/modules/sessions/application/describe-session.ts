@@ -32,6 +32,7 @@ export interface MatchResult extends MatchSummary {
 }
 
 export interface SessionDescription {
+  readonly session: Session
   readonly teams: readonly TeamWithPlayers[]
   readonly queue: readonly RosterPlayer[]
   /** Only while the first match can be set up. */
@@ -53,7 +54,9 @@ export class DescribeSession {
 
   async execute(
     groupId: string,
-    session: Session
+    session: Session,
+    // Before the first read: whoever has two answers keeps the later one, which must not know less.
+    serverNow = this.now()
   ): Promise<SessionDescription> {
     const ref = { groupId, sessionId: session.id }
     const roster = await this.rosters.read(ref)
@@ -61,6 +64,7 @@ export class DescribeSession {
     // After the matches: read before the end of one, its last goal would be missing.
     const events = await this.events.listScoringEvents(ref)
     return {
+      session,
       teams: teamsWithPlayers(roster),
       queue: queueOf(roster.players),
       setup:
@@ -71,21 +75,8 @@ export class DescribeSession {
         ...match,
         score: scoreOf(events.get(match.id) ?? [], match),
       })),
-      changeover: this.describeChangeover(session, matches),
+      changeover: describeChangeover(session, matches, serverNow),
     }
-  }
-
-  private describeChangeover(
-    session: Session,
-    matches: readonly MatchSummary[]
-  ): Changeover | null {
-    const isAwaited =
-      session.config.changeoverEnabled &&
-      awaitsNextMatch({ ...session, matches })
-    const lastFinishedAt = lastFinishedAtOf(matches)
-    return isAwaited && lastFinishedAt
-      ? { lastFinishedAt, serverNow: this.now() }
-      : null
   }
 
   private async readSetup(
@@ -97,4 +88,15 @@ export class DescribeSession {
     const vestSet = await this.vests.readVestSet(ref)
     return describeSetup({ saved, roster, config, vestSet })
   }
+}
+
+function describeChangeover(
+  session: Session,
+  matches: readonly MatchSummary[],
+  serverNow: Date
+): Changeover | null {
+  const isAwaited =
+    session.config.changeoverEnabled && awaitsNextMatch({ ...session, matches })
+  const lastFinishedAt = lastFinishedAtOf(matches)
+  return isAwaited && lastFinishedAt ? { lastFinishedAt, serverNow } : null
 }

@@ -127,7 +127,7 @@ export class SubstitutionsController {
     userId: string
   ): Promise<SessionResponse> {
     const session = await this.getSession.execute(ref)
-    return this.session.show(session, { groupId: ref.groupId, userId })
+    return this.session.present(session, userId)
   }
 }
 

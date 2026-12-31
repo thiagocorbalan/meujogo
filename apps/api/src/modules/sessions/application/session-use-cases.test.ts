@@ -4,6 +4,7 @@ import type {
   SessionChange,
 } from "../../../kernel/live-updates.js"
 import { NotFoundError } from "../../../kernel/domain-error.js"
+import type { ReadSnapshot } from "../../../kernel/read-snapshot.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { VenueArchivedError } from "../../../kernel/venue-archived.error.js"
 import type { Period } from "../domain/game-day.js"
@@ -21,6 +22,7 @@ import {
 import type { Session, SessionConfig } from "../domain/session.js"
 import { CancelSession } from "./cancel-session.js"
 import { CreateSession } from "./create-session.js"
+import { DescribeSession } from "./describe-session.js"
 import { GetCurrentSession } from "./get-current-session.js"
 import { GetSession } from "./get-session.js"
 import type { CurrentSessionReader } from "./ports/current-session-reader.js"
@@ -177,6 +179,27 @@ class FakeSessions
   }
 }
 
+const snapshot: ReadSnapshot = { inSnapshot: (work) => work() }
+
+/** Of sessions without players, teams nor matches. */
+const describer = new DescribeSession(
+  { read: async () => ({ players: [], teams: [] }) },
+  { readSetup: async () => null },
+  { readVestSet: async () => [] },
+  {
+    listMatches: async () => [],
+    findMatch: async () => null,
+    listParticipations: async () => [],
+  },
+  {
+    listEvents: async () => [],
+    listScoringEvents: async () => new Map(),
+    hasEvent: async () => false,
+    readSquadRecord: async () => null,
+  },
+  () => now
+)
+
 let sessions: FakeSessions
 let published: SessionChange[]
 
@@ -198,6 +221,13 @@ function create(
     startsAt: TEN,
     confirmSameDay: false,
     ...input,
+  })
+}
+
+function get(groupId: string, sessionId: string) {
+  return new GetSession(snapshot, sessions, describer, () => now).execute({
+    groupId,
+    sessionId,
   })
 }
 
@@ -225,11 +255,11 @@ describe("CreateSession (UC-06)", () => {
     const { id } = await create()
     sessions.config = { ...CONFIG, sessionDurationMin: 300, maxTeams: 6 }
 
-    await expect(
-      new GetSession(sessions).execute({ groupId: "group_1", sessionId: id })
-    ).resolves.toMatchObject({
-      plannedMatches: 5,
-      config: { ...CONFIG, changeoverEnabled: true, drawMode: "random" },
+    await expect(get("group_1", id)).resolves.toMatchObject({
+      session: {
+        plannedMatches: 5,
+        config: { ...CONFIG, changeoverEnabled: true, drawMode: "random" },
+      },
     })
   })
 
@@ -298,13 +328,12 @@ describe("CreateSession (UC-06)", () => {
 })
 
 describe("GetSession", () => {
-  const get = (groupId: string, sessionId: string) =>
-    new GetSession(sessions).execute({ groupId, sessionId })
-
   it("answers the session of the group", async () => {
     const session = sessions.given(TEN)
 
-    await expect(get("group_1", session.id)).resolves.toEqual(session)
+    await expect(get("group_1", session.id)).resolves.toMatchObject({
+      session,
+    })
   })
 
   it.each([
@@ -319,7 +348,9 @@ describe("GetSession", () => {
 
 describe("GetCurrentSession", () => {
   const getCurrent = (groupId = "group_1") =>
-    new GetCurrentSession(sessions, () => now).execute(groupId)
+    new GetCurrentSession(snapshot, sessions, describer, () => now).execute(
+      groupId
+    )
 
   it("has no session and no suggestion before the first one", async () => {
     await expect(getCurrent()).resolves.toEqual({
@@ -353,7 +384,9 @@ describe("GetCurrentSession", () => {
     sessions.given(new Date("2026-11-01T23:00:00Z"))
     const tonight = sessions.given(EIGHT, "drawn")
 
-    await expect(getCurrent()).resolves.toMatchObject({ session: tonight })
+    await expect(getCurrent()).resolves.toMatchObject({
+      session: { session: tonight },
+    })
     await expect(getCurrent("group_2")).resolves.toMatchObject({
       session: null,
     })
@@ -361,11 +394,15 @@ describe("GetCurrentSession", () => {
 
   it("shows the next one over the forgotten one, which stays as it was", async () => {
     const forgotten = sessions.given(new Date("2026-12-28T23:00:00Z"), "drawn")
-    await expect(getCurrent()).resolves.toMatchObject({ session: forgotten })
+    await expect(getCurrent()).resolves.toMatchObject({
+      session: { session: forgotten },
+    })
 
     const next = sessions.given(new Date("2027-01-04T23:00:00Z"))
 
-    await expect(getCurrent()).resolves.toMatchObject({ session: next })
+    await expect(getCurrent()).resolves.toMatchObject({
+      session: { session: next },
+    })
     expect(sessions.saved).toEqual([forgotten, next])
   })
 

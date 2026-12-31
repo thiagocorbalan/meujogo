@@ -1,11 +1,12 @@
+import type { ReadSnapshot } from "../../../kernel/read-snapshot.js"
 import { pickCurrentSession } from "../domain/current-session.js"
 import { nextWeeklyDate } from "../domain/game-day.js"
 import { countPlannedMatches } from "../domain/planned-matches.js"
-import type { Session } from "../domain/session.js"
+import type { DescribeSession, SessionDescription } from "./describe-session.js"
 import type { CurrentSessionReader } from "./ports/current-session-reader.js"
 
 export interface CurrentSession {
-  readonly session: Session | null
+  readonly session: SessionDescription | null
   readonly suggestedStartsAt: Date | null
   readonly newSession: {
     readonly plannedMatches: number
@@ -15,19 +16,26 @@ export interface CurrentSession {
 
 export class GetCurrentSession {
   constructor(
+    private readonly snapshot: ReadSnapshot,
     private readonly sessions: CurrentSessionReader,
+    private readonly describeSession: DescribeSession,
     private readonly now: () => Date
   ) {}
 
-  async execute(groupId: string): Promise<CurrentSession> {
+  execute(groupId: string): Promise<CurrentSession> {
     const now = this.now()
-    const [candidates, latestStart, config] = await Promise.all([
-      this.sessions.listCandidates(groupId, now),
-      this.sessions.findLatestStart(groupId),
-      this.sessions.readConfig(groupId),
-    ])
+    return this.snapshot.inSnapshot(() => this.read(groupId, now))
+  }
+
+  private async read(groupId: string, now: Date): Promise<CurrentSession> {
+    // One at a time: inside a snapshot they share a connection.
+    const candidates = await this.sessions.listCandidates(groupId, now)
+    const latestStart = await this.sessions.findLatestStart(groupId)
+    const config = await this.sessions.readConfig(groupId)
+    const session = pickCurrentSession(candidates, now)
     return {
-      session: pickCurrentSession(candidates, now),
+      session:
+        session && (await this.describeSession.execute(groupId, session, now)),
       suggestedStartsAt: latestStart && nextWeeklyDate(latestStart, now),
       newSession: {
         plannedMatches: countPlannedMatches(config),

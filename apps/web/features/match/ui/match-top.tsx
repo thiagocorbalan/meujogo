@@ -1,5 +1,4 @@
 import { useRef, type ReactNode, type Ref } from "react"
-import { useRouter } from "next/navigation"
 import type { Match, MatchTeam } from "@meujogo/shared"
 import { HeaderButton, ImmersiveBlock, ImmersiveHeader } from "@meujogo/ui/components/mj/header"
 import { HeroPill } from "@meujogo/ui/components/mj/hero"
@@ -15,6 +14,7 @@ import {
 import { iconPath } from "@meujogo/ui/icons"
 import { deviceMoment, useTimeReading } from "../../../lib/device-clock"
 import { useGoBack } from "../../group-shell/use-go-back"
+import { useNavigation } from "../../navigation/navigation"
 import { weekday } from "../../sessions/game-clock"
 import type { TimedSession } from "../../sessions/session-queries"
 import type { ReceivedMatch } from "../application/match-gateway"
@@ -54,7 +54,7 @@ type MatchMenuProps = {
 }
 
 export function MatchMenu({ sessionPath, onSubstitute, onChangeGoalkeeper, triggerRef }: MatchMenuProps) {
-  const router = useRouter()
+  const navigation = useNavigation()
   const hasOpenedSheetRef = useRef(false)
   const opening = (open: () => void) => () => {
     hasOpenedSheetRef.current = true
@@ -86,7 +86,7 @@ export function MatchMenu({ sessionPath, onSubstitute, onChangeGoalkeeper, trigg
             Trocar goleiro
           </DropdownMenuItem>
         ) : null}
-        <DropdownMenuItem className="min-h-11" onClick={() => router.push(sessionPath)}>
+        <DropdownMenuItem className="min-h-11" onClick={() => navigation.push(sessionPath)}>
           Ver a sessão
         </DropdownMenuItem>
       </DropdownMenuContent>

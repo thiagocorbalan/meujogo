@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { Document, documentMetadata } from "../document"
-import { ThemeProvider } from "../theme-provider"
+import { Providers } from "../providers"
 
 export const metadata = documentMetadata
 
@@ -8,7 +8,7 @@ export const metadata = documentMetadata
 export default function OfflineLayout({ children }: { children: ReactNode }) {
   return (
     <Document>
-      <ThemeProvider>{children}</ThemeProvider>
+      <Providers>{children}</Providers>
     </Document>
   )
 }

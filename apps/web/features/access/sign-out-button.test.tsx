@@ -1,8 +1,11 @@
+import { IDBFactory } from "fake-indexeddb"
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { toast, toastRetry } from "@meujogo/ui/components/ui/sonner"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { authClient } from "../../lib/auth-client"
 import { renderSignedIn, SESSION } from "../group-shell/testing"
+import { createDeviceCommandQueue, matchesWithCommands } from "../match/adapters/device-command-queue"
+import { activeAccount, setActiveAccount } from "../match/adapters/device-snapshots"
 import { readPendingCode, savePendingCode } from "../sign-in/pending-code"
 import { readLastGroup, saveLastGroup } from "./last-group"
 import { leaveApp } from "./leave-app"
@@ -43,6 +46,21 @@ test("ends the session, forgets the code request and the last group, and only th
   await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
   expect(readPendingCode()).toBeNull()
   expect(readLastGroup()).toBeNull()
+})
+
+test("leaves on the device only what waits to be sent", async () => {
+  vi.stubGlobal("indexedDB", new IDBFactory())
+  const owner = { accountId: SESSION.user.id, slug: "racha", sessionId: "s1", matchId: "m1" }
+  await createDeviceCommandQueue(owner).append({ command: { type: "undo", targetId: "99999999-9999-4999-8999-000000000101" }, givenAtMs: 0, givenAtWallMs: Date.now() })
+  await setActiveAccount(owner.accountId)
+  signOut.mockResolvedValue({ data: { success: true }, error: null })
+  const activeWhenLeaving = vi.fn()
+  vi.mocked(leaveApp).mockImplementation(() => void activeAccount().then(activeWhenLeaving))
+  renderSignedIn(<SignOutHeaderButton />)
+  fireEvent.click(screen.getByRole("button", { name: "Sair" }))
+
+  await waitFor(() => expect(activeWhenLeaving).toHaveBeenCalledWith(null))
+  expect(await matchesWithCommands(owner.accountId, Date.now())).toEqual([owner])
 })
 
 test.each([

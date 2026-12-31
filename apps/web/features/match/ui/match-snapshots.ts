@@ -7,14 +7,9 @@ import { attendanceQuery } from "../../sessions/attendance-queries"
 import { matchesKey, sessionQuery } from "../../sessions/session-queries"
 import { isOperatorRole } from "../../sessions/session-roles"
 import { matchesWithCommands } from "../adapters/device-command-queue"
-import { clearActiveAccount, forgetSnapshots, isTooOld, readSnapshot, setActiveAccount, writeSnapshot, type Snapshot } from "../adapters/device-snapshots"
+import { forgetSnapshots, isTooOld, readSnapshot, setActiveAccount, writeSnapshot, type Snapshot } from "../adapters/device-snapshots"
 import type { ReceivedMatch } from "../application/match-gateway"
 import { matchQuery, type MatchPlace } from "./match-queries"
-
-/** Of anybody. What waits to be sent stays, because it belongs to who marked it. */
-export async function forgetEverySnapshot(): Promise<void> {
-  await quietly(() => Promise.all([clearActiveAccount(), forgetSnapshots(() => true)]))
-}
 
 export async function forgetSnapshotsOfGroup(slug: string): Promise<void> {
   await quietly(() => forgetSnapshots(({ group }) => group.slug === slug))

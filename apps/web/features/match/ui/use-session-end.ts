@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react"
-import { useRouter } from "next/navigation"
 import type { GameSessionStatus } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
+import { useNavigation } from "../../navigation/navigation"
 import { lostChoiceText } from "../../sessions/next-match-texts"
 import { sessionPath } from "../../sessions/session-paths"
 import { isOpen } from "../../sessions/session-status"
@@ -17,7 +17,7 @@ type SessionEndOptions = {
 
 /** Leads to the result once the session is closed. A match of one that was already closed can still be read. */
 export function useSessionEnd({ place: { slug, sessionId }, status, isHeld }: SessionEndOptions): void {
-  const router = useRouter()
+  const navigation = useNavigation()
   const wasOpen = useRef(false)
   const path = sessionPath(slug, sessionId)
 
@@ -27,6 +27,6 @@ export function useSessionEnd({ place: { slug, sessionId }, status, isHeld }: Se
     wasOpen.current = isOpen(status)
     if (!hasClosed) return
     if (isHeld) toast.info(lostChoiceText(status))
-    router.replace(path)
-  }, [status, isHeld, router, path])
+    navigation.replace(path)
+  }, [status, isHeld, navigation, path])
 }

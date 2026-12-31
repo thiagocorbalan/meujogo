@@ -72,7 +72,7 @@ export async function readSnapshot({ slug, sessionId, matchId }: { slug: string;
   }
 }
 
-async function activeAccount(): Promise<string | null> {
+export async function activeAccount(): Promise<string | null> {
   const accountId = await inStore(DEVICE, ({ run }) => run<unknown>("readonly", (device) => device.get(ACTIVE_ACCOUNT)))
   return typeof accountId === "string" ? accountId : null
 }
@@ -82,8 +82,12 @@ export async function setActiveAccount(accountId: string): Promise<void> {
   await inStore(DEVICE, ({ run }) => run("readwrite", (device) => device.put(accountId, ACTIVE_ACCOUNT)))
 }
 
-export async function clearActiveAccount(): Promise<void> {
-  await inStore(DEVICE, ({ run }) => run("readwrite", (device) => device.delete(ACTIVE_ACCOUNT)))
+/** Of anybody. What waits to be sent stays, because it belongs to who marked it. */
+export async function forgetEverySnapshot(): Promise<void> {
+  await Promise.allSettled([
+    inStore(DEVICE, ({ run }) => run("readwrite", (device) => device.clear())),
+    inStore(SNAPSHOTS, ({ run }) => run("readwrite", (snapshots) => snapshots.clear())),
+  ])
 }
 
 /** One that is broken goes too. */

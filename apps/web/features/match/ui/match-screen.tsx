@@ -34,7 +34,7 @@ export function MatchScreen() {
 
 type OpenMatchProps = { place: MatchPlace; group: GroupSummary; accountId: string }
 
-function OpenMatch({ place, group, accountId }: OpenMatchProps) {
+export function OpenMatch({ place, group, accountId }: OpenMatchProps) {
   const { slug, sessionId } = place
   const { view, night, hasFailed, reload } = useOpenMatch(place, accountId, isOperatorRole(group.role))
   const gamePath = sessionPath(slug, sessionId)

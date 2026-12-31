@@ -9,6 +9,8 @@ export const SESSION_OVER_TEXT = "Sua sessão acabou. Entre em outra aba e volte
 const LIMIT_MS = 15_000
 // A 5 MB photo on a weak mobile network takes longer than an ordinary call.
 const UPLOAD_LIMIT_MS = 60_000
+/** The person tapped, and waits to know whether it worked. */
+const REACH_LIMIT_MS = 5_000
 
 interface Schema<T> {
   parse(value: unknown): T
@@ -120,6 +122,16 @@ export function apiFetch(input: RequestInfo | URL, init: RequestInit = {}, limit
   init.signal?.addEventListener("abort", cancel)
   setTimeout(() => controller.abort(new DOMException("The API took too long", "TimeoutError")), limitMs)
   return fetch(input, { ...init, credentials: "include", signal: controller.signal })
+}
+
+/** Whether anything answers, which the browser alone does not know: a Wi-Fi without internet counts as a connection. */
+export async function isApiReachable(): Promise<boolean> {
+  try {
+    await apiFetch(`${API_URL}/health`, { cache: "no-store" }, REACH_LIMIT_MS)
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** What to tell the person: the API's own words, that the session is over, that it did not save, or that it could not be reached. */

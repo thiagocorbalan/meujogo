@@ -3,7 +3,8 @@
 import { useEffect } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useAccess } from "../../access/access-query"
-import { followMatches, forgetEverySnapshot, tidySnapshots } from "./match-snapshots"
+import { forgetEverySnapshot } from "../adapters/device-snapshots"
+import { followMatches, tidySnapshots } from "./match-snapshots"
 
 /** Keeps the matches that open without network, only in an app that has the screen for that. */
 export function SnapshotKeeper() {

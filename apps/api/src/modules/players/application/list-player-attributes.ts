@@ -1,8 +1,5 @@
-import {
-  compareForRating,
-  usesAttributes,
-  type Player,
-} from "../domain/player.js"
+import { usesAttributes } from "../../../kernel/uses-attributes.js"
+import { compareForRating, type Player } from "../domain/player.js"
 import type { PlayerRepository } from "./ports/player-repository.js"
 
 export class ListPlayerAttributes {

@@ -12,9 +12,11 @@ import type {
 } from "./ports/attendance-roster.js"
 import type { MatchEventReader } from "./ports/match-event-store.js"
 import type { MatchReader } from "./ports/match-store.js"
+import type { SessionResultReader } from "./ports/session-result-store.js"
 import type { SetupReader } from "./ports/setup-store.js"
 import type { VestSetReader } from "./ports/vest-set-reader.js"
 import type { SessionRef } from "./session-ref.js"
+import { describeResult, type ResultView } from "./session-result.js"
 import {
   queueOf,
   teamsWithPlayers,
@@ -40,6 +42,8 @@ export interface SessionDescription {
   readonly matches: readonly MatchResult[]
   /** Only while the next match is awaited. */
   readonly changeover: Changeover | null
+  /** Only of a closed one. */
+  readonly result: ResultView | null
 }
 
 export class DescribeSession {
@@ -49,6 +53,7 @@ export class DescribeSession {
     private readonly vests: VestSetReader,
     private readonly matches: MatchReader,
     private readonly events: MatchEventReader,
+    private readonly results: SessionResultReader,
     private readonly now: () => Date
   ) {}
 
@@ -75,7 +80,17 @@ export class DescribeSession {
         score: scoreOf(events.get(match.id) ?? [], match),
       })),
       changeover: describeChangeover(session, matches, serverNow),
+      result:
+        session.status === "closed" ? await this.readResult(ref, roster) : null,
     }
+  }
+
+  private async readResult(
+    ref: SessionRef,
+    { players }: Roster
+  ): Promise<ResultView | null> {
+    const saved = await this.results.findResult(ref)
+    return saved && describeResult(saved, players)
   }
 
   private async readSetup(

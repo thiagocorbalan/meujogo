@@ -1,8 +1,10 @@
 import {
   SCORING_TYPES,
+  type EloChange,
   type MatchEvent,
   type LeftoverMove,
   type ScoringEvent,
+  type TeamStanding,
 } from "@meujogo/engines"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { randomUUID } from "node:crypto"
@@ -24,6 +26,7 @@ import type {
   PlayerInSession,
   SavedAnswer,
 } from "../modules/sessions/application/ports/attendance-writer.js"
+import type { ClosingReader } from "../modules/sessions/application/ports/closing-reader.js"
 import type {
   DrawWriter,
   NewDraw,
@@ -69,6 +72,10 @@ import type {
   SessionLock,
 } from "../modules/sessions/application/ports/session-lock.js"
 import type {
+  SessionResultReader,
+  SessionResultWriter,
+} from "../modules/sessions/application/ports/session-result-store.js"
+import type {
   Setup,
   SetupReader,
   SetupWriter,
@@ -95,8 +102,12 @@ import type { GroupVenues } from "../modules/venues/application/ports/venue-repo
 import type { VenueChanges, Vest } from "../modules/venues/domain/venue.js"
 
 type StoredPlayer = Omit<RosterPlayer, "answer" | "queuePosition" | "teamId"> &
-  PlayerAttributes & { groupId: string }
-type StoredSession = Session & { groupId: string }
+  PlayerAttributes & {
+    groupId: string
+    attributesRatedAt?: Date
+    removedAt?: Date
+  }
+type StoredSession = Session & { groupId: string; closedAt?: Date }
 type StoredTeam = Omit<RosterTeam, "matchesBeforeCreation"> &
   Partial<RosterTeam> & { sessionId: string }
 type StoredAnswer = PlayerInSession & SavedAnswer
@@ -124,6 +135,8 @@ interface Tables {
   moves: StoredMove[]
   /** Of the sessions that are closed. */
   tallies: GoalTally[]
+  standings: (SessionRef & { standing: TeamStanding })[]
+  eloChanges: (SessionRef & { change: EloChange })[]
   /** Of the only venue. */
   vestSet: Vest[]
 }
@@ -159,7 +172,10 @@ export class InMemoryAttendance
     MatchEventWriter,
     RotationReader,
     RotationWriter,
-    GoalHistory
+    GoalHistory,
+    SessionResultReader,
+    SessionResultWriter,
+    ClosingReader
 {
   tables: Tables = {
     sessions: [],
@@ -174,6 +190,8 @@ export class InMemoryAttendance
     events: [],
     moves: [],
     tallies: [],
+    standings: [],
+    eloChanges: [],
     vestSet: [
       { name: "Amarelo", hex: "#F2C200", isDefault: true },
       { name: "Vermelho", hex: "#D93636", isDefault: true },
@@ -201,6 +219,10 @@ export class InMemoryAttendance
     | "saveAnswer"
     | "saveAssist"
     | "voidEvent"
+    | "saveStandings"
+    | "saveElo"
+    | "applyElo"
+    | "closeSession"
     | null = null
   accountNames: Record<string, string> = {}
   /** What reached who follows the sessions. */
@@ -291,6 +313,10 @@ export class InMemoryAttendance
         session.groupId === groupId &&
         (id === sessionId || hasNotStarted(status))
     )
+  }
+
+  async lockAll() {
+    this.requireTurn()
   }
 
   async lockByAccount({
@@ -795,6 +821,87 @@ export class InMemoryAttendance
     return this.tables.tallies
   }
 
+  async listStays(ref: SessionRef) {
+    return this.tables.participations
+      .filter((row) => isOfSession(row, ref))
+      .map(({ matchId, playerId, teamId, role, enteredAtS }) => ({
+        ...{ matchId, playerId, teamId, role, enteredAtS },
+      }))
+  }
+
+  async listUnratedIds(groupId: string) {
+    return new Set(
+      this.tables.players
+        .filter((player) => player.groupId === groupId)
+        .filter((player) => !player.attributesRatedAt && !player.removedAt)
+        .map(({ id }) => id)
+    )
+  }
+
+  async findResult(ref: SessionRef) {
+    const { sessions, standings, eloChanges } = this.tables
+    const closed = sessions.find(
+      ({ id, groupId, status }) =>
+        id === ref.sessionId && groupId === ref.groupId && status === "closed"
+    )
+    if (!closed?.closedAt) return null
+    return {
+      closedAt: closed.closedAt,
+      standings: standings
+        .filter((row) => isOfSession(row, ref))
+        .map(({ standing }) => standing),
+      elo: eloChanges
+        .filter((row) => isOfSession(row, ref))
+        .map(({ change }) => change),
+    }
+  }
+
+  async saveStandings(
+    { groupId, sessionId }: SessionRef,
+    standings: readonly TeamStanding[]
+  ) {
+    this.requireTurn()
+    this.tables.standings.push(
+      ...standings.map((standing) => ({ groupId, sessionId, standing }))
+    )
+    if (this.failOn === "saveStandings") throw new Error("refused")
+  }
+
+  async saveElo(
+    { groupId, sessionId }: SessionRef,
+    changes: readonly EloChange[]
+  ) {
+    this.requireTurn()
+    this.tables.eloChanges.push(
+      ...changes.map((change) => ({ groupId, sessionId, change }))
+    )
+    if (this.failOn === "saveElo") throw new Error("refused")
+  }
+
+  async applyElo(ref: SessionRef) {
+    this.requireTurn()
+    const elos = new Map(
+      this.tables.eloChanges
+        .filter((row) => isOfSession(row, ref))
+        .map(({ change }) => [change.playerId, change.after])
+    )
+    this.tables.players = this.tables.players.map((player) => ({
+      ...player,
+      elo: elos.get(player.id) ?? player.elo,
+    }))
+    if (this.failOn === "applyElo") throw new Error("refused")
+  }
+
+  async closeSession({ sessionId }: SessionRef, closedAt: Date) {
+    this.requireTurn()
+    this.tables.sessions = this.tables.sessions.map((session) =>
+      session.id === sessionId
+        ? { ...session, status: "closed", closedAt }
+        : session
+    )
+    if (this.failOn === "closeSession") throw new Error("refused")
+  }
+
   private changeMatch({ matchId }: MatchRef, change: Partial<Match>) {
     this.requireTurn()
     this.tables.matches = this.tables.matches.map((match) =>
@@ -880,6 +987,10 @@ export class InMemoryAttendance
       throw new Error("The sessions have to be locked first")
     }
   }
+}
+
+function isOfSession(row: SessionRef, ref: SessionRef): boolean {
+  return row.groupId === ref.groupId && row.sessionId === ref.sessionId
 }
 
 function isOfMatch(row: MatchRef, ref: MatchRef): boolean {

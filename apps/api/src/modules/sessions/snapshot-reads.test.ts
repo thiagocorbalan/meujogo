@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { ReadLog } from "../../testing/read-log.js"
 import { RunningMatch } from "../../testing/running-match.js"
 import { NOON, SessionsNight, TONIGHT } from "../../testing/sessions-night.js"
+import { CloseSession } from "./application/close-session.js"
 import { DescribeSession } from "./application/describe-session.js"
 import { GetCurrentSession } from "./application/get-current-session.js"
 import { GetMatch } from "./application/get-match.js"
 import { GetSession } from "./application/get-session.js"
+import { PreviewClosing } from "./application/preview-closing.js"
 import type { CurrentSessionReader } from "./application/ports/current-session-reader.js"
 
 const session = { groupId: "racha", sessionId: TONIGHT }
@@ -48,6 +50,58 @@ it("reads the match in one snapshot, and the clock before it", async () => {
   ])
 })
 
+describe("the closing", () => {
+  async function playedNight() {
+    const { teamIds } = night.drawTeams()
+    await night.play(teamIds, teamIds[0])
+    return log.noting(night.store)
+  }
+
+  it("is previewed in one snapshot", async () => {
+    const store = await playedNight()
+
+    await new PreviewClosing(
+      log.snapshot,
+      ...([store, store, store, store, store, store] as const)
+    ).execute({ ...session, role: "admin" })
+
+    expect(log.steps).toEqual([
+      ...["snapshot", "find", "listMatches", "listStays", "read"],
+      ...["listScoringEvents", "listUnratedIds", "over"],
+    ])
+  })
+
+  it("does not read who is not rated for a moderator", async () => {
+    const store = await playedNight()
+    await night.send("ana", "POST", "/close")
+
+    await new PreviewClosing(
+      log.snapshot,
+      ...([store, store, store, store, store, store] as const)
+    ).execute({ ...session, role: "moderator" })
+
+    expect(log.steps).toContain("findResult")
+    expect(log.steps).not.toContain("listUnratedIds")
+  })
+
+  it("reads the ELO and the goals only after the session and who played are locked", async () => {
+    const store = await playedNight()
+
+    await new CloseSession(
+      ...([store, store, store, store, store, store, store, store] as const),
+      log.clockAt(NOON),
+      { publish: () => log.steps.push("publish") }
+    ).execute({ ...session, role: "admin" })
+
+    expect(log.steps).toEqual([
+      ...["run", "lock", "listMatches", "listStays", "lockAll"],
+      ...["read", "listScoringEvents"],
+      ...["saveStandings", "saveElo", "applyElo", "now", "closeSession"],
+      "publish",
+    ])
+  })
+})
+
 describe("the session", () => {
   const DESCRIPTION = [
     ...["read", "listMatches", "listScoringEvents"],
@@ -57,7 +111,7 @@ describe("the session", () => {
   const describer = () => {
     const store = log.noting(night.store)
     return new DescribeSession(
-      ...([store, store, store, store, store] as const),
+      ...([store, store, store, store, store, store] as const),
       log.clockAt(NOON)
     )
   }

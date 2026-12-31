@@ -116,6 +116,7 @@ describe("reading while the match ends", () => {
         store,
         store,
         store,
+        store,
         now
       ).execute("racha", found)
 

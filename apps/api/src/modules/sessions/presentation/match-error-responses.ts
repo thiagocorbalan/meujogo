@@ -8,6 +8,7 @@ import {
   MatchLimitReachedError,
   MatchNotRunningError,
   NotLastEventError,
+  OnlyAdminBeforeLimitError,
   OnlyAdminBeforeTimeError,
   PlayerNotAvailableError,
   PlayerNotOnFieldError,
@@ -84,5 +85,9 @@ export const MATCH_ERROR_RESPONSES: DomainErrorResponses = {
   [new OnlyAdminBeforeTimeError().code]: {
     status: HttpStatus.FORBIDDEN,
     message: "Só o admin pode encerrar antes.",
+  },
+  [new OnlyAdminBeforeLimitError().code]: {
+    status: HttpStatus.FORBIDDEN,
+    message: "Só o admin encerra antes da última partida.",
   },
 }

@@ -3,7 +3,8 @@ import { applyMatchCommand } from "./apply-match-command.ts"
 import { endClock } from "./end-clock.ts"
 import { withClock, withinPlayedTime } from "./late-pause.ts"
 import { PAUSE_1, PAUSE_2, clockWith, pause, second } from "./testing/clocks.ts"
-import { goal, stateOf, stateWith, stay } from "./testing/states.ts"
+import { addLateGoal } from "./add-late-goal.ts"
+import { SQUAD, goal, stateOf, stateWith, stay } from "./testing/states.ts"
 import type { MatchState } from "./types.ts"
 
 const SECONDS = [200, 300, 360, 480]
@@ -144,6 +145,103 @@ describe("a pause that arrives late (RN-072)", () => {
 
     expect(minutesOf(withClock(state, clock))).toEqual([300, 300, 300, 419])
   })
+})
+
+describe("what is marked while a pause that arrived late is open", () => {
+  const seen = { playedS: 300, seenPauses: [PAUSE_1] }
+  const scoredBy = (
+    state: MatchState,
+    playerId: string,
+    assistPlayerId?: string
+  ) =>
+    stateOf(
+      applyMatchCommand(
+        state,
+        {
+          ...{ type: "goal", clientEventId: "goal-9", ...seen },
+          ...{ playerId, assistPlayerId, isPenalty: false },
+        },
+        second(485)
+      )
+    )
+  /** The time stopped for less than the 60 seconds until the change. */
+  const resumedSoon = (state: MatchState) =>
+    stateOf(applyMatchCommand(state, resumeOf(40), second(490)))
+  const changedAt360 = () =>
+    pausedLate({
+      stays: [
+        stay("ana", "A", { leftAtS: 360 }),
+        stay("bia", "A"),
+        stay("eva", "A", { enteredAtS: 360 }),
+      ],
+    })
+
+  it("is a goal of who came in after its start, once on the field", () => {
+    const marked = scoredBy(changedAt360(), "eva", "bia")
+
+    expect(minutesOf(withinPlayedTime(marked))).toEqual([300])
+    expect(minutesOf(resumedSoon(marked))).toEqual([320])
+    expect(secondsOf(resumedSoon(marked))[2]).toEqual([320, null])
+  })
+
+  it("is a goal of who had left, while still on the field", () => {
+    const state = changedAt360()
+    const later = { ...state, events: goalsAt([400]).map(byBia) }
+
+    expect(minutesOf(resumedSoon(scoredBy(later, "ana")))).toEqual([360, 320])
+  })
+
+  it("is a change of who had scored after its start, after the goal", () => {
+    const state = stateOf(
+      applyMatchCommand(
+        pausedLate({ events: goalsAt([360]) }),
+        {
+          ...{ type: "substitution", clientEventId: "change-1", ...seen },
+          ...{ outPlayerId: "ana", inPlayerId: "eva", squad: SQUAD },
+          ...{ reason: "none", isTemporary: true },
+        },
+        second(485)
+      )
+    )
+
+    const over = resumedSoon(state)
+    expect(minutesOf(over)).toEqual([320, 320])
+    expect(over.stays).toContainEqual(stay("ana", "A", { leftAtS: 320 }))
+    expect(over.stays).toContainEqual(stay("eva", "A", { enteredAtS: 320 }))
+  })
+
+  it("does not follow an event that was undone", () => {
+    const events = goalsAt([400]).map((one) => ({ ...one, isVoided: true }))
+
+    const over = resumedSoon(scoredBy(pausedLate({ events }), "bia"))
+
+    expect(minutesOf(over)).toEqual([360, 300])
+  })
+
+  it.each([
+    ["bia", 300, 300],
+    ["eva", 300, 320],
+    ["bia", 250, 250],
+  ])(
+    "is a goal of %s that the admin adds in the second %i",
+    (playerId, minuteS, expected) => {
+      const goalToAdd = { type: "goal", playerId, minuteS } as const
+      const added = stateOf(
+        addLateGoal(
+          changedAt360(),
+          { ...goalToAdd, clientEventId: "goal-9", isPenalty: false },
+          second(485)
+        )
+      )
+
+      expect(minutesOf(resumedSoon(added))).toEqual([expected])
+    }
+  )
+})
+
+const byBia = (event: ReturnType<typeof goal>) => ({
+  ...event,
+  playerId: "bia",
 })
 
 describe("the end of a match that is paused", () => {

@@ -1,3 +1,4 @@
+import { whileOnField } from "./late-pause.ts"
 import { accepted, refused } from "./match-change.ts"
 import { eventAt, type NewGoal, type NewOwnGoal } from "./new-event.ts"
 import { playedSeconds } from "./played-seconds.ts"
@@ -23,9 +24,10 @@ export function addLateGoal(
   if (minuteS !== null && !wasPlayed(minuteS, clock, now)) {
     return refused("impossible_minute")
   }
+  const result = eventAt(withExitsOnClock(state, now), goal, minuteS, now)
   return withNewEvent(
     state,
-    eventAt(withExitsOnClock(state, now), goal, minuteS, now)
+    minuteS === null ? result : whileOnField(state, result, minuteS)
   )
 }
 

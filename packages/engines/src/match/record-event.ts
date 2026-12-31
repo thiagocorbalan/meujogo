@@ -1,4 +1,5 @@
 import { actualSecondOf, type SeenSecond } from "./actual-second.ts"
+import { secondToRecord, whileOnField } from "./late-pause.ts"
 import { accepted, refused } from "./match-change.ts"
 import {
   eventAt,
@@ -33,8 +34,9 @@ export function recordEvent(
   if (clock.endedAt !== null) return refused("match_not_running")
   const minuteS = actualSecondOf(clock, command, now)
   if (minuteS === null) return refused("impossible_played_second")
+  const result = eventAt(withExitsOnClock(state, now), command, minuteS, now)
   return withNewEvent(
     state,
-    eventAt(withExitsOnClock(state, now), command, minuteS, now)
+    whileOnField(state, result, secondToRecord(state, minuteS))
   )
 }

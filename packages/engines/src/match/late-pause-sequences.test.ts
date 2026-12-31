@@ -8,9 +8,11 @@ import { withClock, withinPlayedTime } from "./late-pause.ts"
 import { onField } from "./lineup.ts"
 import { playedSeconds } from "./played-seconds.ts"
 import { scoreOf } from "./score-of.ts"
+import { stayAt } from "./stays.ts"
 import { second } from "./testing/clocks.ts"
 import { SQUAD, TEAMS, stateWith } from "./testing/states.ts"
 import type { MatchState } from "./types.ts"
+import { isLineupEvent } from "./lineup.ts"
 
 const RUNS = 300
 const PEOPLE = SQUAD.players.map(({ playerId }) => playerId)
@@ -95,11 +97,18 @@ function randomCommand(
         type: "undo",
         targetId: events.at(-1)?.clientEventId ?? clientEventId,
       }
-    default:
+    default: {
+      const teamId = present.find((s) => s.playerId === somebody)?.teamId
+      const mates = present.filter(
+        (stay) => stay.teamId === teamId && stay.playerId !== somebody
+      )
       return {
         ...{ type: "goal", ...recorded, playerId: somebody },
         isPenalty: false,
+        assistPlayerId:
+          mates.length > 0 ? pick(random, mates).playerId : undefined,
       }
+    }
   }
 }
 
@@ -119,6 +128,17 @@ const pauseCommands = (state: MatchState, { id, from, to }: OfflinePause) => {
     { type: "resume", ...paused, pausedForS: to - from },
   ] as const
 }
+
+/** Who scored, assisted or saved, but was not on the field in that second. */
+const outOfTheField = ({ events, stays }: MatchState) =>
+  events
+    .filter((event) => !event.isVoided && !isLineupEvent(event))
+    .flatMap(({ clientEventId, playerId, relatedPlayerId, minuteS }) =>
+      [playerId, relatedPlayerId]
+        .filter((id) => id !== null)
+        .filter((id) => !stayAt(stays, id, minuteS))
+        .map((id) => `${id} in ${clientEventId}`)
+    )
 
 /** Everything but the seconds, and what is counted from them. */
 function outcomeOf({ events, stays, clock }: MatchState) {
@@ -164,6 +184,8 @@ function play(random: SeededRandom, gap: number) {
         const before = state
         state = accept(state, { ...end, playedS: startOf(state, pause) }, at)
         expect(outcomeOf(state)).toEqual(outcomeOf(before))
+        expect(outOfTheField(before)).toEqual([])
+        expect(outOfTheField(state)).toEqual([])
       }
     }
     if (random.below(12) > 0) continue
@@ -239,7 +261,7 @@ describe("any match with pauses that arrive late", () => {
   it("keeps them too when it ends paused, and when it is only shown", () => {
     for (let seed = 1; seed <= RUNS; seed += 1) {
       const random = seededRandom(seed)
-      const { state, last } = play(random, 0)
+      const { state, last } = play(random, random.below(90))
       const late = last + random.below(60)
       const playedS = playedSeconds(state.clock, second(last - 40))
       const pause = { type: "pause", clientEventId: "last", playedS } as const
@@ -251,6 +273,7 @@ describe("any match with pauses that arrive late", () => {
         ...{ events: ended.events, stays: ended.stays },
       })
       expect(outcomeOf(withinPlayedTime(paused))).toEqual(outcomeOf(paused))
+      expect(outOfTheField(ended)).toEqual([])
       expect(outcomeOf({ ...ended, clock: paused.clock })).toEqual(
         outcomeOf(paused)
       )

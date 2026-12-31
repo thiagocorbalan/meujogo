@@ -1,4 +1,5 @@
 import { actualSecondOf, type SeenSecond } from "./actual-second.ts"
+import { secondToRecord } from "./late-pause.ts"
 import { accepted, refused } from "./match-change.ts"
 import type {
   LineupEvent,
@@ -35,7 +36,7 @@ export function changeLineup(
   if (clock.endedAt !== null) return refused("match_not_running")
   const second = actualSecondOf(clock, command, now)
   if (second === null) return refused("impossible_played_second")
-  const change = changeAt(second)
+  const change = changeAt(secondToRecord(state, second))
   if (!change.accepted) return change
   return withNewEvent({ ...state, stays: change.stays }, change)
 }

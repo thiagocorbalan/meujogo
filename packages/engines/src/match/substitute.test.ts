@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { addLateGoal } from "./add-late-goal.ts"
 import { applyMatchCommand } from "./apply-match-command.ts"
+import { withinPlayedTime } from "./late-pause.ts"
 import { correctEvent } from "./correct-event.ts"
 import type { Injure, Substitute } from "./substitute.ts"
 import { PAUSE_1, clockWith, pause, second } from "./testing/clocks.ts"
@@ -145,6 +146,9 @@ describe("a pause that arrives after the change and takes back played time", () 
       stay("gil", "A", { enteredAtS: 100, leftAtS: 100 }),
     ])
     expect(staysOf(state, "hugo")).toEqual([
+      stay("hugo", "A", { enteredAtS: 100 }),
+    ])
+    expect(staysOf(withinPlayedTime(state), "hugo")).toEqual([
       stay("hugo", "A", { enteredAtS: 40 }),
     ])
   })
@@ -161,7 +165,7 @@ describe("a pause that arrives after the change and takes back played time", () 
       },
       second(112)
     )
-    expect(stateOf(scored).events.at(-1)).toEqual(
+    expect(withinPlayedTime(stateOf(scored)).events.at(-1)).toEqual(
       goal({ playerId: "gil", minuteS: playedS })
     )
   })

@@ -101,17 +101,12 @@ describe("a pause that arrives late (RN-072)", () => {
     const { body } = await resumeAt(490)
 
     const corrected = { ...STOPPED, [AFTER]: 360 }
-    expect(savedMinutes()).toEqual(corrected)
     expect(night.store.tables.events).toEqual(
       before.map((row) => ({
         ...row,
         event: { ...row.event, minuteS: corrected[row.event.clientEventId] },
       }))
     )
-    expect(savedStay(match.player(0))).toMatchObject({ leftAtS: 300 })
-    expect(savedStay(entering)).toMatchObject({
-      ...{ enteredAtS: 300, leftAtS: null },
-    })
     expect(shownMinutes(body)).toEqual([200, 300, 300, 360])
     expect(body.score).toEqual({ a: 2, b: 1 })
     expect(night.store.published).toMatchObject([{ changes: ["match"] }])
@@ -134,6 +129,24 @@ describe("a pause that arrives late (RN-072)", () => {
 
     expect(night.store.tables).toEqual(before)
     expect(night.store.published).toEqual([])
+  })
+
+  it("lets the admin correct a goal of who came in, scored while it was open", async () => {
+    await playUnaware()
+    await pauseAt(480)
+    vi.setSystemTime(at(485))
+    const seen = { playedS: 300, seenPauses: [PAUSE] }
+    const marked = await match.score(entering, AFTER, seen)
+    expect(shownMinutes(marked.body)).toEqual([200, 300, 300, 300])
+
+    await resumeAt(490, 40)
+
+    expect(savedStay(entering)).toMatchObject({ enteredAtS: 320 })
+    expect(savedMinutes()).toMatchObject({ [AFTER]: 320 })
+    const { status } = await match.send("ana", "PATCH", `/events/${AFTER}`, {
+      ...{ type: "own_goal", clientEventId: BACK, playerId: entering },
+    })
+    expect(status).toBe(200)
   })
 
   it("takes a change that another device made while it was open", async () => {

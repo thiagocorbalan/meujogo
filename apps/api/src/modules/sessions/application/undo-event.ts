@@ -48,14 +48,22 @@ export class UndoEvent {
       if (wasVoidedBy(userId, event)) return null
       requireNotVoided(event)
 
+      const { groupId, sessionId } = ref
+      const sessionRef = { groupId, sessionId }
       const undoableEventId = undoableEventIdOf(match, state.events, userId)
-      const changed = requireAccepted(
-        applyMatchCommand(
-          { ...state, undoableEventId },
-          { type: "undo", targetId: eventId },
-          now.getTime()
-        )
+      const change = applyMatchCommand(
+        { ...state, undoableEventId },
+        { type: "undo", targetId: eventId },
+        now.getTime()
       )
+      const record = isLineupEvent(event)
+        ? await this.reader.readSquadRecord(ref, eventId)
+        : null
+      if (record && !change.accepted && change.refusal === "place_taken") {
+        // To free the place would not be enough for who was moved again.
+        await this.ledger.requireUnmoved(sessionRef, record)
+      }
+      const changed = requireAccepted(change)
       await this.events.voidEvent(ref, eventId, {
         voidedBy: userId,
         voidedAt: now,
@@ -66,12 +74,10 @@ export class UndoEvent {
         ref,
         participationChangesOf(state.stays, changed.stays)
       )
-      const record = await this.reader.readSquadRecord(ref, eventId)
       if (!record) return NOBODY_MOVED
-      const { groupId, sessionId } = ref
       await this.ledger.giveBack(
-        { ref: { groupId, sessionId }, session, notStarted },
-        event.playerId,
+        { ref: sessionRef, session, notStarted },
+        event,
         record,
         { changedBy: userId, at: now }
       )

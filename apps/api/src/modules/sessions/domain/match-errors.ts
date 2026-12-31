@@ -63,6 +63,10 @@ export class NotLastEventError extends DomainError {
   readonly code = "not_last_event"
 }
 
+export class PlaceTakenError extends DomainError {
+  readonly code = "place_taken"
+}
+
 export class SessionClosedError extends DomainError {
   readonly code = "session_closed"
 }

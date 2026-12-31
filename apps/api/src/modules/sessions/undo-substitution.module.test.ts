@@ -4,10 +4,15 @@ import {
   ANOTHER_SESSION,
   NOON,
   SessionsNight,
+  TONIGHT,
 } from "../../testing/sessions-night.js"
 
 const [CHANGE, SECOND] = [eventIdOf(1), eventIdOf(2)]
 const NOT_LAST = { status: 409, body: { code: "not_last_event" } }
+const PLACE_TAKEN = {
+  status: 409,
+  body: { code: "place_taken", message: "A vaga já foi ocupada." },
+}
 
 let night: SessionsNight
 let match: RunningMatch
@@ -63,6 +68,14 @@ const operate = (
   night
     .send("mila", "PUT", `/attendance/${playerId}`, { status })
     .then((answer) => expect(answer.status).toBe(expected))
+
+/** As who recovered and then answered that is not going. */
+const moveAway = (playerId: string) => {
+  const { tables } = night.store
+  tables.answers = tables.answers.map((answer) =>
+    answer.playerId === playerId ? { ...answer, status: "declined" } : answer
+  )
+}
 
 describe("undoing a change gives everything back (RN-073)", () => {
   const CASES = [
@@ -121,13 +134,32 @@ describe("undoing after something else changed", () => {
     await expect(match.undo(CHANGE)).resolves.toMatchObject(NOT_LAST)
   })
 
-  it("is refused when somebody took the place, or was moved", async () => {
+  it("is refused when somebody took the place in the team", async () => {
     await match.substitute(ana, waiting, CHANGE, { reason: "injury" })
     const promotion = { playerId: queued, teamId: match.teamIds[2] }
     await night.send("mila", "POST", "/queue/promote", promotion)
     const before = structuredClone(night.store.tables)
-    await expect(match.undo(CHANGE)).resolves.toMatchObject(NOT_LAST)
+    await expect(match.undo(CHANGE)).resolves.toMatchObject(PLACE_TAKEN)
     expect(night.store.tables).toEqual(before)
+  })
+
+  it("tells that the place was taken only of an injury", async () => {
+    await match.substitute(ana, waiting, CHANGE)
+    night.store.tables.members.push({
+      ...{ groupId: "racha", sessionId: TONIGHT },
+      ...{ teamId: String(match.teamIds[2]), playerId: outsider, leftAt: null },
+    })
+
+    await expect(match.undo(CHANGE)).resolves.toMatchObject(NOT_LAST)
+  })
+
+  it("does not blame the place when who got hurt was moved too", async () => {
+    await match.substitute(ana, waiting, CHANGE, { reason: "injury" })
+    const promotion = { playerId: queued, teamId: match.teamIds[2] }
+    await night.send("mila", "POST", "/queue/promote", promotion)
+    moveAway(ana)
+
+    await expect(match.undo(CHANGE)).resolves.toMatchObject(NOT_LAST)
   })
 
   it("writes and tells nothing when the place in the line was taken", async () => {
@@ -143,10 +175,13 @@ describe("undoing after something else changed", () => {
     const before = structuredClone(night.store.tables)
     night.store.published = []
 
-    await expect(match.undo(HURT)).resolves.toMatchObject(NOT_LAST)
+    await expect(match.undo(HURT)).resolves.toEqual(PLACE_TAKEN)
 
     expect(night.store.tables).toEqual(before)
     expect(night.store.published).toEqual([])
+
+    moveAway(bia)
+    await expect(match.undo(HURT)).resolves.toMatchObject(NOT_LAST)
   })
 
   it("is refused when another goalkeeper took the last place there was", async () => {
@@ -157,7 +192,7 @@ describe("undoing after something else changed", () => {
     await operate(third, "confirmed")
     const before = structuredClone(night.store.tables)
 
-    await expect(match.undo(CHANGE)).resolves.toMatchObject(NOT_LAST)
+    await expect(match.undo(CHANGE)).resolves.toMatchObject(PLACE_TAKEN)
 
     expect(night.store.tables).toEqual(before)
     await operate(third, "declined")

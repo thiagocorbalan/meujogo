@@ -108,7 +108,7 @@ describe("undoing a change of who is on the field", () => {
           ...{ inPlayerId: "kim" },
         }
       )
-      expect(undo(state, "hurt")).toEqual(refusedAs("not_last_event"))
+      expect(undo(state, "hurt")).toEqual(refusedAs("place_taken"))
       const emptied = stateOf(undo(state, "taken"))
       expect(undo(emptied, "hurt").accepted).toBe(true)
     }
@@ -136,7 +136,7 @@ describe("undoing a change of who is on the field", () => {
         (state, command) => stateOf(apply(state, command)),
         start(...line)
       )
-      expect(undo(taken, "hurt")).toEqual(refusedAs("not_last_event"))
+      expect(undo(taken, "hurt")).toEqual(refusedAs("place_taken"))
       const free = stateOf(undo(taken, "ana-kai"))
       expect(stateOf(undo(free, "hurt")).stays).toEqual(start(...line).stays)
     })
@@ -147,6 +147,74 @@ describe("undoing a change of who is on the field", () => {
         { ...start("bia", "gil"), playersPerTeam: 3 }
       )
       expect(undo(state, "hurt").accepted).toBe(true)
+    })
+  })
+
+  describe("tells that the place was taken only of an injury", () => {
+    const gone = { clientEventId: "gone", relatedPlayerId: "gil" }
+
+    it.each([
+      ["an injury", injury({ ...gone, playerId: "kai" }), "place_taken"],
+      [
+        "a substitution",
+        substitution({ ...gone, playerId: "kai" }),
+        "not_last_event",
+      ],
+      [
+        "a change of goalkeeper",
+        goalkeeperChange({
+          ...{ clientEventId: "gone", playerId: "gil", relatedPlayerId: "kai" },
+        }),
+        "not_last_event",
+      ],
+    ])("in the goal, by %s", (_what, event, refusal) => {
+      const state = stateWith({
+        stays: [
+          stay("kai", "A", { role: "goalkeeper", leftAtS: 60 }),
+          stay("gil", "A", { enteredAtS: 60 }),
+          stay("kim", "A", { role: "goalkeeper", enteredAtS: 60 }),
+        ],
+        events: [event],
+      })
+      expect(undo(state, "gone")).toEqual(refusedAs(refusal))
+    })
+
+    it.each([
+      ["an injury", injury({ ...gone, playerId: "bia" }), "place_taken"],
+      [
+        "a substitution",
+        substitution({ ...gone, playerId: "bia" }),
+        "not_last_event",
+      ],
+    ])("in the line, by %s", (_what, event, refusal) => {
+      const wentToTheLine = goalkeeperChange({
+        ...{ relatedPlayerId: "ana", replacementPlayerId: "ana" },
+      })
+      const state = stateWith({
+        stays: [
+          stay("ana", "A", { role: "goalkeeper", leftAtS: 60 }),
+          stay("hugo", "A"),
+          stay("bia", "A", { leftAtS: 60 }),
+          stay("gil", "A", { enteredAtS: 60 }),
+          stay("kim", "A", { role: "goalkeeper", enteredAtS: 60 }),
+          stay("ana", "A", { enteredAtS: 60 }),
+        ],
+        events: [event, wentToTheLine],
+      })
+      expect(undo(state, "gone")).toEqual(refusedAs(refusal))
+    })
+
+    it("and not when who came in was moved again", () => {
+      const state = after(
+        ...[
+          {
+            ...{ ...at("hurt"), type: "injury" as const },
+            ...{ outPlayerId: "bia", inPlayerId: "gil" },
+          },
+          change("gil", "hugo"),
+        ]
+      )
+      expect(undo(state, "hurt")).toEqual(refusedAs("not_last_event"))
     })
   })
 

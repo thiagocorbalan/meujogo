@@ -10,6 +10,7 @@ import {
   NotLastEventError,
   OnlyAdminBeforeLimitError,
   OnlyAdminBeforeTimeError,
+  PlaceTakenError,
   PlayerNotAvailableError,
   PlayerNotOnFieldError,
   SameTeamError,
@@ -78,6 +79,10 @@ export const MATCH_ERROR_RESPONSES: DomainErrorResponses = {
   [new NotLastEventError().code]: {
     status: HttpStatus.CONFLICT,
     message: "Esse não é mais o seu último lance.",
+  },
+  [new PlaceTakenError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "A vaga já foi ocupada.",
   },
   [new SessionClosedError().code]: {
     status: HttpStatus.CONFLICT,

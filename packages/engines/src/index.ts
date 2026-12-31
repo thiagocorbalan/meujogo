@@ -136,6 +136,7 @@ export type {
   SubstitutionEvent,
 } from "./match/types.ts"
 export { findUnvoidedEvent } from "./match/find-unvoided-event.ts"
+export { refusalOfTakenPlace } from "./match/undo-event.ts"
 export type { UndoEvent } from "./match/undo-event.ts"
 export { applyLeftoverRotation } from "./rotation/apply-leftover-rotation.ts"
 export type {

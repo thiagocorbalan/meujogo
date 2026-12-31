@@ -3,6 +3,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
 
 import { Button } from "@meujogo/ui/components/ui/button"
+import { ignoreWhileLeaving } from "@meujogo/ui/lib/ignore-while-leaving"
 import { useModalClose } from "@meujogo/ui/lib/modal-close"
 import { Icon } from "@meujogo/ui/components/icon"
 import { mdiClose } from "@mdi/js"
@@ -52,6 +53,7 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
+        onClickCapture={ignoreWhileLeaving}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl bg-popover p-5 text-sm text-popover-foreground shadow-dialog dark:ring-1 dark:ring-line duration-(--mj-dur-fast) outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className

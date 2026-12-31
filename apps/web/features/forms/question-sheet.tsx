@@ -39,8 +39,6 @@ export function QuestionSheet({ isOpen, step = "", onClose, onHold, finalFocus, 
         side="bottom"
         initialFocus={() => contentRef.current?.querySelector<HTMLElement>("[data-slot=sheet-title]")}
         finalFocus={() => finalFocus?.() ?? true}
-        // It can still be tapped on its way out, and so can what it opened on top of itself.
-        onClickCapture={(event) => (isOpen ? undefined : event.stopPropagation())}
         className="mx-auto max-h-[92dvh] w-full max-w-lg gap-0"
       >
         {children}

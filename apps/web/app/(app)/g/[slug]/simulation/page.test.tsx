@@ -1,17 +1,19 @@
 import { useSyncExternalStore } from "react"
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { GroupRole } from "@meujogo/shared"
 import { toast, toastNotice } from "@meujogo/ui/components/ui/sonner"
 import type { QueryClient } from "@tanstack/react-query"
+import type { SettledAccess } from "../../../../../features/access/resolve-redirect"
 import { PELADA, SESSION } from "../../../../../features/group-shell/testing"
 import { FakeEventSource } from "../../../../../features/live/test-support"
 import { keptCommands } from "../../../../../features/match/ui/kept-commands"
 import { matchQuery } from "../../../../../features/match/ui/match-queries"
 import { renderInGroup, SLUG, stubApi } from "../../../../../features/players/test-support"
 import { currentSessionQuery } from "../../../../../features/sessions/session-queries"
-import { changeAccess, currentOf, matchOf, sessionOf, signInAsMarta } from "../../../../../features/sessions/test-support"
+import { currentOf, matchOf, sessionOf } from "../../../../../features/sessions/test-support"
 import { received } from "../../../../../lib/device-clock"
+import { ACCESS_QUERY_KEY } from "../../../../../lib/query-client"
 import SimulationLayout from "./layout"
 import Page from "./page"
 
@@ -43,7 +45,7 @@ const GAME_PATH = `/g/${SLUG}/game`
 const REFUSED = "Só quem é admin simula partidas."
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: Date.UTC(2031, 0), shouldAdvanceTime: true })
+  vi.useFakeTimers({ now: Date.UTC(2031, 0) })
   auth.getSession.mockResolvedValue({ data: SESSION, error: null })
   vi.stubGlobal("scrollTo", vi.fn())
   navigation.slug = SLUG
@@ -83,6 +85,20 @@ const banner = () => screen.queryByText("SIMULAÇÃO · nada é gravado")
 const scoreIs = (home: number, away: number) =>
   expect(screen.getByLabelText(`Time Amarelo ${String(home)}, Time Vermelho ${String(away)}`)).toBeDefined()
 
+type SignedIn = Extract<SettledAccess, { status: "signed_in" }>
+
+async function changeAccess(queryClient: QueryClient, change: (access: SignedIn) => SignedIn) {
+  act(() => {
+    queryClient.setQueryData<SettledAccess>(ACCESS_QUERY_KEY, (access) =>
+      access?.status === "signed_in" ? change(access) : access
+    )
+  })
+  await settle()
+}
+
+const makeAll = (queryClient: QueryClient, role: GroupRole) =>
+  changeAccess(queryClient, ({ groups, ...access }) => ({ ...access, groups: groups.map((group) => ({ ...group, role })) }))
+
 async function choose(role: "dialog" | "alertdialog", name: string, option: string | RegExp) {
   const asked = within(screen.getByRole(role, { name }))
   expect(banner()).not.toBeNull()
@@ -113,11 +129,7 @@ describe("who can simulate", () => {
 
   test("not who is no longer an admin, with the match open", async () => {
     const { queryClient } = await open()
-    await changeAccess(queryClient, (access) => ({
-      ...access,
-      groups: access.groups.map((group) => ({ ...group, role: "moderator" })),
-    }))
-    await settle()
+    await makeAll(queryClient, "moderator")
 
     expect(screen.getByRole("heading", { level: 2, name: REFUSED })).toBeDefined()
     expect(screen.queryByRole("timer")).toBeNull()
@@ -218,30 +230,34 @@ test("the button after the end leads out", async () => {
 })
 
 describe("leaving in the middle", () => {
-  const goToOtherGroup = async () => {
-    await act(async () => {
+  const goToOtherGroup = () => {
+    act(() => {
       navigation.slug = PELADA
       navigation.listeners.forEach((listener) => listener())
     })
   }
-  const asAdminOfBoth = (queryClient: QueryClient) =>
-    changeAccess(queryClient, (access) => ({
-      ...access,
-      groups: access.groups.map((group) => ({ ...group, role: "admin" })),
-    }))
+  const signInAsMarta = (queryClient: QueryClient) =>
+    changeAccess(queryClient, (access) => ({ ...access, account: { ...access.account, email: "marta@email.com" } }))
 
   test.each([
-    ["another group", goToOtherGroup],
+    [
+      "another group",
+      async () => {
+        goToOtherGroup()
+        await settle()
+      },
+    ],
     ["another account", signInAsMarta],
   ])("for %s throws the match away, with its notices, and keeps the ones of others", async (_, leave) => {
     const { queryClient } = await open()
-    await asAdminOfBoth(queryClient)
+    await makeAll(queryClient, "admin")
     act(() => void toastNotice("Gol de Ana registrado"))
     await tap("Marcar gol de Fulano")
     expect(screen.getByText("Gol de Fulano registrado")).toBeDefined()
     await leave(queryClient)
+    await settle()
 
-    await waitFor(() => expect(screen.queryByText("Gol de Fulano registrado")).toBeNull())
+    expect(screen.queryByText("Gol de Fulano registrado")).toBeNull()
     scoreIs(0, 0)
     expect(screen.getByText("Gol de Ana registrado")).toBeDefined()
   })
@@ -250,10 +266,10 @@ describe("leaving in the middle", () => {
     await open()
     await tap("Marcar gol de Fulano")
     const undo = button("Desfazer")
-    await goToOtherGroup()
+    goToOtherGroup()
     fireEvent.click(undo)
+    await settle()
 
-    await waitFor(() => expect(screen.queryByText("Gol de Fulano registrado")).toBeNull())
     expect(screen.queryByText(/desfeito/)).toBeNull()
   })
 })

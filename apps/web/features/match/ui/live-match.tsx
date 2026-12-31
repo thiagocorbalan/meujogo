@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import type { GroupSummary } from "@meujogo/shared"
 import { ImmersiveSheet } from "@meujogo/ui/components/mj/header"
+import { BehindModals } from "../../../lib/behind-modals"
 import { deviceNow } from "../../../lib/device-clock"
 import { useOpenedSheet } from "../../forms/use-opened-sheet"
 import { isAdminRole } from "../../group-shell/roles"
@@ -128,44 +129,46 @@ export function LiveMatch({
   const LineupSheet = sheet?.name === "goalkeeper" ? GoalkeeperSheet : SubstitutionSheet
 
   return (
-    <MatchFrame top={<MatchTop match={match} header={header} onToggleClock={isOperated ? toggleClock : undefined} />}>
-      {match.status === "awaiting_tiebreak" && !isOperator ? (
-        <p role="status" className="text-center text-sm font-medium text-muted-foreground">
-          {TIEBREAK_TEXT}
-        </p>
-      ) : null}
-      <MatchTabs
-        tab={tab}
-        onOpen={open}
-        panels={{
-          ...(isOperated ? { score } : {}),
-          timeline,
-          ...(table ? { table } : {}),
-        }}
-      />
-      {match.status === "finished" ? outcome : null}
-      {isOperator ? (
-        // Its question outlives the tab, which goes away with the end of the match.
-        <div hidden={tab !== "score"}>
-          <FinishMatch slug={slug} role={role} match={match} submit={finish} outcomeRef={outcomeRef} />
-        </div>
-      ) : null}
-      {sheet && night && source ? (
-        <LineupSheet
-          key={sheet.number}
-          isOpen={sheet.isOpen}
-          place={source.place}
-          email={source.email}
-          match={match}
-          teams={night.teams}
-          squad={view.squad}
-          onChange={scoring.record}
-          onClose={sheets.close}
-          finalFocus={() => menuRef.current}
+    <BehindModals>
+      <MatchFrame top={<MatchTop match={match} header={header} onToggleClock={isOperated ? toggleClock : undefined} />}>
+        {match.status === "awaiting_tiebreak" && !isOperator ? (
+          <p role="status" className="text-center text-sm font-medium text-muted-foreground">
+            {TIEBREAK_TEXT}
+          </p>
+        ) : null}
+        <MatchTabs
+          tab={tab}
+          onOpen={open}
+          panels={{
+            ...(isOperated ? { score } : {}),
+            timeline,
+            ...(table ? { table } : {}),
+          }}
         />
-      ) : null}
-      {children}
-    </MatchFrame>
+        {match.status === "finished" ? outcome : null}
+        {isOperator ? (
+          // Its question outlives the tab, which goes away with the end of the match.
+          <div hidden={tab !== "score"}>
+            <FinishMatch slug={slug} role={role} match={match} submit={finish} outcomeRef={outcomeRef} />
+          </div>
+        ) : null}
+        {sheet && night && source ? (
+          <LineupSheet
+            key={sheet.number}
+            isOpen={sheet.isOpen}
+            place={source.place}
+            email={source.email}
+            match={match}
+            teams={night.teams}
+            squad={view.squad}
+            onChange={scoring.record}
+            onClose={sheets.close}
+            finalFocus={() => menuRef.current}
+          />
+        ) : null}
+        {children}
+      </MatchFrame>
+    </BehindModals>
   )
 }
 

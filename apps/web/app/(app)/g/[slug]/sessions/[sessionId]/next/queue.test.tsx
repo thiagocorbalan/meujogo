@@ -205,6 +205,18 @@ describe("the queue", () => {
     expect(isBefore(screen.getByText("Aguardando"), change)).toBe(true)
   })
 
+  test("what opened a sheet does not take the second tap of the one that closed it", async () => {
+    await open(nextMatchOf({ queue: [enzo, gil] }))
+    await tap("Substituir jogador")
+    await pass(SETTLED_MS)
+    fireEvent.click(button("Fechar"), { detail: 1 })
+    await pass(300)
+    fireEvent.click(button("Substituir jogador"), { detail: 1 })
+    await pass(SETTLED_MS)
+
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
   test.each(["admin", "moderator"] as const)("the %s makes a team of it, in another color", async (role) => {
     const api = await open(withNewTeam(), {}, role)
     await tap(FORM)

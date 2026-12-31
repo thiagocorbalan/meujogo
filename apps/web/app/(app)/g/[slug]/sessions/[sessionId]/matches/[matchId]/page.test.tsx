@@ -825,21 +825,6 @@ describe("RN-066 and RN-067: own goal and penalty", () => {
     expect(api.writes()).toEqual([])
   })
 
-  test("the second tap on who scored against does not score for who was under the sheet", async () => {
-    const api = await open()
-    api.handlers[EVENTS] = never
-    fireEvent.click(button("Gol contra"))
-    await choose("Quem fez contra?", "Ana")
-    const row = screen.getByRole("button", { name: "Marcar gol de Caio", hidden: true })
-    expect(row.getAttribute("aria-disabled")).toBe("true")
-    fireEvent.click(row)
-    expect(screen.getByLabelText("Time Amarelo 0, Time Vermelho 1")).toBeDefined()
-
-    await waitFor(() => expect(row.getAttribute("aria-disabled")).toBeNull())
-    fireEvent.click(row)
-    expect(screen.getByLabelText("Time Amarelo 0, Time Vermelho 2")).toBeDefined()
-  })
-
   test.each([
     ["the X", () => fireEvent.click(screen.getByRole("button", { name: /Fechar/ }))],
     ["Escape", () => fireEvent.keyDown(document.activeElement!, { key: "Escape" })],

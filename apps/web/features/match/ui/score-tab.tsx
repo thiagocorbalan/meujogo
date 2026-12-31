@@ -22,12 +22,11 @@ export function ScoreTab({ match, scoring }: ScoreTabProps) {
   const [askedUndo, setAskedUndo] = useState<MatchEvent | null>(null)
   const undoable = match.events.find(({ id }) => id === match.undoableEventId)
   const { a, b } = match.teams
-  const uncovered = useDoubleTapWait()
   function close(): void {
     setOpenSheet(null)
     setAskedUndo(null)
-    uncovered.start()
   }
+
   function recordOnce(intent: EventIntent): void {
     // The sheet can still be tapped on its way out.
     if (openSheet === null) return
@@ -39,8 +38,8 @@ export function ScoreTab({ match, scoring }: ScoreTabProps) {
     <div className="flex flex-col gap-4">
       <p className="text-[13px] leading-tight font-medium text-muted-foreground">Toque no jogador para marcar o gol</p>
       <div className="grid grid-cols-2 items-start gap-3">
-        <TeamSide match={match} team={a} goals={match.score.a} scoring={scoring} isWaiting={uncovered.isWaiting} />
-        <TeamSide match={match} team={b} goals={match.score.b} scoring={scoring} isWaiting={uncovered.isWaiting} />
+        <TeamSide match={match} team={a} goals={match.score.a} scoring={scoring} />
+        <TeamSide match={match} team={b} goals={match.score.b} scoring={scoring} />
       </div>
       <OperatorActions
         onOwnGoal={() => setOpenSheet("own_goal")}
@@ -68,11 +67,9 @@ type TeamSideProps = {
   team: MatchTeam
   goals: number
   scoring: Scoring
-  /** Just uncovered by a tap. */
-  isWaiting: boolean
 }
 
-function TeamSide({ match, team, goals, scoring, isWaiting }: TeamSideProps) {
+function TeamSide({ match, team, goals, scoring }: TeamSideProps) {
   const { scoreGoal, chooseAssist, skipAssist, assistStep } = scoring
   const { lockedIds, lock } = useTapLock()
   const step = assistStep?.teamId === team.id ? assistStep : null
@@ -103,7 +100,7 @@ function TeamSide({ match, team, goals, scoring, isWaiting }: TeamSideProps) {
           onChoose={answer}
           onSkip={() => answer()}
           durationMs={ASSIST_STEP_MS}
-          waiting={isWaiting || asked.isWaiting}
+          waiting={asked.isWaiting}
         />
       ) : (
         <TeamPanel hex={team.colorHex} name={team.colorName} goals={goals}>
@@ -114,7 +111,7 @@ function TeamSide({ match, team, goals, scoring, isWaiting }: TeamSideProps) {
               goalkeeper={player.role === "goalkeeper"}
               goals={goalsOf(player.id)}
               disabled={lockedIds.includes(player.id)}
-              waiting={isWaiting || answered.isWaiting}
+              waiting={answered.isWaiting}
               onScore={() => score(player.id)}
             />
           ))}

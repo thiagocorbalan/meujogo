@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation"
 import type { GroupRole, NextMatch, Session } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQuery, type UseQueryResult } from "@tanstack/react-query"
+import { BehindModals } from "../../lib/behind-modals"
 import { useSettled } from "../../lib/use-settled"
 import { LeaveDialog } from "../forms/leave-dialog"
 import { DetailScreen } from "../group-shell/detail-screen"
@@ -190,72 +191,74 @@ function BetweenMatches({ slug, role, email, session, next, starting, isUnsavedR
   }, [isUnsavedRef, hasUnsaved])
 
   return (
-    <DetailScreen
-      title={TITLE}
-      subtitle={`Partida ${String(session.matches.length + 1)} de ${String(session.plannedMatches)}`}
-      parentPath={sessionPath(slug, session.id)}
-      onLeave={guard.onLeave}
-    >
-      <div className="flex flex-col gap-6">
-        <NextMatchHero
-          session={session}
-          next={next}
-          blockedReason={blockedReasonOf(step, isAdmin)}
-          isStarting={isStarting}
-          isBusy={isBusy}
-          onStart={settled(choices.start)}
-        />
-        <ChangeNotice changes={news.texts} />
-        {failure && !choices.emptyGoal ? <SetupFailure error={failure} /> : null}
-        {isPending ? (
-          <QueueRotation
-            rotation={rotation}
-            teams={lastTeams}
-            isAdmin={isAdmin}
-            choices={queueRotation}
-            isBusy={isBusy}
-          />
-        ) : null}
-        {suggestion && pair ? (
-          <NextMatchup
+    <BehindModals>
+      <DetailScreen
+        title={TITLE}
+        subtitle={`Partida ${String(session.matches.length + 1)} de ${String(session.plannedMatches)}`}
+        parentPath={sessionPath(slug, session.id)}
+        onLeave={guard.onLeave}
+      >
+        <div className="flex flex-col gap-6">
+          <NextMatchHero
+            session={session}
             next={next}
-            suggestion={suggestion}
-            pair={pair}
-            isSwapped={isSwapped}
-            lastTeams={lastTeams}
-            changes={news.texts}
+            blockedReason={blockedReasonOf(step, isAdmin)}
+            isStarting={isStarting}
             isBusy={isBusy}
-            onPick={choices.pickTeam}
+            onStart={settled(choices.start)}
           />
-        ) : null}
-        <NextQueue next={next} isRotated={isRotated} isBusy={isBusy} formRef={formRef} onForm={newTeam.open} />
-        {pair ? <WaitingTeams next={next} pair={pair} /> : null}
-        <NextLineup
-          slug={slug}
+          <ChangeNotice changes={news.texts} />
+          {failure && !choices.emptyGoal ? <SetupFailure error={failure} /> : null}
+          {isPending ? (
+            <QueueRotation
+              rotation={rotation}
+              teams={lastTeams}
+              isAdmin={isAdmin}
+              choices={queueRotation}
+              isBusy={isBusy}
+            />
+          ) : null}
+          {suggestion && pair ? (
+            <NextMatchup
+              next={next}
+              suggestion={suggestion}
+              pair={pair}
+              isSwapped={isSwapped}
+              lastTeams={lastTeams}
+              changes={news.texts}
+              isBusy={isBusy}
+              onPick={choices.pickTeam}
+            />
+          ) : null}
+          <NextQueue next={next} isRotated={isRotated} isBusy={isBusy} formRef={formRef} onForm={newTeam.open} />
+          {pair ? <WaitingTeams next={next} pair={pair} /> : null}
+          <NextLineup
+            slug={slug}
+            session={session}
+            email={email}
+            pair={suggestion && pair}
+            isBusy={isBusy}
+            begin={choices.begin}
+            follow={choices.follow}
+          />
+        </div>
+        <EmptyGoalSheet
+          goal={choices.emptyGoal}
           session={session}
-          email={email}
-          pair={suggestion && pair}
-          isBusy={isBusy}
-          begin={choices.begin}
-          follow={choices.follow}
+          failure={failure}
+          isSaving={isBusy}
+          onFill={choices.fill}
+          onLeaveEmpty={choices.leaveEmpty}
+          onDismiss={choices.dismissGoal}
         />
-      </div>
-      <EmptyGoalSheet
-        goal={choices.emptyGoal}
-        session={session}
-        failure={failure}
-        isSaving={isBusy}
-        onFill={choices.fill}
-        onLeaveEmpty={choices.leaveEmpty}
-        onDismiss={choices.dismissGoal}
-      />
-      <NewTeamSheet
-        newTeam={newTeam}
-        teams={teamsInGame(gap)}
-        returnFocus={() => formRef.current ?? document.querySelector("h1")}
-      />
-      <LeaveDialog open={guard.isAsking} onStay={guard.stay} onLeave={guard.leave} />
-    </DetailScreen>
+        <NewTeamSheet
+          newTeam={newTeam}
+          teams={teamsInGame(gap)}
+          returnFocus={() => formRef.current ?? document.querySelector("h1")}
+        />
+        <LeaveDialog open={guard.isAsking} onStay={guard.stay} onLeave={guard.leave} />
+      </DetailScreen>
+    </BehindModals>
   )
 }
 

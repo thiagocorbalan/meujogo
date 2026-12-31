@@ -126,7 +126,7 @@ describe("a pause that arrives late (RN-072)", () => {
     )
 
     expect(secondsOf(resumed(injured, 490))).toEqual([
-      [360, 370],
+      [360, 360],
       [0, null],
     ])
   })
@@ -214,9 +214,9 @@ describe("what is marked while a pause that arrived late is open", () => {
     )
 
     const over = resumedSoon(state)
-    expect(minutesOf(over)).toEqual([320, 445])
-    expect(over.stays).toContainEqual(stay("ana", "A", { leftAtS: 445 }))
-    expect(over.stays).toContainEqual(stay("eva", "A", { enteredAtS: 445 }))
+    expect(minutesOf(over)).toEqual([320, 320])
+    expect(over.stays).toContainEqual(stay("ana", "A", { leftAtS: 320 }))
+    expect(over.stays).toContainEqual(stay("eva", "A", { enteredAtS: 320 }))
   })
 
   describe("and that only arrives after its end", () => {

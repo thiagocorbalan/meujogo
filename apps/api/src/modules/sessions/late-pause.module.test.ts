@@ -172,9 +172,9 @@ describe("a pause that arrives late (RN-072)", () => {
 
     await resumeAt(490)
 
-    expect(savedMinutes()).toEqual({ ...STOPPED, [BACK]: 365 })
+    expect(savedMinutes()).toEqual({ ...STOPPED, [BACK]: 300 })
     expect(savedStay(entering)).toMatchObject({
-      ...{ enteredAtS: 300, leftAtS: 365 },
+      ...{ enteredAtS: 300, leftAtS: 300 },
     })
     expect(match.onField(0)).toContain(match.player(0))
     expect(match.onField(0)).not.toContain(entering)
@@ -234,5 +234,64 @@ describe("a match that ends paused, with a pause that arrived late", () => {
     expect(settled.body.status).toBe("finished")
     expect(savedMinutes()).toEqual(STOPPED)
     expect(endedSeconds()).toEqual(new Set([300]))
+  })
+})
+
+describe("the queue of one device that was without a connection", () => {
+  const seen = { playedS: 300, seenPauses: [PAUSE] }
+
+  /** Everything while the time stood still at 300, and the network only came back at 800. */
+  async function sendQueue() {
+    match = await RunningMatch.start(night)
+    entering = String(night.queue()[0])
+    const next = match.player(2)
+    const [bia, mate] = [match.player(0), match.player(0, 1)]
+    vi.setSystemTime(at(800))
+    const sent = [
+      await match.send("ana", "POST", "/pause", {
+        ...{ clientEventId: PAUSE, playedS: 300 },
+      }),
+      await match.score(mate, BEFORE, { ...seen, account: "ana" }),
+      await match.substitute(bia, entering, CHANGE, {
+        ...{ ...seen, type: "temporary", account: "ana" },
+      }),
+      await match.send("ana", "PUT", `/events/${BEFORE}/assist`, {
+        assistPlayerId: entering,
+      }),
+      await match.score(entering, INSIDE, { ...seen, account: "ana" }),
+      await match.substitute(mate, next, BACK, {
+        ...{ ...seen, type: "temporary", account: "ana" },
+      }),
+    ]
+    expect(sent.filter(({ status }) => status !== 200)).toEqual([])
+    return { bia, mate, next }
+  }
+
+  const TOUCHED = { [BEFORE]: 300, [CHANGE]: 300, [INSIDE]: 300, [BACK]: 300 }
+
+  it("is recorded in the seconds of then when the match goes on", async () => {
+    const { bia, mate, next } = await sendQueue()
+
+    expect((await resumeAt(800)).status).toBe(200)
+
+    expect(savedMinutes()).toEqual(TOUCHED)
+    expect(savedStay(bia)).toMatchObject({ enteredAtS: 0, leftAtS: 300 })
+    expect(savedStay(entering)).toMatchObject({
+      ...{ enteredAtS: 300, leftAtS: null },
+    })
+    expect(savedStay(mate)).toMatchObject({ enteredAtS: 0, leftAtS: 300 })
+    expect(savedStay(next)).toMatchObject({ enteredAtS: 300, leftAtS: null })
+  })
+
+  it("is recorded in the seconds of then when the match ends", async () => {
+    await sendQueue()
+
+    expect((await match.finish()).body.status).toBe("finished")
+
+    expect(savedMinutes()).toEqual(TOUCHED)
+    const { participations } = night.store.tables
+    expect(new Set(participations.map(({ leftAtS }) => leftAtS))).toEqual(
+      new Set([300])
+    )
   })
 })

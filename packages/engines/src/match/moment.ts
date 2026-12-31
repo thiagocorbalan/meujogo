@@ -1,8 +1,9 @@
 import { actualSecondOf, type SeenSecond } from "./actual-second.ts"
 import { openPauseOf, withoutPause } from "./late-pause.ts"
+import { peopleOf } from "./lineup.ts"
 import { playedSeconds } from "./played-seconds.ts"
 import { lastStayOf, lastToStart } from "./stays.ts"
-import type { MatchClock, MatchStay } from "./types.ts"
+import type { MatchClock, MatchState, MatchStay } from "./types.ts"
 
 /**
  * When something happened, by the seconds as they are recorded. While a pause that arrived
@@ -44,18 +45,25 @@ export function momentSeen(
 }
 
 /**
- * The second to record for a change, which comes after everything until now: while a pause
- * is open, the one without it.
+ * The second to record for a change: the first one, since it was marked, that comes after
+ * what is recorded of its people. Only an open pause can have something later than it.
  */
 export function secondOfChange(
-  clock: MatchClock,
+  { stays, events }: Pick<MatchState, "stays" | "events">,
   { wanted, saw }: Moment,
-  now: number
+  playerIds: readonly string[]
 ): number {
-  const open = openPauseOf(clock)
-  return open && saw === "all"
-    ? playedSeconds(withoutPause(clock, open), now)
-    : wanted
+  if (saw !== "all") return wanted
+  const recorded = [
+    ...stays
+      .filter(({ playerId }) => playerIds.includes(playerId))
+      .flatMap(({ enteredAtS, leftAtS }) => [enteredAtS, leftAtS]),
+    ...events
+      .filter((event) => !event.isVoided)
+      .filter((event) => peopleOf(event).some((id) => playerIds.includes(id)))
+      .map(({ minuteS }) => minuteS),
+  ]
+  return Math.max(wanted, ...recorded.filter((known) => known !== null))
 }
 
 /** For a minute that somebody reads in the match, as the one of an event. */

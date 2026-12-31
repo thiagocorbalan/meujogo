@@ -176,7 +176,7 @@ function leftIn(event: LineupEvent): string[] {
   return peopleOf(event).filter((playerId) => !entered.includes(playerId))
 }
 
-function peopleOf(event: MatchEvent): string[] {
+export function peopleOf(event: MatchEvent): string[] {
   const { playerId, relatedPlayerId } = event
   return known([
     playerId,

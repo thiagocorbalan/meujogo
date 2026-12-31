@@ -307,7 +307,13 @@ function playWithEverybody(random: SeededRandom) {
   let state = stateWith()
   const book = new Book()
   const pauses = randomPauses(random, 90)
-  const onTheWay: { arrivesAt: number; command: Marked; teamId: string }[] = []
+  const onTheWay: {
+    readonly arrivesAt: number
+    readonly command: Marked
+    readonly teamId: string
+    /** How many events there were when it was marked. */
+    readonly after: number
+  }[] = []
   const last = pauses.at(-1)!.endArrivesAt + 200
   const counts = { delayed: 0, refused: 0, corrected: 0, late: 0, assisted: 0 }
 
@@ -344,7 +350,7 @@ function playWithEverybody(random: SeededRandom) {
         expectPossible(state, book, at)
       }
     }
-    for (const { command, teamId } of onTheWay.filter(
+    for (const { command, teamId, after } of onTheWay.filter(
       ({ arrivesAt }) => arrivesAt === at
     )) {
       counts.delayed += 1
@@ -352,7 +358,8 @@ function playWithEverybody(random: SeededRandom) {
         continue
       }
       counts.refused += 1
-      // Only when it cannot be told for which team it was, or the entry was undone.
+      // Only when it cannot be told for which team it was, or when somebody else changed
+      // or undid who was on the field in the meantime.
       const { playerId, assistPlayerId } = {
         ...{ playerId: undefined, assistPlayerId: undefined },
         ...command,
@@ -360,14 +367,15 @@ function playWithEverybody(random: SeededRandom) {
       const teams = state.stays
         .filter((s) => s.playerId === playerId || s.playerId === assistPlayerId)
         .map((stay) => stay.teamId)
-      const wasUndone = state.events
-        .filter((event) => event.isVoided && isLineupEvent(event))
+      const hasChanged = state.events
+        .filter((event, index) => event.isVoided || index >= after)
+        .filter(isLineupEvent)
         .some((event) =>
           [event.playerId, event.relatedPlayerId].some(
             (id) => id === playerId || id === assistPlayerId
           )
         )
-      expect(wasUndone || new Set(teams).size === 2).toBe(true)
+      expect(hasChanged || new Set(teams).size === 2).toBe(true)
     }
     if (random.below(8) > 0) continue
 
@@ -397,7 +405,10 @@ function playWithEverybody(random: SeededRandom) {
         ...{ playerId: author.playerId, assistPlayerId: mate?.playerId },
       }
       const arrivesAt = at + 1 + random.below(200)
-      onTheWay.push({ arrivesAt, command, teamId: author.teamId })
+      onTheWay.push({
+        ...{ arrivesAt, command, teamId: author.teamId },
+        after: state.events.length,
+      })
     } else if (kind === 3) {
       const minuteS = random.below(playedSeconds(clock, second(at)) + 1)
       const teamId = teamShown(state, author.playerId, minuteS)
@@ -447,6 +458,90 @@ const shownMinute = (state: MatchState, { clientEventId }: MatchEvent) =>
     (event) => event.clientEventId === clientEventId
   )?.minuteS ?? 0
 
+interface Queued {
+  readonly at: number
+  readonly send: (state: MatchState, now: number) => MatchChange
+}
+
+/** One device alone, which marks everything at its time and keeps it in a queue. */
+function markAlone(random: SeededRandom) {
+  let state = stateWith()
+  let paused = null as { readonly id: string; readonly at: number } | null
+  const queue: Queued[] = []
+
+  for (let at = 1; at <= 400; at += 1) {
+    if (random.below(6) > 0) continue
+    const playedS = playedSeconds(state.clock, second(at))
+    const seenPauses = state.clock.pauses.map((pause) => pause.clientEventId)
+    const id = `event-${String(at)}`
+    const known = new Set(state.events.map((event) => event.clientEventId))
+    const played = state.events.filter(
+      ({ type, isVoided }) => !isVoided && PLAYED.includes(type)
+    )
+    const some = played.length > 0 ? pick(random, played) : undefined
+    const command = (one: MatchCommand): Queued["send"] => {
+      return (current, now) => applyMatchCommand(current, one, now)
+    }
+    let send = command(
+      randomCommand(random, state, id, { playedS, seenPauses })
+    )
+    let next = paused
+    const kind = random.below(12)
+    if (kind < 3) {
+      const since = paused ?? { id: `pause-${String(at)}`, at }
+      const pause = { clientEventId: since.id, playedS }
+      send = command(
+        paused
+          ? { type: "resume", ...pause, pausedForS: at - since.at }
+          : { type: "pause", ...pause }
+      )
+      next = paused ? null : since
+    } else if (kind < 5 && some) {
+      const assistPlayerId = pick(random, state.stays).playerId
+      const goalEventId = some.clientEventId
+      send = command({ type: "assist", goalEventId, assistPlayerId })
+    } else if (kind === 5 && some) {
+      const { playerId } = pick(random, state.stays)
+      const corrected = {
+        type: "own_goal",
+        clientEventId: id,
+        playerId,
+      } as const
+      const eventId = some.clientEventId
+      send = (current) => correctEvent(current, { eventId, corrected })
+    }
+    const change = send(state, second(at))
+    if (!change.accepted) continue
+    state = change.state
+    paused = next
+    queue.push({ at, send })
+    const added = state.events.find((event) => !known.has(event.clientEventId))
+    if (added && kind !== 5) {
+      expect(withinPlayedTime({ ...state, events: [added] }).events).toEqual([
+        { ...added, minuteS: playedS },
+      ])
+    }
+  }
+  return { state, queue }
+}
+
+/** The queue goes up in its order, all at once or in some parts. */
+function sendLate(random: SeededRandom, queue: readonly Queued[]): MatchState {
+  let now = 0
+  return queue.reduce((state, { at, send }) => {
+    now = Math.max(now, at)
+    if (random.below(4) === 0) now += random.below(400)
+    const change = send(state, second(now))
+    if (!change.accepted) throw new Error(`at ${String(at)}: ${change.refusal}`)
+    const pauses = change.state.clock.pauses.map((pause) =>
+      pause.resumedAt === null || pause.resumeReceivedAt
+        ? pause
+        : { ...pause, resumeReceivedAt: second(now) }
+    )
+    return { ...change.state, clock: { ...change.state.clock, pauses } }
+  }, stateWith())
+}
+
 describe("any match with pauses that arrive late", () => {
   it("ends with the seconds it would have had if they had arrived on time", () => {
     for (let seed = 1; seed <= RUNS; seed += 1) {
@@ -465,6 +560,18 @@ describe("any match with pauses that arrive late", () => {
         expect(enteredAtS).toBeLessThanOrEqual(leftAtS ?? playedS)
         expect(leftAtS ?? 0).toBeLessThanOrEqual(playedS)
       }
+    }
+  })
+
+  it("records what one device marked in the seconds of then, however late it arrives", () => {
+    for (let seed = 1; seed <= RUNS; seed += 1) {
+      const random = seededRandom(seed)
+      const { state, queue } = markAlone(random)
+      const { stays, events } = sendLate(random, queue)
+
+      expect({ stays, events }, `seed ${String(seed)}`).toEqual({
+        ...{ stays: state.stays, events: state.events },
+      })
     }
   })
 

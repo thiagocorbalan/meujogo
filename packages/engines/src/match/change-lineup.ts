@@ -12,6 +12,9 @@ import { withNewEvent } from "./with-new-event.ts"
 
 export interface NewLineupEvent extends SeenSecond {
   readonly clientEventId: string
+  readonly outPlayerId?: string | undefined
+  readonly inPlayerId?: string | undefined
+  readonly replacementPlayerId?: string | undefined
 }
 
 export type LineupChange =
@@ -36,7 +39,11 @@ export function changeLineup(
   if (clock.endedAt !== null) return refused("match_not_running")
   const moment = momentSeen(clock, command, now)
   if (!moment) return refused("impossible_played_second")
-  const change = changeAt(secondOfChange(clock, moment, now))
+  const { outPlayerId, inPlayerId, replacementPlayerId } = command
+  const people = [outPlayerId, inPlayerId, replacementPlayerId].filter(
+    (playerId) => playerId !== undefined
+  )
+  const change = changeAt(secondOfChange(state, moment, people))
   if (!change.accepted) return change
   return withNewEvent({ ...state, stays: change.stays }, change)
 }

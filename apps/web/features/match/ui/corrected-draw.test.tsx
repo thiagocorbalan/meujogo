@@ -122,6 +122,28 @@ test("the question waits until the sheet is out of the way, which would take the
   expect(document.querySelectorAll("[data-slot=sheet-content]")).toHaveLength(0)
 })
 
+test("a goal saved with two taps goes in once, and the draw that it makes is asked about", async () => {
+  const api = await openMatch(won())
+  const late = goalOf(2, PLAYERS.CAIO)
+  answerWith(api, ROUTES.late, matchWith([goal, late], { ...ENDED, number: 1, status: "awaiting_tiebreak" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Adicionar gol esquecido" }))
+  await screen.findByRole("dialog", { name: "Adicionar gol esquecido" })
+  settle()
+  fireEvent.click(button("Caio"))
+  settle()
+  const save = button("Salvar")
+  const finish = leaveSlowly()
+  fireEvent.click(save)
+  await screen.findByText("Gol de Caio registrado")
+  await idle(api)
+  fireEvent.click(save)
+  await idle(api)
+  finish()
+
+  await waitFor(() => expect(question()).not.toBeNull())
+  expect(api.writes()).toHaveLength(1)
+})
+
 test("a correction from another device asks here too, and the choice made there leaves this one on the match", async () => {
   const api = await openMatch(won(), { role: "moderator" })
   await changeElsewhere(api, tiedAgain())

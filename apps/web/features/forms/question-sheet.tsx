@@ -14,7 +14,7 @@ type QuestionSheetProps = {
   children: ReactNode
 }
 
-/** A question about what happened on the field. Closed without an answer, it records nothing. */
+/** A question about what happened on the field. Closed without an answer, it records nothing, and on its way out it takes no answer. */
 export function QuestionSheet({ isOpen, step = "", onClose, onHold, finalFocus, children }: QuestionSheetProps) {
   const contentRef = useRef<HTMLDivElement>(null)
   // The outside takes the place of the row that was tapped, when the next question is shorter.
@@ -39,6 +39,8 @@ export function QuestionSheet({ isOpen, step = "", onClose, onHold, finalFocus, 
         side="bottom"
         initialFocus={() => contentRef.current?.querySelector<HTMLElement>("[data-slot=sheet-title]")}
         finalFocus={() => finalFocus?.() ?? true}
+        // It can still be tapped on its way out, and so can what it opened on top of itself.
+        onClickCapture={(event) => (isOpen ? undefined : event.stopPropagation())}
         className="mx-auto max-h-[92dvh] w-full max-w-lg gap-0"
       >
         {children}

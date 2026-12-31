@@ -103,7 +103,10 @@ export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, o
             failure={failureOf("delete")}
             gone={gone}
             isSaving={isPending}
-            onConfirm={() => changing.submit({ type: "delete", event })}
+            onConfirm={() => {
+              // The question can still be tapped on its way out.
+              if (isDeleting) changing.submit({ type: "delete", event })
+            }}
           />
         </AlertDialogContent>
       </AlertDialog>

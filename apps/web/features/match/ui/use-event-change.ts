@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent } from "react"
+import { useEffect, useEffectEvent, useRef } from "react"
 import { matchSchema, type Match } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { notifyManager, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
@@ -23,10 +23,15 @@ type EventChangeOptions = {
   onDone: () => void
 }
 
-/** Sends what the admin changes, and tells it. It needs a connection, and does not wait among the commands. */
+/**
+ * Sends what the admin changes, once, and tells it. It needs a connection, and does not wait among the commands.
+ * What failed can be sent again.
+ */
 export function useEventChange({ place, email, confirmed, onDone }: EventChangeOptions) {
   const queryClient = useQueryClient()
   const ids = keptRequestIds(queryClient, place, email)
+  // The sheet can be tapped between the answer and the render that closes it.
+  const isFinished = useRef(false)
   const changing = useMutation({
     mutationKey: sessionsKey(place.slug),
     mutationFn: (asked: AskedChange) => sendChange(queryClient, { place, email }, asked),
@@ -40,6 +45,7 @@ export function useEventChange({ place, email, confirmed, onDone }: EventChangeO
   const { error, variables } = changing
 
   function finish({ change }: AskedChange): void {
+    isFinished.current = true
     ids.settle(subjectOf(change))
     if (!isStillSignedIn(queryClient, email)) return
     toast.success(changedText(confirmed, change))
@@ -55,7 +61,7 @@ export function useEventChange({ place, email, confirmed, onDone }: EventChangeO
   }, [isWritten])
 
   function submit(change: EventChange): void {
-    if (isSavingSession(queryClient, place.slug)) return
+    if (isFinished.current || isSavingSession(queryClient, place.slug)) return
     const request = change.type === "correct" ? change.correction : change.type === "late" ? change.goal : "delete"
     changing.mutate({ change, asked: ids.next(subjectOf(change), request, confirmed) })
   }

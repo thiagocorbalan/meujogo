@@ -4,6 +4,7 @@ import type { CorrectEventRequest, LateGoalRequest, MatchEvent } from "@meujogo/
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { expectChangeNotice, OTHER_SESSION, signInOnAnotherTab } from "../../access/test-support"
 import { SESSION as ACCOUNT } from "../../group-shell/testing"
+import { leaveSlowly } from "../../forms/testing"
 import { refusal } from "../../players/test-support"
 import { later } from "../../sessions/test-support"
 import {
@@ -288,6 +289,19 @@ describe("deleting an event", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
 
     expect(screen.getByRole("dialog", { name: "Corrigir lance" })).toBeDefined()
+    expect(api.writes()).toEqual([])
+  })
+
+  test("canceled, deletes nothing while the question is on its way out", async () => {
+    const api = await openMatch(matchWith([goal], ENDED))
+    api.handlers[DELETE] = () => Response.json(api.has.match)
+    const question = await askToDelete()
+    const confirm = question.getByRole("button", { name: "Excluir lance" })
+    leaveSlowly()
+    fireEvent.click(question.getByRole("button", { name: "Cancelar" }))
+    fireEvent.click(confirm)
+    await refreshed(api)
+
     expect(api.writes()).toEqual([])
   })
 

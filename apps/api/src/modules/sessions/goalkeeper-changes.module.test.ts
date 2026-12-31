@@ -102,6 +102,23 @@ describe("changing the goalkeeper in the match (RN-082)", () => {
     ])
   })
 
+  it("sends who was improvised back to the line only while it has a place", async () => {
+    const ana = match.player(0, 0)
+    await match.changeGoalkeeper(ana, CHANGE, { outPlayerId: keeper })
+    expect(sideA()).toEqual({ goal: [ana], line: 2 })
+    const back = { outPlayerId: ana, replacementPlayerId: ana }
+    const { config } = night.store.tables.sessions[0] ?? {}
+    night.turnInto("in_progress", { fieldPlayersPerTeam: 2 })
+    await expect(
+      match.changeGoalkeeper(spare, SECOND, back)
+    ).resolves.toMatchObject({
+      ...{ status: 409, body: { code: "player_not_available" } },
+    })
+    night.turnInto("in_progress", config)
+    expect((await match.changeGoalkeeper(spare, SECOND, back)).status).toBe(200)
+    expect(sideA()).toEqual({ goal: [spare], line: 3 })
+  })
+
   it("changes the match and nothing of the session, also when undone", async () => {
     const { answers, members, setups } = structuredClone(night.store.tables)
     const improvised = match.player(2, 0)

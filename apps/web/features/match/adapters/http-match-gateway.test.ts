@@ -176,7 +176,7 @@ const SESSION: Session = {
 }
 
 describe("who changes on the field", () => {
-  const squad = { goalkeeperMode: "fixed", reservedGoalkeeperIds: [], players: [] } as const
+  const squad = { goalkeeperMode: "fixed", reservedGoalkeeperIds: [], players: [], playersPerTeam: 5 } as const
   const seen = { clientEventId: idOf(5), playedS: 60, seenPauses: [idOf(7)] }
   const outPlayerId = PLAYERS.ANA
   const inPlayerId = idOf(60)

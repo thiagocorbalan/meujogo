@@ -7,6 +7,7 @@ import {
   type FieldTeams,
   type LineupCommand,
   type LineupEvent,
+  type MatchSquad,
   type MatchState,
   type PlayerOrigin,
   type Squad,
@@ -108,15 +109,15 @@ export class ChangeLineup {
   private async readSquad(
     { groupId, sessionId }: MatchRef,
     { session: { config }, state }: MatchWithGames
-  ): Promise<Squad> {
+  ): Promise<MatchSquad> {
     const ref = { groupId, sessionId }
     const roster = await this.rosters.read(ref)
     const saved = await this.setups.readSetup(ref)
-    return squadOf(
-      roster,
-      config,
-      reservedGoalkeepersOf(saved, roster, config, state.teams)
-    )
+    const reserved = reservedGoalkeepersOf(saved, roster, config, state.teams)
+    return {
+      ...squadOf(roster, config, reserved),
+      playersPerTeam: config.fieldPlayersPerTeam,
+    }
   }
 }
 

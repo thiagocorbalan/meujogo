@@ -26,6 +26,13 @@ export interface GoalkeeperRequest {
   readonly replacementId?: string | undefined
 }
 
+/** Who leaves the goal of a match being played, and can go to the line of the own team. */
+export interface FreedGoalkeeper {
+  readonly playerId: string
+  /** The line has a place for them, even when nobody leaves it for the goal. */
+  readonly isTeamShort: boolean
+}
+
 export interface GoalkeeperAssignment extends GoalkeeperRequest {
   /** A field player in the goal, for a single match. */
   readonly isImprovised: boolean

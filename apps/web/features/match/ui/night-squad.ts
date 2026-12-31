@@ -7,5 +7,6 @@ export function nightSquadOf(
   attendance: AttendanceResponse | undefined
 ): NightSquad | undefined {
   if (!session || !attendance) return undefined
-  return { goalkeeperMode: session.config.goalkeeperMode, players: attendance.players }
+  const { goalkeeperMode, fieldPlayersPerTeam } = session.config
+  return { goalkeeperMode, fieldPlayersPerTeam, players: attendance.players }
 }

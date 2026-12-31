@@ -83,7 +83,8 @@ export const changeGoalkeeperRequestSchema = z
     inPlayerId: playerIdSchema,
     /**
      * Who takes the line when a field player goes to the goal. While a match is
-     * played, also `outPlayerId` or who had left the field, when of the same team.
+     * played, also `outPlayerId` or who had left the field, when of the same team. With
+     * a place in the line, `outPlayerId` whoever goes to the goal.
      */
     replacementPlayerId: playerIdSchema.optional(),
     /** The match being played. */

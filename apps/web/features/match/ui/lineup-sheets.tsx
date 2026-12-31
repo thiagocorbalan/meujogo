@@ -38,7 +38,7 @@ function useReading({ place, email }: Pick<LineupSheetProps, "place" | "email">,
   return useSquadReading({ slug: place.slug, sessionId: place.sessionId, email, unsaved })
 }
 
-const NOBODY: NightSquad = { goalkeeperMode: "none", players: [] }
+const NOBODY: NightSquad = { goalkeeperMode: "none", fieldPlayersPerTeam: 0, players: [] }
 
 /** Mounted again each time that it opens. */
 export function SubstitutionSheet({ place, email, squad: known, isOpen, match, teams, onChange, onClose, finalFocus }: LineupSheetProps) {

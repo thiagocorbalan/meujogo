@@ -1,4 +1,4 @@
-import type { Squad, SquadPlayer } from "../squad.ts"
+import type { MatchSquad, SquadPlayer } from "../squad.ts"
 import type {
   GoalkeeperChangeEvent,
   InjuryEvent,
@@ -129,7 +129,8 @@ const playerOf = (
 })
 
 /** Team C and two of the queue wait, with Kim free for a goal. */
-export const SQUAD: Squad = {
+export const SQUAD: MatchSquad = {
+  playersPerTeam: 2,
   goalkeeperMode: "fixed",
   reservedGoalkeeperIds: [],
   players: [

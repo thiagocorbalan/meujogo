@@ -28,6 +28,7 @@ export function exampleSquad(): NightSquad {
   )
   return {
     goalkeeperMode: "fixed",
+    fieldPlayersPerTeam: 2,
     players: [
       ...playing,
       playerOf(OUTSIDE.GIL, { status: "queued", queuePosition: 1 }),

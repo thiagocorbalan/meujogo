@@ -72,7 +72,11 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
 
   function finish(asker: Asker): Submission {
     const command = { type: "finish" } as const
-    if (sender.hasUnsent()) return refuse(command, COMMANDS_PENDING, asker)
+    if (sender.hasUnsent()) {
+      // Whatever holds them is told again, and it may be that the person has to sign in.
+      sender.send()
+      return refuse(command, COMMANDS_PENDING, asker)
+    }
     const settled = sender.finish().then((settlement) => {
       if (!settlement.isDone) {
         const { error } = settlement

@@ -112,7 +112,52 @@ describe("what was given here, sent by another tab and refused", () => {
     expect(await assist.settled).toMatchObject({ isDone: false })
     expect(other.told.rejections).toMatchObject([{ error: { code: "player_not_on_field" }, commands: [{ command: goal.command }] }])
     expect(other.gateway.sent).toEqual([])
+    expect(device.told.rejections).toEqual([])
     expect(device.queue).toMatchObject({ pending: [], rejected: [] })
+  })
+
+  test("is not told by the tab that did not give it, which leaves it to who did", async () => {
+    const other = await open()
+    other.canTell = false
+    device.submit(goalOf(CAIO))
+    await arrive()
+    const mine = device.submit(goalOf(BIA))
+    const goal = other.submit(goalOf(ANA))
+    await arrive()
+    device.gateway.accept(device.matchWith(device.gateway.sent[0]!, 61))
+    await arrive()
+    device.gateway.answer(refusal("player_not_on_field"))
+    await arrive()
+    device.gateway.answer(refusal("player_not_on_field"))
+    await arrive()
+
+    expect(device.told.rejections).toMatchObject([{ commands: [{ command: mine.command }] }])
+    expect(device.told.rejections[0]!.commands).toHaveLength(1)
+    expect(device.queue.rejected).toMatchObject([{ command: goal.command }])
+    other.canTell = true
+    other.commands.sendPending()
+    await arrive()
+    expect(other.told.rejections).toMatchObject([{ commands: [{ command: goal.command }] }])
+    expect(other.told.rejections[0]!.commands).toHaveLength(1)
+  })
+
+  test("is told on opening when the tab that gave it is gone", async () => {
+    const other = await open()
+    other.canTell = false
+    device.submit(goalOf(CAIO))
+    await arrive()
+    const goal = other.submit(goalOf(ANA))
+    await arrive()
+    device.gateway.accept(device.matchWith(device.gateway.sent[0]!, 61))
+    await arrive()
+    device.gateway.answer(refusal("player_not_on_field"))
+    await arrive()
+    const reopened = await open()
+    reopened.commands.sendPending()
+    await arrive()
+
+    expect(reopened.told.rejections).toMatchObject([{ commands: [{ command: goal.command }] }])
+    expect(device.queue.rejected).toEqual([])
   })
 })
 

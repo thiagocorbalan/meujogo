@@ -2,7 +2,7 @@ import type { MatchCommand } from "@meujogo/engines"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 import type { MatchIntent } from "./command-of"
 import { COMMANDS_PENDING } from "./command-sender"
-import { AnswerLost, type GatewayCommand, type ReceivedMatch } from "./match-gateway"
+import { AnswerLost, SignInRequired, type GatewayCommand, type ReceivedMatch } from "./match-gateway"
 import { arrive, Device } from "./testing/device"
 import { idOf, instant, PLAYERS } from "./testing/example"
 
@@ -37,6 +37,20 @@ describe("the end of the match", () => {
 
     expect(device.shown.score).toEqual({ a: 0, b: 0 })
     expect(device.gateway.sent).toHaveLength(1)
+  })
+
+  test("refused with a goal that waits for the sign-in, tries the goal again, which asks for it once more", async () => {
+    const { command } = device.submit(goalOf(ANA))
+    await arrive()
+    device.gateway.answer(new SignInRequired())
+    await arrive()
+    expect(device.commands.submit({ type: "finish" }).status).toBe("refused")
+    await arrive()
+    device.gateway.answer(new SignInRequired())
+    await arrive()
+
+    expect(device.gateway.sent).toEqual([command, command])
+    expect(device.told.stops.map(({ isRepeated }) => isRepeated)).toEqual([false, false])
   })
 
   test("is refused when its turn finds in the queue what another tab gave, which goes instead", async () => {

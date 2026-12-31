@@ -183,6 +183,26 @@ describe("two tabs", () => {
   })
 })
 
+describe("a lock that the browser denies", () => {
+  test("before the turn, does not hold it", async () => {
+    vi.stubGlobal("navigator", { locks: { request: () => Promise.reject(new DOMException("denied", "SecurityError")) } })
+
+    expect(await createDeviceCommandQueue(OWNER).runAsOnlySender(async () => "sent")).toBe("sent")
+  })
+
+  test("after the turn started, does not repeat it", async () => {
+    const send = vi.fn(async () => {})
+    const request = async (_: string, run: () => Promise<void>) => {
+      await run()
+      throw new DOMException("stolen", "AbortError")
+    }
+    vi.stubGlobal("navigator", { locks: { request } })
+
+    await expect(createDeviceCommandQueue(OWNER).runAsOnlySender(send)).rejects.toThrow("stolen")
+    expect(send).toHaveBeenCalledOnce()
+  })
+})
+
 test("closed, lets the storage go and leaves there what it has", async () => {
   const queue = createDeviceCommandQueue(OWNER)
   await queue.append(given())

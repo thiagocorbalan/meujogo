@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
-import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import type { Match } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
+import { leaveSlowly } from "../../forms/testing"
 import { SESSION as ACCOUNT } from "../../group-shell/testing"
 import { refusal } from "../../players/test-support"
-import { button, changeElsewhere, ENDED, goalOf, matchWith, openMatch, PLACE, PLAYERS, ROUTES, startMatch, type OpenedMatch } from "./testing"
+import { button, changeElsewhere, ENDED, goalOf, matchWith, openMatch, PLACE, PLAYERS, ROUTES, scoreIs, startMatch, type OpenedMatch } from "./testing"
 
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 const navigation = { ...PLACE, push: vi.fn(), replace: vi.fn(), back: vi.fn() }
@@ -30,7 +31,6 @@ afterEach(() => {
 })
 
 const TIEBREAK = ROUTES.events.replace("/events", "/tiebreak")
-const NEXT = `/g/${PLACE.slug}/sessions/${PLACE.sessionId}/next`
 const QUESTION = "Deu empate. Quem fica?"
 const goal = goalOf(1, PLAYERS.ANA)
 const red = matchWith([]).teams.b
@@ -51,7 +51,7 @@ function answerWith(api: OpenedMatch, route: string, match: Match) {
   }
 }
 
-test("a correction that leaves a draw asks who stays once its sheet closes, without a way back to the match", async () => {
+test("after a correction that leaves a draw, whoever chooses stays on the match, and can correct it again", async () => {
   const api = await openMatch(won())
   answerWith(api, ROUTES.delete(goal.id), tiedAgain())
   answerWith(api, TIEBREAK, chosen())
@@ -79,12 +79,25 @@ test("a correction that leaves a draw asks who stays once its sheet closes, with
   settle()
   fireEvent.click(button("Time Vermelho"))
   fireEvent.click(button("Confirmar"))
-  await waitFor(() => expect(navigation.replace.mock.calls).toEqual([[NEXT]]))
+  await waitFor(() => expect(question()).toBeNull())
   expect(within(dialog).queryByRole("button", { name: "Cancelar" })).toBeNull()
   expect(api.writes().at(-1)).toEqual({
     route: TIEBREAK,
     body: { action: "advance", teamId: red.id, endedAt: ENDED.endedAt },
   })
+
+  const again = goalOf(2, PLAYERS.ANA)
+  answerWith(api, ROUTES.late, matchWith([again], { ...ENDED, number: 1, voidedEventIds: [goal.id] }))
+  fireEvent.click(await screen.findByRole("button", { name: "Adicionar gol esquecido" }))
+  await screen.findByRole("dialog", { name: "Adicionar gol esquecido" })
+  for (const name of ["Ana", "Salvar"]) {
+    settle()
+    fireEvent.click(await screen.findByRole("button", { name }))
+  }
+  await screen.findByText("Gol de Ana registrado")
+  await idle(api)
+  scoreIs(1, 0)
+  expect(navigation.replace).not.toHaveBeenCalled()
 })
 
 test("the question waits until the sheet is out of the way, which would take the focus with it", async () => {
@@ -98,10 +111,7 @@ test("the question waits until the sheet is out of the way, which would take the
   fireEvent.click(button("Excluir lance"))
   const deletion = within(await screen.findByRole("alertdialog"))
   settle()
-  let finish = () => {}
-  const finished = new Promise<void>((resolve) => (finish = resolve))
-  Element.prototype.getAnimations = () => [{ finished } as unknown as Animation]
-  onTestFinished(() => void Reflect.deleteProperty(Element.prototype, "getAnimations"))
+  const finish = leaveSlowly()
   fireEvent.click(deletion.getByRole("button", { name: "Excluir lance" }))
   await screen.findByText("Lance excluído. Placar recalculado.")
   await idle(api)
@@ -112,13 +122,15 @@ test("the question waits until the sheet is out of the way, which would take the
   expect(document.querySelectorAll("[data-slot=sheet-content]")).toHaveLength(0)
 })
 
-test("a correction from another device asks here too, and the choice made there leads on", async () => {
+test("a correction from another device asks here too, and the choice made there leaves this one on the match", async () => {
   const api = await openMatch(won(), { role: "moderator" })
   await changeElsewhere(api, tiedAgain())
   await waitFor(() => expect(question()).not.toBeNull())
   await changeElsewhere(api, chosen())
 
-  await waitFor(() => expect(navigation.replace.mock.calls).toEqual([[NEXT]]))
+  await waitFor(() => expect(question()).toBeNull())
+  expect(screen.getByRole("link", { name: "Abrir o jogo" })).toBeDefined()
+  expect(navigation.replace).not.toHaveBeenCalled()
   expect(screen.queryByText(/foi encerrada/)).toBeNull()
 })
 

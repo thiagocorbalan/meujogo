@@ -277,3 +277,11 @@ test("who saves reads nothing until the answer, and what they saved does not go 
   await pass(50)
   expect([chosenIn("Time A"), chosenIn("Time B")]).toEqual(["Time Preto", "Time Vermelho"])
 })
+
+test("a session closed elsewhere leads to its result", async () => {
+  const api = await open()
+  api.handlers[GET] = () => Response.json(gameOf({}, { status: "closed" }))
+  await hear()
+
+  expect(navigation.replace).toHaveBeenCalledWith(`/g/${SLUG}/sessions/${base.id}`)
+})

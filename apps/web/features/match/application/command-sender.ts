@@ -64,7 +64,7 @@ export function createCommandSender(options: CommandSenderOptions) {
 
   /** With a `correction`, it only goes after the hour of the server is known again. */
   function add(given: GivenCommand, correction?: Correction): Promise<Settlement> {
-    if (correction) doubtful.add(given, correction)
+    doubtful.add(given, correction)
     view.give(given)
     return new Promise((resolve) => {
       const appended = queue.append(given)
@@ -77,6 +77,7 @@ export function createCommandSender(options: CommandSenderOptions) {
         },
         (error: unknown) => {
           view.drop(given)
+          doubtful.forget(given)
           refused.lose(given.command)
           resolve({ isDone: false, error })
           onNotKept(given)
@@ -213,13 +214,16 @@ export function createCommandSender(options: CommandSenderOptions) {
 
   async function settle(ones: readonly QueuedCommand[], settlement: Settlement): Promise<void> {
     const keys = ones.map(({ key }) => key)
+    ones.forEach(doubtful.forget)
     view.settle(keys, settlement)
     await takeOut(keys)
   }
 
   async function reject(one: QueuedCommand, error: CommandRefused, left: readonly QueuedCommand[]): Promise<void> {
-    const dependents = dependentsOf(left, one).map(({ key }) => key)
+    const others = dependentsOf(left, one)
+    const dependents = others.map(({ key }) => key)
     const keys = [one.key, ...dependents]
+    ;[one, ...others].forEach(doubtful.forget)
     view.settle(keys, { isDone: false, error })
     if (await refused.add(one, error, dependents)) view.forget(keys)
   }
@@ -241,6 +245,7 @@ export function createCommandSender(options: CommandSenderOptions) {
     if (changes !== view.getChanges()) return refresh()
     read.rejected.forEach((one) => refused.learn(one, one, view.isWaiting(one.key)))
     for (const { one, resolve } of view.update(read)) {
+      doubtful.forget(one)
       const error = refused.reasonOf(one)
       if (!error) stops.sent({ isJustGiven: true })
       resolve(error ? { isDone: false, error } : { isDone: true, match: null })

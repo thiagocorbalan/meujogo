@@ -23,8 +23,19 @@ export function createDoubtfulCommands(gateway: Pick<MatchGateway, "load">) {
     corrections.clear()
   }
 
+  function forget({ command }: GivenCommand): void {
+    corrections.delete(nameOf(command))
+    settled.delete(nameOf(command))
+  }
+
   return {
-    add: (given: GivenCommand, correction: Correction) => void corrections.set(nameOf(given.command), correction),
+    /** Another one can have the same name, as when a pause is ended again after the first time did not hold. */
+    add(given: GivenCommand, correction?: Correction): void {
+      forget(given)
+      if (correction) corrections.set(nameOf(given.command), correction)
+    },
+    /** It left the queue. */
+    forget,
     asSettled,
     settleAll,
     async settle(given: GivenCommand): Promise<GivenCommand> {

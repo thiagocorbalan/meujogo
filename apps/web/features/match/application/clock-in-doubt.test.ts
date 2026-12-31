@@ -146,6 +146,47 @@ describe("what is given after the clocks of the device came apart", () => {
     expect(second).toEqual(first)
   })
 
+  describe("a pause that is ended again, because the first time", () => {
+    const resumeAgain = async () => {
+      device.ms += 60_000
+      device.read({ ...device.server.match, serverNow: instant(160), receivedAtMs: device.ms })
+      device.submit({ type: "resume" })
+      await arrive()
+      expect(device.gateway.sent.at(-1)).toMatchObject({ type: "resume", playedS: 60, pausedForS: 100 })
+    }
+
+    beforeEach(async () => {
+      device.submit({ type: "pause" })
+      await arrive()
+      device.gateway.accept(device.matchWith(device.gateway.sent[0]!, 60))
+      await arrive()
+      device.ms += 40_000
+      jump(0)
+    })
+
+    test("was not kept by the device, has its own length", async () => {
+      vi.spyOn(device.queue, "append").mockRejectedValueOnce(new Error("no space"))
+      serverSays(100)
+      device.submit({ type: "resume" })
+      device.submit(goalOf(ANA))
+      await arrive()
+      device.gateway.accept(device.matchWith(device.gateway.sent.at(-1)!, 100))
+      await arrive()
+
+      await resumeAgain()
+    })
+
+    test("was refused, has its own length", async () => {
+      device.gateway.loaded = new CommandRefused("forbidden")
+      device.submit({ type: "resume" })
+      await arrive()
+      device.gateway.answer({ status: "rejected", code: "forbidden", message: "" })
+      await arrive()
+
+      await resumeAgain()
+    })
+  })
+
   test("goes the same way each time that it is tried", async () => {
     jump(10_800)
     serverSays(60)

@@ -131,6 +131,7 @@ const playerOf = (
 /** Team C and two of the queue wait, with Kim free for a goal. */
 export const SQUAD: Squad = {
   goalkeeperMode: "fixed",
+  reservedGoalkeeperIds: [],
   players: [
     ...["kai", "keo", "kim"].map((id) =>
       playerOf(id, { position: "goalkeeper" })

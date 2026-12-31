@@ -103,7 +103,7 @@ describe("substitution", () => {
         ? { ...player, status: "queued" as const }
         : player
     )
-    const squad = { goalkeeperMode: "none", players } as const
+    const squad = { ...SQUAD, goalkeeperMode: "none", players } as const
     expect(apply({ inPlayerId: "kim", squad }).accepted).toBe(true)
   })
 

@@ -13,6 +13,8 @@ export interface SquadPlayer {
 /** What the match alone does not know, and decides who can enter it. */
 export interface Squad {
   readonly goalkeeperMode: GoalkeeperMode
+  /** Of the teams that wait: they do not go to another goal. */
+  readonly reservedGoalkeeperIds: readonly string[]
   /** Who is not here cannot enter. */
   readonly players: readonly SquadPlayer[]
 }
@@ -28,7 +30,7 @@ export type PlayerOrigin =
 
 /** `null` for who cannot enter. Who is on the field is up to who calls. */
 export function originOf(
-  { players, goalkeeperMode }: Squad,
+  { players, goalkeeperMode, reservedGoalkeeperIds }: Squad,
   playerId: string,
   match: FieldTeams | null
 ): PlayerOrigin | null {
@@ -36,6 +38,7 @@ export function originOf(
   if (!player || player.status === "injured" || player.status === "declined") {
     return null
   }
+  if (reservedGoalkeeperIds.includes(playerId)) return null
   const { status, teamId } = player
   if (teamId !== null) {
     return canEnterFrom(teamId, match) ? { from: "team", teamId } : null

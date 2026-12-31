@@ -74,6 +74,8 @@ export const matchSchema = z.object({
   participations: z.array(matchParticipationSchema),
   /** Everyone that `participations` and `events` cite, on the field or not. */
   people: z.array(playerIdentitySchema),
+  /** Of the teams that wait: they do not go to another goal. */
+  reservedGoalkeeperIds: z.array(z.uuid()),
   startedAt: z.iso.datetime(),
   /** `null` while the match is played. */
   endedAt: z.iso.datetime().nullable(),

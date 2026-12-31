@@ -22,6 +22,11 @@ describe("originOf", () => {
     expect(originOf(SQUAD, playerId, TEAMS)).toBeNull()
   })
 
+  it("has none for the goalkeeper of a team that waits", () => {
+    const squad = { ...SQUAD, reservedGoalkeeperIds: ["kim"] }
+    expect(originOf(squad, "kim", TEAMS)).toBeNull()
+  })
+
   it("takes a goalkeeper as anybody else in a session without goalkeepers", () => {
     const squad = { ...SQUAD, goalkeeperMode: "none" } as const
     expect(originOf(squad, "kaua", TEAMS)).toEqual({ from: "group" })

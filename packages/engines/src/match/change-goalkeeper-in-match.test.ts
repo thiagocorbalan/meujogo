@@ -129,6 +129,11 @@ describe("changing the goalkeeper in a match", () => {
     ],
     ["who is injured", { inPlayerId: "leo" }, "player_not_available"],
     [
+      "the goalkeeper of a team that waits",
+      { squad: { ...SQUAD, reservedGoalkeeperIds: ["kim"] } },
+      "player_not_available",
+    ],
+    [
       "a goalkeeper in the line",
       { inPlayerId: "bia", replacementPlayerId: "kai" },
       "player_not_available",

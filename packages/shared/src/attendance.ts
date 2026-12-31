@@ -34,6 +34,8 @@ export const attendancePlayerSchema = playerIdentitySchema.extend({
   /** The place in the queue, from 1, and only of who is `queued`. */
   queuePosition: z.int().min(1).nullable(),
   teamId: z.uuid().nullable(),
+  /** `false` for who left the group and keeps the place in the queue or in the team. */
+  isActive: z.boolean(),
 })
 
 export const teamIdentitySchema = z.object({

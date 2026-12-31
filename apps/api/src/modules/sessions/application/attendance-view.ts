@@ -32,6 +32,8 @@ export interface ListedPlayer extends RosterPlayer {
   readonly status: Answer
   /** From 1 and without gaps. */
   readonly queuePosition: number | null
+  /** `false` for who left the group. */
+  readonly isActive: boolean
 }
 
 export interface AttendanceCounter {
@@ -67,6 +69,7 @@ export function listPlayers({ players }: Roster): ListedPlayer[] {
       queuePosition: queue.includes(player.id)
         ? queue.indexOf(player.id) + 1
         : null,
+      isActive: player.registration !== "inactive",
     }))
 }
 

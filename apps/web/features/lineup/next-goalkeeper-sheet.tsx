@@ -1,6 +1,5 @@
 import { useState } from "react"
 import { teamDefendedBy } from "@meujogo/engines"
-import type { AttendancePlayer } from "@meujogo/shared"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { readAgain } from "../../lib/read-again"
 import { QuestionSheet } from "../forms/question-sheet"
@@ -8,8 +7,6 @@ import {
   isInNextGoal,
   useChangeNextGoalkeeper,
   useLanded,
-  type LineupWriting,
-  type NextGoalkeeperRequest,
 } from "../sessions/lineup-writes"
 import { nextGoalsQuery } from "../sessions/next-match-queries"
 import type { Pair } from "../sessions/next-match-view"
@@ -33,19 +30,22 @@ import { nameAmong } from "./who-comes-in"
 
 type NextGoalkeeperSheetProps = LineupDialogProps & { pair: Pair }
 
+const NO_GOALS: Goals = { goalkeepers: [], availableGoalkeepers: [], missingGoalkeepers: [] }
+
 /** Mounted again each time that it opens. */
-export function NextGoalkeeperSheet(props: NextGoalkeeperSheetProps) {
-  const { slug, session, email, pair } = props
-  // Out of what starts over with other teams, so that a failure is still told.
-  const saving = useChangeNextGoalkeeper(slug, session.id, email)
-  return <GoalkeepersOfPair key={`${pair.teamAId} ${pair.teamBId}`} {...props} saving={saving} />
-}
-
-type GoalkeepersOfPairProps = NextGoalkeeperSheetProps & { saving: LineupWriting<NextGoalkeeperRequest> }
-
-function GoalkeepersOfPair(props: GoalkeepersOfPairProps) {
-  const { slug, session, email, pair, isOpen, onClose, finalFocus } = props
+export function NextGoalkeeperSheet({
+  slug,
+  session,
+  email,
+  pair,
+  isOpen,
+  begin,
+  follow,
+  onClose,
+  finalFocus,
+}: NextGoalkeeperSheetProps) {
   const queryClient = useQueryClient()
+  const pairKey = `${pair.teamAId} ${pair.teamBId}`
   const goalsQuery = nextGoalsQuery(slug, session.id, pair)
   const reading = useSquadReading({
     slug,
@@ -53,32 +53,17 @@ function GoalkeepersOfPair(props: GoalkeepersOfPairProps) {
     email,
     unsaved: "O goleiro não mudou.",
     readMore: () => readAgain(queryClient, goalsQuery),
+    subject: pairKey,
   })
-  const { players } = reading
-  const { data } = useQuery({ ...goalsQuery, enabled: players !== undefined, staleTime: Infinity })
-  if (players && data?.goals) return <GoalkeeperChangeSheet {...props} players={players} goals={data.goals} />
-  return (
-    <QuestionSheet isOpen={isOpen} step="pending" onClose={onClose} finalFocus={finalFocus}>
-      <SquadPending title="Trocar goleiro" reading={reading} />
-    </QuestionSheet>
-  )
-}
-
-type GoalkeeperChangeSheetProps = GoalkeepersOfPairProps & { players: readonly AttendancePlayer[]; goals: Goals }
-
-function GoalkeeperChangeSheet({
-  session,
-  pair,
-  saving,
-  players,
-  goals,
-  isOpen,
-  begin,
-  follow,
-  onClose,
-  finalFocus,
-}: GoalkeeperChangeSheetProps) {
-  const [draft, setDraft] = useState<GoalkeeperDraft>({})
+  const { data } = useQuery({ ...goalsQuery, enabled: reading.players !== undefined, staleTime: Infinity })
+  const isRead = reading.players !== undefined && data?.goals != null
+  const players = reading.players ?? []
+  const goals = (isRead && data.goals) || NO_GOALS
+  const saving = useChangeNextGoalkeeper(slug, session.id, email)
+  const [chosen, setChosen] = useState<{ pairKey: string; draft: GoalkeeperDraft }>({ pairKey, draft: {} })
+  // A goal is of the two teams that it was chosen for.
+  const draft = chosen.pairKey === pairKey ? chosen.draft : {}
+  const setDraft = (next: GoalkeeperDraft) => setChosen({ pairKey, draft: next })
   const { teams, config } = session
   const { goalkeeperMode } = config
   const night = {
@@ -102,7 +87,7 @@ function GoalkeeperChangeSheet({
   const { error, isPending } = saving
   const keeperNow = steps.goals.find(({ key }) => key === draft.goalKey)?.keeper
   // Refused because it is no longer who the person saw: the goal is chosen again, with who is in it now.
-  if (error && !saving.isLastLost && draft.goalKey !== undefined && keeperNow?.id !== draft.keeper?.id) setDraft({})
+  if (isRead && error && !saving.isLastLost && draft.goalKey !== undefined && keeperNow?.id !== draft.keeper?.id) setDraft({})
 
   function submit({ goal, inPlayerId, replacementPlayerId }: GoalkeeperChange) {
     // The sheet can still be tapped on its way out.
@@ -121,24 +106,28 @@ function GoalkeeperChangeSheet({
   return (
     <QuestionSheet
       isOpen={isOpen}
-      step={`${draft.goalKey ?? ""} ${goalkeeperStepOf(steps)}`}
+      step={isRead ? `${draft.goalKey ?? ""} ${goalkeeperStepOf(steps)}` : "pending"}
       onClose={() => {
         if (!isPending) onClose()
       }}
       finalFocus={finalFocus}
     >
-      <GoalkeeperSteps
-        {...steps}
-        onDraft={(chosen) => {
-          saving.reset()
-          setDraft(chosen)
-        }}
-        // A match does not start with the line one short.
-        canPlayShort={false}
-        isSaving={isPending}
-        failure={error ? <SetupFailure error={error} /> : null}
-        onSubmit={submit}
-      />
+      {isRead ? (
+        <GoalkeeperSteps
+          {...steps}
+          onDraft={(next) => {
+            saving.reset()
+            setDraft(next)
+          }}
+          // A match does not start with the line one short.
+          canPlayShort={false}
+          isSaving={isPending}
+          failure={error ? <SetupFailure error={error} /> : null}
+          onSubmit={submit}
+        />
+      ) : (
+        <SquadPending title="Trocar goleiro" reading={reading} />
+      )}
     </QuestionSheet>
   )
 }

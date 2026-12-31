@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useState } from "react"
 import { teamDefendedBy } from "@meujogo/engines"
 import type { AttendancePlayer } from "@meujogo/shared"
 import type { PickerSection } from "@meujogo/ui/components/mj/player-picker"
@@ -34,42 +34,17 @@ type LineupSheetProps = {
   finalFocus: () => HTMLElement | null
 }
 
-/** Mounted again each time that it opens. */
-export function SubstitutionSheet({ squad, ...props }: LineupSheetProps) {
-  const reading = useReading(props, "Ninguém foi substituído.")
-  if (!squad || !reading.players) {
-    return <Pending {...props} title="Substituir jogador" reading={reading} />
-  }
-  return <Substitution {...props} squad={squad} />
-}
-
-/** Mounted again each time that it opens. */
-export function GoalkeeperSheet({ squad, ...props }: LineupSheetProps) {
-  const reading = useReading(props, "O goleiro não mudou.")
-  if (!squad || !reading.players) return <Pending {...props} title="Trocar goleiro" reading={reading} />
-  return <GoalkeeperChange {...props} squad={squad} />
-}
-
 function useReading({ place, email }: Pick<LineupSheetProps, "place" | "email">, unsaved: string) {
   return useSquadReading({ slug: place.slug, sessionId: place.sessionId, email, unsaved })
 }
 
-type PendingProps = Pick<LineupSheetProps, "isOpen" | "onClose" | "finalFocus"> & {
-  title: string
-  reading: ReturnType<typeof useSquadReading>
-}
+const NOBODY: NightSquad = { goalkeeperMode: "none", players: [] }
 
-function Pending({ isOpen, onClose, finalFocus, ...pending }: PendingProps): ReactNode {
-  return (
-    <QuestionSheet isOpen={isOpen} step="pending" onClose={onClose} finalFocus={finalFocus}>
-      <SquadPending {...pending} />
-    </QuestionSheet>
-  )
-}
-
-type ReadSheetProps = Omit<LineupSheetProps, "squad" | "place" | "email"> & { squad: NightSquad }
-
-function Substitution({ isOpen, match, teams, squad, onChange, onClose, finalFocus }: ReadSheetProps) {
+/** Mounted again each time that it opens. */
+export function SubstitutionSheet({ place, email, squad: known, isOpen, match, teams, onChange, onClose, finalFocus }: LineupSheetProps) {
+  const reading = useReading({ place, email }, "Ninguém foi substituído.")
+  const isRead = known !== undefined && reading.players !== undefined
+  const squad = known ?? NOBODY
   const [draft, setDraft] = useState(NO_EXCHANGE)
   const typesFor = (outPlayerId: string, inPlayerId: string): ChangeType[] =>
     (["temporary", "permanent"] as const).filter((type) =>
@@ -91,19 +66,23 @@ function Substitution({ isOpen, match, teams, squad, onChange, onClose, finalFoc
   }
 
   return (
-    <QuestionSheet isOpen={isOpen} step={stepOf(steps)} onClose={onClose} finalFocus={finalFocus}>
-      <SubstitutionSteps
-        {...steps}
-        onDraft={setDraft}
-        typesFor={typesFor}
-        isSaving={false}
-        onSubmit={(exchange) => {
-          // The sheet can still be tapped on its way out.
-          if (!isOpen) return
-          if (onChange(intentOf(exchange))) onClose()
-          else setDraft(NO_EXCHANGE)
-        }}
-      />
+    <QuestionSheet isOpen={isOpen} step={isRead ? stepOf(steps) : "pending"} onClose={onClose} finalFocus={finalFocus}>
+      {isRead ? (
+        <SubstitutionSteps
+          {...steps}
+          onDraft={setDraft}
+          typesFor={typesFor}
+          isSaving={false}
+          onSubmit={(exchange) => {
+            // The sheet can still be tapped on its way out.
+            if (!isOpen) return
+            if (onChange(intentOf(exchange))) onClose()
+            else setDraft(NO_EXCHANGE)
+          }}
+        />
+      ) : (
+        <SquadPending title="Substituir jogador" reading={reading} />
+      )}
     </QuestionSheet>
   )
 }
@@ -114,7 +93,11 @@ function intentOf({ outPlayerId, inPlayerId, reason, type }: Exchange): LineupIn
   return { type: "substitution", outPlayerId, inPlayerId, reason, isTemporary: type === "temporary" }
 }
 
-function GoalkeeperChange({ isOpen, match, teams, squad, onChange, onClose, finalFocus }: ReadSheetProps) {
+/** Mounted again each time that it opens. */
+export function GoalkeeperSheet({ place, email, squad: known, isOpen, match, teams, onChange, onClose, finalFocus }: LineupSheetProps) {
+  const reading = useReading({ place, email }, "O goleiro não mudou.")
+  const isRead = known !== undefined && reading.players !== undefined
+  const squad = known ?? NOBODY
   const [draft, setDraft] = useState<GoalkeeperDraft>({})
   const change = (goal: GoalOption, inPlayerId: string, replacementPlayerId?: string): LineupIntent => ({
     type: "goalkeeper_change",
@@ -139,22 +122,26 @@ function GoalkeeperChange({ isOpen, match, teams, squad, onChange, onClose, fina
   return (
     <QuestionSheet
       isOpen={isOpen}
-      step={`${draft.goalKey ?? ""} ${goalkeeperStepOf(steps)}`}
+      step={isRead ? `${draft.goalKey ?? ""} ${goalkeeperStepOf(steps)}` : "pending"}
       onClose={onClose}
       finalFocus={finalFocus}
     >
-      <GoalkeeperSteps
-        {...steps}
-        onDraft={setDraft}
-        canPlayShort
-        isSaving={false}
-        onSubmit={({ goal, inPlayerId, replacementPlayerId }) => {
-          // The sheet can still be tapped on its way out.
-          if (!isOpen) return
-          if (onChange(change(goal, inPlayerId, replacementPlayerId))) onClose()
-          else setDraft({})
-        }}
-      />
+      {isRead ? (
+        <GoalkeeperSteps
+          {...steps}
+          onDraft={setDraft}
+          canPlayShort
+          isSaving={false}
+          onSubmit={({ goal, inPlayerId, replacementPlayerId }) => {
+            // The sheet can still be tapped on its way out.
+            if (!isOpen) return
+            if (onChange(change(goal, inPlayerId, replacementPlayerId))) onClose()
+            else setDraft({})
+          }}
+        />
+      ) : (
+        <SquadPending title="Trocar goleiro" reading={reading} />
+      )}
     </QuestionSheet>
   )
 }

@@ -13,6 +13,8 @@ type SquadReadingOptions = {
   unsaved: string
   /** What else has to be read, also only as the person who asked. */
   readMore?: () => Promise<unknown>
+  /** What `readMore` is about: everything is read again for another one. */
+  subject?: string
 }
 
 export type SquadReading = {
@@ -23,24 +25,26 @@ export type SquadReading = {
 }
 
 /** Reads who can come in, as the person who asked: to another account, the API can say that there is no such game. */
-export function useSquadReading({ slug, sessionId, email, unsaved, readMore }: SquadReadingOptions): SquadReading {
+export function useSquadReading({ slug, sessionId, email, unsaved, readMore, subject = "" }: SquadReadingOptions): SquadReading {
   const queryClient = useQueryClient()
   const query = attendanceQuery(slug, sessionId)
   const {
     mutate: read,
-    isSuccess: isRead,
+    isSuccess,
+    variables,
     error,
-  } = useMutation({
+  } = useMutation<void, Error, string>({
     mutationFn: async () => {
       await confirmAccount(queryClient, email, unsaved)
       await Promise.all([readAgain(queryClient, query), readMore?.()])
     },
     networkMode: "always",
   })
+  const isRead = isSuccess && variables === subject
   // From then on, what other devices change is read by itself.
   const { data } = useQuery({ ...query, enabled: isRead, staleTime: Infinity })
 
-  useEffect(() => read(), [read])
+  useEffect(() => read(subject), [read, subject])
 
-  return { players: isRead ? data?.players : undefined, error, retry: read }
+  return { players: isRead ? data?.players : undefined, error, retry: () => read(subject) }
 }

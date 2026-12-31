@@ -284,3 +284,10 @@ test.each([
   expect(screen.queryByRole("menuitem", { name: "Substituir jogador" })).toBeNull()
   expect(screen.queryByRole("menuitem", { name: "Trocar goleiro" })).toBeNull()
 })
+
+test("opened, has the focus on its question", async () => {
+  await openLineup()
+  await choose("Substituir jogador")
+
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Quem sai?" })))
+})

@@ -208,3 +208,10 @@ test("is not offered in a game without goalkeepers", async () => {
   expect(screen.getByRole("menuitem", { name: "Substituir jogador" })).toBeDefined()
   expect(screen.queryByRole("menuitem", { name: "Trocar goleiro" })).toBeNull()
 })
+
+test("opened, has the focus on its question", async () => {
+  await openLineup()
+  await choose("Trocar goleiro")
+
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Quem vai para o gol?" })))
+})

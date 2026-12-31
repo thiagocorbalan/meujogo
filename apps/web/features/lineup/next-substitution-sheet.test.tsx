@@ -99,6 +99,13 @@ test("an injured goalkeeper leaves without a team and without anybody to come in
   expect(screen.getByText("Kim se machucou.")).toBeDefined()
 })
 
+test("opened, has the focus on its question", async () => {
+  await open()
+  await pass(500)
+
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Quem sai?" }))
+})
+
 test("a double tap changes once", async () => {
   const api = await open()
   api.handlers[ROUTES.substitutions] = () => new Promise<Response>(() => {})

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import type { AttendancePlayer, Session } from "@meujogo/shared"
+import type { Session } from "@meujogo/shared"
 import { QuestionSheet } from "../forms/question-sheet"
 import { pickerPlayer } from "../players/picker-player"
 import { isSubstituted, useLanded, useSubstituteBetweenMatches } from "../sessions/lineup-writes"
@@ -13,28 +13,18 @@ import { useSquadReading } from "./use-squad-reading"
 import { byOrigin, enteringSections, nameAmong } from "./who-comes-in"
 
 /** Mounted again each time that it opens. */
-export function NextSubstitutionSheet(props: LineupDialogProps) {
-  const { slug, session, email, isOpen, onClose, finalFocus } = props
-  const reading = useSquadReading({ slug, sessionId: session.id, email, unsaved: "Ninguém foi substituído." })
-  if (reading.players) return <Substitution {...props} players={reading.players} />
-  return (
-    <QuestionSheet isOpen={isOpen} step="pending" onClose={onClose} finalFocus={finalFocus}>
-      <SquadPending title="Substituir jogador" reading={reading} />
-    </QuestionSheet>
-  )
-}
-
-function Substitution({
+export function NextSubstitutionSheet({
   slug,
   session,
   email,
-  players,
   isOpen,
   begin,
   follow,
   onClose,
   finalFocus,
-}: LineupDialogProps & { players: readonly AttendancePlayer[] }) {
+}: LineupDialogProps) {
+  const reading = useSquadReading({ slug, sessionId: session.id, email, unsaved: "Ninguém foi substituído." })
+  const { players = [] } = reading
   const [draft, setDraft] = useState(NO_EXCHANGE)
   /** Of who leaves, as the person saw it. */
   const [seenTeamId, setSeenTeamId] = useState<string | null>(null)
@@ -94,19 +84,23 @@ function Substitution({
   return (
     <QuestionSheet
       isOpen={isOpen}
-      step={stepOf(steps)}
+      step={reading.players ? stepOf(steps) : "pending"}
       onClose={() => {
         if (!isPending) onClose()
       }}
       finalFocus={finalFocus}
     >
-      <SubstitutionSteps
-        {...steps}
-        onDraft={choose}
-        isSaving={isPending}
-        failure={error ? <SetupFailure error={error} /> : null}
-        onSubmit={submit}
-      />
+      {reading.players ? (
+        <SubstitutionSteps
+          {...steps}
+          onDraft={choose}
+          isSaving={isPending}
+          failure={error ? <SetupFailure error={error} /> : null}
+          onSubmit={submit}
+        />
+      ) : (
+        <SquadPending title="Substituir jogador" reading={reading} />
+      )}
     </QuestionSheet>
   )
 }

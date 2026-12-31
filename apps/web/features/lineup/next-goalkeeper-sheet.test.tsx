@@ -80,6 +80,13 @@ test("an empty goal takes a guest of a team that waits, without anybody to leave
   expect(api.writes()[0]?.body).not.toHaveProperty("outPlayerId")
 })
 
+test("opened, has the focus on its question", async () => {
+  await open()
+  await pass(500)
+
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Quem vai para o gol?" }))
+})
+
 test("a double tap changes once", async () => {
   const api = await open()
   api.handlers[ROUTES.goalkeeperChanges] = () => new Promise<Response>(() => {})
@@ -137,6 +144,28 @@ test("saved after the sheet is gone, is told all the same", async () => {
 
   expect(screen.getByText("Rey no gol do lado A.")).toBeDefined()
   expect(api.endWrite).toHaveBeenCalledTimes(1)
+})
+
+test("does not close while it is being saved, even with other teams about to play, and tells the refusal", async () => {
+  const api = await open()
+  let answer: () => void = () => {}
+  api.handlers[ROUTES.goalkeeperChanges] = () =>
+    new Promise<Response>((resolve) => (answer = () => resolve(refusal(409, "slot_taken", "Esse gol já tem goleiro."))))
+  await tap("Lado A")
+  await tap(/Rey$/)
+  let read: () => void = () => {}
+  api.handlers[ROUTES.next] = () =>
+    new Promise<Response>((resolve) => (read = () => resolve(Response.json(nextMatchOf({ goals: kimInGoal })))))
+  await api.changePair({ teamAId: TEAMS[0].id, teamBId: red.id })
+  expect(screen.getByRole("status", { name: "Carregando os jogadores" })).toBeDefined()
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })
+  await pass(500)
+  expect(isOpen()).toBe(true)
+
+  read()
+  answer()
+  await pass(50)
+  expect(screen.getByText("Esse gol já tem goleiro.")).toBeDefined()
 })
 
 test("tried again and gone, an answer that never came is not told as nothing changed", async () => {

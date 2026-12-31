@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react"
 import { act, fireEvent, screen } from "@testing-library/react"
 import { useQuery } from "@tanstack/react-query"
 import { vi } from "vitest"
@@ -77,12 +78,18 @@ export async function openNextLineup({ mode = "fixed", pair = PAIR, goals = goal
   const follow = vi.fn(() => endWrite)
   const begin = () => !isSavingSession(queryClient, SLUG)
 
+  let showPair: (pair: Pair) => void = () => {}
+
   function Lineup() {
+    const [shownPair, setShownPair] = useState(pair)
+    useEffect(() => {
+      showPair = setShownPair
+    }, [])
     const { data } = useQuery(sessionQuery(SLUG, session.id))
     if (!data) return null
     return (
       <NextLineup
-        {...{ session: data, pair: data.config.goalkeeperMode === "none" ? null : pair, begin, follow }}
+        {...{ session: data, pair: data.config.goalkeeperMode === "none" ? null : shownPair, begin, follow }}
         slug={SLUG}
         email="rodrigo@email.com"
         isBusy={false}
@@ -92,7 +99,12 @@ export async function openNextLineup({ mode = "fixed", pair = PAIR, goals = goal
 
   const queryClient = renderInGroup(<Lineup />, "moderator")
   await pass(50)
-  return { ...api, queryClient, session, follow, endWrite }
+  /** Other teams are about to play. */
+  const changePair = async (other: Pair) => {
+    act(() => showPair(other))
+    await pass(50)
+  }
+  return { ...api, queryClient, session, follow, endWrite, changePair }
 }
 
 type Opened = Awaited<ReturnType<typeof openNextLineup>>

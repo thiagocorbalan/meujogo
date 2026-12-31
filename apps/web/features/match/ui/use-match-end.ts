@@ -41,6 +41,8 @@ export function useMatchEnd({ place: { slug, sessionId }, match, isRead, isOpera
       const couldGoOn = before.status === "in_progress" || before.canReopen
       if (couldGoOn && match.status === "finished") isLeaving.current = true
     }
+    // A correction made while the screen was held can ask who stays.
+    if (match.status !== "finished") isLeaving.current = false
     if (!isLeaving.current || isHeld) return
     isLeaving.current = false
     router.replace(path)

@@ -380,7 +380,7 @@ describe("a match that somebody else ended", () => {
     const { result, rerender } = renderHook(useMatchEnd, {
       initialProps: { ...options, match: received(match), isRead: false },
     })
-    return { told, result, read: (now: Match) => rerender({ ...options, match: received(now), isRead: true }) }
+    return { told, result, read: (now: Match, isHeld = false) => rerender({ ...options, match: received(now), isRead: true, isHeld }) }
   }
 
   test("before the screen opened is not news, even when what was kept says otherwise", () => {
@@ -388,6 +388,18 @@ describe("a match that somebody else ended", () => {
     read(finished())
 
     expect(told).not.toHaveBeenCalled()
+    expect(navigation.replace).not.toHaveBeenCalled()
+  })
+
+  test("does not lead on when the correction that held the screen leaves a draw, nor after the choice", () => {
+    const { read } = follow(playing({ number: 1 }))
+    read(playing({ number: 1 }), true)
+    read(finished({ number: 1 }), true)
+    const tiedAgain = tied({ canReopen: false })
+    read(tiedAgain, true)
+    read(tiedAgain)
+    read(chosen())
+
     expect(navigation.replace).not.toHaveBeenCalled()
   })
 

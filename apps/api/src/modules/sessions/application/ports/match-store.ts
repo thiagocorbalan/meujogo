@@ -47,6 +47,9 @@ export interface ParticipationChanges {
   readonly entered: readonly (Participant & Pick<Participation, "enteredAtS">)[]
 }
 
+/** `leftAtS` is `null` while on the field. */
+export type StaySeconds = Pick<Participation, "id" | "enteredAtS" | "leftAtS">
+
 export interface MatchEnd {
   readonly status: "awaiting_tiebreak" | "finished"
   readonly endedAt: Date
@@ -75,6 +78,8 @@ export interface MatchWriter {
     ref: MatchRef,
     changes: ParticipationChanges
   ): Promise<void>
+  /** By the clock: nobody enters or leaves the field with it. */
+  correctStays(ref: MatchRef, stays: readonly StaySeconds[]): Promise<void>
   /** Of who is still on the field. Whoever entered after `leftAtS` leaves at once. */
   closeParticipations(ref: MatchRef, leftAtS: number): Promise<void>
 }

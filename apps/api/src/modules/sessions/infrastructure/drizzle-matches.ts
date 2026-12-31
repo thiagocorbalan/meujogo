@@ -23,6 +23,7 @@ import type {
   NewMatch,
   Participation,
   ParticipationChanges,
+  StaySeconds,
 } from "../application/ports/match-store.js"
 import type { SessionRef } from "../application/session-ref.js"
 import { MatchInProgressError } from "../domain/match-errors.js"
@@ -206,6 +207,18 @@ export class DrizzleMatches implements MatchReader, MatchWriter {
         ...{ playerId, teamId, role, enteredAtS },
       }))
     )
+  }
+
+  async correctStays(
+    ref: MatchRef,
+    stays: readonly StaySeconds[]
+  ): Promise<void> {
+    for (const { id, enteredAtS, leftAtS } of stays) {
+      await this.db
+        .update(matchPlayer)
+        .set({ enteredAtS, leftAtS })
+        .where(and(isInMatch(ref), eq(matchPlayer.id, id)))
+    }
   }
 
   async closeParticipations(ref: MatchRef, leftAtS: number): Promise<void> {

@@ -36,6 +36,7 @@ import type {
   GoalTally,
 } from "../modules/sessions/application/ports/goal-history.js"
 import type {
+  EventMinute,
   EventRecord,
   EventVoid,
   MatchEventReader,
@@ -50,6 +51,7 @@ import type {
   NewMatch,
   Participation,
   ParticipationChanges,
+  StaySeconds,
 } from "../modules/sessions/application/ports/match-store.js"
 import type { OpenGamesReader } from "../modules/sessions/application/ports/open-games-reader.js"
 import type {
@@ -218,6 +220,7 @@ export class InMemoryAttendance
     | "saveParticipations"
     | "saveAnswer"
     | "saveAssist"
+    | "correctMinutes"
     | "voidEvent"
     | "saveStandings"
     | "saveElo"
@@ -721,6 +724,16 @@ export class InMemoryAttendance
     if (this.failOn === "saveParticipations") throw new Error("refused")
   }
 
+  async correctStays(_ref: MatchRef, stays: readonly StaySeconds[]) {
+    this.requireTurn()
+    const rows = this.tables.participations.map((row) => ({
+      ...row,
+      ...stays.find(({ id }) => id === row.id),
+    }))
+    requirePossible(rows)
+    this.tables.participations = rows
+  }
+
   async closeParticipations({ matchId }: MatchRef, leftAtS: number) {
     this.requireTurn()
     this.tables.participations = this.tables.participations.map((row) =>
@@ -803,6 +816,19 @@ export class InMemoryAttendance
         : row
     )
     if (this.failOn === "voidEvent") throw new Error("refused")
+  }
+
+  async correctMinutes(ref: MatchRef, minutes: readonly EventMinute[]) {
+    this.requireTurn()
+    this.tables.events = this.tables.events.map((row) => {
+      const corrected = minutes.find(
+        ({ clientEventId }) => clientEventId === row.event.clientEventId
+      )
+      return corrected && isOfMatch(row, ref)
+        ? { ...row, event: { ...row.event, minuteS: corrected.minuteS } }
+        : row
+    })
+    if (this.failOn === "correctMinutes") throw new Error("refused")
   }
 
   async saveAssist(ref: MatchRef, goalEventId: string, assistPlayerId: string) {

@@ -50,6 +50,17 @@ describe("DrizzleSessionResults (RN-002)", () => {
     expect(queries[0]?.params.slice(-2)).toEqual(SCOPE)
   })
 
+  it("lists the stays in the order they were recorded", async () => {
+    const { results, queries } = using()
+
+    await results.listStays(ref)
+
+    expect(queries[0]?.text).toMatch(
+      /order by "match_player"\."created_at" asc, "match_player"\."id" asc$/
+    )
+    expect(queries[0]?.params).toEqual(SCOPE)
+  })
+
   it("closes only the session of the group", async () => {
     const { results, queries } = using()
 

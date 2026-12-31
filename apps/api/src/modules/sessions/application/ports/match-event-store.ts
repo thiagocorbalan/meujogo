@@ -34,6 +34,11 @@ export interface EventVoid {
   readonly voidedAt: Date
 }
 
+export interface EventMinute {
+  readonly clientEventId: string
+  readonly minuteS: number
+}
+
 export const MATCH_EVENT_WRITER = Symbol("MatchEventWriter")
 
 /** Every write needs the lock of the session. */
@@ -46,6 +51,8 @@ export interface MatchEventWriter {
   ): Promise<void>
   /** Keeps who voided it first. */
   voidEvent(ref: MatchRef, eventId: string, record: EventVoid): Promise<void>
+  /** By the clock, also of the voided ones. It is not a correction of who runs the match. */
+  correctMinutes(ref: MatchRef, minutes: readonly EventMinute[]): Promise<void>
   /** Only for a goal without one. */
   saveAssist(
     ref: MatchRef,

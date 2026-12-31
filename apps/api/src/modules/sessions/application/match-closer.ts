@@ -1,11 +1,13 @@
 import {
   endClock,
   playedSeconds,
+  withClock,
   type MatchEvent,
   type ReceivedClock,
 } from "@meujogo/engines"
 import type { Match } from "../domain/match.js"
-import { toClock, toPause } from "./match-clock.js"
+import type { ClockWriter } from "./clock-writer.js"
+import { toClock } from "./match-clock.js"
 import type { EndedMatch, MatchGoalkeepers } from "./match-goalkeepers.js"
 import type { Roster } from "./ports/attendance-roster.js"
 import type { MatchEventReader } from "./ports/match-event-store.js"
@@ -25,12 +27,10 @@ export class MatchCloser {
       MatchReader,
       "listParticipations" | "listMatches"
     >,
-    private readonly writer: Pick<
-      MatchWriter,
-      "closeParticipations" | "savePause"
-    >,
+    private readonly writer: Pick<MatchWriter, "closeParticipations">,
     private readonly goalkeepers: Pick<MatchGoalkeepers, "keepAfter">,
-    private readonly events: Pick<MatchEventReader, "listEvents">
+    private readonly events: Pick<MatchEventReader, "listEvents">,
+    private readonly clocks: Pick<ClockWriter, "save">
   ) {}
 
   async close(
@@ -38,8 +38,8 @@ export class MatchCloser {
     { session, match, endedAt, roster }: MatchToClose
   ): Promise<void> {
     const clock = toClock(match)
+    await this.endPause(ref, clock, endedAt)
     const participations = await this.reader.listParticipations(ref)
-    await this.closePause(ref, clock, endedAt)
     await this.writer.closeParticipations(ref, playedSeconds(clock, endedAt))
     const { teamAId, teamBId } = match
     await this.goalkeepers.keepAfter(ref, {
@@ -61,14 +61,18 @@ export class MatchCloser {
     return before ? this.events.listEvents({ ...ref, matchId: before.id }) : []
   }
 
-  private async closePause(
+  private async endPause(
     ref: MatchRef,
     clock: ReceivedClock,
     endedAt: number
   ): Promise<void> {
-    const closed = endClock(clock, endedAt).pauses.find(
-      (_, index) => clock.pauses[index]?.resumedAt === null
-    )
-    if (closed) await this.writer.savePause(ref, toPause(closed, endedAt))
+    if (clock.pauses.every(({ resumedAt }) => resumedAt !== null)) return
+    const before = {
+      clock,
+      stays: await this.reader.listParticipations(ref),
+      events: await this.events.listEvents(ref),
+    }
+    const after = withClock(before, endClock(clock, endedAt))
+    await this.clocks.save(ref, { before, after, now: endedAt })
   }
 }

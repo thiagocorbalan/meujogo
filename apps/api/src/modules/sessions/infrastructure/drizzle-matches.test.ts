@@ -188,6 +188,24 @@ describe("DrizzleMatches: writing", () => {
     ])
   })
 
+  it("corrects only the seconds of the stays of that match", async () => {
+    const { matches, queries } = using()
+
+    await matches.correctStays(ref, [
+      { id: "stay_1", enteredAtS: 300, leftAtS: 360 },
+      { id: "stay_2", enteredAtS: 360, leftAtS: null },
+    ])
+
+    expect(queries).toHaveLength(2)
+    expect(queries[0]?.text).toMatch(
+      /^update "match_player" set "entered_at_s" = \$1, "left_at_s" = \$2, "updated_at" = \$3 where/
+    )
+    expect(queries.map(({ params }) => params)).toEqual([
+      [300, 360, expect.anything(), ...Object.values(ref), "stay_1"],
+      [360, null, expect.anything(), ...Object.values(ref), "stay_2"],
+    ])
+  })
+
   it("keeps who ended the match, and forgets it with the end", async () => {
     const { matches, queries } = using()
 

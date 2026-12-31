@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 import { endClock } from "./end-clock.ts"
-import { PAUSE_1, PAUSE_2, clockWith, pause, second } from "./testing/clocks.ts"
+import {
+  PAUSE_1,
+  PAUSE_2,
+  clockWith,
+  pause,
+  second,
+} from "./testing/clocks.ts"
 
 describe("endClock", () => {
   it("ends now and closes the open pause at the same instant", () => {

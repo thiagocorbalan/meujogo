@@ -1,4 +1,9 @@
-import { onField, scoreOf, type MatchEvent } from "@meujogo/engines"
+import {
+  onField,
+  scoreOf,
+  withinPlayedTime,
+  type MatchEvent,
+} from "@meujogo/engines"
 import { fromFirstVisible } from "@meujogo/shared"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import { playerNameFromAccount } from "../../../kernel/player-name.js"
@@ -84,11 +89,15 @@ export class GetMatch {
     // Before the first read: whoever has two answers keeps the later one, which must not know less.
     const serverNow = this.now()
     const stored = await this.snapshot.inSnapshot(() => this.read(ref))
-    const { session, roster, saved, participations, match, events } = stored
+    const { session, roster, saved, match } = stored
+    const recorded = {
+      stays: stored.participations,
+      events: stored.events,
+      clock: toClock(match),
+    }
+    const { stays: participations, events } = withinPlayedTime(recorded)
     const { teamAId, teamBId } = match
-    const present = onField({
-      ...{ stays: participations, events, clock: toClock(match) },
-    })
+    const present = onField(recorded)
     const shown = events.filter(({ isVoided }) => !isVoided)
     return {
       ...match,
@@ -98,7 +107,7 @@ export class GetMatch {
         b: describeTeam(teamBId, present, roster),
       },
       participations,
-      canReopen: canReopen(match, participations),
+      canReopen: canReopen(match, recorded.stays),
       people: peopleOf(participations, shown, roster),
       reservedGoalkeeperIds: reservedGoalkeepersOf(
         saved,
@@ -110,7 +119,7 @@ export class GetMatch {
       voidedEventIds: events
         .filter(({ isVoided }) => isVoided)
         .map(({ clientEventId }) => clientEventId),
-      undoableEventId: undoableEventIdOf(match, events, userId),
+      undoableEventId: undoableEventIdOf(match, recorded.events, userId),
       score: scoreOf(events, match),
       durationMin: session.config.matchDurationMin,
       lastFinishedAt: lastFinishedAtOf(stored.matches),

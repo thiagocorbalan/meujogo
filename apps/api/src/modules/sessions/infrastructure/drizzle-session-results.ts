@@ -36,6 +36,7 @@ export class DrizzleSessionResults
     }
   }
 
+  /** As they were recorded, which settles two entries at the same second. */
   listStays({ groupId, sessionId }: SessionRef): Promise<Stay[]> {
     return this.db
       .select({
@@ -52,6 +53,7 @@ export class DrizzleSessionResults
           eq(matchPlayer.sessionId, sessionId)
         )
       )
+      .orderBy(asc(matchPlayer.createdAt), asc(matchPlayer.id))
   }
 
   async listUnratedIds(groupId: string): Promise<ReadonlySet<string>> {

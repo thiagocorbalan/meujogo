@@ -24,9 +24,10 @@ it.each([
         listParticipations: async () => [],
         listMatches: async () => [matchOf(1), matchOf(2)],
       },
-      { closeParticipations: async () => {}, savePause: async () => {} },
+      { closeParticipations: async () => {} },
       { keepAfter: async () => {} },
-      { listEvents }
+      { listEvents },
+      { save: async () => {} }
     )
 
     await closer.close(ref, {

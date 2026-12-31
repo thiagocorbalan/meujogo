@@ -1,7 +1,7 @@
 import { IDBDatabase, IDBFactory } from "fake-indexeddb"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { MatchCommand } from "@meujogo/engines"
-import type { GivenCommand } from "../application/command-queue"
+import type { CommandQueue, GivenCommand } from "../application/command-queue"
 import { idOf, PLAYERS } from "../application/testing/example"
 import { createDeviceCommandQueue, matchesWithCommands, type QueueOwner } from "./device-command-queue"
 import { createMemoryCommandQueue } from "./memory-command-queue"
@@ -258,6 +258,65 @@ describe("a device that does not help", () => {
     vi.useRealTimers()
 
     expect(await queue.read()).toEqual({ pending: [one], rejected: [] })
+  })
+
+  describe("because another tab holds it", () => {
+    let release: () => void
+
+    beforeEach(async () => {
+      await createDeviceCommandQueue(OWNER).append(given())
+      const database = await openDatabase()
+      const commands = database.transaction("commands", "readwrite").objectStore("commands")
+      let isHeld = true
+      const hold = () => {
+        if (isHeld) commands.get(0).onsuccess = hold
+        else database.close()
+      }
+      hold()
+      release = () => (isHeld = false)
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    })
+
+    /** The limit, once the writing got to wait for its turn. */
+    async function passLimit() {
+      for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve))
+      vi.advanceTimersByTime(3_000)
+    }
+
+    test.each<[string, (queue: CommandQueue) => Promise<unknown>]>([
+      ["what is given", (queue) => queue.append(given(undoOf(5)))],
+      ["what has its answer", (queue) => queue.settle([1])],
+      ["a refusal", (queue) => queue.reject(1, "not_found", [])],
+    ])("gives up on writing %s after 3 s, and never writes it", async (_, write) => {
+      const queue = createDeviceCommandQueue(OWNER)
+      const onFailed = vi.fn()
+      write(queue).catch(onFailed)
+      await passLimit()
+      await vi.waitFor(() => expect(onFailed).toHaveBeenCalledOnce())
+      release()
+      vi.useRealTimers()
+
+      expect((await createDeviceCommandQueue(OWNER).read()).rejected).toEqual([])
+      expect((await stored()).map(({ command }) => command)).toEqual([goal])
+    })
+  })
+
+  test("and is already finishing the writing when the time is up, which counts as kept", async () => {
+    const queue = createDeviceCommandQueue(OWNER)
+    await queue.read()
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    const abort = vi.fn(() => {
+      throw new DOMException("committing", "InvalidStateError")
+    })
+    const finishing = { objectStore: () => ({ add: () => ({ result: 7 }) }), abort, oncomplete: () => {} }
+    const start = vi.spyOn(IDBDatabase.prototype, "transaction").mockReturnValueOnce(finishing as unknown as IDBTransaction)
+    const appending = queue.append(given())
+    await vi.waitFor(() => expect(start).toHaveBeenCalled())
+    vi.advanceTimersByTime(3_000)
+    expect(abort).toHaveBeenCalledOnce()
+    finishing.oncomplete()
+
+    expect(await appending).toMatchObject({ key: 7 })
   })
 
   /** As the browser does when there is no space left, or when the tab is closed before the end. */

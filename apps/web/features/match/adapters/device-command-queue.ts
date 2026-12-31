@@ -9,8 +9,8 @@ const COMMANDS = "commands"
 const BY_MATCH = "byMatch"
 /** Some browsers never answer, and whoever is at the match does not wait for them. */
 const OPENING_LIMIT_MS = 3_000
-/** Without what it has, the match does not even show, and a new try can work. */
-const READING_LIMIT_MS = 3_000
+/** Another tab can hold the storage for as long as it wants, and neither the match nor the next command waits for it. */
+const CHANGE_LIMIT_MS = 3_000
 
 /** Of an account in a match. */
 export type QueueOwner = Pick<CommandRecord, "accountId" | "slug" | "sessionId" | "matchId">
@@ -111,7 +111,7 @@ export async function matchesWithCommands(accountId: string, wallMs: number): Pr
   try {
     const records = await withoutBroken(storage, await storage.run("readonly", (commands) => commands.getAll()))
     const old = records.filter((record) => isForgettable(record, wallMs))
-    if (old.length > 0) await storage.run("readwrite", (commands) => remove(commands, old.map(({ key }) => key)))
+    if (old.length > 0) await storage.run("readwrite", (commands) => remove(commands, old.map(({ key }) => key))).catch(() => {})
     const owners = records
       .filter((record) => record.accountId === accountId && !old.includes(record))
       .map(({ slug, sessionId, matchId }): [string, QueueOwner] => [matchId, { accountId, slug, sessionId, matchId }])
@@ -182,9 +182,15 @@ function createStorage() {
     return new Promise((resolve, reject) => {
       const transaction = database.transaction(COMMANDS, mode, { durability: "strict" })
       const request = use(transaction.objectStore(COMMANDS))
-      // A writing that seems late can still be kept, so only a reading is given up on.
-      const giveUp = () => reject(new Error("The device did not answer"))
-      const timer = mode === "readonly" ? setTimeout(giveUp, READING_LIMIT_MS) : undefined
+      const timer = setTimeout(() => {
+        try {
+          transaction.abort()
+        } catch {
+          // Already finishing, so a writing may be kept: only its end tells.
+          if (mode === "readwrite") return
+        }
+        reject(new Error("The device did not answer"))
+      }, CHANGE_LIMIT_MS)
       transaction.oncomplete = () => {
         clearTimeout(timer)
         resolve(request?.result as Result)

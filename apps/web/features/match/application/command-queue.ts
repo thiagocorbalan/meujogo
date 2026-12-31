@@ -26,11 +26,10 @@ export type QueuedCommands = {
 /** Whoever gave it may be waiting for its answer in this tab. */
 export type RejectionElsewhere = Pick<RejectedCommand, "key" | "code">
 
-/** What one account gave to one match and has no answer yet. */
+/** What one account gave to one match and has no answer yet. Each change is either whole or, when it rejects, not at all. */
 export interface CommandQueue {
   /** Only once it is safe there. When it could not be kept, rejects, and nothing of it stays. */
   append(given: GivenCommand): Promise<QueuedCommand>
-  /** Rejects when the device takes too long to answer. */
   read(): Promise<QueuedCommands>
   /** Takes out what has its answer, or does not need one any more. */
   settle(keys: readonly number[]): Promise<void>

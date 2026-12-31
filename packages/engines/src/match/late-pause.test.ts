@@ -4,7 +4,14 @@ import { endClock } from "./end-clock.ts"
 import { withClock, withinPlayedTime } from "./late-pause.ts"
 import { PAUSE_1, PAUSE_2, clockWith, pause, second } from "./testing/clocks.ts"
 import { addLateGoal } from "./add-late-goal.ts"
-import { SQUAD, goal, stateOf, stateWith, stay } from "./testing/states.ts"
+import {
+  SQUAD,
+  goal,
+  refusedAs,
+  stateOf,
+  stateWith,
+  stay,
+} from "./testing/states.ts"
 import type { MatchState } from "./types.ts"
 
 const SECONDS = [200, 300, 360, 480]
@@ -208,6 +215,40 @@ describe("what is marked while a pause that arrived late is open", () => {
     expect(minutesOf(over)).toEqual([320, 320])
     expect(over.stays).toContainEqual(stay("ana", "A", { leftAtS: 320 }))
     expect(over.stays).toContainEqual(stay("eva", "A", { enteredAtS: 320 }))
+  })
+
+  describe("and that only arrives after its end", () => {
+    const over = () => resumedSoon(changedAt360())
+    const score = (playerId: string, change: object = {}) =>
+      applyMatchCommand(
+        over(),
+        {
+          ...{ type: "goal", clientEventId: "goal-9", ...seen },
+          ...{ playerId, isPenalty: false, ...change },
+        },
+        second(600)
+      )
+
+    it.each([
+      ["ana", undefined, 300],
+      ["eva", undefined, 320],
+      ["bia", "eva", 320],
+    ])(
+      "is a goal of %s with an assist of %s in the second %i",
+      (playerId, assistPlayerId, expected) => {
+        const scored = stateOf(score(playerId, { assistPlayerId }))
+
+        expect(minutesOf(scored)).toEqual([expected])
+      }
+    )
+
+    it("is refused to who was not there in a second that the device saw go by", () => {
+      const refusal = refusedAs("player_not_on_field")
+
+      expect(score("eva", { playedS: 299 })).toEqual(refusal)
+      expect(score("eva", { playedS: 310 })).toEqual(refusal)
+      expect(score("gil")).toEqual(refusal)
+    })
   })
 
   it("does not follow an event that was undone", () => {

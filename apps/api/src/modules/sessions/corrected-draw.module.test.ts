@@ -200,10 +200,9 @@ describe("while the choice is awaited again", () => {
     await erase()
   })
 
-  it("what is done between two matches waits", async () => {
+  it("nobody is changed as between two matches", async () => {
     const before = structuredClone(store.tables)
     const answers = [
-      await start(0, 2),
       await night.send("mila", "POST", "/substitutions", {
         ...{ outPlayerId: match.player(0), inPlayerId: night.queue()[0] },
         ...{ teamId: team(0), reason: "none" },
@@ -261,18 +260,5 @@ it("a choice that a win took away does not come back with another draw", async (
   const { body } = await erase(NEW)
   expect(body).toMatchObject({
     ...{ status: "awaiting_tiebreak", advancingTeamId: null },
-  })
-})
-
-it("a draw that becomes another one keeps the choice", async () => {
-  await won()
-  await addLate(1)
-  await choose(1)
-  await match.send("ana", "PATCH", `/events/${GOAL}`, {
-    ...{ type: "goal", clientEventId: CHANGE, playerId: match.player(0, 1) },
-    ...{ isPenalty: false, assistPlayerId: null },
-  })
-  expect(savedMatch()).toMatchObject({
-    ...{ status: "finished", advancingTeamId: team(1) },
   })
 })

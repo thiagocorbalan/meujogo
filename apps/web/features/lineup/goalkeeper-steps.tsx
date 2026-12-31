@@ -60,6 +60,11 @@ export function goalkeeperStepOf({
   return goal && inPlayerId !== undefined && isAmong(candidatesFor(goal), inPlayerId) ? "replacement" : "goalkeeper"
 }
 
+/** Who the person saw in the goal is told to leave, and so does not go in, even out of it by now. */
+function withoutKeeper(sections: readonly PickerSection[], keeper: GoalkeeperDraft["keeper"]): PickerSection[] {
+  return sections.map((section) => ({ ...section, players: section.players.filter(({ id }) => id !== keeper?.id) }))
+}
+
 /** Which goal, who goes to it and, for who leaves the line, who takes their place. */
 export function GoalkeeperSteps(props: GoalkeeperStepsProps) {
   const { draft, onDraft, goals, candidatesFor, replacementsFor, canPlayShort, isSaving, failure, onSubmit } = props
@@ -125,7 +130,7 @@ export function GoalkeeperSteps(props: GoalkeeperStepsProps) {
         <PlayerPicker
           key={goal.key}
           label="Quem vai para o gol?"
-          sections={candidatesFor(goal)}
+          sections={withoutKeeper(candidatesFor(goal), draft.keeper)}
           emptyMessage="Não tem mais ninguém disponível."
           disabled={isSaving}
           onChoose={settled((playerId) => choose(goal, playerId))}

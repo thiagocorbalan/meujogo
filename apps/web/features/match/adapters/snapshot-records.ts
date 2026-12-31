@@ -155,7 +155,7 @@ export function snapshotOf({ group, match, session, players, ...ids }: SnapshotR
   return {
     ...ids,
     group: { ...group, emblemUrl: null, accentColor: null },
-    match: { ...match, receivedAtMs, teams: { a: matchTeamOf(a), b: matchTeamOf(b) }, people: match.people.map(personOf) },
+    match: { ...match, receivedAtMs, isFromClosedPage: true, teams: { a: matchTeamOf(a), b: matchTeamOf(b) }, people: match.people.map(personOf) },
     session: {
       ...session,
       venue: { id: "", name: null, address: null, mapsUrl: null },

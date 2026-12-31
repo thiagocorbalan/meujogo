@@ -6,6 +6,7 @@ import type { AttendanceResponse, Match } from "@meujogo/shared"
 import { ApiError } from "../../../lib/api-client"
 import { received } from "../../../lib/device-clock"
 import { ACCESS_QUERY_KEY } from "../../../lib/query-client"
+import { isInDoubt } from "../../../lib/server-clock"
 import { settle } from "../../access/test-support"
 import { groupsAs, renderSignedIn, SESSION as ACCOUNT } from "../../group-shell/testing"
 import { playerOf, SLUG, stubApi } from "../../players/test-support"
@@ -169,6 +170,14 @@ describe("a match that was read", () => {
     const snapshot = await openedAgain()
 
     expect(performance.now() - (snapshot?.match.receivedAtMs ?? 0)).toBe(5 * 60_000)
+  })
+
+  test.each([5 * 60_000, -5 * 60_000])("only tells the time until the server answers, with the clock on the wall %i ms ahead", async (aheadMs) => {
+    await readMatch(openApp())
+    vi.setSystemTime(NOW + aheadMs)
+    const { match } = (await openedAgain())!
+
+    expect(isInDoubt(match, { ms: performance.now(), wallMs: Date.now() })).toBe(true)
   })
 
   test("does not open once it is too old", async () => {

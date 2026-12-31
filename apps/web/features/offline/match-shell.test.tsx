@@ -125,6 +125,52 @@ describe("without network", () => {
   })
 })
 
+describe("without network, after the clocks of the device came apart", () => {
+  const showsLeft = (label: string) => waitFor(() => expect(screen.getByRole("timer").textContent).toContain(label))
+  const jump = (ms: number) => vi.setSystemTime(Date.now() + ms)
+
+  it("a page opened again counts from the last hour of the server what went by on the wall", async () => {
+    await keep()
+    openShell()
+    await showsLeft("7:00")
+    vi.advanceTimersByTime(30_000)
+    await showsLeft("6:30")
+    jump(60_000)
+    vi.advanceTimersByTime(30_000)
+    await showsLeft("6:00")
+
+    cleanup()
+    const wallMs = Date.now()
+    vi.useRealTimers()
+    vi.useFakeTimers({ now: wallMs, toFake: ["Date", "performance"] })
+    openShell()
+    await showsLeft("5:00")
+  })
+
+  it("a goal only goes once the server tells the time, and with the right second", async () => {
+    await keep()
+    const answers: Parameters<typeof stubApi>[0] = {}
+    const api = openShell(answers)
+    await showsLeft("7:00")
+    jump(3 * 60 * 60_000)
+    fireEvent.click(await screen.findByRole("button", { name: /^Marcar gol de Ana/ }))
+    await screen.findByText(/1 lance para enviar/)
+    expect(api.writes()).toEqual([])
+
+    const { startedAt } = matchWith([])
+    const serverNow = new Date(Date.parse(startedAt) + 240_000).toISOString()
+    Object.assign(answers, signedIn(), {
+      [ROUTES.match]: () => Response.json(matchWith([goalOf(1, PLAYERS.ANA)], { serverNow })),
+      [ROUTES.session]: () => Response.json(SESSION),
+      [ROUTES.events]: () => new Promise(() => {}),
+    })
+    fireEvent.click(screen.getByRole("button", { name: /^Marcar gol de Caio/ }))
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+
+    expect(api.writes()[0]?.body).toMatchObject({ playerId: PLAYERS.ANA.id, playedS: 240 })
+  })
+})
+
 describe("after somebody else used the device", () => {
   const comeBack = (type: "pagehide" | "pageshow") => act(() => void window.dispatchEvent(Object.assign(new Event(type), { persisted: true })))
   const returnToTab = () => act(() => void document.dispatchEvent(new Event("visibilitychange")))

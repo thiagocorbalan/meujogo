@@ -17,6 +17,8 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
 import { initialsOf } from "@meujogo/ui/lib/initials"
 import { useQuery } from "@tanstack/react-query"
+import { BehindModals } from "../../lib/behind-modals"
+import { SettledArea } from "../../lib/settled-area"
 import { useAccess } from "../access/access-query"
 import { SaveFailure } from "../courts/save-failure"
 import { LeaveDialog } from "../forms/leave-dialog"
@@ -115,13 +117,17 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
   }
 
   let content: ReactNode
-  if (!data) {
-    content = loadError ? <LoadError onRetry={retry} /> : <RatingsLoading />
-  } else if (filtering.isLoading) {
+  let shown: "loading" | "failure" | "nobody" | "list" = "loading"
+  if (data ? filtering.isLoading : !loadError) {
     content = <RatingsLoading />
+  } else if (!data) {
+    shown = "failure"
+    content = <LoadError onRetry={retry} />
   } else if (players.length === 0) {
+    shown = "nobody"
     content = <NobodyToRate listPath={listPath} />
   } else {
+    shown = "list"
     content = (
       <RatingList
         filtering={filtering}
@@ -136,46 +142,52 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
   }
 
   return (
-    <DetailScreen
-      title="Atributos de jogo"
-      subtitle={
-        filtering.unratedCount > 0 ? (
-          <>
-            <span className="font-num font-semibold">{filtering.unratedCount}</span> sem avaliação
-          </>
-        ) : undefined
-      }
-      parentPath={listPath}
-      onLeave={guard.onLeave}
-      footer={
-        hasBoard ? (
-          <ActionBar>
-            <SaveNotice board={board} error={save.error} wasEmptySave={wasEmptySave && touchedCount === 0} />
-            <TouchedCount count={touchedCount} hiddenCount={hiddenCount} />
-            <SaveButton isSaving={save.isPending} onClick={submit}>
-              Salvar
-            </SaveButton>
-          </ActionBar>
-        ) : undefined
-      }
-    >
-      {content}
-      <LeaveDialog open={guard.isAsking} onStay={guard.stay} onLeave={guard.leave} />
-    </DetailScreen>
+    <BehindModals>
+      <SettledArea content={shown} className="contents">
+        <DetailScreen
+          title="Atributos de jogo"
+          subtitle={
+            filtering.unratedCount > 0 ? (
+              <>
+                <span className="font-num font-semibold">{filtering.unratedCount}</span> sem avaliação
+              </>
+            ) : undefined
+          }
+          parentPath={listPath}
+          onLeave={guard.onLeave}
+          footer={
+            hasBoard ? (
+              <ActionBar>
+                <SaveNotice board={board} error={save.error} wasEmptySave={wasEmptySave && touchedCount === 0} />
+                <TouchedCount count={touchedCount} hiddenCount={hiddenCount} />
+                <SaveButton isSaving={save.isPending} onClick={submit}>
+                  Salvar
+                </SaveButton>
+              </ActionBar>
+            ) : undefined
+          }
+        >
+          {content}
+          <LeaveDialog open={guard.isAsking} onStay={guard.stay} onLeave={guard.leave} />
+        </DetailScreen>
+      </SettledArea>
+    </BehindModals>
   )
 }
 
 function OnlyAdminRates({ listPath, wereMarksLost }: { listPath: string; wereMarksLost: boolean }) {
   return (
-    <DetailScreen title="Atributos de jogo" parentPath={listPath}>
-      <PlayersMessage
-        description={wereMarksLost ? "O que você marcou não foi salvo." : undefined}
-        action={<PlayersLink path={listPath} />}
-        isAlert={wereMarksLost}
-      >
-        Só quem é admin avalia os atributos.
-      </PlayersMessage>
-    </DetailScreen>
+    <SettledArea className="contents">
+      <DetailScreen title="Atributos de jogo" parentPath={listPath}>
+        <PlayersMessage
+          description={wereMarksLost ? "O que você marcou não foi salvo." : undefined}
+          action={<PlayersLink path={listPath} />}
+          isAlert={wereMarksLost}
+        >
+          Só quem é admin avalia os atributos.
+        </PlayersMessage>
+      </DetailScreen>
+    </SettledArea>
   )
 }
 
@@ -223,13 +235,15 @@ function RatingList({ filtering, search, onSearch, found, ...rows }: RatingListP
           onChange={filtering.choose}
         />
       </div>
-      {found.length > 0 ? (
-        <RatingRows players={found} {...rows} />
-      ) : (
-        <PlayersMessage>
-          {filtering.filtered.length === 0 ? "Todo mundo já foi avaliado." : "Ninguém com esse nome."}
-        </PlayersMessage>
-      )}
+      <SettledArea content={filtering.filtered.map(({ id }) => id).join(" ")} className="contents">
+        {found.length > 0 ? (
+          <RatingRows players={found} {...rows} />
+        ) : (
+          <PlayersMessage>
+            {filtering.filtered.length === 0 ? "Todo mundo já foi avaliado." : "Ninguém com esse nome."}
+          </PlayersMessage>
+        )}
+      </SettledArea>
     </div>
   )
 }

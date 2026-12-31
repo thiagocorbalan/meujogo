@@ -70,7 +70,7 @@ describe("a command", () => {
       onNotKept: () => {},
       onRejected: async () => true,
       onStopped: () => {},
-      onSent: () => {},
+      onEmptied: () => {},
     })
 
     expect(commands.submit(goalOf(ANA))).toEqual({ status: "ignored" })

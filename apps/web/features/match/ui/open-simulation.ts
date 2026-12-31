@@ -68,7 +68,7 @@ export function openSimulation() {
       return true
     },
     onStopped: () => {},
-    onSent: () => {},
+    onEmptied: () => {},
   })
 
   return { queryClient, query, commands, close: () => notices.forEach((notice) => toast.dismiss(notice)) }

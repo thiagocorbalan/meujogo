@@ -1,11 +1,11 @@
 import { buildMatchView, type ServerState } from "../build-match-view"
 import type { MatchIntent } from "../command-of"
 import type { GivenCommand } from "../command-queue"
-import type { SendingStop } from "../command-sender"
 import { createMatchCommands, REPEATED_TAP_MS, type FailedCommand } from "../create-match-commands"
 import type { GatewayCommand, ReceivedMatch } from "../match-gateway"
 import { newestMatch } from "../newest-match"
 import type { Rejection } from "../refused-commands"
+import type { SendingStop } from "../sending-stops"
 import { exampleMatch, idOf, instant } from "./example"
 import { FakeGateway } from "./fake-gateway"
 import { FakeQueue } from "./fake-queue"
@@ -13,7 +13,7 @@ import { FakeQueue } from "./fake-queue"
 /** The same moment by the two clocks of a device that never slept. */
 export const momentOf = (ms: number) => ({ ms, wallMs: ms })
 
-type Told = { failures: FailedCommand[]; notKept: GivenCommand[]; rejections: Rejection[]; stops: SendingStop[]; sent: number }
+type Told = { failures: FailedCommand[]; notKept: GivenCommand[]; rejections: Rejection[]; stops: SendingStop[]; emptied: { hasSent: boolean }[] }
 
 /** A page with the match open, 60 s after it started. What it tells the person is in `told`. */
 export class Device {
@@ -26,7 +26,7 @@ export class Device {
   canTell = true
   /** What the match has by the time that it is read again. */
   latest: ReceivedMatch | null = null
-  readonly told: Told = { failures: [], notKept: [], rejections: [], stops: [], sent: 0 }
+  readonly told: Told = { failures: [], notKept: [], rejections: [], stops: [], emptied: [] }
   readonly gateway: FakeGateway
   readonly queue: FakeQueue
   readonly commands: ReturnType<typeof createMatchCommands>
@@ -53,7 +53,7 @@ export class Device {
         return this.canTell
       },
       onStopped: (stop) => void told.stops.push(stop),
-      onSent: () => void (told.sent += 1),
+      onEmptied: (outcome) => void told.emptied.push(outcome),
     })
   }
 

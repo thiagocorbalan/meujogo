@@ -59,6 +59,7 @@ test("on any screen, sends what was left on the device", async () => {
 
   expect(api.writes()).toMatchObject([{ sender: ACCOUNT.user.id, body: { clientEventId: GOAL_ID, playedS: 60 } }])
   await waitFor(async () => expect(await pendingOf(ACCOUNT.user.id)).toBe(0))
+  expect(await screen.findByText("Lances enviados.")).toBeDefined()
 })
 
 test.each([

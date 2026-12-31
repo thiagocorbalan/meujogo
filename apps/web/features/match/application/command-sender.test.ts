@@ -91,12 +91,39 @@ describe("a command that did not get there", () => {
     await arrive()
     device.gateway.answer(OFFLINE)
     await arrive()
-    expect(device.told.sent).toBe(0)
+    expect(device.told.emptied).toEqual([])
     await pass(2_000)
     device.gateway.accept(device.matchWith(command, 61))
     await arrive()
 
-    expect(device.told.sent).toBe(1)
+    expect(device.told.emptied).toEqual([{ hasSent: true }])
+  })
+
+  test("is told as over, and not as sent, when nothing of what was waiting went in", async () => {
+    device.submit(goalOf(ANA))
+    await arrive()
+    device.gateway.answer(OFFLINE)
+    await pass(2_000)
+    device.gateway.answer({ status: "rejected", code: "match_not_running", message: "" })
+    await arrive()
+
+    expect(device.told.emptied).toEqual([{ hasSent: false }])
+  })
+
+  test("is told as sent when only the last one of them did not go in", async () => {
+    const { command } = device.submit(goalOf(ANA))
+    device.submit(goalOf(CAIO))
+    await arrive()
+    device.gateway.answer(OFFLINE)
+    await pass(2_000)
+    device.gateway.accept(device.matchWith(command, 61))
+    await arrive()
+    device.gateway.answer(OFFLINE)
+    await pass(4_000)
+    device.gateway.answer({ status: "rejected", code: "match_not_running", message: "" })
+    await arrive()
+
+    expect(device.told.emptied).toEqual([{ hasSent: true }])
   })
 
   test("goes from the match opened again with the id, the second and the pauses of its tap", async () => {
@@ -124,6 +151,17 @@ describe("a command that did not get there", () => {
 })
 
 describe("the account that signs", () => {
+  test("is asked for even when it was already told that there was no connection", async () => {
+    device.submit(goalOf(ANA))
+    await arrive()
+    device.gateway.answer(OFFLINE)
+    await pass(2_000)
+    device.gateway.answer(new SignInRequired())
+    await arrive()
+
+    expect(device.told.stops.map(({ isRepeated }) => isRepeated)).toEqual([false, false])
+  })
+
   test.each([
     ["the session is over", new SignInRequired()],
     ["another account signed in", new SignInRequired(new Error("another"))],
@@ -228,6 +266,16 @@ describe("what the device keeps", () => {
 })
 
 describe("two tabs of the same account", () => {
+  test("a turn that the browser does not give is asked for again", async () => {
+    vi.spyOn(device.queue, "runAsOnlySender").mockRejectedValueOnce(new Error("no lock"))
+    const { command } = device.submit(goalOf(ANA))
+    await arrive()
+    expect(device.gateway.sent).toEqual([])
+    await pass(2_000)
+
+    expect(device.gateway.sent).toEqual([command])
+  })
+
   test("one sends at a time, and each command goes once", async () => {
     const other = reopen(device)
     const { command } = device.submit(goalOf(ANA))

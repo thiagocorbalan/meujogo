@@ -17,7 +17,7 @@ import { toAppError } from "./match-errors"
 import { matchGateway, matchQuery, rereadMatch, storeMatch, type MatchPlace } from "./match-queries"
 import { UNFINISHED_TEXT } from "./match-texts"
 import { nightSquadOf } from "./night-squad"
-import { tellNotKept, tellRejection, tellSent, tellStop } from "./queue-notices"
+import { tellEmptied, tellNotKept, tellRejection, tellStop } from "./queue-notices"
 
 const KEY = "match-commands"
 /** Of an undo, when the match changed since the one on the screen: only the match of now says who did it. */
@@ -90,6 +90,6 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, accountId: stri
       const isOfAnother = toAppError(stop.error) instanceof AccountChangedError
       if (isOfAccount() || isOfAnother) tellStop(matchId, stop)
     },
-    onSent: () => (isOfAccount() ? tellSent(matchId) : undefined),
+    onEmptied: (outcome) => (isOfAccount() ? tellEmptied(matchId, outcome) : undefined),
   })
 }

@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { MatchCommand } from "@meujogo/engines"
 import { ACCOUNT_CHANGED_TEXT, AccountChangedError } from "../../../lib/account-errors"
 import { ApiError } from "../../../lib/api-client"
-import { EXPIRED, type SendingStop } from "../application/command-sender"
+import { EXPIRED } from "../application/command-sender"
 import { CommandRefused, GatewayUnavailable, SignInRequired } from "../application/match-gateway"
+import type { SendingStop } from "../application/sending-stops"
 import { exampleMatch, idOf, PLAYERS } from "../application/testing/example"
-import { tellNotKept, tellRejection, tellSent, tellStop } from "./queue-notices"
+import { tellEmptied, tellNotKept, tellRejection, tellStop } from "./queue-notices"
 
 const goal: MatchCommand = { type: "goal", clientEventId: idOf(5), playedS: 60, seenPauses: [], playerId: PLAYERS.ANA, isPenalty: false }
 const pause: MatchCommand = { type: "pause", clientEventId: idOf(6), playedS: 60 }
@@ -35,9 +36,17 @@ describe("what waits on the device", () => {
     tellStop("m1", stopOf({}))
     tellStop("m1", stopOf({ pending: [given(goal), given(pause, 2)] }))
     await showsOnly("Sem conexão · 2 lances para enviar")
-    tellSent("m1")
+    tellEmptied("m1", { hasSent: true })
 
     await showsOnly("Lances enviados.")
+  })
+
+  test("goes away without a word when nothing of it was sent", async () => {
+    tellStop("m1", stopOf({}))
+    await showsOnly("Sem conexão · 1 lance para enviar")
+    tellEmptied("m1", { hasSent: false })
+
+    await waitFor(() => expect(texts()).toEqual([]))
   })
 
   test("is not told again by each try that nobody asked for", async () => {

@@ -4,9 +4,10 @@ import { warnMaybeSaved } from "../../../lib/account-notice"
 import { isSessionOver, SESSION_OVER_TEXT } from "../../../lib/api-client"
 import type { NightSquad } from "../../lineup/squad"
 import { shortDay } from "../../sessions/game-clock"
-import { EXPIRED, type SendingStop } from "../application/command-sender"
+import { EXPIRED } from "../application/command-sender"
 import type { ReceivedMatch } from "../application/match-gateway"
 import type { Rejection } from "../application/refused-commands"
+import type { SendingStop } from "../application/sending-stops"
 import { reasonOf } from "./failure-notice"
 import { toAppError } from "./match-errors"
 import { expiredText, failureText, rejectedText, toSendText } from "./match-texts"
@@ -28,9 +29,10 @@ export function tellStop(matchId: string, { error, pending: { length: count }, i
   toastFailure(text, { id: stopIdOf(matchId) })
 }
 
-export function tellSent(matchId: string): void {
+/** Those that did not go in have their own notice. */
+export function tellEmptied(matchId: string, { hasSent }: { hasSent: boolean }): void {
   toast.dismiss(stopIdOf(matchId))
-  toastNotice("Lances enviados.")
+  if (hasSent) toastNotice("Lances enviados.")
 }
 
 /** Without the match, there is nobody to name. */

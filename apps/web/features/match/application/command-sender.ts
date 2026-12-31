@@ -4,6 +4,7 @@ import { createCommandDelivery } from "./command-delivery"
 import type { CommandQueue, GivenCommand, QueuedCommand, QueuedCommands } from "./command-queue"
 import { CommandRefused, GatewayUnavailable, SignInRequired, type MatchGateway, type ReceivedMatch } from "./match-gateway"
 import { dependentsOf, isExpired, isForgettable } from "./queue-rules"
+import { createSendingStops, type SendingStopsOptions } from "./sending-stops"
 import { createRefusedCommands, type RefusedCommandsOptions } from "./refused-commands"
 
 const FIRST_WAIT_MS = 2_000
@@ -20,15 +21,7 @@ export type Settlement =
   | { readonly isDone: true; readonly match: ReceivedMatch | null }
   | { readonly isDone: false; readonly error: unknown }
 
-/** The first of them did not go, and the others wait behind it. */
-export type SendingStop = {
-  readonly error: unknown
-  readonly pending: readonly GivenCommand[]
-  /** Nobody asked for this try, nor did anything change since the last one. */
-  readonly isRepeated: boolean
-}
-
-export type CommandSenderOptions = {
+export type CommandSenderOptions = SendingStopsOptions & {
   gateway: MatchGateway
   queue: CommandQueue
   now: () => DeviceMoment
@@ -40,18 +33,16 @@ export type CommandSenderOptions = {
   /** The device could not keep it, so it was never sent. */
   onNotKept: (given: GivenCommand) => void
   onRejected: RefusedCommandsOptions["onRejected"]
-  onStopped: (stop: SendingStop) => void
-  /** There is nothing left to send, after a stop. */
-  onSent: () => void
 }
 
 export type CommandSender = ReturnType<typeof createCommandSender>
 
 /** Keeps each command on the device and sends one at a time, in the order they were given, for as long as it takes. */
 export function createCommandSender(options: CommandSenderOptions) {
-  const { gateway, queue, now, storeMatch, reread, canSend, onNotKept, onRejected, onStopped, onSent } = options
+  const { gateway, queue, now, storeMatch, reread, canSend, onNotKept, onRejected } = options
   const { answerTo, deliver } = createCommandDelivery(gateway)
   const refused = createRefusedCommands({ queue, now, onRejected })
+  const stops = createSendingStops(options)
   const listeners = new Set<() => void>()
   let pending: readonly GivenCommand[] = []
   let kept: readonly QueuedCommand[] = []
@@ -63,7 +54,6 @@ export function createCommandSender(options: CommandSenderOptions) {
   let isAsked = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let failures = 0
-  let toldPending = 0
 
   queue.subscribe(() => void followOtherTab().catch(() => {}))
 
@@ -102,7 +92,10 @@ export function createCommandSender(options: CommandSenderOptions) {
     void inTurn(async () => {
       isAsked = false
       await sendAll({ isRepeated })
-    }).catch(() => {})
+    }).catch((error: unknown) => {
+      isAsked = false
+      stop(error, isRepeated)
+    })
   }
 
   /** Only for the score that the person saw, so it never waits for a command nor goes after one. */
@@ -144,17 +137,20 @@ export function createCommandSender(options: CommandSenderOptions) {
     try {
       await sendInOrder()
       failures = 0
-      if (toldPending > 0) onSent()
-      toldPending = 0
+      stops.emptied()
     } catch (error) {
-      if (!(error instanceof SignInRequired)) tryLater()
-      onStopped({ error, pending, isRepeated: isRepeated && pending.length === toldPending })
-      toldPending = pending.length
+      stop(error, isRepeated)
     }
     if (canSend()) await refused.tell().catch(() => {})
   }
 
+  function stop(error: unknown, isRepeated: boolean): void {
+    if (!(error instanceof SignInRequired)) tryLater()
+    stops.stopped(error, pending, !isRepeated)
+  }
+
   function tryLater(): void {
+    clearTimeout(timer)
     timer = setTimeout(() => send({ isRepeated: true }), Math.min(FIRST_WAIT_MS * 2 ** failures, LONGEST_WAIT_MS))
     failures += 1
   }
@@ -185,6 +181,7 @@ export function createCommandSender(options: CommandSenderOptions) {
       await storeMatch(match)
       // The server takes a repeated event as done, also when another device voided it after the try that got no answer.
       if (isVoided(one.command, match)) throw new CommandRefused("voided_event")
+      stops.sent({ isJustGiven: waiting.has(one.key) })
       await settle([one], { isDone: true, match })
     } catch (error) {
       if (!(error instanceof CommandRefused)) throw error
@@ -235,6 +232,7 @@ export function createCommandSender(options: CommandSenderOptions) {
     for (const [key, resolve] of waiting) {
       if (kept.some((one) => one.key === key)) continue
       waiting.delete(key)
+      stops.sent({ isJustGiven: true })
       resolve({ isDone: true, match: null })
     }
     return read

@@ -72,23 +72,21 @@ function Closing() {
 }
 
 /** The question over the first ranking, in an API that only closes with the one that it has now. */
-async function ask() {
-  const now = { preview: seen }
+async function ask(start: { session: Session; preview: ClosingPreview } = { session: fourTeams, preview: seen }) {
+  const now = { ...start }
   const api = await askToClose(<Closing />, {
     handlers: {
+      [ROUTES.session]: () => Response.json(now.session),
       [ROUTES.preview]: () => Response.json(now.preview),
       [ROUTES.close]: ({ body }) => {
         if (JSON.stringify(body) !== JSON.stringify({ standings: now.preview.standings })) {
           return refusal(409, "standings_changed", CHANGED)
         }
-        api.has.session = { ...closed, teams: fourTeams.teams }
-        return Response.json(api.has.session)
+        now.session = { ...closed, teams: now.session.teams }
+        return Response.json(now.session)
       },
     },
   })
-  api.has.session = fourTeams
-  await api.queryClient.invalidateQueries()
-  await wait()
   return { ...api, now }
 }
 
@@ -105,6 +103,54 @@ test("confirms every team of the ranking that is on the screen", async () => {
   expect(question()).toBeNull()
 })
 
+describe("a team that was formed since the session was read", () => {
+  const names = () =>
+    within(question()!)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell")[1]?.textContent)
+  const withBlue: ClosingPreview = {
+    standings: [{ ...fourth, position: 1, points: 6 }, first, second, third],
+    champions: [blue.id],
+  }
+
+  /** The question is refused for a team that the session on the screen does not have. */
+  async function refuse(readSession: () => Response | Promise<Response>) {
+    const api = await ask({ session, preview: ranking })
+    api.now.preview = withBlue
+    api.handlers[ROUTES.session] = readSession
+    await confirm()
+    await pass(5_000)
+    return api
+  }
+
+  test("waits for the session to be read before it can be confirmed", async () => {
+    const read = later()
+    const api = await refuse(() => read.response.then(() => Response.json(fourTeams)))
+    expect(names()).toEqual(["Preto", "Amarelo", "Vermelho"])
+    await confirm()
+    expect(api.writes()).toHaveLength(1)
+
+    read.answer(new Response())
+    await wait()
+    expect(names()).toEqual(["Azul", "Preto", "Amarelo"])
+    await confirm()
+    expect(bodies(api)[1]).toEqual({ standings: withBlue.standings })
+  })
+
+  test("can be tried again when the session cannot be read", async () => {
+    const api = await refuse(() => refusal(400, "bad", "Não deu para ler."))
+    expect(alerts()).toEqual(["Não deu para ler."])
+    expect(within(question()!).queryByRole("button", { name: CONFIRM })).toBeNull()
+
+    api.handlers[ROUTES.session] = () => Response.json(fourTeams)
+    fireEvent.click(inQuestion("Tentar de novo"))
+    await wait()
+    expect(names()).toEqual(["Azul", "Preto", "Amarelo"])
+    expect(inQuestion(CONFIRM).disabled).toBe(false)
+  })
+})
+
 describe("a ranking that changed before the confirmation", () => {
   test("is shown in the same question, which says why and is confirmed again", async () => {
     const api = await ask()
@@ -112,7 +158,7 @@ describe("a ranking that changed before the confirmation", () => {
     await confirm()
     await wait()
 
-    expect(api.has.session.status).toBe("in_progress")
+    expect(api.now.session.status).toBe("in_progress")
     expect(leader()).toContain("Amarelo")
     expect(alerts()).toEqual([CHANGED])
     expect(screen.getAllByText(CHANGED)).toHaveLength(1)
@@ -212,7 +258,7 @@ describe("a ranking that changed before the confirmation", () => {
 
     await confirm()
     await wait()
-    expect(api.has.session.status).toBe("closed")
+    expect(api.now.session.status).toBe("closed")
     expect(question()).toBeNull()
   })
 })

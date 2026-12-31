@@ -1,4 +1,4 @@
-import { closingPreviewSchema, type CloseSessionRequest, type PlayerIdentity, type Session } from "@meujogo/shared"
+import { closingPreviewSchema, type CloseSessionRequest, type ClosingPreview, type PlayerIdentity, type Session } from "@meujogo/shared"
 import { queryOptions, skipToken, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { AccountChangedError, MAYBE_SAVED } from "../../lib/account-errors"
 import { apiGet, apiWrite } from "../../lib/api-client"
@@ -25,9 +25,13 @@ const previewPath = (slug: string, id: string) => `${sessionPathOf(slug, id)}/cl
 export function closingPreviewQuery(slug: string, id: string) {
   return queryOptions({
     queryKey: closingPreviewKey(slug, id),
-    queryFn: async ({ client }) => {
+    queryFn: async ({ client, signal }) => {
       try {
-        return await apiGet(previewPath(slug, id), closingPreviewSchema)
+        const preview = await apiGet(previewPath(slug, id), closingPreviewSchema)
+        // Another read took the place of this one, and would lose the session that it is reading.
+        signal.throwIfAborted()
+        await knowTeams(client, slug, id, preview)
+        return preview
       } catch (error) {
         refreshWhatRefused(client, slug, id, error)
         throw error
@@ -37,6 +41,17 @@ export function closingPreviewQuery(slug: string, id: string) {
     staleTime: 0,
     gcTime: 0,
   })
+}
+
+/** The table takes the names of the teams from the session, and would leave out one that was formed since it was read. */
+async function knowTeams(client: QueryClient, slug: string, id: string, { standings }: ClosingPreview): Promise<void> {
+  const query = sessionQuery(slug, id)
+  const isKnownIn = (session: Session | null | undefined) =>
+    standings.every(({ teamId }) => session?.teams.some((team) => team.id === teamId))
+  if (isKnownIn(client.getQueryData(query.queryKey))) return
+  // The preview is what is tried again.
+  const session = await readAgain(client, { ...query, retry: false })
+  if (!isKnownIn(session)) throw new Error("The ranking has a team that the session does not have")
 }
 
 /** The preview is refused for how the session, or the role, is now. */

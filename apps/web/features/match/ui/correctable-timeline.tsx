@@ -23,7 +23,7 @@ type Opened = { number: number; isOpen: boolean; event: CorrectableEvent | null 
 
 /** The timeline, with what the admin does to the events. */
 export function CorrectableTimeline({ view, corrector, canCorrect, onCorrecting, ...timeline }: CorrectableTimelineProps) {
-  const { match, confirmed, assistsEnabled = false } = view
+  const { match, confirmed, unsentIds, assistsEnabled = false } = view
   const [opened, setOpened] = useState<Opened | null>(null)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -48,6 +48,7 @@ export function CorrectableTimeline({ view, corrector, canCorrect, onCorrecting,
     <div ref={ref} tabIndex={-1} role="group" aria-label="Lances da partida" className="flex flex-col gap-4 outline-none">
       <TimelineTab
         match={match}
+        unsentIds={unsentIds}
         // One that the server does not have like this yet would be refused.
         canCorrect={(event) => canCorrect && isStillThere(confirmed, event)}
         onCorrect={open}

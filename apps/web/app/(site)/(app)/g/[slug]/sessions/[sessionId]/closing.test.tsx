@@ -1,8 +1,9 @@
 import { toast, toastUndo } from "@meujogo/ui/components/ui/sonner"
-import { cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { OTHER_SESSION } from "../../../../../../../features/access/test-support"
 import type { SettledAccess } from "../../../../../../../features/access/resolve-redirect"
+import { outboxesOf } from "../../../../../../../features/connection/outboxes"
 import { groupsAs, SESSION } from "../../../../../../../features/group-shell/testing"
 import { refusal, SLUG } from "../../../../../../../features/players/test-support"
 import { playersKey } from "../../../../../../../features/players/player-queries"
@@ -58,6 +59,34 @@ afterEach(() => {
 
 const open = (opening?: Opening) => openSession(<Page />, opening)
 const ask = (opening?: Opening) => askToClose(<Page />, opening)
+
+describe("without a connection", () => {
+  const OFFLINE = new TypeError("Failed to fetch")
+
+  test.each([
+    ["player", "Sem conexão. O placar volta quando a internet voltar."],
+    ["admin", "Sem conexão. Pode marcar: os lances vão quando a internet voltar."],
+  ] as const)("the %s is told at the top of the game", async (role, text) => {
+    auth.getSession.mockRejectedValue(OFFLINE)
+    await open({ role })
+
+    expect(screen.getByRole("status", { name: "Conexão" }).textContent).toBe(text)
+  })
+
+  test("what a match still has to send holds the closing", async () => {
+    const { queryClient } = await open()
+    act(() => outboxesOf(queryClient).set({ sessionId: session.id, matchId: "m1" }, { count: 2, state: "held" }))
+    expect(screen.getByRole("status", { name: "Conexão" }).textContent).toBe("Sem conexão · 2 lances para enviar")
+    expect(button(ASK).getAttribute("aria-disabled")).toBe("true")
+    act(() => outboxesOf(queryClient).remove({ sessionId: session.id, matchId: "m1" }))
+    await tap(ASK)
+    expect(question()).toBeNull()
+    await wait()
+    await tap(ASK)
+
+    expect(question()).not.toBeNull()
+  })
+})
 
 describe("the question", () => {
   test("shows what the API would save, and nothing that was worked out here", async () => {

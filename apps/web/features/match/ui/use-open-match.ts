@@ -6,6 +6,7 @@ import { useSessionLive } from "../../live/use-session-live"
 import { attendanceQuery } from "../../sessions/attendance-queries"
 import { sessionQuery, type TimedSession } from "../../sessions/session-queries"
 import { buildMatchView, type ServerState } from "../application/build-match-view"
+import { eventIdOf } from "../application/command-ids"
 import type { MatchCommands } from "../application/create-match-commands"
 import type { InSession, MatchCapabilities, ReceivedMatch } from "../application/match-gateway"
 import { keptCommands } from "./kept-commands"
@@ -27,6 +28,8 @@ export type OpenMatchView<Capabilities extends MatchCapabilities = MatchCapabili
   sessionStatus: Session["status"] | undefined
   capabilities: Capabilities
   submit: MatchCommands["submit"]
+  /** Of the events that did not get to the server yet. */
+  unsentIds?: ReadonlySet<string | null>
 }
 
 /** The session of the match, read on its own. */
@@ -40,6 +43,7 @@ export function useOpenMatch(place: MatchPlace, accountId: string, isOperator: b
   const queryClient = useQueryClient()
   const [commands] = useState(() => keptCommands(queryClient, place, accountId))
   const pending = useSyncExternalStore(commands.subscribe, commands.getPending, commands.getPending)
+  const { unsent } = useSyncExternalStore(commands.subscribe, commands.getOutbox, commands.getOutbox)
   const queueStatus = useSyncExternalStore(commands.subscribe, commands.getQueueStatus, commands.getQueueStatus)
   const { data: match, error, isFetchedAfterMount, refetch } = useQuery(matchQuery(place))
   const night = useQuery(sessionQuery(place.slug, place.sessionId))
@@ -48,7 +52,7 @@ export function useOpenMatch(place: MatchPlace, accountId: string, isOperator: b
   const canChange = isOperator && match?.status === "in_progress"
   const { data: attendance } = useQuery({ ...attendanceQuery(place.slug, place.sessionId), enabled: canChange })
   const squad = nightSquadOf(night.data, attendance)
-  useSessionLive(place.slug, place.sessionId, { onReconnected: commands.sendPending })
+  const live = useSessionLive(place.slug, place.sessionId, { onReconnected: commands.sendPending })
 
   useClockJump(() => void refetch())
 
@@ -65,6 +69,7 @@ export function useOpenMatch(place: MatchPlace, accountId: string, isOperator: b
       sessionStatus: night.data?.status,
       capabilities: commands.capabilities,
       submit: commands.submit,
+      unsentIds: new Set(unsent.map(({ command }) => eventIdOf(command))),
     }
   }
 
@@ -78,6 +83,7 @@ export function useOpenMatch(place: MatchPlace, accountId: string, isOperator: b
   return {
     view: isReading ? undefined : match && viewOf({ match, assistsEnabled, squad }),
     night,
+    live,
     hasFailed: isReading ? queueStatus === "failed" : error !== null,
     reload,
   }

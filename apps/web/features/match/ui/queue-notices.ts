@@ -3,6 +3,7 @@ import { AccountChangedError } from "../../../lib/account-errors"
 import { warnMaybeSaved } from "../../../lib/account-notice"
 import { isSessionOver, SESSION_OVER_TEXT } from "../../../lib/api-client"
 import type { NightSquad } from "../../lineup/squad"
+import { heldText, toSendText } from "../../connection/connection-view"
 import { shortDay } from "../../sessions/game-clock"
 import { EXPIRED } from "../application/command-sender"
 import type { ReceivedMatch } from "../application/match-gateway"
@@ -10,7 +11,7 @@ import type { Rejection } from "../application/refused-commands"
 import type { SendingStop } from "../application/sending-stops"
 import { reasonOf } from "./failure-notice"
 import { toAppError } from "./match-errors"
-import { expiredText, failureText, rejectedText, toSendText } from "./match-texts"
+import { expiredText, failureText, rejectedText } from "./match-texts"
 import { withdrawEventNotices } from "./use-event-notice"
 
 export function tellNotKept(): void {
@@ -30,7 +31,7 @@ export function tellStop(matchId: string, { error, pending: { length: count }, i
   }
   if (count === 0 || isRepeated) return
   if (isSessionOver(reason)) withdrawEventNotices()
-  const text = isSessionOver(reason) ? `${toSendText(count)}. ${SESSION_OVER_TEXT}` : `Sem conexão · ${toSendText(count)}`
+  const text = isSessionOver(reason) ? `${toSendText(count)}. ${SESSION_OVER_TEXT}` : heldText(count)
   toastFailure(text, { id: stopIdOf(matchId) })
 }
 

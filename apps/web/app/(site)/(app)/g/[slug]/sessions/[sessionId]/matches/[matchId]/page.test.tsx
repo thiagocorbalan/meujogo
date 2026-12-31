@@ -140,6 +140,8 @@ const settle = () => pass(0.5)
 const showsTime = (text: string) => waitFor(() => expect(time()).toBe(text))
 const isDisabled = (element: HTMLElement) =>
   element.hasAttribute("disabled") || element.getAttribute("aria-disabled") === "true"
+/** What the band says. */
+const connection = () => screen.getByRole("status", { name: "Conexão" }).textContent
 type Api = ReturnType<typeof render>
 const matchReads = (api: Api) => api.reads().filter(({ route }) => route === GET)
 /** Everything that is on its way gets here, and to the screen. */
@@ -310,7 +312,7 @@ describe("RN-072: pausing and resuming", () => {
     api.handlers[PAUSE] = () => Promise.reject(new TypeError("Failed to fetch"))
     pass(10)
     fireEvent.click(button("Pausar o cronômetro"))
-    expect((await screen.findByRole("alert")).textContent).toBe("Sem conexão · 1 lance para enviar")
+    await waitFor(() => expect(connection()).toBe("Sem conexão · 1 lance para enviar"))
     expect(screen.getByText("Pausado")).toBeDefined()
     await settled(api)
 
@@ -325,7 +327,7 @@ describe("RN-072: pausing and resuming", () => {
     act(() => FakeEventSource.last.send("ready"))
 
     expect(await screen.findByText("Lances enviados.")).toBeDefined()
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
+    await waitFor(() => expect(connection()).toBe(""))
     const [first, second] = api.writes().map(({ body }) => body as PauseRequest)
     expect(first?.playedS).toBe(190)
     expect(second).toEqual(first)
@@ -610,7 +612,7 @@ describe("RN-064 and RN-065: a goal with one tap", () => {
     api.handlers[EVENTS] = () => Promise.reject(new TypeError("Failed to fetch"))
     tapGoal("Ana")
 
-    expect((await screen.findByRole("alert")).textContent).toBe("Sem conexão · 1 lance para enviar")
+    await waitFor(() => expect(connection()).toBe("Sem conexão · 1 lance para enviar"))
     scoreIs(1, 0)
     expect(asks()).toBe(true)
   })
@@ -799,15 +801,16 @@ describe("a command that does not work", () => {
   const tapGoal = (name: string) => fireEvent.click(button(`Marcar gol de ${name}`))
   const eventIds = (api: Api) => api.writes().map(({ body }) => (body as RecordEventRequest).clientEventId)
 
-  test("without a connection, a single notice says how many wait", async () => {
+  test("without a connection, the band says how many wait, and no notice repeats it", async () => {
     const api = await open()
     api.handlers[EVENTS] = lost
     tapGoal("Ana")
-    await waitFor(() => expect(alerts()).toEqual(["Sem conexão · 1 lance para enviar"]))
+    await waitFor(() => expect(connection()).toBe("Sem conexão · 1 lance para enviar"))
     await settled(api)
     tapGoal("Caio")
 
-    await waitFor(() => expect(alerts()).toEqual(["Sem conexão · 2 lances para enviar"]))
+    await waitFor(() => expect(connection()).toBe("Sem conexão · 2 lances para enviar"))
+    expect(alerts()).toEqual([])
   })
 
   test("a refusal that only the API knows reads the access again", async () => {
@@ -950,6 +953,7 @@ describe("CA9: who can end it, and when", () => {
 
     await waitFor(() => expect(isDisabled(button("Encerrar partida"))).toBe(false))
     expect(screen.queryByText("Só o admin pode encerrar antes")).toBeNull()
+    settle()
     expect((await askToFinish()).queryByText(/Ainda faltam/)).toBeNull()
   })
 

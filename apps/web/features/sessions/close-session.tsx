@@ -31,12 +31,19 @@ const SHOWN_TEAMS = 3
 /** The question stays open and tells it next to the new ranking, so a toast would say it twice. */
 const STANDINGS_CHANGED = "standings_changed"
 
-type ClosingOptions = { slug: string; session: Session; role: GroupRole; accountId: string }
+type ClosingOptions = {
+  slug: string
+  session: Session
+  role: GroupRole
+  accountId: string
+  /** Why nobody can close it for now. */
+  closingBlock: string | undefined
+}
 
 type Closing = ReturnType<typeof useClosing>
 
 /** Kept where nothing takes it away while the question is open, which the button that asks does not have to be. */
-export function useClosing({ slug, session, role, accountId }: ClosingOptions) {
+export function useClosing({ slug, session, role, accountId, closingBlock }: ClosingOptions) {
   const closing = useCloseSession(slug, session.id, accountId)
   const [isAsking, setIsAsking] = useState(false)
   const askRef = useRef<HTMLButtonElement>(null)
@@ -46,7 +53,7 @@ export function useClosing({ slug, session, role, accountId }: ClosingOptions) {
   return {
     slug,
     session,
-    role,
+    blockedReason: isHeldForAdmin(session, role) ? ONLY_ADMIN_CLOSES : closingBlock,
     closing,
     isAsking,
     askRef,
@@ -66,15 +73,29 @@ type AskToCloseProps = {
 }
 
 export function AskToClose({ state, isInHero, isBusy }: AskToCloseProps) {
-  const { session, role, askRef, ask } = state
+  const { session, blockedReason, askRef, ask } = state
   const reasonId = useId()
-  const isBlocked = isHeldForAdmin(session, role)
+  // The button is back on its own, under a finger that may have been after something else.
+  const settled = useSettled(blockedReason, { onlyAfterChange: true })
+  const describedBy = blockedReason ? reasonId : undefined
   if (!canClose(session)) return null
   if (isInHero) {
     return (
-      <HeroAction ref={askRef} onClick={ask}>
-        {LABEL}
-      </HeroAction>
+      <div className="flex flex-1 flex-col gap-2">
+        <HeroAction
+          ref={askRef}
+          aria-disabled={blockedReason ? true : undefined}
+          aria-describedby={describedBy}
+          onClick={blockedReason ? undefined : settled(ask)}
+        >
+          {LABEL}
+        </HeroAction>
+        {blockedReason ? (
+          <p id={reasonId} className="text-center text-sm font-semibold">
+            {blockedReason}
+          </p>
+        ) : null}
+      </div>
     )
   }
   return (
@@ -82,17 +103,17 @@ export function AskToClose({ state, isInHero, isBusy }: AskToCloseProps) {
       <Button
         ref={askRef}
         variant="ghost"
-        disabled={isBlocked || isBusy}
+        disabled={blockedReason !== undefined || isBusy}
         focusableWhenDisabled
-        aria-describedby={isBlocked ? reasonId : undefined}
-        onClick={ask}
+        aria-describedby={describedBy}
+        onClick={settled(ask)}
         className="aria-disabled:opacity-45"
       >
         {LABEL}
       </Button>
-      {isBlocked ? (
+      {blockedReason ? (
         <p id={reasonId} className="text-sm text-muted-foreground">
-          {ONLY_ADMIN_CLOSES}
+          {blockedReason}
         </p>
       ) : null}
     </div>
@@ -106,7 +127,7 @@ type ClosingDialogProps = {
 }
 
 export function ClosingDialog({ state, outcomeRef }: ClosingDialogProps) {
-  const { slug, session, closing, isAsking, askRef, dismiss } = state
+  const { slug, session, blockedReason, closing, isAsking, askRef, dismiss } = state
   const isAvailable = canClose(session)
 
   /** The button that asked is gone, and what changed is at the top of the page. */
@@ -129,7 +150,7 @@ export function ClosingDialog({ state, outcomeRef }: ClosingDialogProps) {
     >
       {/* The button can be another one by now, or still on its way. */}
       <AlertDialogContent finalFocus={() => isAvailable && (askRef.current ?? document.querySelector("h1"))}>
-        <ClosingQuestion slug={slug} session={session} closing={closing} />
+        <ClosingQuestion slug={slug} session={session} closing={closing} blockedReason={blockedReason} />
       </AlertDialogContent>
     </AlertDialog>
   )
@@ -148,10 +169,16 @@ export function CloseSession({ outcomeRef, ...options }: CloseSessionProps) {
   )
 }
 
-type ClosingQuestionProps = { slug: string; session: Session; closing: ReturnType<typeof useCloseSession> }
+type ClosingQuestionProps = {
+  slug: string
+  session: Session
+  closing: ReturnType<typeof useCloseSession>
+  blockedReason: string | undefined
+}
 
 /** Mounted with each opening, so that it never starts from what an earlier one read. */
-function ClosingQuestion({ slug, session, closing }: ClosingQuestionProps) {
+function ClosingQuestion({ slug, session, closing, blockedReason }: ClosingQuestionProps) {
+  const reasonId = useId()
   const queryClient = useQueryClient()
   const { data, isError, error, isFetching, refetch } = useQuery(closingPreviewQuery(slug, session.id))
   const { outcome } = useClosingOutcome(session.id)
@@ -162,7 +189,8 @@ function ClosingQuestion({ slug, session, closing }: ClosingQuestionProps) {
   const failure = hasChanged ? (readFailure ?? closing.error) : (closing.error ?? readFailure)
   const failureText = closing.error && closingFailureText(closing.error, { isInDoubt: outcome === "in_doubt" })
   // The button that confirms takes the place of others, and the ranking the place of another.
-  const settled = useSettled(preview ? JSON.stringify(preview.standings) : isError ? "failure" : "loading")
+  const shown = preview ? JSON.stringify(preview.standings) : isError ? "failure" : "loading"
+  const settled = useSettled(`${shown} ${blockedReason ?? ""}`)
 
   function confirm({ standings }: ClosingPreview) {
     if (isSavingSession(queryClient, slug)) return
@@ -203,12 +231,18 @@ function ClosingQuestion({ slug, session, closing }: ClosingQuestionProps) {
           </div>
         )}
         {failureText ? <ErrorMessage>{failureText}</ErrorMessage> : failure ? <SaveFailure error={failure} /> : null}
+        {blockedReason ? (
+          <p id={reasonId} className="px-1 text-sm text-muted-foreground">
+            {blockedReason}
+          </p>
+        ) : null}
       </div>
       <AlertDialogFooter>
         <AlertDialogCancel disabled={closing.isPending}>Continuar</AlertDialogCancel>
         <SaveButton
           isSaving={closing.isPending || ((isError || hasChanged) && isFetching)}
           disabled={!preview && !isError}
+          blockedById={blockedReason && reasonId}
           onClick={settled(() => (preview ? confirm(preview) : void refetch()))}
         >
           {isError ? "Tentar de novo" : "Encerrar sessão"}

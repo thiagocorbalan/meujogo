@@ -4,11 +4,13 @@ import { useEffect, useRef, useState, type ComponentProps, type RefObject } from
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import type { GameSessionStatus, GroupSummary, Session, SessionResult } from "@meujogo/shared"
+import { ConnectionStatus } from "@meujogo/ui/components/mj/connection-status"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQuery } from "@tanstack/react-query"
 import { BehindModals } from "../../lib/behind-modals"
 import { SettledArea } from "../../lib/settled-area"
+import { useConnection } from "../connection/use-connection"
 import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
 import { useCurrentGroup } from "../group-shell/use-current-group"
@@ -66,7 +68,9 @@ function Game({ group, id, accountId }: GameProps) {
   const championRef = useRef<HTMLElement>(null)
   const { data: session, error, refetch } = useQuery(sessionQuery(slug, id))
   const isUnsavedRef = useRef(false)
-  useSessionLive(slug, id)
+  const live = useSessionLive(slug, id)
+  const isPlaying = session?.status === "in_progress"
+  const { band, closingBlock } = useConnection({ sessionId: id, live, isOperator: isOperatorRole(role), isShown: isPlaying })
   useAttributesCleanup(group, isAdminRole(role))
   useLostChoice(session?.status, isUnsavedRef)
   const hasClosedNow = useHasClosedNow(session?.status)
@@ -77,7 +81,8 @@ function Game({ group, id, accountId }: GameProps) {
   const result = resultOf(session)
   return (
     <BehindModals>
-      <SettledArea className="flex flex-col gap-6">
+      <SettledArea content={isPlaying ? band.kind && "with band" : undefined} className="flex flex-col gap-6">
+        {isPlaying ? <ConnectionStatus {...band} /> : null}
         {/* Before the text comes, because a live region that arrives with it is not read out. */}
         {session.status === "in_progress" || session.status === "closed" ? (
           <p role="status" aria-label="Andamento da sessão" className="sr-only">
@@ -87,7 +92,7 @@ function Game({ group, id, accountId }: GameProps) {
         {session.status === "canceled" ? <CanceledNotice ref={canceledRef} /> : null}
         <SessionTop slug={slug} role={role} session={session} accountId={accountId} isUnsavedRef={isUnsavedRef} championRef={championRef} />
         {isOperatorRole(role) ? (
-          <CloseSession key={`close ${accountId}`} slug={slug} session={session} role={role} accountId={accountId} outcomeRef={championRef} />
+          <CloseSession key={`close ${accountId}`} slug={slug} session={session} role={role} accountId={accountId} closingBlock={closingBlock} outcomeRef={championRef} />
         ) : null}
         {session.status === "preparing" ? <AttendancePanel group={group} session={session} accountId={accountId} /> : null}
         {session.status === "drawn" ? <DrawnGame group={group} session={session} accountId={accountId} /> : null}

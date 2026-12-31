@@ -6,7 +6,7 @@ import type { GivenCommand } from "./command-queue"
 import { COMMANDS_PENDING, createCommandSender, type CommandSenderOptions } from "./command-sender"
 import type { Correction } from "./doubtful-commands"
 import { AnswerLost, CommandRefused, type GatewayCommand, type MatchCapabilities, type MatchGateway, type ReceivedMatch } from "./match-gateway"
-import type { QueueStatus, Settlement } from "./queue-view"
+import type { Outbox, QueueStatus, Settlement } from "./queue-view"
 import { stateOf } from "./match-state"
 
 /** How long a second tap for the same player is taken as the same one. */
@@ -48,6 +48,7 @@ export type MatchCommands<Capabilities extends MatchCapabilities = MatchCapabili
   sendPending: () => void
   /** Given and without an answer yet, in order. */
   getPending: () => readonly GivenCommand[]
+  getOutbox: () => Outbox
   /** Until it is `ready`, nothing is taken, and `sendPending` reads again what failed to be read. */
   getQueueStatus: () => QueueStatus
   subscribe: (onChange: () => void) => () => void
@@ -132,6 +133,7 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
     submit,
     sendPending: sender.send,
     getPending: sender.getPending,
+    getOutbox: sender.getOutbox,
     getQueueStatus: sender.getStatus,
     close: sender.close,
     subscribe: sender.subscribe,

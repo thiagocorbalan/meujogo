@@ -38,10 +38,10 @@ export type CommandSender = ReturnType<typeof createCommandSender>
 export function createCommandSender(options: CommandSenderOptions) {
   const { gateway, queue, now, storeMatch, reread, canSend, onNotKept, onRejected } = options
   const { answerTo, deliver } = createCommandDelivery(gateway)
-  const view = createQueueView()
   const doubtful = createDoubtfulCommands(gateway)
-  const refused = createRefusedCommands({ queue, now, isOfPage: view.isOfPage, onRejected })
   const stops = createSendingStops(options)
+  const view = createQueueView(stops.getState)
+  const refused = createRefusedCommands({ queue, now, isOfPage: view.isOfPage, onRejected })
   let isClosed = false
   let lastTurn: Promise<unknown> = Promise.resolve()
   let lastAppend: Promise<unknown> = Promise.resolve()
@@ -88,6 +88,10 @@ export function createCommandSender(options: CommandSenderOptions) {
 
   function sendAgain(): void {
     if (view.getStatus() === "failed") void open()
+    if (stops.getState() === "held") {
+      stops.resumed()
+      view.publish()
+    }
     send()
   }
 
@@ -145,6 +149,7 @@ export function createCommandSender(options: CommandSenderOptions) {
       if (view.answeredKeys().length > 0) tryLater()
       else failures = 0
       stops.emptied()
+      view.publish()
     } catch (error) {
       stop(error, isRepeated)
     }
@@ -154,6 +159,7 @@ export function createCommandSender(options: CommandSenderOptions) {
   function stop(error: unknown, isRepeated: boolean): void {
     if (!(error instanceof SignInRequired)) tryLater()
     stops.stopped(error, view.unsent(), !isRepeated)
+    view.publish()
   }
 
   function tryLater(): void {
@@ -286,6 +292,7 @@ export function createCommandSender(options: CommandSenderOptions) {
       if (match) doubtful.settleAll(match)
       return view.getShown().map(doubtful.asSettled)
     },
+    getOutbox: view.getOutbox,
     hasUnsent: () => view.unsent().length > 0,
     subscribe: view.subscribe,
   }

@@ -144,11 +144,6 @@ export function unansweredEndText({ number }: Pick<Match, "number">): string {
 /** For whoever signed in since then, so without the score or the number of the match. */
 export const UNFINISHED_TEXT = "A partida não foi encerrada."
 
-/** "2 lances para enviar" */
-export function toSendText(count: number): string {
-  return `${String(count)} ${count === 1 ? "lance" : "lances"} para enviar`
-}
-
 export function expiredText(count: number, day: string): string {
   return count === 1 ? `1 lance do jogo de ${day} não foi enviado.` : `${String(count)} lances do jogo de ${day} não foram enviados.`
 }

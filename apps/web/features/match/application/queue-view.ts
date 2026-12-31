@@ -1,5 +1,6 @@
 import type { GivenCommand, QueuedCommand, QueuedCommands } from "./command-queue"
 import type { ReceivedMatch } from "./match-gateway"
+import type { SendingState } from "./sending-stops"
 
 /** Until it is `ready`, the score can be missing what was given before. */
 export type QueueStatus = "reading" | "ready" | "failed"
@@ -9,13 +10,17 @@ export type Settlement =
   | { readonly isDone: true; readonly match: ReceivedMatch | null }
   | { readonly isDone: false; readonly error: unknown }
 
+/** What is not on the server yet, as far as this page knows, and how it goes. */
+export type Outbox = { readonly unsent: readonly GivenCommand[]; readonly state: SendingState }
+
 type Resolve = (settlement: Settlement) => void
 
 /** What this page knows of the queue: what is on the screen, what is left to send and who waits for an answer. */
-export function createQueueView() {
+export function createQueueView(getState: () => SendingState) {
   const listeners = new Set<() => void>()
   let status: QueueStatus = "reading"
   let shown: readonly GivenCommand[] = []
+  let outbox: Outbox = { unsent: [], state: "flowing" }
   let kept: readonly QueuedCommand[] = []
   /** Still being written on the device. */
   const unkept = new Set<GivenCommand>()
@@ -32,6 +37,7 @@ export function createQueueView() {
 
   function publish(): void {
     shown = [...landed, ...unsent()]
+    outbox = { unsent: unsent(), state: getState() }
     listeners.forEach((listener) => listener())
   }
 
@@ -47,6 +53,9 @@ export function createQueueView() {
     getStatus: () => status,
     /** With what is on the server, and the match of the screen does not have yet. */
     getShown: () => shown,
+    getOutbox: () => outbox,
+    /** Also for how the sending goes, which is not known here. */
+    publish,
     unsent,
     withoutAnswer,
     answeredKeys: () => [...answered],

@@ -178,6 +178,7 @@ test("a whole match works, and nothing of it leaves the screen", async () => {
 
   await tap("Pausar o cronômetro")
   expect(button("Retomar o cronômetro")).toBeDefined()
+  expect(screen.queryByRole("status", { name: "Conexão" })).toBeNull()
   await pass(100)
   await finish()
 

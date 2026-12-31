@@ -3,13 +3,14 @@ import { AccountChangedError } from "../../../lib/account-errors"
 import { warnAccountChanged } from "../../../lib/account-notice"
 import { deviceMoment } from "../../../lib/device-clock"
 import { isStillSignedIn } from "../../access/access-query"
+import { outboxesOf } from "../../connection/outboxes"
 import { attendanceQuery } from "../../sessions/attendance-queries"
 import { refreshAfterRefusal, sessionQuery } from "../../sessions/session-queries"
 import { createDeviceCommandQueue, matchesWithCommands } from "../adapters/device-command-queue"
 import type { ServerState } from "../application/build-match-view"
 import { EXPIRED } from "../application/command-sender"
 import { createMatchCommands, type FailedCommand, type MatchCommands } from "../application/create-match-commands"
-import { CommandRefused, type InSession } from "../application/match-gateway"
+import { CommandRefused, GatewayUnavailable, type InSession } from "../application/match-gateway"
 import type { Rejection } from "../application/refused-commands"
 import { tellFailure } from "./failure-notice"
 import { allKept, keptOf } from "./kept-of"
@@ -25,11 +26,22 @@ const UNDO_REFUSALS: readonly string[] = ["not_last_event", "place_taken"]
 
 /** The commands of a match, with what is on its way. */
 export function keptCommands(queryClient: QueryClient, place: MatchPlace, accountId: string): MatchCommands<InSession> {
+  const outboxes = outboxesOf(queryClient)
   return keptOf(
     queryClient,
     { kind: KEY, place, accountId },
-    (isKept) => commandsOf(queryClient, place, accountId, isKept),
-    (commands) => commands.close()
+    (isKept) => {
+      const commands = commandsOf(queryClient, place, accountId, isKept)
+      commands.subscribe(() => {
+        const { unsent, state } = commands.getOutbox()
+        outboxes.set(place, { count: unsent.length, state })
+      })
+      return commands
+    },
+    (commands) => {
+      commands.close()
+      outboxes.remove(place)
+    }
   )
 }
 
@@ -93,7 +105,8 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, accountId: stri
     onRejected: handleRejection,
     onStopped: (stop) => {
       const isOfAnother = toAppError(stop.error) instanceof AccountChangedError
-      if (isOfAccount() || isOfAnother) tellStop(matchId, stop)
+      const isWritten = stop.error instanceof GatewayUnavailable && outboxesOf(queryClient).isShown(sessionId)
+      if (!isWritten && (isOfAccount() || isOfAnother)) tellStop(matchId, stop)
     },
     onEmptied: (outcome) => (isOfAccount() ? tellEmptied(matchId, outcome) : undefined),
   })

@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react"
+import { useEffect, useId, useState, type RefObject } from "react"
 import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
 import { Vest } from "@meujogo/ui/components/mj/vest"
 import {
@@ -23,13 +23,17 @@ type TiebreakDialogProps = {
   /** As the server last gave it. */
   match: ReceivedMatch
   isOpen: boolean
+  /** Why it cannot be settled for now. */
+  blockedReason: string | undefined
   popupRef: RefObject<HTMLDivElement | null>
 }
 
 /** Stays until somebody chooses or, while the match can still go on, cancels: without that, the game does not go on. */
-export function TiebreakDialog({ place, accountId, match, isOpen, popupRef }: TiebreakDialogProps) {
+export function TiebreakDialog({ place, accountId, match, isOpen, blockedReason, popupRef }: TiebreakDialogProps) {
   const { teamId, error, saving, choose, confirm, cancel } = useTiebreak({ place, accountId, match })
-  const settled = useSettled(isOpen ? (match.endedAt ?? undefined) : undefined)
+  const settled = useSettled(isOpen ? `${match.endedAt ?? ""} ${blockedReason ?? ""}` : undefined)
+  const reasonId = useId()
+  const blockedById = blockedReason && reasonId
   const isSaving = saving !== null
   const [canCancel, setCanCancel] = useState(match.canReopen)
   // Stays as it was on the way out.
@@ -65,13 +69,29 @@ export function TiebreakDialog({ place, accountId, match, isOpen, popupRef }: Ti
           ))}
         </ListGroup>
         {error ? <SaveFailure error={error} /> : null}
+        {blockedReason ? (
+          <p id={reasonId} className="text-sm text-muted-foreground">
+            {blockedReason}
+          </p>
+        ) : null}
         <DialogFooter>
           {canCancel ? (
-            <SaveButton variant="secondary" isSaving={saving === "cancel"} disabled={isSaving} onClick={settled(cancel)}>
+            <SaveButton
+              variant="secondary"
+              isSaving={saving === "cancel"}
+              disabled={isSaving}
+              blockedById={blockedById}
+              onClick={settled(cancel)}
+            >
               Cancelar
             </SaveButton>
           ) : null}
-          <SaveButton isSaving={saving === "advance"} disabled={isSaving || teamId === null} onClick={settled(confirm)}>
+          <SaveButton
+            isSaving={saving === "advance"}
+            disabled={isSaving || teamId === null}
+            blockedById={blockedById}
+            onClick={settled(confirm)}
+          >
             Confirmar
           </SaveButton>
         </DialogFooter>

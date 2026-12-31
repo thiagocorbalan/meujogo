@@ -1,9 +1,10 @@
 import type { GroupRole, NextMatch, Session } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
-import { cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { useState } from "react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { SESSION } from "../../../../../../../../features/group-shell/testing"
+import { FakeEventSource } from "../../../../../../../../features/live/test-support"
 import { refusal, renderInGroup, SLUG } from "../../../../../../../../features/players/test-support"
 import {
   CLOSING_ROUTES as ROUTES,
@@ -86,6 +87,36 @@ test("between two matches it is an action in text, that leads to the result and 
   await wait()
   await tap("Depois")
   expect(document.activeElement).toBe(champion())
+})
+
+describe("without a connection", () => {
+  const BLOCKED = "Precisa de internet para encerrar."
+
+  test.each([
+    ["in the hero", over],
+    ["in text", nextMatchOf()],
+  ])("closing %s says that it waits, and does not ask", async (_, next) => {
+    auth.getSession.mockRejectedValue(new TypeError("Failed to fetch"))
+    await open("admin", next)
+    expect(screen.getByRole("status", { name: "Conexão" }).textContent).toContain("Sem conexão.")
+    expect(button("Encerrar a sessão").getAttribute("aria-disabled")).toBe("true")
+    expect(document.getElementById(button("Encerrar a sessão").getAttribute("aria-describedby") ?? "")?.textContent).toBe(BLOCKED)
+    await tap("Encerrar a sessão")
+
+    expect(question()).toBeNull()
+  })
+
+  test("the open question cannot be confirmed", async () => {
+    await open("admin", nextMatchOf())
+    await tap("Encerrar a sessão")
+    await wait()
+    auth.getSession.mockRejectedValue(new TypeError("Failed to fetch"))
+    act(() => FakeEventSource.last.fail())
+    await pass(3_000)
+
+    expect(question()?.textContent).toContain(BLOCKED)
+    expect(inQuestion("Encerrar sessão").getAttribute("aria-disabled")).toBe("true")
+  })
 })
 
 describe("the question, with a match that somebody else played meanwhile", () => {

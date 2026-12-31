@@ -12,6 +12,7 @@ import { Button } from "@meujogo/ui/components/ui/button"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { codeOf, errorText } from "../../lib/api-client"
+import { useSettled } from "../../lib/use-settled"
 import { SaveFailure } from "../courts/save-failure"
 import { SaveButton } from "../forms/save-button"
 import { isSavingSession, type SessionChange } from "./session-queries"
@@ -29,7 +30,7 @@ type SessionQuestionProps = {
   change: SessionChange
   /** Whether the session can still change this way: once it cannot, the question goes away. */
   isAvailable: boolean
-  /** Why it cannot be asked yet, written under the button. */
+  /** Why it cannot be asked, nor confirmed, for now. Written under the button and in the question. */
   blockedReason?: string
   /** The refusal that says that the game moved on, on another device. */
   goneCode: string
@@ -55,7 +56,10 @@ export function SessionQuestion({
 }: SessionQuestionProps) {
   const queryClient = useQueryClient()
   const reasonId = useId()
+  const questionReasonId = useId()
   const [isAsking, setIsAsking] = useState(false)
+  // The buttons are back on their own, under a finger that may have been after something else.
+  const settled = useSettled(blockedReason, { onlyAfterChange: true })
 
   function ask() {
     change.reset()
@@ -90,7 +94,7 @@ export function SessionQuestion({
             disabled={blockedReason !== undefined}
             focusableWhenDisabled
             aria-describedby={blockedReason ? reasonId : undefined}
-            onClick={ask}
+            onClick={settled(ask)}
             className="aria-disabled:opacity-45"
           >
             {label}
@@ -114,9 +118,19 @@ export function SessionQuestion({
             {description ? <AlertDialogDescription>{description}</AlertDialogDescription> : null}
           </AlertDialogHeader>
           {change.error ? <SaveFailure error={change.error} /> : null}
+          {blockedReason ? (
+            <p id={questionReasonId} className="text-sm text-muted-foreground">
+              {blockedReason}
+            </p>
+          ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={change.isPending}>{dismissLabel}</AlertDialogCancel>
-            <SaveButton variant={confirmVariant} isSaving={change.isPending} onClick={confirm}>
+            <SaveButton
+              variant={confirmVariant}
+              isSaving={change.isPending}
+              blockedById={blockedReason && questionReasonId}
+              onClick={settled(confirm)}
+            >
               {confirmLabel}
             </SaveButton>
           </AlertDialogFooter>

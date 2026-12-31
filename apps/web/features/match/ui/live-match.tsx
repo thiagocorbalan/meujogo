@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import type { GroupSummary } from "@meujogo/shared"
+import { ConnectionStatus } from "@meujogo/ui/components/mj/connection-status"
 import { ImmersiveSheet } from "@meujogo/ui/components/mj/header"
 import { BehindModals } from "../../../lib/behind-modals"
 import { deviceMoment } from "../../../lib/device-clock"
+import { SettledArea } from "../../../lib/settled-area"
+import type { ConnectionView } from "../../connection/connection-view"
 import { useOpenedSheet } from "../../forms/use-opened-sheet"
 import { isAdminRole } from "../../group-shell/roles"
 import { TIEBREAK_TEXT } from "../../sessions/next-match-texts"
@@ -39,8 +42,8 @@ type LiveMatchProps = {
 } & (
   | {
       view: OpenMatchView<InSession>
-      /** Where the match is, and who opened it. */
-      source: { place: MatchPlace; accountId: string; night: OpenNight }
+      /** Where the match is, who opened it, and how the connection to it is. */
+      source: { place: MatchPlace; accountId: string; night: OpenNight; connection: ConnectionView }
     }
   | { view: OpenMatchView<OnItsOwn>; source?: undefined }
 )
@@ -131,25 +134,29 @@ export function LiveMatch({
   return (
     <BehindModals>
       <MatchFrame top={<MatchTop match={match} header={header} onToggleClock={isOperated ? toggleClock : undefined} />}>
+        {source ? <ConnectionStatus {...source.connection.band} /> : null}
         {match.status === "awaiting_tiebreak" && !isOperator ? (
           <p role="status" className="text-center text-sm font-medium text-muted-foreground">
             {TIEBREAK_TEXT}
           </p>
         ) : null}
-        <MatchTabs
-          tab={tab}
-          onOpen={open}
-          panels={{
-            ...(isOperated ? { score } : {}),
-            timeline,
-            ...(table ? { table } : {}),
-          }}
-        />
+        {/* The band moves the players, and the tap would be for another one. */}
+        <SettledArea content={source?.connection.band.kind && "with band"} onlyAfterChange className="flex flex-col gap-4">
+          <MatchTabs
+            tab={tab}
+            onOpen={open}
+            panels={{
+              ...(isOperated ? { score } : {}),
+              timeline,
+              ...(table ? { table } : {}),
+            }}
+          />
+        </SettledArea>
         {match.status === "finished" ? outcome : null}
         {isOperator ? (
           // Its question outlives the tab, which goes away with the end of the match.
           <div hidden={tab !== "score"}>
-            <FinishMatch slug={slug} role={role} match={match} submit={finish} outcomeRef={outcomeRef} />
+            <FinishMatch slug={slug} role={role} match={match} submit={finish} closingBlock={source?.connection.closingBlock} outcomeRef={outcomeRef} />
           </div>
         ) : null}
         {sheet && night && source ? (

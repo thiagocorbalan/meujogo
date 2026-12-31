@@ -115,6 +115,7 @@ describe("the reminder of who is not rated", () => {
     const api = await open({ role, preview })
     api.has.session = { ...session, plannedMatches: 1 }
     await hear()
+    await wait()
     await tap(ASK)
     await wait()
     await confirm()

@@ -15,12 +15,14 @@ type FinishMatchProps = {
   role: GroupRole
   match: ReceivedMatch
   submit: MatchCommands["submit"]
+  /** Why nobody can end it for now. */
+  closingBlock: string | undefined
   /** What takes the focus when the end asks something else. */
   outcomeRef?: RefObject<HTMLElement | null>
 }
 
 /** Stays on the screen after the end, because the question closes only then. */
-export function FinishMatch({ slug, role, match, submit, outcomeRef }: FinishMatchProps) {
+export function FinishMatch({ slug, role, match, submit, closingBlock, outcomeRef }: FinishMatchProps) {
   const finishing = useFinish(slug, submit)
   const remaining = useTimeReading(() => remainingAt(match, deviceMoment()))
   const isEarly = remaining > 0
@@ -36,7 +38,7 @@ export function FinishMatch({ slug, role, match, submit, outcomeRef }: FinishMat
       variant="destructive"
       change={finishing}
       isAvailable={match.status === "in_progress"}
-      blockedReason={isEarly && !isAdminRole(role) ? "Só o admin pode encerrar antes" : undefined}
+      blockedReason={isEarly && !isAdminRole(role) ? "Só o admin pode encerrar antes" : closingBlock}
       goneCode="match_not_running"
       outcomeRef={outcomeRef}
     />

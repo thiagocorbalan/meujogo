@@ -317,6 +317,7 @@ describe("the network that comes back", () => {
   test("reopens the channel at once, also with the tab hidden", async () => {
     const view = await openScreen()
     await loseNetwork()
+    expect(statusOf(view)).toBe("offline")
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
     comeBack()
     await pass(0)
@@ -461,7 +462,7 @@ describe("with the login of another tab", () => {
     expect(reads).toEqual([])
     expect(FakeEventSource.open).toHaveLength(0)
     expect(FakeEventSource.opened).toHaveLength(1)
-    expect(statusOf(view)).toBe("reconnecting")
+    expect(statusOf(view)).toBe("closed")
   })
 
   test("the login is read once for each burst", async () => {

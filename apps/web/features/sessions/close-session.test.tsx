@@ -66,9 +66,9 @@ const corrected: ClosingPreview = {
   champions: [second.teamId],
 }
 
-function Closing() {
+function Closing({ block }: { block?: string }) {
   const { data } = useQuery(sessionQuery(SLUG, session.id))
-  return data ? <CloseSession slug={SLUG} session={data} role="admin" accountId={ACCOUNT.user.id} /> : null
+  return data ? <CloseSession slug={SLUG} session={data} role="admin" accountId={ACCOUNT.user.id} closingBlock={block} /> : null
 }
 
 /** The question over the first ranking, in an API that only closes with the one that it has now. */

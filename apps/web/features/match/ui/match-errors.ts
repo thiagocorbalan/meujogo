@@ -2,6 +2,7 @@ import type { MatchRefusal } from "@meujogo/engines"
 import { CLOCK_FIELD_TEXTS, EVENT_FIELD_TEXTS, SUBSTITUTION_FIELD_TEXTS } from "@meujogo/shared"
 import { ApiError, isSessionOver } from "../../../lib/api-client"
 import { AccountChangedError, AccountNotConfirmedError } from "../../../lib/account-errors"
+import { NEEDS_INTERNET } from "../../connection/connection-view"
 import { COMMANDS_PENDING } from "../application/command-sender"
 import { CommandRefused, GatewayUnavailable, SignInRequired } from "../application/match-gateway"
 
@@ -44,7 +45,7 @@ export const REFUSAL_TEXTS: Record<MatchRefusal | RefusalOfApi | RefusalOfDevice
   too_many_events: "Essa partida já teve lances demais.",
   only_admin_before_time: "Só o admin pode encerrar antes.",
   forbidden: "Você não tem permissão para isso.",
-  [COMMANDS_PENDING]: "Precisa de internet para encerrar.",
+  [COMMANDS_PENDING]: NEEDS_INTERNET,
   voided_event: "Esse lance já foi mexido em outro aparelho.",
 }
 

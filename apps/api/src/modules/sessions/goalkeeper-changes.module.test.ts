@@ -102,15 +102,6 @@ describe("changing the goalkeeper in the match (RN-082)", () => {
     ])
   })
 
-  it("somebody of the line without a replacement leaves the team one short", async () => {
-    await match.changeGoalkeeper(match.player(0, 0), CHANGE, {
-      outPlayerId: keeper,
-    })
-    expect(sideA()).toEqual({ goal: [match.player(0, 0)], line: 2 })
-    await winning()
-    expect(savedGoals()).toEqual([expect.objectContaining({ playerId: rival })])
-  })
-
   it("changes the match and nothing of the session, also when undone", async () => {
     const { answers, members, setups } = structuredClone(night.store.tables)
     const improvised = match.player(2, 0)
@@ -141,6 +132,49 @@ describe("changing the goalkeeper in the match (RN-082)", () => {
       match.changeGoalkeeper(spare, CHANGE, change)
     ).resolves.toMatchObject({ status, body: { code } })
     expect(night.store.tables).toEqual(before)
+  })
+})
+
+describe("the goal after a match that ended with somebody improvised", () => {
+  const improvise = (outPlayerId: string) =>
+    match.changeGoalkeeper(match.player(0, 0), SECOND, { outPlayerId })
+  const inTheGoals = () => savedGoals()?.map(({ playerId }) => playerId)
+
+  it("goes back to who left it", async () => {
+    await improvise(keeper)
+    await winning()
+    expect(savedGoals()).toMatchObject([
+      { slot: { side: "a" }, playerId: keeper },
+      { slot: { side: "b" }, playerId: rival },
+    ])
+  })
+
+  it("goes back to the last of the goalkeepers who can still be there", async () => {
+    await match.changeGoalkeeper(spare, CHANGE, { outPlayerId: keeper })
+    await improvise(spare)
+    const declined = { status: "declined" }
+    const url = `/attendance/${spare}`
+    const { status } = await night.send("mila", "PUT", url, declined)
+    expect(status).toBe(200)
+    await winning()
+    expect(inTheGoals()).toEqual([keeper, rival])
+  })
+
+  it("stays empty when that one is in the other goal", async () => {
+    await improvise(keeper)
+    const { status } = await match.changeGoalkeeper(keeper, CHANGE, {
+      ...{ slot: { side: "b" }, outPlayerId: rival },
+    })
+    expect(status).toBe(200)
+    await winning()
+    expect(savedGoals()).toEqual([{ slot: { side: "b" }, playerId: keeper }])
+  })
+
+  it("stays empty when that one got hurt", async () => {
+    await match.substitute(keeper, undefined, CHANGE, { reason: "injury" })
+    await match.changeGoalkeeper(match.player(0, 0), SECOND)
+    await winning()
+    expect(inTheGoals()).toEqual([rival])
   })
 })
 

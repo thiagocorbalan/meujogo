@@ -25,15 +25,13 @@ export class MatchCloser {
     { session, match, endedAt, roster }: MatchToClose
   ): Promise<void> {
     const clock = toClock(match)
-    const present = (await this.reader.listParticipations(ref)).filter(
-      ({ leftAtS }) => leftAtS === null
-    )
+    const participations = await this.reader.listParticipations(ref)
     await this.closePause(ref, clock, endedAt)
     await this.writer.closeParticipations(ref, playedSeconds(clock, endedAt))
     const { teamAId, teamBId } = match
     await this.goalkeepers.keepAfter(ref, {
       teams: { teamAId, teamBId },
-      ...{ config: session.config, roster, present },
+      ...{ config: session.config, roster, participations },
     })
   }
 

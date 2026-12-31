@@ -140,6 +140,8 @@ describe("who leaves and who comes in", () => {
       .filter(({ position }) => position === "goalkeeper")
       .map(({ id }) => id)
     const [waiting] = night.membersOf(String(store.tables.teams[2]?.id))
+    const spare = night.register("Spare", { position: "goalkeeper" })
+    night.answered(spare, "confirmed")
     const change = {
       ...{ method: "POST", path: "/goalkeeper-changes", matchId },
       body: {
@@ -160,7 +162,7 @@ describe("who leaves and who comes in", () => {
       ...change,
       body: {
         ...{ clientEventId: eventIdOf(2), slot: { side: "b" } },
-        ...{ outPlayerId: second, inPlayerId: first },
+        ...{ outPlayerId: second, inPlayerId: spare },
         nextMatch: { teamAId, teamBId },
       },
       changes: ["teams", "match"],

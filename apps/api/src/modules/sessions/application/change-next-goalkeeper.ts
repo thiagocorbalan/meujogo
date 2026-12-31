@@ -136,7 +136,6 @@ function assignmentsAfter(
     match: nextMatch,
     players: situations,
     replacementId: replacementPlayerId,
-    isMatchRunning: false,
   })
   if (!outcome.accepted) throw errorOf(GOALKEEPER_REFUSALS[outcome.refusal])
   // The match does not start with a goalkeeper who left the line without anybody.

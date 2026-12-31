@@ -38,7 +38,6 @@ function change(
     assignments: [KEEPER_1_ON_A, KEEPER_2_ON_B],
     slot: SIDE_A,
     outPlayerId: "keeper1",
-    isMatchRunning: true,
     ...overrides,
   })
 }
@@ -100,6 +99,7 @@ describe("changeGoalkeeper", () => {
       outPlayerId: "red1",
       inPlayerId: "red2",
       replacementId: "red1",
+      freedForTheLine: "red1",
     }
 
     it("lets who leaves the goal take the line", () => {
@@ -113,7 +113,7 @@ describe("changeGoalkeeper", () => {
     })
 
     it.each([
-      ["without a running match", { isMatchRunning: false }],
+      ["when nobody is freed for it", { freedForTheLine: undefined }],
       ["of who comes from a waiting team", { inPlayerId: "green1" }],
       ["for another player of the line", { replacementId: "blue1" }],
     ])("does not have that line %s", (_case, input) => {
@@ -281,7 +281,8 @@ describe("changeGoalkeeper", () => {
             assignments,
             slot,
             outPlayerId: someoneLeaving(random, assignments, slot),
-            isMatchRunning: random.below(2) === 0,
+            freedForTheLine:
+              random.below(2) === 0 ? pick(random, EVERYONE).id : undefined,
             inPlayerId: pick(random, EVERYONE).id,
             replacementId:
               random.below(2) === 0 ? pick(random, EVERYONE).id : undefined,

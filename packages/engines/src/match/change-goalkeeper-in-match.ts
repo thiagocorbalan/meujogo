@@ -82,7 +82,7 @@ function changeAt(
       sessionPlayerOf(playerId, { stays, teams, squad })
     ),
     replacementId: replacementPlayerId,
-    isMatchRunning: true,
+    freedForTheLine: outPlayerId,
   })
   if (!outcome.accepted) {
     return { accepted: false, refusal: GOALKEEPER_REFUSALS[outcome.refusal] }

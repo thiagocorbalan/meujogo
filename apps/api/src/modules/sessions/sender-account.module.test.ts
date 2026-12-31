@@ -54,6 +54,27 @@ const COMMANDS: readonly Send[] = [
   ["DELETE", inMatch(`/events/last?clientEventId=${GOAL}`), () => undefined],
   [
     "POST",
+    inMatch("/events/late"),
+    () => ({
+      ...{ type: "own_goal", clientEventId: NEW, playerId: match.player(0) },
+      minuteS: 30,
+    }),
+  ],
+  [
+    "PATCH",
+    inMatch(`/events/${GOAL}`),
+    () => ({
+      ...{ type: "own_goal", clientEventId: NEW, playerId: match.player(0) },
+    }),
+  ],
+  ["DELETE", inMatch(`/events/${GOAL}`), () => undefined],
+  [
+    "POST",
+    inMatch("/tiebreak"),
+    () => ({ action: "cancel", endedAt: at(60).toISOString() }),
+  ],
+  [
+    "POST",
     inMatch("/substitutions"),
     () => ({
       ...{ clientEventId: NEW, outPlayerId: match.player(0) },

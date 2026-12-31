@@ -646,15 +646,11 @@ describe("AppModule admin routes (RN-191)", () => {
 
 /** What changes a session and never waits in a device to be sent. */
 const SENT_AT_ONCE = [
-  "DELETE /matches/:matchId/events/:eventId",
-  "PATCH /matches/:matchId/events/:eventId",
   "POST /cancel",
   "POST /close",
   "POST /draw/preview",
   "POST /matches",
-  "POST /matches/:matchId/events/late",
   "POST /matches/:matchId/rotation",
-  "POST /matches/:matchId/tiebreak",
   "POST /queue/promote",
   "POST /reopen",
   "POST /substitutions",

@@ -298,6 +298,21 @@ test("the assist that is being given from the timeline is not lost with the end"
   await waitFor(() => expect(navigation.replace.mock.calls).toEqual([[NEXT]]))
 })
 
+test("the question of the draw waits for the assist that is being given from the timeline", async () => {
+  address.search = "tab=timeline"
+  const goals = [goalOf(1, PLAYERS.ANA), goalOf(2, PLAYERS.CAIO)]
+  const api = await openMatch(matchWith(goals, { number: 1 }))
+  fireEvent.click(await screen.findByRole("button", { name: "Completar assistência: Gol de Ana" }))
+  await screen.findByRole("dialog", { name: "Assistência de?" })
+  await changeElsewhere(api, matchWith(goals, { number: 1, status: "awaiting_tiebreak", endedAt: ENDED.endedAt, endedBy: byPedro }))
+  await screen.findByText("A partida foi encerrada por Pedro.")
+  expect(screen.getByRole("dialog", { name: "Assistência de?" })).toBeDefined()
+  expect(question()).toBeNull()
+
+  fireEvent.click(button("Fechar"))
+  expect(await screen.findByRole("dialog", { name: QUESTION })).toBeDefined()
+})
+
 describe("a match that somebody else ended", () => {
   test.each([
     ["with who did it", byPedro, "A partida foi encerrada por Pedro."],

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { teamDefendedBy } from "@meujogo/engines"
+import { originOf, teamDefendedBy } from "@meujogo/engines"
 import type { AttendancePlayer } from "@meujogo/shared"
 import type { PickerSection } from "@meujogo/ui/components/mj/player-picker"
 import { QuestionSheet } from "../../forms/question-sheet"
@@ -72,6 +72,7 @@ export function SubstitutionSheet({ place, email, squad: known, isOpen, match, t
           {...steps}
           onDraft={setDraft}
           typesFor={typesFor}
+          isComingBack={(playerId) => isOfTeamOnField(match, squad, playerId)}
           isSaving={false}
           onSubmit={(exchange) => {
             // The sheet can still be tapped on its way out.
@@ -186,6 +187,10 @@ function lineSections({ match, squad, teams }: Night, players: readonly Attendan
 
 function outsideOf(match: ReceivedMatch, squad: NightSquad) {
   return { squad: squadOf(squad, match), players: squad.players, field: fieldOf(match) }
+}
+
+function isOfTeamOnField(match: ReceivedMatch, squad: NightSquad, playerId: string): boolean {
+  return originOf(squadOf(squad, match), playerId, fieldOf(match))?.from === "team_on_field"
 }
 
 function fieldOf({ teams: { a, b } }: ReceivedMatch) {

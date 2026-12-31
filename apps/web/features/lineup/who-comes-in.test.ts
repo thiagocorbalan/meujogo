@@ -32,8 +32,9 @@ function sectionsOf(players: AttendancePlayer[], { field = null, isOut = () => t
   )
 }
 
-test("who comes in is by where they are: the queue in order, the teams that wait and the group", () => {
+test("who comes in is by where they are: the teams that play, the queue in order, the teams that wait and the group", () => {
   expect(sectionsOf(everybody, { field: { teamAId: yellow, teamBId: red } })).toEqual({
+    "Do time": ["Ana", "Caio"],
     "Na fila": ["Hugo", "Gil"],
     "Times esperando": ["Eva, Time Preto"],
     "Do grupo": ["Ivo"],
@@ -45,6 +46,7 @@ test("between two matches every team waits, but the one that is left out", () =>
   const sections = sectionsOf(everybody, { isOut: ({ teamId }) => teamId !== red })
 
   expect(sections["Times esperando"]).toEqual(["Ana, Time Amarelo", "Eva, Time Preto"])
+  expect(sections).not.toHaveProperty("Do time")
 })
 
 test("who left the group comes in from nowhere, whatever place they still have", () => {

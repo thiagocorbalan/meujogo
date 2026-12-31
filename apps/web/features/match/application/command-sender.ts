@@ -1,18 +1,10 @@
-import type { MatchCommand } from "@meujogo/engines"
 import type { DeviceMoment } from "../../../lib/server-clock"
 import { isVoided } from "./build-match-view"
-import { resumeOf } from "./command-of"
-import type { CommandQueue, GivenCommand, QueuedCommand, QueuedCommands, RejectedCommand } from "./command-queue"
-import {
-  CommandRefused,
-  GatewayUnavailable,
-  SignInRequired,
-  type GatewayCommand,
-  type MatchGateway,
-  type ReceivedMatch,
-} from "./match-gateway"
-import { openPauseOf } from "./match-time"
-import { dependentsOf, dependsOn, isExpired, isForgettable } from "./queue-rules"
+import { createCommandDelivery } from "./command-delivery"
+import type { CommandQueue, GivenCommand, QueuedCommand, QueuedCommands } from "./command-queue"
+import { CommandRefused, GatewayUnavailable, SignInRequired, type MatchGateway, type ReceivedMatch } from "./match-gateway"
+import { dependentsOf, isExpired, isForgettable } from "./queue-rules"
+import { createRefusedCommands, type RefusedCommandsOptions } from "./refused-commands"
 
 const FIRST_WAIT_MS = 2_000
 const LONGEST_WAIT_MS = 60_000
@@ -23,19 +15,10 @@ export const EXPIRED = "expired"
 /** The end was asked with something of the score still without an answer. */
 export const COMMANDS_PENDING = "commands_pending"
 
-/** What the answer about a pause that nobody else knows can be. The API says the same of any request that it cannot take. */
-const PAUSE_REFUSALS: readonly string[] = ["unknown_pause", "validation_failed", "invalid_match_request"]
-
 export type Settlement =
   /** Without a match when it was another tab that sent it. */
   | { readonly isDone: true; readonly match: ReceivedMatch | null }
   | { readonly isDone: false; readonly error: unknown }
-
-/** Everything that did not go in for the same reason. */
-export type Rejection = {
-  readonly error: CommandRefused
-  readonly commands: readonly RejectedCommand[]
-}
 
 /** The first of them did not go, and the others wait behind it. */
 export type SendingStop = {
@@ -56,8 +39,7 @@ export type CommandSenderOptions = {
   canSend: () => boolean
   /** The device could not keep it, so it was never sent. */
   onNotKept: (given: GivenCommand) => void
-  /** Whether the person was told. Otherwise it is asked again later, also after the app was closed. */
-  onRejected: (rejection: Rejection) => Promise<boolean>
+  onRejected: RefusedCommandsOptions["onRejected"]
   onStopped: (stop: SendingStop) => void
   /** There is nothing left to send, after a stop. */
   onSent: () => void
@@ -68,18 +50,14 @@ export type CommandSender = ReturnType<typeof createCommandSender>
 /** Keeps each command on the device and sends one at a time, in the order they were given, for as long as it takes. */
 export function createCommandSender(options: CommandSenderOptions) {
   const { gateway, queue, now, storeMatch, reread, canSend, onNotKept, onRejected, onStopped, onSent } = options
+  const { answerTo, deliver } = createCommandDelivery(gateway)
+  const refused = createRefusedCommands({ queue, now, onRejected })
   const listeners = new Set<() => void>()
   let pending: readonly GivenCommand[] = []
   let kept: readonly QueuedCommand[] = []
   const unkept = new Set<GivenCommand>()
   /** With an answer, even if the device could not take them out of the queue yet. */
   const answered = new Set<number>()
-  /** Never went in, and takes along what was given about it. */
-  const lost: MatchCommand[] = []
-  /** The device could not write down that they were rejected. */
-  let unwritten: readonly RejectedCommand[] = []
-  const refusals = new Map<number, CommandRefused>()
-  const telling = new Set<number>()
   const waiting = new Map<number, (settlement: Settlement) => void>()
   let lastTurn: Promise<unknown> = Promise.resolve()
   let isAsked = false
@@ -108,7 +86,7 @@ export function createCommandSender(options: CommandSenderOptions) {
         },
         (error: unknown) => {
           unkept.delete(given)
-          lost.push(given.command)
+          refused.lose(given.command)
           publish()
           resolve({ isDone: false, error })
           onNotKept(given)
@@ -173,7 +151,7 @@ export function createCommandSender(options: CommandSenderOptions) {
       onStopped({ error, pending, isRepeated: isRepeated && pending.length === toldPending })
       toldPending = pending.length
     }
-    await tellRejected().catch(() => {})
+    if (canSend()) await refused.tell().catch(() => {})
   }
 
   function tryLater(): void {
@@ -192,8 +170,8 @@ export function createCommandSender(options: CommandSenderOptions) {
       const old = left.find((one) => isExpired(one, wallMs))
       if (old && isForgettable(old, wallMs)) await settle([old, ...dependentsOf(left, old)], { isDone: false, error: new CommandRefused(EXPIRED) })
       else if (old) await reject(old, new CommandRefused(EXPIRED), left)
-      else if (lost.some((other) => dependsOn(next.command, other))) await settle([next], { isDone: false, error: new CommandRefused("not_found") })
-      else await deliver(next, left)
+      else if (refused.isLost(next.command)) await settle([next], { isDone: false, error: new CommandRefused("not_found") })
+      else await sendOne(next, left)
     }
   }
 
@@ -201,9 +179,9 @@ export function createCommandSender(options: CommandSenderOptions) {
     return (await refresh()).pending.filter(({ key }) => !answered.has(key))
   }
 
-  async function deliver(one: QueuedCommand, left: readonly QueuedCommand[]): Promise<void> {
+  async function sendOne(one: QueuedCommand, left: readonly QueuedCommand[]): Promise<void> {
     try {
-      const match = await (one.command.type === "resume" ? resume(one.command, one.givenAtMs) : answerTo(one.command))
+      const match = await deliver(one)
       await storeMatch(match)
       // The server takes a repeated event as done, also when another device voided it after the try that got no answer.
       if (isVoided(one.command, match)) throw new CommandRefused("voided_event")
@@ -214,27 +192,6 @@ export function createCommandSender(options: CommandSenderOptions) {
     }
   }
 
-  async function answerTo(command: GatewayCommand): Promise<ReceivedMatch> {
-    const result = await gateway.send(command)
-    if (result.status === "rejected") throw new CommandRefused(result.code, result.message, result.cause)
-    return result.match
-  }
-
-  /** The pause of this device may have lost to one that was already open, and then it is that one that ends. */
-  async function resume(command: Extract<MatchCommand, { type: "resume" }>, givenAtMs: number): Promise<ReceivedMatch> {
-    try {
-      return await answerTo(command)
-    } catch (error) {
-      if (!(error instanceof CommandRefused) || !PAUSE_REFUSALS.includes(error.code)) throw error
-      const match = await gateway.load()
-      if (!match || match.pauses.some(({ clientEventId }) => clientEventId === command.clientEventId)) throw error
-      const open = openPauseOf(match)
-      // Whoever paused after this tap did not see the match go on because of it.
-      const ended = open && Date.parse(open.pausedAt) <= givenAtMs ? resumeOf(match, givenAtMs) : null
-      return ended ? answerTo(ended) : match
-    }
-  }
-
   async function settle(ones: readonly QueuedCommand[], settlement: Settlement): Promise<void> {
     leaveScreen(ones, settlement)
     await takeOut(ones.map(({ key }) => key))
@@ -242,16 +199,9 @@ export function createCommandSender(options: CommandSenderOptions) {
 
   async function reject(one: QueuedCommand, error: CommandRefused, left: readonly QueuedCommand[]): Promise<void> {
     const dependents = dependentsOf(left, one)
-    lost.push(one.command)
-    refusals.set(one.key, error)
     leaveScreen([one, ...dependents], { isDone: false, error })
-    try {
-      const keys = dependents.map(({ key }) => key)
-      await queue.reject(one.key, error.code, keys)
-      forget([one.key, ...keys])
-    } catch {
-      unwritten = [...unwritten, { ...one, code: error.code }]
-    }
+    const keys = dependents.map(({ key }) => key)
+    if (await refused.add(one, error, keys)) forget([one.key, ...keys])
   }
 
   function leaveScreen(ones: readonly QueuedCommand[], settlement: Settlement): void {
@@ -296,32 +246,6 @@ export function createCommandSender(options: CommandSenderOptions) {
     const isSentThere = kept.some(({ key }) => !answered.has(key) && !left.some((one) => one.key === key))
     if (isSentThere) await reread().catch(() => {})
     await refresh()
-  }
-
-  async function tellRejected(): Promise<void> {
-    if (!canSend()) return
-    const { rejected } = await queue.read()
-    const { wallMs } = now()
-    const old = rejected.filter((one) => isForgettable(one, wallMs)).map(({ key }) => key)
-    if (old.length > 0) await queue.dismissRejected(old)
-    const untold = [...rejected, ...unwritten].filter(({ key }) => !old.includes(key) && !telling.has(key))
-    for (const code of new Set(untold.map((one) => one.code))) {
-      const commands = untold.filter((one) => one.code === code)
-      const error = commands.map(({ key }) => refusals.get(key)).find((known) => known !== undefined) ?? new CommandRefused(code)
-      void tell({ error, commands }).catch(() => {})
-    }
-  }
-
-  async function tell(rejection: Rejection): Promise<void> {
-    const keys = rejection.commands.map(({ key }) => key)
-    keys.forEach((key) => telling.add(key))
-    try {
-      if (!(await onRejected(rejection))) return
-      unwritten = unwritten.filter(({ key }) => !keys.includes(key))
-      await queue.dismissRejected(keys)
-    } finally {
-      keys.forEach((key) => telling.delete(key))
-    }
   }
 
   return {

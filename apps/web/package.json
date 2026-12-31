@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "turbo run build --filter=@meujogo/web^... --output-logs=errors-only && next dev -p 8080",
-    "build": "next build && node worker/write-worker.ts",
+    "build": "mkdir -p public && cp worker/removal-worker.js public/sw.js && next build && node worker/write-worker.ts",
     "start": "next start -p 8080",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",

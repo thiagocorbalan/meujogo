@@ -1,9 +1,9 @@
 // @vitest-environment node
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
-import { buildWorker } from "./build-worker"
+import { buildShellWorker } from "./build-worker"
 import { sha256, startWorker } from "./testing"
 
 const HTML = "server/app/offline/match.html"
@@ -32,7 +32,7 @@ const BUILD = {
 const folders: string[] = []
 afterEach(() => folders.splice(0).forEach((folder) => rmSync(folder, { recursive: true })))
 
-function workerOf(changes: Record<string, string | null> = {}): string {
+function workerOf(changes: Record<string, string | null> = {}): string | null {
   const folder = mkdtempSync(join(tmpdir(), "worker-"))
   folders.push(folder)
   for (const [file, text] of Object.entries({ ...BUILD, ...changes })) {
@@ -40,11 +40,11 @@ function workerOf(changes: Record<string, string | null> = {}): string {
     mkdirSync(dirname(join(folder, file)), { recursive: true })
     writeFileSync(join(folder, file), text)
   }
-  return buildWorker(folder)
+  return buildShellWorker(folder)
 }
 
-async function requestsOf(source: string) {
-  const worker = startWorker(source, {})
+async function requestsOf(source: string | null) {
+  const worker = startWorker(source ?? "", {})
   await worker.install().catch(() => {})
   return Object.fromEntries(worker.sent.map(({ url, integrity }) => [new URL(url).pathname + new URL(url).search, integrity]))
 }
@@ -76,9 +76,23 @@ describe("with the shell on", () => {
     ])
   })
 
+  it("finds the files wherever Next puts them", async () => {
+    const immutable = (text: string) => text.replaceAll("static/chunks/", "static/immutable/chunks/")
+    const moved = Object.fromEntries(Object.entries(BUILD).flatMap(([file, text]) => [[file, null], [immutable(file), immutable(text)]]))
+
+    expect(Object.keys(await requestsOf(workerOf(moved))).sort()).toEqual([
+      "/_next/static/immutable/chunks/a.css",
+      "/_next/static/immutable/chunks/a.js",
+      "/_next/static/immutable/chunks/named-in-data.js",
+      "/_next/static/immutable/chunks/on-demand.js",
+      "/_next/static/media/a-s.p.1.woff2",
+      "/offline/match",
+    ])
+  })
+
   it("serves the shell with a policy that runs only its own scripts", async () => {
     const id = "33333333-3333-4333-8333-333333333333"
-    const worker = startWorker(workerOf(), {})
+    const worker = startWorker(workerOf() ?? "", {})
     worker.caches.open = () => Promise.resolve({ match: () => Promise.resolve(new Response(PAGE)) } as never)
     const shell = await worker.ask(`/g/racha/sessions/${id}/matches/${id}`, { mode: "navigate" })
     const policy = shell?.headers.get("Content-Security-Policy")
@@ -90,7 +104,7 @@ describe("with the shell on", () => {
 
   it("is another worker when any file changes, and the same one when none does", () => {
     const first = workerOf()
-    const versionOf = (source: string) => /VERSION = "(\w+)"/.exec(source)?.[1]
+    const versionOf = (source: string | null) => /VERSION = "(\w+)"/.exec(source ?? "")?.[1]
 
     expect(workerOf()).toBe(first)
     expect(versionOf(workerOf({ "static/chunks/a.css": "p{color:red}" }))).not.toBe(versionOf(first))
@@ -100,6 +114,9 @@ describe("with the shell on", () => {
     [{ "static/chunks/a.css": null }, "/_next/static/chunks/a.css"],
     [{ [HTML]: null }, "server/app/offline/match.html"],
     [{ [HTML]: "<p>nothing</p>" }, "names no script"],
+    [{ [HTML]: PAGE.replace("/_next/static/chunks/a.js", "/assets/a.js") }, "/assets/a.js"],
+    [{ [HTML]: PAGE.replace("/_next/static/chunks/a.css", "https://cdn.example/_next/static/chunks/a.css") }, "https://cdn.example"],
+    [{ [HTML]: PAGE.replace("a.css", "a.wasm"), "static/chunks/a.wasm": "0" }, "a.wasm"],
   ])("stops the build when %j", (changes, reason) => {
     expect(() => workerOf(changes)).toThrow(reason)
   })
@@ -108,8 +125,8 @@ describe("with the shell on", () => {
 describe("the switch", () => {
   const settings = (env: object) => ({ "required-server-files.json": JSON.stringify({ config: { env } }) })
 
-  it("off, gives the worker that removes the other one, whatever the build has", () => {
-    expect(workerOf({ ...settings({ OFFLINE_SHELL: "off" }), [HTML]: null })).toBe(readFileSync("worker/removal-worker.js", "utf8"))
+  it("off, there is no worker of the shell, whatever the build has", () => {
+    expect(workerOf({ ...settings({ OFFLINE_SHELL: "off" }), [HTML]: null })).toBeNull()
   })
 
   it("stops the build when Next did not say how it was built", () => {

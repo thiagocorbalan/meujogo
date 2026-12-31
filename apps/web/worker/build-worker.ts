@@ -1,16 +1,18 @@
 import { createHash } from "node:crypto"
 import { existsSync, readFileSync } from "node:fs"
-import { join } from "node:path"
+import { extname, join } from "node:path"
 import { shellSecurityPolicy } from "../lib/csp.ts"
 
-type KeptFile = { url: string; hash: string }
-type Shell = KeptFile & { headers: Record<string, string> }
+type KeptFile = { url: string; hash: string; kind: string }
+type Shell = { url: string; hash: string; headers: Record<string, string> }
 
 const SHELL_URL = "/offline/match"
+/** The second half of the type that a server gives to each file. */
+const KINDS: Record<string, string> = { ".js": "javascript", ".css": "css", ".woff2": "woff2" }
 
-/** The text of `/sw.js` for what `next build` left in `buildDir`. */
-export function buildWorker(buildDir: string): string {
-  if (!isShellOn(buildDir)) return readFileSync(join(import.meta.dirname, "removal-worker.js"), "utf8")
+/** The text of the worker for what `next build` left in `buildDir`, or nothing when it was made with the shell off. */
+export function buildShellWorker(buildDir: string): string | null {
+  if (!isShellOn(buildDir)) return null
 
   const html = readBuilt(buildDir, `server/app${SHELL_URL}.html`).toString()
   const policy = shellSecurityPolicy(inlineScriptsOf(html).map((script) => `'sha256-${sha256(script)}'`))
@@ -44,6 +46,8 @@ function isShellOn(buildDir: string): boolean {
 function filesOf(html: string, buildDir: string): KeptFile[] {
   // A browser that runs workers never asks for the scripts marked `noModule`.
   const used = html.replaceAll(/<script[^>]* noModule=""><\/script>/g, "")
+  const elsewhere = addressesIn(used).find((url) => !url.startsWith("/_next/static/"))
+  if (elsewhere) throw new Error(`The page ${SHELL_URL} uses ${elsewhere}, which is not where the worker looks for files.`)
   const urls = new Set(used.match(/\/_next\/static\/[^"\\]+/g))
   if (urls.size === 0) throw new Error(`The page ${SHELL_URL} names no script or style, so its files cannot be listed.`)
   const [deployment = ""] = /\?dpl=[^"\\]+/.exec(used) ?? []
@@ -52,11 +56,19 @@ function filesOf(html: string, buildDir: string): KeptFile[] {
   // The set grows while it is read: a script names, without the `/_next/`, the ones that it loads on demand.
   for (const url of urls) {
     const path = url.replace(/\?.*/, "")
+    const kind = KINDS[extname(path)]
+    if (!kind) throw new Error(`The page ${SHELL_URL} uses ${url}, a kind of file that the worker does not know.`)
     const data = readBuilt(buildDir, path.replace("/_next/", ""), url)
-    files.push({ url, hash: sha256(data) })
-    for (const [chunk] of data.toString().matchAll(/\bstatic\/chunks\/[\w.~-]+\.(?:js|css)\b/g)) urls.add(`/_next/${chunk}${deployment}`)
+    files.push({ url, hash: sha256(data), kind })
+    for (const [file] of data.toString().matchAll(/\bstatic\/[\w./~-]+\.(?:js|css)\b/g)) urls.add(`/_next/${file}${deployment}`)
   }
   return files.sort((a, b) => (a.url < b.url ? -1 : 1))
+}
+
+/** Of the scripts, styles and fonts that the page itself asks for. The icons of the tab are left to the browser. */
+function addressesIn(html: string): string[] {
+  const tags = html.match(/<script[^>]* src="[^"]*"|<link [^>]*rel="(?:stylesheet|preload)"[^>]*>/g) ?? []
+  return tags.flatMap((tag) => / (?:src|href)="([^"]*)"/.exec(tag)?.[1] ?? [])
 }
 
 function inlineScriptsOf(html: string): string[] {

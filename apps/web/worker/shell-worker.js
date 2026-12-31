@@ -38,7 +38,14 @@ async function shellOrError() {
 }
 
 async function keptOrNetwork(file, request) {
-  return (await keptCopyOf(file).catch(() => null)) ?? fetch(request)
+  const kept = await keptCopyOf(file).catch(() => null)
+  return kept && isUsable(kept, file) ? kept : fetch(request)
+}
+
+/** With the right bytes, but another status or type, the page would refuse the file even with network. */
+function isUsable({ status, headers }, { kind }) {
+  const type = new RegExp(`^(text|application|font)/${kind}(; ?charset=utf-8)?$`, "i")
+  return status === 200 && type.test(headers.get("Content-Type") ?? "")
 }
 
 /** Any script of the site can write to the cache, so only what has the bytes that the build listed is taken from it. */

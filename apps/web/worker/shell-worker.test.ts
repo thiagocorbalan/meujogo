@@ -13,14 +13,14 @@ const POLICY = "default-src 'none'"
 function published() {
   const source = shellWorker(
     [
-      { url: SCRIPT, hash: sha256("run()") },
-      { url: STYLE, hash: sha256("p{}") },
+      { url: SCRIPT, hash: sha256("run()"), kind: "javascript" },
+      { url: STYLE, hash: sha256("p{}"), kind: "css" },
     ],
     { url: "/offline/match", hash: sha256(SHELL), headers: { "Content-Type": "text/html", "Content-Security-Policy": POLICY } }
   )
   return startWorker(source, {
     [SCRIPT]: () => new Response("run()", { headers: { "Content-Type": "text/javascript" } }),
-    [STYLE]: () => new Response("p{}"),
+    [STYLE]: () => new Response("p{}", { headers: { "Content-Type": "text/css" } }),
     "/offline/match": () => new Response(SHELL),
   })
 }
@@ -112,6 +112,30 @@ describe("a file of the build", () => {
     goOffline(worker)
 
     await expect(worker.ask(SCRIPT)).rejects.toThrow("Failed to fetch")
+  })
+
+  it.each([
+    ["the status of an error", { status: 404, headers: { "Content-Type": "text/javascript" } }],
+    ["the type of another kind of file", { headers: { "Content-Type": "text/css" } }],
+    ["another charset", { headers: { "Content-Type": "text/javascript; charset=utf-16" } }],
+  ])("comes from the network when the bytes were kept with %s", async (_, init) => {
+    const worker = await installed()
+    const cache = await worker.caches.open(await cacheNameOf(worker))
+    await cache.put(SCRIPT, new Response("run()", init))
+    const response = await worker.ask(SCRIPT)
+
+    expect(worker.sent).toHaveLength(1)
+    expect(response?.status).toBe(200)
+    expect(response?.headers.get("Content-Type")).toBe("text/javascript")
+  })
+
+  it.each(["text/javascript", "application/javascript; charset=UTF-8"])("comes from what was kept when the server calls it %s", async (type) => {
+    const worker = published()
+    worker.server[SCRIPT] = () => new Response("run()", { headers: { "Content-Type": type } })
+    await worker.install()
+    goOffline(worker)
+
+    expect(await (await worker.ask(SCRIPT))?.text()).toBe("run()")
   })
 
   it("comes from the network when the storage cannot be read", async () => {

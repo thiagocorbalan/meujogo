@@ -40,7 +40,7 @@ type LiveMatchProps = {
   | {
       view: OpenMatchView<InSession>
       /** Where the match is, and who opened it. */
-      source: { place: MatchPlace; email: string; night: OpenNight }
+      source: { place: MatchPlace; accountId: string; night: OpenNight }
     }
   | { view: OpenMatchView<OnItsOwn>; source?: undefined }
 )
@@ -157,7 +157,7 @@ export function LiveMatch({
             key={sheet.number}
             isOpen={sheet.isOpen}
             place={source.place}
-            email={source.email}
+            accountId={source.accountId}
             match={match}
             teams={night.teams}
             squad={view.squad}

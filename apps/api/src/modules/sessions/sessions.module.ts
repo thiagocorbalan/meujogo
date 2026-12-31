@@ -25,6 +25,7 @@ import { ChangeLineup } from "./application/change-lineup.js"
 import { ChangeMatchClock } from "./application/change-match-clock.js"
 import { ChangeNextGoalkeeper } from "./application/change-next-goalkeeper.js"
 import { ChooseQueueTeam } from "./application/choose-queue-team.js"
+import { ClockWriter } from "./application/clock-writer.js"
 import { CloseSession } from "./application/close-session.js"
 import { CorrectEvent } from "./application/correct-event.js"
 import { CorrectedResult } from "./application/corrected-result.js"
@@ -643,14 +644,27 @@ const matchUseCases: Provider[] = [
       new MatchGoalkeepers(reader, writer),
   },
   {
+    provide: ClockWriter,
+    inject: [MATCH_WRITER, MATCH_EVENT_WRITER],
+    useFactory: (matches: MatchWriter, events: MatchEventWriter) =>
+      new ClockWriter(matches, events),
+  },
+  {
     provide: MatchCloser,
-    inject: [MATCH_READER, MATCH_WRITER, MatchGoalkeepers, MATCH_EVENT_READER],
+    inject: [
+      MATCH_READER,
+      MATCH_WRITER,
+      MatchGoalkeepers,
+      MATCH_EVENT_READER,
+      ClockWriter,
+    ],
     useFactory: (
       reader: MatchReader,
       writer: MatchWriter,
       goalkeepers: MatchGoalkeepers,
-      events: MatchEventReader
-    ) => new MatchCloser(reader, writer, goalkeepers, events),
+      events: MatchEventReader,
+      clocks: ClockWriter
+    ) => new MatchCloser(reader, writer, goalkeepers, events, clocks),
   },
   {
     provide: StartMatch,
@@ -705,13 +719,13 @@ const matchUseCases: Provider[] = [
     inject: [
       SessionTransactionRunner,
       LockedMatchLoader,
-      MATCH_WRITER,
+      ClockWriter,
       LIVE_UPDATES,
     ],
     useFactory: (
       transactions: TransactionRunner,
       matches: LockedMatchLoader,
-      writer: MatchWriter,
+      writer: ClockWriter,
       updates: LiveUpdates
     ) => new ChangeMatchClock(transactions, matches, writer, updates),
   },

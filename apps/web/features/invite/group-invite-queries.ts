@@ -29,15 +29,15 @@ export function groupInviteQuery(slug: string) {
 }
 
 /** Makes a link in the place of `replaced`, which stops working. */
-export function useCreateInvite(slug: string, email: string) {
+export function useCreateInvite(slug: string, accountId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: groupInviteKey(slug),
     mutationFn: async (replaced: string | null) => {
-      const confirm = () => confirmAccount(queryClient, email, "O link não foi gerado.")
+      const confirm = () => confirmAccount(queryClient, accountId, "O link não foi gerado.")
       await confirm()
       const invite = await createInvite(slug, replaced, confirm)
-      if (!isStillSignedIn(queryClient, email)) return
+      if (!isStillSignedIn(queryClient, accountId)) return
       // A read from before the new link could still arrive and bring the old one back.
       await queryClient.cancelQueries({ queryKey: groupInviteKey(slug) })
       queryClient.setQueryData(groupInviteQuery(slug).queryKey, invite)
@@ -52,7 +52,7 @@ export function isCreatingInvite(queryClient: QueryClient, slug: string): boolea
   return queryClient.isMutating({ mutationKey: groupInviteKey(slug) }) > 0
 }
 
-async function createInvite(slug: string, replaced: string | null, confirm: () => Promise<void>): Promise<Invite> {
+async function createInvite(slug: string, replaced: string | null, confirm: () => Promise<unknown>): Promise<Invite> {
   if (replaced === null) {
     // Another admin can have made one since, and maybe has already sent it.
     const existing = await readInvite(slug)

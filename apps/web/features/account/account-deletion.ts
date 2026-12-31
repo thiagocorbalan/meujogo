@@ -49,16 +49,16 @@ type Confirmation = {
 
 const DELETION_KEY = ["delete-account"]
 
-export function useAccountDeletion(email: string) {
+export function useAccountDeletion(accountId: string) {
   const queryClient = useQueryClient()
   /** The answer of a try was lost, so a missing session tells that it worked. */
   const mayBeDeleted = useRef(false)
 
   /** The callbacks can be of a later render, with the account that signed in since then. */
-  const onMutate = () => email
+  const onMutate = () => accountId
 
   // For the whole mutation, and not where it is called, because the new access takes the screen away.
-  function onError(error: Error, _input: unknown, sender = email) {
+  function onError(error: Error, _input: unknown, sender = accountId) {
     if (error instanceof AccountChangedError) {
       warnAccountChanged(mayBeDeleted.current ? MAYBE_DELETED_TEXT : NOTHING_DELETED_TEXT)
     } else if (isAnotherSignedIn(queryClient, sender)) {
@@ -76,14 +76,14 @@ export function useAccountDeletion(email: string) {
   }
 
   const reading = useMutation({
-    mutationFn: () => rereadAccount(queryClient, email),
+    mutationFn: () => rereadAccount(queryClient, accountId),
     networkMode: "always",
     onMutate,
     onError,
   })
   const deletion = useMutation({
     mutationKey: DELETION_KEY,
-    mutationFn: (confirmation: Confirmation) => deleteAccount(queryClient, email, confirmation, mayBeDeleted),
+    mutationFn: (confirmation: Confirmation) => deleteAccount(queryClient, accountId, confirmation, mayBeDeleted),
     networkMode: "always",
     onMutate,
     onSuccess: (_output, _confirmation, sender) => {
@@ -102,25 +102,25 @@ export function useAccountDeletion(email: string) {
 
 async function deleteAccount(
   client: QueryClient,
-  email: string,
+  accountId: string,
   { shown, isUpToDate }: Confirmation,
   mayBeDeleted: RefObject<boolean>
 ): Promise<void> {
-  await confirmAccount(client, email, null)
+  await confirmAccount(client, accountId, null)
   if (!isUpToDate) {
-    const latest = await rereadAccount(client, email)
+    const latest = await rereadAccount(client, accountId)
     if (!isSameDeletion(shown, latest)) throw new DeletionChangedError(latest)
   }
   try {
     await apiDelete("/me", requestFor(shown))
   } catch (error) {
     if (error instanceof ApiError && error.code === "account_deletion_changed") {
-      const latest = await rereadAccount(client, email).catch(unlessSessionChanged)
+      const latest = await rereadAccount(client, accountId).catch(unlessSessionChanged)
       throw new DeletionChangedError(latest, error.message)
     }
     if (!isOutcomeUnknown(error)) throw error
     mayBeDeleted.current = true
-    await confirmAccount(client, email, null).catch(unlessSessionChanged)
+    await confirmAccount(client, accountId, null).catch(unlessSessionChanged)
     throw new DeletionNotConfirmedError(error)
   }
 }
@@ -167,7 +167,7 @@ function deletionRefusedAs(error: unknown): AccountDeletion | null {
   return refusal.success ? { outcome: "must_transfer", groups: refusal.data.details.groups } : null
 }
 
-function storeRefusal(client: QueryClient, email: string, error: unknown): void {
+function storeRefusal(client: QueryClient, accountId: string, error: unknown): void {
   const deletion = deletionRefusedAs(error)
-  if (deletion) client.setQueryData(accountQuery(email).queryKey, (account) => account && { ...account, deletion })
+  if (deletion) client.setQueryData(accountQuery(accountId).queryKey, (account) => account && { ...account, deletion })
 }

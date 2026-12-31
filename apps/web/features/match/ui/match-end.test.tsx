@@ -91,7 +91,7 @@ describe("a first match that ended in a draw", () => {
     fireEvent.click(button("Confirmar"))
 
     await waitFor(() => expect(navigation.replace.mock.calls).toEqual([[NEXT]]))
-    expect(api.writes()).toEqual([{ route: TIEBREAK, body: { action: "advance", teamId: red.id, endedAt: ENDED.endedAt } }])
+    expect(api.writes()).toEqual([{ route: TIEBREAK, sender: ACCOUNT.user.id, body: { action: "advance", teamId: red.id, endedAt: ENDED.endedAt } }])
     expect(screen.queryByText(/foi encerrada/)).toBeNull()
   })
 
@@ -105,7 +105,7 @@ describe("a first match that ended in a draw", () => {
     await waitFor(() => expect(question()).toBeNull())
     expect(screen.getByRole("timer").textContent).toBe("07:01")
     expect(button("Marcar gol de Ana")).toBeDefined()
-    expect(api.writes()).toEqual([{ route: TIEBREAK, body: { action: "cancel", endedAt: ENDED.endedAt } }])
+    expect(api.writes()).toEqual([{ route: TIEBREAK, sender: ACCOUNT.user.id, body: { action: "cancel", endedAt: ENDED.endedAt } }])
     expect(navigation.replace).not.toHaveBeenCalled()
   })
 
@@ -237,6 +237,11 @@ describe("a first match that ended in a draw", () => {
   test.each([
     ["one that came back too many times", () => refusal(409, "too_many_reopenings", "Essa partida já voltou vezes demais. Escolha quem fica."), "Essa partida já voltou vezes demais. Escolha quem fica."],
     ["no connection", lost, "Sem conexão. Tenta de novo em instantes."],
+    [
+      "one for being of another account, when the same one is back",
+      () => refusal(409, "sender_changed", "Isso foi marcado com outra conta. Entre com ela para enviar."),
+      "Sem conexão. Tenta de novo em instantes.",
+    ],
   ])("keeps the question and the choice with %s", async (_, answer, text) => {
     const api = await openTied()
     api.handlers[TIEBREAK] = answer

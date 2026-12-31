@@ -25,7 +25,7 @@ const { groups } = groupListSchema.parse({
 })
 
 const signedOut: Access = { status: "signed_out" }
-const account = { name: "Rodrigo", email: "rodrigo@email.com", image: null }
+const account = { id: "u1", name: "Rodrigo", email: "rodrigo@email.com", image: null }
 const withGroups: Access = { status: "signed_in", account, groups }
 const withoutGroup: Access = { status: "signed_in", account, groups: [] }
 

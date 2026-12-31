@@ -11,7 +11,7 @@ import type { OpenMatchView } from "./use-open-match"
 type CorrectableTimelineProps = Pick<ComponentProps<typeof TimelineTab>, "canComplete" | "onComplete" | "onAskingAssist"> & {
   view: OpenMatchView
   /** Who corrects, and where. Missing when nothing can be corrected. */
-  corrector?: { place: MatchPlace; email: string }
+  corrector?: { place: MatchPlace; accountId: string }
   /** Whether the reader is the one who corrects, and still can. */
   canCorrect: boolean
   /** While a correction is on the screen, what is filled in would be lost with it. */

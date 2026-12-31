@@ -62,7 +62,7 @@ export async function openDraw(
   const { result, unmount } = renderHook(
     () => {
       const { data } = useQuery(sessionQuery(SLUG, base.id))
-      return useDraw({ slug: SLUG, session: data!, email: SESSION.user.email, onSaved })
+      return useDraw({ slug: SLUG, session: data!, accountId: SESSION.user.id, onSaved })
     },
     { wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider> }
   )
@@ -100,7 +100,7 @@ export function signInToDraw() {
   queryClient = getQueryClient()
   queryClient.setQueryData(ACCESS_QUERY_KEY, {
     status: "signed_in",
-    account: { name: SESSION.user.name, email: SESSION.user.email, image: null },
+    account: { id: SESSION.user.id, name: SESSION.user.name, email: SESSION.user.email, image: null },
     groups: groupsAs("admin"),
   })
 }

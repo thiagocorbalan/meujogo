@@ -11,7 +11,7 @@ import { toRequest, type GroupAnswers } from "./group-draft"
 export type CreationKind = "answered" | "skipped"
 
 type GroupCreationOptions = {
-  email: string
+  accountId: string
   groups: readonly GroupSummary[]
   onCreated: (group: GroupSummary) => void
   /** Returns whether the flow shows the error by itself. */
@@ -19,7 +19,7 @@ type GroupCreationOptions = {
 }
 
 /** Creates a single group for the flow, however many times it is asked to. */
-export function useGroupCreation({ email, groups, onCreated, onRefused }: GroupCreationOptions) {
+export function useGroupCreation({ accountId, groups, onCreated, onRefused }: GroupCreationOptions) {
   const queryClient = useQueryClient()
   const [requestId] = useState(() => {
     const unanswered = readUnanswered(queryClient)?.creation.request.requestId
@@ -34,7 +34,7 @@ export function useGroupCreation({ email, groups, onCreated, onRefused }: GroupC
   const { mutate, isPending, error } = useMutation({
     mutationFn: async (creation: Creation) => {
       try {
-        return await createGroup(queryClient, email, creation)
+        return await createGroup(queryClient, accountId, creation)
       } catch (failure) {
         // While the flow is open, a session that is over would take the answers away.
         rereadAccessIfUnanswered(queryClient, isOpen.current ? "none" : "active")

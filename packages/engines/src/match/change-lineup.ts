@@ -1,5 +1,6 @@
-import { actualSecondOf, type SeenSecond } from "./actual-second.ts"
+import type { SeenSecond } from "./actual-second.ts"
 import { accepted, refused } from "./match-change.ts"
+import { momentSeen, secondOfChange } from "./moment.ts"
 import type {
   LineupEvent,
   MatchChange,
@@ -11,6 +12,9 @@ import { withNewEvent } from "./with-new-event.ts"
 
 export interface NewLineupEvent extends SeenSecond {
   readonly clientEventId: string
+  readonly outPlayerId?: string | undefined
+  readonly inPlayerId?: string | undefined
+  readonly replacementPlayerId?: string | undefined
 }
 
 export type LineupChange =
@@ -33,9 +37,13 @@ export function changeLineup(
     return accepted(state)
   }
   if (clock.endedAt !== null) return refused("match_not_running")
-  const second = actualSecondOf(clock, command, now)
-  if (second === null) return refused("impossible_played_second")
-  const change = changeAt(second)
+  const moment = momentSeen(clock, command, now)
+  if (!moment) return refused("impossible_played_second")
+  const { outPlayerId, inPlayerId, replacementPlayerId } = command
+  const people = [outPlayerId, inPlayerId, replacementPlayerId].filter(
+    (playerId) => playerId !== undefined
+  )
+  const change = changeAt(secondOfChange(state, moment, people))
   if (!change.accepted) return change
   return withNewEvent({ ...state, stays: change.stays }, change)
 }

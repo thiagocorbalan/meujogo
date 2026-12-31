@@ -25,7 +25,7 @@ const QUEUE_TOO_SHORT_TEXT = "A fila ainda não completa um time."
 type NewTeamOptions = {
   slug: string
   session: Session
-  email: string
+  accountId: string
   /** Missing until it is read. */
   next: NextMatch | undefined
   /** Called as the team is sent. What it gives back is called after the answer. */
@@ -33,9 +33,9 @@ type NewTeamOptions = {
 }
 
 /** The team that the queue can form. The API is told who the person saw in it, and refuses to form it with others. */
-export function useNewTeam({ slug, session, email, next, onForming }: NewTeamOptions) {
+export function useNewTeam({ slug, session, accountId, next, onForming }: NewTeamOptions) {
   const queryClient = useQueryClient()
-  const forming = useFormTeam(slug, session.id, email)
+  const forming = useFormTeam(slug, session.id, accountId)
   const teams = teamsInGame({ session, next })
   const hasMatchToCome = session.matches.length < session.plannedMatches
   const newTeam = hasMatchToCome && next ? next.newTeam : null

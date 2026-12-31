@@ -19,7 +19,7 @@ import { useHasPassed } from "./use-has-passed"
 type AttendancePanelProps = {
   group: GroupSummary
   session: Session
-  email: string
+  accountId: string
   /** Who is on the field, and only leaves it by a substitution. Missing before the game starts. */
   playingIds?: ReadonlySet<string>
 }
@@ -27,10 +27,10 @@ type AttendancePanelProps = {
 const NOBODY: ReadonlySet<string> = new Set()
 
 /** Who goes to the game, and the answer of the reader. */
-export function AttendancePanel({ group: { slug, role }, session, email, playingIds = NOBODY }: AttendancePanelProps) {
+export function AttendancePanel({ group: { slug, role }, session, accountId, playingIds = NOBODY }: AttendancePanelProps) {
   const router = useRouter()
-  const { attendance, readAt, savingIds, error, reload } = useAttendance(slug, session, email)
-  const save = useSaveAttendance(slug, session.id, email)
+  const { attendance, readAt, savingIds, error, reload } = useAttendance(slug, session, accountId)
+  const save = useSaveAttendance(slug, session.id, accountId)
 
   if (!attendance) return error ? <LoadError onRetry={reload} /> : <AttendanceLoading />
   return (

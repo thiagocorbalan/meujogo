@@ -47,7 +47,7 @@ export function lastStayOf<Stay extends MatchStay>(
   return lastToStart(stays.filter((stay) => stay.playerId === playerId))
 }
 
-function lastToStart<Stay extends MatchStay>(
+export function lastToStart<Stay extends MatchStay>(
   stays: readonly Stay[]
 ): Stay | undefined {
   return stays

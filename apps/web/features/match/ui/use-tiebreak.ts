@@ -3,18 +3,19 @@ import { matchSchema, type TiebreakRequest } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { MAYBE_SAVED } from "../../../lib/account-errors"
-import { ApiError, apiWrite, codeOf, errorText } from "../../../lib/api-client"
+import { ApiError, apiWriteAs, codeOf, errorText } from "../../../lib/api-client"
 import { received } from "../../../lib/device-clock"
 import { useDoubt } from "../../../lib/use-doubt"
 import { confirmAccount } from "../../access/access-query"
 import { isSavingSession, refreshAfterRefusal, sessionsKey } from "../../sessions/session-queries"
+import { matchPathOf } from "../adapters/http-match-gateway"
 import type { ReceivedMatch } from "../application/match-gateway"
-import { matchPathOf, rereadMatch, storeMatch, type MatchPlace } from "./match-queries"
+import { addressOf, rereadMatch, storeMatch, type MatchPlace } from "./match-queries"
 import { settledText, unsettledText } from "./match-texts"
 
 type TiebreakOptions = {
   place: MatchPlace
-  email: string
+  accountId: string
   /** As the server last gave it. */
   match: ReceivedMatch
 }
@@ -23,7 +24,7 @@ const NO_LONGER_TIED = "not_awaiting_tiebreak"
 const ANOTHER_END = "match_end_changed"
 
 /** After a draw, who stays or the way back to the match. Only the server settles it, so nothing shows before it answers. */
-export function useTiebreak({ place, email, match }: TiebreakOptions) {
+export function useTiebreak({ place, accountId, match }: TiebreakOptions) {
   const queryClient = useQueryClient()
   const { endedAt } = match
   const [choice, setChoice] = useState<{ endedAt: string; teamId: string } | null>(null)
@@ -32,7 +33,7 @@ export function useTiebreak({ place, email, match }: TiebreakOptions) {
   const { isInDoubt, noteTry } = useDoubt()
   const settling = useMutation({
     mutationKey: sessionsKey(place.slug),
-    mutationFn: (request: TiebreakRequest) => settle(queryClient, { place, email, isInDoubt }, request),
+    mutationFn: (request: TiebreakRequest) => settle(queryClient, { place, accountId, isInDoubt }, request),
     networkMode: "always",
     onSuccess: () => noteTry(null),
     onError: (error) => {
@@ -82,14 +83,14 @@ export function useTiebreak({ place, email, match }: TiebreakOptions) {
 
 async function settle(
   queryClient: QueryClient,
-  { place, email, isInDoubt }: Omit<TiebreakOptions, "match"> & { isInDoubt: boolean },
+  { place, accountId, isInDoubt }: Omit<TiebreakOptions, "match"> & { isInDoubt: boolean },
   request: TiebreakRequest
 ): Promise<void> {
-  const confirm = () => confirmAccount(queryClient, email, isInDoubt ? MAYBE_SAVED : unsettledText(request))
+  const confirm = () => confirmAccount(queryClient, accountId, isInDoubt ? MAYBE_SAVED : unsettledText(request))
   await confirm()
   try {
-    const match = received(await apiWrite("POST", `${matchPathOf(place)}/tiebreak`, matchSchema, request))
-    await storeMatch(queryClient, place, match, email)
+    const match = received(await apiWriteAs({ accountId, confirm }, "POST", `${matchPathOf(addressOf(place))}/tiebreak`, matchSchema, request))
+    await storeMatch(queryClient, place, match, accountId)
   } catch (error) {
     if (codeOf(error) !== NO_LONGER_TIED && codeOf(error) !== ANOTHER_END) throw error
     await confirm()

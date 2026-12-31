@@ -27,19 +27,19 @@ export function MatchScreen() {
   const { group, signedIn } = useCurrentGroup()
   if (!group || !signedIn) return null
 
-  const { email } = signedIn.account
+  const { id: accountId } = signedIn.account
   const place = { slug: group.slug, sessionId, matchId }
-  return <OpenMatch key={`${email} ${matchId}`} place={place} group={group} email={email} />
+  return <OpenMatch key={`${accountId} ${matchId}`} place={place} group={group} accountId={accountId} />
 }
 
-type OpenMatchProps = { place: MatchPlace; group: GroupSummary; email: string }
+type OpenMatchProps = { place: MatchPlace; group: GroupSummary; accountId: string }
 
-function OpenMatch({ place, group, email }: OpenMatchProps) {
+function OpenMatch({ place, group, accountId }: OpenMatchProps) {
   const { slug, sessionId } = place
-  const { view, night, error, reload } = useOpenMatch(place, email)
+  const { view, night, error, reload } = useOpenMatch(place, accountId)
   const gamePath = sessionPath(slug, sessionId)
 
-  if (view) return <SessionMatch place={place} group={group} email={email} view={view} night={night} />
+  if (view) return <SessionMatch place={place} group={group} accountId={accountId} view={view} night={night} />
   if (view === undefined && !error) {
     return <MatchLoading header={<MatchHeader groupName={group.name} parentPath={gamePath} session={night.data} />} />
   }
@@ -53,7 +53,7 @@ function OpenMatch({ place, group, email }: OpenMatchProps) {
 type SessionMatchProps = OpenMatchProps & { view: OpenMatchView<InSession>; night: OpenNight }
 
 /** With what the end of a match does in its session. */
-function SessionMatch({ place, group, email, view, night }: SessionMatchProps) {
+function SessionMatch({ place, group, accountId, view, night }: SessionMatchProps) {
   const { confirmed, isRead } = view
   const isOperator = isOperatorRole(group.role)
   const gamePath = sessionPath(place.slug, place.sessionId)
@@ -67,7 +67,7 @@ function SessionMatch({ place, group, email, view, night }: SessionMatchProps) {
       group={group}
       view={view}
       parentPath={gamePath}
-      source={{ place, email, night }}
+      source={{ place, accountId, night }}
       onHold={setIsHeld}
       onFinish={noteEnding}
       outcomeRef={tiebreakRef}
@@ -80,7 +80,7 @@ function SessionMatch({ place, group, email, view, night }: SessionMatchProps) {
       {isOperator ? (
         <TiebreakDialog
           place={place}
-          email={email}
+          accountId={accountId}
           match={confirmed}
           isOpen={view.match.status === "awaiting_tiebreak" && !isHeld}
           popupRef={tiebreakRef}

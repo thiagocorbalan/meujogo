@@ -3,6 +3,7 @@ import { act, fireEvent, screen } from "@testing-library/react"
 import { useQuery } from "@tanstack/react-query"
 import { vi } from "vitest"
 import type { AttendancePlayer, NextMatch, Session, SessionTeam } from "@meujogo/shared"
+import { SESSION } from "../group-shell/testing"
 import { renderInGroup, SLUG, stubApi } from "../players/test-support"
 import { attendanceQuery } from "../sessions/attendance-queries"
 import type { Pair } from "../sessions/next-match-view"
@@ -92,7 +93,7 @@ export async function openNextLineup({ mode = "fixed", pair = PAIR, goals = goal
       <NextLineup
         {...{ session: data, pair: data.config.goalkeeperMode === "none" ? null : shownPair, begin, follow }}
         slug={SLUG}
-        email="rodrigo@email.com"
+        accountId={SESSION.user.id}
         isBusy={false}
         unsavedChangeRef={unsavedChangeRef}
       />

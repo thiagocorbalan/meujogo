@@ -47,11 +47,11 @@ export function RulesEditScreen() {
   const { group, signedIn } = useCurrentGroup()
 
   return group && signedIn ? (
-    <GroupRulesEditing key={group.slug} group={group} email={signedIn.account.email} />
+    <GroupRulesEditing key={group.slug} group={group} accountId={signedIn.account.id} />
   ) : null
 }
 
-function GroupRulesEditing({ group: { slug, role }, email }: { group: GroupSummary; email: string }) {
+function GroupRulesEditing({ group: { slug, role }, accountId }: { group: GroupSummary; accountId: string }) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const { reload: reloadAccess } = useAccess()
@@ -69,7 +69,7 @@ function GroupRulesEditing({ group: { slug, role }, email }: { group: GroupSumma
     ...(read === null ? { staleTime: 0 } : {}),
   })
   const editor = useQuery({ ...editorQuery, enabled: canManage })
-  const save = useSaveRules(slug, email)
+  const save = useSaveRules(slug, accountId)
 
   if (draft === null && rules.isSuccess && rules.isFetchedAfterMount) {
     const latest = rules.data.rules?.contentMd ?? ""
@@ -93,7 +93,7 @@ function GroupRulesEditing({ group: { slug, role }, email }: { group: GroupSumma
     else warnAccountChanged(UNSAVED_RULES_TEXT)
   })
   // Another account takes this screen away, with what was typed on it.
-  useEffect(() => () => warnLostText(email), [email])
+  useEffect(() => () => warnLostText(accountId), [accountId])
 
   function edit(markdown: string) {
     setDraft(markdown === saved ? null : markdown)

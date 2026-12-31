@@ -77,9 +77,9 @@ describe("requests to enter a group", () => {
 
   /** The app at this screen, for who is in no group until the server says so. */
   function openWelcome(requests: Requests) {
-    const server = { requests, groups: [] as ReturnType<typeof groupsAs>, email: SESSION.user.email }
+    const server = { requests, groups: [] as ReturnType<typeof groupsAs>, account: SESSION.user }
     vi.mocked(authClient.getSession).mockImplementation((() =>
-      Promise.resolve({ data: { ...SESSION, user: { ...SESSION.user, email: server.email } }, error: null })) as never)
+      Promise.resolve({ data: { ...SESSION, user: server.account }, error: null })) as never)
     const api = stubApi({
       [REQUESTS]: () => Response.json({ requests: server.requests }),
       [GROUPS]: () => Response.json({ groups: server.groups }),
@@ -201,7 +201,7 @@ describe("requests to enter a group", () => {
     const { api, server } = openWelcome([requestOf(racha)])
     await waiting()
 
-    server.email = "outra@email.com"
+    server.account = { ...SESSION.user, id: "u2", email: "outra@email.com" }
     api.handlers[REQUESTS] = () => new Promise(() => {})
     await comeBack()
 

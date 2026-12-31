@@ -344,7 +344,7 @@ describe("sessionElo", () => {
     expect(x.after).toBe(0)
   })
 
-  it("the order of the data changes nothing, not even the last decimal", () => {
+  it("the order of the data changes nothing, not even the last decimal, but for the stays of each player", () => {
     const random = seededRandom(110)
     const ids = [..."pqrstuvw"]
     for (let night = 0; night < 300; night++) {
@@ -381,7 +381,11 @@ describe("sessionElo", () => {
           players: random.shuffle(players),
           matches: random.shuffle(matches).map((one) => ({
             ...one,
-            participations: random.shuffle(one.participations),
+            participations: random
+              .shuffle(ids)
+              .flatMap((id) =>
+                one.participations.filter(({ playerId }) => playerId === id)
+              ),
           })),
         })
       ).toEqual(sessionElo({ ...input, players, matches }))

@@ -41,7 +41,7 @@ const SESSION_OVER = "Sua sessão acabou antes da exclusão. Entre de novo para 
 const CLOSING = "Só você tem conta no Racha do Bolinha. Ao excluir a sua, o grupo é encerrado."
 const SIGNED_IN = { data: SESSION, error: null }
 const SIGNED_OUT = { data: null, error: null }
-const OTHER = { data: { ...SESSION, user: { ...SESSION.user, email: "bia@email.com" } }, error: null }
+const OTHER = { data: { ...SESSION, user: { ...SESSION.user, id: "u2", email: "bia@email.com" } }, error: null }
 
 const deleted = () => new Response(null, { status: 204 })
 const mustPassOn = (...groups: object[]) =>
@@ -462,7 +462,7 @@ describe("whose account it is", () => {
       <AccessGate>{page}</AccessGate>
     ))
     await ask()
-    api.handlers[ACCOUNT] = () => Response.json(accountOf({ email: "bia@email.com", players: [] }))
+    api.handlers[ACCOUNT] = () => Response.json(accountOf({ id: "u2", email: "bia@email.com", players: [] }))
     getSession.mockResolvedValue(OTHER)
 
     answer("Excluir conta")
@@ -489,7 +489,7 @@ describe("whose account it is", () => {
     await ask()
     answer("Excluir conta")
     await waitFor(() => expect(api.writes()).toHaveLength(1))
-    api.handlers[ACCOUNT] = () => Response.json(accountOf({ email: "bia@email.com", players: [] }))
+    api.handlers[ACCOUNT] = () => Response.json(accountOf({ id: "u2", email: "bia@email.com", players: [] }))
     getSession.mockResolvedValue(OTHER)
     await comeBackToTab(queryClient)
     await screen.findByText("bia@email.com")
@@ -507,7 +507,7 @@ describe("whose account it is", () => {
   test("does not ask about an account that is not the one on the screen", async () => {
     const { server } = openAccount()
     await opener()
-    server.account = accountOf({ email: "bia@email.com" })
+    server.account = accountOf({ id: "u2", email: "bia@email.com" })
 
     fireEvent.click(await opener())
 

@@ -80,12 +80,12 @@ function newestOf(shown: TimedNextMatch | undefined, arrived: TimedNextMatch): T
 }
 
 /** What is about to be played as it is now, because it cannot start from the one on the screen. Nothing is saved. */
-export function useRereadNextMatch(slug: string, id: string, email: string) {
+export function useRereadNextMatch(slug: string, id: string, accountId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: sessionsKey(slug),
     mutationFn: async (pair: Pair): Promise<NextMatchAnswers> => {
-      await confirmAccount(queryClient, email, NOT_STARTED_TEXT)
+      await confirmAccount(queryClient, accountId, NOT_STARTED_TEXT)
       // A read that has already started can be from before what changed.
       await queryClient.cancelQueries({ queryKey: sessionQuery(slug, id).queryKey })
       await queryClient.cancelQueries({ queryKey: nextMatchKey(slug, id) })
@@ -104,24 +104,24 @@ export function useRereadNextMatch(slug: string, id: string, email: string) {
 }
 
 /** After a draw, which team receives the queue. */
-export function useChooseQueueTeam(slug: string, id: string, email: string) {
-  return useNextMatchWrite(slug, id, email, {
+export function useChooseQueueTeam(slug: string, id: string, accountId: string) {
+  return useNextMatchWrite(slug, id, accountId, {
     unsaved: "O time que recebe a fila não mudou.",
     write: ({ matchId, ...request }: QueueTeamRequest & OfMatch) =>
       apiWrite("PUT", `${sessionPathOf(slug, id)}/matches/${matchId}/queue-team`, timedNextMatchSchema, request),
   })
 }
 
-export function useApplyRotation(slug: string, id: string, email: string) {
-  return useNextMatchWrite(slug, id, email, {
+export function useApplyRotation(slug: string, id: string, accountId: string) {
+  return useNextMatchWrite(slug, id, accountId, {
     unsaved: "O rodízio não foi feito.",
     write: ({ matchId, ...request }: RotationRequest & OfMatch) =>
       apiWrite("POST", `${sessionPathOf(slug, id)}/matches/${matchId}/rotation`, timedNextMatchSchema, request),
   })
 }
 
-export function useFormTeam(slug: string, id: string, email: string) {
-  return useNextMatchWrite(slug, id, email, {
+export function useFormTeam(slug: string, id: string, accountId: string) {
+  return useNextMatchWrite(slug, id, accountId, {
     unsaved: "O time não foi formado.",
     write: (request: FormTeamRequest) =>
       apiWrite("POST", `${sessionPathOf(slug, id)}/teams`, timedNextMatchSchema, request),
@@ -138,16 +138,16 @@ type NextMatchWrite<Input> = {
 }
 
 /** A write that the API answers with what comes next. It ends once the teams that it changed are read again. */
-function useNextMatchWrite<Input>(slug: string, id: string, email: string, { unsaved, write }: NextMatchWrite<Input>) {
+function useNextMatchWrite<Input>(slug: string, id: string, accountId: string, { unsaved, write }: NextMatchWrite<Input>) {
   const queryClient = useQueryClient()
   const { isInDoubt, noteTry } = useDoubt()
   const writing = useMutation({
     mutationKey: sessionsKey(slug),
     mutationFn: async (input: Input) => {
-      await confirmAccount(queryClient, email, isInDoubt ? MAYBE_SAVED : unsaved)
+      await confirmAccount(queryClient, accountId, isInDoubt ? MAYBE_SAVED : unsaved)
       const next = await write(input)
       // Not in `onSuccess`, which would have the account of the last render.
-      await storeNextMatch(queryClient, slug, id, next, email)
+      await storeNextMatch(queryClient, slug, id, next, accountId)
       return next
     },
     networkMode: "always",

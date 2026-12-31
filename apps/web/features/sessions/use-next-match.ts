@@ -23,7 +23,7 @@ type NextMatchOptions = {
   slug: string
   /** As the screen shows it now. */
   gap: Gap
-  email: string
+  accountId: string
   starting: ReturnType<typeof useStartMatch>
   news: GapNews
 }
@@ -32,15 +32,15 @@ type NextMatchOptions = {
  * The two teams of the match to come, and its start. It only starts between the teams that the person saw: when another
  * device changes them, the question about the goals closes, `news` tells it, and the person decides again.
  */
-export function useNextMatch({ slug, gap, email, starting, news }: NextMatchOptions) {
+export function useNextMatch({ slug, gap, accountId, starting, news }: NextMatchOptions) {
   const queryClient = useQueryClient()
   const { session, next } = gap
-  const rereading = useRereadNextMatch(slug, session.id, email)
+  const rereading = useRereadNextMatch(slug, session.id, accountId)
   const [chosen, setChosen] = useState<Pair | null>(null)
   const [question, setQuestion] = useState(NO_QUESTION)
   const pair = pairOf(next, chosen)
   const isSwapped = !isSamePair(pair, pairOf(next, null))
-  const filling = useChangeNextGoalkeeper(slug, session.id, email)
+  const filling = useChangeNextGoalkeeper(slug, session.id, accountId)
   const goalsOfChosen = useQuery({
     ...nextGoalsQuery(slug, session.id, pair ?? { teamAId: "", teamBId: "" }),
     enabled: question.isOpen && isSwapped,

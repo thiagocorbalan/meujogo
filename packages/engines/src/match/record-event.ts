@@ -1,12 +1,12 @@
-import { actualSecondOf, type SeenSecond } from "./actual-second.ts"
+import type { SeenSecond } from "./actual-second.ts"
 import { accepted, refused } from "./match-change.ts"
+import { momentSeen } from "./moment.ts"
 import {
   eventAt,
   type NewGoal,
   type NewMissedPenalty,
   type NewOwnGoal,
 } from "./new-event.ts"
-import { withExitsOnClock } from "./second-on-field.ts"
 import type { MatchChange, MatchState } from "./types.ts"
 import { withNewEvent } from "./with-new-event.ts"
 
@@ -31,10 +31,7 @@ export function recordEvent(
     return accepted(state)
   }
   if (clock.endedAt !== null) return refused("match_not_running")
-  const minuteS = actualSecondOf(clock, command, now)
-  if (minuteS === null) return refused("impossible_played_second")
-  return withNewEvent(
-    state,
-    eventAt(withExitsOnClock(state, now), command, minuteS, now)
-  )
+  const moment = momentSeen(clock, command, now)
+  if (!moment) return refused("impossible_played_second")
+  return withNewEvent(state, eventAt(state, command, moment))
 }

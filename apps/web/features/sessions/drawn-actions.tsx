@@ -5,13 +5,13 @@ import { ReopenSession } from "./reopen-session"
 import { attendancePath, drawPath } from "./session-paths"
 import { isOperatorRole } from "./session-roles"
 
-type DrawnActionsProps = { group: GroupSummary; session: Session; email: string }
+type DrawnActionsProps = { group: GroupSummary; session: Session; accountId: string }
 
 /**
  * What can be done with the teams. It stays on the screen in every status, because reopening closes its
  * question only after the status changes.
  */
-export function DrawnActions({ group: { slug, role }, session, email }: DrawnActionsProps) {
+export function DrawnActions({ group: { slug, role }, session, accountId }: DrawnActionsProps) {
   const isDrawn = session.status === "drawn"
   const isOperator = isOperatorRole(role)
 
@@ -27,7 +27,7 @@ export function DrawnActions({ group: { slug, role }, session, email }: DrawnAct
           Ressortear
         </Link>
       ) : null}
-      {isOperator ? <ReopenSession slug={slug} session={session} email={email} /> : null}
+      {isOperator ? <ReopenSession slug={slug} session={session} accountId={accountId} /> : null}
     </div>
   )
 }

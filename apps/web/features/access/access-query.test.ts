@@ -42,13 +42,18 @@ describe("confirmAccount", () => {
     ["is over", { data: null, error: null }],
     ["is refused", { data: null, error: { status: 401 } }],
     ["cannot be read", { data: null, error: { status: 502 } }],
-    ["is of another account", { data: { user: { email: "marta@email.com" } }, error: null }],
+    ["is of another account", { data: { user: { id: "u2", email: "marta@email.com" } }, error: null }],
+    ["is of an account created again with the same e-mail", { data: { user: { id: "u2", email: "rodrigo@email.com" } }, error: null }],
   ])("when the session %s, fails as something that was not sent", async (_, session) => {
     getSession.mockResolvedValue(session)
-    const error: unknown = await confirmAccount(new QueryClient(), "rodrigo@email.com", null).catch((reason: unknown) => reason)
+    const error: unknown = await confirmAccount(new QueryClient(), "u1", null).catch((reason: unknown) => reason)
 
     expect(error).toBeInstanceOf(Error)
     expect(mayHaveBeenWritten(error as Error)).toBe(false)
+  })
+
+  test("takes the session of the same account", async () => {
+    await expect(confirmAccount(new QueryClient(), "u1", null)).resolves.toBeUndefined()
   })
 })
 
@@ -65,7 +70,7 @@ describe("accessQuery", () => {
 
     await expect(readAccess()).resolves.toEqual({
       status: "signed_in",
-      account: { name: "", email: "rodrigo@email.com", image: null },
+      account: { id: "u1", name: "", email: "rodrigo@email.com", image: null },
       groups: list.groups,
     })
   })

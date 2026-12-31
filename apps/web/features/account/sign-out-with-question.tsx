@@ -20,13 +20,13 @@ import { SaveButton } from "../forms/save-button"
 /** Its message is for the person. */
 class SignOutFailedError extends Error {}
 
-export function SignOutWithQuestion({ email }: { email: string }) {
+export function SignOutWithQuestion({ accountId }: { accountId: string }) {
   const [isAsking, setIsAsking] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const queryClient = useQueryClient()
   const leaving = useMutation({
     mutationFn: async () => {
-      const failure = await signOut(queryClient, email)
+      const failure = await signOut(queryClient, accountId)
       if (failure?.kind === "account_changed") throw new AccountChangedError(null)
       if (failure) throw new SignOutFailedError(failure.kind === "refused" ? failure.text : CONNECTION_ERROR_TEXT)
     },

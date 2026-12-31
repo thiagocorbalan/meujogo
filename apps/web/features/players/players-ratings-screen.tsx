@@ -38,10 +38,10 @@ import { isUnrated, useRatingFilter, type RatingFilter } from "./use-rating-filt
 export function PlayersRatingsScreen() {
   const { group, signedIn } = useCurrentGroup()
 
-  return group && signedIn ? <GroupRatings group={group} email={signedIn.account.email} /> : null
+  return group && signedIn ? <GroupRatings group={group} accountId={signedIn.account.id} /> : null
 }
 
-function GroupRatings({ group, email }: { group: GroupSummary; email: string }) {
+function GroupRatings({ group, accountId }: { group: GroupSummary; accountId: string }) {
   const { slug, role } = group
   const { reload: reloadAccess } = useAccess()
   const [wasRefused, setWasRefused] = useState(false)
@@ -56,12 +56,12 @@ function GroupRatings({ group, email }: { group: GroupSummary; email: string }) 
     // Another refusal of the session would take the screen away before the person signs in again.
     enabled: canRate && !isSessionOver,
   })
-  const save = useRatePlayers(slug, email)
+  const save = useRatePlayers(slug, accountId)
   // A second tap can come before the screen is drawn again.
   const isSending = useRef(false)
   const { board, setBoard, wereMarksLost } = useRatingBoard({
     groupId: group.id,
-    email,
+    accountId,
     canRate,
     players: data?.players,
     isSaving: save.isPending,

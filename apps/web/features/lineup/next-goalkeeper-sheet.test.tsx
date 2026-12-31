@@ -54,6 +54,7 @@ test.each([
   expect(api.writes().map(({ body }) => body)).toEqual([
     { clientEventId: expect.any(String) as string, slot, outPlayerId: KIM.id, inPlayerId: REY.id, nextMatch: PAIR },
   ])
+  expect(api.writes().map(({ sender }) => sender)).toEqual([ACCOUNT.user.id])
   expect(screen.getByText(text)).toBeDefined()
   expect(isOpen()).toBe(false)
   expect(api.follow).toHaveBeenCalledWith([red.id])
@@ -224,6 +225,28 @@ test("sends nothing as who signed in on another tab from outside of the group", 
 
   expectOnlyChangeNotice("O goleiro não mudou.")
   expect(api.writes()).toEqual([])
+})
+
+test("tells that another account signed in between the check and the write, which the API refuses", async () => {
+  const api = await open()
+  await tap("Lado A")
+  await signInOnAnotherTab({ ...api, ...auth })
+  auth.getSession.mockResolvedValueOnce({ data: ACCOUNT, error: null })
+  api.handlers[ROUTES.goalkeeperChanges] = () => refusal(409, "sender_changed", "Outra conta entrou.")
+  await tap(/Rey$/)
+
+  expectOnlyChangeNotice("O goleiro não mudou.")
+  expect(api.writes().map(({ sender }) => sender)).toEqual([ACCOUNT.user.id])
+})
+
+test("can be tried again when the account that asked is back after the API refused it for being of another one", async () => {
+  const api = await open()
+  await tap("Lado A")
+  api.handlers[ROUTES.goalkeeperChanges] = () => refusal(409, "sender_changed", "Outra conta entrou.")
+  await tap(/Rey$/)
+
+  expect(screen.getByRole("alert").textContent).toContain("Sem conexão. Tenta de novo em instantes.")
+  expect(screen.queryByText(/Ficamos sem resposta|Outra conta/)).toBeNull()
 })
 
 test.each([

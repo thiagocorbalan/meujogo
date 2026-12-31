@@ -381,8 +381,8 @@ describe("a pause that arrives late", () => {
 
     await match.score(match.player(1, 0), eventIdOf(9), { playedS: 10 })
     expect((await match.finish()).body.status).toBe("finished")
-    expect(staysOf(queued)).toEqual([[60, 60]])
-    expect(staysOf(ana)).toEqual([[0, 60]])
+    expect(staysOf(queued)).toEqual([[10, 10]])
+    expect(staysOf(ana)).toEqual([[0, 10]])
   })
 })
 

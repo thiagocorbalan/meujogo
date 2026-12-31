@@ -23,7 +23,7 @@ import {
 import { iconPath } from "@meujogo/ui/icons"
 import { useQueryClient } from "@tanstack/react-query"
 import { ApiError } from "../../lib/api-client"
-import { useAccountEmail } from "../access/access-query"
+import { useAccountId } from "../access/access-query"
 import { SaveButton } from "../forms/save-button"
 import { courtsScreenPath } from "./court-names"
 import { archiveCourt, deleteCourt, isSavingCourts, storeCourt, useCourtsMutation, useIsSavingCourts } from "./court-queries"
@@ -47,10 +47,10 @@ export function CourtMenu({ slug, court, onDeleted }: CourtMenuProps) {
   const [question, setQuestion] = useState<Question>("archive")
   const [isAsking, setIsAsking] = useState(false)
   const isSaving = useIsSavingCourts(slug)
-  const email = useAccountEmail()
+  const accountId = useAccountId()
   const archiving = useCourtsMutation(slug, {
     unsaved: "A quadra não foi arquivada.",
-    write: async () => storeCourt(queryClient, slug, await archiveCourt(slug, court.id), email),
+    write: async () => storeCourt(queryClient, slug, await archiveCourt(slug, court.id), accountId),
   })
   const deletion = useCourtsMutation(slug, {
     unsaved: "A quadra não foi excluída.",

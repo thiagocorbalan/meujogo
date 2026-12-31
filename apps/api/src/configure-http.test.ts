@@ -2,6 +2,7 @@ import { Body, Controller, Get, Module, Param, Post } from "@nestjs/common"
 import { ConfigModule } from "@nestjs/config"
 import { APP_FILTER, NestFactory } from "@nestjs/core"
 import type { NestExpressApplication } from "@nestjs/platform-express"
+import { SENDER_ACCOUNT_HEADER } from "@meujogo/shared"
 import type { AddressInfo } from "node:net"
 import { afterEach, describe, expect, it } from "vitest"
 import { configureHttp } from "./configure-http.js"
@@ -123,6 +124,30 @@ describe("configureHttp", () => {
       "http://localhost:8080"
     )
     expect(allowed.headers.get("access-control-allow-credentials")).toBe("true")
+    expect(refused.headers.get("access-control-allow-origin")).toBeNull()
+  })
+
+  it("lets only the web origin say which account marked it", async () => {
+    const url = await serve()
+    const preflight = (origin: string) =>
+      fetch(`${url}/echo`, {
+        method: "OPTIONS",
+        headers: {
+          Origin: origin,
+          "Access-Control-Request-Method": "POST",
+          "Access-Control-Request-Headers": `content-type,${SENDER_ACCOUNT_HEADER.toLowerCase()}`,
+        },
+      })
+
+    const allowed = await preflight("http://localhost:8080")
+    const refused = await preflight("http://evil.example")
+
+    expect(allowed.headers.get("access-control-allow-origin")).toBe(
+      "http://localhost:8080"
+    )
+    expect(allowed.headers.get("access-control-allow-headers")).toContain(
+      SENDER_ACCOUNT_HEADER.toLowerCase()
+    )
     expect(refused.headers.get("access-control-allow-origin")).toBeNull()
   })
 

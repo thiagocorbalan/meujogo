@@ -1,4 +1,4 @@
-import type { GroupRole, PlayerWithAttributes } from "@meujogo/shared"
+import { SENDER_ACCOUNT_HEADER, type GroupRole, type PlayerWithAttributes } from "@meujogo/shared"
 import { Toaster } from "@meujogo/ui/components/ui/sonner"
 import type { ReactNode } from "react"
 import { vi } from "vitest"
@@ -12,7 +12,12 @@ export const PLAYERS_PATH = `/groups/${SLUG}/players`
 interface Call {
   route: string
   body: unknown
+  /** The account that the write names, when it names one. */
+  sender?: string
 }
+
+/** What the API only takes with the account that asked. */
+const NAMES_SENDER = /^[A-Z]+ .*\/(matches\/[\w-]+\/(?!queue-team|rotation).+|goalkeeper-changes)$/
 
 type Handler = (call: Call) => Response | Promise<Response>
 
@@ -23,9 +28,13 @@ export function stubApi(handlers: Record<string, Handler>) {
   vi.stubGlobal("EventSource", FakeEventSource)
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const body = typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : init?.body
-    const call = { route: `${init?.method ?? "GET"} ${new URL(url).pathname}`, body }
+    const sender = new Headers(init?.headers).get(SENDER_ACCOUNT_HEADER)
+    const call: Call = { route: `${init?.method ?? "GET"} ${new URL(url).pathname}`, body, ...(sender === null ? {} : { sender }) }
     if (call.route === `GET /groups/${SLUG}`) return Response.json(groupDetail(SLUG, "Temporada 2026"))
     calls.push(call)
+    if (sender === null && !call.route.startsWith("GET ") && NAMES_SENDER.test(call.route)) {
+      return refusal(400, "validation_failed", "Dados inválidos.")
+    }
     const handler = handlers[call.route]
     if (!handler) throw new Error(`No handler for ${call.route}`)
     return handler(call)

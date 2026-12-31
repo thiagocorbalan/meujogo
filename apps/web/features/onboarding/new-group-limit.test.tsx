@@ -43,7 +43,7 @@ const refusedByLimit = () => refusal(409, "group_limit_reached", TITLE)
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] })
-  session.getSession.mockResolvedValue({ data: { user: { name: "Rodrigo Ferraz", email: EMAIL } }, error: null })
+  session.getSession.mockResolvedValue({ data: { user: { id: "u1", name: "Rodrigo Ferraz", email: EMAIL } }, error: null })
 })
 
 afterEach(() => {
@@ -190,7 +190,7 @@ describe("asking to be told", () => {
 
   test.each([
     ["over", null, { status: "signed_out" }],
-    ["of another account", { user: { name: "Bia", email: "bia@email.com" } }, { account: { email: "bia@email.com" } }],
+    ["of another account", { user: { id: "u2", name: "Bia", email: "bia@email.com" } }, { account: { email: "bia@email.com" } }],
   ])("with a session %s signs nobody up, and reads the access again", async (_, data, access) => {
     const { api, queryClient } = await openBlocked()
     session.getSession.mockResolvedValue({ data, error: null })
@@ -205,7 +205,7 @@ describe("asking to be told", () => {
 
 test("tells who signed in on another tab that nobody was signed up", async () => {
   await openBlocked()
-  session.getSession.mockResolvedValue({ data: { user: { name: "Bia", email: "bia@email.com" } }, error: null })
+  session.getSession.mockResolvedValue({ data: { user: { id: "u2", name: "Bia", email: "bia@email.com" } }, error: null })
   click(JOIN)
 
   await expectChangeNotice("O pedido de aviso não foi enviado.")

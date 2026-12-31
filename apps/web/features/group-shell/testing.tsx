@@ -4,7 +4,7 @@ import { render } from "@testing-library/react"
 import { Fragment, type ReactNode } from "react"
 import { vi } from "vitest"
 import { ACCESS_QUERY_KEY, createQueryClient } from "../../lib/query-client"
-import { useAccountEmail } from "../access/access-query"
+import { useAccountId } from "../access/access-query"
 
 const API_URL = "http://localhost:5000"
 
@@ -53,14 +53,14 @@ export function groupDetail(slug: string, seasonName: string) {
 
 /** Starts the screens over for another account, as the gate of the app does. */
 export function OfAccount({ children }: { children: ReactNode }) {
-  return <Fragment key={useAccountEmail()}>{children}</Fragment>
+  return <Fragment key={useAccountId()}>{children}</Fragment>
 }
 
 export function renderSignedIn(children: ReactNode, { role = "owner" }: { role?: GroupRole } = {}) {
   const queryClient = createQueryClient()
   queryClient.setQueryData(ACCESS_QUERY_KEY, {
     status: "signed_in",
-    account: { name: "Rodrigo Ferraz", email: "rodrigo@email.com", image: null },
+    account: { id: "u1", name: "Rodrigo Ferraz", email: "rodrigo@email.com", image: null },
     groups: groupsAs(role),
   })
   const inApp = (content: ReactNode) => <QueryClientProvider client={queryClient}>{content}</QueryClientProvider>

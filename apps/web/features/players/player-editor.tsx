@@ -18,7 +18,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { AccountChangedError } from "../../lib/account-errors"
 import { ApiError, errorText, mayHaveBeenWritten } from "../../lib/api-client"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
-import { useAccountEmail, type ConfirmAccount } from "../access/access-query"
+import { useAccountId, type ConfirmAccount } from "../access/access-query"
 import { attributesOf } from "./player-attributes"
 import { PlayerExit } from "./player-exit"
 import { displayName, POSITIONS, readNames, type NameTexts } from "./player-names"
@@ -112,7 +112,7 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
   const nicknameRef = useRef<HTMLInputElement>(null)
   const isSaving = useIsSavingPlayers(slug)
   const queryClient = useQueryClient()
-  const email = useAccountEmail()
+  const accountId = useAccountId()
   const save = usePlayersMutation(slug, {
     unsaved: ({ details }: Saving) =>
       player && !hasChanges(changesOf(player, details)) ? UNSAVED_PHOTO_TEXT : "O cadastro não foi salvo.",
@@ -127,7 +127,7 @@ function PlayerForm({ slug, player: initialPlayer, onClose, onLeaveList }: Playe
     setPlayer(saved)
     if (!player) setAttributes(attributesOf(saved))
     // The session is of somebody else, who may not be in the group: reading the list could take the screen away.
-    await storePlayer(queryClient, slug, saved, email)
+    await storePlayer(queryClient, slug, saved, accountId)
   }
 
   function updateThisPlayer(changes: UpdatePlayerRequest) {

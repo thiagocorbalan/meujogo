@@ -142,7 +142,7 @@ function playForReal(queryClient: QueryClient) {
   const place = { slug: SLUG, sessionId: session.id, matchId: matchOf().id }
   queryClient.setQueryData(currentSessionQuery(SLUG).queryKey, currentOf({ session }))
   queryClient.setQueryData(matchQuery(place).queryKey, received(matchOf()))
-  keptCommands(queryClient, place, SESSION.user.email)
+  keptCommands(queryClient, place, SESSION.user.id)
 }
 
 const cacheOf = (queryClient: QueryClient) =>
@@ -247,7 +247,7 @@ describe("leaving in the middle", () => {
     })
   }
   const signInAsMarta = (queryClient: QueryClient) =>
-    changeAccess(queryClient, (access) => ({ ...access, account: { ...access.account, email: "marta@email.com" } }))
+    changeAccess(queryClient, (access) => ({ ...access, account: { ...access.account, id: "u2", email: "marta@email.com" } }))
 
   test.each([
     [

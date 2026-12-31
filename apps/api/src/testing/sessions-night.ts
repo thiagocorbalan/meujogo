@@ -1,4 +1,5 @@
 import type { INestApplication } from "@nestjs/common"
+import { SENDER_ACCOUNT_HEADER } from "@meujogo/shared"
 import type { AttendanceStatus } from "../modules/sessions/domain/attendance.js"
 import type { SessionStatus } from "../modules/sessions/domain/session-status.js"
 import type { SessionConfig } from "../modules/sessions/domain/session.js"
@@ -233,13 +234,17 @@ export class SessionsNight {
     })
   }
 
-  /** The account goes in the cookie, and `null` has no session. */
+  /** The account goes in the cookie, where `null` has no session, and says that it marked it. */
   async send(
     account: string | null,
     method: string,
     path: string,
     body?: unknown,
-    { slug = "racha", sessionId = TONIGHT } = {}
+    {
+      slug = "racha",
+      sessionId = TONIGHT,
+      sender = account,
+    }: { slug?: string; sessionId?: string; sender?: string | null } = {}
   ) {
     const response = await fetch(
       `${this.url}/groups/${slug}/sessions/${sessionId}${path}`,
@@ -247,6 +252,7 @@ export class SessionsNight {
         method,
         headers: {
           ...(account && { cookie: account }),
+          ...(sender && { [SENDER_ACCOUNT_HEADER]: sender }),
           ...(body !== undefined && { "Content-Type": "application/json" }),
         },
         ...(body !== undefined && { body: JSON.stringify(body) }),

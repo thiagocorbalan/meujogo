@@ -1140,7 +1140,7 @@ describe("who is reading", () => {
     fireEvent.click(save())
     await waitFor(() => expect(writes()).toHaveLength(1))
     auth.getSession.mockResolvedValue({
-      data: { ...SESSION, user: { ...SESSION.user, email: "marta@email.com" } },
+      data: { ...SESSION, user: { ...SESSION.user, id: "u2", email: "marta@email.com" } },
       error: null,
     })
     await signInAsMarta(queryClient)

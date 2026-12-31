@@ -45,8 +45,14 @@ export class SetAssist {
       )
       if (change.accepted && change.state === state) return false
       requireOpenToAssist(author.role, session.status, state.clock.endedAt)
-      requireAccepted(change)
+      const { events } = requireAccepted(change)
       await this.writer.saveAssist(ref, goalEventId, assistPlayerId)
+      const minuteS = findUnvoidedEvent(events, goalEventId)?.minuteS ?? null
+      if (minuteS !== null && minuteS !== goal.minuteS) {
+        await this.writer.correctMinutes(ref, [
+          { clientEventId: goalEventId, minuteS },
+        ])
+      }
       return true
     })
     if (hasChanged) this.updates.publish({ ...ref, changes: ["match"] })

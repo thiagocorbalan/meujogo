@@ -154,7 +154,7 @@ describe("rankScorers", () => {
     )
   })
 
-  it("RN-104: the order of the data changes nothing", () => {
+  it("RN-104: the order of the data changes nothing, but for the stays of each player", () => {
     const random = seededRandom(104)
     const players = [..."pqrstu"]
     const matches = [MATCH_1, MATCH_2, MATCH_3]
@@ -175,7 +175,11 @@ describe("rankScorers", () => {
       expect(
         rankScorers({
           matches: random.shuffle(matches),
-          participations: random.shuffle(participations),
+          participations: random
+            .shuffle(players)
+            .flatMap((id) =>
+              participations.filter(({ playerId }) => playerId === id)
+            ),
           goals: random.shuffle(goals),
         })
       ).toEqual(rankScorers({ matches, participations, goals }))

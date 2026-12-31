@@ -88,17 +88,17 @@ const NOT_CLOSED_TEXT = "A sessão não foi encerrada."
  * With the ranking that the person confirmed, refused when it is not the one of now. Closing it again answers with what
  * was saved, so any try can be repeated.
  */
-export function useCloseSession(slug: string, id: string, email: string) {
+export function useCloseSession(slug: string, id: string, accountId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: sessionsKey(slug),
     mutationFn: async (request: CloseSessionRequest) => {
       const isInDoubt = queryClient.getQueryData<ClosingOutcome>(outcomeKey(id)) === "in_doubt"
-      await confirmAccount(queryClient, email, isInDoubt ? MAYBE_SAVED : NOT_CLOSED_TEXT)
-      const session = await closeSession(queryClient, { slug, id, email, isInDoubt }, request)
+      await confirmAccount(queryClient, accountId, isInDoubt ? MAYBE_SAVED : NOT_CLOSED_TEXT)
+      const session = await closeSession(queryClient, { slug, id, accountId, isInDoubt }, request)
       // Not in `onSuccess`, because the screen that asked can be gone by then.
-      if (!isStillSignedIn(queryClient, email)) return
-      await storeSession(queryClient, slug, session, email)
+      if (!isStillSignedIn(queryClient, accountId)) return
+      await storeSession(queryClient, slug, session, accountId)
     },
     networkMode: "always",
     onError: (error) => {
@@ -111,7 +111,7 @@ export function useCloseSession(slug: string, id: string, email: string) {
 type Closing = {
   slug: string
   id: string
-  email: string
+  accountId: string
   /** Whether an earlier try got no answer. */
   isInDoubt: boolean
 }
@@ -127,7 +127,7 @@ async function closeSession(
     noteClosed(queryClient, closing)
     return session
   } catch (error) {
-    if (!(error instanceof Error) || !mayHaveClosed(error) || !isStillSignedIn(queryClient, closing.email)) throw error
+    if (!(error instanceof Error) || !mayHaveClosed(error) || !isStillSignedIn(queryClient, closing.accountId)) throw error
     // Before looking, because it can be another read, much later, that finds the session closed.
     noteOutcome(queryClient, id, "in_doubt")
     const session = await findSession(queryClient, closing)
@@ -138,16 +138,16 @@ async function closeSession(
 }
 
 /** After a doubt the reminder can already have been open, over a session that another read found closed. */
-function noteClosed(queryClient: QueryClient, { id, email, isInDoubt }: Closing): void {
-  if (!isStillSignedIn(queryClient, email)) return
+function noteClosed(queryClient: QueryClient, { id, accountId, isInDoubt }: Closing): void {
+  if (!isStillSignedIn(queryClient, accountId)) return
   const wasReminded = isInDoubt && queryClient.getQueryData<ClosingOutcome>(outcomeKey(id)) === "settled"
   if (!wasReminded) noteOutcome(queryClient, id, "due")
 }
 
 /** The session as it is now, or `null` when that cannot be known. */
-async function findSession(queryClient: QueryClient, { slug, id, email }: Closing): Promise<TimedSession | null> {
+async function findSession(queryClient: QueryClient, { slug, id, accountId }: Closing): Promise<TimedSession | null> {
   try {
-    await confirmAccount(queryClient, email, MAYBE_SAVED)
+    await confirmAccount(queryClient, accountId, MAYBE_SAVED)
     return await readAgain(queryClient, sessionQuery(slug, id))
   } catch (error) {
     if (error instanceof AccountChangedError) throw error

@@ -42,14 +42,14 @@ export class AlreadyAnsweredError extends Error {
   }
 }
 
-export function useAnswerJoinRequest(slug: string, email: string) {
+export function useAnswerJoinRequest(slug: string, accountId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: requestsKey(slug),
     mutationFn: async (answer: Answer) => {
-      await confirmAccount(queryClient, email, "O pedido não foi respondido.")
+      await confirmAccount(queryClient, accountId, "O pedido não foi respondido.")
       await send(slug, answer)
-      if (!isStillSignedIn(queryClient, email)) return
+      if (!isStillSignedIn(queryClient, accountId)) return
       // A read from before the answer could still arrive and bring the request back.
       await queryClient.cancelQueries({ queryKey: requestsKey(slug) })
       queryClient.setQueryData(joinRequestsQuery(slug).queryKey, (requests) =>

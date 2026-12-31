@@ -49,7 +49,7 @@ export function NextMatchScreen() {
   if (!group || !signedIn) return null
 
   const { slug, role } = group
-  const { email } = signedIn.account
+  const { id: accountId } = signedIn.account
   if (!isOperatorRole(role)) {
     const gamePath = sessionPath(slug, sessionId)
     return (
@@ -59,10 +59,10 @@ export function NextMatchScreen() {
     )
   }
   // What is on the screen belongs to who chose it, and outlives a change between the roles that operate the game.
-  return <OpenNextMatch key={`${email} ${sessionId}`} slug={slug} id={sessionId} role={role} email={email} />
+  return <OpenNextMatch key={`${accountId} ${sessionId}`} slug={slug} id={sessionId} role={role} accountId={accountId} />
 }
 
-type OperatorProps = { slug: string; role: GroupRole; email: string }
+type OperatorProps = { slug: string; role: GroupRole; accountId: string }
 
 function OpenNextMatch({ id, ...props }: OperatorProps & { id: string }) {
   // Here, and not with the session read, so that the two are read at once.
@@ -77,9 +77,9 @@ function OpenNextMatch({ id, ...props }: OperatorProps & { id: string }) {
 type UpcomingProps = OperatorProps & { session: Session; upcoming: UseQueryResult<TimedNextMatch> }
 
 function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
-  const { slug, email } = props
+  const { slug, accountId } = props
   const { data: next, error, refetch } = upcoming
-  const starting = useStartMatch(slug, session.id, email)
+  const starting = useStartMatch(slug, session.id, accountId)
   const isUnsavedRef = useRef(false)
   const unsavedChangeRef = useRef<string | null>(null)
   const gamePath = sessionPath(slug, session.id)
@@ -201,7 +201,7 @@ type BetweenMatchesProps = OperatorProps & {
 function BetweenMatches({
   slug,
   role,
-  email,
+  accountId,
   session,
   next,
   starting,
@@ -213,10 +213,10 @@ function BetweenMatches({
   const isAdmin = isAdminRole(role)
   const gap = { session, next }
   const news = useGapNews(slug, gap)
-  const choices = useNextMatch({ slug, gap, email, starting, news })
-  const queueRotation = useQueueRotation({ slug, gap, email, news, begin: choices.begin })
+  const choices = useNextMatch({ slug, gap, accountId, starting, news })
+  const queueRotation = useQueueRotation({ slug, gap, accountId, news, begin: choices.begin })
   const { pair, isSwapped, failure, isStarting, isFilling } = choices
-  const newTeam = useNewTeam({ slug, session, email, next, onForming: followForming })
+  const newTeam = useNewTeam({ slug, session, accountId, next, onForming: followForming })
   const isBusy = isStarting || isFilling || queueRotation.isSaving || newTeam.isForming
   const hasUnsaved = isSwapped || queueRotation.leavingIds.length > 0 || newTeam.hasChosenVest
   const guard = useLeaveGuard(hasUnsaved)
@@ -284,7 +284,7 @@ function BetweenMatches({
           <NextLineup
             slug={slug}
             session={session}
-            email={email}
+            accountId={accountId}
             pair={suggestion && pair}
             isBusy={isBusy}
             begin={choices.begin}

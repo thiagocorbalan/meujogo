@@ -1,6 +1,6 @@
 import { DOUBLE_TAP_MS } from "../../../lib/double-tap"
 import { hasClockStopped, serverTimeAt, type DeviceMoment } from "../../../lib/server-clock"
-import { buildMatchView, changeOf, type ServerState } from "./build-match-view"
+import { changeOf, recordedMatch, type ServerState } from "./build-match-view"
 import { createCommandDelivery, type CommandDeliveryOptions, type Settlement } from "./command-delivery"
 import { createCommandIds } from "./command-ids"
 import { commandOf, isEventIntent, isOfLineup, type MatchIntent } from "./command-of"
@@ -63,11 +63,11 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
     const moment = now()
     if (!server || !isKnown(intent, server) || taps.isRepeated(intent, moment.ms) || isClockChanging(intent)) return IGNORED
 
-    const shown = buildMatchView(server, store.getSnapshot().pending)
-    const given = give(intent, { ...server, match: shown }, moment, asker)
+    const recorded = recordedMatch(server, store.getSnapshot().pending)
+    const given = give(intent, { ...server, match: recorded }, moment, asker)
     if (!given) return IGNORED
-    const state = stateOf(shown, server.assistsEnabled, server.squad?.fieldPlayersPerTeam)
-    const change = changeOf(state, given, shown)
+    const state = stateOf(recorded, server.assistsEnabled, server.squad?.fieldPlayersPerTeam)
+    const change = changeOf(state, given, recorded)
     const retried = store.failureOf(intent)
     if (retried) forget(retried)
     if (!change.accepted) {
@@ -80,7 +80,7 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
     if (intent.type === "undo") {
       ids.retire(intent.targetId)
       // The same player can be tapped right away for the event that should have been.
-      const undone = shown.events.find(({ id }) => id === intent.targetId)
+      const undone = recorded.events.find(({ id }) => id === intent.targetId)
       if (undone && !isOfLineup(undone)) taps.forget(undone)
     }
     return { status: "sent", command: given.command, settled: delivery.enqueue(given) }

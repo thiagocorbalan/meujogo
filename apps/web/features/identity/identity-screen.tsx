@@ -25,16 +25,16 @@ export function IdentityScreen() {
   const { group, currentSlug, signedIn } = useCurrentGroup()
 
   return group && signedIn ? (
-    <GroupIdentity key={group.slug} group={group} currentSlug={currentSlug} email={signedIn.account.email} />
+    <GroupIdentity key={group.slug} group={group} currentSlug={currentSlug} accountId={signedIn.account.id} />
   ) : null
 }
 
-function GroupIdentity({ group, currentSlug, email }: IdentityFormOptions) {
+function GroupIdentity({ group, currentSlug, accountId }: IdentityFormOptions) {
   const formId = useId()
   const { formRef, texts, shown, errors, guard, canManage, isLocked, ...form } = useIdentityForm({
     group,
     currentSlug,
-    email,
+    accountId,
   })
   const address = ADDRESS_START + shown.slug
 

@@ -8,7 +8,7 @@ import { attendanceQuery } from "../sessions/attendance-queries"
 type SquadReadingOptions = {
   slug: string
   sessionId: string
-  email: string
+  accountId: string
   /** For the notice that another account signed in. */
   unsaved: string
   /** What else has to be read, also only as the person who asked. */
@@ -25,7 +25,7 @@ export type SquadReading = {
 }
 
 /** Reads who can come in, as the person who asked: to another account, the API can say that there is no such game. */
-export function useSquadReading({ slug, sessionId, email, unsaved, readMore, subject = "" }: SquadReadingOptions): SquadReading {
+export function useSquadReading({ slug, sessionId, accountId, unsaved, readMore, subject = "" }: SquadReadingOptions): SquadReading {
   const queryClient = useQueryClient()
   const query = attendanceQuery(slug, sessionId)
   const {
@@ -35,7 +35,7 @@ export function useSquadReading({ slug, sessionId, email, unsaved, readMore, sub
     error,
   } = useMutation<void, Error, string>({
     mutationFn: async () => {
-      await confirmAccount(queryClient, email, unsaved)
+      await confirmAccount(queryClient, accountId, unsaved)
       await Promise.all([readAgain(queryClient, query), readMore?.()])
     },
     networkMode: "always",

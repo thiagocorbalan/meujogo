@@ -3,21 +3,22 @@ import { matchSchema, type Match } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { notifyManager, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { MAYBE_SAVED } from "../../../lib/account-errors"
-import { ApiError, apiWrite, codeOf, mayHaveBeenWritten } from "../../../lib/api-client"
+import { ApiError, apiWriteAs, codeOf, mayHaveBeenWritten, type Sender } from "../../../lib/api-client"
 import { received } from "../../../lib/device-clock"
 import { confirmAccount, isStillSignedIn } from "../../access/access-query"
 import { isSavingSession, refreshAfterRefusal, sessionsKey } from "../../sessions/session-queries"
+import { matchPathOf } from "../adapters/http-match-gateway"
 import { hasLanded, readsFirst, standingOf, subjectOf, type AskedChange, type EventChange } from "../application/event-change"
 import type { ReceivedMatch } from "../application/match-gateway"
 import { createRequestIds, type RequestIds } from "../application/request-ids"
 import { keptOf } from "./kept-of"
 import { REFUSAL_TEXTS } from "./match-errors"
-import { matchPathOf, rereadMatch, storeMatch, type MatchPlace } from "./match-queries"
+import { addressOf, rereadMatch, storeMatch, type MatchPlace } from "./match-queries"
 import { changedText, CHANGED_ELSEWHERE_TEXT, EARLIER_LANDED_TEXT, unchangedText } from "./match-texts"
 
 type EventChangeOptions = {
   place: MatchPlace
-  email: string
+  accountId: string
   /** As the server last gave it. */
   confirmed: ReceivedMatch
   onDone: () => void
@@ -27,14 +28,14 @@ type EventChangeOptions = {
  * Sends what the admin changes, once, and tells it. It needs a connection, and does not wait among the commands.
  * What failed can be sent again.
  */
-export function useEventChange({ place, email, confirmed, onDone }: EventChangeOptions) {
+export function useEventChange({ place, accountId, confirmed, onDone }: EventChangeOptions) {
   const queryClient = useQueryClient()
-  const ids = keptRequestIds(queryClient, place, email)
+  const ids = keptRequestIds(queryClient, place, accountId)
   // The sheet can be tapped between the answer and the render that closes it.
   const isFinished = useRef(false)
   const changing = useMutation({
     mutationKey: sessionsKey(place.slug),
-    mutationFn: (asked: AskedChange) => sendChange(queryClient, { place, email }, asked),
+    mutationFn: (asked: AskedChange) => sendChange(queryClient, { place, accountId }, asked),
     networkMode: "always",
     onSuccess: (_, asked) => finish(asked),
     onError: (error, { change, asked }) => {
@@ -47,7 +48,7 @@ export function useEventChange({ place, email, confirmed, onDone }: EventChangeO
   function finish({ change }: AskedChange): void {
     isFinished.current = true
     ids.settle(subjectOf(change))
-    if (!isStillSignedIn(queryClient, email)) return
+    if (!isStillSignedIn(queryClient, accountId)) return
     toast.success(changedText(confirmed, change))
     onDone()
   }
@@ -69,19 +70,19 @@ export function useEventChange({ place, email, confirmed, onDone }: EventChangeO
   return { submit, error, isPending: changing.isPending, isDone: changing.isSuccess || isWritten, change: variables?.change }
 }
 
-function keptRequestIds(queryClient: QueryClient, place: MatchPlace, email: string): RequestIds {
-  return keptOf(queryClient, { kind: "match-request-ids", place, email }, () => createRequestIds(() => crypto.randomUUID()))
+function keptRequestIds(queryClient: QueryClient, place: MatchPlace, accountId: string): RequestIds {
+  return keptOf(queryClient, { kind: "match-request-ids", place, accountId }, () => createRequestIds(() => crypto.randomUUID()))
 }
 
 async function sendChange(
   queryClient: QueryClient,
-  { place, email }: Pick<EventChangeOptions, "place" | "email">,
+  { place, accountId }: Pick<EventChangeOptions, "place" | "accountId">,
   asking: AskedChange
 ): Promise<void> {
   const { change, asked } = asking
   const { isRepeated, earlierIds } = asked
   const unsaved = isRepeated || earlierIds.length > 0 ? MAYBE_SAVED : unchangedText(change)
-  const confirm = () => confirmAccount(queryClient, email, unsaved)
+  const confirm = () => confirmAccount(queryClient, accountId, unsaved)
 
   await confirm()
   if (readsFirst(asking)) {
@@ -91,7 +92,7 @@ async function sendChange(
     if (standing === "changed_elsewhere") throw refusal(standing, CHANGED_ELSEWHERE_TEXT)
     await confirm()
   }
-  await storeMatch(queryClient, place, received(await write(place, asking).catch(rethrowClearer(change))), email)
+  await storeMatch(queryClient, place, received(await write(place, { accountId, confirm }, asking).catch(rethrowClearer(change))), accountId)
   // The screen gets it before the sheet closes, or the focus would go to a row that is about to leave.
   await new Promise<void>((resolve) => notifyManager.schedule(resolve))
 }
@@ -102,15 +103,15 @@ async function readMatch(queryClient: QueryClient, place: MatchPlace): Promise<R
   return match
 }
 
-function write(place: MatchPlace, { change, asked: { id: clientEventId } }: AskedChange): Promise<Match> {
-  const path = `${matchPathOf(place)}/events`
+function write(place: MatchPlace, sender: Sender, { change, asked: { id: clientEventId } }: AskedChange): Promise<Match> {
+  const path = `${matchPathOf(addressOf(place))}/events`
   switch (change.type) {
     case "correct":
-      return apiWrite("PATCH", `${path}/${change.event.id}`, matchSchema, { ...change.correction, clientEventId })
+      return apiWriteAs(sender, "PATCH", `${path}/${change.event.id}`, matchSchema, { ...change.correction, clientEventId })
     case "delete":
-      return apiWrite("DELETE", `${path}/${change.event.id}`, matchSchema)
+      return apiWriteAs(sender, "DELETE", `${path}/${change.event.id}`, matchSchema)
     case "late":
-      return apiWrite("POST", `${path}/late`, matchSchema, { ...change.goal, clientEventId })
+      return apiWriteAs(sender, "POST", `${path}/late`, matchSchema, { ...change.goal, clientEventId })
   }
 }
 

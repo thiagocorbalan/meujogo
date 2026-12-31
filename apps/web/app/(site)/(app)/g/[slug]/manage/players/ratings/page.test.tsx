@@ -728,7 +728,7 @@ describe("when the session is over", () => {
     await leaveAndComeBack(
       queryClient,
       { status: "signed_out" },
-      { ...signedIn, account: { name: "Marta", email: "marta@example.com", image: null } }
+      { ...signedIn, account: { id: "u2", name: "Marta", email: "marta@example.com", image: null } }
     )
     await loaded()
     expect(screen.queryByText("Falta salvar")).toBeNull()

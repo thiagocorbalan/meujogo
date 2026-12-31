@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { addLateGoal } from "./add-late-goal.ts"
 import { applyMatchCommand } from "./apply-match-command.ts"
+import { withinPlayedTime } from "./late-pause.ts"
 import { correctEvent } from "./correct-event.ts"
 import type { Injure, Substitute } from "./substitute.ts"
 import { PAUSE_1, clockWith, pause, second } from "./testing/clocks.ts"
@@ -8,6 +9,7 @@ import {
   SQUAD,
   goal,
   injury,
+  pausedUntil,
   refusedAs,
   stateOf,
   stateWith,
@@ -131,8 +133,8 @@ describe("substitution", () => {
 describe("a pause that arrives after the change and takes back played time", () => {
   const paused = (resumedAt: number | null) => {
     const changed = stateOf(apply({ playedS: 100 }))
-    const clock = clockWith([pause(PAUSE_1, 40, resumedAt)])
-    return { ...changed, clock }
+    const open = { ...changed, clock: clockWith([pause(PAUSE_1, 40, null)]) }
+    return resumedAt === null ? open : pausedUntil(open, resumedAt)
   }
 
   it("never makes somebody leave before entering", () => {
@@ -145,6 +147,9 @@ describe("a pause that arrives after the change and takes back played time", () 
       stay("gil", "A", { enteredAtS: 100, leftAtS: 100 }),
     ])
     expect(staysOf(state, "hugo")).toEqual([
+      stay("hugo", "A", { enteredAtS: 100 }),
+    ])
+    expect(staysOf(withinPlayedTime(state), "hugo")).toEqual([
       stay("hugo", "A", { enteredAtS: 40 }),
     ])
   })
@@ -161,13 +166,13 @@ describe("a pause that arrives after the change and takes back played time", () 
       },
       second(112)
     )
-    expect(stateOf(scored).events.at(-1)).toEqual(
+    expect(withinPlayedTime(stateOf(scored)).events.at(-1)).toEqual(
       goal({ playerId: "gil", minuteS: playedS })
     )
   })
 
   describe("for who had left", () => {
-    /** Bia left at 100, and the time stopped from 40 to 105. */
+    /** Bia left at 100, which is 40 since the time stopped until 105. */
     const scores = (playerId: string, playedS: number) => ({
       ...{ type: "goal" as const, clientEventId: "goal-2", playerId, playedS },
       ...{ isPenalty: false, seenPauses: [PAUSE_1] },
@@ -186,15 +191,15 @@ describe("a pause that arrives after the change and takes back played time", () 
     })
 
     it("keeps correcting the goals from before the pause arrived", () => {
-      const recorded = goal({ playerId: "bia", minuteS: 95 })
+      const recorded = goal({ playerId: "bia", minuteS: 40 })
       const state = { ...paused(105), events: [recorded] }
       const corrected = {
         ...{ type: "goal" as const, clientEventId: "goal-2" },
         ...{ playerId: "bia", isPenalty: true },
       }
       const correction = { eventId: recorded.clientEventId, corrected }
-      const { events } = stateOf(correctEvent(state, correction, second(112)))
-      expect(events.at(-1)).toMatchObject({ playerId: "bia", minuteS: 95 })
+      const { events } = stateOf(correctEvent(state, correction))
+      expect(events.at(-1)).toMatchObject({ playerId: "bia", minuteS: 40 })
     })
   })
 

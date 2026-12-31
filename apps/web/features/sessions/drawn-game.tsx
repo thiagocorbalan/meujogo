@@ -13,13 +13,13 @@ import { setupPath } from "./session-paths"
 import { isOperatorRole } from "./session-roles"
 import { QueueSection, TeamSection } from "./team-section"
 
-type DrawnGameProps = { group: GroupSummary; session: Session; email: string }
+type DrawnGameProps = { group: GroupSummary; session: Session; accountId: string }
 
 /** The teams of a game that did not start yet. */
-export function DrawnGame({ group: { slug, role }, session, email }: DrawnGameProps) {
+export function DrawnGame({ group: { slug, role }, session, accountId }: DrawnGameProps) {
   const router = useRouter()
-  const { attendance, savingIds, error, reload } = useAttendance(slug, session, email)
-  const save = useSaveAttendance(slug, session.id, email)
+  const { attendance, savingIds, error, reload } = useAttendance(slug, session, accountId)
+  const save = useSaveAttendance(slug, session.id, accountId)
   const isOperator = isOperatorRole(role)
   const teamsRef = useRef<HTMLElement>(null)
 

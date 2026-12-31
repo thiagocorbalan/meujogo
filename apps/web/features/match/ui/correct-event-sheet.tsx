@@ -29,7 +29,7 @@ import { useEventChange } from "./use-event-change"
 export type EventSheetProps = {
   isOpen: boolean
   place: MatchPlace
-  email: string
+  accountId: string
   /** As the server last gave it. */
   confirmed: ReceivedMatch
   assistsEnabled: boolean

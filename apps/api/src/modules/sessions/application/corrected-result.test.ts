@@ -39,6 +39,7 @@ beforeEach(() => {
     askTiebreak: unexpected,
     reopenMatch: unexpected,
     saveParticipations: unexpected,
+    correctStays: unexpected,
     closeParticipations: unexpected,
   }
   const setups = {
@@ -60,9 +61,13 @@ beforeEach(() => {
       saveMoves: unexpected,
       createTeam: unexpected,
     },
-    new MatchCloser(matches, writer, new MatchGoalkeepers(setups, setups), {
-      listEvents: unexpected,
-    })
+    new MatchCloser(
+      matches,
+      writer,
+      new MatchGoalkeepers(setups, setups),
+      { listEvents: unexpected },
+      { save: unexpected }
+    )
   )
 })
 

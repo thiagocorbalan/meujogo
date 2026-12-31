@@ -6,17 +6,17 @@ import { toast, toastRetry } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
 import { useQueryClient } from "@tanstack/react-query"
 import { CONNECTION_ERROR_TEXT } from "../../lib/api-client"
-import { useAccountEmail } from "./access-query"
+import { useAccountId } from "./access-query"
 import { signOut } from "./sign-out"
 
 export function SignOutHeaderButton() {
   const queryClient = useQueryClient()
-  const email = useAccountEmail()
+  const accountId = useAccountId()
   const [isLeaving, setIsLeaving] = useState(false)
 
   async function leave() {
     setIsLeaving(true)
-    const failure = await signOut(queryClient, email)
+    const failure = await signOut(queryClient, accountId)
     if (failure === null) return
     if (failure.kind === "refused") {
       toast.error(failure.text)

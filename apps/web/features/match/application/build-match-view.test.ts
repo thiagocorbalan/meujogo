@@ -1,6 +1,6 @@
 import { EXAMPLE_MATCH } from "@meujogo/engines/testing"
 import { describe, expect, test } from "vitest"
-import { buildMatchView, isInMatch, type PendingCommand } from "./build-match-view"
+import { buildMatchView, isInMatch, recordedMatch, type PendingCommand } from "./build-match-view"
 import type { GatewayCommand } from "./match-gateway"
 import { exampleMatch, idOf, instant, PLAYERS, second } from "./testing/example"
 
@@ -10,6 +10,16 @@ const EXAMPLE: PendingCommand[] = EXAMPLE_MATCH.commands.map(({ at, command }) =
 }))
 const serverWith = (fields = {}) => ({ match: exampleMatch(fields), assistsEnabled: true })
 const pendingAt = (elapsed: number, command: GatewayCommand): PendingCommand => ({ command, givenAtMs: second(elapsed) })
+const goalEvent = (playerId: string) =>
+  ({
+    type: "goal",
+    id: idOf(9),
+    teamId: EXAMPLE_MATCH.teams.teamBId,
+    playerId,
+    recordedByMe: false,
+    isPenalty: false,
+    relatedPlayerId: null,
+  }) as const
 const goalOf = (playerId: string, playedS = 60) =>
   ({ type: "goal", clientEventId: idOf(50), playedS, seenPauses: [], playerId, isPenalty: false }) as const
 
@@ -72,4 +82,29 @@ test("knows when the server already has a command", () => {
 
   expect(isInMatch(serverWith(), goal)).toBe(false)
   expect(isInMatch({ match, assistsEnabled: true }, goal)).toBe(true)
+})
+
+describe("with a pause that only this device has", () => {
+  const PAUSE_ID = idOf(7)
+  /** By who had not seen the pause yet, 60 s after it. */
+  const server = serverWith({
+    events: [{ ...goalEvent(PLAYERS.CAIO), minuteS: 360 }],
+    serverNow: instant(365),
+  })
+  const pause = pendingAt(366, { type: "pause", clientEventId: PAUSE_ID, playedS: 300 })
+  const minutesOf = (match: ReturnType<typeof buildMatchView>) => match.events.map(({ minuteS }) => minuteS)
+
+  test("no event is beyond where the time stopped", () => {
+    expect(minutesOf(buildMatchView(server, [pause]))).toEqual([300])
+  })
+
+  test("the next command is checked against the seconds as they were recorded", () => {
+    expect(minutesOf(recordedMatch(server, [pause]))).toEqual([360])
+  })
+
+  test("once it is over, the event is where it was really played", () => {
+    const resume = pendingAt(420, { type: "resume", clientEventId: PAUSE_ID, playedS: 300, pausedForS: 30 })
+
+    expect(minutesOf(buildMatchView(server, [pause, resume]))).toEqual([330])
+  })
 })

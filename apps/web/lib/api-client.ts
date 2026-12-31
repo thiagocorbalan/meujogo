@@ -1,4 +1,4 @@
-import { apiErrorSchema } from "@meujogo/shared"
+import { apiErrorSchema, SENDER_ACCOUNT_HEADER } from "@meujogo/shared"
 import { ACCOUNT_CHANGED_TEXT, AccountChangedError, AccountNotConfirmedError } from "./account-errors"
 import { API_URL } from "./api-url"
 
@@ -46,9 +46,36 @@ export async function apiGet<T>(path: string, schema: Schema<T>): Promise<T> {
   return readBody(await send(path), schema)
 }
 
-export async function apiWrite<T>(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, schema: Schema<T>, body?: unknown): Promise<T> {
-  const response = await send(path, { method, ...jsonOf(body) })
-  return readBody(response, schema)
+type WriteMethod = "POST" | "PATCH" | "PUT" | "DELETE"
+
+export async function apiWrite<T>(method: WriteMethod, path: string, schema: Schema<T>, body?: unknown): Promise<T> {
+  return readBody(await send(path, { method, ...jsonOf(body) }), schema)
+}
+
+export type Sender = {
+  accountId: string
+  /** Rejects when the session is not of that account. */
+  confirm: () => Promise<void>
+}
+
+/** Names the account that asked, and rejects as `confirm` does when the API finds out that the session is of another one. */
+export async function apiWriteAs<T>(
+  { accountId, confirm }: Sender,
+  method: WriteMethod,
+  path: string,
+  schema: Schema<T>,
+  body?: unknown
+): Promise<T> {
+  const { headers, ...init } = jsonOf(body)
+  const signed = { method, ...init, headers: { ...headers, [SENDER_ACCOUNT_HEADER]: accountId } }
+  try {
+    return await readBody(await send(path, signed), schema)
+  } catch (error) {
+    if (codeOf(error) !== "sender_changed") throw error
+    await confirm()
+    // The same account is back since then.
+    throw new AccountNotConfirmedError(error)
+  }
 }
 
 /** For a write that the API answers without a body. */
@@ -67,7 +94,7 @@ export async function apiUpload<T>(path: string, file: File, schema: Schema<T>):
   return readBody(response, schema)
 }
 
-function jsonOf(body: unknown): RequestInit {
+function jsonOf(body: unknown): { body?: string; headers?: Record<string, string> } {
   return body === undefined ? {} : { body: JSON.stringify(body), headers: { "content-type": "application/json" } }
 }
 

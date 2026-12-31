@@ -28,7 +28,7 @@ const OUTDATED_CODES: ReadonlySet<string | null> = new Set(["attendance_changed"
 type DrawOptions = {
   slug: string
   session: Session
-  email: string
+  accountId: string
   onSaved: () => void
 }
 
@@ -42,12 +42,12 @@ type Outcome = {
 type SummaryOptions = Omit<Outcome, "onSuccess"> & { onDone?: () => void }
 
 /** The teams on the screen until they are saved. One request at a time, so no answer is older than the screen. */
-export function useDraw({ slug, session, email, onSaved }: DrawOptions) {
+export function useDraw({ slug, session, accountId, onSaved }: DrawOptions) {
   const queryClient = useQueryClient()
-  const preview = usePreviewDraw(slug, session.id, email)
-  const saving = useSaveDraw(slug, session.id, email)
+  const preview = usePreviewDraw(slug, session.id, accountId)
+  const saving = useSaveDraw(slug, session.id, accountId)
   /** Asks whether the teams on the screen still stand, apart from what the person asks for. */
-  const checking = usePreviewDraw(slug, session.id, email)
+  const checking = usePreviewDraw(slug, session.id, accountId)
   const [opening, setOpening] = useState(() => (session.teams.length > 0 ? savedBoard(session) : null))
   const [board, setBoard] = useState(opening)
   const [mode, setMode] = useState(session.config.drawMode)

@@ -68,7 +68,7 @@ const corrected: ClosingPreview = {
 
 function Closing() {
   const { data } = useQuery(sessionQuery(SLUG, session.id))
-  return data ? <CloseSession slug={SLUG} session={data} role="admin" email={ACCOUNT.user.email} /> : null
+  return data ? <CloseSession slug={SLUG} session={data} role="admin" accountId={ACCOUNT.user.id} /> : null
 }
 
 /** The question over the first ranking, in an API that only closes with the one that it has now. */

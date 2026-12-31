@@ -20,7 +20,7 @@ import {
 } from "@meujogo/shared"
 import { CurrentGroup } from "../../../http/current-group.decorator.js"
 import { CurrentUser } from "../../../http/current-user.decorator.js"
-import { RequireGroupRole } from "../../../http/require-group-role.decorator.js"
+import { RequireSenderWithGroupRole } from "../../../http/require-sender-with-group-role.decorator.js"
 import { UuidParamPipe } from "../../../http/uuid-param.pipe.js"
 import { ZodValidationPipe } from "../../../http/zod-validation.pipe.js"
 import type { AuthenticatedUser } from "../../../kernel/authenticated-user.js"
@@ -44,7 +44,7 @@ export class MatchCorrectionsController {
 
   /** Above `:eventId`, which would take `last` for an event. */
   @Delete("last")
-  @RequireGroupRole("moderator")
+  @RequireSenderWithGroupRole("moderator")
   async undo(
     @CurrentGroup() { groupId }: GroupAccess,
     @CurrentUser() user: AuthenticatedUser,
@@ -61,7 +61,7 @@ export class MatchCorrectionsController {
   /** 200 and not 201: a repeated request creates nothing, and has the same answer. */
   @Post("late")
   @HttpCode(HttpStatus.OK)
-  @RequireGroupRole("admin")
+  @RequireSenderWithGroupRole("admin")
   async addLate(
     @CurrentGroup() { groupId }: GroupAccess,
     @CurrentUser() user: AuthenticatedUser,
@@ -82,7 +82,7 @@ export class MatchCorrectionsController {
   }
 
   @Patch(":eventId")
-  @RequireGroupRole("admin")
+  @RequireSenderWithGroupRole("admin")
   async correct(
     @CurrentGroup() { groupId }: GroupAccess,
     @CurrentUser() user: AuthenticatedUser,
@@ -100,7 +100,7 @@ export class MatchCorrectionsController {
   }
 
   @Delete(":eventId")
-  @RequireGroupRole("admin")
+  @RequireSenderWithGroupRole("admin")
   async delete(
     @CurrentGroup() { groupId }: GroupAccess,
     @CurrentUser() user: AuthenticatedUser,

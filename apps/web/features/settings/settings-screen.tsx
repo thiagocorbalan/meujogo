@@ -40,11 +40,11 @@ export function SettingsScreen() {
   const { group, signedIn } = useCurrentGroup()
 
   return group && signedIn ? (
-    <GroupSettingsEditor key={group.slug} group={group} email={signedIn.account.email} />
+    <GroupSettingsEditor key={group.slug} group={group} accountId={signedIn.account.id} />
   ) : null
 }
 
-function GroupSettingsEditor({ group: { slug, role }, email }: { group: GroupSummary; email: string }) {
+function GroupSettingsEditor({ group: { slug, role }, accountId }: { group: GroupSummary; accountId: string }) {
   const queryClient = useQueryClient()
   const { reload: reloadAccess } = useAccess()
   const {
@@ -59,7 +59,7 @@ function GroupSettingsEditor({ group: { slug, role }, email }: { group: GroupSum
   const [edits, setEdits] = useState<SettingsEdits>({})
   const [errors, setErrors] = useState<SettingsErrors>({})
   const [isLackingVests, setIsLackingVests] = useState(false)
-  const save = useSaveSettings(slug, email)
+  const save = useSaveSettings(slug, accountId)
 
   const canManage = isAdminRole(role)
   const changes = settings ? realEdits(settings, edits) : edits

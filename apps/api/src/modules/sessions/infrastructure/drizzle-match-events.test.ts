@@ -280,6 +280,25 @@ describe("DrizzleMatchEvents: writing", () => {
     ])
   })
 
+  it("corrects only the minute of the events of that match, voided or not", async () => {
+    const { events, queries } = using()
+
+    await events.correctMinutes(ref, [
+      { clientEventId: "event_1", minuteS: 300 },
+      { clientEventId: "event_2", minuteS: 360 },
+    ])
+
+    expect(queries).toHaveLength(2)
+    expect(queries[0]?.text).toMatch(
+      /^update "match_event" set "minute_s" = \$1, "updated_at" = \$2 where/
+    )
+    expect(queries[0]?.text).not.toContain("voided")
+    expect(queries.map(({ params }) => params)).toEqual([
+      [300, expect.anything(), ...Object.values(ref), "event_1"],
+      [360, expect.anything(), ...Object.values(ref), "event_2"],
+    ])
+  })
+
   const refusing = (constraint: string) => {
     const { db } = databaseAnswering(() => {
       throw Object.assign(new Error("refused"), { code: "23503", constraint })

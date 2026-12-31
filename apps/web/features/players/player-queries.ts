@@ -18,7 +18,7 @@ import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryCli
 import { apiDelete, ApiError, apiGet, apiUpload, apiWrite } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import { AccountNotConfirmedError, withoutAccountChange } from "../../lib/account-errors"
-import { confirmAccount, isStillSignedIn, useAccountEmail, type ConfirmAccount } from "../access/access-query"
+import { confirmAccount, isStillSignedIn, useAccountId, type ConfirmAccount } from "../access/access-query"
 import { isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
 import { compareForRating } from "./player-attributes"
 import type { RatingBoard } from "./rating-board"
@@ -76,7 +76,7 @@ export function useAttributesCleanup({ id, slug }: Pick<GroupSummary, "id" | "sl
   }, [queryClient, id, slug, canManage])
 }
 
-type UnsavedRatings = { email: string; board: RatingBoard }
+type UnsavedRatings = { accountId: string; board: RatingBoard }
 
 /** By the id, because the address can change before the person signs in again. */
 const unsavedRatingsKey = (groupId: string) => ["unsaved-ratings", groupId]
@@ -88,9 +88,9 @@ export function keepUnsavedRatings(queryClient: QueryClient, groupId: string, un
 }
 
 /** What the same account had marked when its session ended. */
-export function readUnsavedRatings(queryClient: QueryClient, groupId: string, email: string): RatingBoard | null {
+export function readUnsavedRatings(queryClient: QueryClient, groupId: string, accountId: string): RatingBoard | null {
   const unsaved = queryClient.getQueryData<UnsavedRatings>(unsavedRatingsKey(groupId))
-  return unsaved?.email === email ? unsaved.board : null
+  return unsaved?.accountId === accountId ? unsaved.board : null
 }
 
 export function dropUnsavedRatings(queryClient: QueryClient, groupId: string): void {
@@ -116,11 +116,11 @@ type PlayersMutation<Input, Output> = {
 /** A write on the players of the group: refreshes the lists and, when refused by role, the access. */
 export function usePlayersMutation<Input, Output>(slug: string, { unsaved, write }: PlayersMutation<Input, Output>) {
   const queryClient = useQueryClient()
-  const email = useAccountEmail()
+  const accountId = useAccountId()
   const mutation = useMutation({
     mutationKey: playersKey(slug),
     mutationFn: async (input: Input) => {
-      const confirm: ConfirmAccount = (left) => confirmAccount(queryClient, email, left)
+      const confirm: ConfirmAccount = (left) => confirmAccount(queryClient, accountId, left)
       await confirm(typeof unsaved === "function" ? unsaved(input) : unsaved)
       return write(input, confirm)
     },
@@ -138,14 +138,14 @@ export function usePlayersMutation<Input, Output>(slug: string, { unsaved, write
 export const UNSAVED_RATINGS_TEXT = "O que estava marcado não foi salvo."
 
 /** Rates many players at once, all or none, and only as the account that marked them. */
-export function useRatePlayers(slug: string, email: string) {
+export function useRatePlayers(slug: string, accountId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: playersKey(slug),
     mutationFn: async (ratings: PlayerRating[]) => {
-      await confirmAccount(queryClient, email, UNSAVED_RATINGS_TEXT)
+      await confirmAccount(queryClient, accountId, UNSAVED_RATINGS_TEXT)
       const { players } = await apiWrite("PUT", attributesPath(slug), playerWithAttributesListSchema, { ratings })
-      if (isStillSignedIn(queryClient, email)) await storePlayers(queryClient, slug, players)
+      if (isStillSignedIn(queryClient, accountId)) await storePlayers(queryClient, slug, players)
       return players
     },
     networkMode: "always",

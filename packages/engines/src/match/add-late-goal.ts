@@ -1,7 +1,7 @@
 import { accepted, refused } from "./match-change.ts"
+import { momentAt } from "./moment.ts"
 import { eventAt, type NewGoal, type NewOwnGoal } from "./new-event.ts"
 import { playedSeconds } from "./played-seconds.ts"
-import { withExitsOnClock } from "./second-on-field.ts"
 import type { MatchChange, MatchClock, MatchState } from "./types.ts"
 import { withNewEvent } from "./with-new-event.ts"
 
@@ -23,10 +23,8 @@ export function addLateGoal(
   if (minuteS !== null && !wasPlayed(minuteS, clock, now)) {
     return refused("impossible_minute")
   }
-  return withNewEvent(
-    state,
-    eventAt(withExitsOnClock(state, now), goal, minuteS, now)
-  )
+  const moment = minuteS === null ? null : momentAt(clock, minuteS)
+  return withNewEvent(state, eventAt(state, goal, moment))
 }
 
 function wasPlayed(minuteS: number, clock: MatchClock, now: number): boolean {

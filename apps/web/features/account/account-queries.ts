@@ -5,12 +5,12 @@ import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import { AccountChangedError } from "../../lib/account-errors"
 
 /** What the API knows of the account on the screen, never of another one that signed in on another tab. */
-export function accountQuery(email: string) {
+export function accountQuery(accountId: string) {
   return queryOptions({
-    queryKey: ["account", email],
+    queryKey: ["account", accountId],
     queryFn: async ({ client }) => {
       const account = await apiGet("/me/account", accountSchema)
-      if (account.email === email) return account
+      if (account.id === accountId) return account
       // Not awaited: the new access throws this query away, and it has to answer before that.
       void client.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
       throw new AccountChangedError(null)
@@ -22,8 +22,8 @@ export function accountQuery(email: string) {
 }
 
 /** Reads the account now, and not through a read that started before what changed it. */
-export async function rereadAccount(client: QueryClient, email: string): Promise<Account> {
-  const query = accountQuery(email)
+export async function rereadAccount(client: QueryClient, accountId: string): Promise<Account> {
+  const query = accountQuery(accountId)
   await client.cancelQueries({ queryKey: query.queryKey })
   return client.fetchQuery({ ...query, retry: false })
 }

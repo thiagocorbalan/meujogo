@@ -16,7 +16,7 @@ import { byOrigin, enteringSections, nameAmong } from "./who-comes-in"
 export function NextSubstitutionSheet({
   slug,
   session,
-  email,
+  accountId,
   isOpen,
   begin,
   follow,
@@ -24,12 +24,12 @@ export function NextSubstitutionSheet({
   onClose,
   finalFocus,
 }: LineupDialogProps) {
-  const reading = useSquadReading({ slug, sessionId: session.id, email, unsaved: "Ninguém foi substituído." })
+  const reading = useSquadReading({ slug, sessionId: session.id, accountId, unsaved: "Ninguém foi substituído." })
   const { players = [] } = reading
   const [draft, setDraft] = useState(NO_EXCHANGE)
   /** Of who leaves, as the person saw it. */
   const [seenTeamId, setSeenTeamId] = useState<string | null>(null)
-  const saving = useSubstituteBetweenMatches(slug, session.id, email)
+  const saving = useSubstituteBetweenMatches(slug, session.id, accountId)
   const { teams, config } = session
   const { goalkeeperMode } = config
   const night = { squad: squadOf({ goalkeeperMode, players }, { reservedGoalkeeperIds: [] }), players, teams, field: null }

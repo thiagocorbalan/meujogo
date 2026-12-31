@@ -54,7 +54,7 @@ function isUnreachable(error: unknown): boolean {
 async function isSameAccount(client: QueryClient): Promise<boolean> {
   const access = client.getQueryData(accessQuery.queryKey)
   if (access?.status !== "signed_in") return false
-  await confirmAccount(client, access.account.email, null)
+  await confirmAccount(client, access.account.id, null)
   // A sign-out on this tab meanwhile emptied the cache, which a read would fill again.
-  return isStillSignedIn(client, access.account.email)
+  return isStillSignedIn(client, access.account.id)
 }

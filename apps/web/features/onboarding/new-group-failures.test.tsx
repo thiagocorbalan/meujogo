@@ -31,7 +31,7 @@ const created = () => Response.json(GROUP, { status: 201 })
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] })
-  session.getSession.mockResolvedValue({ data: { user: { name: "Rodrigo Ferraz", email: EMAIL } }, error: null })
+  session.getSession.mockResolvedValue({ data: { user: { id: "u1", name: "Rodrigo Ferraz", email: EMAIL } }, error: null })
 })
 
 afterEach(() => {
@@ -221,7 +221,7 @@ describe("the name of the person", () => {
 
 describe("the session", () => {
   test("of another account writes nothing", async () => {
-    session.getSession.mockResolvedValue({ data: { user: { name: "Bia", email: "bia@email.com" } }, error: null })
+    session.getSession.mockResolvedValue({ data: { user: { id: "u2", name: "Bia", email: "bia@email.com" } }, error: null })
     const { api, queryClient } = await openFlow({ me: NAMELESS })
     type("Como te chamam?", "Digão")
     await goToGoalkeeper()

@@ -38,7 +38,7 @@ const NO_GOALS: Goals = { goalkeepers: [], availableGoalkeepers: [], missingGoal
 export function NextGoalkeeperSheet({
   slug,
   session,
-  email,
+  accountId,
   pair,
   isOpen,
   begin,
@@ -53,7 +53,7 @@ export function NextGoalkeeperSheet({
   const reading = useSquadReading({
     slug,
     sessionId: session.id,
-    email,
+    accountId,
     unsaved: "O goleiro não mudou.",
     readMore: () => readAgain(queryClient, goalsQuery),
     subject: pairKey,
@@ -62,7 +62,7 @@ export function NextGoalkeeperSheet({
   const isRead = reading.players !== undefined && data?.goals != null
   const players = reading.players ?? []
   const goals = (isRead && data.goals) || NO_GOALS
-  const saving = useChangeNextGoalkeeper(slug, session.id, email)
+  const saving = useChangeNextGoalkeeper(slug, session.id, accountId)
   const [chosen, setChosen] = useState<{ pairKey: string; draft: GoalkeeperDraft }>({ pairKey, draft: {} })
   // A goal is of the two teams that it was chosen for.
   const draft = chosen.pairKey === pairKey ? chosen.draft : {}

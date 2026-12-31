@@ -10,6 +10,7 @@ import { isForeignKeyViolation } from "../../../db/postgres-error.js"
 import { matchEvent } from "../../../db/schema/index.js"
 import { UnauthenticatedError } from "../../../kernel/domain-error.js"
 import type {
+  EventMinute,
   EventRecord,
   EventVoid,
   MatchEventReader,
@@ -210,6 +211,18 @@ export class DrizzleMatchEvents implements MatchEventReader, MatchEventWriter {
         )
       )
       .catch(unlessAccountIsGone(VOIDED_BY_KEY))
+  }
+
+  async correctMinutes(
+    ref: MatchRef,
+    minutes: readonly EventMinute[]
+  ): Promise<void> {
+    for (const { clientEventId, minuteS } of minutes) {
+      await this.db
+        .update(matchEvent)
+        .set({ minuteS })
+        .where(and(isInMatch(ref), eq(matchEvent.clientEventId, clientEventId)))
+    }
   }
 
   async saveAssist(

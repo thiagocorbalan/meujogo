@@ -3,7 +3,7 @@ import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryCli
 import { apiDelete, ApiError, apiGet, apiWrite, mayHaveBeenWritten } from "../../lib/api-client"
 import { AccountNotConfirmedError, withoutAccountChange } from "../../lib/account-errors"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { accessQuery, confirmAccount, isStillSignedIn, useAccountEmail } from "../access/access-query"
+import { accessQuery, confirmAccount, isStillSignedIn, useAccountId } from "../access/access-query"
 import { groupQuery, isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
 import { refreshPlayers } from "../players/player-queries"
 
@@ -63,14 +63,14 @@ export class MemberGoneError extends Error {
 
 export function useMemberAction(slug: string) {
   const queryClient = useQueryClient()
-  const email = useAccountEmail()
+  const accountId = useAccountId()
   const mutation = useMutation({
     mutationKey: membersKey(slug),
     mutationFn: async (action: MemberAction) => {
-      await confirmAccount(queryClient, email, UNSAVED[action.type])
+      await confirmAccount(queryClient, accountId, UNSAVED[action.type])
       await write(queryClient, slug, action)
       // Not in `onSuccess`, which would have the account of the last render.
-      if (isStillSignedIn(queryClient, email)) storeAction(queryClient, slug, action)
+      if (isStillSignedIn(queryClient, accountId)) storeAction(queryClient, slug, action)
     },
     networkMode: "always",
     onSettled: (_output, error, { type }) => {

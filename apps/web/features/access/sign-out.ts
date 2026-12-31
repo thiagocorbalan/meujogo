@@ -15,9 +15,9 @@ export type SignOutFailure =
   | { kind: "account_changed" }
 
 /** Leaves the app once the session of this account is over; otherwise tells why it is not. */
-export async function signOut(client: QueryClient, email: string): Promise<SignOutFailure | null> {
+export async function signOut(client: QueryClient, accountId: string): Promise<SignOutFailure | null> {
   try {
-    await confirmAccount(client, email, null)
+    await confirmAccount(client, accountId, null)
   } catch (error) {
     if (error instanceof AccountChangedError) {
       warnAccountChanged("A sessão dela continua aberta.")

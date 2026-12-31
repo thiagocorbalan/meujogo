@@ -4,6 +4,7 @@ const WEB_ROOT = path.resolve(import.meta.dirname, "..")
 const MATCH_ROOT = path.join(WEB_ROOT, "features/match")
 /** Outside the feature, what some layer may import. */
 const SHARED_MODULES = [
+  "lib/account-errors",
   "lib/api-client",
   "lib/double-tap",
   "lib/server-clock",
@@ -11,7 +12,7 @@ const SHARED_MODULES = [
   "features/lineup/squad",
 ]
 /** Outside the feature, what holds to the same as the use cases, which import it. */
-const APPLICATION_MODULES = SHARED_MODULES.filter((module) => module !== "lib/api-client")
+const APPLICATION_MODULES = SHARED_MODULES.filter((module) => module !== "lib/api-client" && module !== "lib/account-errors")
 /** What the match is made on top of, and so does not know it. */
 const FEATURES_BELOW = ["features/lineup", "features/sessions"]
 

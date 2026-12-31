@@ -20,7 +20,7 @@ import type { MatchPlace } from "./match-queries"
 type LineupSheetProps = {
   isOpen: boolean
   place: MatchPlace
-  email: string
+  accountId: string
   /** As it is on the screen, with what has no answer yet. */
   match: ReceivedMatch
   /** Of the session. */
@@ -34,15 +34,15 @@ type LineupSheetProps = {
   finalFocus: () => HTMLElement | null
 }
 
-function useReading({ place, email }: Pick<LineupSheetProps, "place" | "email">, unsaved: string) {
-  return useSquadReading({ slug: place.slug, sessionId: place.sessionId, email, unsaved })
+function useReading({ place, accountId }: Pick<LineupSheetProps, "place" | "accountId">, unsaved: string) {
+  return useSquadReading({ slug: place.slug, sessionId: place.sessionId, accountId, unsaved })
 }
 
 const NOBODY: NightSquad = { goalkeeperMode: "none", fieldPlayersPerTeam: 0, players: [] }
 
 /** Mounted again each time that it opens. */
-export function SubstitutionSheet({ place, email, squad: known, isOpen, match, teams, onChange, onClose, finalFocus }: LineupSheetProps) {
-  const reading = useReading({ place, email }, "Ninguém foi substituído.")
+export function SubstitutionSheet({ place, accountId, squad: known, isOpen, match, teams, onChange, onClose, finalFocus }: LineupSheetProps) {
+  const reading = useReading({ place, accountId }, "Ninguém foi substituído.")
   const isRead = known !== undefined && reading.players !== undefined
   const squad = known ?? NOBODY
   const [draft, setDraft] = useState(NO_EXCHANGE)
@@ -93,8 +93,8 @@ function intentOf({ outPlayerId, inPlayerId, reason, type }: Exchange): LineupIn
 }
 
 /** Mounted again each time that it opens. */
-export function GoalkeeperSheet({ place, email, squad: known, isOpen, match, teams, onChange, onClose, finalFocus }: LineupSheetProps) {
-  const reading = useReading({ place, email }, "O goleiro não mudou.")
+export function GoalkeeperSheet({ place, accountId, squad: known, isOpen, match, teams, onChange, onClose, finalFocus }: LineupSheetProps) {
+  const reading = useReading({ place, accountId }, "O goleiro não mudou.")
   const isRead = known !== undefined && reading.players !== undefined
   const squad = known ?? NOBODY
   const [draft, setDraft] = useState<GoalkeeperDraft>({})

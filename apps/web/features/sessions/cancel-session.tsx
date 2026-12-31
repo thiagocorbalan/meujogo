@@ -8,13 +8,13 @@ import { isUpcoming } from "./session-status"
 type CancelSessionProps = {
   slug: string
   session: Session
-  email: string
+  accountId: string
   /** What says that the game is canceled, once it is. */
   noticeRef: RefObject<HTMLElement | null>
 }
 
-export function CancelSession({ slug, session, email, noticeRef }: CancelSessionProps) {
-  const cancellation = useCancelSession(slug, session.id, email)
+export function CancelSession({ slug, session, accountId, noticeRef }: CancelSessionProps) {
+  const cancellation = useCancelSession(slug, session.id, accountId)
 
   return (
     <div className="flex flex-col border-t border-line pt-6 empty:hidden">

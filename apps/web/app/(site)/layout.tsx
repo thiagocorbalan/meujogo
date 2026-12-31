@@ -1,5 +1,6 @@
 import { headers } from "next/headers"
 import type { ReactNode } from "react"
+import { WorkerRegistration } from "../../features/offline/worker-registration"
 import { Document, documentMetadata } from "../document"
 import { Providers } from "../providers"
 
@@ -12,6 +13,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <Document>
       <Providers nonce={nonce}>{children}</Providers>
+      <WorkerRegistration />
     </Document>
   )
 }

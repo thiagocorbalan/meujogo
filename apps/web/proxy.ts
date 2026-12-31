@@ -11,6 +11,7 @@ export function proxy(request: NextRequest) {
     nonce,
     apiOrigin: API_ORIGIN,
     styleHashes: process.env.CSP_STYLE_HASHES!,
+    hasWorker: process.env.OFFLINE_SHELL === "on",
     isDev: process.env.NODE_ENV === "development",
   })
 
@@ -23,5 +24,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static/|_next/image$|favicon\\.ico$|icon\\.png$|apple-icon\\.png$).*)"],
+  matcher: ["/((?!_next/static/|_next/image$|offline/match$|sw\\.js$|favicon\\.ico$|icon\\.png$|apple-icon\\.png$).*)"],
 }

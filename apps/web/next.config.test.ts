@@ -1,5 +1,7 @@
-import { expect, test } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 import nextConfig from "./next.config"
+
+afterEach(() => vi.unstubAllEnvs())
 
 async function headersOf(source: string) {
   const rules = (await nextConfig.headers?.()) ?? []
@@ -20,4 +22,40 @@ test.each(["/invite/:path*", "/sign-in/:path*"])("%s is not indexed, stored on t
 
 test("the error page that Next builds ahead is not stored on the way, because it goes out with a nonce", async () => {
   expect(await headersOf("/_global-error")).toEqual({ "Cache-Control": "private, no-store" })
+})
+
+test("the worker is never stored on the way, and only reaches this site", async () => {
+  expect(await headersOf("/sw.js")).toEqual({
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; connect-src 'self'",
+  })
+})
+
+test("the page that the worker keeps does not run for who opens its address", async () => {
+  expect(await headersOf("/offline/match")).toEqual({
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    "X-Robots-Tag": "noindex, nofollow",
+  })
+})
+
+test.each([
+  ["production", "on", "on"],
+  ["production", undefined, "off"],
+  ["production", "true", "off"],
+  ["production", "ON", "off"],
+  ["development", "on", "off"],
+])("in %s with OFFLINE_SHELL=%s, the shell is %s", async (environment, value, expected) => {
+  vi.stubEnv("NODE_ENV", environment)
+  vi.stubEnv("OFFLINE_SHELL", value)
+  vi.resetModules()
+
+  expect((await import("./next.config")).default.env?.OFFLINE_SHELL).toBe(expected)
+})
+
+test("in development there is no worker, not even the one of an earlier build", async () => {
+  vi.stubEnv("NODE_ENV", "development")
+  vi.resetModules()
+
+  expect(await (await import("./next.config")).default.rewrites?.()).toEqual({ beforeFiles: [{ source: "/sw.js", destination: "/no-worker" }] })
 })

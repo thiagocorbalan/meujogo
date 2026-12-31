@@ -69,6 +69,24 @@ describe("somebody who comes in", () => {
   })
 })
 
+test("taken by the server without the match that has it, neither waits, nor goes again, nor leaves the screen", async () => {
+  const { settled, command } = device.submit(FATIGUE)
+  await arrive()
+  device.gateway.answer({ status: "accepted", match: null })
+  expect(await settled).toEqual({ isDone: true, match: null })
+  await arrive()
+  expect(device.queue.pending).toEqual([])
+  expect(idsOf("a")).toEqual([KEEPER_A, ANA, GIL])
+
+  expect(submitAfter(5, { type: "finish" }).status).toBe("sent")
+  await arrive()
+  expect(device.gateway.sent).toEqual([command, { type: "finish" }])
+  device.gateway.accept(device.matchWith({ type: "finish" }, 70, device.shown))
+  await arrive()
+  expect(idsOf("a")).toEqual([KEEPER_A, ANA, GIL])
+  expect(device.commands.getPending()).toEqual([])
+})
+
 test("each time that somebody comes back or leaves again can be undone, and done again", async () => {
   /** Who is in the place of Bia once the server recorded it. */
   async function placeAfter(intent: MatchIntent) {

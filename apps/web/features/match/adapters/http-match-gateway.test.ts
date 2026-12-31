@@ -287,12 +287,10 @@ describe("who changes on the field", () => {
       "is no longer of who asked",
       () => void confirmSender.mockRejectedValueOnce(new SignInRequired(new Error("another account"))),
     ],
-  ])("is in doubt, and never told as not sent, when after it the match %s", async (_, fail) => {
+  ])("is done, without the match, when after it the match %s", async (_, fail) => {
     fail()
     answerSession()
-    const lost = await gateway.send(CHANGE).catch((error: unknown) => error)
 
-    expect(lost).toBeInstanceOf(AnswerLost)
-    expect((lost as AnswerLost).cause).not.toBeInstanceOf(SignInRequired)
+    expect(await gateway.send(CHANGE)).toEqual({ status: "accepted", match: null })
   })
 })

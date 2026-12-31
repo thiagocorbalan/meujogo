@@ -96,17 +96,8 @@ export function createHttpMatchGateway(options: HttpMatchGatewayOptions): MatchG
       if (!(failure instanceof ApiError) || failure.code === null) throw failure
       return { status: "rejected", code: failure.code, message: failure.message, cause: failure }
     }
-    return { status: "accepted", match: await loadChanged() }
-  }
-
-  /** After a write that is answered without the match. */
-  async function loadChanged(): Promise<ReceivedMatch> {
-    const match = await load().catch((error: unknown) => {
-      // What was asked is done, so it cannot be told as something that was not sent.
-      throw error instanceof SignInRequired ? new AnswerLost() : new AnswerLost(error)
-    })
-    if (!match) throw new AnswerLost()
-    return match
+    // It is answered without the match, and whatever happens to the reading, what was asked is done.
+    return { status: "accepted", match: await load().catch(() => null) }
   }
 
   return { capabilities: CAPABILITIES, load, send }

@@ -26,6 +26,7 @@ function start() {
 
 const matchOf = (result: SendResult) => {
   if (result.status !== "accepted") throw new Error(result.code)
+  if (!result.match) throw new Error("there is no match")
   return result.match
 }
 const goal = (number: number, playedS: number): GatewayCommand => ({

@@ -60,7 +60,7 @@ export function openSimulation() {
       if (notice !== null) notices.push(notice)
     },
     // Nothing here depends on a network, a storage or an account.
-    reread: async () => {},
+    reread: async () => null,
     canSend: () => true,
     onNotKept: () => {},
     onRejected: async (rejection) => {

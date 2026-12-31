@@ -65,7 +65,7 @@ describe("a command", () => {
       newId: () => idOf(1),
       readServer: () => null,
       storeMatch: nothing,
-      reread: nothing,
+      reread: async () => null,
       canSend: () => true,
       onFailure: () => {},
       onNotKept: () => {},

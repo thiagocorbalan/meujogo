@@ -44,7 +44,10 @@ export class Device {
       newId: () => idOf(firstId + (created += 1) - 1),
       readServer: () => this.server,
       storeMatch: async (match) => this.read(match),
-      reread: async () => (this.latest ? this.read(this.latest) : undefined),
+      reread: async () => {
+        if (this.latest) this.read(this.latest)
+        return this.latest
+      },
       canSend: () => this.isSignedIn,
       onFailure: (failure) => void told.failures.push(failure),
       onNotKept: (given) => void told.notKept.push(given),

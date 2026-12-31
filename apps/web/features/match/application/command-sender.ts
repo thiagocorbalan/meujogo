@@ -17,7 +17,7 @@ export const EXPIRED = "expired"
 export const COMMANDS_PENDING = "commands_pending"
 
 export type Settlement =
-  /** Without a match when it was another tab that sent it. */
+  /** Without a match when it was another tab that sent it, or it could not be read after it. */
   | { readonly isDone: true; readonly match: ReceivedMatch | null }
   | { readonly isDone: false; readonly error: unknown }
 
@@ -26,8 +26,8 @@ export type CommandSenderOptions = SendingStopsOptions & {
   queue: CommandQueue
   now: () => DeviceMoment
   storeMatch: (match: ReceivedMatch) => Promise<void>
-  /** Brings the match with what another tab sent. */
-  reread: () => Promise<unknown>
+  /** Brings the match with what another tab sent, or with what was not read after it. `null` when it cannot. */
+  reread: () => Promise<ReceivedMatch | null>
   /** Whether it is still the person who gave the commands that would sign them. */
   canSend: () => boolean
   /** The device could not keep it, so it was never sent. */
@@ -52,6 +52,8 @@ export function createCommandSender(options: CommandSenderOptions) {
   const unkept = new Set<GivenCommand>()
   /** With an answer, even if the device could not take them out of the queue yet. */
   const answered = new Set<number>()
+  /** On the server, but not yet in a match that was read. */
+  let landed: readonly GivenCommand[] = []
   /** Given in this page. */
   const waiting = new Map<number, { one: QueuedCommand; resolve: (settlement: Settlement) => void }>()
   let status: QueueStatus = "reading"
@@ -66,8 +68,12 @@ export function createCommandSender(options: CommandSenderOptions) {
   void open()
 
   function publish(): void {
-    pending = [...kept.filter(({ key }) => !answered.has(key)), ...unkept]
+    pending = [...landed, ...unsent()]
     listeners.forEach((listener) => listener())
+  }
+
+  function unsent(): GivenCommand[] {
+    return [...kept.filter(({ key }) => !answered.has(key)), ...unkept]
   }
 
   /** Whatever another tab is sending meanwhile. */
@@ -145,11 +151,11 @@ export function createCommandSender(options: CommandSenderOptions) {
   async function endMatch(): Promise<Settlement> {
     try {
       const match = await answerTo({ type: "finish" })
-      await storeMatch(match)
+      if (match) await store(match)
       return { isDone: true, match }
     } catch (error) {
       const match = error instanceof GatewayUnavailable ? await gateway.load().catch(() => null) : null
-      if (match) await storeMatch(match)
+      if (match) await store(match)
       return match && match.status !== "in_progress" ? { isDone: true, match } : { isDone: false, error }
     }
   }
@@ -174,7 +180,7 @@ export function createCommandSender(options: CommandSenderOptions) {
 
   function stop(error: unknown, isRepeated: boolean): void {
     if (!(error instanceof SignInRequired)) tryLater()
-    stops.stopped(error, pending, !isRepeated)
+    stops.stopped(error, unsent(), !isRepeated)
   }
 
   function tryLater(): void {
@@ -207,15 +213,33 @@ export function createCommandSender(options: CommandSenderOptions) {
   async function sendOne(one: QueuedCommand, left: readonly QueuedCommand[]): Promise<void> {
     try {
       const match = await deliver(one)
-      await storeMatch(match)
+      if (match) await store(match)
+      else land(one)
       // The server takes a repeated event as done, also when another device voided it after the try that got no answer.
-      if (isVoided(one.command, match)) throw new CommandRefused("voided_event")
+      if (match && isVoided(one.command, match)) throw new CommandRefused("voided_event")
       stops.sent({ isJustGiven: waiting.has(one.key) })
       await settle([one], { isDone: true, match })
     } catch (error) {
       if (!(error instanceof CommandRefused)) throw error
       await reject(one, error, left)
     }
+  }
+
+  /** Nobody waits for the match to be read, which can take as long as a command. */
+  function land(one: QueuedCommand): void {
+    landed = [...landed, one]
+    reread().then((match) => (match ? dropLanded() : undefined), () => {})
+  }
+
+  async function store(match: ReceivedMatch): Promise<void> {
+    await storeMatch(match)
+    dropLanded()
+  }
+
+  function dropLanded(): void {
+    if (landed.length === 0) return
+    landed = []
+    publish()
   }
 
   async function settle(ones: readonly QueuedCommand[], settlement: Settlement): Promise<void> {
@@ -292,6 +316,7 @@ export function createCommandSender(options: CommandSenderOptions) {
     waiting.clear()
     unkept.clear()
     kept = []
+    landed = []
     pending = []
     // An answer on its way still takes its command out.
     void Promise.allSettled([lastTurn, lastAppend]).then(() => queue.close())
@@ -303,7 +328,9 @@ export function createCommandSender(options: CommandSenderOptions) {
     finish,
     close,
     getStatus: () => status,
+    /** With what is on the server, and the match of the screen does not have yet. */
     getPending: () => pending,
+    hasUnsent: () => unsent().length > 0,
     subscribe(onChange: () => void): () => void {
       listeners.add(onChange)
       return () => void listeners.delete(onChange)

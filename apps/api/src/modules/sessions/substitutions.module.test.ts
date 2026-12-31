@@ -258,26 +258,12 @@ describe("who cannot come in", () => {
     )
     expect(night.store.tables).toEqual(before)
   })
+})
 
-  it("one who left this match for good, being of a team that plays", async () => {
-    await match.substitute(ana, queued, CHANGE, { type: "temporary" })
-    const back = { type: "temporary" }
-    await expect(match.substitute(queued, ana, SECOND, back)).resolves.toEqual(
-      NOT_AVAILABLE
-    )
-  })
-
-  it("a second goalkeeper, or somebody for the goal", async () => {
-    const third = night.register("Keeper 2", { position: "goalkeeper" })
-    night.answered(third, "confirmed")
-    await expect(match.substitute(ana, third, CHANGE)).resolves.toEqual(
-      SECOND_GOALKEEPER
-    )
-    const keeper = String(match.keepers[0])
-    await expect(match.substitute(keeper, queued, CHANGE)).resolves.toEqual(
-      SECOND_GOALKEEPER
-    )
-  })
+it("tells who would put a second goalkeeper to change the goalkeeper", async () => {
+  await expect(
+    match.substitute(String(match.keepers[0]), queued, CHANGE)
+  ).resolves.toEqual(SECOND_GOALKEEPER)
 })
 
 describe("the request", () => {

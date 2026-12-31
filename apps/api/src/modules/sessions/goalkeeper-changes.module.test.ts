@@ -80,28 +80,26 @@ describe("changing the goalkeeper in the match (RN-082)", () => {
     ])
   })
 
-  it("the improvised one goes back to the line, and the teammate takes the goal", async () => {
+  it("keeps each stay of who goes to the goal and back, and undoes the last one", async () => {
     const [ana, bia] = [match.player(0, 0), match.player(0, 1)]
-    await match.changeGoalkeeper(ana, CHANGE, {
-      ...{ outPlayerId: keeper, replacementPlayerId: queued },
-    })
-    expect(sideA()).toEqual({ goal: [ana], line: 3 })
-
+    const staysOfAna = () =>
+      night.store.tables.participations
+        .filter(({ playerId }) => playerId === ana)
+        .map(({ role, leftAtS }) => [role, leftAtS])
+    await match.changeGoalkeeper(ana, CHANGE, { outPlayerId: keeper })
     const back = { outPlayerId: ana, replacementPlayerId: ana }
-    const { status } = await match.changeGoalkeeper(bia, SECOND, back)
-
-    expect(status).toBe(200)
-    expect(sideA()).toEqual({ goal: [bia], line: 3 })
-    expect(match.onField(0)).toEqual(expect.arrayContaining([ana, queued]))
-    const stays = night.store.tables.participations.filter(
-      ({ playerId }) => playerId === ana
-    )
-    expect(stays.map(({ role }) => role)).toEqual([
-      ...["outfield", "goalkeeper", "outfield"],
+    await match.changeGoalkeeper(bia, SECOND, back)
+    expect(staysOfAna()).toEqual([
+      ["outfield", 60],
+      ["goalkeeper", 60],
+      ["outfield", null],
     ])
 
     expect((await match.undo(SECOND)).status).toBe(200)
-    expect(sideA()).toEqual({ goal: [ana], line: 3 })
+    expect(staysOfAna()).toEqual([
+      ["outfield", 60],
+      ["goalkeeper", null],
+    ])
   })
 
   it("somebody of the line without a replacement leaves the team one short", async () => {

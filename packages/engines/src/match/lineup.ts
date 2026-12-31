@@ -93,14 +93,33 @@ export function staysWithout(
   return hasSecondGoalkeeper(restored) ? null : restored
 }
 
+/** As they were when that event was recorded, in a match that is played. */
+export function staysUntil(
+  { stays, events }: Pick<MatchState, "stays" | "events">,
+  event: MatchEvent
+): readonly MatchStay[] {
+  return rewind(stays, events, events.indexOf(event))
+}
+
 /** Of who started the match, in a match that is played. */
 export function staysAtStart({
   stays,
   events,
 }: Pick<MatchState, "stays" | "events">): readonly MatchStay[] {
-  return events.reduceRight<readonly MatchStay[]>(
+  return rewind(stays, events, 0)
+}
+
+function rewind(
+  stays: readonly MatchStay[],
+  events: readonly MatchEvent[],
+  start: number
+): readonly MatchStay[] {
+  return events.reduceRight(
     (current, event, index) =>
-      !isLineupEvent(event) || event.isVoided || isForNextMatch(event)
+      index < start ||
+      !isLineupEvent(event) ||
+      event.isVoided ||
+      isForNextMatch(event)
         ? current
         : staysBefore(current, event, events.slice(0, index)),
     stays

@@ -12,6 +12,7 @@ import {
   refusedAs,
   stateOf,
   stateWith,
+  stay,
   substitution,
 } from "./testing/states.ts"
 import type { MatchState } from "./types.ts"
@@ -112,6 +113,60 @@ describe("undoing a change of who is on the field", () => {
       expect(undo(emptied, "hurt").accepted).toBe(true)
     }
   )
+
+  describe("when somebody took the place that an injury left", () => {
+    /** Ana is in the goal, with the others in the line. */
+    const start = (...line: string[]) =>
+      stateWith({
+        stays: [
+          stay("ana", "A", { role: "goalkeeper" }),
+          ...line.map((id) => stay(id, "A")),
+        ],
+      })
+    const hurt: MatchCommand = {
+      ...{ ...at("hurt"), type: "injury", outPlayerId: "bia" },
+    }
+    const backToTheLine = toGoal("ana", "kai", "ana")
+
+    it.each([
+      ["with teams of the usual size", ["bia", "gil"]],
+      ["with one more since the start", ["bia", "gil", "hugo"]],
+    ])("is refused until that is undone too, %s", (_what, line) => {
+      const taken = [hurt, backToTheLine].reduce<MatchState>(
+        (state, command) => stateOf(apply(state, command)),
+        start(...line)
+      )
+      expect(undo(taken, "hurt")).toEqual(refusedAs("not_last_event"))
+      const free = stateOf(undo(taken, "ana-kai"))
+      expect(stateOf(undo(free, "hurt")).stays).toEqual(start(...line).stays)
+    })
+
+    it("is not refused when the line still has room", () => {
+      const state = [hurt, backToTheLine].reduce<MatchState>(
+        (current, command) => stateOf(apply(current, command)),
+        { ...start("bia", "gil"), playersPerTeam: 3 }
+      )
+      expect(undo(state, "hurt").accepted).toBe(true)
+    })
+  })
+
+  it("does not hold a team that already had more people than it should", () => {
+    const hurt = injury({ playerId: "bia" })
+    const wentToTheLine = goalkeeperChange({
+      ...{ relatedPlayerId: "gil", replacementPlayerId: "gil", minuteS: 50 },
+    })
+    const crowded = stateWith({
+      stays: [
+        stay("gil", "A", { role: "goalkeeper", leftAtS: 50 }),
+        stay("ana", "A"),
+        stay("bia", "A", { leftAtS: 60 }),
+        stay("kim", "A", { role: "goalkeeper", enteredAtS: 50 }),
+        stay("gil", "A", { enteredAtS: 50 }),
+      ],
+      events: [wentToTheLine, hurt],
+    })
+    expect(undo(crowded, hurt.clientEventId).accepted).toBe(true)
+  })
 
   it("is not stopped by who has nothing to do with it, nor by what was undone", () => {
     const state = after(change("bia", "gil"), goalBy("gil"), goalBy("caio"))

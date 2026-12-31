@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { toast } from "@meujogo/ui/components/ui/sonner"
-import { expectChangeNotice, signInOnAnotherTab } from "../access/test-support"
+import { expectOnlyChangeNotice, signInOnAnotherTab } from "../access/test-support"
 import { SESSION as ACCOUNT } from "../group-shell/testing"
 import { refusal, SLUG } from "../players/test-support"
 import { nextMatchKey } from "../sessions/session-queries"
@@ -218,13 +218,11 @@ test("reads nothing before the account is confirmed, even with everybody read be
 test("sends nothing as who signed in on another tab from outside of the group", async () => {
   const api = await open()
   await tap("Lado A")
-  await pass(500)
-  vi.useRealTimers()
   await signInOnAnotherTab({ ...api, ...auth })
   api.handlers["GET /groups"] = () => Response.json({ groups: [] })
-  fireEvent.click(button(/Rey$/))
+  await tap(/Rey$/)
 
-  await expectChangeNotice("O goleiro não mudou.")
+  expectOnlyChangeNotice("O goleiro não mudou.")
   expect(api.writes()).toEqual([])
 })
 

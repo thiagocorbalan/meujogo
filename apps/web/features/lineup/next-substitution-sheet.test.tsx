@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { toast } from "@meujogo/ui/components/ui/sonner"
-import { expectChangeNotice, signInOnAnotherTab } from "../access/test-support"
+import { expectOnlyChangeNotice, signInOnAnotherTab } from "../access/test-support"
 import { SESSION as ACCOUNT } from "../group-shell/testing"
 import { refusal, SLUG } from "../players/test-support"
 import { attendanceQuery } from "../sessions/attendance-queries"
@@ -254,24 +254,21 @@ test("nobody is offered from what was read before the account is confirmed and t
 
 test("reads nobody as who signed in on another tab from outside of the group", async () => {
   const api = await openNextLineup()
-  vi.useRealTimers()
   await signInOnAnotherTab({ ...api, ...auth })
   api.handlers["GET /groups"] = () => Response.json({ groups: [] })
-  fireEvent.click(button("Substituir jogador"))
+  await tap("Substituir jogador")
 
-  await expectChangeNotice("Ninguém foi substituído.")
+  expectOnlyChangeNotice("Ninguém foi substituído.")
   expect(api.reads().map(({ route }) => route)).not.toContain(ROUTES.attendance)
 })
 
 test("sends nothing as who signed in on another tab from outside of the group", async () => {
   const api = await open()
   await chooseGilForCaio()
-  await pass(500)
-  vi.useRealTimers()
   await signInOnAnotherTab({ ...api, ...auth })
   api.handlers["GET /groups"] = () => Response.json({ groups: [] })
-  fireEvent.click(button("Substituir"))
+  await tap("Substituir")
 
-  await expectChangeNotice("Ninguém foi substituído.")
+  expectOnlyChangeNotice("Ninguém foi substituído.")
   expect(api.writes()).toEqual([])
 })

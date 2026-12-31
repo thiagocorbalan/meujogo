@@ -187,4 +187,22 @@ describe("the reminder of who is not rated", () => {
     expect(champion()).not.toBeNull()
     expect(reminder()).toBeNull()
   })
+
+  test.each([
+    ["failed after a temporary error", () => refusal(503, "unavailable", "Tenta de novo.")],
+    ["could not reach the API", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("comes later when the first read %s, and says nothing meanwhile", async (_, fail) => {
+    const api = await ask({ preview: seven })
+    const read = api.handlers[ROUTES.preview]!
+    api.handlers[ROUTES.preview] = fail
+    await confirm()
+    await pass(5_000)
+    expect(champion()).not.toBeNull()
+    expect(reminder()).toBeNull()
+    expect(screen.queryByRole("alert")).toBeNull()
+
+    api.handlers[ROUTES.preview] = read
+    await pass(15_000)
+    expect(reminder()).not.toBeNull()
+  })
 })

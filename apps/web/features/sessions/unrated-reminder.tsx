@@ -17,11 +17,13 @@ import { useQuery } from "@tanstack/react-query"
 import { useSettled } from "../../lib/use-settled"
 import { isAdminRole } from "../group-shell/roles"
 import { displayName } from "../players/player-names"
+import { statusOf } from "../players/player-queries"
 import { unratedPlayersQuery, useClosingReminder } from "./closing-queries"
 import { unratedTitle } from "./closing-texts"
 import { lastSessionRatingsPath } from "./session-paths"
 
 const SHOWN_NAMES = 3
+const RETRY_MS = 10_000
 
 type UnratedReminderProps = {
   slug: string
@@ -37,13 +39,14 @@ export function UnratedReminder({ slug, sessionId, role, outcomeRef }: UnratedRe
   const popupRef = useRef<HTMLDivElement>(null)
   const { isDue, settle } = useClosingReminder(sessionId)
   const canRate = isAdminRole(role)
-  const { data, isSuccess, isError } = useQuery({
+  const { data, error, isSuccess } = useQuery({
     ...unratedPlayersQuery(slug, sessionId),
     enabled: isDue && canRate,
+    refetchInterval: ({ state }) => (state.error && !isRefused(state.error) ? RETRY_MS : false),
   })
   const players = data?.players ?? []
   const isOpen = isDue && canRate && players.length > 0
-  const hasNobody = !canRate || isError || (isSuccess && players.length === 0)
+  const hasNobody = !canRate || isRefused(error) || (isSuccess && players.length === 0)
   const settled = useSettled(String(isOpen))
   const hiddenCount = players.length - SHOWN_NAMES
 
@@ -89,4 +92,9 @@ export function UnratedReminder({ slug, sessionId, role, outcomeRef }: UnratedRe
       </DialogContent>
     </Dialog>
   )
+}
+
+/** Asking again would get the same answer. */
+function isRefused(error: Error | null): boolean {
+  return [401, 403, 404].includes(statusOf(error) ?? 0)
 }

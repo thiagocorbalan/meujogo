@@ -3,8 +3,9 @@ import { serverTimeAt } from "../../../lib/server-clock"
 import { changeOf, recordedMatch, type ServerState } from "./build-match-view"
 import { commandOf, isEventIntent, isOfLineup, type CommandIntent, type MatchIntent } from "./command-of"
 import type { GivenCommand } from "./command-queue"
-import { COMMANDS_PENDING, createCommandSender, type CommandSenderOptions, type QueueStatus, type Settlement } from "./command-sender"
+import { COMMANDS_PENDING, createCommandSender, type CommandSenderOptions } from "./command-sender"
 import { AnswerLost, CommandRefused, type GatewayCommand, type MatchCapabilities, type MatchGateway } from "./match-gateway"
+import type { QueueStatus, Settlement } from "./queue-view"
 import { stateOf } from "./match-state"
 
 /** How long a second tap for the same player is taken as the same one. */

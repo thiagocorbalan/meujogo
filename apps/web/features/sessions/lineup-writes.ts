@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useState } from "react"
 import type {
   AttendancePlayer,
   ChangeGoalkeeperRequest,
@@ -6,15 +6,16 @@ import type {
   Session,
   SubstituteBetweenMatchesRequest,
 } from "@meujogo/shared"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { toast } from "@meujogo/ui/components/ui/sonner"
+import { useMutation, useQueryClient, type MutateOptions } from "@tanstack/react-query"
 import { MAYBE_SAVED } from "../../lib/account-errors"
 import { apiWrite, mayHaveBeenWritten } from "../../lib/api-client"
 import { useDoubt } from "../../lib/use-doubt"
-import { confirmAccount } from "../access/access-query"
+import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { refreshPlayers } from "../players/player-queries"
 import { attendanceQuery } from "./attendance-queries"
 import { nextGoalsQuery } from "./next-match-queries"
-import type { Pair } from "./next-match-view"
+import { isSamePair, type Pair } from "./next-match-view"
 import {
   nextMatchKey,
   refreshAfterRefusal,
@@ -32,47 +33,87 @@ export type NextGoalkeeperRequest = Omit<ChangeGoalkeeperRequest, "clientEventId
   readonly nextMatch: Pair
 }
 
-type LineupWrite<Input> = {
+type Asked<Request> = {
+  request: Request
+  /** Told once it is saved, even with the sheet that asked already gone. */
+  doneText?: string
+  /** Called after the answer, whatever it is. */
+  onAnswer?: () => void
+}
+
+type Attempt<Request> = Asked<Request> & {
+  /** The same in each try of the same request, until something is known about it. */
+  id: string
+}
+
+type LineupWrite<Request> = {
   /** For the notice that another account signed in. */
   unsaved: string
-  send: (input: Input) => Promise<TimedSession>
+  send: (request: Request, attemptId: string) => Promise<TimedSession>
   /** Reads whether what is saved already is as it was asked. */
-  isSaved: (input: Input) => Promise<boolean>
+  isSaved: (request: Request) => Promise<boolean>
 }
 
 /** Ends once the match to come is read again. A try without an answer is looked for before it is sent another time. */
-function useLineupWrite<Input>(slug: string, id: string, email: string, { unsaved, send, isSaved }: LineupWrite<Input>) {
+function useLineupWrite<Request>(
+  slug: string,
+  id: string,
+  email: string,
+  { unsaved, send, isSaved }: LineupWrite<Request>
+) {
   const queryClient = useQueryClient()
   const { isInDoubt, noteTry } = useDoubt()
-  const [tried, setTried] = useState<Input | null>(null)
-  const writing = useMutation({
+  const [tried, setTried] = useState<Attempt<Request> | null>(null)
+  const inDoubt = isInDoubt ? tried : null
+  const { mutate, ...writing } = useMutation({
     mutationKey: sessionsKey(slug),
-    mutationFn: async (input: Input) => {
-      const confirm = () => confirmAccount(queryClient, email, isInDoubt ? MAYBE_SAVED : unsaved)
+    mutationFn: async ({ request, id: attemptId }: Attempt<Request>) => {
+      const confirm = () => confirmAccount(queryClient, email, inDoubt ? MAYBE_SAVED : unsaved)
       await confirm()
-      if (isInDoubt && JSON.stringify(input) === JSON.stringify(tried)) {
-        if (await isSaved(input)) return
+      if (attemptId === inDoubt?.id) {
+        if (await isSaved(request)) return
         await confirm()
       }
       // Not in `onSuccess`, which would have the account of the last render.
-      await storeSession(queryClient, slug, await send(input), email)
+      await storeSession(queryClient, slug, await send(request, attemptId), email)
       await queryClient.invalidateQueries({ queryKey: nextMatchKey(slug, id) })
     },
     networkMode: "always",
-    onSuccess: () => {
+    // Here, and not with `mutate`, whose callbacks go away with the sheet.
+    onSuccess: (_, { doneText }) => {
       noteTry(null)
       // An injury also changes the player.
       refreshPlayers(queryClient, slug)
+      if (doneText && isStillSignedIn(queryClient, email)) toast.success(doneText)
     },
-    onError: (error, input) => {
+    onError: (error, attempt) => {
       noteTry(error)
-      if (mayHaveBeenWritten(error)) setTried(input)
+      if (mayHaveBeenWritten(error)) setTried(attempt)
       refreshAfterRefusal(queryClient, slug, error)
     },
+    onSettled: (_data, _error, { onAnswer }) => onAnswer?.(),
   })
-  /** `lost` got no answer, and may have been saved. */
-  return { ...writing, lost: isInDoubt && !writing.isPending ? tried : null }
+
+  return {
+    ...writing,
+    write(asked: Asked<Request>, options?: MutateOptions<void, Error, Attempt<Request>>) {
+      const isRepeated = inDoubt !== null && isSameRequest(inDoubt.request, asked.request)
+      mutate({ ...asked, id: isRepeated ? inDoubt.id : crypto.randomUUID() }, options)
+    },
+    /** What got no answer, and may have been saved. It is not always the last one that was asked. */
+    lost: writing.isPending ? null : inDoubt,
+    isLastLost: inDoubt !== null && writing.variables?.id === inDoubt.id,
+    /** For `lost` that turned out to be saved. */
+    settleLost() {
+      noteTry(null)
+      if (writing.variables?.id === inDoubt?.id) writing.reset()
+    },
+  }
 }
+
+const isSameRequest = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other)
+
+export type LineupWriting<Request> = ReturnType<typeof useLineupWrite<Request>>
 
 export function useSubstituteBetweenMatches(slug: string, id: string, email: string) {
   const queryClient = useQueryClient()
@@ -92,19 +133,11 @@ export function useSubstituteBetweenMatches(slug: string, id: string, email: str
 
 export function useChangeNextGoalkeeper(slug: string, id: string, email: string) {
   const queryClient = useQueryClient()
-  /** The API knows a repeated request by its identity. */
-  const eventIds = useRef(new Map<string, string>())
   return useLineupWrite(slug, id, email, {
     unsaved: "O goleiro não mudou.",
-    send: async (request: NextGoalkeeperRequest) => {
-      const key = JSON.stringify(request)
-      const clientEventId = eventIds.current.get(key) ?? crypto.randomUUID()
-      eventIds.current.set(key, clientEventId)
+    send: (request: NextGoalkeeperRequest, clientEventId) => {
       const body: ChangeGoalkeeperRequest = { clientEventId, ...request }
-      const session = await apiWrite("POST", `${sessionPathOf(slug, id)}/goalkeeper-changes`, timedSessionSchema, body)
-      // The same change can be asked for again later on, and is another one.
-      eventIds.current.delete(key)
-      return session
+      return apiWrite("POST", `${sessionPathOf(slug, id)}/goalkeeper-changes`, timedSessionSchema, body)
     },
     isSaved: async (request) => {
       const { goals } = await queryClient.fetchQuery(nextGoalsQuery(slug, id, request.nextMatch))
@@ -124,7 +157,12 @@ export function isSubstituted(
   return isInTeam(inPlayerId) && !isInTeam(outPlayerId)
 }
 
-export function isInGoal(
+/** The goals are the ones of `pair`, and the same slot is of other teams in another one. */
+export function isInNextGoal(goals: NextMatch["goals"] | undefined, pair: Pair | null, request: NextGoalkeeperRequest): boolean {
+  return isSamePair(pair, request.nextMatch) && isInGoal(goals, request)
+}
+
+function isInGoal(
   goals: NextMatch["goals"] | undefined,
   { slot, inPlayerId }: Pick<NextGoalkeeperRequest, "slot" | "inPlayerId">
 ): boolean {
@@ -132,13 +170,22 @@ export function isInGoal(
   return current?.player.id === inPlayerId
 }
 
-/** Calls once for a try without an answer that turns out to have worked. */
-export function useLanded(hasLanded: boolean, onLanded: () => void): void {
-  const latest = useRef(onLanded)
-  useEffect(() => {
-    latest.current = onLanded
+/**
+ * For a try without an answer that the game shows as saved: tells it in its own words, and ends the question unless
+ * the person already went on to another one.
+ */
+export function useLanded<Request>(
+  { lost, isLastLost, settleLost }: LineupWriting<Request>,
+  isSaved: (request: Request) => boolean,
+  onDone?: () => void
+): void {
+  const hasLanded = lost !== null && isSaved(lost.request)
+  const settle = useEffectEvent(() => {
+    if (lost?.doneText) toast.success(lost.doneText)
+    if (isLastLost) onDone?.()
+    settleLost()
   })
   useEffect(() => {
-    if (hasLanded) latest.current()
+    if (hasLanded) settle()
   }, [hasLanded])
 }

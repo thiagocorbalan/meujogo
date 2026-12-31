@@ -2,7 +2,7 @@ import { useState } from "react"
 import { awaitsNextMatch } from "@meujogo/engines"
 import type { FieldSide, NextMatch } from "@meujogo/shared"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { isInGoal, useChangeNextGoalkeeper, useLanded } from "./lineup-writes"
+import { isInNextGoal, useChangeNextGoalkeeper, useLanded } from "./lineup-writes"
 import { nextGoalsQuery, useRereadNextMatch, type NextMatchAnswers } from "./next-match-queries"
 import { CHANGE_TEXTS } from "./next-match-texts"
 import { changesBetween, emptyGoalsOf, isSamePair, pairOf, withTeam, type Gap, type Pair } from "./next-match-view"
@@ -53,7 +53,7 @@ export function useNextMatch({ slug, gap, email, starting, news }: NextMatchOpti
   if (question.isOpen && (!emptyGoal || changes.length > 0)) setQuestion(NO_QUESTION)
 
   // The goal is not empty after all, and there is nothing left to tell.
-  useLanded(filling.lost !== null && isInGoal(goals, filling.lost), filling.reset)
+  useLanded(filling, (request) => isInNextGoal(goals, pair, request))
 
   /** For every tap that decides something: whatever was told before it was already read. */
   function begin(): boolean {
@@ -108,8 +108,8 @@ export function useNextMatch({ slug, gap, email, starting, news }: NextMatchOpti
     if (!question.isOpen || !pair || !emptyGoal || !begin()) return
     const { team } = emptyGoal
     news.beginWrite()
-    filling.mutate(
-      { slot, inPlayerId: playerId, replacementPlayerId, nextMatch: pair },
+    filling.write(
+      { request: { slot, inPlayerId: playerId, replacementPlayerId, nextMatch: pair } },
       {
         onSuccess: () => {
           const left = news.endWrite()

@@ -4,7 +4,7 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { expectChangeNotice, signInOnAnotherTab } from "../access/test-support"
 import { SESSION as ACCOUNT } from "../group-shell/testing"
 import { refusal } from "../players/test-support"
-import { button, openNextLineup, pass, PEOPLE, ROUTES, saveAs, tap, TEAMS } from "./next-lineup-testing"
+import { button, changeSession, openNextLineup, pass, PEOPLE, readBefore, ROUTES, saveAs, tap, TEAMS } from "./next-lineup-testing"
 import { offered } from "./testing"
 
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
@@ -45,7 +45,7 @@ async function chooseGilForCaio() {
   await tap(/Gil$/)
 }
 
-test("anybody of a team can leave, and a goalkeeper; who comes in is of another place", async () => {
+test("anybody of a team can leave, and a goalkeeper; who comes in is not of the same team", async () => {
   await open()
   expect(offered()).toEqual({
     "Time Amarelo": ["Ana"],
@@ -55,11 +55,7 @@ test("anybody of a team can leave, and a goalkeeper; who comes in is of another 
   })
   await tap(/Caio$/)
 
-  expect(offered()).toMatchObject({
-    "Na fila": ["Gil"],
-    "Times esperando": ["AnaTime Amarelo", "DudaTime Preto"],
-    "Do grupo": ["Ivo"],
-  })
+  expect(offered()).toMatchObject({ "Times esperando": ["AnaTime Amarelo", "DudaTime Preto"] })
 })
 
 test("a change is always for good, so its type is not asked", async () => {
@@ -146,6 +142,57 @@ test("tried again after a lost answer, is looked for before it is sent", async (
 
   expect(api.writes()).toHaveLength(1)
   expect(screen.getByText("Gil entrou no lugar de Caio.")).toBeDefined()
+})
+
+test("a lost change that shows up later is told as itself, and not as the one tried after it", async () => {
+  const api = await open()
+  api.handlers[ROUTES.substitutions] = lostAnswer
+  await chooseGilForCaio()
+  await tap("Substituir")
+  await tap("Voltar")
+  await tap("Voltar")
+  await tap(/Duda$/)
+  await tap(/Ivo$/)
+  auth.getSession.mockRejectedValue(new TypeError("Failed to fetch"))
+  await tap("Substituir")
+  auth.getSession.mockResolvedValue({ data: ACCOUNT, error: null })
+  await changeSession(api, { teams: api.changed.teams })
+
+  expect(screen.getByText("Gil entrou no lugar de Caio.")).toBeDefined()
+  expect(screen.queryByText("Ivo entrou no lugar de Duda.")).toBeNull()
+  expect(isOpen()).toBe(true)
+})
+
+test("who went to another team meanwhile is asked to leave the one that the person saw, and it is asked again", async () => {
+  const api = await open()
+  await chooseGilForCaio()
+  await changeSession(api, { teams: [yellow, { ...red, players: [BIA] }, { ...black, players: [DUDA, CAIO] }] })
+  api.handlers[ROUTES.substitutions] = () => refusal(409, "player_not_available", "Essa pessoa não pode entrar agora.")
+  await tap("Substituir")
+
+  expect(api.writes()[0]?.body).toMatchObject({ outPlayerId: CAIO.id, teamId: red.id })
+  const sheet = within(screen.getByRole("dialog", { name: "Quem sai?" }))
+  expect(sheet.getByText("Essa pessoa não pode entrar agora.")).toBeDefined()
+  expect(offered()).toMatchObject({ "Time Preto": ["Duda", "Caio"] })
+})
+
+test("nobody is offered from what was read before the account is confirmed and they are read again", async () => {
+  const api = await openNextLineup()
+  await readBefore(api)
+  auth.getSession.mockRejectedValue(new TypeError("Failed to fetch"))
+  const reads = api.reads().length
+  await tap("Substituir jogador")
+  const retry = () => tap("Tentar de novo")
+  expect(screen.queryByRole("heading", { name: "Quem sai?" })).toBeNull()
+  expect(api.reads()).toHaveLength(reads)
+
+  auth.getSession.mockResolvedValue({ data: ACCOUNT, error: null })
+  api.handlers[ROUTES.attendance] = () => refusal(400, "invalid", "Não deu para ler.")
+  await retry()
+  expect(screen.getByText("Não deu para ler.")).toBeDefined()
+  const confirmed = auth.getSession.mock.calls.length
+  await retry()
+  expect(auth.getSession.mock.calls.length).toBeGreaterThan(confirmed)
 })
 
 test("reads nobody as who signed in on another tab from outside of the group", async () => {

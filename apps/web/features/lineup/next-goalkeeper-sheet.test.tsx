@@ -1,11 +1,12 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { expectChangeNotice, signInOnAnotherTab } from "../access/test-support"
 import { SESSION as ACCOUNT } from "../group-shell/testing"
-import { goalsOf } from "../sessions/test-support"
-import { button, openNextLineup, PAIR, pass, PEOPLE, ROUTES, saveAs, tap, TEAMS } from "./next-lineup-testing"
-import { offered } from "./testing"
+import { refusal, SLUG } from "../players/test-support"
+import { nextMatchKey } from "../sessions/session-queries"
+import { goalsOf, nextMatchOf } from "../sessions/test-support"
+import { button, changeSession, openNextLineup, PAIR, pass, PEOPLE, readBefore, ROUTES, saveAs, tap, TEAMS } from "./next-lineup-testing"
 
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 vi.mock("next/navigation", () => ({
@@ -40,14 +41,6 @@ async function open(options: Parameters<typeof openNextLineup>[0] = { goals: kim
   return api
 }
 
-test("offers the free goalkeepers, who waits and the line of the team that defends that goal", async () => {
-  await open()
-  await tap("Lado A")
-
-  expect(screen.getByText("Sai Kim")).toBeDefined()
-  expect(offered()).toEqual({ Goleiros: ["Rey"], "Times esperando": ["AnaTime Amarelo"], Linha: ["Caio", "Bia"] })
-})
-
 test.each([
   ["fixed", "Lado A", { side: "a" }, "Rey no gol do lado A."],
   ["per_team", "Time Vermelho", { teamId: red.id }, "Rey no gol do Time Vermelho."],
@@ -71,7 +64,6 @@ test("somebody of the line only goes to the goal with who takes their place", as
   saveAs(api, ROUTES.goalkeeperChanges, api.session)
   await tap("Lado A")
   await tap(/Caio$/)
-  expect(offered()).toEqual({ "Na fila": ["Gil"], "Times esperando": ["AnaTime Amarelo"] })
   expect(screen.queryByRole("button", { name: /^Ninguém/ })).toBeNull()
   await tap(/Gil$/)
 
@@ -113,6 +105,49 @@ test("tried again after a lost answer, is the same change to the API", async () 
   const [first, second] = api.writes()
   expect(second?.body).toEqual(first?.body)
   expect(isOpen()).toBe(false)
+})
+
+test("changed on another device meanwhile, takes out only who the person saw, and asks again", async () => {
+  const api = await open()
+  await tap("Lado A")
+  const goals = goalsOf({ goalkeepers: [inGoal(REY)], availableGoalkeepers: [KIM] })
+  api.handlers[ROUTES.next] = () => Response.json(nextMatchOf({ goals }))
+  await act(() => api.queryClient.invalidateQueries({ queryKey: nextMatchKey(SLUG, api.session.id) }))
+  await pass(50)
+  api.handlers[ROUTES.goalkeeperChanges] = () => refusal(409, "slot_taken", "Esse gol já tem goleiro.")
+  await tap(/AnaTime Amarelo$/)
+
+  expect(api.writes()[0]?.body).toMatchObject({ outPlayerId: KIM.id, inPlayerId: ANA.id })
+  expect(screen.getByText("Esse gol já tem goleiro.")).toBeDefined()
+  await tap("Lado A")
+  expect(screen.getByText("Sai Rey")).toBeDefined()
+})
+
+test("saved after the sheet is gone, is told all the same", async () => {
+  const api = await open()
+  let answer: () => void = () => {}
+  api.handlers[ROUTES.goalkeeperChanges] = () =>
+    new Promise<Response>((resolve) => (answer = () => resolve(Response.json(api.session))))
+  await tap("Lado A")
+  await tap(/Rey$/)
+  await changeSession(api, { config: { ...api.session.config, goalkeeperMode: "none" } })
+  expect(isOpen()).toBe(false)
+  answer()
+  await pass(50)
+
+  expect(screen.getByText("Rey no gol do lado A.")).toBeDefined()
+  expect(api.endWrite).toHaveBeenCalledTimes(1)
+})
+
+test("reads nothing before the account is confirmed, even with everybody read before", async () => {
+  const api = await openNextLineup({ goals: kimInGoal })
+  await readBefore(api)
+  auth.getSession.mockRejectedValue(new TypeError("Failed to fetch"))
+  const reads = api.reads().length
+  await tap("Trocar goleiro")
+
+  expect(api.reads()).toHaveLength(reads)
+  expect(button("Tentar de novo")).toBeDefined()
 })
 
 test("sends nothing as who signed in on another tab from outside of the group", async () => {

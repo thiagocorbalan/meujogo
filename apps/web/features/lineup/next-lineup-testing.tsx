@@ -3,8 +3,9 @@ import { useQuery } from "@tanstack/react-query"
 import { vi } from "vitest"
 import type { AttendancePlayer, NextMatch, Session, SessionTeam } from "@meujogo/shared"
 import { renderInGroup, SLUG, stubApi } from "../players/test-support"
+import { attendanceQuery } from "../sessions/attendance-queries"
 import type { Pair } from "../sessions/next-match-view"
-import { sessionQuery } from "../sessions/session-queries"
+import { isSavingSession, sessionQuery } from "../sessions/session-queries"
 import {
   attendanceOf,
   attendancePlayerOf,
@@ -72,15 +73,16 @@ export async function openNextLineup({ mode = "fixed", pair = PAIR, goals = goal
     [ROUTES.attendance]: () => Response.json(attendanceOf({ players: Object.values(PEOPLE) })),
     [ROUTES.next]: () => Response.json(nextMatchOf({ goals })),
   })
-  const follow = vi.fn(() => vi.fn())
-  const begin = vi.fn(() => true)
+  const endWrite = vi.fn()
+  const follow = vi.fn(() => endWrite)
+  const begin = () => !isSavingSession(queryClient, SLUG)
 
   function Lineup() {
     const { data } = useQuery(sessionQuery(SLUG, session.id))
     if (!data) return null
     return (
       <NextLineup
-        {...{ session: data, pair, begin, follow }}
+        {...{ session: data, pair: data.config.goalkeeperMode === "none" ? null : pair, begin, follow }}
         slug={SLUG}
         email="rodrigo@email.com"
         isBusy={false}
@@ -90,7 +92,21 @@ export async function openNextLineup({ mode = "fixed", pair = PAIR, goals = goal
 
   const queryClient = renderInGroup(<Lineup />, "moderator")
   await pass(50)
-  return { ...api, queryClient, session, begin, follow }
+  return { ...api, queryClient, session, follow, endWrite }
+}
+
+type Opened = Awaited<ReturnType<typeof openNextLineup>>
+
+/** Another device changed the game, and the screen read it. */
+export async function changeSession({ handlers, queryClient, session }: Opened, fields: Partial<Session>) {
+  handlers[ROUTES.session] = () => Response.json({ ...session, ...fields })
+  await act(() => queryClient.invalidateQueries({ queryKey: sessionQuery(SLUG, session.id).queryKey }))
+  await pass(50)
+}
+
+/** Leaves in the cache what a screen before this one read. */
+export async function readBefore({ queryClient, session }: Opened) {
+  await act(() => queryClient.fetchQuery(attendanceQuery(SLUG, session.id)))
 }
 
 /** The API saves the change, and gives the teams like this from then on. */

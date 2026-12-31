@@ -9,6 +9,7 @@ import {
   black,
   button,
   caio,
+  hear,
   pass,
   red,
   ROUTES,
@@ -138,4 +139,23 @@ test("saved without an answer, the question goes away and nothing is told as fai
 
   expect(screen.queryByRole("dialog")).toBeNull()
   expect(screen.queryByText(/conexão/)).toBeNull()
+})
+
+test("the same person put again in a goal that was emptied since a lost answer is another change", async () => {
+  const api = await open(emptyA)
+  api.handlers[CHANGE] = () => {
+    api.handlers[ROUTES.next] = () => Response.json(nextMatchOf({ goals: filled }))
+    return Promise.reject(new TypeError("Failed to fetch"))
+  }
+  await tap(START)
+  await putAnaInGoal()
+  api.handlers[ROUTES.next] = () => Response.json(emptyA)
+  await hear()
+  await pass(SETTLED_MS)
+  await tap(START)
+  await putAnaInGoal()
+
+  const ids = api.writes().map(({ body }) => (body as { clientEventId: string }).clientEventId)
+  expect(ids).toHaveLength(2)
+  expect(new Set(ids).size).toBe(2)
 })

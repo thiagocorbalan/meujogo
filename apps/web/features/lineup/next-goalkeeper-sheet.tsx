@@ -1,12 +1,15 @@
 import { useState } from "react"
 import { teamDefendedBy } from "@meujogo/engines"
 import type { AttendancePlayer } from "@meujogo/shared"
-import { toast } from "@meujogo/ui/components/ui/sonner"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { QuestionSheet } from "../forms/question-sheet"
-import { squadOf } from "./squad"
-import { attendanceQuery } from "../sessions/attendance-queries"
-import { isInGoal, useChangeNextGoalkeeper, useLanded } from "../sessions/lineup-writes"
+import {
+  isInNextGoal,
+  useChangeNextGoalkeeper,
+  useLanded,
+  type LineupWriting,
+  type NextGoalkeeperRequest,
+} from "../sessions/lineup-writes"
 import { nextGoalsQuery } from "../sessions/next-match-queries"
 import type { Pair } from "../sessions/next-match-view"
 import { goalKeyOf } from "../sessions/setup-draft"
@@ -22,6 +25,7 @@ import {
 } from "./goalkeeper-steps"
 import { inGoalText } from "./lineup-texts"
 import type { LineupDialogProps } from "./next-lineup"
+import { squadOf } from "./squad"
 import { SquadPending } from "./squad-pending"
 import { useSquadReading } from "./use-squad-reading"
 import { nameAmong } from "./who-comes-in"
@@ -29,34 +33,42 @@ import { nameAmong } from "./who-comes-in"
 type NextGoalkeeperSheetProps = LineupDialogProps & { pair: Pair }
 
 /** Mounted again each time that it opens. */
-export function NextGoalkeeperSheet({ pair, ...props }: NextGoalkeeperSheetProps) {
-  const { slug, session, email, isOpen, onClose, finalFocus } = props
-  const reading = useSquadReading({ slug, sessionId: session.id, email, unsaved: "O goleiro não mudou." })
-  const { data } = useQuery({ ...attendanceQuery(slug, session.id), enabled: false })
-  const goals = useQuery({ ...nextGoalsQuery(slug, session.id, pair), enabled: reading.isRead })
-  if (data && goals.data?.goals) {
-    return <GoalkeeperChangeSheet {...props} pair={pair} players={data.players} goals={goals.data.goals} />
-  }
+export function NextGoalkeeperSheet(props: NextGoalkeeperSheetProps) {
+  const { slug, session, email, pair } = props
+  // Out of what starts over with other teams, so that a failure is still told.
+  const saving = useChangeNextGoalkeeper(slug, session.id, email)
+  return <GoalkeepersOfPair key={`${pair.teamAId} ${pair.teamBId}`} {...props} saving={saving} />
+}
 
-  const pending = {
-    ...reading,
-    error: reading.error ?? goals.error,
-    retry: () => (reading.isRead ? void goals.refetch() : reading.retry()),
-  }
+type GoalkeepersOfPairProps = NextGoalkeeperSheetProps & { saving: LineupWriting<NextGoalkeeperRequest> }
+
+function GoalkeepersOfPair(props: GoalkeepersOfPairProps) {
+  const { slug, session, email, pair, isOpen, onClose, finalFocus } = props
+  const queryClient = useQueryClient()
+  const goalsQuery = nextGoalsQuery(slug, session.id, pair)
+  const reading = useSquadReading({
+    slug,
+    sessionId: session.id,
+    email,
+    unsaved: "O goleiro não mudou.",
+    readMore: () => queryClient.fetchQuery(goalsQuery),
+  })
+  const { players } = reading
+  const { data } = useQuery({ ...goalsQuery, enabled: players !== undefined, staleTime: Infinity })
+  if (players && data?.goals) return <GoalkeeperChangeSheet {...props} players={players} goals={data.goals} />
   return (
     <QuestionSheet isOpen={isOpen} step="pending" onClose={onClose} finalFocus={finalFocus}>
-      <SquadPending title="Trocar goleiro" reading={pending} />
+      <SquadPending title="Trocar goleiro" reading={reading} />
     </QuestionSheet>
   )
 }
 
-type GoalkeeperChangeSheetProps = NextGoalkeeperSheetProps & { players: readonly AttendancePlayer[]; goals: Goals }
+type GoalkeeperChangeSheetProps = GoalkeepersOfPairProps & { players: readonly AttendancePlayer[]; goals: Goals }
 
 function GoalkeeperChangeSheet({
-  slug,
   session,
-  email,
   pair,
+  saving,
   players,
   goals,
   isOpen,
@@ -66,9 +78,6 @@ function GoalkeeperChangeSheet({
   finalFocus,
 }: GoalkeeperChangeSheetProps) {
   const [draft, setDraft] = useState<GoalkeeperDraft>({})
-  /** As told once it is saved. */
-  const [doneText, setDoneText] = useState("")
-  const saving = useChangeNextGoalkeeper(slug, session.id, email)
   const { teams, config } = session
   const { goalkeeperMode } = config
   const night = {
@@ -87,31 +96,27 @@ function GoalkeeperChangeSheet({
     replacementsFor: (goal: GoalOption, inPlayerId: string) => nextLineSections(night, goal, inPlayerId),
   }
 
-  useLanded(saving.lost !== null && isInGoal(goals, saving.lost), () => {
-    toast.success(doneText)
-    onClose()
-  })
+  useLanded(saving, (request) => isInNextGoal(goals, pair, request), onClose)
+
+  const { error, isPending } = saving
+  const keeperNow = steps.goals.find(({ key }) => key === draft.goalKey)?.keeper
+  // Refused because it is no longer who the person saw: the goal is chosen again, with who is in it now.
+  if (error && !saving.isLastLost && draft.goalKey !== undefined && keeperNow?.id !== draft.keeper?.id) setDraft({})
 
   function submit({ goal, inPlayerId, replacementPlayerId }: GoalkeeperChange) {
     // The sheet can still be tapped on its way out.
     if (!isOpen || !begin()) return
     const { slot, keeper } = goal
-    const text = `${inGoalText(nameAmong(steps.candidatesFor(goal), inPlayerId), goal.name)}.`
-    const endWrite = follow([teamDefendedBy(slot, pair) ?? null])
-    setDoneText(text)
-    saving.mutate(
-      { slot, outPlayerId: keeper?.id, inPlayerId, replacementPlayerId, nextMatch: pair },
+    saving.write(
       {
-        onSuccess: () => {
-          toast.success(text)
-          onClose()
-        },
-        onSettled: endWrite,
-      }
+        request: { slot, outPlayerId: keeper?.id, inPlayerId, replacementPlayerId, nextMatch: pair },
+        doneText: `${inGoalText(nameAmong(steps.candidatesFor(goal), inPlayerId), goal.name)}.`,
+        onAnswer: follow([teamDefendedBy(slot, pair) ?? null]),
+      },
+      { onSuccess: onClose }
     )
   }
 
-  const { error, isPending } = saving
   return (
     <QuestionSheet
       isOpen={isOpen}

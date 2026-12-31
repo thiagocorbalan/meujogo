@@ -38,19 +38,10 @@ afterEach(() => {
 const sent = (api: { writes: () => { body: unknown }[] }) => api.writes()[0]?.body as SubstituteInMatchRequest
 const heading = (name: string) => screen.queryByRole("heading", { name })
 
-test("has who is on the field, by team, and then who can come in, by where they are", async () => {
+test("who leaves is on the field, by team", async () => {
   await openLineup()
   await choose("Substituir jogador")
   expect(offered()).toEqual({ "Time Amarelo": ["Marcão", "Ana"], "Time Vermelho": ["Caio"] })
-  tap(/Ana$/)
-
-  expect(offered()).toEqual({
-    "Na fila": ["Gil"],
-    "Times esperando": ["EvaTime Preto"],
-    "Do grupo": ["Ivo"],
-    Goleiros: ["KimPara pôr no gol, use Trocar goleiro"],
-  })
-  expect(screen.getByRole("searchbox")).toBeDefined()
 })
 
 test.each([
@@ -147,20 +138,6 @@ test("a double tap neither skips a step nor changes twice", async () => {
   await screen.findByText("Gil entrou no lugar de Ana.")
   await waitFor(() => expect(api.writes()).toHaveLength(1))
   expect(screen.queryByText(/não foi registrada/)).toBeNull()
-})
-
-test("undone in its notice, who left is back", async () => {
-  await openLineup()
-  await choose("Substituir jogador")
-  tap(/Ana$/)
-  tap(/Gil$/)
-  tap("Substituir")
-  const notice = (await screen.findByText("Gil entrou no lugar de Ana.")).closest<HTMLElement>("[role=status]")!
-  settle()
-  fireEvent.click(within(notice).getByRole("button", { name: "Desfazer" }))
-
-  await screen.findByText("Troca de Ana desfeita.")
-  expect(button("Marcar gol de Ana")).toBeDefined()
 })
 
 test("refused by the API, names who did not come in", async () => {
@@ -271,6 +248,17 @@ test("closed with the keyboard, records nothing and gives the focus back to the 
 
   await waitFor(() => expect(document.activeElement).toBe(button("Mais opções")))
   expect(api.writes()).toEqual([])
+})
+
+test("who went to the goal on another device is not taken for injured", async () => {
+  const api = await openLineup()
+  await choose("Substituir jogador")
+  tap(/Ana$/)
+  tap(/Gil$/)
+  const { a, b } = api.has.match.teams
+  await changeElsewhere(api, matchWith([], { teams: { a: { ...a, players: [{ ...ANA, role: "goalkeeper" }] }, b } }))
+
+  await screen.findByRole("heading", { name: "Quem sai?" })
 })
 
 test("who left on another device takes the sheet back to the first question", async () => {

@@ -22,6 +22,8 @@ export type Exchange = {
 /** What was chosen so far. */
 export type ExchangeDraft = {
   readonly outPlayerId?: string
+  /** Where the person saw who leaves. */
+  readonly isFromGoal?: boolean
   /** `null` for nobody. */
   readonly inPlayerId?: string | null
   readonly reason: ChangeReason
@@ -61,20 +63,21 @@ const TYPES = [
 
 /** Goes back by itself when who was chosen is no longer there to be. */
 export function stepOf({
-  draft: { outPlayerId, inPlayerId },
+  draft: { outPlayerId, inPlayerId, isFromGoal = false },
   leaving,
   isInGoal,
   enteringFor,
 }: Pick<SubstitutionStepsProps, "draft" | "leaving" | "isInGoal" | "enteringFor">): SubstitutionStep {
   if (outPlayerId === undefined || !isAmong(leaving, outPlayerId)) return "leaving"
-  if (isInGoal(outPlayerId)) return "reason"
+  if (isInGoal(outPlayerId) !== isFromGoal) return "leaving"
+  if (isFromGoal) return "reason"
   if (inPlayerId === undefined) return "entering"
   return inPlayerId === null || isAmong(enteringFor(outPlayerId), inPlayerId) ? "reason" : "entering"
 }
 
 /** Who leaves, who comes in, and why. */
 export function SubstitutionSteps(props: SubstitutionStepsProps) {
-  const { draft, onDraft, leaving, enteringFor, failure } = props
+  const { draft, onDraft, leaving, isInGoal, enteringFor, failure } = props
   const { outPlayerId } = draft
   const step = stepOf(props)
   const settled = useSettled(step)
@@ -88,7 +91,7 @@ export function SubstitutionSteps(props: SubstitutionStepsProps) {
           label="Quem sai?"
           sections={leaving}
           searchable={false}
-          onChoose={(id) => onDraft({ ...NO_EXCHANGE, outPlayerId: id })}
+          onChoose={(id) => onDraft({ ...NO_EXCHANGE, outPlayerId: id, isFromGoal: isInGoal(id) })}
         />
       </SheetStep>
     )
@@ -134,9 +137,10 @@ function ReasonStep({
   const settled = useSettled()
   const inPlayerId = isInGoal(outPlayerId) ? null : (draft.inPlayerId ?? null)
   const reason = inPlayerId === null ? "injury" : draft.reason
-  const types = (inPlayerId !== null && typesFor?.(outPlayerId, inPlayerId)) || []
-  const options = TYPES.filter(({ value }) => types.includes(value))
+  const types = inPlayerId === null ? undefined : typesFor?.(outPlayerId, inPlayerId)
+  const options = TYPES.filter(({ value }) => types?.includes(value))
   const type = options.find(({ value }) => value === draft.type) ?? options[0]
+  const lasting = reason === "injury" || !types ? "permanent" : type?.value
   const outName = nameAmong(leaving, outPlayerId)
   const inName = inPlayerId === null ? null : nameAmong(enteringFor(outPlayerId), inPlayerId)
 
@@ -164,9 +168,9 @@ function ReasonStep({
       {failure}
       <SaveButton
         isSaving={isSaving}
+        disabled={!lasting}
         onClick={settled(() => {
-          const lasting = reason === "injury" || !type ? "permanent" : type.value
-          onSubmit({ outPlayerId, inPlayerId, reason, type: lasting })
+          if (lasting) onSubmit({ outPlayerId, inPlayerId, reason, type: lasting })
         })}
       >
         Substituir

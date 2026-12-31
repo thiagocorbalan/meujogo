@@ -1,17 +1,14 @@
 import { useState } from "react"
-import type { AttendancePlayer, Session, SubstituteBetweenMatchesRequest } from "@meujogo/shared"
-import { toast } from "@meujogo/ui/components/ui/sonner"
-import { useQuery } from "@tanstack/react-query"
+import type { AttendancePlayer, Session } from "@meujogo/shared"
 import { QuestionSheet } from "../forms/question-sheet"
-import { squadOf } from "./squad"
 import { pickerPlayer } from "../players/picker-player"
-import { attendanceQuery } from "../sessions/attendance-queries"
 import { isSubstituted, useLanded, useSubstituteBetweenMatches } from "../sessions/lineup-writes"
 import { SetupFailure } from "../sessions/setup-failure"
 import { enteredText, injuredText } from "./lineup-texts"
 import type { LineupDialogProps } from "./next-lineup"
+import { squadOf } from "./squad"
 import { SquadPending } from "./squad-pending"
-import { NO_EXCHANGE, stepOf, SubstitutionSteps, type Exchange } from "./substitution-steps"
+import { NO_EXCHANGE, stepOf, SubstitutionSteps, type Exchange, type ExchangeDraft } from "./substitution-steps"
 import { useSquadReading } from "./use-squad-reading"
 import { byOrigin, enteringSections, nameAmong } from "./who-comes-in"
 
@@ -19,8 +16,7 @@ import { byOrigin, enteringSections, nameAmong } from "./who-comes-in"
 export function NextSubstitutionSheet(props: LineupDialogProps) {
   const { slug, session, email, isOpen, onClose, finalFocus } = props
   const reading = useSquadReading({ slug, sessionId: session.id, email, unsaved: "Ninguém foi substituído." })
-  const { data } = useQuery({ ...attendanceQuery(slug, session.id), enabled: false })
-  if (reading.isRead && data) return <Substitution {...props} players={data.players} />
+  if (reading.players) return <Substitution {...props} players={reading.players} />
   return (
     <QuestionSheet isOpen={isOpen} step="pending" onClose={onClose} finalFocus={finalFocus}>
       <SquadPending title="Substituir jogador" reading={reading} />
@@ -40,8 +36,8 @@ function Substitution({
   finalFocus,
 }: LineupDialogProps & { players: readonly AttendancePlayer[] }) {
   const [draft, setDraft] = useState(NO_EXCHANGE)
-  /** As told once it is saved, when who left is no longer where they were. */
-  const [doneText, setDoneText] = useState("")
+  /** Of who leaves, as the person saw it. */
+  const [seenTeamId, setSeenTeamId] = useState<string | null>(null)
   const saving = useSubstituteBetweenMatches(slug, session.id, email)
   const { teams, config } = session
   const { goalkeeperMode } = config
@@ -60,35 +56,41 @@ function Substitution({
     },
   }
 
-  function finish() {
-    toast.success(doneText)
-    onClose()
+  useLanded(saving, (request) => isSubstituted(session, players, request), onClose)
+
+  const { error, isPending } = saving
+  const { outPlayerId: leavingId } = draft
+  // Refused because they are no longer where the person saw them: who leaves is chosen again.
+  if (error && !saving.isLastLost && leavingId !== undefined && teamIdOf(session, leavingId) !== seenTeamId) {
+    setDraft(NO_EXCHANGE)
   }
 
-  useLanded(saving.lost !== null && isSubstituted(session, players, saving.lost), finish)
+  function choose(chosen: ExchangeDraft) {
+    saving.reset()
+    if (chosen.outPlayerId !== undefined && chosen.outPlayerId !== leavingId) {
+      setSeenTeamId(teamIdOf(session, chosen.outPlayerId))
+    }
+    setDraft(chosen)
+  }
 
   function submit(exchange: Exchange) {
     // The sheet can still be tapped on its way out.
     if (!isOpen || !begin()) return
-    const { outPlayerId, inPlayerId } = exchange
+    const { outPlayerId, inPlayerId, reason } = exchange
     const outName = nameAmong(steps.leaving, outPlayerId)
-    const text =
-      inPlayerId === null
-        ? injuredText(outName)
-        : enteredText(nameAmong(steps.enteringFor(outPlayerId), inPlayerId), outName)
-    const teamIds = [outPlayerId, inPlayerId].map((id) => teamIdOf(session, id))
-    const endWrite = follow(teamIds)
-    setDoneText(text)
-    saving.mutate(requestOf(session, exchange), {
-      onSuccess: () => {
-        toast.success(text)
-        onClose()
+    saving.write(
+      {
+        request: { outPlayerId, inPlayerId: inPlayerId ?? undefined, reason, teamId: seenTeamId },
+        doneText:
+          inPlayerId === null
+            ? injuredText(outName)
+            : enteredText(nameAmong(steps.enteringFor(outPlayerId), inPlayerId), outName),
+        onAnswer: follow([seenTeamId, teamIdOf(session, inPlayerId)]),
       },
-      onSettled: endWrite,
-    })
+      { onSuccess: onClose }
+    )
   }
 
-  const { error, isPending } = saving
   return (
     <QuestionSheet
       isOpen={isOpen}
@@ -100,20 +102,13 @@ function Substitution({
     >
       <SubstitutionSteps
         {...steps}
-        onDraft={(chosen) => {
-          saving.reset()
-          setDraft(chosen)
-        }}
+        onDraft={choose}
         isSaving={isPending}
         failure={error ? <SetupFailure error={error} /> : null}
         onSubmit={submit}
       />
     </QuestionSheet>
   )
-}
-
-function requestOf(session: Session, { outPlayerId, inPlayerId, reason }: Exchange): SubstituteBetweenMatchesRequest {
-  return { outPlayerId, inPlayerId: inPlayerId ?? undefined, reason, teamId: teamIdOf(session, outPlayerId) }
 }
 
 function teamIdOf({ teams }: Session, playerId: string | null): string | null {

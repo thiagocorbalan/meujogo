@@ -4,9 +4,10 @@ import type { ChangeGoalkeeperRequest } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { expectChangeNotice, signInOnAnotherTab } from "../../access/test-support"
 import { SESSION as ACCOUNT } from "../../group-shell/testing"
+import { lineupSinceStart } from "../../lineup/lineup-since-start"
 import { offered } from "../../lineup/testing"
 import { choose, openLineup, openMenu, OUTSIDE, settle, tap } from "./lineup-testing"
-import { button, matchWith, PLACE, PLAYERS, ROUTES } from "./testing"
+import { button, changeElsewhere, matchWith, PLACE, PLAYERS, ROUTES } from "./testing"
 
 const { KEEPER, ANA, CAIO } = PLAYERS
 const { KIM, EVA, GIL } = OUTSIDE
@@ -133,6 +134,38 @@ describe("somebody who leaves the line for the goal", () => {
     await waitFor(() => expect(sent(api)).toMatchObject({ inPlayerId: ANA.id }))
     expect(sent(api)).not.toHaveProperty("replacementPlayerId")
   })
+})
+
+test("a goalkeeper changed on another device meanwhile is not taken out unseen", async () => {
+  const api = await openLineup({ mode: "fixed" })
+  await choose("Trocar goleiro")
+  tap("Lado A")
+  const line = a.players.filter(({ role }) => role === "outfield")
+  const kimInGoal = { ...a, players: [{ ...KIM, role: "goalkeeper" as const }, ...line] }
+  const teams = { a: kimInGoal, b }
+  await changeElsewhere(api, matchWith([], { teams, ...lineupSinceStart(teams) }))
+  await screen.findByRole("button", { name: /^Marcar gol de Kim/, hidden: true })
+  tap(/EvaTime Preto$/)
+
+  await screen.findByText(/^Troca de goleiro não foi registrada/)
+  expect(api.writes()).toEqual([])
+  tap("Lado A")
+  expect(screen.getByText("Sai Kim")).toBeDefined()
+})
+
+test("reads nothing before the account is confirmed, even with everybody read before", async () => {
+  const api = await openLineup({ mode: "fixed" })
+  await choose("Trocar goleiro")
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  auth.getSession.mockRejectedValue(new TypeError("Failed to fetch"))
+  const reads = api.reads().length
+  await openMenu()
+  fireEvent.click(screen.getByRole("menuitem", { name: "Trocar goleiro" }))
+
+  await screen.findByRole("button", { name: "Tentar de novo" })
+  expect(screen.queryByRole("heading", { name: "Quem vai para o gol?" })).toBeNull()
+  expect(api.reads()).toHaveLength(reads)
 })
 
 test("a double tap on the first question does not answer the second one", async () => {

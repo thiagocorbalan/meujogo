@@ -26,7 +26,12 @@ export type GoalkeeperChange = {
   readonly replacementPlayerId?: string
 }
 
-export type GoalkeeperDraft = { readonly goalKey?: string; readonly inPlayerId?: string }
+export type GoalkeeperDraft = {
+  readonly goalKey?: string
+  /** Who was in the goal when the person chose it. */
+  readonly keeper?: GoalOption["keeper"]
+  readonly inPlayerId?: string
+}
 
 type GoalkeeperStepsProps = {
   draft: GoalkeeperDraft
@@ -62,9 +67,14 @@ export function GoalkeeperSteps(props: GoalkeeperStepsProps) {
   const settled = useSettled(`${draft.goalKey ?? ""} ${goalkeeperStepOf(props)}`)
   const { inPlayerId } = draft
 
+  function submit(chosen: GoalOption, playerId: string, replacementPlayerId?: string): void {
+    // Who the person saw there, even with somebody else in the goal by now.
+    onSubmit({ goal: { ...chosen, keeper: draft.keeper }, inPlayerId: playerId, replacementPlayerId })
+  }
+
   function choose(chosen: GoalOption, playerId: string): void {
     if (replacementsFor(chosen, playerId)) onDraft({ ...draft, inPlayerId: playerId })
-    else onSubmit({ goal: chosen, inPlayerId: playerId })
+    else submit(chosen, playerId)
   }
 
   // The keys mount each step again, and its title takes the focus.
@@ -78,7 +88,7 @@ export function GoalkeeperSteps(props: GoalkeeperStepsProps) {
           sections={replacementsFor(goal, inPlayerId) ?? []}
           emptyMessage="Não tem mais ninguém disponível."
           disabled={isSaving}
-          onChoose={settled((replacementPlayerId) => onSubmit({ goal, inPlayerId, replacementPlayerId }))}
+          onChoose={settled((replacementPlayerId) => submit(goal, inPlayerId, replacementPlayerId))}
         />
         {canPlayShort ? (
           <ListGroup>
@@ -87,11 +97,11 @@ export function GoalkeeperSteps(props: GoalkeeperStepsProps) {
               title="Ninguém"
               meta="O time fica com um a menos na linha."
               disabled={isSaving}
-              onClick={settled(() => onSubmit({ goal, inPlayerId }))}
+              onClick={settled(() => submit(goal, inPlayerId))}
             />
           </ListGroup>
         ) : null}
-        <Button variant="ghost" disabled={isSaving} onClick={() => onDraft({ goalKey: goal.key })}>
+        <Button variant="ghost" disabled={isSaving} onClick={() => onDraft({ goalKey: goal.key, keeper: draft.keeper })}>
           Voltar
         </Button>
       </SheetStep>
@@ -101,13 +111,13 @@ export function GoalkeeperSteps(props: GoalkeeperStepsProps) {
     <SheetStep
       key="goalkeeper"
       title="Quem vai para o gol?"
-      description={goal?.keeper ? `Sai ${goal.keeper.name}` : undefined}
+      description={draft.keeper ? `Sai ${draft.keeper.name}` : undefined}
     >
       <ChoiceField
         label="Qual gol?"
         options={goals.map(({ key, label }) => ({ value: key, label }))}
         value={goal?.key}
-        onChange={(goalKey) => onDraft({ goalKey })}
+        onChange={(goalKey) => onDraft({ goalKey, keeper: goals.find(({ key }) => key === goalKey)?.keeper })}
         disabled={isSaving}
       />
       {failure}

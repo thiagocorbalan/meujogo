@@ -27,7 +27,8 @@ type LineupSheetProps = {
   teams: readonly TeamOfNight[]
   /** Missing until it is read. */
   squad: NightSquad | undefined
-  onChange: (intent: LineupIntent) => void
+  /** Says whether it was recorded. When it was not, a notice tells why. */
+  onChange: (intent: LineupIntent) => boolean
   onClose: () => void
   /** Takes the focus on the way out, because the menu that opened the sheet is gone. */
   finalFocus: () => HTMLElement | null
@@ -36,7 +37,7 @@ type LineupSheetProps = {
 /** Mounted again each time that it opens. */
 export function SubstitutionSheet({ squad, ...props }: LineupSheetProps) {
   const reading = useReading(props, "Ninguém foi substituído.")
-  if (!squad || !reading.isRead) {
+  if (!squad || !reading.players) {
     return <Pending {...props} title="Substituir jogador" reading={reading} />
   }
   return <Substitution {...props} squad={squad} />
@@ -45,7 +46,7 @@ export function SubstitutionSheet({ squad, ...props }: LineupSheetProps) {
 /** Mounted again each time that it opens. */
 export function GoalkeeperSheet({ squad, ...props }: LineupSheetProps) {
   const reading = useReading(props, "O goleiro não mudou.")
-  if (!squad || !reading.isRead) return <Pending {...props} title="Trocar goleiro" reading={reading} />
+  if (!squad || !reading.players) return <Pending {...props} title="Trocar goleiro" reading={reading} />
   return <GoalkeeperChange {...props} squad={squad} />
 }
 
@@ -70,6 +71,10 @@ type ReadSheetProps = Omit<LineupSheetProps, "squad" | "place" | "email"> & { sq
 
 function Substitution({ isOpen, match, teams, squad, onChange, onClose, finalFocus }: ReadSheetProps) {
   const [draft, setDraft] = useState(NO_EXCHANGE)
+  const typesFor = (outPlayerId: string, inPlayerId: string): ChangeType[] =>
+    (["temporary", "permanent"] as const).filter((type) =>
+      isAccepted({ match, squad }, intentOf({ outPlayerId, inPlayerId, reason: "none", type }))
+    )
   const steps = {
     draft,
     leaving: teamsOf(match).map(({ name, colorHex, players }) => ({
@@ -78,12 +83,12 @@ function Substitution({ isOpen, match, teams, squad, onChange, onClose, finalFoc
       players: players.map(pickerPlayer),
     })),
     isInGoal: (playerId: string) => isInGoal(match, playerId),
-    enteringFor: () => enteringSections({ ...outsideOf(match, squad), teams }, isOffField(match)),
+    enteringFor: (outPlayerId: string) =>
+      enteringSections({ ...outsideOf(match, squad), teams }, isOffField(match)).map(({ players, ...section }) => ({
+        ...section,
+        players: players.filter(({ id, disabled }) => disabled || typesFor(outPlayerId, id).length > 0),
+      })),
   }
-  const typesFor = (outPlayerId: string, inPlayerId: string): ChangeType[] =>
-    (["temporary", "permanent"] as const).filter((type) =>
-      isAccepted({ match, squad }, intentOf({ outPlayerId, inPlayerId, reason: "none", type }))
-    )
 
   return (
     <QuestionSheet isOpen={isOpen} step={stepOf(steps)} onClose={onClose} finalFocus={finalFocus}>
@@ -95,8 +100,8 @@ function Substitution({ isOpen, match, teams, squad, onChange, onClose, finalFoc
         onSubmit={(exchange) => {
           // The sheet can still be tapped on its way out.
           if (!isOpen) return
-          onChange(intentOf(exchange))
-          onClose()
+          if (onChange(intentOf(exchange))) onClose()
+          else setDraft(NO_EXCHANGE)
         }}
       />
     </QuestionSheet>
@@ -146,8 +151,8 @@ function GoalkeeperChange({ isOpen, match, teams, squad, onChange, onClose, fina
         onSubmit={({ goal, inPlayerId, replacementPlayerId }) => {
           // The sheet can still be tapped on its way out.
           if (!isOpen) return
-          onChange(change(goal, inPlayerId, replacementPlayerId))
-          onClose()
+          if (onChange(change(goal, inPlayerId, replacementPlayerId))) onClose()
+          else setDraft({})
         }}
       />
     </QuestionSheet>

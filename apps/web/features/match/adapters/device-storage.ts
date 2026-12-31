@@ -11,7 +11,9 @@ const CHANGE_LIMIT_MS = 3_000
 
 export type StoreName = typeof COMMANDS | typeof SNAPSHOTS | typeof DEVICE
 
-export type Storage = ReturnType<typeof createStorage>
+type StoresOf<Names extends readonly StoreName[]> = { [Index in keyof Names]: IDBObjectStore }
+
+export type Storage<Names extends readonly StoreName[] = readonly [StoreName]> = ReturnType<typeof createStorage<Names>>
 
 /** This device has no place to keep anything, which is not the same as one that failed to keep something. */
 export class StorageUnavailable extends Error {
@@ -21,8 +23,8 @@ export class StorageUnavailable extends Error {
   }
 }
 
-/** Opened at the first use, and again if the browser closes it. */
-export function createStorage(name: StoreName) {
+/** Opened at the first use, and again if the browser closes it. What is done to more than one store is done to all or to none. */
+export function createStorage<Names extends readonly StoreName[]>(...names: Names) {
   let opening: Promise<IDBDatabase> | null = null
   let hasOpened = false
 
@@ -47,9 +49,9 @@ export function createStorage(name: StoreName) {
     opening = null
   }
 
-  type Use<Result> = (store: IDBObjectStore) => IDBRequest<Result> | void
+  type Use<Result> = (...stores: StoresOf<Names>) => IDBRequest<Result> | void
 
-  /** Done only when all of it is safe on the device. The use cannot wait for anything but the store itself. */
+  /** Done only when all of it is safe on the device. The use cannot wait for anything but the stores themselves. */
   async function run<Result = void>(mode: IDBTransactionMode, use: Use<Result>): Promise<Result> {
     try {
       return await change(await connect(), mode, use)
@@ -63,8 +65,8 @@ export function createStorage(name: StoreName) {
 
   function change<Result>(database: IDBDatabase, mode: IDBTransactionMode, use: Use<Result>): Promise<Result> {
     return new Promise((resolve, reject) => {
-      const transaction = database.transaction(name, mode, { durability: "strict" })
-      const request = use(transaction.objectStore(name))
+      const transaction = database.transaction([...names], mode, { durability: "strict" })
+      const request = use(...(names.map((name) => transaction.objectStore(name)) as StoresOf<Names>))
       const timer = setTimeout(() => {
         try {
           transaction.abort()

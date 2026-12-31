@@ -14,6 +14,7 @@ import { sessionQuery } from "../../sessions/session-queries"
 import { createDeviceCommandQueue } from "../adapters/device-command-queue"
 import { matchQuery } from "./match-queries"
 import { restoreMatch } from "./match-snapshots"
+import { SnapshotEraser } from "./snapshot-eraser"
 import { SnapshotKeeper } from "./snapshot-keeper"
 import { ENDED, goalOf, matchWith, PLACE, PLAYERS, SESSION } from "./testing"
 
@@ -55,7 +56,7 @@ const ATTENDANCE = {
 } as unknown as AttendanceResponse
 
 function openApp(role: "admin" | "player" = "admin") {
-  return renderSignedIn(<SnapshotKeeper />, { role }).queryClient
+  return renderSignedIn(<><SnapshotEraser /><SnapshotKeeper /></>, { role }).queryClient
 }
 
 async function readMatch(client: QueryClient, match = withPhoto(), place = PLACE) {
@@ -76,19 +77,28 @@ function openDatabase(): Promise<IDBDatabase> {
   })
 }
 
-async function everything(): Promise<string> {
+async function stored(): Promise<[string, unknown[]][]> {
   const database = await openDatabase()
   const stores = await Promise.all(
     [...database.objectStoreNames].map(
       (name) =>
-        new Promise((resolve) => {
+        new Promise<[string, unknown[]]>((resolve) => {
           const request = database.transaction(name).objectStore(name).getAll()
           request.onsuccess = () => resolve([name, request.result])
         })
     )
   )
   database.close()
-  return JSON.stringify(stores)
+  return stores
+}
+
+const everything = async () => JSON.stringify(await stored())
+
+/** `match.teams.a.players[].name`, for each value that is not an object. */
+function pathsOf(value: unknown, path = ""): string[] {
+  if (Array.isArray(value)) return value.flatMap((one) => pathsOf(one, `${path}[]`))
+  if (typeof value !== "object" || value === null) return [path]
+  return Object.entries(value).flatMap(([key, one]) => pathsOf(one, path ? `${path}.${key}` : key))
 }
 
 const goal = { type: "goal", clientEventId: "99999999-9999-4999-8999-000000000101", playedS: 60, seenPauses: [], playerId: PLAYERS.ANA.id, isPenalty: false } as const
@@ -101,7 +111,7 @@ describe("a match that was read", () => {
     const snapshot = await openedAgain()
 
     expect(snapshot?.match.score).toEqual({ a: 1, b: 0 })
-    expect(snapshot?.session.config).toEqual(SESSION.config)
+    expect(snapshot?.session.config).toMatchObject({ assistsEnabled: true, goalkeeperMode: SESSION.config.goalkeeperMode, fieldPlayersPerTeam: SESSION.config.fieldPlayersPerTeam })
     expect(snapshot?.attendance?.players.map(({ name }) => name)).toEqual(["Bia"])
     expect(snapshot?.group).toMatchObject({ slug: SLUG, role: "admin" })
   })
@@ -112,6 +122,38 @@ describe("a match that was read", () => {
 
     expect(kept).toContain("Bia")
     expect(kept).not.toMatch(/@|https?:|avatars?\/|skill|fieldPosition|"pace"|token|cookie/)
+  })
+
+  test("leaves only what the screen of the match shows", async () => {
+    const match = withPhoto()
+    const pause = { clientEventId: goal.clientEventId, pausedAt: match.startedAt, resumedAt: null }
+    await readMatch(openApp(), { ...match, pauses: [pause], reservedGoalkeeperIds: [PLAYERS.ANA.id], voidedEventIds: [goal.clientEventId] })
+    const [snapshot] = new Map(await stored()).get("snapshots") ?? []
+    const team = (side: string) => [
+      ...["id", "name", "colorName", "colorHex"].map((key) => `match.teams.${side}.${key}`),
+      ...["id", "name", "nickname", "position", "role"].map((key) => `match.teams.${side}.players[].${key}`),
+    ]
+
+    expect([...new Set(pathsOf(snapshot))].sort()).toEqual(
+      [
+        "accountId",
+        "matchId",
+        ...["id", "slug", "name", "role"].map((key) => `group.${key}`),
+        ...["id", "number", "status", "startedAt", "endedAt", "endedBy", "durationMin", "advancingTeamId", "canReopen", "undoableEventId"].map((key) => `match.${key}`),
+        ...["serverNow", "lastFinishedAt", "receivedAtWallMs", "score.a", "score.b", "reservedGoalkeeperIds[]", "voidedEventIds[]"].map((key) => `match.${key}`),
+        ...team("a"),
+        ...team("b"),
+        ...["playerId", "teamId", "role", "enteredAtS", "leftAtS"].map((key) => `match.participations[].${key}`),
+        ...["id", "name", "nickname", "position"].map((key) => `match.people[].${key}`),
+        ...["clientEventId", "pausedAt", "resumedAt"].map((key) => `match.pauses[].${key}`),
+        ...["id", "type", "minuteS", "teamId", "playerId", "recordedByMe", "isPenalty", "relatedPlayerId"].map((key) => `match.events[].${key}`),
+        ...["id", "startsAt", "status", "plannedMatches"].map((key) => `session.${key}`),
+        ...["assistsEnabled", "goalkeeperMode", "fieldPlayersPerTeam"].map((key) => `session.config.${key}`),
+        ...["id", "name", "colorName", "colorHex", "position"].map((key) => `session.teams[].${key}`),
+        ...["id", "number", "status", "teamAId", "teamBId", "advancingTeamId", "score.a", "score.b"].map((key) => `session.matches[].${key}`),
+        ...["id", "name", "nickname", "position", "status", "queuePosition", "teamId", "isActive"].map((key) => `players[].${key}`),
+      ].sort()
+    )
   })
 
   test("without who can come in for who only watches", async () => {
@@ -137,6 +179,16 @@ describe("a match that was read", () => {
 
     expect((await openedAgain()) !== null).toBe(opens)
   })
+})
+
+test.each([
+  ["another group", { slug: "outro" }],
+  ["another session", { sessionId: PLAYERS.ANA.id }],
+  ["another match", { matchId: PLAYERS.ANA.id }],
+])("does not open at the address of %s", async (_, place) => {
+  await readMatch(openApp())
+
+  expect(await restoreMatch(new QueryClient(), { ...PLACE, ...place })).toBeNull()
 })
 
 describe("is thrown away", () => {
@@ -209,6 +261,29 @@ describe("is thrown away", () => {
     await readMatch(client)
     await act(async () => {
       await change(client)
+      await settle()
+    })
+
+    await waitFor(async () => expect(await openedAgain()).toBeNull())
+  })
+
+  test("and not kept again from the memory after the API forbids it", async () => {
+    const client = openApp()
+    await readMatch(client)
+    await act(async () => {
+      await refuse(client, 403)
+      client.setQueryData(sessionQuery(PLACE.slug, PLACE.sessionId).queryKey, { ...SESSION, changeover: null })
+      await settle()
+    })
+
+    expect(await openedAgain()).toBeNull()
+  })
+
+  test("when the API says that there is no such session", async () => {
+    const client = openApp()
+    await readMatch(client)
+    await act(async () => {
+      client.setQueryData(sessionQuery(PLACE.slug, PLACE.sessionId).queryKey, null)
       await settle()
     })
 

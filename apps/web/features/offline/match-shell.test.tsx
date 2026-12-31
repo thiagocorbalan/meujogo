@@ -7,7 +7,7 @@ import { toast, Toaster } from "@meujogo/ui/components/ui/sonner"
 import { createQueryClient } from "../../lib/query-client"
 import { groupsAs, SESSION as ACCOUNT } from "../group-shell/testing"
 import { createDeviceCommandQueue } from "../match/adapters/device-command-queue"
-import { activeAccount, readSnapshot, setActiveAccount, writeSnapshot } from "../match/adapters/device-snapshots"
+import { activeAccount, forgetEverySnapshot, readSnapshot, setActiveAccount, writeSnapshot } from "../match/adapters/device-snapshots"
 import { button, goalOf, idOf, matchWith, PLACE, PLAYERS, ROUTES, scoreIs, SESSION } from "../match/ui/testing"
 import { refusal, stubApi } from "../players/test-support"
 import { MatchShell } from "./match-shell"
@@ -121,6 +121,54 @@ describe("without network", () => {
   })
 })
 
+describe("after somebody else used the device", () => {
+  const comeBack = (type: "pagehide" | "pageshow") => act(() => void window.dispatchEvent(Object.assign(new Event(type), { persisted: true })))
+  const returnToTab = () => act(() => void document.dispatchEvent(new Event("visibilitychange")))
+  const open = async () => {
+    await keep()
+    openShell()
+    await screen.findByLabelText(/^Time Amarelo/)
+  }
+
+  it("the way back of the browser shows nothing of the match, which is opened again from the start", async () => {
+    await open()
+    comeBack("pagehide")
+    expect(screen.queryByLabelText(/^Time Amarelo/)).toBeNull()
+    comeBack("pageshow")
+    await waitFor(() => expect(reload).toHaveBeenCalled())
+
+    expect(screen.queryByLabelText(/^Time Amarelo/)).toBeNull()
+  })
+
+  it.each([
+    ["is of another account", () => setActiveAccount("u2")],
+    ["is of nobody", () => forgetEverySnapshot()],
+  ])("without network, an old tab takes the match away when the device %s", async (_, change) => {
+    await open()
+    await change()
+    returnToTab()
+    await waitFor(() => expect(reload).toHaveBeenCalled())
+
+    expect(screen.queryByLabelText(/^Time Amarelo/)).toBeNull()
+  })
+
+  it("an old tab of the same account stays as it is", async () => {
+    await open()
+    returnToTab()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+
+    expect(reload).not.toHaveBeenCalled()
+    expect(screen.getByLabelText(/^Time Amarelo/)).toBeDefined()
+  })
+})
+
+it.each(["/g/%ff/sessions/x/matches/y", "/g/a%20b/sessions/x/matches/y"])("the address %s, which cannot be of a match, opens nothing", async (address) => {
+  window.history.replaceState(null, "", address)
+  openShell()
+
+  expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeDefined()
+})
+
 describe("once the API answers, it wins over what was kept", () => {
   const kept = () => readSnapshot(PLACE, { ms: 0, wallMs: NOW })
 
@@ -158,6 +206,15 @@ describe("once the API answers, it wins over what was kept", () => {
   it("takes the match away when the person is no longer in the group", async () => {
     await keep()
     openShell(signedIn([]))
+    await waitFor(() => expect(reload).toHaveBeenCalled())
+
+    expect(screen.queryByLabelText(/^Time Amarelo/)).toBeNull()
+    expect(await kept()).toBeNull()
+  })
+
+  it.each([ROUTES.match, ROUTES.session])("takes the match away when %s is forbidden", async (route) => {
+    await keep()
+    openShell({ ...signedIn(), [route]: () => refusal(403, "forbidden", "Sem acesso.") })
     await waitFor(() => expect(reload).toHaveBeenCalled())
 
     expect(screen.queryByLabelText(/^Time Amarelo/)).toBeNull()

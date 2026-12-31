@@ -1,15 +1,16 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useAccess } from "../access/access-query"
+import { checkAccountChange, useAccess } from "../access/access-query"
+import { useBackToTab, useRestoredPage } from "../access/back-to-page"
 import { LoadingScreen } from "../access/loading-spinner"
 import { groupQuery } from "../group-shell/group-queries"
 import { LoadError } from "../group-shell/load-error"
-import { forgetEverySnapshot, forgetSnapshots, type Snapshot } from "../match/adapters/device-snapshots"
+import type { Snapshot } from "../match/adapters/device-snapshots"
 import type { MatchPlace } from "../match/ui/match-queries"
 import { OpenMatch } from "../match/ui/match-screen"
-import { restoreMatch } from "../match/ui/match-snapshots"
+import { forgetDeviceAccount, forgetSnapshotsOfGroup, hasLeftDevice, isGroupRefused, restoreMatch } from "../match/ui/match-snapshots"
 import { PendingSender } from "../match/ui/pending-sender"
 import { SnapshotKeeper } from "../match/ui/snapshot-keeper"
 import { NavigationContext } from "../navigation/navigation"
@@ -37,8 +38,8 @@ export function MatchShell({ reload = () => window.location.reload() }: MatchShe
 }
 
 function placeAt(pathname: string): MatchPlace | null {
-  const [, slug, sessionId, matchId] = /^\/g\/([^/]+)\/sessions\/([^/]+)\/matches\/([^/]+)$/.exec(pathname) ?? []
-  return slug && sessionId && matchId ? { slug: decodeURIComponent(slug), sessionId, matchId } : null
+  const [, slug, sessionId, matchId] = /^\/g\/([\w-]+)\/sessions\/([\w-]+)\/matches\/([\w-]+)$/.exec(pathname) ?? []
+  return slug && sessionId && matchId ? { slug, sessionId, matchId } : null
 }
 
 type KeptMatchProps = { snapshot: Snapshot; reload: () => void }
@@ -48,19 +49,20 @@ function KeptMatch({ snapshot: { accountId, matchId, session, group: kept }, rel
   const { slug } = kept
   const { access } = useAccess()
   const { data: detail } = useQuery(groupQuery(slug))
+  const isForbidden = useIsGroupRefused(slug)
+  const isRestored = useIsRestored(accountId, reload)
   const { navigation, holdLink } = useHeldNavigation()
   const isSameAccount = access.status === "signed_in" && access.account.id === accountId
-  const group = isSameAccount && detail !== null ? access.groups.find(({ id }) => id === kept.id) : undefined
+  const group = isSameAccount && detail !== null && !isForbidden ? access.groups.find(({ id }) => id === kept.id) : undefined
   const isRefused = group === undefined
 
   useEffect(() => {
     if (!isRefused) return
-    const forgetting = isSameAccount ? forgetSnapshots((one) => one.group.id === kept.id) : forgetEverySnapshot()
     // The page of the server says it better, and has the way out.
-    void forgetting.catch(() => {}).then(reload)
-  }, [isRefused, isSameAccount, kept.id, reload])
+    void (isSameAccount ? forgetSnapshotsOfGroup(slug) : forgetDeviceAccount()).then(reload)
+  }, [isRefused, isSameAccount, slug, reload])
 
-  if (!group) return <LoadingScreen />
+  if (!group || isRestored) return <LoadingScreen />
   return (
     <NavigationContext value={navigation}>
       <div onClickCapture={holdLink}>
@@ -70,4 +72,31 @@ function KeptMatch({ snapshot: { accountId, matchId, session, group: kept }, rel
       <SnapshotKeeper />
     </NavigationContext>
   )
+}
+
+function useIsGroupRefused(slug: string): boolean {
+  const queryClient = useQueryClient()
+  const subscribe = useCallback((listener: () => void) => queryClient.getQueryCache().subscribe(listener), [queryClient])
+  const isRefused = () => isGroupRefused(queryClient, slug)
+  return useSyncExternalStore(subscribe, isRefused, isRefused)
+}
+
+/** Meanwhile somebody else may have signed in. With no network, only the device knows, and the page starts over by it. */
+function useIsRestored(accountId: string, reload: () => void): boolean {
+  const queryClient = useQueryClient()
+  const [hasLeft, setHasLeft] = useState(false)
+  useBackToTab(
+    useCallback(() => {
+      void checkAccountChange(queryClient)
+      void hasLeftDevice(accountId).then((left) => (left ? setHasLeft(true) : undefined))
+    }, [queryClient, accountId])
+  )
+  useEffect(() => {
+    if (hasLeft) reload()
+  }, [hasLeft, reload])
+  const startOver = useCallback(() => {
+    reload()
+    return new Promise<void>(() => {})
+  }, [reload])
+  return useRestoredPage(true, startOver) || hasLeft
 }

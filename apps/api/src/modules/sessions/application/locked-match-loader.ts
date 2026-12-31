@@ -1,4 +1,4 @@
-import type { MatchState } from "@meujogo/engines"
+import type { MatchEvent, MatchState } from "@meujogo/engines"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { Match } from "../domain/match.js"
 import { hasNotStarted } from "../domain/session-status.js"
@@ -29,7 +29,7 @@ export interface LockedMatch {
 }
 
 export interface MatchWithGames extends LockedMatch {
-  /** The other games of the group that an injury reaches. */
+  /** The other games of the group that an injury reaches, and none for the rest. */
   readonly notStarted: readonly Session[]
 }
 
@@ -47,7 +47,17 @@ export class LockedMatchLoader {
     return this.read(ref, await this.sessions.lock(ref))
   }
 
-  async loadWithNotStarted(ref: MatchRef): Promise<MatchWithGames> {
+  /** With the games that have not started, for the one type that reaches them. */
+  async loadFor(
+    type: MatchEvent["type"],
+    ref: MatchRef
+  ): Promise<MatchWithGames> {
+    return type === "injury"
+      ? this.loadWithNotStarted(ref)
+      : { ...(await this.load(ref)), notStarted: [] }
+  }
+
+  private async loadWithNotStarted(ref: MatchRef): Promise<MatchWithGames> {
     const locked = await this.openSessions.lockWithNotStarted(ref)
     const session = locked.find(({ id }) => id === ref.sessionId)
     return {

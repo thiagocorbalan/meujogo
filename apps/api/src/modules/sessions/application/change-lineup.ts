@@ -55,7 +55,7 @@ export class ChangeLineup {
     request: LineupRequest
   ): Promise<void> {
     const recorded = await this.transactions.run(async () => {
-      const locked = await this.matches.loadWithNotStarted(ref)
+      const locked = await this.matches.loadFor(request.type, ref)
       const { state, now } = locked
       const squad = await this.readSquad(ref, locked)
       const changed = requireAccepted(

@@ -15,6 +15,7 @@ import { participationChangesOf } from "./participation-changes.js"
 import type {
   MatchEventReader,
   MatchEventWriter,
+  StoredEvent,
 } from "./ports/match-event-store.js"
 import type { MatchWriter } from "./ports/match-store.js"
 import type { SquadLedger } from "./squad-ledger.js"
@@ -35,12 +36,11 @@ export class UndoEvent {
   /** An event that the account already undid stays undone, and no other goes with it. */
   async execute({ userId, eventId, ...ref }: EventRequest): Promise<void> {
     const undone = await this.transactions.run(async () => {
+      // Which sessions to lock depends on the type, that an event never changes.
+      const { type } = eventOf(await this.reader.listEvents(ref), eventId)
       const { session, match, state, now, notStarted } =
-        await this.matches.loadWithNotStarted(ref)
-      const event = state.events.find(
-        ({ clientEventId }) => clientEventId === eventId
-      )
-      if (!event) throw new NotFoundError()
+        await this.matches.loadFor(type, ref)
+      const event = eventOf(state.events, eventId)
       if (wasVoidedBy(userId, event)) return null
       requireNotVoided(event)
 
@@ -75,4 +75,10 @@ export class UndoEvent {
     })
     if (undone) this.news.matchChanged(ref, undone)
   }
+}
+
+function eventOf(events: readonly StoredEvent[], eventId: string): StoredEvent {
+  const event = events.find(({ clientEventId }) => clientEventId === eventId)
+  if (!event) throw new NotFoundError()
+  return event
 }

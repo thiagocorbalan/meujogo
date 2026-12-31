@@ -184,3 +184,16 @@ describe("undoing after something else changed", () => {
     expect(night.store.tables.injuries).toEqual([])
   })
 })
+
+describe("the games that have not started", () => {
+  it.each([
+    ["none", 0],
+    ["injury", 1],
+  ])("are locked only by an injury (%s)", async (reason, times) => {
+    const lock = vi.spyOn(night.store, "lockWithNotStarted")
+    await match.substitute(ana, queued, CHANGE, { reason })
+    expect(lock).toHaveBeenCalledTimes(times)
+    expect((await match.undo(CHANGE)).status).toBe(200)
+    expect(lock).toHaveBeenCalledTimes(times * 2)
+  })
+})

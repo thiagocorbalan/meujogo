@@ -5,6 +5,7 @@ import type { MatchCommand } from "@meujogo/engines"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION as ACCOUNT } from "../../group-shell/testing"
 import { refusal, renderInGroup, stubApi } from "../../players/test-support"
+import { shortDay } from "../../sessions/game-clock"
 import { createDeviceCommandQueue } from "../adapters/device-command-queue"
 import { PendingSender } from "./pending-sender"
 import { goalOf, matchWith, PLACE, PLAYERS, ROUTES, SESSION } from "./testing"
@@ -75,6 +76,22 @@ test.each([
 
   expect(await screen.findByText("Lances enviados.")).toBeDefined()
   expect(api.writes()).toHaveLength(2)
+})
+
+test("what turned 7 days old with the app open and no connection is told as not sent, once and by its game", async () => {
+  await leave()
+  let isOnline = false
+  const api = openApp(() => (isOnline ? accepted() : Promise.reject(new TypeError("Failed to fetch"))))
+  await screen.findByText("Sem conexão · 1 lance para enviar")
+  const day = shortDay(new Date().toISOString())
+  vi.setSystemTime(Date.now() + 8 * 24 * 60 * 60 * 1000)
+  isOnline = true
+  act(() => void window.dispatchEvent(new Event("online")))
+
+  expect(await screen.findByText(`1 lance do jogo de ${day} não foi enviado.`)).toBeDefined()
+  expect(screen.queryByText("Lances enviados.")).toBeNull()
+  await waitFor(() => expect(screen.queryByText(/para enviar/)).toBeNull())
+  expect(api.writes()).toHaveLength(1)
 })
 
 test("says what did not go in, with the match read only for it", async () => {

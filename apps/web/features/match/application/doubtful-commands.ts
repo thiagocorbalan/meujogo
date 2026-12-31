@@ -1,7 +1,7 @@
 import type { MatchCommand } from "@meujogo/engines"
 import { idIn } from "./command-ids"
 import type { GivenCommand } from "./command-queue"
-import { GatewayUnavailable, SignInRequired, type MatchGateway, type ReceivedMatch } from "./match-gateway"
+import { rethrowUnanswered, type MatchGateway, type ReceivedMatch } from "./match-gateway"
 
 /** Gives the command again as it would be with the hour of `match`, and what was given before it as `settled` has it. */
 export type Correction = (match: ReceivedMatch, settled: (given: GivenCommand) => GivenCommand) => GivenCommand
@@ -41,19 +41,13 @@ export function createDoubtfulCommands(gateway: Pick<MatchGateway, "load">) {
     async settle(given: GivenCommand): Promise<GivenCommand> {
       const name = nameOf(given.command)
       if (corrections.has(name)) {
-        const match = await gateway.load().catch(whenNotAboutTheMatch)
+        const match = await gateway.load().catch(rethrowUnanswered)
         if (match) settleAll(match)
         else if (corrections.delete(name)) settled.set(name, given)
       }
       return asSettled(given)
     },
   }
-}
-
-/** Anything else is for the server to say about the command itself. */
-function whenNotAboutTheMatch(error: unknown): null {
-  if (error instanceof GatewayUnavailable || error instanceof SignInRequired) throw error
-  return null
 }
 
 /** A pause and its end have the same id. */

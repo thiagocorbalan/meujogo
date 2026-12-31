@@ -43,7 +43,7 @@ export function createRefusedCommands({ queue, now, isOfPage, onRejected }: Refu
   }
 
   /** The tab that sent it may have told it already, but not to who gave it here. Gives whether that is left to do. */
-  function learn(one: QueuedCommand, { code }: RejectionElsewhere, isGivenHere: boolean): boolean {
+  function learn(one: QueuedCommand, { code }: Pick<RejectionElsewhere, "code">, isGivenHere: boolean): boolean {
     if (reasons.has(one.key)) return false
     lost.push(one.command)
     reasons.set(one.key, new CommandRefused(code))
@@ -64,7 +64,7 @@ export function createRefusedCommands({ queue, now, isOfPage, onRejected }: Refu
   async function tell(): Promise<void> {
     const { rejected } = await queue.read()
     const { wallMs } = now()
-    const done = rejected.filter((one) => told.has(one.key) || isForgettable(one, wallMs)).map(({ key }) => key)
+    const done = rejected.filter((one) => told.has(one.key) || (isForgettable(one, wallMs) && !isOfPage(one.key))).map(({ key }) => key)
     if (done.length > 0) await queue.dismissRejected(done).catch(() => {})
     const known = new Map([...unwritten, ...rejected.filter(({ key }) => isOfPage(key))].map((one) => [one.key, one]))
     const untold = [...known.values()].filter(({ key }) => !done.includes(key) && !telling.has(key))
@@ -91,6 +91,8 @@ export function createRefusedCommands({ queue, now, isOfPage, onRejected }: Refu
   return {
     add,
     tell,
+    /** Whether the person has to be told of something that is not on the device. */
+    hasUnwritten: () => unwritten.length > 0,
     learn,
     reasonOf,
     isLost,

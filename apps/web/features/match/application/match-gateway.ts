@@ -48,6 +48,12 @@ export class GatewayUnavailable extends Error {
   }
 }
 
+/** For a reading of the match: anything else is an answer about the match itself, which is then not there. */
+export function rethrowUnanswered(error: unknown): null {
+  if (error instanceof GatewayUnavailable || error instanceof SignInRequired) throw error
+  return null
+}
+
 /** It was sent, and nobody said what became of it: it may have been written. */
 export class AnswerLost extends GatewayUnavailable {
   constructor(cause?: unknown) {

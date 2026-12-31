@@ -1,6 +1,7 @@
 import type { SendingState } from "../../../lib/sending-state"
 import type { GivenCommand, QueuedCommand, QueuedCommands } from "./command-queue"
 import type { ReceivedMatch } from "./match-gateway"
+import { isForgettable } from "./queue-rules"
 
 /** Until it is `ready`, the score can be missing what was given before. */
 export type QueueStatus = "reading" | "ready" | "failed"
@@ -30,7 +31,7 @@ export function createQueueView(getState: () => SendingState) {
   let landed: readonly GivenCommand[] = []
   /** Given in this page. */
   const waiting = new Map<number, { one: QueuedCommand; resolve: Resolve }>()
-  /** Given in this page, or left by one that was closed before it opened. */
+  /** Given in this page, or left by one that was closed before it opened, unless it was already too old by then. */
   const ofPage = new Set<number>()
   /** How many times what is known of the queue changed: a reading asked before the last one is already old. */
   let changes = 0
@@ -60,8 +61,8 @@ export function createQueueView(getState: () => SendingState) {
     withoutAnswer,
     answeredKeys: () => [...answered],
     find: (key: number) => kept.find((one) => one.key === key),
-    /** Whether something without an answer is no longer in the queue. */
-    isMissingFrom: (left: readonly QueuedCommand[]) => withoutAnswer(kept).some(({ key }) => !left.some((one) => one.key === key)),
+    /** Without an answer, and no longer in the queue. */
+    missingFrom: (left: readonly QueuedCommand[]) => withoutAnswer(kept).filter(({ key }) => !left.some((one) => one.key === key)),
     isWaiting: (key: number) => waiting.has(key),
     isOfPage: (key: number) => ofPage.has(key),
     getChanges: () => changes,
@@ -95,9 +96,9 @@ export function createQueueView(getState: () => SendingState) {
       publish()
     },
     /** Gives what was waiting here and is no longer in the queue. */
-    update({ pending, rejected }: QueuedCommands): { one: QueuedCommand; resolve: Resolve }[] {
+    update({ pending, rejected }: QueuedCommands, wallMs: number): { one: QueuedCommand; resolve: Resolve }[] {
       changes += 1
-      if (status !== "ready") [...pending, ...rejected].forEach(({ key }) => ofPage.add(key))
+      if (status !== "ready") [...pending, ...rejected].filter((one) => !isForgettable(one, wallMs)).forEach(({ key }) => ofPage.add(key))
       kept = pending
       status = "ready"
       publish()

@@ -1,8 +1,8 @@
 import type { DeviceMoment } from "../../../lib/server-clock"
-import { isVoided } from "./build-match-view"
+import { isRecorded, isVoided } from "./build-match-view"
 import { createCommandDelivery } from "./command-delivery"
 import type { CommandQueue, GivenCommand, QueuedCommand, QueuedCommands, RejectionElsewhere } from "./command-queue"
-import { CommandRefused, GatewayUnavailable, SignInRequired, type MatchGateway, type ReceivedMatch } from "./match-gateway"
+import { CommandRefused, GatewayUnavailable, rethrowUnanswered, SignInRequired, type MatchGateway, type ReceivedMatch } from "./match-gateway"
 import { createDoubtfulCommands, type Correction } from "./doubtful-commands"
 import { dependentsOf, isExpired, isForgettable } from "./queue-rules"
 import { createSendingStops, type SendingStopsOptions } from "./sending-stops"
@@ -23,7 +23,7 @@ export type CommandSenderOptions = SendingStopsOptions & {
   queue: CommandQueue
   now: () => DeviceMoment
   storeMatch: (match: ReceivedMatch) => Promise<void>
-  /** Brings the match with what another tab sent, or with what was not read after it. `null` when it cannot. */
+  /** Brings the match with what was not read after it was sent. `null` when it cannot. */
   reread: () => Promise<ReceivedMatch | null>
   /** Whether it is still the person who gave the commands that would sign them. */
   canSend: () => boolean
@@ -49,7 +49,7 @@ export function createCommandSender(options: CommandSenderOptions) {
   let timer: ReturnType<typeof setTimeout> | undefined
   let failures = 0
 
-  const stopFollowing = queue.subscribe((rejection) => void followOtherTab(rejection).catch(() => {}))
+  const stopFollowing = queue.subscribe((rejection) => void followOtherTab(rejection).catch(tryLater))
   void open()
 
   /** Whatever another tab is sending meanwhile. */
@@ -181,7 +181,7 @@ export function createCommandSender(options: CommandSenderOptions) {
       if (!next) return
       const { wallMs } = now()
       const old = left.find((one) => isExpired(one, wallMs))
-      if (old && isForgettable(old, wallMs)) await settle([old, ...dependentsOf(left, old)], { isDone: false, error: new CommandRefused(EXPIRED) })
+      if (old && isForgettable(old, wallMs) && !view.isOfPage(old.key)) await settle([old, ...dependentsOf(left, old)], { isDone: false, error: new CommandRefused(EXPIRED) })
       else if (old) await reject(old, new CommandRefused(EXPIRED), left)
       else if (refused.isLost(next.command)) await settle([next], { isDone: false, error: new CommandRefused("not_found") })
       else await sendOne(next, left)
@@ -252,7 +252,13 @@ export function createCommandSender(options: CommandSenderOptions) {
     if (isClosed) return read
     if (changes !== view.getChanges()) return refresh()
     read.rejected.forEach((one) => refused.learn(one, one, view.isWaiting(one.key)))
-    for (const { one, resolve } of view.update(read)) {
+    const missing = view.missingFrom(read.pending).filter((one) => !refused.reasonOf(one))
+    if (missing.length > 0) {
+      await learnWhatIsLost(missing)
+      if (isClosed) return read
+      if (changes !== view.getChanges()) return refresh()
+    }
+    for (const { one, resolve } of view.update(read, now().wallMs)) {
       doubtful.forget(one)
       const error = refused.reasonOf(one)
       if (!error) stops.sent({ isJustGiven: true })
@@ -261,15 +267,23 @@ export function createCommandSender(options: CommandSenderOptions) {
     return read
   }
 
+  /** Another tab may have sent them, or they were only cleaned from the device: the match tells which. */
+  async function learnWhatIsLost(missing: readonly QueuedCommand[]): Promise<void> {
+    const match = await gateway.load().catch(rethrowUnanswered)
+    if (isClosed) return
+    if (match) await storeMatch(match)
+    for (const one of missing) {
+      const isKnown = refused.reasonOf(one) !== null || (match !== null && isRecorded(one.command, match))
+      if (!isKnown) refused.learn(one, { code: EXPIRED }, view.isOfPage(one.key))
+    }
+  }
+
   /** What it sent leaves this screen only with the match that has it. */
   async function followOtherTab(rejection: RejectionElsewhere | null): Promise<void> {
     const one = rejection && view.find(rejection.key)
-    const hasToTell = one ? refused.learn(one, rejection, view.isWaiting(one.key)) : false
-    const { pending: left } = await queue.read()
-    const isSentThere = view.isMissingFrom(left)
-    if (isSentThere) await reread().catch(() => {})
+    if (one) refused.learn(one, rejection, view.isWaiting(one.key))
     await refresh()
-    if (hasToTell && canSend()) await refused.tell()
+    if (refused.hasUnwritten() && canSend()) await refused.tell()
   }
 
   /** What waits stays on the device, for when the account is back. */

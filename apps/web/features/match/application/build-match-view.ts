@@ -55,6 +55,26 @@ export function isVoided(command: MatchCommand, { voidedEventIds }: ReceivedMatc
   return id !== null && voidedEventIds.includes(id)
 }
 
+/** Whether the match already has what the command does. */
+export function isRecorded(command: MatchCommand, match: ReceivedMatch): boolean {
+  if (isVoided(command, match)) return true
+  switch (command.type) {
+    case "undo":
+      return match.voidedEventIds.includes(command.targetId)
+    case "assist":
+      return (
+        match.voidedEventIds.includes(command.goalEventId) ||
+        match.events.some(({ id, relatedPlayerId }) => id === command.goalEventId && relatedPlayerId !== null)
+      )
+    case "pause":
+      return match.pauses.some(({ clientEventId }) => clientEventId === command.clientEventId)
+    case "resume":
+      return match.pauses.some(({ clientEventId, resumedAt }) => clientEventId === command.clientEventId && resumedAt !== null)
+    default:
+      return match.events.some(({ id }) => id === command.clientEventId)
+  }
+}
+
 function applyPending(match: ReceivedMatch) {
   return (state: MatchState, pending: PendingCommand): MatchState => {
     const change = changeOf(state, pending, match)

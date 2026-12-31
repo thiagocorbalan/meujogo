@@ -53,16 +53,6 @@ export async function storeGroup(client: QueryClient, id: string, changes: Parti
   if (wasReading) void client.invalidateQueries({ queryKey })
 }
 
-/**
- * Which account is meant: its id, for whatever goes with a write or stays on the device, or its e-mail, for the screens
- * that keep nothing.
- */
-export type AccountKey = Account["id"] | Account["email"]
-
-type KnownAccount = Pick<Account, "id" | "email">
-
-const isThatAccount = ({ id, email }: KnownAccount, key: AccountKey) => key === id || key === email
-
 /** Who the data in the cache belongs to. It outlives a sign-out, after which somebody else can sign in. */
 const dataOwners = new WeakMap<QueryClient, string>()
 
@@ -81,16 +71,15 @@ function dropDataOfOthers(client: QueryClient, accountId: string): void {
  * Before a write: the cookie is of whoever signed in last, on any tab, and would sign what another person
  * filled in. An answer without an account does not tell whose cookie it is, so it counts as a session over.
  * In a mutation, `unsaved` goes to the notice that the account changed. It is `null` when there is none to give.
- * Gives the id of the account, for the API to compare with the session again as it writes.
  */
-export async function confirmAccount(client: QueryClient, account: AccountKey, unsaved: string | null): Promise<Account["id"]> {
-  let current: KnownAccount | null
+export async function confirmAccount(client: QueryClient, accountId: string, unsaved: string | null): Promise<void> {
+  let current: string | null
   try {
-    current = await readSessionAccount()
+    current = await readSessionAccountId()
   } catch (error) {
     throw new AccountNotConfirmedError(error)
   }
-  if (current && isThatAccount(current, account)) return current.id
+  if (current === accountId) return
   // With the code of the API, because an error without one counts as a write that may have worked.
   if (current === null) throw new ApiError(401, "unauthenticated")
   await client.invalidateQueries({ queryKey: accessQuery.queryKey })
@@ -98,18 +87,17 @@ export async function confirmAccount(client: QueryClient, account: AccountKey, u
 }
 
 /** For a write in steps: called again right before each one, because the ones before it take time. */
-export type ConfirmAccount = (unsaved: string) => Promise<unknown>
+export type ConfirmAccount = (unsaved: string) => Promise<void>
 
 /** What the API answered to one person has their own data, and is not for who signed in after them. */
-export function isStillSignedIn(client: QueryClient, account: AccountKey): boolean {
-  const current = signedInAccount(client)
-  return current !== null && isThatAccount(current, account)
+export function isStillSignedIn(client: QueryClient, accountId: string): boolean {
+  return signedInAccount(client)?.id === accountId
 }
 
 /** Unlike after a sign-out, there is somebody else to read what is told to the person. */
-export function isAnotherSignedIn(client: QueryClient, account: AccountKey): boolean {
+export function isAnotherSignedIn(client: QueryClient, accountId: string): boolean {
   const current = signedInAccount(client)
-  return current !== null && !isThatAccount(current, account)
+  return current !== null && current.id !== accountId
 }
 
 export function signedInAccount(client: QueryClient): Account | null {
@@ -118,9 +106,9 @@ export function signedInAccount(client: QueryClient): Account | null {
 }
 
 /** Of the account of the screen, for the writes that it asks for. */
-export function useAccountEmail(): string {
+export function useAccountId(): string {
   const { access } = useAccess()
-  return access.status === "signed_in" ? access.account.email : ""
+  return access.status === "signed_in" ? access.account.id : ""
 }
 
 /** Reads the access again when the session is of another account. One that is over, or cannot be read, is not a change. */
@@ -129,10 +117,10 @@ export async function checkAccountChange(client: QueryClient): Promise<void> {
   if (account) await confirmAccount(client, account.id, null).catch(() => {})
 }
 
-async function readSessionAccount(): Promise<KnownAccount | null> {
+async function readSessionAccountId(): Promise<string | null> {
   const { data, error } = await authClient.getSession()
   if (error && error.status !== 401) throw new ApiError(error.status, error.code, error.message)
-  return data ? data.user : null
+  return data ? data.user.id : null
 }
 
 async function fetchAccess(): Promise<SettledAccess> {

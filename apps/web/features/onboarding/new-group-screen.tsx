@@ -34,10 +34,10 @@ import { useGroupCreation } from "./use-group-creation"
 export function NewGroupScreen() {
   const { access } = useAccess()
 
-  return access.status === "signed_in" ? <NewGroupFlow email={access.account.email} groups={access.groups} /> : null
+  return access.status === "signed_in" ? <NewGroupFlow accountId={access.account.id} groups={access.groups} /> : null
 }
 
-function NewGroupFlow({ email, groups }: { email: string; groups: readonly GroupSummary[] }) {
+function NewGroupFlow({ accountId, groups }: { accountId: string; groups: readonly GroupSummary[] }) {
   const formId = useId()
   const formRef = useRef<HTMLFormElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
@@ -54,7 +54,7 @@ function NewGroupFlow({ email, groups }: { email: string; groups: readonly Group
   })
   const { step } = flow
   const creation = useGroupCreation({
-    email,
+    accountId,
     groups,
     onCreated: ({ slug }) => flow.leaveTo(`/g/${slug}/manage/players/new?batch`),
     onRefused: showRefusal,
@@ -158,7 +158,7 @@ function NewGroupFlow({ email, groups }: { email: string; groups: readonly Group
         {entry.status === "loading" ? <FlowLoading /> : null}
         {entry.status === "error" ? <LoadError onRetry={retry} /> : null}
         {entry.status === "blocked" ? (
-          <GroupLimitBlock email={email} groups={groups} onWaitlist={entry.onWaitlist} />
+          <GroupLimitBlock accountId={accountId} groups={groups} onWaitlist={entry.onWaitlist} />
         ) : null}
         {entry.status === "ready" ? (
           // The margins keep the field that takes the focus clear of the header and of the action bar.

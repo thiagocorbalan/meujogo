@@ -59,7 +59,7 @@ const TO_START: Attempt = { ...TO_SAVE, intent: "start" }
 type SetupOptions = {
   slug: string
   session: DrawnSession
-  email: string
+  accountId: string
   canAddToVenue: boolean
   starting: ReturnType<typeof useStartMatch>
 }
@@ -68,10 +68,10 @@ type SetupOptions = {
  * What the person changed until it is saved, and then the goals of the 1st match that are still empty. The match
  * starts once both are settled, when that is what the person asked for.
  */
-export function useSetup({ slug, session, email, canAddToVenue, starting }: SetupOptions) {
+export function useSetup({ slug, session, accountId, canAddToVenue, starting }: SetupOptions) {
   const queryClient = useQueryClient()
-  const saving = useSaveSetup(slug, session.id, email)
-  const rereading = useRereadSession(slug, session.id, email, NOT_STARTED_TEXT)
+  const saving = useSaveSetup(slug, session.id, accountId)
+  const rereading = useRereadSession(slug, session.id, accountId, NOT_STARTED_TEXT)
   const [chosen, setChosen] = useState<SetupEdits>(NO_EDITS)
   const [errors, setErrors] = useState<SetupErrors>(NO_ERRORS)
   const [news, setNews] = useState("")

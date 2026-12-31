@@ -32,14 +32,14 @@ export function rulesQuery(slug: string) {
 export const UNSAVED_RULES_TEXT = "O que você escreveu não foi salvo."
 
 /** Saves only as the account that wrote the text. */
-export function useSaveRules(slug: string, email: string) {
+export function useSaveRules(slug: string, accountId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: rulesKey(slug),
     mutationFn: async (request: SaveGroupRulesRequest) => {
-      await confirmAccount(queryClient, email, UNSAVED_RULES_TEXT)
+      await confirmAccount(queryClient, accountId, UNSAVED_RULES_TEXT)
       const saved = await writeRules(slug, request)
-      if (!isStillSignedIn(queryClient, email)) return
+      if (!isStillSignedIn(queryClient, accountId)) return
       // A read from before the save could still arrive and bring the old text back.
       await queryClient.cancelQueries({ queryKey: rulesKey(slug) })
       queryClient.setQueryData(rulesKey(slug), saved)

@@ -14,7 +14,7 @@ import { displayName, readNames, type NameTexts } from "../players/player-names"
 import { isMyPlayerGone, isSavingMyPlayer, PhotoRefusedError, useSaveMyPlayer } from "./my-player-saving"
 
 type MyPlayerEditorProps = {
-  email: string
+  accountId: string
   /** It stays while the sheet closes. */
   entry: AccountPlayer
   isOpen: boolean
@@ -22,7 +22,7 @@ type MyPlayerEditorProps = {
 }
 
 /** The person's own player in one group. */
-export function MyPlayerEditor({ email, entry, isOpen, onClose }: MyPlayerEditorProps) {
+export function MyPlayerEditor({ accountId, entry, isOpen, onClose }: MyPlayerEditorProps) {
   const queryClient = useQueryClient()
   const isRowGone = useRef(false)
 
@@ -51,17 +51,17 @@ export function MyPlayerEditor({ email, entry, isOpen, onClose }: MyPlayerEditor
           <SheetTitle className="truncate">{displayName(entry.player)}</SheetTitle>
           <SheetDescription className="truncate">{entry.group.name}</SheetDescription>
         </SheetHeader>
-        <MyPlayerForm key={entry.group.id} email={email} entry={entry} onDone={close} />
+        <MyPlayerForm key={entry.group.id} accountId={accountId} entry={entry} onDone={close} />
       </SheetContent>
     </Sheet>
   )
 }
 
-type MyPlayerFormProps = Pick<MyPlayerEditorProps, "email" | "entry"> & {
+type MyPlayerFormProps = Pick<MyPlayerEditorProps, "accountId" | "entry"> & {
   onDone: (outcome: { rowStays: boolean }) => void
 }
 
-function MyPlayerForm({ email, entry, onDone }: MyPlayerFormProps) {
+function MyPlayerForm({ accountId, entry, onDone }: MyPlayerFormProps) {
   const { player } = entry
   const queryClient = useQueryClient()
   const [texts, setTexts] = useState<NameTexts>({ name: player.name, nickname: player.nickname ?? "" })
@@ -70,7 +70,7 @@ function MyPlayerForm({ email, entry, onDone }: MyPlayerFormProps) {
   const [errors, setErrors] = useState<Partial<NameTexts>>({})
   const nameRef = useRef<HTMLInputElement>(null)
   const nicknameRef = useRef<HTMLInputElement>(null)
-  const save = useSaveMyPlayer({ email, entry, onPhotoSaved: () => setSavedPhoto(photo) })
+  const save = useSaveMyPlayer({ accountId, entry, onPhotoSaved: () => setSavedPhoto(photo) })
   const photoError = save.error instanceof PhotoRefusedError ? save.error.message : undefined
   const isPhotoSaved = photo !== null && photo === savedPhoto
   const newPhoto = isPhotoSaved ? null : photo

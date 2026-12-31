@@ -25,13 +25,13 @@ export function settingsQuery(slug: string) {
   })
 }
 
-export function useSaveSettings(slug: string, email: string) {
+export function useSaveSettings(slug: string, accountId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: settingsKey(slug),
     mutationFn: async (request: UpdateGroupSettingsRequest) => {
-      await confirmAccount(queryClient, email, "A configuração não foi salva.")
-      await storeSettings(queryClient, slug, await writeSettings(slug, request), email)
+      await confirmAccount(queryClient, accountId, "A configuração não foi salva.")
+      await storeSettings(queryClient, slug, await writeSettings(slug, request), accountId)
     },
     networkMode: "always",
     onSettled: (_output, error) => refreshAfterSave(queryClient, slug, error),
@@ -39,13 +39,13 @@ export function useSaveSettings(slug: string, email: string) {
 }
 
 /** Changes only this setting, from outside the form. */
-export function useRequireApproval(slug: string, email: string) {
+export function useRequireApproval(slug: string, accountId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: settingsKey(slug),
     mutationFn: async (requiresApproval: boolean) => {
-      await confirmAccount(queryClient, email, "A aprovação de quem entra não mudou.")
-      await storeSettings(queryClient, slug, await writeApproval(slug, requiresApproval), email)
+      await confirmAccount(queryClient, accountId, "A aprovação de quem entra não mudou.")
+      await storeSettings(queryClient, slug, await writeApproval(slug, requiresApproval), accountId)
     },
     networkMode: "always",
     onSettled: (_output, error) => refreshAfterSave(queryClient, slug, error),

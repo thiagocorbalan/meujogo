@@ -29,15 +29,15 @@ export function groupInviteQuery(slug: string) {
 }
 
 /** Makes a link in the place of `replaced`, which stops working. */
-export function useCreateInvite(slug: string, email: string) {
+export function useCreateInvite(slug: string, accountId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: groupInviteKey(slug),
     mutationFn: async (replaced: string | null) => {
-      const confirm = () => confirmAccount(queryClient, email, "O link não foi gerado.")
+      const confirm = () => confirmAccount(queryClient, accountId, "O link não foi gerado.")
       await confirm()
       const invite = await createInvite(slug, replaced, confirm)
-      if (!isStillSignedIn(queryClient, email)) return
+      if (!isStillSignedIn(queryClient, accountId)) return
       // A read from before the new link could still arrive and bring the old one back.
       await queryClient.cancelQueries({ queryKey: groupInviteKey(slug) })
       queryClient.setQueryData(groupInviteQuery(slug).queryKey, invite)

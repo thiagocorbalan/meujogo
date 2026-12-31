@@ -60,17 +60,17 @@ function keepUnanswered(queryClient: QueryClient, unanswered: Unanswered | null)
 }
 
 /** Creates the group, or finds the one a request without an answer created. */
-export async function createGroup(queryClient: QueryClient, email: string, creation: Creation): Promise<CreatedGroup> {
+export async function createGroup(queryClient: QueryClient, accountId: string, creation: Creation): Promise<CreatedGroup> {
   const { accountName, request } = creation
   const unanswered = readUnanswered(queryClient)
   const earlier = unanswered?.creation.request.requestId === request.requestId ? unanswered : null
   // Not even when the search finds nothing, because the earlier request can still arrive.
-  const confirm = () => confirmAccount(queryClient, email, earlier ? MAYBE_SAVED : NOT_CREATED_TEXT)
+  const confirm = () => confirmAccount(queryClient, accountId, earlier ? MAYBE_SAVED : NOT_CREATED_TEXT)
   await confirm()
 
   const isChanged = earlier !== null && JSON.stringify(earlier.creation) !== JSON.stringify(creation)
   const found = earlier && (await findGroup(request.requestId))
-  if (found) return finish(queryClient, email, { group: found, hasEarlierAnswers: isChanged })
+  if (found) return finish(queryClient, accountId, { group: found, hasEarlierAnswers: isChanged })
 
   // Again before each write, because what comes before it takes long enough for somebody else to sign in.
   if (earlier) await confirm()
@@ -87,13 +87,13 @@ export async function createGroup(queryClient: QueryClient, email: string, creat
   saveLastGroup(request.requestId)
   const group = await sendGroup(request).catch((error: Error) => {
     if (!mayHaveBeenWritten(error)) {
-      if (isStillSignedIn(queryClient, email)) keepUnanswered(queryClient, earlier)
+      if (isStillSignedIn(queryClient, accountId)) keepUnanswered(queryClient, earlier)
       restoreLastGroup(request.requestId, previousGroup)
     }
     throw error
   })
   // The earlier request can still arrive after the search, and the API answers with the group it made.
-  return finish(queryClient, email, { group, hasEarlierAnswers: isChanged && group.name !== request.name })
+  return finish(queryClient, accountId, { group, hasEarlierAnswers: isChanged && group.name !== request.name })
 }
 
 function restoreLastGroup(requestId: string, previousGroup: string | null): void {
@@ -120,8 +120,8 @@ async function findGroup(requestId: string): Promise<GroupSummary | null> {
   return groups.find(({ id }) => id === requestId) ?? null
 }
 
-async function finish(queryClient: QueryClient, email: string, created: CreatedGroup): Promise<CreatedGroup> {
-  if (!isStillSignedIn(queryClient, email)) return created
+async function finish(queryClient: QueryClient, accountId: string, created: CreatedGroup): Promise<CreatedGroup> {
+  if (!isStillSignedIn(queryClient, accountId)) return created
   keepUnanswered(queryClient, null)
   await addToAccess(queryClient, created.group)
   saveLastGroup(created.group.id)

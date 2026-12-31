@@ -39,7 +39,7 @@ export function SetupScreen() {
   if (!group || !signedIn) return null
 
   const { slug, role } = group
-  const { email } = signedIn.account
+  const { id: accountId } = signedIn.account
   if (!isOperatorRole(role)) {
     const gamePath = sessionPath(slug, sessionId)
     return (
@@ -50,17 +50,17 @@ export function SetupScreen() {
   }
   // What is on the screen belongs to who chose it, and outlives a change between the roles that operate the game.
   return (
-    <FreshGame key={`${email} ${sessionId}`} title={TITLE} slug={slug} id={sessionId}>
-      {(session) => <GameSetup slug={slug} role={role} session={session} email={email} />}
+    <FreshGame key={`${accountId} ${sessionId}`} title={TITLE} slug={slug} id={sessionId}>
+      {(session) => <GameSetup slug={slug} role={role} session={session} accountId={accountId} />}
     </FreshGame>
   )
 }
 
-type GameSetupProps<Game = Session> = { slug: string; role: GroupRole; session: Game; email: string }
+type GameSetupProps<Game = Session> = { slug: string; role: GroupRole; session: Game; accountId: string }
 
 function GameSetup({ session, ...props }: GameSetupProps) {
   const reload = useReloadSession(props.slug, session.id)
-  const starting = useStartMatch(props.slug, session.id, props.email)
+  const starting = useStartMatch(props.slug, session.id, props.accountId)
   const startedId = starting.data?.id ?? openMatchOf(session)?.id
   const gamePath = sessionPath(props.slug, session.id)
   const isOver = session.status !== "drawn"
@@ -91,8 +91,8 @@ function LeadFromSetup({ path, gamePath }: { path: string; gamePath: string }) {
 
 type OpenSetupProps = GameSetupProps<DrawnSession> & { starting: ReturnType<typeof useStartMatch> }
 
-function OpenSetup({ slug, role, session, email, starting }: OpenSetupProps) {
-  const setup = useSetup({ slug, session, email, canAddToVenue: isAdminRole(role), starting })
+function OpenSetup({ slug, role, session, accountId, starting }: OpenSetupProps) {
+  const setup = useSetup({ slug, session, accountId, canAddToVenue: isAdminRole(role), starting })
   const { draft, errors, isSaving, emptyGoal } = setup
   const guard = useLeaveGuard(setup.isUnsaved)
   const contentRef = useErrorFocus(errors)

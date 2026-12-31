@@ -48,14 +48,14 @@ function InviteTools({ slug }: { slug: string }) {
   const { access } = useAccess()
   const invite = useQuery(groupInviteQuery(slug))
   const settings = useQuery({ ...settingsQuery(slug), staleTime: 0 })
-  const email = access.status === "signed_in" ? access.account.email : ""
+  const accountId = access.status === "signed_in" ? access.account.id : ""
   const missing = [invite, settings].filter(({ data }) => data === undefined)
 
   if (invite.data !== undefined && settings.data) {
     return (
       <>
-        <InviteLink slug={slug} email={email} invite={invite.data} />
-        <ApprovalSwitch slug={slug} email={email} settings={settings.data} />
+        <InviteLink slug={slug} accountId={accountId} invite={invite.data} />
+        <ApprovalSwitch slug={slug} accountId={accountId} settings={settings.data} />
       </>
     )
   }
@@ -82,12 +82,12 @@ function InviteTools({ slug }: { slug: string }) {
   )
 }
 
-type InviteLinkProps = { slug: string; email: string; invite: GroupInvite["invite"] }
+type InviteLinkProps = { slug: string; accountId: string; invite: GroupInvite["invite"] }
 
-function InviteLink({ slug, email, invite }: InviteLinkProps) {
+function InviteLink({ slug, accountId, invite }: InviteLinkProps) {
   const queryClient = useQueryClient()
   const cardRef = useRef<HTMLDivElement>(null)
-  const creation = useCreateInvite(slug, email)
+  const creation = useCreateInvite(slug, accountId)
   const [isAsking, setIsAsking] = useState(false)
   const hasInvite = invite !== null
   const hadInvite = useRef(hasInvite)
@@ -160,9 +160,9 @@ async function copy(url: string) {
   }
 }
 
-function ApprovalSwitch({ slug, email, settings }: { slug: string; email: string; settings: GroupSettings }) {
+function ApprovalSwitch({ slug, accountId, settings }: { slug: string; accountId: string; settings: GroupSettings }) {
   const queryClient = useQueryClient()
-  const change = useRequireApproval(slug, email)
+  const change = useRequireApproval(slug, accountId)
 
   return (
     <div className="flex flex-col gap-2">

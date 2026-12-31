@@ -34,13 +34,13 @@ export function isSavingMyPlayer(client: QueryClient): boolean {
 }
 
 type SaveMyPlayerOptions = {
-  email: string
+  accountId: string
   entry: AccountPlayer
   onPhotoSaved: () => void
 }
 
 /** The photo goes first: only the API can tell that a file is no image, and then nothing else is saved. */
-export function useSaveMyPlayer({ email, entry: { group, player }, onPhotoSaved }: SaveMyPlayerOptions) {
+export function useSaveMyPlayer({ accountId, entry: { group, player }, onPhotoSaved }: SaveMyPlayerOptions) {
   const queryClient = useQueryClient()
   /** In the try that is running, or was the last. */
   const wasPhotoSaved = useRef(false)
@@ -48,8 +48,8 @@ export function useSaveMyPlayer({ email, entry: { group, player }, onPhotoSaved 
 
   async function store(changes: Partial<AccountPlayer["player"]>) {
     // Canceling would stop what the next account is reading.
-    if (!isStillSignedIn(queryClient, email)) return
-    const { queryKey } = accountQuery(email)
+    if (!isStillSignedIn(queryClient, accountId)) return
+    const { queryKey } = accountQuery(accountId)
     await queryClient.cancelQueries({ queryKey })
     queryClient.setQueryData(queryKey, (account) => account && withPlayer(account, group.id, changes))
     await storeMyPlayer(queryClient, slug, player.id, changes)
@@ -62,7 +62,7 @@ export function useSaveMyPlayer({ email, entry: { group, player }, onPhotoSaved 
       const { changes, photo } = saving
       wasPhotoSaved.current = false
       if (photo) {
-        await confirmAccount(queryClient, email, savedSoFar(wasPhotoSaved.current, saving))
+        await confirmAccount(queryClient, accountId, savedSoFar(wasPhotoSaved.current, saving))
         const avatarUrl = await uploadPlayerPhoto(slug, player.id, photo).catch(refuseImage)
         wasPhotoSaved.current = true
         await store({ avatarUrl })
@@ -70,24 +70,24 @@ export function useSaveMyPlayer({ email, entry: { group, player }, onPhotoSaved 
       }
       if (changes) {
         // Again, because an upload takes long enough for somebody else to sign in.
-        await confirmAccount(queryClient, email, savedSoFar(wasPhotoSaved.current, saving))
+        await confirmAccount(queryClient, accountId, savedSoFar(wasPhotoSaved.current, saving))
         const { name, nickname } = await updateMyPlayer(slug, changes)
         await store({ name, nickname })
       }
     },
     networkMode: "always",
     // The callbacks can be of a later render, with the account that signed in since then.
-    onMutate: () => email,
-    onError: (error, _saving, sender = email) => {
+    onMutate: () => accountId,
+    onError: (error, _saving, sender = accountId) => {
       if (isAnotherSignedIn(queryClient, sender)) return
       // Reading again without the session would take the screen away, with what was typed on it.
       if (error instanceof AccountNotConfirmedError || error instanceof PhotoRefusedError || isSessionOver(error)) return
       if (isMyPlayerGone(error)) {
         toast.error(PLAYER_GONE_TEXT)
-        queryClient.setQueryData(accountQuery(email).queryKey, (account) => account && withoutPlayer(account, group.id))
+        queryClient.setQueryData(accountQuery(accountId).queryKey, (account) => account && withoutPlayer(account, group.id))
         void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
       }
-      void queryClient.invalidateQueries({ queryKey: accountQuery(email).queryKey })
+      void queryClient.invalidateQueries({ queryKey: accountQuery(accountId).queryKey })
       refreshPlayers(queryClient, slug)
     },
   })

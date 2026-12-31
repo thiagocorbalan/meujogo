@@ -26,11 +26,11 @@ export type IdentityFormOptions = {
   group: GroupSummary
   /** Another one than `group.slug`, which is the one of the address, once the group leaves it. */
   currentSlug: string
-  email: string
+  accountId: string
 }
 
 /** What the person changed and has not saved, up to the save and the trade of the address after it. */
-export function useIdentityForm({ group, currentSlug, email }: IdentityFormOptions) {
+export function useIdentityForm({ group, currentSlug, accountId }: IdentityFormOptions) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const formRef = useRef<HTMLFormElement>(null)
@@ -38,7 +38,7 @@ export function useIdentityForm({ group, currentSlug, email }: IdentityFormOptio
   const [emblem, setEmblem] = useState<EmblemChange>()
   const [errors, setErrors] = useState<IdentityErrors>({})
   const [isLeaving, setIsLeaving] = useState(false)
-  const save = useSaveIdentity({ group, email, onDetailsSaved: () => setEdits({}) })
+  const save = useSaveIdentity({ group, accountId, onDetailsSaved: () => setEdits({}) })
 
   const saved: IdentityTexts = { name: group.name, slug: currentSlug, accentColor: group.accentColor ?? "" }
   const texts = { ...saved, ...edits }

@@ -9,7 +9,7 @@ import { NextSubstitutionSheet } from "./next-substitution-sheet"
 type NextLineupProps = {
   slug: string
   session: Session
-  email: string
+  accountId: string
   /** `null` while nobody can tell which teams play. */
   pair: Pair | null
   isBusy: boolean
@@ -21,7 +21,7 @@ type NextLineupProps = {
   unsavedChangeRef: RefObject<string | null>
 }
 
-export type LineupDialogProps = Pick<NextLineupProps, "slug" | "session" | "email" | "begin" | "follow" | "unsavedChangeRef"> & {
+export type LineupDialogProps = Pick<NextLineupProps, "slug" | "session" | "accountId" | "begin" | "follow" | "unsavedChangeRef"> & {
   isOpen: boolean
   onClose: () => void
   finalFocus: () => HTMLElement | null

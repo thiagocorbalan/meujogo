@@ -48,14 +48,14 @@ export function attendanceQuery(slug: string, id: string) {
   })
 }
 
-/** The list as the API gave it, with each change that `email` has still on its way already on the row of its player. */
-export function useAttendance(slug: string, session: Session, email: string) {
+/** The list as the API gave it, with each change that `accountId` has still on its way already on the row of its player. */
+export function useAttendance(slug: string, session: Session, accountId: string) {
   const { data, dataUpdatedAt, error, refetch } = useQuery(attendanceQuery(slug, session.id))
   const writes = useMutationState({
     filters: {
       mutationKey: writesKey(slug, session.id),
       status: "pending",
-      predicate: ({ state }) => (state.variables as SignedWrite).sender === email,
+      predicate: ({ state }) => (state.variables as SignedWrite).sender === accountId,
     },
     select: ({ state }) => state.variables as AttendanceWrite,
   })
@@ -76,7 +76,7 @@ function withChange(player: AttendancePlayer, change: AttendanceChange | undefin
 }
 
 /** Saves one change per player at a time: another one before the answer is a second tap. */
-export function useSaveAttendance(slug: string, id: string, email: string): (write: AttendanceWrite) => void {
+export function useSaveAttendance(slug: string, id: string, accountId: string): (write: AttendanceWrite) => void {
   const queryClient = useQueryClient()
   const mutationKey = writesKey(slug, id)
   const { mutate } = useMutation({
@@ -115,10 +115,10 @@ export function useSaveAttendance(slug: string, id: string, email: string): (wri
       mutationKey,
       predicate: ({ state }) => {
         const { player, sender } = state.variables as SignedWrite
-        return player.id === write.player.id && sender === email
+        return player.id === write.player.id && sender === accountId
       },
     })
-    if (!isSaving) mutate({ ...write, sender: email })
+    if (!isSaving) mutate({ ...write, sender: accountId })
   }
 }
 

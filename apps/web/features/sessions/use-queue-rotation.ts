@@ -18,16 +18,16 @@ type QueueRotationOptions = {
   slug: string
   /** As the screen shows it now. */
   gap: Gap
-  email: string
+  accountId: string
   news: GapNews
   /** Whether a tap can decide something now. */
   begin: () => boolean
 }
 
 /** Which team receives the queue, and who leaves it. The API is told what the person saw, and refuses anything else. */
-export function useQueueRotation({ slug, gap: { session, next }, email, news, begin }: QueueRotationOptions) {
-  const queueing = useChooseQueueTeam(slug, session.id, email)
-  const rotating = useApplyRotation(slug, session.id, email)
+export function useQueueRotation({ slug, gap: { session, next }, accountId, news, begin }: QueueRotationOptions) {
+  const queueing = useChooseQueueTeam(slug, session.id, accountId)
+  const rotating = useApplyRotation(slug, session.id, accountId)
   const [marked, setMarked] = useState<readonly string[]>([])
   const { rotation, lastMatchId } = next
   const leavingIds = whoCanLeave(marked, rotation)

@@ -33,7 +33,7 @@ type JoinRequestsProps = { slug: string; requests: UseQueryResult<JoinRequest[]>
 export function JoinRequests({ slug, requests: { data: requests, isError, isFetching, refetch } }: JoinRequestsProps) {
   const queryClient = useQueryClient()
   const { access } = useAccess()
-  const answer = useAnswerJoinRequest(slug, access.status === "signed_in" ? access.account.email : "")
+  const answer = useAnswerJoinRequest(slug, access.status === "signed_in" ? access.account.id : "")
   const sectionRef = useRef<HTMLElement>(null)
   const answeredId = useRef<string>(null)
   /** Stays while the question closes. */

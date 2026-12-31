@@ -15,13 +15,13 @@ import { EmptyScreen } from "../group-shell/empty-screen"
 import { groupLimitQuery, joinProWaitlist } from "./group-limit"
 
 type GroupLimitBlockProps = {
-  email: string
+  accountId: string
   groups: readonly GroupSummary[]
   onWaitlist: boolean
 }
 
 /** Takes the place of the flow for who cannot own another group. */
-export function GroupLimitBlock({ email, groups, onWaitlist }: GroupLimitBlockProps) {
+export function GroupLimitBlock({ accountId, groups, onWaitlist }: GroupLimitBlockProps) {
   const [lastGroup] = useState(readLastGroup)
   const group = groups.find(({ id }) => id === lastGroup) ?? groups.find(({ role }) => role === "owner") ?? groups[0]
 
@@ -31,7 +31,7 @@ export function GroupLimitBlock({ email, groups, onWaitlist }: GroupLimitBlockPr
       description="Você pode participar de quantos grupos quiser. Para ser dono de mais de um, é com o Pro."
       action={
         <>
-          <ProWaitlist email={email} hasJoined={onWaitlist} />
+          <ProWaitlist accountId={accountId} hasJoined={onWaitlist} />
           {group ? (
             <Link href={`/g/${group.slug}`} replace className={buttonVariants({ variant: "link" })}>
               Voltar para o grupo
@@ -43,12 +43,12 @@ export function GroupLimitBlock({ email, groups, onWaitlist }: GroupLimitBlockPr
   )
 }
 
-function ProWaitlist({ email, hasJoined }: { email: string; hasJoined: boolean }) {
+function ProWaitlist({ accountId, hasJoined }: { accountId: string; hasJoined: boolean }) {
   const queryClient = useQueryClient()
   // Read at the moment of a tap, because a second one can come before the screen is drawn again.
   const isJoining = useRef(false)
   const { mutate, isPending } = useMutation({
-    mutationFn: () => joinProWaitlist(queryClient, email),
+    mutationFn: () => joinProWaitlist(queryClient, accountId),
     networkMode: "always",
   })
 

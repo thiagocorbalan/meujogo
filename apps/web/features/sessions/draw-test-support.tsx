@@ -62,7 +62,7 @@ export async function openDraw(
   const { result, unmount } = renderHook(
     () => {
       const { data } = useQuery(sessionQuery(SLUG, base.id))
-      return useDraw({ slug: SLUG, session: data!, email: SESSION.user.email, onSaved })
+      return useDraw({ slug: SLUG, session: data!, accountId: SESSION.user.id, onSaved })
     },
     { wrapper: ({ children }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider> }
   )

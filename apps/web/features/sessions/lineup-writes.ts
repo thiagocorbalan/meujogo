@@ -68,7 +68,7 @@ type LineupWrite<Request> = {
 function useLineupWrite<Request>(
   slug: string,
   id: string,
-  email: string,
+  accountId: string,
   { unsaved, maybeSaved, send, isSaved }: LineupWrite<Request>
 ) {
   const queryClient = useQueryClient()
@@ -79,8 +79,8 @@ function useLineupWrite<Request>(
   const { mutate, ...writing } = useMutation({
     mutationKey: sessionsKey(slug),
     mutationFn: async ({ request, id: attemptId }: Attempt<Request>) => {
-      const confirm = () => confirmAccount(queryClient, email, inDoubt ? MAYBE_SAVED : unsaved)
-      const senderId = await confirm()
+      const confirm = () => confirmAccount(queryClient, accountId, inDoubt ? MAYBE_SAVED : unsaved)
+      await confirm()
       const isRepeated = attemptId === inDoubt?.id
       const refreshNext = () => queryClient.invalidateQueries({ queryKey: nextMatchKey(slug, id) })
       if (isRepeated) {
@@ -89,7 +89,7 @@ function useLineupWrite<Request>(
       }
       try {
         // Not in `onSuccess`, which would have the account of the last render.
-        await storeSession(queryClient, slug, await send(request, attemptId, senderId), email)
+        await storeSession(queryClient, slug, await send(request, attemptId, accountId), accountId)
       } catch (error) {
         if (isSenderChanged(error)) {
           await confirm()
@@ -109,7 +109,7 @@ function useLineupWrite<Request>(
       noteTry(null)
       // An injury also changes the player.
       refreshPlayers(queryClient, slug)
-      if (doneText && isStillSignedIn(queryClient, email)) toast.success(doneText)
+      if (doneText && isStillSignedIn(queryClient, accountId)) toast.success(doneText)
     },
     onError: (error, attempt) => {
       // What refuses another request says nothing about the one in doubt.
@@ -119,7 +119,7 @@ function useLineupWrite<Request>(
       refreshAfterRefusal(queryClient, slug, error)
       // That the account changed has its own notice.
       if (!attempt.doneText || error instanceof AccountChangedError) return
-      if (!isStillSignedIn(queryClient, email)) return
+      if (!isStillSignedIn(queryClient, accountId)) return
       const isUnknown = mayHaveBeenWritten(error) || isStillInDoubt
       // The sheet tells it, unless it is gone.
       if (isShown()) attempt.onUnsaved?.(isUnknown ? maybeSaved : unsaved)
@@ -163,9 +163,9 @@ const isSameRequest = (one: unknown, other: unknown) => JSON.stringify(one) === 
 
 export type LineupWriting<Request> = ReturnType<typeof useLineupWrite<Request>>
 
-export function useSubstituteBetweenMatches(slug: string, id: string, email: string) {
+export function useSubstituteBetweenMatches(slug: string, id: string, accountId: string) {
   const queryClient = useQueryClient()
-  return useLineupWrite(slug, id, email, {
+  return useLineupWrite(slug, id, accountId, {
     unsaved: "Ninguém foi substituído.",
     maybeSaved: "Ficamos sem resposta: confira se a substituição foi feita.",
     send: (request: SubstituteBetweenMatchesRequest) =>
@@ -180,9 +180,9 @@ export function useSubstituteBetweenMatches(slug: string, id: string, email: str
   })
 }
 
-export function useChangeNextGoalkeeper(slug: string, id: string, email: string) {
+export function useChangeNextGoalkeeper(slug: string, id: string, accountId: string) {
   const queryClient = useQueryClient()
-  return useLineupWrite(slug, id, email, {
+  return useLineupWrite(slug, id, accountId, {
     unsaved: "O goleiro não mudou.",
     maybeSaved: "Ficamos sem resposta: confira se o goleiro mudou.",
     send: (request: NextGoalkeeperRequest, clientEventId, senderId) => {

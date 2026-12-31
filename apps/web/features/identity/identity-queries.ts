@@ -38,26 +38,26 @@ export class EmblemNotSavedError extends Error {
 type SaveIdentityOptions = {
   group: Pick<GroupSummary, "id" | "slug">
   /** The account that filled in the form. */
-  email: string
+  accountId: string
   onDetailsSaved: () => void
 }
 
-export function useSaveIdentity({ group: { id, slug }, email, onDetailsSaved }: SaveIdentityOptions) {
+export function useSaveIdentity({ group: { id, slug }, accountId, onDetailsSaved }: SaveIdentityOptions) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: identityKey(id),
     mutationFn: async ({ changes, emblem }: Saving): Promise<void> => {
-      await confirmAccount(queryClient, email, changes ? "A identidade não foi salva." : UNSAVED_EMBLEM_TEXT)
+      await confirmAccount(queryClient, accountId, changes ? "A identidade não foi salva." : UNSAVED_EMBLEM_TEXT)
       if (changes) {
         const saved = await writeIdentity(slug, changes)
-        if (isStillSignedIn(queryClient, email)) await storeIdentity(queryClient, slug, saved)
+        if (isStillSignedIn(queryClient, accountId)) await storeIdentity(queryClient, slug, saved)
         onDetailsSaved()
       }
       if (emblem === undefined) return
       try {
-        if (changes) await confirmAccount(queryClient, email, UNSAVED_EMBLEM_TEXT)
+        if (changes) await confirmAccount(queryClient, accountId, UNSAVED_EMBLEM_TEXT)
         const emblemUrl = emblem ? await uploadEmblem(slug, emblem) : await removeEmblem(slug)
-        if (isStillSignedIn(queryClient, email)) await storeEmblem(queryClient, { id, slug }, emblemUrl)
+        if (isStillSignedIn(queryClient, accountId)) await storeEmblem(queryClient, { id, slug }, emblemUrl)
       } catch (error) {
         if (error instanceof AccountChangedError) throw error
         throw new EmblemNotSavedError(error, { wasRemoval: emblem === null, wereDetailsSaved: changes !== null })

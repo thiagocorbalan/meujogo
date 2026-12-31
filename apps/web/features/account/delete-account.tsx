@@ -34,19 +34,19 @@ const PROTECTED_TEXT = "Esta conta não pode ser excluída por aqui."
 type Shown = Account & { deletion: AskableDeletion }
 
 type DeleteAccountProps = {
-  email: string
+  accountId: string
   /** Without the button, but still here to close the question that the API refused. */
   isProtected: boolean
 }
 
-export function DeleteAccount({ email, isProtected }: DeleteAccountProps) {
+export function DeleteAccount({ accountId, isProtected }: DeleteAccountProps) {
   const [shown, setShown] = useState<Shown | null>(null)
   const [isAsking, setIsAsking] = useState(false)
   const [wasRefused, setWasRefused] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const isGone = useRef(false)
-  const { reading, deletion, isDeletingNow } = useAccountDeletion(email)
+  const { reading, deletion, isDeletingNow } = useAccountDeletion(accountId)
   // The browser still takes a moment to open the sign-in.
   const isDeleting = deletion.isPending || deletion.isSuccess || isSessionOver(deletion.error)
   const question = shown?.deletion ?? { outcome: "free" }

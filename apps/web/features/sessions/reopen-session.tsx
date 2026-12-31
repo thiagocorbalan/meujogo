@@ -2,8 +2,8 @@ import type { Session } from "@meujogo/shared"
 import { useReopenSession } from "./session-queries"
 import { SessionQuestion } from "./session-question"
 
-export function ReopenSession({ slug, session, email }: { slug: string; session: Session; email: string }) {
-  const reopening = useReopenSession(slug, session.id, email)
+export function ReopenSession({ slug, session, accountId }: { slug: string; session: Session; accountId: string }) {
+  const reopening = useReopenSession(slug, session.id, accountId)
 
   return (
     <SessionQuestion

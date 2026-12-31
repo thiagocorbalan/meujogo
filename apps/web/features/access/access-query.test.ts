@@ -43,19 +43,17 @@ describe("confirmAccount", () => {
     ["is refused", { data: null, error: { status: 401 } }],
     ["cannot be read", { data: null, error: { status: 502 } }],
     ["is of another account", { data: { user: { id: "u2", email: "marta@email.com" } }, error: null }],
+    ["is of an account created again with the same e-mail", { data: { user: { id: "u2", email: "rodrigo@email.com" } }, error: null }],
   ])("when the session %s, fails as something that was not sent", async (_, session) => {
     getSession.mockResolvedValue(session)
-    const error: unknown = await confirmAccount(new QueryClient(), "rodrigo@email.com", null).catch((reason: unknown) => reason)
+    const error: unknown = await confirmAccount(new QueryClient(), "u1", null).catch((reason: unknown) => reason)
 
     expect(error).toBeInstanceOf(Error)
     expect(mayHaveBeenWritten(error as Error)).toBe(false)
   })
 
-  test.each([
-    ["id", "u1"],
-    ["e-mail", "rodrigo@email.com"],
-  ])("takes the account by its %s, and gives the id that signs the write", async (_, account) => {
-    await expect(confirmAccount(new QueryClient(), account, null)).resolves.toBe("u1")
+  test("takes the session of the same account", async () => {
+    await expect(confirmAccount(new QueryClient(), "u1", null)).resolves.toBeUndefined()
   })
 })
 

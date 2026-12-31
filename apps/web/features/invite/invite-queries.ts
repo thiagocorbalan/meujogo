@@ -63,14 +63,14 @@ export const accountQuery = queryOptions({
   staleTime: 0,
 })
 
-export function useSaveAccountName(email: string) {
+export function useSaveAccountName(accountId: string) {
   const queryClient = useQueryClient()
   const mutation = useMutation({
     mutationFn: async (typed: string) => {
       const request = updateMeRequestSchema.parse({ name: typed })
-      await confirmAccount(queryClient, email, "O nome não foi salvo.")
+      await confirmAccount(queryClient, accountId, "O nome não foi salvo.")
       const account = await apiWrite("PATCH", "/me", meSchema, request)
-      if (!isStillSignedIn(queryClient, email)) return
+      if (!isStillSignedIn(queryClient, accountId)) return
       // A read from before the name could still arrive and ask for it again.
       await queryClient.cancelQueries({ queryKey: ACCOUNT_KEY })
       queryClient.setQueryData(accountQuery.queryKey, account)
@@ -85,12 +85,12 @@ export function useSaveAccountName(email: string) {
 const joinKey = (token: string) => ["join", token] as const
 
 /** Sends the choice. When it fails, it only ends after the invite was read again: the choice may be in already. */
-export function useJoin(token: string, email: string) {
+export function useJoin(token: string, accountId: string) {
   const queryClient = useQueryClient()
   const mutation = useMutation({
     mutationKey: joinKey(token),
     mutationFn: async (request: JoinGroupRequest): Promise<JoinGroupResult> => {
-      await confirmAccount(queryClient, email, "A entrada no grupo não foi enviada.")
+      await confirmAccount(queryClient, accountId, "A entrada no grupo não foi enviada.")
       return apiWrite("POST", `${apiPath(token)}/join`, joinGroupResultSchema, request)
     },
     networkMode: "always",

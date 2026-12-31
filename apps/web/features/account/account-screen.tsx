@@ -25,11 +25,11 @@ const SIGN_IN_METHODS: Record<Account["signInMethod"], string> = {
 export function AccountScreen() {
   const { access } = useAccess()
 
-  return access.status === "signed_in" ? <AccountDetails key={access.account.email} email={access.account.email} /> : null
+  return access.status === "signed_in" ? <AccountDetails key={access.account.id} accountId={access.account.id} /> : null
 }
 
-function AccountDetails({ email }: { email: string }) {
-  const { data: account, isError, refetch } = useQuery(accountQuery(email))
+function AccountDetails({ accountId }: { accountId: string }) {
+  const { data: account, isError, refetch } = useQuery(accountQuery(accountId))
 
   return (
     <DetailScreen title="Minha conta" parentPath="/">
@@ -40,7 +40,7 @@ function AccountDetails({ email }: { email: string }) {
               <ListRow height="tall" title={<Wrapped>{account.email}</Wrapped>} meta="E-mail" />
               <ListRow height="tall" title={SIGN_IN_METHODS[account.signInMethod]} meta="Forma de login" />
             </ListGroup>
-            <MyPlayers email={email} players={account.players} />
+            <MyPlayers accountId={accountId} players={account.players} />
           </>
         ) : isError ? (
           <LoadError onRetry={() => void refetch()} />
@@ -52,8 +52,8 @@ function AccountDetails({ email }: { email: string }) {
           <ThemeSwitcher className="flex-wrap" />
         </section>
         <div className="flex flex-col items-center gap-2 border-t border-line pt-6">
-          <SignOutWithQuestion email={email} />
-          {account ? <DeleteAccount email={email} isProtected={account.deletion.outcome === "protected"} /> : null}
+          <SignOutWithQuestion accountId={accountId} />
+          {account ? <DeleteAccount accountId={accountId} isProtected={account.deletion.outcome === "protected"} /> : null}
         </div>
       </div>
     </DetailScreen>
@@ -67,7 +67,7 @@ function Wrapped({ children }: { children: string }) {
 
 type Editing = { isOpen: boolean; entry: AccountPlayer | null }
 
-function MyPlayers({ email, players }: { email: string; players: readonly AccountPlayer[] }) {
+function MyPlayers({ accountId, players }: { accountId: string; players: readonly AccountPlayer[] }) {
   const [{ isOpen, entry: edited }, setEditing] = useState<Editing>({ isOpen: false, entry: null })
 
   return (
@@ -94,7 +94,7 @@ function MyPlayers({ email, players }: { email: string; players: readonly Accoun
       ) : null}
       {edited ? (
         <MyPlayerEditor
-          email={email}
+          accountId={accountId}
           entry={edited}
           isOpen={isOpen}
           onClose={() => setEditing((current) => ({ ...current, isOpen: false }))}

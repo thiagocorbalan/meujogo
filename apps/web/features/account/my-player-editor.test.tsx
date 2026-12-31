@@ -125,7 +125,7 @@ describe("saving", () => {
     await waitFor(async () => expect((await row()).querySelector("img")?.getAttribute("src")).toBe(NEW_PHOTO))
     expect(queryClient.getQueryState(members)?.isInvalidated).toBe(true)
     expect(api.writes().map(({ route }) => route)).toEqual([PHOTO])
-    expect(queryClient.getQueryData<ReturnType<typeof accountOf>>(["account", "rodrigo@email.com"])?.players).toEqual([
+    expect(queryClient.getQueryData<ReturnType<typeof accountOf>>(["account", SESSION.user.id])?.players).toEqual([
       { ...inRacha, player: { ...inRacha.player, avatarUrl: NEW_PHOTO } },
       inPelada,
     ])

@@ -37,7 +37,7 @@ export function AccessGate({
   const { access, hasFailed, reload } = useAccess()
   const isSignedIn = access.status === "signed_in"
   // What is typed or marked on the screens belongs to the account, and goes away with it.
-  const children = <Fragment key={isSignedIn ? access.account.email : null}>{screens}</Fragment>
+  const children = <Fragment key={isSignedIn ? access.account.id : null}>{screens}</Fragment>
   useAccountChangeCheck()
   const isHidden = useRestoredPageCheck(isSignedIn)
   const isLeaving = resolveRedirect({ access, pathname, next }) !== null

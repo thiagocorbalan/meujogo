@@ -13,7 +13,7 @@ import { useNewTeam } from "./use-new-team"
 type NightQueueProps = {
   slug: string
   session: Session
-  email: string
+  accountId: string
   /** Missing until it is read, and for who does not run the game. */
   next: NextMatch | undefined
   /** Kept for when the session ends and takes the choices with it. */
@@ -21,8 +21,8 @@ type NightQueueProps = {
 }
 
 /** The way to the queue and, for who runs the game, the team that it can form. */
-export function NightQueue({ slug, session, email, next, isUnsavedRef }: NightQueueProps) {
-  const newTeam = useNewTeam({ slug, session, email, next })
+export function NightQueue({ slug, session, accountId, next, isUnsavedRef }: NightQueueProps) {
+  const newTeam = useNewTeam({ slug, session, accountId, next })
   const formRef = useRef<HTMLButtonElement>(null)
   const { hasChosenVest } = newTeam
 

@@ -18,14 +18,14 @@ import { SettledInvite } from "./settled-invite"
 export function InviteScreen({ token }: { token: string }) {
   const { access } = useAccess()
 
-  return access.status === "signed_in" ? <Invite token={token} email={access.account.email} /> : null
+  return access.status === "signed_in" ? <Invite token={token} accountId={access.account.id} /> : null
 }
 
-function Invite({ token, email }: { token: string; email: string }) {
+function Invite({ token, accountId }: { token: string; accountId: string }) {
   const router = useRouter()
   const options = useQuery(inviteOptionsQuery(token))
   const account = useQuery(accountQuery)
-  const join = useJoin(token, email)
+  const join = useJoin(token, accountId)
   const isRead = useIsReadHere(inviteOptionsQuery(token).queryKey, options)
   const settled = join.data ?? (isRead ? settledOf(options.data) : null)
   const closed = closedReasonOf(options.error) ?? closedReasonOf(join.error)
@@ -55,7 +55,7 @@ function Invite({ token, email }: { token: string; email: string }) {
   }
 
   const { group } = openOptions
-  if (isNameless) return <AccountNameForm email={email} groupName={group.name} onBack={leave} />
+  if (isNameless) return <AccountNameForm accountId={accountId} groupName={group.name} onBack={leave} />
   return (
     <InviteFrame title={group.name} subtitle="Convite" onBack={leave}>
       <PlayerChoice token={token} options={openOptions} join={join} />

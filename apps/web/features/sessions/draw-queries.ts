@@ -10,12 +10,12 @@ type PreviewAsk = DrawPreviewRequest & {
 }
 
 /** Draws, or summarizes the teams that were sent, without writing anything. */
-export function usePreviewDraw(slug: string, id: string, email: string) {
+export function usePreviewDraw(slug: string, id: string, accountId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async ({ isUnasked = false, ...request }: PreviewAsk) => {
       const undone = request.keepTeams ? "Os times não mudaram." : "O sorteio não foi feito."
-      await confirmAccount(queryClient, email, isUnasked ? null : undone)
+      await confirmAccount(queryClient, accountId, isUnasked ? null : undone)
       return apiWrite("POST", `${sessionPathOf(slug, id)}/draw/preview`, drawPreviewResponseSchema, request)
     },
     networkMode: "always",

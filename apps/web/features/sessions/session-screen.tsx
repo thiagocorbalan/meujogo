@@ -43,7 +43,7 @@ export function SessionScreen() {
   const { group, signedIn } = useCurrentGroup()
 
   return group && signedIn ? (
-    <Game key={sessionId} group={group} id={sessionId} email={signedIn.account.email} />
+    <Game key={sessionId} group={group} id={sessionId} accountId={signedIn.account.id} />
   ) : null
 }
 
@@ -58,9 +58,9 @@ function SessionTop({ championRef, ...props }: SessionTopProps) {
   return <GameHero session={session} />
 }
 
-type GameProps = { group: GroupSummary; id: string; email: string }
+type GameProps = { group: GroupSummary; id: string; accountId: string }
 
-function Game({ group, id, email }: GameProps) {
+function Game({ group, id, accountId }: GameProps) {
   const { slug, role } = group
   const canceledRef = useRef<HTMLDivElement>(null)
   const championRef = useRef<HTMLElement>(null)
@@ -85,13 +85,13 @@ function Game({ group, id, email }: GameProps) {
           </p>
         ) : null}
         {session.status === "canceled" ? <CanceledNotice ref={canceledRef} /> : null}
-        <SessionTop slug={slug} role={role} session={session} email={email} isUnsavedRef={isUnsavedRef} championRef={championRef} />
+        <SessionTop slug={slug} role={role} session={session} accountId={accountId} isUnsavedRef={isUnsavedRef} championRef={championRef} />
         {isOperatorRole(role) ? (
-          <CloseSession key={`close ${email}`} slug={slug} session={session} role={role} email={email} outcomeRef={championRef} />
+          <CloseSession key={`close ${accountId}`} slug={slug} session={session} role={role} accountId={accountId} outcomeRef={championRef} />
         ) : null}
-        {session.status === "preparing" ? <AttendancePanel group={group} session={session} email={email} /> : null}
-        {session.status === "drawn" ? <DrawnGame group={group} session={session} email={email} /> : null}
-        <DrawnActions group={group} session={session} email={email} />
+        {session.status === "preparing" ? <AttendancePanel group={group} session={session} accountId={accountId} /> : null}
+        {session.status === "drawn" ? <DrawnGame group={group} session={session} accountId={accountId} /> : null}
+        <DrawnActions group={group} session={session} accountId={accountId} />
         {result ? null : <SessionDetails session={session} />}
         {isUpcoming(session.status) && isOperatorRole(role) ? (
           <Link href={newSessionPath(slug)} className={buttonVariants({ variant: "secondary" })}>
@@ -99,9 +99,9 @@ function Game({ group, id, email }: GameProps) {
           </Link>
         ) : null}
         {isOpen(session.status) ? <SimulationLink group={group} /> : null}
-        {isAdminRole(role) ? <CancelSession slug={slug} session={session} email={email} noticeRef={canceledRef} /> : null}
+        {isAdminRole(role) ? <CancelSession slug={slug} session={session} accountId={accountId} noticeRef={canceledRef} /> : null}
         {session.status === "closed" ? (
-          <UnratedReminder key={`remind ${email}`} slug={slug} sessionId={id} role={role} outcomeRef={championRef} />
+          <UnratedReminder key={`remind ${accountId}`} slug={slug} sessionId={id} role={role} outcomeRef={championRef} />
         ) : null}
       </SettledArea>
     </BehindModals>

@@ -3,7 +3,7 @@ import type { CreateVenueRequest, UpdateVenueRequest, Venue } from "@meujogo/sha
 import { useQueryClient } from "@tanstack/react-query"
 import { MAYBE_SAVED } from "../../lib/account-errors"
 import { mayHaveBeenWritten } from "../../lib/api-client"
-import { useAccountEmail, type ConfirmAccount } from "../access/access-query"
+import { useAccountId, type ConfirmAccount } from "../access/access-query"
 import { differencesFrom } from "./court-draft"
 import { createCourt, listCourts, makeCourtDefault, storeCourt, updateCourt, useCourtsMutation } from "./court-queries"
 
@@ -13,13 +13,13 @@ import { createCourt, listCourts, makeCourtDefault, storeCourt, updateCourt, use
  */
 export function useCourt(slug: string, courts: Venue[] | undefined, id: string | null) {
   const queryClient = useQueryClient()
-  const email = useAccountEmail()
+  const accountId = useAccountId()
   const [last, setLast] = useState<Venue | null>(null)
   const live = courts?.find((court) => court.id === (id ?? last?.id))
   if (live && live !== last) setLast(live)
 
   async function keep(saved: Venue) {
-    await storeCourt(queryClient, slug, saved, email)
+    await storeCourt(queryClient, slug, saved, accountId)
     setLast(saved)
   }
 
@@ -47,7 +47,7 @@ const UNSAVED_DEFAULT_TEXT = "A quadra padrão não mudou."
 /** Saves the court and then, on its own, that it is the default one: the second can fail with the first saved. */
 export function useCourtSaving({ slug, courts, keep, onDetailsSaved }: CourtSavingOptions) {
   const queryClient = useQueryClient()
-  const email = useAccountEmail()
+  const accountId = useAccountId()
   const creation = useCreation(slug)
   const [wasPartlySaved, setWasPartlySaved] = useState(false)
   const save = useCourtsMutation(slug, {
@@ -78,7 +78,7 @@ export function useCourtSaving({ slug, courts, keep, onDetailsSaved }: CourtSavi
     onDetailsSaved()
     if (!current || current.isDefault || !shouldBeDefault) return
     await confirm(UNSAVED_DEFAULT_TEXT)
-    await storeCourt(queryClient, slug, await makeCourtDefault(slug, current.id), email)
+    await storeCourt(queryClient, slug, await makeCourtDefault(slug, current.id), accountId)
   }
 
   return { save, wasPartlySaved }

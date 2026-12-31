@@ -462,7 +462,7 @@ describe("whose account it is", () => {
       <AccessGate>{page}</AccessGate>
     ))
     await ask()
-    api.handlers[ACCOUNT] = () => Response.json(accountOf({ email: "bia@email.com", players: [] }))
+    api.handlers[ACCOUNT] = () => Response.json(accountOf({ id: "u2", email: "bia@email.com", players: [] }))
     getSession.mockResolvedValue(OTHER)
 
     answer("Excluir conta")
@@ -489,7 +489,7 @@ describe("whose account it is", () => {
     await ask()
     answer("Excluir conta")
     await waitFor(() => expect(api.writes()).toHaveLength(1))
-    api.handlers[ACCOUNT] = () => Response.json(accountOf({ email: "bia@email.com", players: [] }))
+    api.handlers[ACCOUNT] = () => Response.json(accountOf({ id: "u2", email: "bia@email.com", players: [] }))
     getSession.mockResolvedValue(OTHER)
     await comeBackToTab(queryClient)
     await screen.findByText("bia@email.com")
@@ -507,7 +507,7 @@ describe("whose account it is", () => {
   test("does not ask about an account that is not the one on the screen", async () => {
     const { server } = openAccount()
     await opener()
-    server.account = accountOf({ email: "bia@email.com" })
+    server.account = accountOf({ id: "u2", email: "bia@email.com" })
 
     fireEvent.click(await opener())
 

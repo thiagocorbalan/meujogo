@@ -31,13 +31,13 @@ const SHOWN_TEAMS = 3
 /** The question stays open and tells it next to the new ranking, so a toast would say it twice. */
 const STANDINGS_CHANGED = "standings_changed"
 
-type ClosingOptions = { slug: string; session: Session; role: GroupRole; email: string }
+type ClosingOptions = { slug: string; session: Session; role: GroupRole; accountId: string }
 
 type Closing = ReturnType<typeof useClosing>
 
 /** Kept where nothing takes it away while the question is open, which the button that asks does not have to be. */
-export function useClosing({ slug, session, role, email }: ClosingOptions) {
-  const closing = useCloseSession(slug, session.id, email)
+export function useClosing({ slug, session, role, accountId }: ClosingOptions) {
+  const closing = useCloseSession(slug, session.id, accountId)
   const [isAsking, setIsAsking] = useState(false)
   const askRef = useRef<HTMLButtonElement>(null)
   // Or it would come back by itself with the last match.

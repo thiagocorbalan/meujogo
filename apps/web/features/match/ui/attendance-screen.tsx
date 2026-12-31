@@ -28,13 +28,13 @@ export function AttendanceScreen() {
   return (
     <DetailScreen title="Presença" parentPath={sessionPath(group.slug, sessionId)}>
       <div className="flex flex-1 flex-col gap-6">
-        <GameAttendance key={sessionId} group={group} id={sessionId} email={signedIn.account.email} />
+        <GameAttendance key={sessionId} group={group} id={sessionId} accountId={signedIn.account.id} />
       </div>
     </DetailScreen>
   )
 }
 
-function GameAttendance({ group, id, email }: { group: GroupSummary; id: string; email: string }) {
+function GameAttendance({ group, id, accountId }: { group: GroupSummary; id: string; accountId: string }) {
   const { data: session, error, refetch } = useQuery(sessionQuery(group.slug, id))
   const playingIds = usePlayingIds(group, session)
   useSessionLive(group.slug, id)
@@ -45,7 +45,7 @@ function GameAttendance({ group, id, email }: { group: GroupSummary; id: string;
     <>
       {session.status === "canceled" ? <CanceledNotice /> : null}
       <WhenAndWhere session={session} />
-      <AttendancePanel group={group} session={session} email={email} playingIds={playingIds} />
+      <AttendancePanel group={group} session={session} accountId={accountId} playingIds={playingIds} />
     </>
   )
 }

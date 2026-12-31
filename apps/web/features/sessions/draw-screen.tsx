@@ -40,21 +40,21 @@ export function DrawScreen() {
   const { group, signedIn } = useCurrentGroup()
   if (!group || !signedIn) return null
 
-  const { email } = signedIn.account
+  const { id: accountId } = signedIn.account
   if (!isOperatorRole(group.role)) return <Refused gamePath={sessionPath(group.slug, sessionId)} />
   // What is on the screen belongs to who drew it, in the role they had: the attributes are not for every role.
   return (
-    <FreshGame key={`${email} ${group.role} ${sessionId}`} title={TITLE} slug={group.slug} id={sessionId}>
-      {(session) => <Drawing slug={group.slug} session={session} email={email} />}
+    <FreshGame key={`${accountId} ${group.role} ${sessionId}`} title={TITLE} slug={group.slug} id={sessionId}>
+      {(session) => <Drawing slug={group.slug} session={session} accountId={accountId} />}
     </FreshGame>
   )
 }
 
-function Drawing({ slug, session, email }: { slug: string; session: Session; email: string }) {
+function Drawing({ slug, session, accountId }: { slug: string; session: Session; accountId: string }) {
   const router = useRouter()
   const gamePath = sessionPath(slug, session.id)
   const isOver = !isUpcoming(session.status)
-  const drawing = useDraw({ slug, session, email, onSaved: leaveSaved })
+  const drawing = useDraw({ slug, session, accountId, onSaved: leaveSaved })
   const { board, failure, hasFailedToOpen } = drawing
   const isBusy = drawing.isAsking || drawing.isSaving
   const reasonId = useId()

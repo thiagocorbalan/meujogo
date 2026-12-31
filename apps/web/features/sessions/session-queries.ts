@@ -118,13 +118,13 @@ export function useReloadSession(slug: string, id: string): () => void {
 export const NOT_STARTED_TEXT = "A partida não começou."
 
 /** The game as it is now, for a decision that cannot rest on the one on the screen. Nothing is saved meanwhile. */
-export function useRereadSession(slug: string, id: string, email: string, unsaved: string) {
+export function useRereadSession(slug: string, id: string, accountId: string, unsaved: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: sessionsKey(slug),
     mutationFn: async () => {
       // To another account the API can say that there is no such game, and the screen would go without a reason.
-      await confirmAccount(queryClient, email, unsaved)
+      await confirmAccount(queryClient, accountId, unsaved)
       return queryClient.fetchQuery({ ...sessionQuery(slug, id), staleTime: 0 })
     },
     networkMode: "always",
@@ -152,15 +152,15 @@ function forgetCurrentSession(queryClient: QueryClient, slug: string): void {
   queryClient.removeQueries({ queryKey: currentSessionQuery(slug).queryKey })
 }
 
-export function useCreateSession(slug: string, email: string) {
+export function useCreateSession(slug: string, accountId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: sessionsKey(slug),
     mutationFn: async (request: CreateSessionRequest): Promise<TimedSession> => {
-      await confirmAccount(queryClient, email, "O jogo não foi marcado.")
+      await confirmAccount(queryClient, accountId, "O jogo não foi marcado.")
       const session = await apiWrite("POST", sessionsPath(slug), timedSessionSchema, request)
       // Not in `onSuccess`, which would have the account of the last render.
-      if (isStillSignedIn(queryClient, email)) {
+      if (isStillSignedIn(queryClient, accountId)) {
         queryClient.setQueryData(sessionQuery(slug, session.id).queryKey, session)
         void queryClient.invalidateQueries({ queryKey: currentSessionQuery(slug).queryKey })
       }
@@ -175,15 +175,15 @@ export function useCreateSession(slug: string, email: string) {
   })
 }
 
-export function useCancelSession(slug: string, id: string, email: string) {
-  return useSessionWrite(slug, email, {
+export function useCancelSession(slug: string, id: string, accountId: string) {
+  return useSessionWrite(slug, accountId, {
     unsaved: "O jogo não foi cancelado.",
     write: () => apiWrite("POST", `${sessionPathOf(slug, id)}/cancel`, timedSessionSchema),
   })
 }
 
-export function useSaveDraw(slug: string, id: string, email: string) {
-  return useSessionWrite(slug, email, {
+export function useSaveDraw(slug: string, id: string, accountId: string) {
+  return useSessionWrite(slug, accountId, {
     unsaved: "Os times não foram salvos.",
     write: (request: SaveDrawRequest) =>
       apiWrite("PUT", `${sessionPathOf(slug, id)}/draw`, timedSessionSchema, request),
@@ -191,8 +191,8 @@ export function useSaveDraw(slug: string, id: string, email: string) {
 }
 
 /** The vests, the goalkeepers and the teams of the 1st match, all at once. */
-export function useSaveSetup(slug: string, id: string, email: string) {
-  return useSessionWrite(slug, email, {
+export function useSaveSetup(slug: string, id: string, accountId: string) {
+  return useSessionWrite(slug, accountId, {
     unsaved: "O preparo não foi salvo.",
     write: (request: SaveSetupRequest) =>
       apiWrite("PUT", `${sessionPathOf(slug, id)}/setup`, timedSessionSchema, request),
@@ -200,23 +200,23 @@ export function useSaveSetup(slug: string, id: string, email: string) {
 }
 
 /** Throws the teams away, and the session goes back to taking the attendance. */
-export function useReopenSession(slug: string, id: string, email: string) {
-  return useSessionWrite(slug, email, {
+export function useReopenSession(slug: string, id: string, accountId: string) {
+  return useSessionWrite(slug, accountId, {
     unsaved: "A presença não foi reaberta.",
     write: () => apiWrite("POST", `${sessionPathOf(slug, id)}/reopen`, timedSessionSchema),
   })
 }
 
 /** Leaves the match read, for the screen that opens next. */
-export function useStartMatch(slug: string, id: string, email: string) {
+export function useStartMatch(slug: string, id: string, accountId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: sessionsKey(slug),
     mutationFn: async (teams: StartMatchRequest) => {
-      await confirmAccount(queryClient, email, NOT_STARTED_TEXT)
+      await confirmAccount(queryClient, accountId, NOT_STARTED_TEXT)
       const match = received(await apiWrite("POST", `${sessionPathOf(slug, id)}/matches`, matchSchema, teams))
       // Not in `onSuccess`, which would have the account of the last render.
-      if (isStillSignedIn(queryClient, email)) {
+      if (isStillSignedIn(queryClient, accountId)) {
         queryClient.setQueryData(matchKey(slug, id, match.id), match)
         invalidateSession(queryClient, slug, id)
       }
@@ -237,15 +237,15 @@ type SessionWrite<Input> = {
 }
 
 /** A write that the API answers with the whole session. */
-function useSessionWrite<Input = void>(slug: string, email: string, { unsaved, write }: SessionWrite<Input>) {
+function useSessionWrite<Input = void>(slug: string, accountId: string, { unsaved, write }: SessionWrite<Input>) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationKey: sessionsKey(slug),
     mutationFn: async (input: Input) => {
-      await confirmAccount(queryClient, email, unsaved)
+      await confirmAccount(queryClient, accountId, unsaved)
       const session = await write(input)
       // Not in `onSuccess`, which would have the account of the last render.
-      await storeSession(queryClient, slug, session, email)
+      await storeSession(queryClient, slug, session, accountId)
       return session
     },
     networkMode: "always",

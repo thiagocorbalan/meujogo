@@ -11,13 +11,13 @@ import { InviteFrame } from "./invite-frame"
 import { useSaveAccountName } from "./invite-queries"
 import { sendErrorText } from "./send-error-text"
 
-type AccountNameFormProps = { email: string; groupName: string; onBack: () => void }
+type AccountNameFormProps = { accountId: string; groupName: string; onBack: () => void }
 
 /** For an account without a name, before anything else. */
-export function AccountNameForm({ email, groupName, onBack }: AccountNameFormProps) {
+export function AccountNameForm({ accountId, groupName, onBack }: AccountNameFormProps) {
   const formId = useId()
   const formRef = useRef<HTMLFormElement>(null)
-  const saving = useSaveAccountName(email)
+  const saving = useSaveAccountName(accountId)
   const [name, setName] = useState("")
   const [typedError, setTypedError] = useState<string>()
   const refused = fieldErrorsOf(saving.error).name

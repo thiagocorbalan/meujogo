@@ -21,12 +21,12 @@ type NightPanelProps = {
   slug: string
   role: GroupRole
   session: TimedSession
-  email: string
+  accountId: string
   isUnsavedRef: RefObject<boolean>
 }
 
 /** A session that is being played. */
-export function NightPanel({ slug, role, session, email, isUnsavedRef }: NightPanelProps) {
+export function NightPanel({ slug, role, session, accountId, isUnsavedRef }: NightPanelProps) {
   const isOperator = isOperatorRole(role)
   const isBetweenMatches = awaitsNextMatch(session)
   // While a match is played, only who runs the game can do something about the next ones.
@@ -57,7 +57,7 @@ export function NightPanel({ slug, role, session, email, isUnsavedRef }: NightPa
       <NightQueue
         slug={slug}
         session={session}
-        email={email}
+        accountId={accountId}
         next={isOperator ? data : undefined}
         isUnsavedRef={isUnsavedRef}
       />

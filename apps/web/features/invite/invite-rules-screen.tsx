@@ -38,20 +38,20 @@ export function InviteRulesScreen({ token }: { token: string }) {
   if (access.status !== "signed_in") return null
 
   return choice ? (
-    <RulesToAccept token={token} email={access.account.email} choice={choice} />
+    <RulesToAccept token={token} accountId={access.account.id} choice={choice} />
   ) : (
     <BackToChoice token={token} />
   )
 }
 
-function RulesToAccept({ token, email, choice }: { token: string; email: string; choice: Choice }) {
+function RulesToAccept({ token, accountId, choice }: { token: string; accountId: string; choice: Choice }) {
   // Read again only by an answer to a tap, so that the text never changes under who is about to agree with it.
   const options = useQuery({
     ...inviteOptionsQuery(token),
     refetchOnMount: false,
     refetchOnWindowFocus: false,
   })
-  const join = useJoin(token, email)
+  const join = useJoin(token, accountId)
   const settled = join.data ?? (options.isFetchedAfterMount ? settledOf(options.data) : null)
   const closed = closedReasonOf(options.error) ?? closedReasonOf(join.error)
   const openOptions = options.data && openOptionsOf(options.data)

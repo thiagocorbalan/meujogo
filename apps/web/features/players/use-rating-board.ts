@@ -9,7 +9,7 @@ import { EMPTY_BOARD, receive } from "./rating-board"
 type RatingBoardOptions = {
   groupId: string
   /** The account that marks. */
-  email: string
+  accountId: string
   /** Without it the board is emptied, because it holds the attributes of everybody. */
   canRate: boolean
   players: readonly PlayerWithAttributes[] | undefined
@@ -21,9 +21,9 @@ type RatingBoardOptions = {
  * what was marked waits in memory for the same account to come back. When another account takes over with
  * the screen still open, a notice says so, and that the marks were not saved unless a save is on its way.
  */
-export function useRatingBoard({ groupId, email, canRate, players, isSaving }: RatingBoardOptions) {
+export function useRatingBoard({ groupId, accountId, canRate, players, isSaving }: RatingBoardOptions) {
   const queryClient = useQueryClient()
-  const [board, setBoard] = useState(() => readUnsavedRatings(queryClient, groupId, email) ?? EMPTY_BOARD)
+  const [board, setBoard] = useState(() => readUnsavedRatings(queryClient, groupId, accountId) ?? EMPTY_BOARD)
   const [wereMarksLost, setWereMarksLost] = useState(false)
   const lastBoard = useRef(board)
   const wasSaving = useRef(isSaving)
@@ -46,12 +46,12 @@ export function useRatingBoard({ groupId, email, canRate, players, isSaving }: R
       const { current } = lastBoard
       if (current.touched.size === 0) return
       const access = queryClient.getQueryData(accessQuery.queryKey)
-      if (access?.status === "signed_out") keepUnsavedRatings(queryClient, groupId, { email, board: current })
-      if (!isAnotherSignedIn(queryClient, email)) return
+      if (access?.status === "signed_out") keepUnsavedRatings(queryClient, groupId, { accountId, board: current })
+      if (!isAnotherSignedIn(queryClient, accountId)) return
       if (wasSaving.current) warnMaybeSaved()
       else warnAccountChanged(UNSAVED_RATINGS_TEXT)
     }
-  }, [queryClient, groupId, email])
+  }, [queryClient, groupId, accountId])
 
   return { board, setBoard, wereMarksLost }
 }

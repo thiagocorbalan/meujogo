@@ -9,7 +9,7 @@ import { queryOptions, useIsMutating, useMutation, useQueryClient, type QueryCli
 import { AccountNotConfirmedError } from "../../lib/account-errors"
 import { apiDelete, ApiError, apiGet, apiWrite } from "../../lib/api-client"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { confirmAccount, isStillSignedIn, useAccountEmail, type ConfirmAccount } from "../access/access-query"
+import { confirmAccount, isStillSignedIn, useAccountId, type ConfirmAccount } from "../access/access-query"
 import { isNotFound, markGroupUnavailable, settingsKey } from "../group-shell/group-queries"
 
 const courtsPath = (slug: string) => `/groups/${slug}/venues`
@@ -45,11 +45,11 @@ type CourtsMutation<Input, Output> = {
 /** A write on the courts of the group: refreshes the list and, when refused by role, the access. */
 export function useCourtsMutation<Input, Output>(slug: string, { unsaved, write }: CourtsMutation<Input, Output>) {
   const queryClient = useQueryClient()
-  const email = useAccountEmail()
+  const accountId = useAccountId()
   return useMutation({
     mutationKey: courtsKey(slug),
     mutationFn: async (input: Input) => {
-      const confirm: ConfirmAccount = (left) => confirmAccount(queryClient, email, left)
+      const confirm: ConfirmAccount = (left) => confirmAccount(queryClient, accountId, left)
       await confirm(typeof unsaved === "function" ? unsaved(input) : unsaved)
       return write(input, confirm)
     },

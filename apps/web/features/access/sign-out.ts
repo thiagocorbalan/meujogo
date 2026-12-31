@@ -3,6 +3,7 @@ import { AccountChangedError } from "../../lib/account-errors"
 import { warnAccountChanged } from "../../lib/account-notice"
 import { isSessionOver } from "../../lib/api-client"
 import { authClient } from "../../lib/auth-client"
+import { sendBeforeLeaving } from "../match/ui/kept-commands"
 import { forgetDeviceAccount } from "../match/ui/match-snapshots"
 import { clearPendingCode } from "../sign-in/pending-code"
 import { accessQuery, confirmAccount } from "./access-query"
@@ -14,9 +15,11 @@ export type SignOutFailure =
   | { kind: "refused"; text: string }
   /** A notice already tells it, and the session of the other account goes on. */
   | { kind: "account_changed" }
+  /** What the person marked is still only on this device. */
+  | { kind: "unsent"; count: number }
 
 /** Leaves the app once the session of this account is over; otherwise tells why it is not. */
-export async function signOut(client: QueryClient, accountId: string): Promise<SignOutFailure | null> {
+export async function signOut(client: QueryClient, accountId: string, { leavesUnsent = false } = {}): Promise<SignOutFailure | null> {
   try {
     await confirmAccount(client, accountId, null)
   } catch (error) {
@@ -28,6 +31,8 @@ export async function signOut(client: QueryClient, accountId: string): Promise<S
     await forgetAccount()
     return null
   }
+  const count = leavesUnsent ? 0 : await sendBeforeLeaving(client, accountId)
+  if (count > 0) return { kind: "unsent", count }
   const failure = await endSession()
   if (failure === null) await forgetAccount()
   return failure

@@ -53,6 +53,34 @@ export async function sendLeftCommands(queryClient: QueryClient, accountId: stri
   for (const commands of allKept<MatchCommands>(queryClient, KEY, accountId)) commands.sendPending()
 }
 
+/** How long who is leaving waits for what they marked. */
+const LEAVING_LIMIT_MS = 5_000
+
+/** Tries once to send what the account left, before it signs out. Tells how many did not go. */
+export async function sendBeforeLeaving(queryClient: QueryClient, accountId: string): Promise<number> {
+  await sendLeftCommands(queryClient, accountId)
+  const left = await Promise.all(allKept<MatchCommands>(queryClient, KEY, accountId).map(unsentAfterTry))
+  return left.reduce((sum, count) => sum + count, 0)
+}
+
+function unsentAfterTry({ getOutbox, getQueueStatus, subscribe }: MatchCommands): Promise<number> {
+  const isOver = () => {
+    const { unsent, state } = getOutbox()
+    const status = getQueueStatus()
+    return status === "failed" || (status === "ready" && (unsent.length === 0 || state === "held" || state === "signed_out"))
+  }
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer)
+      stop()
+      resolve(getOutbox().unsent.length)
+    }
+    const timer = setTimeout(finish, LEAVING_LIMIT_MS)
+    const stop = subscribe(() => (isOver() ? finish() : undefined))
+    if (isOver()) finish()
+  })
+}
+
 function commandsOf(queryClient: QueryClient, place: MatchPlace, accountId: string, isKept: () => boolean): MatchCommands<InSession> {
   const { slug, sessionId, matchId } = place
   const isOfAccount = () => isKept() && isStillSignedIn(queryClient, accountId)

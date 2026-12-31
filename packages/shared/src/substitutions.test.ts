@@ -71,19 +71,25 @@ describe("substituteInMatchRequestSchema", () => {
 })
 
 describe("substituteBetweenMatchesRequestSchema", () => {
-  it("needs only who leaves, who enters and why", () => {
-    expect(substituteBetweenMatchesRequestSchema.parse(inMatch)).toEqual(
-      exchange
-    )
+  const teamId = idOf(7)
+
+  it.each([teamId, null])("needs the team that who leaves has (%s)", (team) => {
+    const request = { ...exchange, teamId: team }
+    expect(
+      substituteBetweenMatchesRequestSchema.parse({ ...inMatch, ...request })
+    ).toEqual(request)
+    expect(issuesOf(substituteBetweenMatchesRequestSchema, exchange)).toEqual([
+      ["teamId", "Time inválido."],
+    ])
   })
 
   it("needs who enters, but in an injury", () => {
     const { outPlayerId } = exchange
-    const without = { outPlayerId, reason: "none" }
+    const without = { outPlayerId, teamId, reason: "none" }
     expect(issuesOf(substituteBetweenMatchesRequestSchema, without)).toEqual([
       ["inPlayerId", "Escolha quem entra."],
     ])
-    const hurt = { outPlayerId, reason: "injury" }
+    const hurt = { outPlayerId, teamId, reason: "injury" }
     expect(substituteBetweenMatchesRequestSchema.parse(hurt)).toEqual(hurt)
   })
 })

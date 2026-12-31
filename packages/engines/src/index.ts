@@ -60,7 +60,7 @@ export type {
   GoalkeepersOnField,
   GoalkeepersOnFieldInput,
 } from "./goalkeepers/goalkeepers-on-field.ts"
-export { goalkeeperSlots } from "./goalkeepers/slots.ts"
+export { goalkeeperSlots, teamDefendedBy } from "./goalkeepers/slots.ts"
 export type {
   FieldSide,
   GoalkeeperAssignment,
@@ -86,6 +86,7 @@ export { confirmedPlayedSeconds } from "./match/confirmed-played-seconds.ts"
 export { correctEvent, deleteEvent } from "./match/correct-event.ts"
 export type { EventCorrection } from "./match/correct-event.ts"
 export { endClock } from "./match/end-clock.ts"
+export { GOALKEEPER_REFUSALS } from "./match/change-goalkeeper-in-match.ts"
 export type { ChangeGoalkeeperInMatch } from "./match/change-goalkeeper-in-match.ts"
 export { isLineupEvent, onField } from "./match/lineup.ts"
 export { originOf } from "./match/squad.ts"

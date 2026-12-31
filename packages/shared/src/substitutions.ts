@@ -19,12 +19,15 @@ export const SUBSTITUTION_FIELD_TEXTS = {
   /** Who came in only for the match has no place in the team to give. */
   type: "Quem entrou só nesta partida só pode ser trocado nesta partida.",
   slot: "Este gol não é deste jogo.",
+  replacementPlayerId: "Escolha quem entra na linha no lugar dele.",
 } as const
 
 const reasonSchema = z.enum(
   ["injury", ...changeReasonSchema.options],
   REASON_INVALID
 )
+
+const teamIdSchema = z.uuid(TEAM_INVALID).toLowerCase()
 
 const exchangeSchema = z.object({
   outPlayerId: playerIdSchema,
@@ -59,10 +62,15 @@ export const substituteInMatchRequestSchema = exchangeSchema
 
 /** Always for good. */
 export const substituteBetweenMatchesRequestSchema = exchangeSchema
+  .extend({
+    /**
+     * The one that who leaves had on the screen, so that a repeated request does not
+     * change two teams back. `null` for a goalkeeper without a team.
+     */
+    teamId: teamIdSchema.nullable(),
+  })
   .refine(hasWhoEnters, WHO_ENTERS)
   .refine(changesPlayer, ANOTHER_PLAYER)
-
-const teamIdSchema = z.uuid(TEAM_INVALID).toLowerCase()
 
 export const changeGoalkeeperRequestSchema = z
   .object({

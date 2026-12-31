@@ -33,7 +33,9 @@ export interface ChangeGoalkeeperInMatch extends NewLineupEvent {
   readonly squad: Squad
 }
 
-const REFUSALS: Readonly<Record<GoalkeeperRefused["refusal"], MatchRefusal>> = {
+export const GOALKEEPER_REFUSALS: Readonly<
+  Record<GoalkeeperRefused["refusal"], MatchRefusal>
+> = {
   mode_has_no_goalkeeper: "unknown_slot",
   unknown_slot: "unknown_slot",
   slot_taken: "second_goalkeeper",
@@ -83,7 +85,7 @@ function changeAt(
     isMatchRunning: true,
   })
   if (!outcome.accepted) {
-    return { accepted: false, refusal: REFUSALS[outcome.refusal] }
+    return { accepted: false, refusal: GOALKEEPER_REFUSALS[outcome.refusal] }
   }
 
   const leaving = [outPlayerId, inPlayerId].filter((id) => id !== undefined)

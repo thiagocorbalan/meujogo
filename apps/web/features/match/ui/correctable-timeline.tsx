@@ -14,7 +14,7 @@ type CorrectableTimelineProps = Pick<ComponentProps<typeof TimelineTab>, "canCom
   corrector?: { place: MatchPlace; email: string }
   /** Whether the reader is the one who corrects, and still can. */
   canCorrect: boolean
-  /** While a correction is open, what is filled in would be lost with the screen. */
+  /** While a correction is on the screen, what is filled in would be lost with it. */
   onCorrecting: (isCorrecting: boolean) => void
 }
 
@@ -34,7 +34,6 @@ export function CorrectableTimeline({ view, corrector, canCorrect, onCorrecting,
 
   function close() {
     setOpened((current) => current && { ...current, isOpen: false })
-    onCorrecting(false)
   }
 
   const sheet = corrector && {
@@ -43,6 +42,7 @@ export function CorrectableTimeline({ view, corrector, canCorrect, onCorrecting,
     assistsEnabled,
     isOpen: opened?.isOpen ?? false,
     onClose: close,
+    onClosed: () => onCorrecting(false),
   }
 
   return (

@@ -13,14 +13,14 @@ import { QuestionSheet } from "../../forms/question-sheet"
 import { useEventChange } from "./use-event-change"
 
 /** Mounted again each time that it opens. */
-export function LateGoalSheet({ isOpen, assistsEnabled, onClose, ...props }: EventSheetProps) {
+export function LateGoalSheet({ isOpen, assistsEnabled, onClose, onClosed, ...props }: EventSheetProps) {
   const [step, setStep] = useState<EventStep>("author")
   const [draft, setDraft] = useState<EventDraft | null>(null)
   const [minute, setMinute] = useState("")
   const { submit, error, isPending } = useEventChange({ ...props, onDone: onClose })
 
   return (
-    <QuestionSheet isOpen={isOpen} step={step} onClose={() => (isPending ? undefined : onClose())}>
+    <QuestionSheet isOpen={isOpen} step={step} onClose={() => (isPending ? undefined : onClose())} onClosed={onClosed}>
       <EventSteps
         title="Adicionar gol esquecido"
         match={matchAtNew(props.confirmed, minuteSOf(minute), deviceNow())}

@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
-import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import type { Match } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION as ACCOUNT } from "../../group-shell/testing"
@@ -85,6 +85,31 @@ test("a correction that leaves a draw asks who stays once its sheet closes, with
     route: TIEBREAK,
     body: { action: "advance", teamId: red.id, endedAt: ENDED.endedAt },
   })
+})
+
+test("the question waits until the sheet is out of the way, which would take the focus with it", async () => {
+  const api = await openMatch(won())
+  answerWith(api, ROUTES.delete(goal.id), tiedAgain())
+  const opener = await screen.findByRole("button", { name: "Corrigir lance: Gol de Ana" })
+  opener.focus()
+  fireEvent.click(opener)
+  await screen.findByRole("dialog", { name: "Corrigir lance" })
+  settle()
+  fireEvent.click(button("Excluir lance"))
+  const deletion = within(await screen.findByRole("alertdialog"))
+  settle()
+  let finish = () => {}
+  const finished = new Promise<void>((resolve) => (finish = resolve))
+  Element.prototype.getAnimations = () => [{ finished } as unknown as Animation]
+  onTestFinished(() => void Reflect.deleteProperty(Element.prototype, "getAnimations"))
+  fireEvent.click(deletion.getByRole("button", { name: "Excluir lance" }))
+  await screen.findByText("Lance excluído. Placar recalculado.")
+  await idle(api)
+  expect(question()).toBeNull()
+
+  finish()
+  await waitFor(() => expect(question()?.contains(document.activeElement)).toBe(true))
+  expect(document.querySelectorAll("[data-slot=sheet-content]")).toHaveLength(0)
 })
 
 test("a correction from another device asks here too, and the choice made there leads on", async () => {

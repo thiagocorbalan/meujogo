@@ -34,6 +34,7 @@ export type EventSheetProps = {
   confirmed: ReceivedMatch
   assistsEnabled: boolean
   onClose: () => void
+  onClosed: () => void
 }
 
 type CorrectEventSheetProps = EventSheetProps & {
@@ -44,7 +45,7 @@ type CorrectEventSheetProps = EventSheetProps & {
 }
 
 /** Mounted again for each event that it opens. */
-export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, onClose, ...props }: CorrectEventSheetProps) {
+export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, onClose, onClosed, ...props }: CorrectEventSheetProps) {
   const { confirmed: match } = props
   const [step, setStep] = useState<EventStep>("form")
   const [draft, setDraft] = useState(() => draftOf(event))
@@ -70,6 +71,7 @@ export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, o
       isOpen={isOpen}
       step={step}
       onClose={() => (isPending ? undefined : onClose())}
+      onClosed={onClosed}
       finalFocus={() => (match.events.some(({ id }) => id === event.id) ? null : timelineOf())}
     >
       <EventSteps

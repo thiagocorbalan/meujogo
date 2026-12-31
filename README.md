@@ -89,7 +89,7 @@ Também vale no `make up-localhost OFFLINE_SHELL=on`, para testar no celular por
 
 O web sobe com a versão de produção: a primeira vez demora mais e o app não atualiza sozinho. Mudou o código, rode `make restart`. Para voltar ao normal, rode `make up` e recarregue a página.
 
-Para testar, abra uma partida com internet e espere os times aparecerem. Depois tire o app do ar com `docker stop meujogo-nginx-1` e, para religar, rode `docker start meujogo-nginx-1`. Os dois comandos valem para o navegador do computador e para o celular por cabo.
+Para testar, abra uma partida com internet e espere os times aparecerem. Depois tire o app do ar com `docker stop meujogo-nginx-1` e, para religar, rode `docker start meujogo-nginx-1`. Os dois comandos valem no `make up` e no `make up-localhost`: o web e a API saem pelo mesmo contêiner, também para o celular por cabo.
 
 ### Se algo der errado
 

@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
-import { toast } from "@meujogo/ui/components/ui/sonner"
+import { toast, toastRetry } from "@meujogo/ui/components/ui/sonner"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { authClient } from "../../lib/auth-client"
 import { renderSignedIn, SESSION } from "../group-shell/testing"
@@ -11,7 +11,7 @@ import { OTHER_SESSION, settle } from "./test-support"
 
 vi.mock("../../lib/auth-client", () => ({ authClient: { signOut: vi.fn(), getSession: vi.fn() } }))
 vi.mock("./leave-app", () => ({ leaveApp: vi.fn() }))
-vi.mock("@meujogo/ui/components/ui/sonner", () => ({ toast: { error: vi.fn() } }))
+vi.mock("@meujogo/ui/components/ui/sonner", () => ({ toast: { error: vi.fn() }, toastRetry: vi.fn() }))
 
 const signOut = vi.mocked(authClient.signOut) as unknown as ReturnType<typeof vi.fn>
 
@@ -55,15 +55,13 @@ test.each([
 
   fireEvent.click(screen.getByRole("button", { name: "Sair" }))
 
-  await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
-  const [text, options] = vi.mocked(toast.error).mock.calls[0]
-  const retry = options?.action as { label: string; onClick: () => void }
+  await waitFor(() => expect(toastRetry).toHaveBeenCalledTimes(1))
+  const [text, retry] = vi.mocked(toastRetry).mock.calls[0]!
   expect(text).toBe("Sem conexão. Tenta de novo em instantes.")
-  expect(retry.label).toBe("Tentar de novo")
   expect(leaveApp).not.toHaveBeenCalled()
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Sair" }).disabled).toBe(false)
 
-  act(() => retry.onClick())
+  act(() => retry())
   await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
 })
 
@@ -84,6 +82,7 @@ test("offers no new try for a refusal, whatever its text", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Sair" }))
 
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Sem conexão. Tenta de novo em instantes."))
+  expect(toastRetry).not.toHaveBeenCalled()
 })
 
 test("does not end the session of another account that signed in on another tab", async () => {
@@ -121,7 +120,7 @@ test("sends nothing, and offers another try, when the account cannot be confirme
   fireEvent.click(screen.getByRole("button", { name: "Sair" }))
 
   await waitFor(() =>
-    expect(toast.error).toHaveBeenCalledWith("Sem conexão. Tenta de novo em instantes.", { action: expect.anything() as unknown })
+    expect(toastRetry).toHaveBeenCalledWith("Sem conexão. Tenta de novo em instantes.", expect.any(Function))
   )
   expect(signOut).not.toHaveBeenCalled()
   expect(leaveApp).not.toHaveBeenCalled()

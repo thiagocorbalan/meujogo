@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { HeaderButton } from "@meujogo/ui/components/mj/header"
-import { toast } from "@meujogo/ui/components/ui/sonner"
+import { toast, toastRetry } from "@meujogo/ui/components/ui/sonner"
 import { iconPath } from "@meujogo/ui/icons"
 import { useQueryClient } from "@tanstack/react-query"
 import { CONNECTION_ERROR_TEXT } from "../../lib/api-client"
@@ -21,7 +21,7 @@ export function SignOutHeaderButton() {
     if (failure.kind === "refused") {
       toast.error(failure.text)
     } else if (failure.kind === "no_answer") {
-      toast.error(CONNECTION_ERROR_TEXT, { action: { label: "Tentar de novo", onClick: () => void leave() } })
+      toastRetry(CONNECTION_ERROR_TEXT, () => void leave())
     }
     setIsLeaving(false)
   }

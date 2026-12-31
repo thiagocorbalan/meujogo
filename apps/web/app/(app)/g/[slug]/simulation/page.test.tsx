@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react"
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { GroupRole } from "@meujogo/shared"
-import { toast, toastNotice } from "@meujogo/ui/components/ui/sonner"
+import { toast, toastFailure, toastNotice, toastUndo } from "@meujogo/ui/components/ui/sonner"
 import type { QueryClient } from "@tanstack/react-query"
 import type { SettledAccess } from "../../../../../features/access/resolve-redirect"
 import { PELADA, SESSION } from "../../../../../features/group-shell/testing"
@@ -190,6 +190,16 @@ test("a whole match works, and nothing of it leaves the screen", async () => {
   expect(queryClient.getMutationCache().getAll()).toEqual([])
   expect(JSON.stringify(window.localStorage)).toBe(stored)
   expect(navigation.replace).not.toHaveBeenCalled()
+})
+
+test("nothing that came from the real match can still be undone, and what was not recorded there is still told", async () => {
+  toastUndo("Gol de Ana registrado", vi.fn())
+  toastFailure("Gol de Caio não foi registrado.")
+  await open()
+
+  expect(screen.queryByText("Gol de Ana registrado")).toBeNull()
+  expect(screen.queryByRole("button", { name: "Desfazer" })).toBeNull()
+  expect(screen.getByText("Gol de Caio não foi registrado.")).toBeDefined()
 })
 
 test("has only what a match without a session has", async () => {

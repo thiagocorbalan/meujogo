@@ -9,7 +9,7 @@ import { groupsAs, SESSION as ACCOUNT } from "../group-shell/testing"
 import { createDeviceCommandQueue } from "../match/adapters/device-command-queue"
 import { activeAccount, forgetEverySnapshot, readSnapshot, setActiveAccount, writeSnapshot } from "../match/adapters/device-snapshots"
 import { button, goalOf, idOf, matchWith, PLACE, PLAYERS, ROUTES, scoreIs, SESSION } from "../match/ui/testing"
-import { refusal, stubApi } from "../players/test-support"
+import { REFUSED_SENDER, refusal, stubApi } from "../players/test-support"
 import { MatchShell } from "./match-shell"
 
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
@@ -59,7 +59,7 @@ async function keep({ role = "admin", match = matchWith([goalOf(1, PLAYERS.ANA)]
 
 /** With the API out of reach, except for what a test puts back. */
 function openShell(answers: Parameters<typeof stubApi>[0] = {}) {
-  const api = stubApi(new Proxy(answers, { get: (has, route: string) => has[route] ?? lost }))
+  const api = stubApi(new Proxy(answers, { get: (has, route: string) => has[route] ?? (route === REFUSED_SENDER ? undefined : lost) }))
   render(
     <QueryClientProvider client={createQueryClient()}>
       <MatchShell reload={reload} />

@@ -113,7 +113,9 @@ describe("without network", () => {
   it("holds who goes back, and says why", async () => {
     await keep()
     openShell()
-    fireEvent.click(await screen.findByRole("button", { name: "Voltar" }))
+    // The match brings its own button, in place of the one that is there while it opens.
+    await screen.findByLabelText(/^Time Amarelo/)
+    fireEvent.click(button("Voltar"))
 
     expect(await screen.findByText("Sem conexão. Tenta de novo em instantes.")).toBeDefined()
     expect(button("Voltar")).toBeDefined()

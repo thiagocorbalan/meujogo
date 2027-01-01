@@ -88,6 +88,15 @@ describe("what did not go in", () => {
     await showsOnly(text)
   })
 
+  test.each([
+    ["the match that is open", exampleMatch(), `2 lances não entraram: não encontramos o que você procurou. Gol de ${nameOf(PLAYERS.ANA)} e a pausa.`],
+    ["a match that cannot be read", null, "2 lances não entraram: não encontramos o que você procurou."],
+  ])("because nothing was found, of %s, is told in the words of the API", async (_, match, text) => {
+    tellRejection(match, { error: new CommandRefused("not_found"), commands: [rejected(goal, 1), rejected(pause, 2)] })
+
+    await showsOnly(text)
+  })
+
   describe("because it was too old", () => {
     const AFTER_MIDNIGHT = Date.UTC(2026, 10, 11, 3, 20)
     const GAME = "2026-11-10T23:00:00.000Z"

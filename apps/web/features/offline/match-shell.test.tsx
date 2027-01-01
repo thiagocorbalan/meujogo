@@ -2,7 +2,7 @@ import { IDBFactory } from "fake-indexeddb"
 import { QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { GroupRole } from "@meujogo/shared"
+import type { AttendanceResponse, GroupRole } from "@meujogo/shared"
 import { toast, Toaster } from "@meujogo/ui/components/ui/sonner"
 import { createQueryClient } from "../../lib/query-client"
 import { groupsAs, SESSION as ACCOUNT } from "../group-shell/testing"
@@ -10,6 +10,7 @@ import { createDeviceCommandQueue } from "../match/adapters/device-command-queue
 import { activeAccount, forgetEverySnapshot, readSnapshot, setActiveAccount, writeSnapshot } from "../match/adapters/device-snapshots"
 import { button, goalOf, idOf, matchWith, PLACE, PLAYERS, ROUTES, scoreIs, SESSION } from "../match/ui/testing"
 import { REFUSED_SENDER, refusal, stubApi } from "../players/test-support"
+import { attendanceOf, attendancePlayerOf } from "../sessions/test-support"
 import { MatchShell } from "./match-shell"
 
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
@@ -45,7 +46,7 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
-async function keep({ role = "admin", match = matchWith([goalOf(1, PLAYERS.ANA)]), accountId = USER_ID }: { role?: GroupRole; match?: ReturnType<typeof matchWith>; accountId?: string } = {}) {
+async function keep({ role = "admin", match = matchWith([goalOf(1, PLAYERS.ANA)]), accountId = USER_ID, attendance = null }: { role?: GroupRole; match?: ReturnType<typeof matchWith>; accountId?: string; attendance?: AttendanceResponse | null } = {}) {
   await setActiveAccount(accountId)
   await writeSnapshot({
     accountId,
@@ -53,7 +54,7 @@ async function keep({ role = "admin", match = matchWith([goalOf(1, PLAYERS.ANA)]
     group: groupsAs(role)[0]!,
     match: { ...match, receivedAtMs: performance.now(), receivedAtWallMs: Date.now() },
     session: { ...SESSION, changeover: null },
-    attendance: null,
+    attendance,
   })
 }
 
@@ -273,6 +274,25 @@ describe("once the API answers, it wins over what was kept", () => {
 
     expect(screen.queryByLabelText(/^Time Amarelo/)).toBeNull()
     expect(await kept()).toBeNull()
+  })
+
+  it("who can come in is not offered without network after the API refused to say it", async () => {
+    await keep({ attendance: attendanceOf({ players: [attendancePlayerOf({ name: "Gil", status: "queued", queuePosition: 1 })] }) })
+    openShell({
+      ...signedIn(),
+      [ROUTES.match]: () => Response.json(matchWith([])),
+      [ROUTES.session]: () => Response.json(SESSION),
+      [ROUTES.attendance]: () => refusal(404, "not_found", "Não encontramos."),
+    })
+    await waitFor(async () => expect((await kept())?.attendance).toBeNull())
+    cleanup()
+    auth.getSession.mockImplementation(lost)
+    openShell()
+    fireEvent.click(await screen.findByRole("button", { name: "Mais opções" }))
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Substituir jogador" }))
+
+    expect(await screen.findByText("Sem conexão. Tenta de novo em instantes.")).toBeDefined()
+    expect(screen.queryByRole("heading", { name: "Quem sai?" })).toBeNull()
   })
 
   it("takes the match away when the group no longer has it", async () => {

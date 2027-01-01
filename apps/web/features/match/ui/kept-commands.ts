@@ -7,13 +7,13 @@ import { outboxesOf } from "../../connection/outboxes"
 import { attendanceQuery } from "../../sessions/attendance-queries"
 import { refreshAfterRefusal, sessionQuery } from "../../sessions/session-queries"
 import { createDeviceCommandQueue, matchesWithCommands } from "../adapters/device-command-queue"
-import type { ServerState } from "../application/build-match-view"
+import { buildMatchView, type ServerState } from "../application/build-match-view"
 import { EXPIRED } from "../application/command-sender"
 import { createMatchCommands, type FailedCommand, type MatchCommands } from "../application/create-match-commands"
-import { CommandRefused, GatewayUnavailable, type InSession } from "../application/match-gateway"
+import { CommandRefused, GatewayUnavailable, type InSession, type ReceivedMatch } from "../application/match-gateway"
 import type { Rejection } from "../application/refused-commands"
 import { tellFailure } from "./failure-notice"
-import { allKept, keptOf } from "./kept-of"
+import { allKept, foundOf, keptOf } from "./kept-of"
 import { toAppError } from "./match-errors"
 import { matchGateway, matchQuery, rereadMatch, storeMatch, type MatchPlace } from "./match-queries"
 import { UNFINISHED_TEXT } from "./match-texts"
@@ -43,6 +43,12 @@ export function keptCommands(queryClient: QueryClient, place: MatchPlace, accoun
       outboxes.remove(place)
     }
   )
+}
+
+/** Everybody that the match names, with who came in by what has no answer yet. */
+export function peopleOf(queryClient: QueryClient, place: MatchPlace, accountId: string, server: ServerState): ReceivedMatch["people"] {
+  const commands = foundOf<MatchCommands>(queryClient, { kind: KEY, place, accountId })
+  return buildMatchView(server, commands?.getPending() ?? []).people
 }
 
 /** Sends what the account left on this device in any match, whatever the screen that is open. */

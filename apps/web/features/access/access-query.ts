@@ -76,8 +76,14 @@ function dropDataOfOthers(client: QueryClient, accountId: string): void {
  * Before a write: the cookie is of whoever signed in last, on any tab, and would sign what another person
  * filled in. An answer without an account does not tell whose cookie it is, so it counts as a session over.
  * In a mutation, `unsaved` goes to the notice that the account changed. It is `null` when there is none to give.
+ * `onOther` runs as soon as the session is known not to be of the account, before the access is read again.
  */
-export async function confirmAccount(client: QueryClient, accountId: string, unsaved: string | null): Promise<void> {
+export async function confirmAccount(
+  client: QueryClient,
+  accountId: string,
+  unsaved: string | null,
+  onOther?: () => Promise<void>
+): Promise<void> {
   let current: string | null
   try {
     current = await readSessionAccountId()
@@ -85,6 +91,7 @@ export async function confirmAccount(client: QueryClient, accountId: string, uns
     throw new AccountNotConfirmedError(error)
   }
   if (current === accountId) return
+  await onOther?.()
   // With the code of the API, because an error without one counts as a write that may have worked.
   if (current === null) throw new ApiError(401, "unauthenticated")
   await client.invalidateQueries({ queryKey: accessQuery.queryKey })

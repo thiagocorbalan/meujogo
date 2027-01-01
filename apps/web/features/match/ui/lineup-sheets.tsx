@@ -46,13 +46,12 @@ type SquadOptions = Pick<LineupSheetProps, "place" | "accountId" | "squad"> & {
 /** As it came with the match until it is read again, unless the API refuses it. */
 function useSquad({ place, accountId, squad: latest, isChosen, unsaved }: SquadOptions) {
   const reading = useSquadReading({ slug: place.slug, sessionId: place.sessionId, accountId, unsaved })
-  const [shown, setShown] = useState(latest)
-  if (shown !== latest && !(isChosen && shown)) setShown(latest)
-  // Trying again takes the error away or brings another one, and the refusal holds until the list is read.
-  const [isRefused, setIsRefused] = useState(false)
-  const isRefusedNow = (reading.error !== null && !isOutOfService(reading.error)) || (isRefused && !reading.players)
-  if (isRefused !== isRefusedNow) setIsRefused(isRefusedNow)
-  return { reading, isRead: shown !== undefined && !isRefusedNow, squad: shown ?? NOBODY }
+  const isUnavailable = latest?.isRefused || (reading.error !== null && !isOutOfService(reading.error))
+  const offered = isUnavailable ? undefined : latest
+  const [shown, setShown] = useState(offered)
+  const isHeld = isChosen && shown
+  if (shown !== offered && !isHeld) setShown(offered)
+  return { reading, isRead: shown !== undefined, squad: shown ?? NOBODY }
 }
 
 /** Mounted again each time that it opens. */

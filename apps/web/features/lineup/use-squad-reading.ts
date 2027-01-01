@@ -2,8 +2,7 @@ import { useEffect } from "react"
 import type { AttendancePlayer } from "@meujogo/shared"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { readAgain } from "../../lib/read-again"
-import { confirmAccount } from "../access/access-query"
-import { attendanceQuery } from "../sessions/attendance-queries"
+import { attendanceQuery, confirmReader } from "../sessions/attendance-queries"
 
 type SquadReadingOptions = {
   slug: string
@@ -35,7 +34,7 @@ export function useSquadReading({ slug, sessionId, accountId, unsaved, readMore,
     error,
   } = useMutation<void, Error, string>({
     mutationFn: async () => {
-      await confirmAccount(queryClient, accountId, unsaved)
+      await confirmReader(queryClient, { slug, sessionId }, accountId, unsaved)
       await Promise.all([readAgain(queryClient, query), readMore?.()])
     },
     networkMode: "always",

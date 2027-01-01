@@ -9,11 +9,12 @@ import { ACCESS_QUERY_KEY } from "../../../lib/query-client"
 import { isInDoubt } from "../../../lib/server-clock"
 import { settle } from "../../access/test-support"
 import { groupsAs, renderSignedIn, SESSION as ACCOUNT } from "../../group-shell/testing"
-import { playerOf, SLUG, stubApi } from "../../players/test-support"
-import { attendanceQuery } from "../../sessions/attendance-queries"
+import { playerOf, refusal, SLUG, stubApi } from "../../players/test-support"
+import { attendanceQuery, confirmReader } from "../../sessions/attendance-queries"
 import { sessionQuery } from "../../sessions/session-queries"
 import { createDeviceCommandQueue } from "../adapters/device-command-queue"
 import { activeAccount, setActiveAccount } from "../adapters/device-snapshots"
+import { keptCommands } from "./kept-commands"
 import { matchQuery } from "./match-queries"
 import { restoreMatch } from "./match-snapshots"
 import { SnapshotEraser } from "./snapshot-eraser"
@@ -337,6 +338,60 @@ async function refuse(client: QueryClient, status: number) {
     .fetchQuery({ queryKey: ["groups", SLUG, "sessions", "attendance", PLACE.sessionId], queryFn: () => Promise.reject(new ApiError(status, "forbidden")), retry: false })
     .catch(() => {})
 }
+
+describe("once the API refuses who can come in", () => {
+  const list = attendanceQuery(PLACE.slug, PLACE.sessionId)
+  const attendance = `GET /groups/${SLUG}/sessions/${PLACE.sessionId}/attendance`
+  const session = `GET /groups/${SLUG}/sessions/${PLACE.sessionId}`
+
+  async function readRefused(client: QueryClient) {
+    stubApi({ [attendance]: () => refusal(404, "not_found", "Não encontramos."), [session]: () => Response.json(SESSION) })
+    await act(async () => {
+      await client.fetchQuery({ ...list, staleTime: 0 }).catch(() => {})
+      await settle()
+    })
+  }
+
+  test("the match opens without them", async () => {
+    const client = openApp()
+    await readMatch(client)
+    await readRefused(client)
+    const snapshot = await openedAgain()
+
+    expect(snapshot?.match.score).toEqual({ a: 1, b: 0 })
+    expect(snapshot?.attendance).toBeNull()
+    expect(await everything()).not.toContain("Bia")
+  })
+
+  test("the match opens without them also when it was another account that signed in", async () => {
+    const client = openApp()
+    await readMatch(client)
+    auth.getSession.mockResolvedValue({ data: { ...ACCOUNT, user: { ...ACCOUNT.user, id: "u2" } }, error: null })
+    stubApi({ "GET /groups": () => new Promise<Response>(() => {}) })
+    confirmReader(client, PLACE, ACCOUNT.user.id, "").catch(() => {})
+    await act(settle)
+
+    expect((await openedAgain())?.attendance).toBeNull()
+  })
+
+  test("the match still names who came in by what waits to be sent", async () => {
+    const client = openApp()
+    await readMatch(client)
+    const ana = { ...PLAYERS.ANA, status: "confirmed" as const, queuePosition: null, teamId: matchWith([]).teams.a.id, isActive: true }
+    const bia = { ...RATED, id: "55555555-5555-4555-8555-000000000001", status: "queued" as const, queuePosition: 1 }
+    client.setQueryData(list.queryKey, { ...ATTENDANCE, players: [ana, bia] })
+    auth.getSession.mockImplementation(() => new Promise(() => {}))
+    const commands = keptCommands(client, PLACE, ACCOUNT.user.id)
+    await waitFor(() => expect(commands.getQueueStatus()).toBe("ready"))
+    commands.submit({ type: "substitution", outPlayerId: PLAYERS.ANA.id, inPlayerId: bia.id, reason: "none", isTemporary: true })
+    expect(commands.getPending()).toHaveLength(1)
+    await readRefused(client)
+    const snapshot = await openedAgain()
+
+    expect(snapshot?.attendance).toBeNull()
+    expect(snapshot?.match.people.map(({ name }) => name)).toContain("Bia")
+  })
+})
 
 test("with the shell off nothing is kept, and what there was goes away when the app opens, except what waits", async () => {
   await readMatch(openApp())

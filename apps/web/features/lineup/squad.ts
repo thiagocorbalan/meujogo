@@ -6,6 +6,8 @@ export type NightSquad = {
   readonly goalkeeperMode: Session["config"]["goalkeeperMode"]
   readonly fieldPlayersPerTeam: Session["config"]["fieldPlayersPerTeam"]
   readonly players: readonly AttendancePlayer[]
+  /** They only name who already came in, and nobody else is offered. */
+  readonly isRefused?: boolean
 }
 
 /** The squad as the engines read it. */

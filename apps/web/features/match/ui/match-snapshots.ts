@@ -10,7 +10,9 @@ import { matchesWithCommands } from "../adapters/device-command-queue"
 import { activeAccount, forgetEverySnapshot, forgetSnapshots, forgetSnapshotsOf, readSnapshot, setActiveAccount, writeSnapshot } from "../adapters/device-snapshots"
 import type { ReceivedMatch } from "../application/match-gateway"
 import { isOver, isStillOf, takesGroupAway, type Snapshot } from "../application/match-snapshot"
+import { peopleOf } from "./kept-commands"
 import { matchQuery, type MatchPlace } from "./match-queries"
+import { nightSquadOf } from "./night-squad"
 
 /** Nothing of the account opens on this device any more, or of anybody without one. What waits to be sent stays. */
 export function forgetDeviceAccount(accountId?: string): Promise<void> {
@@ -43,6 +45,9 @@ export async function tidySnapshots(accountId: string, groupIds: readonly string
   })
 }
 
+/** An answer of the API, or a list that it took back. */
+const CHANGES: ReadonlySet<string> = new Set(["success", "error", "setState"])
+
 /**
  * Keeps on the device each match that this account reads, until it is over or the API refuses it. The device is of the
  * account only from the moment that the API confirms who it is. Returns what stops it.
@@ -53,7 +58,7 @@ export function followMatches(queryClient: QueryClient, accountId: string, isCon
   const next = (work: () => Promise<unknown>) => (last = last.then(() => quietly(work)))
 
   return queryClient.getQueryCache().subscribe((event) => {
-    if (event.type !== "updated" || (event.action.type !== "success" && event.action.type !== "error")) return
+    if (event.type !== "updated" || !CHANGES.has(event.action.type)) return
     const [root, slug, area, , sessionId] = event.query.queryKey
     if (root !== "groups" || typeof slug !== "string") return
     if (isRefused(event.query.state, area)) return void next(() => forgetSnapshotsOfGroup(slug))
@@ -82,7 +87,11 @@ async function keepMatch(queryClient: QueryClient, { slug, sessionId, matchId }:
   const group = groupsOf(queryClient, accountId).find((one) => (detail ? one.id === detail.id : one.slug === slug))
   if (!session || !group) return
   const attendance = isOperatorRole(group.role) ? queryClient.getQueryData(attendanceQuery(slug, sessionId).queryKey) : undefined
-  await writeSnapshot({ accountId, matchId, group: { ...group, slug }, match, session, attendance: attendance ?? null })
+  const kept = { accountId, matchId, group: { ...group, slug }, session }
+  if (!attendance?.isRefused) return writeSnapshot({ ...kept, match, attendance: attendance ?? null })
+  const server = { match, assistsEnabled: session.config.assistsEnabled, squad: nightSquadOf(session, attendance) }
+  const people = peopleOf(queryClient, { slug, sessionId, matchId }, accountId, server)
+  await writeSnapshot({ ...kept, match: { ...match, people }, attendance: null })
 }
 
 /** Puts back what was kept of the match, already old, so that the API is asked about all of it. */

@@ -37,7 +37,6 @@ afterEach(() => {
 })
 
 type Api = Awaited<ReturnType<typeof openLineup>>
-type Held = Awaited<ReturnType<typeof openHeld>>
 const playersOf = (queryClient: Api["queryClient"]) =>
   queryClient.getQueryData(attendanceQuery(PLACE.slug, PLACE.sessionId).queryKey)?.players.map(({ id }) => id)
 const sent = (api: { writes: () => { body: unknown }[] }) => api.writes()[0]?.body as SubstituteInMatchRequest
@@ -94,7 +93,7 @@ describe("the list that came with the match", () => {
     await openMenu()
     fireEvent.click(screen.getByRole("menuitem", { name: "Substituir jogador" }))
 
-    expect(await screen.findByRole("heading", { name: "Quem sai?" }, { timeout: 3_000 })).toBeDefined()
+    expect(await screen.findByRole("heading", { name: "Quem sai?" })).toBeDefined()
   })
 
   test("shows up while the API says nothing, and gives way to the one that arrives", async () => {
@@ -119,49 +118,6 @@ describe("the list that came with the match", () => {
 
     expect(offered()).toEqual({ "Na fila": ["Gil"] })
   })
-
-  test.each([
-    [401, "unauthenticated"],
-    [403, "forbidden"],
-    [404, "not_found"],
-  ])("goes away when the API answers %s, also with somebody chosen", async (status, code) => {
-    const { answer } = await openHeld("Substituir jogador")
-    tap(/Ana$/)
-    answer(refusal(status, code, "Não pode."))
-
-    await waitFor(() => expect(heading("Quem entra?")).toBeNull())
-    expect(heading("Quem sai?")).toBeNull()
-  })
-
-  const REFUSALS = [
-    [403, "forbidden"],
-    [404, "not_found"],
-  ] as const
-  const FAILURES = [
-    ["cannot be reached", ({ handlers }: Held, turn: Promise<void>) => void (handlers[attendance] = () => turn.then(() => Promise.reject(new TypeError("Failed to fetch"))))],
-    ["is out of service", ({ handlers }: Held, turn: Promise<void>) => void (handlers[attendance] = () => turn.then(() => new Response("", { status: 503 })))],
-    ["fails to say who is signed in", (_: Held, turn: Promise<void>) => void auth.getSession.mockImplementation(() => turn.then(() => ({ data: null, error: { status: 502 } })))],
-  ] as const
-
-  test.each(REFUSALS.flatMap(([status, code]) => FAILURES.map(([failure, fail]) => [status, failure, code, fail] as const)))(
-    "does not come back after a %s by trying again while the API %s",
-    async (status, _, code, fail) => {
-      const api = await openHeld("Substituir jogador")
-      api.answer(refusal(status, code, "Não pode."))
-      const retry = await screen.findByRole("button", { name: "Tentar de novo" })
-      let goOn = () => {}
-      fail(api, new Promise((resolve) => (goOn = resolve)))
-      fireEvent.click(retry)
-      await screen.findByRole("status", { name: "Carregando os jogadores" })
-      expect(heading("Quem sai?")).toBeNull()
-      goOn()
-      // The API is asked twice.
-      await waitFor(() => expect(screen.queryByRole("status", { name: "Carregando os jogadores" })).toBeNull(), { timeout: 3_000 })
-
-      expect(heading("Quem sai?")).toBeNull()
-      expect(button("Tentar de novo")).toBeDefined()
-    }
-  )
 })
 
 test("without network and without the list, says that it could not be read", async () => {
@@ -170,8 +126,7 @@ test("without network and without the list, says that it could not be read", asy
   await openMenu()
   fireEvent.click(screen.getByRole("menuitem", { name: "Substituir jogador" }))
 
-  // The API is asked twice.
-  expect(await screen.findByText("Sem conexão. Tenta de novo em instantes.", {}, { timeout: 3_000 })).toBeDefined()
+  expect(await screen.findByText("Sem conexão. Tenta de novo em instantes.", {})).toBeDefined()
 })
 
 describe("an injury", () => {

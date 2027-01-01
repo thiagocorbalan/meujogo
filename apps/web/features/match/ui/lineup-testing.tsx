@@ -40,6 +40,8 @@ type Opening = {
 export async function openLineup({ mode = "per_team", fieldPlayersPerTeam = 5, role = "moderator", match = {} }: Opening = {}) {
   const session = { ...SESSION, config: { ...SESSION.config, goalkeeperMode: mode, fieldPlayersPerTeam } }
   const api = await openMatch(matchWith([], { reservedGoalkeeperIds: [OUTSIDE.REY.id], ...match }), { role, session })
+  // What fails is asked again at once.
+  api.queryClient.setQueryDefaults(attendanceQuery(PLACE.slug, PLACE.sessionId).queryKey, { retryDelay: 0 })
   api.handlers[ROUTES.attendance] = () => Response.json(attendanceOf({ players: PEOPLE }))
   const unanswered = () => new Promise<Response>(() => {})
   api.handlers[ROUTES.substitutions] = unanswered

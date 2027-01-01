@@ -20,6 +20,9 @@ vi.mock("../../../lib/auth-client", () => ({ authClient: auth }))
 
 const ACCOUNT_ID = ACCOUNT.user.id
 
+/** What is ready gets its turn. */
+const turn = () => new Promise((resolve) => setTimeout(resolve))
+
 const opened: QueryClient[] = []
 
 afterEach(() => {
@@ -75,16 +78,23 @@ describe("before the account leaves", () => {
   const left = () => createDeviceCommandQueue({ accountId: ACCOUNT_ID, ...PLACE }).read()
   const notices = () => toast.getToasts().map((shown) => ("title" in shown ? (shown.title as ReactElement<{ children: string }>).props.children : null))
   const REFUSED = "1 lance não entrou: a partida já tinha acabado."
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
   /** What the API says of a command. Nothing else can be read. */
   let answer: () => Response | Promise<Response>
+  const readMatch = vi.fn()
+  /** The match was asked for the names of a notice, which is then either told or held. */
+  async function reachNotice() {
+    await vi.waitFor(() => expect(readMatch).toHaveBeenCalled())
+    await turn()
+  }
 
   beforeEach(() => {
     vi.stubGlobal("indexedDB", new IDBFactory())
     vi.stubGlobal("fetch", async (_: unknown, init?: RequestInit) => {
       if (init?.method === "POST") return answer()
+      readMatch()
       throw new TypeError("Failed to fetch")
     })
+    readMatch.mockClear()
     answer = () => refusal(409, "match_not_running", "Essa partida já acabou.")
   })
 
@@ -93,14 +103,14 @@ describe("before the account leaves", () => {
     const client = openApp()
     const stay = holdNotices(client)
     expect(await sendBeforeLeaving(client, ACCOUNT_ID)).toBe(0)
-    await settle()
+    await reachNotice()
     return { client, stay }
   }
 
   test("what is refused is told only when the same account is back", async () => {
     await leaveWithRefusal()
-    void sendLeftCommands(openApp("u2"), "u2")
-    await settle()
+    await sendLeftCommands(openApp("u2"), "u2")
+    await turn()
     expect(notices()).toEqual([])
     void sendLeftCommands(openApp(), ACCOUNT_ID)
 
@@ -124,7 +134,7 @@ describe("before the account leaves", () => {
     holdNotices(client)
     showPage(false)
     await sendBeforeLeaving(client, ACCOUNT_ID)
-    await settle()
+    await reachNotice()
 
     expect(notices()).toEqual([])
   })

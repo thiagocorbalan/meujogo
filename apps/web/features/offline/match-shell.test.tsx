@@ -23,6 +23,8 @@ vi.mock("../../lib/auth-client", () => ({ authClient: auth }))
 const NOW = Date.UTC(2031, 0)
 const USER_ID = ACCOUNT.user.id
 const reload = vi.fn()
+/** What is ready gets its turn. */
+const turn = () => new Promise((resolve) => setTimeout(resolve))
 const lost = () => Promise.reject(new TypeError("Failed to fetch"))
 
 beforeEach(() => {
@@ -205,7 +207,9 @@ describe("after somebody else used the device", () => {
   it("an old tab of the same account stays as it is", async () => {
     await open()
     returnToTab()
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    // Asked after the tab asked the same, so by then the tab knows.
+    await act(async () => void (await activeAccount()))
+    await act(turn)
 
     expect(reload).not.toHaveBeenCalled()
     expect(screen.getByLabelText(/^Time Amarelo/)).toBeDefined()

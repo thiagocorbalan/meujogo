@@ -2,6 +2,7 @@ import { IDBFactory } from "fake-indexeddb"
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { toast, toastFailure } from "@meujogo/ui/components/ui/sonner"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
+import { DOUBLE_TAP_MS } from "../../lib/double-tap"
 import { authClient } from "../../lib/auth-client"
 import { renderSignedIn, SESSION } from "../group-shell/testing"
 import { createDeviceCommandQueue, matchesWithCommands } from "../match/adapters/device-command-queue"
@@ -34,6 +35,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.resetAllMocks()
 })
@@ -93,6 +95,7 @@ describe("with something marked that was not sent", () => {
   })
 
   test("the second tap of the one that asked to leave does not answer, and leaving keeps on the device only what waits", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "performance"] })
     await mark(1)
     sent.mockRejectedValue(new TypeError("Failed to fetch"))
     const activeWhenLeaving = vi.fn()
@@ -101,7 +104,7 @@ describe("with something marked that was not sent", () => {
     const question = within(await screen.findByRole("alertdialog"))
     fireEvent.click(question.getByRole("button", { name: "Sair" }))
     expect(signOut).not.toHaveBeenCalled()
-    await act(() => new Promise((resolve) => setTimeout(resolve, 500)))
+    vi.advanceTimersByTime(DOUBLE_TAP_MS)
     fireEvent.click(question.getByRole("button", { name: "Sair" }))
 
     await waitFor(() => expect(activeWhenLeaving).toHaveBeenCalledWith(null))

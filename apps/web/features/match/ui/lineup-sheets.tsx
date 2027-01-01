@@ -49,7 +49,7 @@ function useSquad({ place, accountId, squad: latest, isChosen, unsaved }: SquadO
   const isUnavailable = latest?.isRefused || (reading.error !== null && !isOutOfService(reading.error))
   const offered = isUnavailable ? undefined : latest
   const [shown, setShown] = useState(offered)
-  const isHeld = isChosen && shown
+  const isHeld = isChosen && shown && offered
   if (shown !== offered && !isHeld) setShown(offered)
   return { reading, isRead: shown !== undefined, squad: shown ?? NOBODY }
 }

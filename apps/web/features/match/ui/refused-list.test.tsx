@@ -153,6 +153,19 @@ test("somebody who already came in stays on the field", async () => {
   expect(button("Marcar gol de Gil")).toBeDefined()
 })
 
+test("trying again with somebody chosen goes on with the list that arrives", async () => {
+  const api = await openHeld("Substituir jogador")
+  tap(/Ana$/)
+  api.answer(refusal(403, "forbidden", "Não pode."))
+  const retry = await screen.findByRole("button", { name: "Tentar de novo" })
+  expect(heading("Quem entra?")).toBeNull()
+  api.handlers[attendance] = () => Response.json(attendanceOf({ players: [GIL] }))
+  fireEvent.click(retry)
+
+  await screen.findByRole("heading", { name: "Quem entra?" })
+  expect(offered()).toEqual({ "Na fila": ["Gil"] })
+})
+
 test.each<[string, (api: Api, turn: Promise<void>) => void]>([
   ["cannot be reached", ({ handlers }, turn) => void (handlers[attendance] = () => turn.then(() => Promise.reject(new TypeError("Failed to fetch"))))],
   ["is out of service", ({ handlers }, turn) => void (handlers[attendance] = () => turn.then(() => new Response("", { status: 503 })))],

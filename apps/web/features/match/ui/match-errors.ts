@@ -2,6 +2,7 @@ import type { MatchRefusal } from "@meujogo/engines"
 import { CLOCK_FIELD_TEXTS, EVENT_FIELD_TEXTS, SUBSTITUTION_FIELD_TEXTS } from "@meujogo/shared"
 import { ApiError, isSessionOver } from "../../../lib/api-client"
 import { AccountChangedError, AccountNotConfirmedError } from "../../../lib/account-errors"
+import { NEEDS_INTERNET } from "../../connection/connection-view"
 import { COMMANDS_PENDING } from "../application/command-sender"
 import { CommandRefused, GatewayUnavailable, SignInRequired } from "../application/match-gateway"
 
@@ -26,7 +27,7 @@ export const REFUSAL_TEXTS: Record<MatchRefusal | RefusalOfApi | RefusalOfDevice
   player_not_on_field: "Essa pessoa não estava em campo.",
   assist_not_allowed: "Esse lance não tem assistência.",
   assist_already_set: "Esse gol já tem assistência. Só o admin muda.",
-  unknown_event: "Não encontramos.",
+  unknown_event: "Não encontramos o que você procurou.",
   not_last_event: "Esse não é mais o seu último lance.",
   place_taken: "A vaga já foi ocupada.",
   event_id_taken: EVENT_FIELD_TEXTS.clientEventId,
@@ -37,14 +38,14 @@ export const REFUSAL_TEXTS: Record<MatchRefusal | RefusalOfApi | RefusalOfDevice
   returns_only_for_the_match: SUBSTITUTION_FIELD_TEXTS.typeOfWhoReturns,
   unknown_slot: SUBSTITUTION_FIELD_TEXTS.slot,
   event_not_correctable: "Trocas e lesões não são corrigidas por aqui.",
-  not_found: "Não encontramos.",
+  not_found: "Não encontramos o que você procurou.",
   session_closed: "A sessão já foi encerrada.",
   invalid_transition: "Isso não dá mais para fazer neste jogo.",
   too_many_pauses: "Essa partida já teve pausas demais.",
   too_many_events: "Essa partida já teve lances demais.",
   only_admin_before_time: "Só o admin pode encerrar antes.",
   forbidden: "Você não tem permissão para isso.",
-  [COMMANDS_PENDING]: "Precisa de internet para encerrar.",
+  [COMMANDS_PENDING]: NEEDS_INTERNET,
   voided_event: "Esse lance já foi mexido em outro aparelho.",
 }
 

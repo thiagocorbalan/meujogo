@@ -12,6 +12,8 @@ type TimelineRowProps = VestFill & {
   icon: string
   /** Como "pen", ao lado do texto. */
   mark?: string
+  /** Ainda não chegou ao servidor. */
+  isPending?: boolean
   /** O que ainda dá para fazer com o lance, numa linha embaixo do texto. */
   action?: React.ReactNode
   /** O que aconteceu. */
@@ -23,7 +25,7 @@ type TimelineRowProps = VestFill & {
 }
 
 /** Um lance da partida, para dentro do `ListGroup`. */
-function TimelineRow({ teamName, minute, icon, mark, action, onOpen, openLabel, children, ...vest }: TimelineRowProps) {
+function TimelineRow({ teamName, minute, icon, mark, isPending, action, onOpen, openLabel, children, ...vest }: TimelineRowProps) {
   return (
     <li data-slot="timeline-row" className="group/row relative flex pl-4">
       {onOpen ? (
@@ -56,6 +58,7 @@ function TimelineRow({ teamName, minute, icon, mark, action, onOpen, openLabel, 
             </p>
             <p className="text-[13px] leading-snug font-medium text-muted-foreground">{teamName}</p>
           </div>
+          {isPending ? <Icon path={iconPath("syncing")} title="Ainda não enviado" className="size-5 shrink-0 text-muted-foreground" /> : null}
           <Vest {...vest} size="lg" />
           {onOpen ? <Icon path={iconPath("next")} className="size-5 shrink-0 text-muted-foreground" /> : null}
         </div>

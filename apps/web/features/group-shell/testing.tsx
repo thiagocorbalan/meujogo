@@ -5,6 +5,8 @@ import { Fragment, type ReactNode } from "react"
 import { vi } from "vitest"
 import { ACCESS_QUERY_KEY, createQueryClient } from "../../lib/query-client"
 import { useAccountId } from "../access/access-query"
+import { DeviceAccountContext } from "../access/device-account"
+import { matchDevice } from "../match/ui/match-device"
 
 const API_URL = "http://localhost:5000"
 
@@ -56,6 +58,15 @@ export function OfAccount({ children }: { children: ReactNode }) {
   return <Fragment key={useAccountId()}>{children}</Fragment>
 }
 
+/** What the app gives to every screen. */
+export function InApp({ client, children }: { client: QueryClient; children: ReactNode }) {
+  return (
+    <QueryClientProvider client={client}>
+      <DeviceAccountContext value={matchDevice}>{children}</DeviceAccountContext>
+    </QueryClientProvider>
+  )
+}
+
 let rendered: QueryClient | undefined
 
 export function renderSignedIn(children: ReactNode, { role = "owner" }: { role?: GroupRole } = {}) {
@@ -68,7 +79,7 @@ export function renderSignedIn(children: ReactNode, { role = "owner" }: { role?:
     account: { id: "u1", name: "Rodrigo Ferraz", email: "rodrigo@email.com", image: null },
     groups: groupsAs(role),
   })
-  const inApp = (content: ReactNode) => <QueryClientProvider client={queryClient}>{content}</QueryClientProvider>
+  const inApp = (content: ReactNode) => <InApp client={queryClient}>{content}</InApp>
   const view = render(inApp(children))
   return { ...view, queryClient, rerender: (content: ReactNode) => view.rerender(inApp(content)) }
 }

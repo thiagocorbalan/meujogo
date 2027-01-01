@@ -6,7 +6,9 @@ import { expectChangeNotice, signInOnAnotherTab } from "../../access/test-suppor
 import { SESSION as ACCOUNT } from "../../group-shell/testing"
 import { lineupSinceStart } from "../../lineup/lineup-since-start"
 import { offered } from "../../lineup/testing"
-import { choose, openLineup, openMenu, OUTSIDE, settle, tap } from "./lineup-testing"
+import { attendanceQuery } from "../../sessions/attendance-queries"
+import { attendanceOf } from "../../sessions/test-support"
+import { choose, loseConnection, openHeld, openLineup, openMenu, OUTSIDE, settle, tap } from "./lineup-testing"
 import { button, changeElsewhere, matchWith, PLACE, PLAYERS } from "./testing"
 
 const { KEEPER, ANA, CAIO } = PLAYERS
@@ -69,6 +71,27 @@ test.each([
     })
   )
   expect(sent(api)).not.toHaveProperty("replacementPlayerId")
+})
+
+test("without network, somebody of the list that came with the match takes the goal", async () => {
+  await loseConnection(await openLineup(), auth.getSession)
+  await choose("Trocar goleiro")
+  tap("Time Amarelo")
+  tap(/Kim$/)
+
+  expect(await screen.findByRole("button", { name: /^Marcar gol de Kim/ })).toBeDefined()
+})
+
+test("the list stays as it is once the goal was chosen, whatever the API answers meanwhile", async () => {
+  const { answer, queryClient } = await openHeld("Trocar goleiro")
+  tap("Time Amarelo")
+  const shown = offered()
+  answer(Response.json(attendanceOf({ players: [GIL] })))
+  await waitFor(() =>
+    expect(queryClient.getQueryData(attendanceQuery(PLACE.slug, PLACE.sessionId).queryKey)?.players).toHaveLength(1)
+  )
+
+  expect(offered()).toEqual(shown)
 })
 
 test("an empty goal takes somebody of a team that waits, without anybody to leave it", async () => {
@@ -158,7 +181,7 @@ test("reads nothing before the account is confirmed, even with everybody read be
   await choose("Trocar goleiro")
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" })
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-  auth.getSession.mockRejectedValue(new TypeError("Failed to fetch"))
+  auth.getSession.mockResolvedValue({ data: null, error: { status: 429 } })
   const reads = api.reads().length
   await openMenu()
   fireEvent.click(screen.getByRole("menuitem", { name: "Trocar goleiro" }))

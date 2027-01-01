@@ -18,6 +18,7 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { cn } from "@meujogo/ui/lib/utils"
 import { ApiError, errorText } from "../../lib/api-client"
+import { GROWS_UPWARDS } from "../forms/grows-upwards"
 import { SaveButton } from "../forms/save-button"
 import { ROLE_LABELS } from "../group-shell/roles"
 import { settingsQuery } from "../settings/settings-queries"
@@ -262,13 +263,6 @@ function TransferChoice({ candidates, onChoose }: { candidates: readonly Member[
   )
 }
 
-/**
- * Held by the bottom, so that a text that comes late does not push the buttons from under a finger. With the
- * whole notice it is about in the middle of the screen.
- */
-const GROWS_UPWARDS =
-  "top-auto bottom-(--hold) max-h-[calc(100dvh-var(--hold)-1rem)] translate-y-0 [--hold:max(1rem,calc(50dvh-11rem))] sm:[--hold:max(1rem,calc(50dvh-7.75rem))]"
-
 type ConfirmDialogProps = {
   question: Question
   groupName: string
@@ -288,7 +282,7 @@ function ConfirmDialog({ question, groupName, notice, isOpen, isSaving, error, o
 
   return (
     <AlertDialog open={isOpen} onOpenChange={(open) => (open || isSaving ? undefined : onCancel())}>
-      <AlertDialogContent finalFocus={returnFocus} className={cn("wrap-anywhere", isRemoval && GROWS_UPWARDS)}>
+      <AlertDialogContent finalFocus={returnFocus} className={cn("wrap-anywhere", isRemoval && [GROWS_UPWARDS, "[--half:11rem] sm:[--half:7.75rem]"])}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription render={<div />} className="flex flex-col">

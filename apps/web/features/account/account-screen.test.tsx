@@ -6,7 +6,7 @@ import { readLastGroup, saveLastGroup } from "../access/last-group"
 import { leaveApp } from "../access/leave-app"
 import { SESSION } from "../group-shell/testing"
 import { refusal } from "../players/test-support"
-import { ACCOUNT, accountOf, answer, click, openAccount, question } from "./test-support"
+import { ACCOUNT, accountOf, answer, click, openAccount } from "./test-support"
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), back: vi.fn(), push: vi.fn() }))
 
@@ -120,16 +120,18 @@ describe("CA5: signing out", () => {
     expect(readLastGroup()).toBeNull()
   })
 
-  test("says why it failed inside the question, and works on another try", async () => {
+  test("without a connection, stays and says why, and works on another try", async () => {
     signOut.mockRejectedValueOnce(new TypeError("Failed to fetch"))
     signOut.mockResolvedValueOnce({ data: { success: true }, error: null })
     openAccount()
     await ask()
 
     answer("Sair")
-    expect((await question().findByRole("alert")).textContent).toBe(OFFLINE)
+    expect(await screen.findByText("Precisa de internet para sair da conta.")).toBeDefined()
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
     expect(leaveApp).not.toHaveBeenCalled()
 
+    await ask()
     answer("Sair")
     await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
   })

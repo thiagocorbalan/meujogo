@@ -34,6 +34,7 @@ import { AttributeRating, type AttributeRatingProps, type AttributeValues } from
 import { ChampionHero } from "@meujogo/ui/components/mj/champion-hero"
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ColorPicker } from "@meujogo/ui/components/mj/color-picker"
+import { ConnectionStatus } from "@meujogo/ui/components/mj/connection-status"
 import { DetailList, DetailRow } from "@meujogo/ui/components/mj/detail-list"
 import { DrawBalance, type DrawBalanceProps } from "@meujogo/ui/components/mj/draw-balance"
 import { EloChangeRow } from "@meujogo/ui/components/mj/elo-change-row"
@@ -971,6 +972,16 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
+      <Block title="Conexão" note="Faixa neutra, sem cor viva, com o estado escrito. Com a internet no lugar, ela não aparece.">
+        <Demo>
+          <ConnectionStatus kind="reconnecting">Reconectando…</ConnectionStatus>
+          <ConnectionStatus kind="offline">Sem conexão. O placar volta quando a internet voltar.</ConnectionStatus>
+          <ConnectionStatus kind="offline">Sem conexão. Pode marcar: os lances vão quando a internet voltar.</ConnectionStatus>
+          <ConnectionStatus kind="offline">Sem conexão · 2 lances para enviar</ConnectionStatus>
+          <ConnectionStatus kind="sending">Enviando 2 lances…</ConnectionStatus>
+        </Demo>
+      </Block>
+
       <Block title="Herói" note="Um por tela, raio 20, padrão branco saindo de um canto, o número-chave e no máximo uma ação. O par de resposta é a única exceção; o que vem depois dele é texto.">
         <Demo>
           <div className="mx-auto flex w-full max-w-[358px] flex-col gap-4">
@@ -1478,7 +1489,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Linha do tempo" note="O lance mais novo em cima: minuto em Rajdhani, ícone roxo do tipo, o que aconteceu e o colete do time. O que falta completar fica numa linha embaixo. Com onOpen, o toque na linha abre o lance e ela ganha a seta.">
+      <Block title="Linha do tempo" note="O lance mais novo em cima: minuto em Rajdhani, ícone roxo do tipo, o que aconteceu e o colete do time. O que falta completar fica numa linha embaixo. O lance que ainda não foi enviado leva a nuvem. Com onOpen, o toque na linha abre o lance e ela ganha a seta.">
         <Demo>
           <ListGroup>
             <TimelineRow
@@ -1509,6 +1520,9 @@ export function ScreenPatterns() {
               }
             >
               Gol de Guga
+            </TimelineRow>
+            <TimelineRow color="yellow" teamName="Amarelo" minute="1'" icon={iconPath("goal")} isPending>
+              Gol de Bento
             </TimelineRow>
             <TimelineRow color="red" teamName="Vermelho" icon={iconPath("goal")}>
               Gol contra de Teteu

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react"
-import { useRouter } from "next/navigation"
 import { toast } from "@meujogo/ui/components/ui/sonner"
+import { useNavigation } from "../../navigation/navigation"
 import { nextMatchPath } from "../../sessions/session-paths"
 import type { ReceivedMatch } from "../application/match-gateway"
 import type { MatchPlace } from "./match-queries"
@@ -22,7 +22,7 @@ type MatchEndOptions = {
  * that a correction asked for, because the correction may have been a mistake, and is undone from here.
  */
 export function useMatchEnd({ place: { slug, sessionId }, match, isRead, isOperator, isHeld }: MatchEndOptions) {
-  const router = useRouter()
+  const navigation = useNavigation()
   const path = nextMatchPath(slug, sessionId)
   /** A match that was already over when the screen opened did not end here. */
   const seen = useRef<ReceivedMatch | null>(null)
@@ -45,8 +45,8 @@ export function useMatchEnd({ place: { slug, sessionId }, match, isRead, isOpera
     if (match.status !== "finished") isLeaving.current = false
     if (!isLeaving.current || isHeld) return
     isLeaving.current = false
-    router.replace(path)
-  }, [match, isRead, isOperator, isHeld, router, path])
+    navigation.replace(path)
+  }, [match, isRead, isOperator, isHeld, navigation, path])
 
   return {
     /** Whoever ends the match saw it being played, even if it was not read since the screen opened. */

@@ -64,9 +64,7 @@ describe("a reading that answers late", () => {
   async function holdReading(): Promise<() => void> {
     const { pending, rejected } = device.queue
     let answer = () => {}
-    vi.spyOn(device.queue, "read")
-      .mockResolvedValueOnce({ pending, rejected })
-      .mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve({ pending, rejected }))))
+    vi.spyOn(device.queue, "read").mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve({ pending, rejected }))))
     device.queue.tellOtherTabs()
     await arrive()
     return () => answer()

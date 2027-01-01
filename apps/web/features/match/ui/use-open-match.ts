@@ -6,6 +6,7 @@ import { useSessionLive } from "../../live/use-session-live"
 import { attendanceQuery } from "../../sessions/attendance-queries"
 import { sessionQuery, type TimedSession } from "../../sessions/session-queries"
 import { buildMatchView, type ServerState } from "../application/build-match-view"
+import { eventIdOf } from "../application/command-ids"
 import type { MatchCommands } from "../application/create-match-commands"
 import type { InSession, MatchCapabilities, ReceivedMatch } from "../application/match-gateway"
 import { keptCommands } from "./kept-commands"
@@ -27,6 +28,8 @@ export type OpenMatchView<Capabilities extends MatchCapabilities = MatchCapabili
   sessionStatus: Session["status"] | undefined
   capabilities: Capabilities
   submit: MatchCommands["submit"]
+  /** Of the events that did not get to the server yet. */
+  unsentIds?: ReadonlySet<string | null>
 }
 
 /** The session of the match, read on its own. */
@@ -36,23 +39,25 @@ export type OpenNight = Pick<UseQueryResult<TimedSession | null>, "data" | "erro
  * The match of the screen, `null` when there is none, and the only entry for its commands. Both are read by the same
  * component: a command leaves the list as its answer is stored, and apart one of them would be drawn before the other.
  */
-export function useOpenMatch(place: MatchPlace, accountId: string) {
+export function useOpenMatch(place: MatchPlace, accountId: string, isOperator: boolean) {
   const queryClient = useQueryClient()
   const [commands] = useState(() => keptCommands(queryClient, place, accountId))
   const pending = useSyncExternalStore(commands.subscribe, commands.getPending, commands.getPending)
+  const { unsent } = useSyncExternalStore(commands.subscribe, commands.getOutbox, commands.getOutbox)
   const queueStatus = useSyncExternalStore(commands.subscribe, commands.getQueueStatus, commands.getQueueStatus)
   const { data: match, error, isFetchedAfterMount, refetch } = useQuery(matchQuery(place))
   const night = useQuery(sessionQuery(place.slug, place.sessionId))
   const assistsEnabled = night.data?.config.assistsEnabled
-  // Read by who is about to change somebody.
-  const { data: attendance } = useQuery({ ...attendanceQuery(place.slug, place.sessionId), enabled: false })
+  // Before anybody is changed, because the connection may be gone by then.
+  const canChange = isOperator && match?.status === "in_progress"
+  const { data: attendance } = useQuery({ ...attendanceQuery(place.slug, place.sessionId), enabled: canChange })
   const squad = nightSquadOf(night.data, attendance)
-  useSessionLive(place.slug, place.sessionId, { onReconnected: commands.sendPending })
+  const live = useSessionLive(place.slug, place.sessionId, { onReconnected: () => void commands.sendPending() })
 
   useClockJump(() => void refetch())
 
   // What was given before the app was closed is on the score again, and goes on its way.
-  useEffect(() => commands.sendPending(), [commands])
+  useEffect(() => void commands.sendPending(), [commands])
 
   function viewOf(server: ServerState): OpenMatchView<InSession> {
     return {
@@ -64,12 +69,13 @@ export function useOpenMatch(place: MatchPlace, accountId: string) {
       sessionStatus: night.data?.status,
       capabilities: commands.capabilities,
       submit: commands.submit,
+      unsentIds: new Set(unsent.map(({ command }) => eventIdOf(command))),
     }
   }
 
   function reload(): void {
     void refetch()
-    commands.sendPending()
+    void commands.sendPending()
   }
 
   // Without what is on the device, the score could be wrong.
@@ -77,6 +83,7 @@ export function useOpenMatch(place: MatchPlace, accountId: string) {
   return {
     view: isReading ? undefined : match && viewOf({ match, assistsEnabled, squad }),
     night,
+    live,
     hasFailed: isReading ? queueStatus === "failed" : error !== null,
     reload,
   }

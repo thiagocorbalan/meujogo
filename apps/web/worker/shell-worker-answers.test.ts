@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cacheNameOf, goOffline, installed, MATCH, POLICY, published, type PublishedWorker, SCRIPT, SHELL, tamper } from "./shell-worker-testing"
 
 describe("a file of the build", () => {
@@ -56,6 +56,71 @@ describe("a file of the build", () => {
     worker.caches.open = () => Promise.reject(new Error("blocked"))
 
     expect(await (await worker.ask(SCRIPT))?.text()).toBe("run()")
+  })
+})
+
+describe("opening a match on a slow network", () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }))
+  afterEach(() => vi.useRealTimers())
+  const open = (worker: PublishedWorker, page: Promise<Response>) => {
+    worker.server[MATCH] = () => page
+    return worker.ask(MATCH, { mode: "navigate" })
+  }
+  const later = (answer: () => Response, ms: number) => new Promise<Response>((resolve) => setTimeout(() => resolve(answer()), ms))
+  const never = new Promise<Response>(() => {})
+
+  it("waits 5 s for the page, and then gives the shell", async () => {
+    const worker = await installed()
+    const answered = vi.fn()
+    const opening = open(worker, never)?.then(answered)
+    await vi.advanceTimersByTimeAsync(4_999)
+    expect(answered).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await opening
+
+    expect(await (answered.mock.calls[0]?.[0] as Response).text()).toBe(SHELL)
+  })
+
+  it("gives the page when it comes before that", async () => {
+    const opening = open(await installed(), later(() => new Response("partida"), 4_000))
+    await vi.advanceTimersByTimeAsync(4_000)
+
+    expect(await (await opening)?.text()).toBe("partida")
+  })
+
+  it("waits for as long as it takes when the shell asked for it, once and only for its own address", async () => {
+    const worker = await installed()
+    worker.hear("wait-for-page", MATCH)
+    const other = MATCH.replace("racha", "outro")
+    worker.server[other] = () => never
+    const opening = open(worker, later(() => new Response("partida"), 60_000))
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await (await opening)?.text()).toBe("partida")
+
+    worker.hear("wait-for-page", MATCH)
+    for (const url of [other, MATCH]) {
+      worker.server[url] = () => never
+      const again = worker.ask(url, { mode: "navigate" })
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(await (await again)?.text()).toBe(SHELL)
+    }
+  })
+
+  it("gives the shell when what was waited for fails", async () => {
+    const worker = await installed()
+    worker.hear("wait-for-page", MATCH)
+    goOffline(worker)
+
+    expect(await (await worker.ask(MATCH, { mode: "navigate" }))?.text()).toBe(SHELL)
+  })
+
+  it("goes on waiting for the page when there is no shell to give", async () => {
+    const worker = published()
+    goOffline(worker)
+    const opening = open(worker, later(() => new Response("partida"), 9_000))
+    await vi.advanceTimersByTimeAsync(9_000)
+
+    expect(await (await opening)?.text()).toBe("partida")
   })
 })
 

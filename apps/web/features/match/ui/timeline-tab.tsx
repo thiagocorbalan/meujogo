@@ -17,6 +17,7 @@ import { eventText, isPenaltyGoal, minuteLabel } from "./match-texts"
 
 type TimelineTabProps = {
   match: ReceivedMatch
+  unsentIds?: ReadonlySet<string | null> | undefined
   /** Whether the reader is offered to complete a goal that has no assist. */
   canComplete: (event: MatchEvent) => boolean
   onComplete: (goal: MatchEvent, assistPlayerId: string) => void
@@ -25,7 +26,7 @@ type TimelineTabProps = {
   onAskingAssist: (isAsking: boolean) => void
 }
 
-export function TimelineTab({ match, canComplete, onComplete, canCorrect, onCorrect, onAskingAssist }: TimelineTabProps) {
+export function TimelineTab({ match, unsentIds, canComplete, onComplete, canCorrect, onCorrect, onAskingAssist }: TimelineTabProps) {
   const [goalId, setGoalId] = useState<string | null>(null)
   // The sheet also closes by itself, when the goal is no longer in the match.
   const goal = match.events.find(({ id }) => id === goalId)
@@ -42,6 +43,7 @@ export function TimelineTab({ match, canComplete, onComplete, canCorrect, onCorr
             key={event.id}
             match={match}
             event={event}
+            isPending={unsentIds?.has(event.id) ?? false}
             onAsk={canComplete(event) ? () => setGoalId(event.id) : undefined}
             onCorrect={!isOfLineup(event) && canCorrect(event) ? () => onCorrect(event) : undefined}
           />
@@ -58,9 +60,9 @@ export function TimelineTab({ match, canComplete, onComplete, canCorrect, onCorr
   )
 }
 
-type EventRowProps = { match: ReceivedMatch; event: MatchEvent; onAsk?: () => void; onCorrect?: () => void }
+type EventRowProps = { match: ReceivedMatch; event: MatchEvent; isPending: boolean; onAsk?: () => void; onCorrect?: () => void }
 
-function EventRow({ match, event, onAsk, onCorrect }: EventRowProps) {
+function EventRow({ match, event, isPending, onAsk, onCorrect }: EventRowProps) {
   const [a, b] = teamsOf(match)
   const team = event.teamId === a.id ? a : b
   const text = eventText(match, event)
@@ -72,6 +74,7 @@ function EventRow({ match, event, onAsk, onCorrect }: EventRowProps) {
       teamName={team.name}
       minute={event.minuteS === null ? undefined : minuteLabel(event.minuteS)}
       icon={eventIcon(event)}
+      isPending={isPending}
       mark={isPenaltyGoal(event) ? "pen" : undefined}
       action={
         onAsk ? (

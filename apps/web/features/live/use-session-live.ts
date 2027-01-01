@@ -2,13 +2,13 @@ import { useEffect, useEffectEvent, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { API_URL } from "../../lib/api-url"
 import { ACCESS_QUERY_KEY } from "../../lib/query-client"
+import type { LiveStatus, LostChannel } from "../connection/live-status"
+import { outboxesOf } from "../connection/outboxes"
 import { sessionPathOf } from "../sessions/session-queries"
 import { confirmLiveAccess, confirmLiveAccount } from "./live-access"
 import { allKeys, changedKeys } from "./live-query-keys"
 import { createLiveRefresh } from "./live-refresh"
 import { openSessionStream } from "./session-stream"
-
-export type LiveStatus = "connected" | "reconnecting"
 
 type SessionLiveOptions = {
   onReconnected?: () => void
@@ -32,7 +32,7 @@ export function useSessionLive(
 ): LiveStatus {
   const queryClient = useQueryClient()
   const url = `${API_URL}${sessionPathOf(slug, sessionId)}/events`
-  const [lostUrl, setLostUrl] = useState<string | null>(null)
+  const [lost, setLost] = useState<{ url: string; status: LostChannel } | null>(null)
   const [openings, setOpenings] = useState(0)
   const tellReconnected = useEffectEvent(() => onReconnected?.())
   const tellRead = useEffectEvent(() => onRead?.())
@@ -51,7 +51,7 @@ export function useSessionLive(
       confirmAccount,
       onDenied: () => {
         disconnect()
-        setLostUrl(url)
+        setLost({ url, status: "closed" })
       },
       onRead: () => tellRead(),
     })
@@ -59,12 +59,12 @@ export function useSessionLive(
       createSource: () => new EventSource(url, { withCredentials: true }),
       confirmAccess: ({ isRetry }) => (isRetry ? confirmLiveAccess(queryClient, place, noteSessionOver) : confirmAccount()),
       onReady: ({ isReconnection }) => {
-        setLostUrl(null)
+        setLost(null)
         refresh.resume(allKeys(place))
         if (isReconnection) tellReconnected()
       },
       onUpdate: (update) => refresh.request(changedKeys(place, update)),
-      onLost: () => setLostUrl(url),
+      onLost: (status) => setLost({ url, status }),
     })
 
     function disconnect() {
@@ -78,14 +78,24 @@ export function useSessionLive(
     function wakeWhenSeen() {
       if (document.visibilityState === "visible") wake()
     }
+    const outboxes = outboxesOf(queryClient)
+    let wasHeld = false
+    /** What was held and now goes knows about the connection before the next try of the channel. */
+    function wakeWithOutbox() {
+      const isHeld = outboxes.get(sessionId).state === "held"
+      if (wasHeld && !isHeld) wake()
+      wasHeld = isHeld
+    }
+    const stopFollowing = outboxes.subscribe(sessionId, wakeWithOutbox)
     document.addEventListener("visibilitychange", wakeWhenSeen)
     window.addEventListener("online", wake)
     return () => {
+      stopFollowing()
       document.removeEventListener("visibilitychange", wakeWhenSeen)
       window.removeEventListener("online", wake)
       disconnect()
     }
   }, [queryClient, slug, sessionId, url, staysWhenSessionIsOver, openings])
 
-  return lostUrl === url ? "reconnecting" : "connected"
+  return lost?.url === url ? lost.status : "connected"
 }

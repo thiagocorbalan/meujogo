@@ -338,7 +338,7 @@ describe("two tabs of the same account", () => {
 
     const scores: number[] = []
     other.commands.subscribe(() => scores.push(other.shown.score.a))
-    other.latest = device.matchWith(command, 61)
+    other.gateway.loaded = device.matchWith(command, 61)
     device.gateway.accept(device.matchWith(command, 61))
     await arrive()
     device.queue.tellOtherTabs()

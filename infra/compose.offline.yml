@@ -1,0 +1,9 @@
+# On top of the others: the web as in production, with the worker that opens a match without internet.
+services:
+  web:
+    environment:
+      OFFLINE_SHELL: "on"
+      WEB_CACHE_KEY: ${API_URL:-} ${LOCKFILE_HASH:-} ${CHECKOUT_DIR:-} offline
+    healthcheck:
+      # The whole app is built before the first answer.
+      start_period: 600s

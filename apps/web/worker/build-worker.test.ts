@@ -18,7 +18,9 @@ const PAGE = [
 ].join("")
 
 const BUILD = {
-  "required-server-files.json": JSON.stringify({ config: { env: { OFFLINE_SHELL: "on" } } }),
+  "required-server-files.json": JSON.stringify({
+    config: { env: { OFFLINE_SHELL: "on", API_ORIGIN: "https://api.example", CSP_STYLE_HASHES: "'sha256-aaa='" } },
+  }),
   [HTML]: PAGE,
   "static/media/a-s.p.1.woff2": "font",
   "static/chunks/a.css": "p{}",
@@ -104,6 +106,8 @@ describe("with the shell on", () => {
     const policy = shell?.headers.get("Content-Security-Policy")
 
     expect(policy).toContain(`script-src 'self' 'sha256-${sha256(INLINE)}';`)
+    expect(policy).toContain("style-src 'self' 'sha256-aaa=';")
+    expect(policy).toContain("connect-src https://api.example;")
     expect(policy).not.toContain("unsafe-")
     expect(shell?.headers.get("Content-Type")).toBe("text/html; charset=utf-8")
   })
@@ -137,6 +141,8 @@ describe("the switch", () => {
 
   it("stops the build when Next did not say how it was built", () => {
     expect(() => workerOf(settings({}))).toThrow("OFFLINE_SHELL")
+    expect(() => workerOf(settings({ OFFLINE_SHELL: "yes" }))).toThrow("OFFLINE_SHELL")
+    expect(() => workerOf(settings({ OFFLINE_SHELL: "on", API_ORIGIN: "https://api.example" }))).toThrow("CSP_STYLE_HASHES")
     expect(() => workerOf({ "required-server-files.json": null })).toThrow("required-server-files.json")
   })
 })

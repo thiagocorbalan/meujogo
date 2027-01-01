@@ -1,4 +1,5 @@
 import type { LiveUpdate } from "@meujogo/shared"
+import type { LostChannel } from "../connection/live-status"
 import type { AccessAnswer } from "./live-access"
 import { createRetryWait } from "./retry-wait"
 import { listenToChannel, type EventSourceLike, type SessionChannel } from "./session-channel"
@@ -9,7 +10,8 @@ interface SessionStreamOptions {
   confirmAccess: (opening: { isRetry: boolean }) => Promise<AccessAnswer>
   onReady: (opening: { isReconnection: boolean }) => void
   onUpdate: (update: LiveUpdate) => void
-  onLost: () => void
+  /** Each time that it is another one, until the channel is ready again. */
+  onLost: (lost: LostChannel) => void
 }
 
 export interface SessionStream {
@@ -27,7 +29,7 @@ type State = { name: "confirming" | "waiting" | "closed" } | { name: "open"; cha
 export function openSessionStream(options: SessionStreamOptions): SessionStream {
   const retryWait = createRetryWait(() => void connect())
   let state: State = { name: "confirming" }
-  let isLost = false
+  let lost: LostChannel | null = null
   /**
    * The last channel ended before it was ready. The browser does not tell why, and it can be for too many tries: only
    * a connection that is known to be gone rules that out.
@@ -38,7 +40,7 @@ export function openSessionStream(options: SessionStreamOptions): SessionStream 
 
   async function connect(): Promise<void> {
     state = { name: "confirming" }
-    const answer = await options.confirmAccess({ isRetry: isLost })
+    const answer = await options.confirmAccess({ isRetry: lost !== null })
     if (isClosed()) return
     if (answer === "denied") return giveUp()
     if (answer === "allowed") {
@@ -46,7 +48,7 @@ export function openSessionStream(options: SessionStreamOptions): SessionStream 
       return
     }
     if (answer === "unreachable") isRefused = false
-    retryLater()
+    retryLater(answer === "unreachable" ? "offline" : "reconnecting")
   }
 
   function listen(): SessionChannel {
@@ -54,8 +56,8 @@ export function openSessionStream(options: SessionStreamOptions): SessionStream 
     return listenToChannel({
       source: options.createSource(),
       onReady: () => {
-        const isReconnection = isLost
-        isLost = false
+        const isReconnection = lost !== null
+        lost = null
         isRefused = false
         hasOpened = true
         options.onReady({ isReconnection })
@@ -64,26 +66,26 @@ export function openSessionStream(options: SessionStreamOptions): SessionStream 
       onUpdate: options.onUpdate,
       onEnd: () => {
         isRefused = !hasOpened
-        retryLater()
+        retryLater("reconnecting")
       },
     })
   }
 
-  function retryLater(): void {
+  function retryLater(reason: LostChannel): void {
     state = { name: "waiting" }
     retryWait.start()
-    noteLost()
+    noteLost(reason)
   }
 
   function giveUp(): void {
     close()
-    noteLost()
+    noteLost("closed")
   }
 
-  function noteLost(): void {
-    if (isLost) return
-    isLost = true
-    options.onLost()
+  function noteLost(reason: LostChannel): void {
+    if (lost === reason) return
+    lost = reason
+    options.onLost(reason)
   }
 
   function wake(): void {

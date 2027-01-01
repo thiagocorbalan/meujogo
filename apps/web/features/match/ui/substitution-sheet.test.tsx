@@ -6,8 +6,9 @@ import { expectChangeNotice, signInOnAnotherTab } from "../../access/test-suppor
 import { SESSION as ACCOUNT } from "../../group-shell/testing"
 import { offered } from "../../lineup/testing"
 import { refusal } from "../../players/test-support"
-import { changeAccess } from "../../sessions/test-support"
-import { choose, openLineup, openMenu, OUTSIDE, settle, tap } from "./lineup-testing"
+import { attendanceQuery } from "../../sessions/attendance-queries"
+import { attendanceOf, changeAccess } from "../../sessions/test-support"
+import { choose, loseConnection, openHeld, openLineup, openMenu, readList, OUTSIDE, settle, tap } from "./lineup-testing"
 import { button, changeElsewhere, ENDED, matchWith, PLACE, PLAYERS, ROUTES, startMatch } from "./testing"
 
 const { KEEPER, ANA } = PLAYERS
@@ -35,6 +36,9 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+type Api = Awaited<ReturnType<typeof openLineup>>
+const playersOf = (queryClient: Api["queryClient"]) =>
+  queryClient.getQueryData(attendanceQuery(PLACE.slug, PLACE.sessionId).queryKey)?.players.map(({ id }) => id)
 const sent = (api: { writes: () => { body: unknown }[] }) => api.writes()[0]?.body as SubstituteInMatchRequest
 const heading = (name: string) => screen.queryByRole("heading", { name })
 
@@ -60,6 +64,69 @@ test.each([
   await screen.findByText(`${entering.name} entrou no lugar de Ana.`)
   expect(button(`Marcar gol de ${entering.name}`)).toBeDefined()
   await waitFor(() => expect(sent(api)).toMatchObject({ outPlayerId: ANA.id, inPlayerId: entering.id, ...expected }))
+})
+
+test("without network, somebody of the list that came with the match comes in", async () => {
+  await loseConnection(await openLineup(), auth.getSession)
+  await choose("Substituir jogador")
+  tap(/Ana$/)
+  tap(/Gil$/)
+  tap("Cansaço")
+  tap("Temporária")
+  tap("Substituir")
+
+  expect(await screen.findByRole("button", { name: "Marcar gol de Gil" })).toBeDefined()
+})
+
+describe("the list that came with the match", () => {
+  const { attendance } = ROUTES
+
+  test.each([
+    ["does not say in time who is signed in", () => auth.getSession.mockRejectedValue(new DOMException("too long", "TimeoutError"))],
+    ["fails to say who is signed in", () => auth.getSession.mockResolvedValue({ data: null, error: { status: 502 } })],
+    ["fails to read it again", ({ handlers }: Api) => void (handlers[attendance] = () => new Response("", { status: 503 }))],
+    ["does not read it again in time", ({ handlers }: Api) => void (handlers[attendance] = () => Promise.reject(new DOMException("too long", "TimeoutError")))],
+  ])("is used when the API %s", async (_, change) => {
+    const api = await openLineup()
+    await readList(api)
+    change(api)
+    await openMenu()
+    fireEvent.click(screen.getByRole("menuitem", { name: "Substituir jogador" }))
+
+    expect(await screen.findByRole("heading", { name: "Quem sai?" })).toBeDefined()
+  })
+
+  test("shows up while the API says nothing, and gives way to the one that arrives", async () => {
+    const { answer, queryClient } = await openHeld("Substituir jogador")
+    expect(screen.queryByRole("status", { name: "Carregando os jogadores" })).toBeNull()
+    answer(Response.json(attendanceOf({ players: [GIL] })))
+    await waitFor(() => expect(playersOf(queryClient)).toEqual([GIL.id]))
+    tap(/Ana$/)
+
+    expect(offered()).toEqual({ "Na fila": ["Gil"] })
+  })
+
+  test("stays as it is once somebody was chosen, until the choice starts over", async () => {
+    const { answer, queryClient } = await openHeld("Substituir jogador")
+    tap(/Ana$/)
+    const shown = offered()
+    answer(Response.json(attendanceOf({ players: [GIL] })))
+    await waitFor(() => expect(playersOf(queryClient)).toEqual([GIL.id]))
+    expect(offered()).toEqual(shown)
+    tap("Voltar")
+    tap(/Ana$/)
+
+    expect(offered()).toEqual({ "Na fila": ["Gil"] })
+  })
+})
+
+test("without network and without the list, says that it could not be read", async () => {
+  const api = await openLineup()
+  api.handlers[ROUTES.attendance] = () => Promise.reject(new TypeError("Failed to fetch"))
+  await openMenu()
+  fireEvent.click(screen.getByRole("menuitem", { name: "Substituir jogador" }))
+
+  expect(await screen.findByText("Sem conexão. Tenta de novo em instantes.", {})).toBeDefined()
 })
 
 describe("an injury", () => {

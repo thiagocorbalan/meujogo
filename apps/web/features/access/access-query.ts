@@ -17,12 +17,17 @@ export const accessQuery = queryOptions({
   ...apiQueryDefaults,
 })
 
+/** Older than any answer of the API. */
+const RESTORED_AT = 0
+
 export function useAccess() {
   const query = useQuery(accessQuery)
   const access: Access = query.data ?? { status: query.isError ? "error" : "loading" }
   return {
     access,
     updatedAt: query.dataUpdatedAt,
+    /** The API has already said who it is, in this document. */
+    isConfirmed: query.dataUpdatedAt > RESTORED_AT,
     hasFailed: query.errorUpdateCount > 0,
     isReloading: query.isFetching,
     reload: () => void query.refetch(),
@@ -71,8 +76,14 @@ function dropDataOfOthers(client: QueryClient, accountId: string): void {
  * Before a write: the cookie is of whoever signed in last, on any tab, and would sign what another person
  * filled in. An answer without an account does not tell whose cookie it is, so it counts as a session over.
  * In a mutation, `unsaved` goes to the notice that the account changed. It is `null` when there is none to give.
+ * `onOther` runs as soon as the session is known not to be of the account, before the access is read again.
  */
-export async function confirmAccount(client: QueryClient, accountId: string, unsaved: string | null): Promise<void> {
+export async function confirmAccount(
+  client: QueryClient,
+  accountId: string,
+  unsaved: string | null,
+  onOther?: () => Promise<void>
+): Promise<void> {
   let current: string | null
   try {
     current = await readSessionAccountId()
@@ -80,6 +91,7 @@ export async function confirmAccount(client: QueryClient, accountId: string, uns
     throw new AccountNotConfirmedError(error)
   }
   if (current === accountId) return
+  await onOther?.()
   // With the code of the API, because an error without one counts as a write that may have worked.
   if (current === null) throw new ApiError(401, "unauthenticated")
   await client.invalidateQueries({ queryKey: accessQuery.queryKey })
@@ -105,6 +117,19 @@ export function signedInAccount(client: QueryClient): Account | null {
   return access?.status === "signed_in" ? access.account : null
 }
 
+/** What the list of this account says, while it is the one signed in. */
+export function groupsOf(client: QueryClient, accountId: string): GroupSummary[] {
+  const access = client.getQueryData(accessQuery.queryKey)
+  return access?.status === "signed_in" && access.account.id === accountId ? access.groups : []
+}
+
+/** With no network, who the device knows that is signed in. It counts as old, so the API is asked at once. */
+export function restoreAccess(client: QueryClient, accountId: string, group: GroupSummary): void {
+  const account = { id: accountId, name: "", email: "", image: null }
+  client.setQueryData(accessQuery.queryKey, { status: "signed_in", account, groups: [group] }, { updatedAt: RESTORED_AT })
+  dataOwners.set(client, accountId)
+}
+
 /** Of the account of the screen, for the writes that it asks for. */
 export function useAccountId(): string {
   const { access } = useAccess()
@@ -118,7 +143,7 @@ export async function checkAccountChange(client: QueryClient): Promise<void> {
 }
 
 async function readSessionAccountId(): Promise<string | null> {
-  const { data, error } = await authClient.getSession()
+  const { data, error } = await reach(() => authClient.getSession())
   if (error && error.status !== 401) throw new ApiError(error.status, error.code, error.message)
   return data ? data.user.id : null
 }

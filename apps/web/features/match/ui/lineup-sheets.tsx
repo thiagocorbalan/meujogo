@@ -2,6 +2,7 @@ import { useState } from "react"
 import { originOf, teamDefendedBy } from "@meujogo/engines"
 import type { AttendancePlayer } from "@meujogo/shared"
 import type { PickerSection } from "@meujogo/ui/components/mj/player-picker"
+import { isOutOfService } from "../../../lib/api-client"
 import { QuestionSheet } from "../../forms/question-sheet"
 import { goalOptions } from "../../lineup/goal-options"
 import { GoalkeeperSteps, goalkeeperStepOf, type GoalkeeperDraft, type GoalOption } from "../../lineup/goalkeeper-steps"
@@ -34,18 +35,30 @@ type LineupSheetProps = {
   finalFocus: () => HTMLElement | null
 }
 
-function useReading({ place, accountId }: Pick<LineupSheetProps, "place" | "accountId">, unsaved: string) {
-  return useSquadReading({ slug: place.slug, sessionId: place.sessionId, accountId, unsaved })
+const NOBODY: NightSquad = { goalkeeperMode: "none", fieldPlayersPerTeam: 0, players: [] }
+
+type SquadOptions = Pick<LineupSheetProps, "place" | "accountId" | "squad"> & {
+  /** From then on the list stays as it is, so that nobody moves or goes away under the finger. */
+  isChosen: boolean
+  unsaved: string
 }
 
-const NOBODY: NightSquad = { goalkeeperMode: "none", fieldPlayersPerTeam: 0, players: [] }
+/** As it came with the match until it is read again, unless the API refuses it. */
+function useSquad({ place, accountId, squad: latest, isChosen, unsaved }: SquadOptions) {
+  const reading = useSquadReading({ slug: place.slug, sessionId: place.sessionId, accountId, unsaved })
+  const isUnavailable = latest?.isRefused || (reading.error !== null && !isOutOfService(reading.error))
+  const offered = isUnavailable ? undefined : latest
+  const [shown, setShown] = useState(offered)
+  const isHeld = isChosen && shown && offered
+  if (shown !== offered && !isHeld) setShown(offered)
+  return { reading, isRead: shown !== undefined, squad: shown ?? NOBODY }
+}
 
 /** Mounted again each time that it opens. */
 export function SubstitutionSheet({ place, accountId, squad: known, isOpen, match, teams, onChange, onClose, finalFocus }: LineupSheetProps) {
-  const reading = useReading({ place, accountId }, "Ninguém foi substituído.")
-  const isRead = known !== undefined && reading.players !== undefined
-  const squad = known ?? NOBODY
   const [draft, setDraft] = useState(NO_EXCHANGE)
+  const isChosen = draft.outPlayerId !== undefined
+  const { reading, isRead, squad } = useSquad({ place, accountId, squad: known, isChosen, unsaved: "Ninguém foi substituído." })
   const typesFor = (outPlayerId: string, inPlayerId: string): ChangeType[] =>
     (["temporary", "permanent"] as const).filter((type) =>
       isAccepted({ match, squad }, intentOf({ outPlayerId, inPlayerId, reason: "none", type }))
@@ -94,10 +107,9 @@ function intentOf({ outPlayerId, inPlayerId, reason, type }: Exchange): LineupIn
 
 /** Mounted again each time that it opens. */
 export function GoalkeeperSheet({ place, accountId, squad: known, isOpen, match, teams, onChange, onClose, finalFocus }: LineupSheetProps) {
-  const reading = useReading({ place, accountId }, "O goleiro não mudou.")
-  const isRead = known !== undefined && reading.players !== undefined
-  const squad = known ?? NOBODY
   const [draft, setDraft] = useState<GoalkeeperDraft>({})
+  const isChosen = draft.goalKey !== undefined
+  const { reading, isRead, squad } = useSquad({ place, accountId, squad: known, isChosen, unsaved: "O goleiro não mudou." })
   const change = (goal: GoalOption, inPlayerId: string, replacementPlayerId?: string): LineupIntent => ({
     type: "goalkeeper_change",
     slot: goal.slot,

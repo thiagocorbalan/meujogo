@@ -7,6 +7,7 @@ const SHARED_MODULES = [
   "lib/account-errors",
   "lib/api-client",
   "lib/double-tap",
+  "lib/sending-state",
   "lib/server-clock",
   "features/lineup/lineup-since-start",
   "features/lineup/squad",
@@ -48,7 +49,7 @@ const BROWSER_GLOBALS = [
 ]
 
 /** The only one that knows the storage of the device, and so what is kept there and for whom. */
-const DEVICE_STORAGE = "features/match/adapters/device-command-queue"
+const DEVICE_STORAGE = "features/match/adapters/device-storage"
 const STORAGE_GLOBAL = "indexedDB"
 
 function moduleOf(file) {
@@ -177,8 +178,8 @@ const dependencyDirection = {
 const deviceStorage = {
   meta: {
     type: "problem",
-    docs: { description: "Only the queue of the device opens its database." },
-    messages: { storage: "Only the queue of the device can use indexedDB: ask it through its port." },
+    docs: { description: "Only one file opens the database of the device." },
+    messages: { storage: "Only the storage of the device can use indexedDB: ask what is kept through who keeps it." },
     schema: [],
   },
   create(context) {

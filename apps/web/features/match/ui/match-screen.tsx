@@ -7,6 +7,8 @@ import type { GroupSummary } from "@meujogo/shared"
 import { ImmersiveBlock } from "@meujogo/ui/components/mj/header"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
+import type { LiveStatus } from "../../connection/live-status"
+import { useConnection } from "../../connection/use-connection"
 import { DetailScreen } from "../../group-shell/detail-screen"
 import { LoadError } from "../../group-shell/load-error"
 import { useCurrentGroup } from "../../group-shell/use-current-group"
@@ -34,12 +36,12 @@ export function MatchScreen() {
 
 type OpenMatchProps = { place: MatchPlace; group: GroupSummary; accountId: string }
 
-function OpenMatch({ place, group, accountId }: OpenMatchProps) {
+export function OpenMatch({ place, group, accountId }: OpenMatchProps) {
   const { slug, sessionId } = place
-  const { view, night, hasFailed, reload } = useOpenMatch(place, accountId)
+  const { view, night, live, hasFailed, reload } = useOpenMatch(place, accountId, isOperatorRole(group.role))
   const gamePath = sessionPath(slug, sessionId)
 
-  if (view) return <SessionMatch place={place} group={group} accountId={accountId} view={view} night={night} />
+  if (view) return <SessionMatch place={place} group={group} accountId={accountId} view={view} night={night} live={live} />
   if (view === undefined && !hasFailed) {
     return <MatchLoading header={<MatchHeader groupName={group.name} parentPath={gamePath} session={night.data} />} />
   }
@@ -50,12 +52,13 @@ function OpenMatch({ place, group, accountId }: OpenMatchProps) {
   )
 }
 
-type SessionMatchProps = OpenMatchProps & { view: OpenMatchView<InSession>; night: OpenNight }
+type SessionMatchProps = OpenMatchProps & { view: OpenMatchView<InSession>; night: OpenNight; live: LiveStatus }
 
 /** With what the end of a match does in its session. */
-function SessionMatch({ place, group, accountId, view, night }: SessionMatchProps) {
+function SessionMatch({ place, group, accountId, view, night, live }: SessionMatchProps) {
   const { confirmed, isRead } = view
   const isOperator = isOperatorRole(group.role)
+  const connection = useConnection({ sessionId: place.sessionId, live, canMark: isOperator && view.match.status === "in_progress" })
   const gamePath = sessionPath(place.slug, place.sessionId)
   const [isHeld, setIsHeld] = useState(false)
   const tiebreakRef = useRef<HTMLDivElement>(null)
@@ -67,12 +70,12 @@ function SessionMatch({ place, group, accountId, view, night }: SessionMatchProp
       group={group}
       view={view}
       parentPath={gamePath}
-      source={{ place, accountId, night }}
+      source={{ place, accountId, night, connection }}
       onHold={setIsHeld}
       onFinish={noteEnding}
       outcomeRef={tiebreakRef}
       outcome={
-        <Link href={gamePath} replace className={buttonVariants()}>
+        <Link href={gamePath} replace prefetch={false} className={buttonVariants()}>
           Abrir o jogo
         </Link>
       }
@@ -83,6 +86,7 @@ function SessionMatch({ place, group, accountId, view, night }: SessionMatchProp
           accountId={accountId}
           match={confirmed}
           isOpen={view.match.status === "awaiting_tiebreak" && !isHeld}
+          blockedReason={connection.closingBlock}
           popupRef={tiebreakRef}
         />
       ) : null}

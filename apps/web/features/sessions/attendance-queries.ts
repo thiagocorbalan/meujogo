@@ -11,12 +11,13 @@ import {
   useMutationState,
   useQuery,
   useQueryClient,
+  type Query,
   type QueryClient,
 } from "@tanstack/react-query"
 import { apiGet, apiWrite, codeOf, errorText, isSessionOver, ApiError } from "../../lib/api-client"
 import { AccountChangedError } from "../../lib/account-errors"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
-import { confirmAccount, isAnotherSignedIn, isStillSignedIn } from "../access/access-query"
+import { confirmAccount, isAnotherSignedIn, isStillSignedIn, signedInAccount } from "../access/access-query"
 import { isNotFound } from "../group-shell/group-queries"
 import { displayName } from "../players/player-names"
 import { refreshPlayers } from "../players/player-queries"
@@ -31,20 +32,57 @@ type SignedWrite = AttendanceWrite & { sender: string }
 /** Apart from the key of the sessions, because marking somebody does not hold what is done with the game. */
 const writesKey = (slug: string, id: string) => ["groups", slug, "attendance-writes", id] as const
 
+/** As the API gave it, until it refuses to give it again. */
+export type AttendanceList = AttendanceResponse & {
+  /** From then on it only names who already came in, and nobody else is offered. */
+  isRefused?: true
+}
+
 export function attendanceQuery(slug: string, id: string) {
   return queryOptions({
     queryKey: attendanceKey(slug, id),
-    queryFn: async ({ client }) => {
+    queryFn: async ({ client }): Promise<AttendanceList> => {
+      const list = listIn(client, slug, id)
       try {
+        const account = signedInAccount(client)
+        // What the API gives to somebody else does not give it back.
+        if (list?.state.data?.isRefused && account) await confirmAccount(client, account.id, null)
         return await apiGet(`${sessionPathOf(slug, id)}/attendance`, attendanceResponseSchema)
       } catch (error) {
         if (isNotFound(error)) void client.invalidateQueries({ queryKey: sessionQuery(slug, id).queryKey })
+        if (isRefusal(error)) refuseList(list, error)
         throw error
       }
     },
     ...apiQueryDefaults,
     // The others answer all the time.
     staleTime: 0,
+  })
+}
+
+function listIn(client: QueryClient, slug: string, id: string): Query<AttendanceList> | undefined {
+  return client.getQueryCache().find<AttendanceList>({ queryKey: attendanceKey(slug, id), exact: true })
+}
+
+/** The list is not for who asked. */
+export function isRefusal(error: unknown): error is Error {
+  return error instanceof AccountChangedError || (error instanceof ApiError && [401, 403, 404].includes(error.status))
+}
+
+/** Also without a list on this page, because the device can have one. */
+function refuseList(list: Query<AttendanceList> | undefined, error: Error): void {
+  const data = list?.state.data
+  list?.setState({ data: data && { ...data, isRefused: true }, error, status: "error" })
+}
+
+/** Before the list is read for `accountId`, who loses the one on this page when the session is no longer theirs. */
+export function confirmReader(client: QueryClient, { slug, sessionId }: { slug: string; sessionId: string }, accountId: string, unsaved: string): Promise<void> {
+  return confirmAccount(client, accountId, unsaved, async () => {
+    // Canceling would stop what the next account is reading.
+    if (!isStillSignedIn(client, accountId)) return
+    const list = listIn(client, slug, sessionId)
+    await list?.cancel({ revert: true })
+    refuseList(list, new AccountChangedError(null))
   })
 }
 

@@ -71,10 +71,12 @@ describe.each([
 
 describe("what is on the device", () => {
   test("is still there for the app opened again, as it was given", async () => {
+    const ofGame = given(goal, { gameStartsAt: "2026-11-10T23:00:00.000Z" })
+    await createDeviceCommandQueue(OWNER).append(ofGame)
     await createDeviceCommandQueue(OWNER).append(given())
     const { pending } = await createDeviceCommandQueue(OWNER).read()
 
-    expect(pending).toMatchObject([given()])
+    expect(pending).toEqual([{ ...ofGame, key: 1 }, { ...given(), key: 2 }])
   })
 
   test.each<[string, Partial<QueueOwner>]>([
@@ -114,16 +116,56 @@ describe("what is on the device", () => {
   })
 
   test.each<[string, object]>([
-    ["without its command", { command: undefined }],
-    ["with a command of another version", { command: { type: "red_card", playerId: PLAYERS.ANA } }],
-    ["with something else in it", { email: "ana@email.com" }],
-  ])("%s is thrown away, and the others stay", async (_, fields) => {
+    ["without the time of the tap", { givenAtWallMs: undefined }],
+    ["with an e-mail for its account", { accountId: "ana@email.com" }],
+    ["without a match that can be one", { matchId: "" }],
+  ])("one %s is thrown away, and the others stay", async (_, fields) => {
     const queue = createDeviceCommandQueue(OWNER)
     const one = await queue.append(given())
     await store({ ...OWNER, ...given(), refusalCode: null, ...fields })
+    await matchesWithCommands("u1", NOW)
 
     expect(await queue.read()).toEqual({ pending: [one], rejected: [] })
     expect(await stored()).toHaveLength(1)
+  })
+
+  test("a day of the game that cannot be read does not take the command along", async () => {
+    const queue = createDeviceCommandQueue(OWNER)
+    await queue.read()
+    await store({ ...OWNER, ...given(), refusalCode: null, gameStartsAt: "terça" })
+
+    expect((await queue.read()).pending).toEqual([{ ...given(), key: 1 }])
+  })
+
+  test.each<[string, object]>([
+    ["a kind", { command: { type: "red_card", playerId: PLAYERS.ANA } }],
+    ["a command", { command: undefined }],
+    ["a value", { command: { ...goal, isPenalty: "maybe" } }],
+  ])("with %s that this version does not know, stays for 7 days without being used", async (_, fields) => {
+    const queue = createDeviceCommandQueue(OWNER)
+    await queue.read()
+    await store({ ...OWNER, ...given(), refusalCode: null, ...fields })
+    expect(await matchesWithCommands("u1", NOW)).toEqual([])
+    expect(await queue.read()).toEqual({ pending: [], rejected: [] })
+    expect(await stored()).toMatchObject([fields])
+    await matchesWithCommands("u1", NOW + 8 * DAY_MS)
+
+    expect(await stored()).toEqual([])
+  })
+
+  test("what a newer version of the app kept with more in it is used without that, and stays there as it was", async () => {
+    const newer = { ...OWNER, ...given({ ...goal, mood: "happy" } as MatchCommand), refusalCode: null, weather: "rain" }
+    const queue = createDeviceCommandQueue(OWNER)
+    await queue.read()
+    await store(newer)
+    const { pending } = await queue.read()
+    expect(pending).toEqual([{ ...given(), key: 1 }])
+    expect(await matchesWithCommands("u1", NOW)).toEqual([OWNER])
+    expect(await stored()).toEqual([{ ...newer, key: 1 }])
+    await queue.reject(1, "not_found", [])
+
+    expect((await queue.read()).rejected).toEqual([{ ...given(), key: 1, code: "not_found" }])
+    expect(await stored()).toEqual([{ ...newer, key: 1, refusalCode: "not_found" }])
   })
 
   test("tells which matches of the account still have something, and forgets what is over 7 days old", async () => {
@@ -262,7 +304,7 @@ describe("a device that does not help", () => {
     const one = await queue.append(given())
 
     expect(await queue.read()).toEqual({ pending: [one], rejected: [] })
-    expect(await matchesWithCommands("u1", NOW)).toEqual([])
+    await expect(matchesWithCommands("u1", NOW)).rejects.toThrow()
   })
 
   test("and has a storage without the place of the commands keeps them in memory", async () => {
@@ -273,7 +315,7 @@ describe("a device that does not help", () => {
     const one = await queue.append(given())
 
     expect(await queue.read()).toEqual({ pending: [one], rejected: [] })
-    expect(await matchesWithCommands("u1", NOW)).toEqual([])
+    await expect(matchesWithCommands("u1", NOW)).rejects.toThrow()
   })
 
   test("and never opens its storage keeps them in memory after 3 s", async () => {

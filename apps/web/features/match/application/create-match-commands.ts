@@ -6,7 +6,7 @@ import type { GivenCommand } from "./command-queue"
 import { COMMANDS_PENDING, createCommandSender, type CommandSenderOptions } from "./command-sender"
 import type { Correction } from "./doubtful-commands"
 import { AnswerLost, CommandRefused, type GatewayCommand, type MatchCapabilities, type MatchGateway, type ReceivedMatch } from "./match-gateway"
-import type { QueueStatus, Settlement } from "./queue-view"
+import type { Outbox, QueueStatus, Settlement } from "./queue-view"
 import { stateOf } from "./match-state"
 
 /** How long a second tap for the same player is taken as the same one. */
@@ -44,10 +44,11 @@ export type MatchCommands<Capabilities extends MatchCapabilities = MatchCapabili
   capabilities: Capabilities
   /** The only way in for whatever changes the match. */
   submit: (intent: MatchIntent, asker?: Asker) => Submission
-  /** Tries now to send what was given before, also before the app was closed. */
-  sendPending: () => void
+  /** Tries now to send what was given before, also before the app was closed. Over once it was tried, whatever came out of it. */
+  sendPending: () => Promise<void>
   /** Given and without an answer yet, in order. */
   getPending: () => readonly GivenCommand[]
+  getOutbox: () => Outbox
   /** Until it is `ready`, nothing is taken, and `sendPending` reads again what failed to be read. */
   getQueueStatus: () => QueueStatus
   subscribe: (onChange: () => void) => () => void
@@ -76,7 +77,7 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
     const command = { type: "finish" } as const
     if (sender.hasUnsent()) {
       // Whatever holds them is told again, and it may be that the person has to sign in.
-      sender.send()
+      void sender.send()
       return refuse(command, COMMANDS_PENDING, asker)
     }
     const settled = sender.finish().then((settlement) => {
@@ -107,7 +108,7 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
       const recorded = recordedMatch(server, before)
       const givenAtMs = serverTimeAt(answer, moment)
       const command = commandOf(intent, { match: recorded, atMs: givenAtMs, clientEventId, squad: server.squad })
-      return { recorded, given: command && { command, givenAtMs, givenAtWallMs: moment.wallMs } }
+      return { recorded, given: command && { command, givenAtMs, givenAtWallMs: moment.wallMs, gameStartsAt: server.gameStartsAt } }
     }
     const { recorded, given } = commandBy(server.match, pending)
     if (!given) return IGNORED
@@ -132,6 +133,7 @@ export function createMatchCommands<Capabilities extends MatchCapabilities>(
     submit,
     sendPending: sender.send,
     getPending: sender.getPending,
+    getOutbox: sender.getOutbox,
     getQueueStatus: sender.getStatus,
     close: sender.close,
     subscribe: sender.subscribe,

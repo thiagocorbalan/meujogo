@@ -3,21 +3,22 @@ import { AccountChangedError } from "../../../lib/account-errors"
 import { warnAccountChanged } from "../../../lib/account-notice"
 import { deviceMoment } from "../../../lib/device-clock"
 import { isStillSignedIn } from "../../access/access-query"
+import { outboxesOf } from "../../connection/outboxes"
 import { attendanceQuery } from "../../sessions/attendance-queries"
 import { refreshAfterRefusal, sessionQuery } from "../../sessions/session-queries"
 import { createDeviceCommandQueue, matchesWithCommands } from "../adapters/device-command-queue"
-import type { ServerState } from "../application/build-match-view"
+import { buildMatchView, type ServerState } from "../application/build-match-view"
 import { EXPIRED } from "../application/command-sender"
 import { createMatchCommands, type FailedCommand, type MatchCommands } from "../application/create-match-commands"
-import { CommandRefused, type InSession } from "../application/match-gateway"
+import { CommandRefused, GatewayUnavailable, type InSession, type ReceivedMatch } from "../application/match-gateway"
 import type { Rejection } from "../application/refused-commands"
 import { tellFailure } from "./failure-notice"
-import { allKept, keptOf } from "./kept-of"
+import { allKept, foundOf, keptOf } from "./kept-of"
 import { toAppError } from "./match-errors"
 import { matchGateway, matchQuery, rereadMatch, storeMatch, type MatchPlace } from "./match-queries"
 import { UNFINISHED_TEXT } from "./match-texts"
 import { nightSquadOf } from "./night-squad"
-import { tellEmptied, tellNotKept, tellRejection, tellStop } from "./queue-notices"
+import { tellEmptied, tellExpired, tellNotKept, tellRejection, tellStop } from "./queue-notices"
 
 const KEY = "match-commands"
 /** Of an undo, when the match changed since the one on the screen: only the match of now says who did it. */
@@ -25,20 +26,76 @@ const UNDO_REFUSALS: readonly string[] = ["not_last_event", "place_taken"]
 
 /** The commands of a match, with what is on its way. */
 export function keptCommands(queryClient: QueryClient, place: MatchPlace, accountId: string): MatchCommands<InSession> {
+  const outboxes = outboxesOf(queryClient)
   return keptOf(
     queryClient,
     { kind: KEY, place, accountId },
-    (isKept) => commandsOf(queryClient, place, accountId, isKept),
-    (commands) => commands.close()
+    (isKept) => {
+      const commands = commandsOf(queryClient, place, accountId, isKept)
+      commands.subscribe(() => {
+        const { unsent, state } = commands.getOutbox()
+        outboxes.set(place, { count: unsent.length, state })
+      })
+      return commands
+    },
+    (commands) => {
+      commands.close()
+      outboxes.remove(place)
+    }
   )
+}
+
+/** Everybody that the match names, with who came in by what has no answer yet. */
+export function peopleOf(queryClient: QueryClient, place: MatchPlace, accountId: string, server: ServerState): ReceivedMatch["people"] {
+  const commands = foundOf<MatchCommands>(queryClient, { kind: KEY, place, accountId })
+  return buildMatchView(server, commands?.getPending() ?? []).people
 }
 
 /** Sends what the account left on this device in any match, whatever the screen that is open. */
 export async function sendLeftCommands(queryClient: QueryClient, accountId: string): Promise<void> {
+  const open = () => openLeft(queryClient, accountId)
+  // With no answer from the device, there are still the matches that this page opened.
+  await open().catch(open).catch(() => {})
+  await Promise.all(allKept<MatchCommands>(queryClient, KEY, accountId).map((commands) => commands.sendPending()))
+}
+
+async function openLeft(queryClient: QueryClient, accountId: string): Promise<void> {
   const places = await matchesWithCommands(accountId, Date.now())
   if (!isStillSignedIn(queryClient, accountId)) return
   for (const { slug, sessionId, matchId } of places) keptCommands(queryClient, { slug, sessionId, matchId }, accountId)
-  for (const commands of allKept<MatchCommands>(queryClient, KEY, accountId)) commands.sendPending()
+}
+
+/** How long who is leaving waits for what they marked. */
+const LEAVING_LIMIT_MS = 5_000
+
+/** Tries to send what the account left, before it signs out. Tells how many are known to have stayed. */
+export async function sendBeforeLeaving(queryClient: QueryClient, accountId: string): Promise<number> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const limit = new Promise<void>((resolve) => (timer = setTimeout(resolve, LEAVING_LIMIT_MS)))
+  await Promise.race([sendLeftCommands(queryClient, accountId), limit])
+  clearTimeout(timer)
+  return allKept<MatchCommands>(queryClient, KEY, accountId).reduce((sum, { getOutbox }) => sum + getOutbox().unsent.length, 0)
+}
+
+/** Of who is on the way out: over once they stay. */
+const departures = new WeakMap<QueryClient, Promise<void>>()
+
+/** What did not go in is not told while the person leaves: it stays on the device until the same account is back. */
+export function holdNotices(queryClient: QueryClient): () => void {
+  let stay = () => {}
+  departures.set(queryClient, new Promise((resolve) => (stay = resolve)))
+  // The browser can bring this page back after it was left, and somebody signs in on it.
+  function release({ persisted }: PageTransitionEvent) {
+    if (!persisted) return
+    window.removeEventListener("pageshow", release)
+    departures.delete(queryClient)
+  }
+  window.addEventListener("pageshow", release)
+  return () => {
+    window.removeEventListener("pageshow", release)
+    departures.delete(queryClient)
+    stay()
+  }
 }
 
 function commandsOf(queryClient: QueryClient, place: MatchPlace, accountId: string, isKept: () => boolean): MatchCommands<InSession> {
@@ -53,7 +110,7 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, accountId: stri
     const session = queryClient.getQueryData(sessionQuery(slug, sessionId).queryKey)
     const attendance = queryClient.getQueryData(attendanceQuery(slug, sessionId).queryKey)
     const squad = nightSquadOf(session, attendance)
-    return match ? { match, assistsEnabled: session?.config.assistsEnabled, squad } : null
+    return match ? { match, assistsEnabled: session?.config.assistsEnabled, squad, gameStartsAt: session?.startsAt } : null
   }
 
   async function handleFailure(failure: FailedCommand): Promise<void> {
@@ -69,13 +126,22 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, accountId: stri
   }
 
   async function handleRejection(rejection: Rejection): Promise<boolean> {
+    if (rejection.error.code === EXPIRED) return handleExpired(rejection)
     // The match may be gone by then, and the one on the screen still names who was in it.
     const before = readServer()
     if (!before || UNDO_REFUSALS.includes(rejection.error.code)) await reread()
+    await departures.get(queryClient)
     if (!isOfAccount()) return false
     const server = readServer() ?? before
     tellRejection(server?.match ?? null, rejection, server?.squad)
-    if (rejection.error.code !== EXPIRED) refreshAfterRefusal(queryClient, slug, toAppError(rejection.error))
+    refreshAfterRefusal(queryClient, slug, toAppError(rejection.error))
+    return true
+  }
+
+  async function handleExpired({ commands }: Rejection): Promise<boolean> {
+    await departures.get(queryClient)
+    if (!isOfAccount()) return false
+    tellExpired(sessionId, commands)
     return true
   }
 
@@ -93,7 +159,8 @@ function commandsOf(queryClient: QueryClient, place: MatchPlace, accountId: stri
     onRejected: handleRejection,
     onStopped: (stop) => {
       const isOfAnother = toAppError(stop.error) instanceof AccountChangedError
-      if (isOfAccount() || isOfAnother) tellStop(matchId, stop)
+      const isWritten = stop.error instanceof GatewayUnavailable && outboxesOf(queryClient).isShown(sessionId)
+      if (!isWritten && (isOfAccount() || isOfAnother)) tellStop(matchId, stop)
     },
     onEmptied: (outcome) => (isOfAccount() ? tellEmptied(matchId, outcome) : undefined),
   })

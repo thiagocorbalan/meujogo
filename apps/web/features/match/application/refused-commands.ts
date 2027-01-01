@@ -46,9 +46,19 @@ export function createRefusedCommands({ queue, now, isOfPage, onRejected }: Refu
   function learn(one: QueuedCommand, { code }: RejectionElsewhere, isGivenHere: boolean): boolean {
     if (reasons.has(one.key)) return false
     lost.push(one.command)
-    reasons.set(one.key, new CommandRefused(code))
-    if (isGivenHere) unwritten = [...unwritten, { ...one, code }]
+    note(one, code, isGivenHere)
     return isGivenHere
+  }
+
+  /** Left the device, and the server does not have it. A pause may be there under another id, so its end still goes. */
+  function miss(one: QueuedCommand, code: string, isToTell: boolean): void {
+    if (one.command.type !== "pause") lost.push(one.command)
+    note(one, code, isToTell)
+  }
+
+  function note(one: QueuedCommand, code: string, isToTell: boolean): void {
+    reasons.set(one.key, new CommandRefused(code))
+    if (isToTell) unwritten = [...unwritten, { ...one, code }]
   }
 
   /** Why it did not go in, when that is known. */
@@ -64,7 +74,7 @@ export function createRefusedCommands({ queue, now, isOfPage, onRejected }: Refu
   async function tell(): Promise<void> {
     const { rejected } = await queue.read()
     const { wallMs } = now()
-    const done = rejected.filter((one) => told.has(one.key) || isForgettable(one, wallMs)).map(({ key }) => key)
+    const done = rejected.filter((one) => told.has(one.key) || (isForgettable(one, wallMs) && !isOfPage(one.key))).map(({ key }) => key)
     if (done.length > 0) await queue.dismissRejected(done).catch(() => {})
     const known = new Map([...unwritten, ...rejected.filter(({ key }) => isOfPage(key))].map((one) => [one.key, one]))
     const untold = [...known.values()].filter(({ key }) => !done.includes(key) && !telling.has(key))
@@ -91,7 +101,10 @@ export function createRefusedCommands({ queue, now, isOfPage, onRejected }: Refu
   return {
     add,
     tell,
+    /** Whether the person has to be told of something that is not on the device. */
+    hasUnwritten: () => unwritten.length > 0,
     learn,
+    miss,
     reasonOf,
     isLost,
     /** Never got to the queue, and takes along what was given about it. */

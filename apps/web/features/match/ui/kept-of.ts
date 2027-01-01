@@ -14,7 +14,7 @@ export function keptOf<Kept>(
   /** Runs when it is thrown away. */
   close?: (kept: Kept) => void
 ): Kept {
-  const queryKey = [kind, accountId, place.slug, place.sessionId, place.matchId]
+  const queryKey = keyOf({ kind, place, accountId })
   const kept = queryClient.getQueryData<Kept>(queryKey)
   if (kept !== undefined) return kept
   const created = create(() => queryClient.getQueryData<unknown>(queryKey) === created)
@@ -28,6 +28,15 @@ export function keptOf<Kept>(
     })
   }
   return created
+}
+
+/** The one that there already is. */
+export function foundOf<Kept>(queryClient: QueryClient, key: KeptKey): Kept | undefined {
+  return queryClient.getQueryData<Kept>(keyOf(key))
+}
+
+function keyOf({ kind, place, accountId }: KeptKey) {
+  return [kind, accountId, place.slug, place.sessionId, place.matchId]
 }
 
 /** Of every match of the account. */

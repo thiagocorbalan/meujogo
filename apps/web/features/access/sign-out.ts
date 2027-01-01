@@ -5,6 +5,7 @@ import { isSessionOver } from "../../lib/api-client"
 import { authClient } from "../../lib/auth-client"
 import { clearPendingCode } from "../sign-in/pending-code"
 import { accessQuery, confirmAccount } from "./access-query"
+import type { DeviceAccount } from "./device-account"
 import { clearLastGroup } from "./last-group"
 import { leaveApp } from "./leave-app"
 
@@ -13,9 +14,26 @@ export type SignOutFailure =
   | { kind: "refused"; text: string }
   /** A notice already tells it, and the session of the other account goes on. */
   | { kind: "account_changed" }
+  /** What the person marked is still only on this device. */
+  | { kind: "unsent"; count: number }
+
+type SigningOut = {
+  client: QueryClient
+  accountId: string
+  device: DeviceAccount
+  /** The person was already asked about it. */
+  leavesUnsent?: boolean
+}
 
 /** Leaves the app once the session of this account is over; otherwise tells why it is not. */
-export async function signOut(client: QueryClient, accountId: string): Promise<SignOutFailure | null> {
+export async function signOut(leaving: SigningOut): Promise<SignOutFailure | null> {
+  const stay = leaving.device.holdNotices(leaving.client)
+  const failure = await leave(leaving)
+  if (failure) stay()
+  return failure
+}
+
+async function leave({ client, accountId, device, leavesUnsent = false }: SigningOut): Promise<SignOutFailure | null> {
   try {
     await confirmAccount(client, accountId, null)
   } catch (error) {
@@ -24,17 +42,21 @@ export async function signOut(client: QueryClient, accountId: string): Promise<S
       return { kind: "account_changed" }
     }
     if (!isSessionOver(error)) return { kind: "no_answer" }
-    forgetAccount()
+    await forgetAccount(device, accountId)
     return null
   }
+  const count = leavesUnsent ? 0 : await device.sendBeforeLeaving(client, accountId)
+  if (count > 0) return { kind: "unsent", count }
   const failure = await endSession()
-  if (failure === null) forgetAccount()
+  if (failure === null) await forgetAccount(device, accountId)
   return failure
 }
 
-/** For a session that is already over: this browser keeps nothing of the account. */
-export function forgetAccount(): void {
+/** For a session that is already over: this browser keeps nothing of the account, except what it still has to send. */
+export async function forgetAccount(device: DeviceAccount, accountId: string): Promise<void> {
   clearStorage()
+  // Leaving would interrupt it.
+  await device.forget(accountId)
   leaveApp()
 }
 

@@ -27,6 +27,8 @@ import {
   mdiClockOutline,
   mdiClose,
   mdiCloseOctagon,
+  mdiCloudOffOutline,
+  mdiCloudSyncOutline,
   mdiCog,
   mdiContentCopy,
   mdiCrown,
@@ -178,6 +180,8 @@ export const ICONS: IconDef[] = [
   { name: "info", mdi: "information", path: mdiInformation, family: "system", usage: "Informação" },
   { name: "edit", mdi: "pencil", path: mdiPencil, family: "system", usage: "Editar" },
   { name: "photo", mdi: "camera-outline", path: mdiCameraOutline, family: "system", usage: "Escolher foto ou imagem" },
+  { name: "offline", mdi: "cloud-off-outline", path: mdiCloudOffOutline, family: "system", usage: "Sem conexão" },
+  { name: "syncing", mdi: "cloud-sync-outline", path: mdiCloudSyncOutline, family: "system", usage: "Lances sendo enviados" },
   { name: "delete", mdi: "trash-can", path: mdiTrashCan, family: "system", usage: "Excluir" },
 
   { name: "check", mdi: "check", path: mdiCheck, family: "interface", usage: "Checkbox e item marcado" },

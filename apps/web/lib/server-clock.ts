@@ -4,6 +4,8 @@ export type Received<Answer extends { serverNow: string }> = Answer & {
   receivedAtMs: number
   /** By the one on the wall, which is still there after the page is closed, but can be wrong. */
   receivedAtWallMs: number
+  /** Kept by a page that was closed, so `receivedAtMs` is only what the clock on the wall makes of it. */
+  isFromClosedPage?: true
 }
 
 /** The two clocks of the device at the same moment, in milliseconds. */
@@ -23,9 +25,12 @@ export function serverTimeAt(
 }
 
 /**
- * Whether the clocks came apart since the answer. A device that slept and one whose clock was changed look the same, so
- * only another answer of the server tells for sure how long ago it was.
+ * Whether the clocks came apart since the answer, or may have, with the page closed. A device that slept and one whose
+ * clock was changed look the same, so only another answer of the server tells for sure how long ago it was.
  */
-export function isInDoubt({ receivedAtMs }: Pick<Received<{ serverNow: string }>, "receivedAtMs">, { jumpedAtMs }: DeviceMoment): boolean {
-  return jumpedAtMs !== undefined && receivedAtMs < jumpedAtMs
+export function isInDoubt(
+  { receivedAtMs, isFromClosedPage }: Pick<Received<{ serverNow: string }>, "receivedAtMs" | "isFromClosedPage">,
+  { jumpedAtMs }: DeviceMoment
+): boolean {
+  return isFromClosedPage === true || (jumpedAtMs !== undefined && receivedAtMs < jumpedAtMs)
 }

@@ -1,6 +1,5 @@
 import { useRef, useState } from "react"
 import { Icon } from "@meujogo/ui/components/icon"
-import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -11,41 +10,20 @@ import {
 } from "@meujogo/ui/components/ui/alert-dialog"
 import { Button } from "@meujogo/ui/components/ui/button"
 import { iconPath } from "@meujogo/ui/icons"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { CONNECTION_ERROR_TEXT } from "../../lib/api-client"
-import { AccountChangedError } from "../../lib/account-errors"
-import { signOut } from "../access/sign-out"
+import { UnsentQuestion } from "../access/unsent-question"
+import { useSignOut } from "../access/use-sign-out"
 import { SaveButton } from "../forms/save-button"
-
-/** Its message is for the person. */
-class SignOutFailedError extends Error {}
 
 export function SignOutWithQuestion({ accountId }: { accountId: string }) {
   const [isAsking, setIsAsking] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
-  const queryClient = useQueryClient()
-  const leaving = useMutation({
-    mutationFn: async () => {
-      const failure = await signOut(queryClient, accountId)
-      if (failure?.kind === "account_changed") throw new AccountChangedError(null)
-      if (failure) throw new SignOutFailedError(failure.kind === "refused" ? failure.text : CONNECTION_ERROR_TEXT)
-    },
-    networkMode: "always",
-    onError: (error) => {
-      if (error instanceof AccountChangedError) setIsAsking(false)
-    },
-  })
-  // The browser still takes a moment to open the sign-in.
-  const isLeaving = leaving.isPending || leaving.isSuccess
-
-  function ask() {
-    leaving.reset()
-    setIsAsking(true)
-  }
+  // Whatever keeps the person here is told by itself, and the question has nothing left to ask.
+  const signingOut = useSignOut(accountId, { onStay: () => setIsAsking(false) })
+  const { isLeaving, leave } = signingOut
 
   return (
     <>
-      <Button ref={buttonRef} variant="ghost" onClick={ask}>
+      <Button ref={buttonRef} variant="ghost" onClick={() => setIsAsking(true)}>
         <Icon path={iconPath("sign-out")} />
         Sair
       </Button>
@@ -54,19 +32,15 @@ export function SignOutWithQuestion({ accountId }: { accountId: string }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Sair do Meu Jogo?</AlertDialogTitle>
           </AlertDialogHeader>
-          {leaving.error && !(leaving.error instanceof AccountChangedError) ? (
-            <ErrorMessage>
-              {leaving.error instanceof SignOutFailedError ? leaving.error.message : CONNECTION_ERROR_TEXT}
-            </ErrorMessage>
-          ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isLeaving}>Cancelar</AlertDialogCancel>
-            <SaveButton isSaving={isLeaving} onClick={() => leaving.mutate()}>
+            <SaveButton isSaving={isLeaving} onClick={leave}>
               Sair
             </SaveButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <UnsentQuestion signingOut={signingOut} finalFocus={() => buttonRef.current} />
     </>
   )
 }

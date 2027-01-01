@@ -9,6 +9,8 @@ export const SESSION_OVER_TEXT = "Sua sessão acabou. Entre em outra aba e volte
 const LIMIT_MS = 15_000
 // A 5 MB photo on a weak mobile network takes longer than an ordinary call.
 const UPLOAD_LIMIT_MS = 60_000
+/** The person tapped, and waits to know whether it worked. */
+const REACH_LIMIT_MS = 5_000
 
 interface Schema<T> {
   parse(value: unknown): T
@@ -122,6 +124,16 @@ export function apiFetch(input: RequestInfo | URL, init: RequestInit = {}, limit
   return fetch(input, { ...init, credentials: "include", signal: controller.signal })
 }
 
+/** Whether anything answers, which the browser alone does not know: a Wi-Fi without internet counts as a connection. */
+export async function isApiReachable(): Promise<boolean> {
+  try {
+    await apiFetch(`${API_URL}/health`, { cache: "no-store" }, REACH_LIMIT_MS)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** What to tell the person: the API's own words, that the session is over, that it did not save, or that it could not be reached. */
 export function errorText(error: unknown): string {
   if (error instanceof AccountChangedError) return ACCOUNT_CHANGED_TEXT
@@ -155,6 +167,21 @@ export function codeOf(error: unknown): string | null {
 
 export function isSessionOver(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401
+}
+
+/** Nothing answered, also when it was only to find out who is signed in. */
+export function isUnreachable(error: unknown): boolean {
+  return causeOf(error) instanceof NetworkError
+}
+
+/** Nothing answered, or what did could not tell anything. A refusal is an answer. */
+export function isOutOfService(error: unknown): boolean {
+  const cause = causeOf(error)
+  return isUnreachable(cause) || (cause instanceof ApiError && cause.status >= 500)
+}
+
+function causeOf(error: unknown): unknown {
+  return error instanceof AccountNotConfirmedError ? error.cause : error
 }
 
 /** Turns what `fetch` rejects with into the errors of this module: a bare `TypeError` means no connection. */

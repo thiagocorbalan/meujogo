@@ -8,7 +8,7 @@ import { offered } from "../../lineup/testing"
 import { refusal } from "../../players/test-support"
 import { attendanceQuery } from "../../sessions/attendance-queries"
 import { attendanceOf, changeAccess } from "../../sessions/test-support"
-import { choose, loseConnection, openLineup, openMenu, readList, OUTSIDE, settle, tap } from "./lineup-testing"
+import { choose, loseConnection, openHeld, openLineup, openMenu, readList, OUTSIDE, settle, tap } from "./lineup-testing"
 import { button, changeElsewhere, ENDED, matchWith, PLACE, PLAYERS, ROUTES, startMatch } from "./testing"
 
 const { KEEPER, ANA } = PLAYERS
@@ -37,6 +37,7 @@ afterEach(() => {
 })
 
 type Api = Awaited<ReturnType<typeof openLineup>>
+type Held = Awaited<ReturnType<typeof openHeld>>
 const playersOf = (queryClient: Api["queryClient"]) =>
   queryClient.getQueryData(attendanceQuery(PLACE.slug, PLACE.sessionId).queryKey)?.players.map(({ id }) => id)
 const sent = (api: { writes: () => { body: unknown }[] }) => api.writes()[0]?.body as SubstituteInMatchRequest
@@ -96,21 +97,8 @@ describe("the list that came with the match", () => {
     expect(await screen.findByRole("heading", { name: "Quem sai?" }, { timeout: 3_000 })).toBeDefined()
   })
 
-  /** The sheet is open, and the API holds what it has to say. */
-  async function openHeld() {
-    const api = await openLineup()
-    await readList(api)
-    let answer: (response: Response) => void = () => {}
-    api.handlers[attendance] = () => new Promise<Response>((resolve) => (answer = resolve))
-    const reads = () => api.reads().filter(({ route }) => route === attendance).length
-    const before = reads()
-    await choose("Substituir jogador")
-    await waitFor(() => expect(reads()).toBeGreaterThan(before))
-    return { ...api, answer: (response: Response) => answer(response) }
-  }
-
   test("shows up while the API says nothing, and gives way to the one that arrives", async () => {
-    const { answer, queryClient } = await openHeld()
+    const { answer, queryClient } = await openHeld("Substituir jogador")
     expect(screen.queryByRole("status", { name: "Carregando os jogadores" })).toBeNull()
     answer(Response.json(attendanceOf({ players: [GIL] })))
     await waitFor(() => expect(playersOf(queryClient)).toEqual([GIL.id]))
@@ -120,7 +108,7 @@ describe("the list that came with the match", () => {
   })
 
   test("stays as it is once somebody was chosen, until the choice starts over", async () => {
-    const { answer, queryClient } = await openHeld()
+    const { answer, queryClient } = await openHeld("Substituir jogador")
     tap(/Ana$/)
     const shown = offered()
     answer(Response.json(attendanceOf({ players: [GIL] })))
@@ -137,17 +125,43 @@ describe("the list that came with the match", () => {
     [403, "forbidden"],
     [404, "not_found"],
   ])("goes away when the API answers %s, also with somebody chosen", async (status, code) => {
-    const { answer, handlers } = await openHeld()
+    const { answer } = await openHeld("Substituir jogador")
     tap(/Ana$/)
-    handlers[attendance] = () => new Promise<Response>(() => {})
     answer(refusal(status, code, "Não pode."))
 
     await waitFor(() => expect(heading("Quem entra?")).toBeNull())
-    const retry = screen.queryByRole("button", { name: "Tentar de novo" })
-    if (retry) fireEvent.click(retry)
-    expect(heading("Quem entra?")).toBeNull()
     expect(heading("Quem sai?")).toBeNull()
   })
+
+  const REFUSALS = [
+    [403, "forbidden"],
+    [404, "not_found"],
+  ] as const
+  const FAILURES = [
+    ["cannot be reached", ({ handlers }: Held, turn: Promise<void>) => void (handlers[attendance] = () => turn.then(() => Promise.reject(new TypeError("Failed to fetch"))))],
+    ["is out of service", ({ handlers }: Held, turn: Promise<void>) => void (handlers[attendance] = () => turn.then(() => new Response("", { status: 503 })))],
+    ["fails to say who is signed in", (_: Held, turn: Promise<void>) => void auth.getSession.mockImplementation(() => turn.then(() => ({ data: null, error: { status: 502 } })))],
+  ] as const
+
+  test.each(REFUSALS.flatMap(([status, code]) => FAILURES.map(([failure, fail]) => [status, failure, code, fail] as const)))(
+    "does not come back after a %s by trying again while the API %s",
+    async (status, _, code, fail) => {
+      const api = await openHeld("Substituir jogador")
+      api.answer(refusal(status, code, "Não pode."))
+      const retry = await screen.findByRole("button", { name: "Tentar de novo" })
+      let goOn = () => {}
+      fail(api, new Promise((resolve) => (goOn = resolve)))
+      fireEvent.click(retry)
+      await screen.findByRole("status", { name: "Carregando os jogadores" })
+      expect(heading("Quem sai?")).toBeNull()
+      goOn()
+      // The API is asked twice.
+      await waitFor(() => expect(screen.queryByRole("status", { name: "Carregando os jogadores" })).toBeNull(), { timeout: 3_000 })
+
+      expect(heading("Quem sai?")).toBeNull()
+      expect(button("Tentar de novo")).toBeDefined()
+    }
+  )
 })
 
 test("without network and without the list, says that it could not be read", async () => {

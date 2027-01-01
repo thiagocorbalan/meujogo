@@ -48,9 +48,9 @@ function useSquad({ place, accountId, squad: latest, isChosen, unsaved }: SquadO
   const reading = useSquadReading({ slug: place.slug, sessionId: place.sessionId, accountId, unsaved })
   const [shown, setShown] = useState(latest)
   if (shown !== latest && !(isChosen && shown)) setShown(latest)
-  // Trying again takes the error away, and the refusal holds until there is another answer.
+  // Trying again takes the error away or brings another one, and the refusal holds until the list is read.
   const [isRefused, setIsRefused] = useState(false)
-  const isRefusedNow = reading.error ? !isOutOfService(reading.error) : isRefused && !reading.players
+  const isRefusedNow = (reading.error !== null && !isOutOfService(reading.error)) || (isRefused && !reading.players)
   if (isRefused !== isRefusedNow) setIsRefused(isRefusedNow)
   return { reading, isRead: shown !== undefined && !isRefusedNow, squad: shown ?? NOBODY }
 }

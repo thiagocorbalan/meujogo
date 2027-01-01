@@ -11,7 +11,7 @@ import { attendanceOf } from "../../sessions/test-support"
 import { choose, loseConnection, openHeld, openLineup, openMenu, OUTSIDE, readList, tap } from "./lineup-testing"
 import { button, PLACE, ROUTES } from "./testing"
 
-const { GIL } = OUTSIDE
+const { GIL, IVO } = OUTSIDE
 const { attendance } = ROUTES
 const LOADING = { name: "Carregando os jogadores" }
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
@@ -164,6 +164,21 @@ test("trying again with somebody chosen goes on with the list that arrives", asy
 
   await screen.findByRole("heading", { name: "Quem entra?" })
   expect(offered()).toEqual({ "Na fila": ["Gil"] })
+})
+
+test("trying again asks again who comes in when that person is not in the list that arrives", async () => {
+  const api = await openHeld("Substituir jogador")
+  tap(/Ana$/)
+  tap(/Gil$/)
+  expect(button("Substituir")).toBeDefined()
+  api.answer(refusal(403, "forbidden", "Não pode."))
+  const retry = await screen.findByRole("button", { name: "Tentar de novo" })
+  api.handlers[attendance] = () => Response.json(attendanceOf({ players: [IVO] }))
+  fireEvent.click(retry)
+
+  await screen.findByRole("heading", { name: "Quem entra?" })
+  expect(screen.getByText("Sai Ana")).toBeDefined()
+  expect(Object.values(offered()).flat()).toEqual(["Ivo"])
 })
 
 test.each<[string, (api: Api, turn: Promise<void>) => void]>([

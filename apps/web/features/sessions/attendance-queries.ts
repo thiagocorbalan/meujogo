@@ -50,7 +50,7 @@ export function attendanceQuery(slug: string, id: string) {
         return await apiGet(`${sessionPathOf(slug, id)}/attendance`, attendanceResponseSchema)
       } catch (error) {
         if (isNotFound(error)) void client.invalidateQueries({ queryKey: sessionQuery(slug, id).queryKey })
-        if (isRefusal(error)) refuseList(list)
+        if (isRefusal(error)) refuseList(list, error)
         throw error
       }
     },
@@ -64,13 +64,15 @@ function listIn(client: QueryClient, slug: string, id: string): Query<Attendance
   return client.getQueryCache().find<AttendanceList>({ queryKey: attendanceKey(slug, id), exact: true })
 }
 
-function isRefusal(error: unknown): boolean {
+/** The list is not for who asked. */
+export function isRefusal(error: unknown): error is Error {
   return error instanceof AccountChangedError || (error instanceof ApiError && [401, 403, 404].includes(error.status))
 }
 
-function refuseList(list: Query<AttendanceList> | undefined): void {
+/** Also without a list on this page, because the device can have one. */
+function refuseList(list: Query<AttendanceList> | undefined, error: Error): void {
   const data = list?.state.data
-  if (data) list.setState({ data: { ...data, isRefused: true } })
+  list?.setState({ data: data && { ...data, isRefused: true }, error, status: "error" })
 }
 
 /** Before the list is read for `accountId`, who loses the one on this page when the session is no longer theirs. */
@@ -80,7 +82,7 @@ export function confirmReader(client: QueryClient, { slug, sessionId }: { slug: 
     if (!isStillSignedIn(client, accountId)) return
     const list = listIn(client, slug, sessionId)
     await list?.cancel({ revert: true })
-    refuseList(list)
+    refuseList(list, new AccountChangedError(null))
   })
 }
 

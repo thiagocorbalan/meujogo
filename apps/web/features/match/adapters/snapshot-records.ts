@@ -116,6 +116,13 @@ export function readRecord(stored: unknown): SnapshotRecord | null {
   return recordSchema.safeParse(stored).data ?? null
 }
 
+/** Without who can come in, except for the names of these. */
+export function withoutPlayers({ players, match, ...record }: SnapshotRecord, namedIds: ReadonlySet<string>): SnapshotRecord {
+  const isMissing = ({ id }: { id: string }) => namedIds.has(id) && !match.people.some((person) => person.id === id)
+  const named = (players ?? []).filter(isMissing).map((player) => personSchema.parse(player))
+  return { ...record, match: { ...match, people: [...match.people, ...named] }, players: null }
+}
+
 /** Any part of one, by which it is found. */
 const headerSchema = z.object({
   accountId: z.string(),

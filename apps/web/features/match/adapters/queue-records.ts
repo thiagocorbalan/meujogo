@@ -117,5 +117,12 @@ export function rejectedOf(record: CommandRecord): RejectedCommand | null {
   return record.refusalCode === null ? null : { ...queuedOf(record), code: record.refusalCode }
 }
 
+/** Who comes in by it. */
+export function enteringIn({ command }: CommandRecord): string[] {
+  const inPlayerId = "inPlayerId" in command ? command.inPlayerId : undefined
+  const replacementPlayerId = command.type === "goalkeeper_change" ? command.replacementPlayerId : undefined
+  return [inPlayerId, replacementPlayerId].filter((id) => id !== undefined)
+}
+
 /** What another tab says that was rejected there. */
 export const rejectionElsewhereSchema = z.strictObject({ key: z.int(), code: codeSchema })

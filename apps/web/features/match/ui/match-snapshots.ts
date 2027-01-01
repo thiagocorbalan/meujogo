@@ -3,11 +3,11 @@ import { ApiError } from "../../../lib/api-client"
 import { deviceMoment } from "../../../lib/device-clock"
 import { groupsOf, restoreAccess } from "../../access/access-query"
 import { groupQuery } from "../../group-shell/group-queries"
-import { attendanceQuery } from "../../sessions/attendance-queries"
+import { attendanceQuery, isRefusal } from "../../sessions/attendance-queries"
 import { matchesKey, sessionQuery } from "../../sessions/session-queries"
 import { isOperatorRole } from "../../sessions/session-roles"
 import { matchesWithCommands } from "../adapters/device-command-queue"
-import { activeAccount, forgetEverySnapshot, forgetSnapshots, forgetSnapshotsOf, readSnapshot, setActiveAccount, writeSnapshot } from "../adapters/device-snapshots"
+import { activeAccount, forgetEverySnapshot, forgetPlayersOf, forgetSnapshots, forgetSnapshotsOf, readSnapshot, setActiveAccount, writeSnapshot } from "../adapters/device-snapshots"
 import type { ReceivedMatch } from "../application/match-gateway"
 import { isOver, isStillOf, takesGroupAway, type Snapshot } from "../application/match-snapshot"
 import { peopleOf } from "./kept-commands"
@@ -45,7 +45,7 @@ export async function tidySnapshots(accountId: string, groupIds: readonly string
   })
 }
 
-/** An answer of the API, or a list that it took back. */
+/** An answer of the API, or a list that is no longer for who is signed in. */
 const CHANGES: ReadonlySet<string> = new Set(["success", "error", "setState"])
 
 /**
@@ -59,10 +59,11 @@ export function followMatches(queryClient: QueryClient, accountId: string, isCon
 
   return queryClient.getQueryCache().subscribe((event) => {
     if (event.type !== "updated" || !CHANGES.has(event.action.type)) return
-    const [root, slug, area, , sessionId] = event.query.queryKey
+    const [root, slug, area, kind, sessionId] = event.query.queryKey
     if (root !== "groups" || typeof slug !== "string") return
     if (isRefused(event.query.state, area)) return void next(() => forgetSnapshotsOfGroup(slug))
     if (area !== "sessions" || typeof sessionId !== "string" || isGroupRefused(queryClient, slug)) return
+    if (kind === "attendance" && isRefusal(event.query.state.error)) void next(() => forgetPlayersOf(sessionId))
     void next(() => keepMatchesOf(queryClient, { slug, sessionId }, accountId))
   })
 }

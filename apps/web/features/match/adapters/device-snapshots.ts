@@ -1,7 +1,8 @@
 import type { DeviceMoment } from "../../../lib/server-clock"
 import { isTooOld, type Snapshot, type SnapshotHeader, type SnapshotSource } from "../application/match-snapshot"
-import { createStorage, DEVICE, SNAPSHOTS, type Storage, type StoreName } from "./device-storage"
-import { headerOf, readRecord, recordOf, snapshotOf, type SnapshotRecord } from "./snapshot-records"
+import { COMMANDS, createStorage, DEVICE, SNAPSHOTS, type Storage, type StoreName } from "./device-storage"
+import { enteringIn, recordOf as commandOf } from "./queue-records"
+import { headerOf, readRecord, recordOf, snapshotOf, withoutPlayers, type SnapshotRecord } from "./snapshot-records"
 
 const ACTIVE_ACCOUNT = "account"
 
@@ -70,6 +71,35 @@ export async function forgetSnapshotsOf(accountId: string): Promise<void> {
 /** One that is broken goes too. */
 export async function forgetSnapshots(isForgotten: (snapshot: SnapshotHeader) => boolean): Promise<void> {
   await inStores([SNAPSHOTS], ({ run }) => run("readwrite", (snapshots) => deleteWhere(snapshots, isForgotten)))
+}
+
+/**
+ * No match of the session keeps who can come in, whoever it is of. Who comes in by what waits to be sent keeps the name.
+ * One that is broken goes away.
+ */
+export async function forgetPlayersOf(sessionId: string): Promise<void> {
+  await inStores([SNAPSHOTS, COMMANDS], ({ run }) =>
+    run("readwrite", (snapshots, commands) => {
+      const waiting = commands.getAll()
+      waiting.onsuccess = () => {
+        const entering = new Set(waiting.result.flatMap((one: unknown) => enteringOf(one)))
+        const reading = snapshots.openCursor()
+        reading.onsuccess = () => {
+          const cursor = reading.result
+          if (!cursor) return
+          const record = readRecord(cursor.value)
+          if (!record) cursor.delete()
+          else if (record.session.id === sessionId) cursor.update(withoutPlayers(record, entering))
+          cursor.continue()
+        }
+      }
+    })
+  )
+}
+
+function enteringOf(stored: unknown): string[] {
+  const command = commandOf(stored)
+  return command ? enteringIn(command) : []
 }
 
 function deleteWhere(snapshots: IDBObjectStore, isForgotten: (snapshot: SnapshotHeader) => boolean): void {

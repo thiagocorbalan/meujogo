@@ -139,6 +139,7 @@ describe("what is on the device", () => {
 
   test.each<[string, object]>([
     ["a kind", { command: { type: "red_card", playerId: PLAYERS.ANA } }],
+    ["a command", { command: undefined }],
     ["a value", { command: { ...goal, isPenalty: "maybe" } }],
   ])("with %s that this version does not know, stays for 7 days without being used", async (_, fields) => {
     const queue = createDeviceCommandQueue(OWNER)

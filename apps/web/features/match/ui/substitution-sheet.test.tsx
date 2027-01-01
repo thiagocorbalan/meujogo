@@ -6,7 +6,8 @@ import { expectChangeNotice, signInOnAnotherTab } from "../../access/test-suppor
 import { SESSION as ACCOUNT } from "../../group-shell/testing"
 import { offered } from "../../lineup/testing"
 import { refusal } from "../../players/test-support"
-import { changeAccess } from "../../sessions/test-support"
+import { attendanceQuery } from "../../sessions/attendance-queries"
+import { attendanceOf, changeAccess } from "../../sessions/test-support"
 import { choose, loseConnection, openLineup, openMenu, readList, OUTSIDE, settle, tap } from "./lineup-testing"
 import { button, changeElsewhere, ENDED, matchWith, PLACE, PLAYERS, ROUTES, startMatch } from "./testing"
 
@@ -36,6 +37,8 @@ afterEach(() => {
 })
 
 type Api = Awaited<ReturnType<typeof openLineup>>
+const playersOf = (queryClient: Api["queryClient"]) =>
+  queryClient.getQueryData(attendanceQuery(PLACE.slug, PLACE.sessionId).queryKey)?.players.map(({ id }) => id)
 const sent = (api: { writes: () => { body: unknown }[] }) => api.writes()[0]?.body as SubstituteInMatchRequest
 const heading = (name: string) => screen.queryByRole("heading", { name })
 
@@ -93,21 +96,57 @@ describe("the list that came with the match", () => {
     expect(await screen.findByRole("heading", { name: "Quem sai?" }, { timeout: 3_000 })).toBeDefined()
   })
 
+  /** The sheet is open, and the API holds what it has to say. */
+  async function openHeld() {
+    const api = await openLineup()
+    await readList(api)
+    let answer: (response: Response) => void = () => {}
+    api.handlers[attendance] = () => new Promise<Response>((resolve) => (answer = resolve))
+    const reads = () => api.reads().filter(({ route }) => route === attendance).length
+    const before = reads()
+    await choose("Substituir jogador")
+    await waitFor(() => expect(reads()).toBeGreaterThan(before))
+    return { ...api, answer: (response: Response) => answer(response) }
+  }
+
+  test("shows up while the API says nothing, and gives way to the one that arrives", async () => {
+    const { answer, queryClient } = await openHeld()
+    expect(screen.queryByRole("status", { name: "Carregando os jogadores" })).toBeNull()
+    answer(Response.json(attendanceOf({ players: [GIL] })))
+    await waitFor(() => expect(playersOf(queryClient)).toEqual([GIL.id]))
+    tap(/Ana$/)
+
+    expect(offered()).toEqual({ "Na fila": ["Gil"] })
+  })
+
+  test("stays as it is once somebody was chosen, until the choice starts over", async () => {
+    const { answer, queryClient } = await openHeld()
+    tap(/Ana$/)
+    const shown = offered()
+    answer(Response.json(attendanceOf({ players: [GIL] })))
+    await waitFor(() => expect(playersOf(queryClient)).toEqual([GIL.id]))
+    expect(offered()).toEqual(shown)
+    tap("Voltar")
+    tap(/Ana$/)
+
+    expect(offered()).toEqual({ "Na fila": ["Gil"] })
+  })
+
   test.each([
     [401, "unauthenticated"],
     [403, "forbidden"],
     [404, "not_found"],
-  ])("is not used when the API answers %s", async (status, code) => {
-    const api = await openLineup()
-    await readList(api)
-    const before = api.reads().filter(({ route }) => route === attendance).length
-    api.handlers[attendance] = () => refusal(status, code, "Não pode.")
-    await openMenu()
-    fireEvent.click(screen.getByRole("menuitem", { name: "Substituir jogador" }))
-    await waitFor(() => expect(api.reads().filter(({ route }) => route === attendance).length).toBeGreaterThan(before))
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  ])("goes away when the API answers %s, also with somebody chosen", async (status, code) => {
+    const { answer, handlers } = await openHeld()
+    tap(/Ana$/)
+    handlers[attendance] = () => new Promise<Response>(() => {})
+    answer(refusal(status, code, "Não pode."))
 
-    expect(screen.queryByRole("heading", { name: "Quem sai?" })).toBeNull()
+    await waitFor(() => expect(heading("Quem entra?")).toBeNull())
+    const retry = screen.queryByRole("button", { name: "Tentar de novo" })
+    if (retry) fireEvent.click(retry)
+    expect(heading("Quem entra?")).toBeNull()
+    expect(heading("Quem sai?")).toBeNull()
   })
 })
 

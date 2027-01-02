@@ -3,7 +3,7 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { authClient } from "../../lib/auth-client"
 import { DOUBLE_TAP_MS } from "../../lib/double-tap"
-import { DeviceAccountContext, type DeviceAccount } from "../access/device-account"
+import { DeviceAccountContext, type DeviceAccount, type Unsent } from "../access/device-account"
 import { leaveApp } from "../access/leave-app"
 import { SESSION } from "../group-shell/testing"
 import { refusal } from "../players/test-support"
@@ -24,7 +24,9 @@ const stay = vi.fn()
 const sendBeforeLeaving = vi.fn<DeviceAccount["sendBeforeLeaving"]>()
 const device: DeviceAccount = { holdNotices: vi.fn(() => stay), sendBeforeLeaving, forget: () => Promise.resolve() }
 
-const left = (count: number, isKnown = true) => sendBeforeLeaving.mockResolvedValue({ count, isKnown })
+const left = (count: number, isKnown = true, refusals: Unsent["refusals"] = []) =>
+  sendBeforeLeaving.mockResolvedValue({ count, isKnown, refusals })
+const REFUSED = "1 lance não entrou: a partida já tinha acabado."
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["performance"] })
@@ -139,6 +141,48 @@ describe("what changes after the question", () => {
 
     await question().findByText("Sua conta mudou.")
     expect(question().getByText(ONE)).toBeDefined()
+  })
+})
+
+describe("what was refused on the way", () => {
+  const refused = (...ids: string[]) => [{ ids, text: REFUSED }]
+
+  test("is in the question", async () => {
+    left(0, true, refused("m1 1"))
+    const { api } = open()
+    await ask()
+
+    expect(question().getByText(REFUSED)).toBeDefined()
+    left(0)
+    answer("Excluir conta")
+    await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
+    expect(deletes(api)).toHaveLength(1)
+  })
+
+  test("holds the deletion until the person sees it, and only once", async () => {
+    const { api } = open()
+    await ask()
+    left(0, true, refused("m1 1"))
+    answer("Excluir conta")
+
+    expect((await question().findByRole("alert")).textContent).toBe(REFUSED)
+    expect(deletes(api)).toEqual([])
+    expect(stay).toHaveBeenCalledOnce()
+    vi.advanceTimersByTime(DOUBLE_TAP_MS)
+    // Still to be told by the notice.
+    answer("Excluir conta")
+    await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
+  })
+
+  test("holds it again for another one, and reads that one out too", async () => {
+    left(0, true, refused("m1 1"))
+    const { api } = open()
+    await ask()
+    left(0, true, refused("m2 2"))
+    answer("Excluir conta")
+
+    await waitFor(() => expect(question().getAllByText(REFUSED)).toHaveLength(2))
+    expect(deletes(api)).toEqual([])
   })
 })
 

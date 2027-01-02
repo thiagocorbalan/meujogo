@@ -11,7 +11,7 @@ import { apiDelete, ApiError, isSessionOver, mayHaveBeenWritten } from "../../li
 import { AccountChangedError } from "../../lib/account-errors"
 import { warnAccountChanged } from "../../lib/account-notice"
 import { confirmAccount, isAnotherSignedIn } from "../access/access-query"
-import { useDeviceAccount, type DeviceAccount, type Unsent } from "../access/device-account"
+import { useDeviceAccount, type DeviceAccount, type Refusal, type Unsent } from "../access/device-account"
 import { forgetAccount, forgetSignedOutAccount } from "../access/sign-out"
 import { accountQuery, rereadAccount } from "./account-queries"
 
@@ -20,7 +20,7 @@ const MAYBE_DELETED_TEXT = "Não deu para confirmar se a sua foi excluída."
 const SESSION_OVER_TEXT = "Sua sessão acabou antes da exclusão. Entre de novo para conferir a conta."
 const CHANGED_TEXT = "Sua conta mudou desde que você abriu esta tela. Confere de novo."
 
-const NOTHING_UNSENT: Unsent = { count: 0, isKnown: true }
+const NOTHING_UNSENT: Unsent = { count: 0, isKnown: true, refusals: [] }
 
 export type AskableDeletion = Exclude<AccountDeletion, { outcome: "protected" }>
 
@@ -147,7 +147,7 @@ async function deleteAccount(
     if (!isSameDeletion(shown, latest)) throw new DeletionChangedError(latest)
   }
   const stillUnsent = await device.sendBeforeLeaving(client, accountId)
-  if (hasMoreToLose(stillUnsent, unsent)) throw new UnsentGrewError(stillUnsent)
+  if (hasMoreToLose(stillUnsent, unsent)) throw new UnsentGrewError(withSeenRefusals(stillUnsent, unsent))
   try {
     await apiDelete("/me", requestFor(shown))
   } catch (error) {
@@ -163,7 +163,19 @@ async function deleteAccount(
 }
 
 function hasMoreToLose(latest: Unsent, agreed: Unsent): boolean {
-  return latest.count > agreed.count || (agreed.isKnown && !latest.isKnown)
+  return latest.count > agreed.count || (agreed.isKnown && !latest.isKnown) || newRefusals(latest, agreed).length > 0
+}
+
+function newRefusals(latest: Unsent, agreed: Unsent): Refusal[] {
+  const seen = new Set(agreed.refusals.flatMap(({ ids }) => ids))
+  return latest.refusals.filter(({ ids }) => ids.some((id) => !seen.has(id)))
+}
+
+/** What was read once counts as seen in the next tries, when it may not be on the device any more. */
+function withSeenRefusals(latest: Unsent, agreed: Unsent): Unsent {
+  const added = newRefusals(latest, agreed)
+  const isRepeated = ({ ids }: Refusal) => added.some((one) => ids.every((id) => one.ids.includes(id)))
+  return { ...latest, refusals: [...agreed.refusals.filter((one) => !isRepeated(one)), ...added] }
 }
 
 /** A session that is over, or of another account, matters more than what was being done. */

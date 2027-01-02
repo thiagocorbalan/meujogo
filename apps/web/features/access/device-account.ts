@@ -6,7 +6,12 @@ export type Unsent = {
   count: number
   /** Otherwise there may be more, because the device did not tell all that it has. */
   isKnown: boolean
+  /** What the server did not take, and the person may not know yet. */
+  refusals: readonly Refusal[]
 }
+
+/** What was refused for the same reason in the same match. */
+export type Refusal = { ids: readonly string[]; text: string }
 
 /** What the device has of an account besides its session. Whoever keeps it puts it here, for who ends the session. */
 export type DeviceAccount = {

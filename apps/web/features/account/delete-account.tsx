@@ -55,9 +55,9 @@ export function DeleteAccount({ accountId, isProtected }: DeleteAccountProps) {
   const isDeleting = deletion.isPending || deletion.isSuccess || isSessionOver(deletion.error)
   const question = shown?.deletion ?? { outcome: "free" }
   const mustTransfer = question.outcome === "must_transfer"
-  const unsentText = shown ? textOfUnsent(shown.unsent) : null
-  // A number that was not there yet is not what the second tap of a double one agrees to.
-  const isSettled = useIsSettled(unsentText ?? undefined, { onlyAfterChange: true })
+  const losses = shown ? lossesOf(shown.unsent) : []
+  // What was not there yet is not what the second tap of a double one agrees to.
+  const isSettled = useIsSettled(losses.map(({ id }) => id).join(), { onlyAfterChange: true })
   const hasManyToTransfer = mustTransfer && question.groups.length > 1
 
   // The button that was tapped goes away, and the keyboard with it.
@@ -147,10 +147,10 @@ export function DeleteAccount({ accountId, isProtected }: DeleteAccountProps) {
                   {question.outcome === "closes_groups" ? (
                     <p role={alertRole} className="font-semibold text-foreground">{closingText(question.groups)}</p>
                   ) : null}
-                  {unsentText ? (
-                    // Another one each time that it changes, so that it is read out.
-                    <p key={unsentText} role={alertRole} className="font-semibold text-foreground">{unsentText}</p>
-                  ) : null}
+                  {/* Another one each time that it changes, so that it is read out. */}
+                  {losses.map(({ id, text }) => (
+                    <p key={id} role={alertRole} className="font-semibold text-foreground">{text}</p>
+                  ))}
                   <p>
                     Seus dados de conta são apagados, sem volta. Nos grupos, seu jogador fica no histórico como Jogador
                     removido.
@@ -217,7 +217,13 @@ function closingText(groups: readonly AccountGroup[]): string {
   return `Só você tem conta ${listed(groups, "no")}. Ao excluir a sua, ${ending}.`
 }
 
-function textOfUnsent({ count, isKnown }: Unsent): string | null {
+/** Each with what makes it another one. */
+function lossesOf({ refusals, ...unsent }: Unsent): { id: string; text: string }[] {
+  const text = textOfUnsent(unsent)
+  return [...(text ? [{ id: text, text }] : []), ...refusals.map(({ ids, text: why }) => ({ id: ids.join(), text: why }))]
+}
+
+function textOfUnsent({ count, isKnown }: Pick<Unsent, "count" | "isKnown">): string | null {
   if (count === 0) {
     return isKnown
       ? null

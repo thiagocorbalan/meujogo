@@ -3,6 +3,7 @@ import { firstTeamIn } from "../first-team-in.ts"
 import type { MatchStay } from "../match/types.ts"
 import { recordOf } from "../standings/team-record.ts"
 import { countedEvents, type CountedEvent } from "./counted-events.ts"
+import { concedersOf } from "./goals-conceded.ts"
 import type { PlayedMatch, PlayerStats } from "./types.ts"
 import { assertPlayedMatches } from "./validation.ts"
 
@@ -27,17 +28,24 @@ export function playerStats({ matches }: PlayerStatsInput): PlayerStats[] {
 
 function statsInMatch(match: PlayedMatch): PlayerStats[] {
   const events = countedEvents(match.events)
+  const conceders = concedersOf(match, events)
   const playerIds = new Set(match.stays.map(({ playerId }) => playerId))
   return [...playerIds].flatMap((playerId) => {
     const stays = match.stays.filter((stay) => stay.playerId === playerId)
     const teamId = firstTeamIn(stays)
     if (teamId === undefined) return []
     const { matches, wins, draws, losses, points } = recordOf(teamId, [match])
+    const wasInGoal = stays.some(({ role }) => role === "goalkeeper")
+    const goalsConceded = conceders.filter((id) => id === playerId).length
     return [
       {
         ...{ playerId, matches, wins, draws, losses, points },
         ...eventNumbersOf(playerId, events),
         playedS: secondsOnField(stays, match.playedS),
+        goalkeeperMatches: wasInGoal ? 1 : 0,
+        goalkeeperWins: wasInGoal ? wins : 0,
+        goalsConceded,
+        cleanSheets: wasInGoal && goalsConceded === 0 ? 1 : 0,
       },
     ]
   })
@@ -60,6 +68,12 @@ function eventNumbersOf(playerId: string, events: readonly CountedEvent[]) {
     ownGoals: own.filter(({ type }) => type === "own_goal").length,
     penaltiesTaken: penaltyGoals + missed,
     penaltiesScored: penaltyGoals,
+    penaltiesSaved: events.filter(
+      (event) =>
+        event.type === "missed_penalty" &&
+        event.result === "saved" &&
+        event.relatedPlayerId === playerId
+    ).length,
   }
 }
 
@@ -88,6 +102,11 @@ function totalOf(playerId: string, parts: readonly PlayerStats[]): PlayerStats {
     ownGoals: sum("ownGoals"),
     penaltiesTaken: sum("penaltiesTaken"),
     penaltiesScored: sum("penaltiesScored"),
+    penaltiesSaved: sum("penaltiesSaved"),
     playedS: sum("playedS"),
+    goalkeeperMatches: sum("goalkeeperMatches"),
+    goalkeeperWins: sum("goalkeeperWins"),
+    goalsConceded: sum("goalsConceded"),
+    cleanSheets: sum("cleanSheets"),
   }
 }

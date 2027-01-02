@@ -240,6 +240,8 @@ describe("playerStats: two nights added up by hand", () => {
       ...{ goals: 2, penaltyGoals: 1, assists: 1, ownGoals: 0 },
       ...{ penaltiesTaken: 2, penaltiesScored: 1 },
       playedS: 1080,
+      ...{ goalkeeperMatches: 0, goalkeeperWins: 0, goalsConceded: 0 },
+      ...{ cleanSheets: 0, penaltiesSaved: 0 },
     })
     expect(statsOf("duda", ...NIGHTS)).toEqual({
       playerId: "duda",
@@ -247,12 +249,38 @@ describe("playerStats: two nights added up by hand", () => {
       ...{ goals: 0, penaltyGoals: 0, assists: 1, ownGoals: 1 },
       ...{ penaltiesTaken: 1, penaltiesScored: 0 },
       playedS: 1080,
+      ...{ goalkeeperMatches: 0, goalkeeperWins: 0, goalsConceded: 0 },
+      ...{ cleanSheets: 0, penaltiesSaved: 0 },
     })
     expect(statsOf("bia", ...NIGHTS)).toMatchObject({
       ...{ matches: 2, wins: 1, draws: 1, assists: 1, playedS: 780 },
     })
     expect(statsOf("gil", ...NIGHTS)).toMatchObject({
       ...{ matches: 1, wins: 1, points: 3, goals: 1, playedS: 300 },
+    })
+  })
+
+  it("RN-116 RN-225: has every number of who played in the goal", () => {
+    const noEvents = {
+      ...{ goals: 0, penaltyGoals: 0, assists: 0, ownGoals: 0 },
+      ...{ penaltiesTaken: 0, penaltiesScored: 0 },
+    }
+
+    expect(statsOf("kai", ...NIGHTS)).toEqual({
+      playerId: "kai",
+      ...{ matches: 2, wins: 1, draws: 1, losses: 0, points: 4 },
+      ...noEvents,
+      playedS: 1080,
+      ...{ goalkeeperMatches: 2, goalkeeperWins: 1, goalsConceded: 3 },
+      ...{ cleanSheets: 0, penaltiesSaved: 0 },
+    })
+    expect(statsOf("keo", ...NIGHTS)).toEqual({
+      playerId: "keo",
+      ...{ matches: 2, wins: 0, draws: 1, losses: 1, points: 1 },
+      ...noEvents,
+      playedS: 1080,
+      ...{ goalkeeperMatches: 2, goalkeeperWins: 0, goalsConceded: 4 },
+      ...{ cleanSheets: 0, penaltiesSaved: 1 },
     })
   })
 

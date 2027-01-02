@@ -29,7 +29,7 @@ export function scoreOf(
   return { a: goalsOf(teams.teamAId), b: goalsOf(teams.teamBId) }
 }
 
-function teamThatScored(
+export function teamThatScored(
   { type, teamId }: ScoringEvent,
   teams: FieldTeams
 ): string {

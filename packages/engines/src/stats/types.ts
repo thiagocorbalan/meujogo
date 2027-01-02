@@ -25,5 +25,14 @@ export interface PlayerStats {
   readonly ownGoals: number
   readonly penaltiesTaken: number
   readonly penaltiesScored: number
+  /** As the goalkeeper. */
+  readonly penaltiesSaved: number
   readonly playedS: number
+  /** With at least one stay in the goal. */
+  readonly goalkeeperMatches: number
+  readonly goalkeeperWins: number
+  /** While in the goal, with the own goals. */
+  readonly goalsConceded: number
+  /** Matches in the goal without conceding. */
+  readonly cleanSheets: number
 }

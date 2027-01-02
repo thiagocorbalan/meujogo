@@ -16,7 +16,7 @@ import { codeOf, errorText } from "../../lib/api-client"
 import { useSettled } from "../../lib/use-settled"
 import { SaveFailure } from "../courts/save-failure"
 import { BlockedReason } from "../forms/blocked-reason"
-import { GROWS_UPWARDS } from "../forms/grows-upwards"
+import { GROWS_UPWARDS, QUESTION_HALF, STACKED_QUESTION_HALF } from "../forms/grows-upwards"
 import { SaveButton } from "../forms/save-button"
 import { isSavingSession, type SessionChange } from "./session-queries"
 
@@ -108,7 +108,7 @@ export function SessionQuestion({
         // Before it is closed, the page cannot scroll.
         onOpenChangeComplete={(open) => (open || isAvailable ? undefined : showOutcome())}
       >
-        <AlertDialogContent finalFocus={() => isAvailable} className={cn(GROWS_UPWARDS, "[--half:8rem]", !isStacked && "sm:[--half:6.25rem]")}>
+        <AlertDialogContent finalFocus={() => isAvailable} className={cn(GROWS_UPWARDS, isStacked ? STACKED_QUESTION_HALF : QUESTION_HALF)}>
           <AlertDialogHeader>
             <AlertDialogTitle>{title}</AlertDialogTitle>
             {description ? <AlertDialogDescription>{description}</AlertDialogDescription> : null}

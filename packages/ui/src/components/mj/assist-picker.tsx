@@ -2,8 +2,8 @@ import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
 import { PlayerPicker, type PickerSection } from "@meujogo/ui/components/mj/player-picker"
 
 type AssistPickerProps = {
-  /** O time que marcou, com os colegas do autor em campo, sem ele. */
-  team: PickerSection
+  /** O time que marcou, com os colegas do autor em campo, sem ele. Sem o time, só se pergunta se houve assistência. */
+  team?: PickerSection
   onChoose: (id: string) => void
   /** Sem ela, "Sem assistência" não aparece. */
   onSkip?: () => void
@@ -20,13 +20,15 @@ function AssistPicker({ team, onChoose, onSkip, durationMs }: AssistPickerProps)
           <span className="mj-drain block h-full origin-left bg-ink" style={{ animationDuration: `${durationMs}ms` }} />
         </span>
       )}
-      <PlayerPicker
-        label="Assistência de?"
-        sections={[team]}
-        searchable={false}
-        emptyMessage="Não tem ninguém em campo."
-        onChoose={onChoose}
-      />
+      {team ? (
+        <PlayerPicker
+          label="Assistência de?"
+          sections={[team]}
+          searchable={false}
+          emptyMessage="Não tem ninguém em campo."
+          onChoose={onChoose}
+        />
+      ) : null}
       {onSkip ? (
         <ListGroup>
           <ListRow title="Sem assistência" onClick={onSkip} />

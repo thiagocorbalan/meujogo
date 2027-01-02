@@ -16,7 +16,7 @@ import { deviceMoment } from "../../../lib/device-clock"
 import { useSettled } from "../../../lib/use-settled"
 import { SaveFailure } from "../../courts/save-failure"
 import { BlockedReason } from "../../forms/blocked-reason"
-import { GROWS_UPWARDS } from "../../forms/grows-upwards"
+import { GROWS_UPWARDS, QUESTION_HALF } from "../../forms/grows-upwards"
 import { SaveButton } from "../../forms/save-button"
 import { isStillThere } from "../application/event-change"
 import { correctionOf, draftOf, type CorrectableEvent } from "../application/event-draft"
@@ -102,7 +102,7 @@ export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, b
         />
       </EventSteps>
       <AlertDialog open={isDeleting} onOpenChange={(open) => (open || isPending ? undefined : setIsDeleting(false))}>
-        <AlertDialogContent className={cn(GROWS_UPWARDS, "[--half:8rem] sm:[--half:6.25rem]")}>
+        <AlertDialogContent className={cn(GROWS_UPWARDS, QUESTION_HALF)}>
           <DeleteQuestion
             title={questionAbout("Excluir", match, event)}
             failure={failureOf("delete")}

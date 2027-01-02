@@ -34,6 +34,13 @@ it("empties the rail in the time of the question, and hides it from who asked fo
   expect(rail?.closest(".motion-reduce\\:hidden")).not.toBeNull()
 })
 
+it("without a team, asks only whether there was an assist, and does not say that nobody is there", () => {
+  render(<AssistPicker onChoose={vi.fn()} onSkip={vi.fn()} />)
+
+  expect(screen.getAllByRole("button").map(({ textContent }) => textContent)).toEqual(["Sem assistência"])
+  expect(screen.queryByText("Não tem ninguém em campo.")).toBeNull()
+})
+
 it("without a time nor a way to skip, shows only the teammates", () => {
   const { container } = render(<AssistPicker team={TEAM} onChoose={vi.fn()} />)
 

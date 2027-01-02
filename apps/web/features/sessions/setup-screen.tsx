@@ -197,5 +197,5 @@ function hasErrors({ vests, goals, sides }: SetupErrors): boolean {
 function overText({ status }: Session): string {
   if (status === "canceled") return "Este jogo foi cancelado."
   if (status === "preparing") return "Sorteie os times antes de preparar a 1ª partida."
-  return "A 1ª partida já começou. Coletes e goleiros estão definidos."
+  return "A 1ª partida já começou. O preparo está definido."
 }

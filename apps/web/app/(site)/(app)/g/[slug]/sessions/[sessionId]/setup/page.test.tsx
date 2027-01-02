@@ -45,7 +45,7 @@ const PATH = `${SESSIONS_PATH}/${base.id}`
 const GET = `GET ${PATH}`
 const SAVE = `PUT ${PATH}/setup`
 const GAME_PATH = `/g/${SLUG}/sessions/${base.id}`
-const STARTED = "A 1ª partida já começou. Coletes e goleiros estão definidos."
+const STARTED = "A 1ª partida já começou. O preparo está definido."
 
 type Mode = Session["config"]["goalkeeperMode"]
 

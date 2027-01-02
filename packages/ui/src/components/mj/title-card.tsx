@@ -42,6 +42,14 @@ const TITLES = {
   top_scorer: { name: "Artilheiro da noite", plate: pinkPlate, icon: "goal", ...counting("Artilheiro", "gol", "gols") },
   top_assister: { name: "Garçom da noite", plate: cyanPlate, icon: "assist", ...counting("Garçom", "assistência", "assistências") },
   best_goalkeeper: { name: "Paredão da noite", plate: cyanPlate, icon: "goalkeeper", ...counting("Paredão", "gol sofrido", "gols sofridos") },
+  unbeaten: {
+    name: "Invicto",
+    plate: pinkPlate,
+    icon: "unbeaten",
+    line: () => "Invicto · noites",
+    number: (value) => value,
+    spoken: (value) => `${value} noites seguidas sem perder`,
+  },
   rising_elo: { name: "ELO em alta", plate: cyanPlate, icon: "elo", line: () => "Em alta · de ELO", number: signed, spoken: (value) => `${signed(value)} de ELO` },
 } satisfies Record<string, TitleDefinition>
 

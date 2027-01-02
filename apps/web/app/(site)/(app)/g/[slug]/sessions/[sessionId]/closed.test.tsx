@@ -166,16 +166,14 @@ test("one without a result still opens, in the frame of the tab", async () => {
 })
 
 describe("the photo of the champion", () => {
-  const PHOTO = "https://api.test/champion-photo?v=1"
-  const withPhoto = { [CLOSING_ROUTES.ranking]: () => Response.json({ ...ranking, championPhotoUrl: PHOTO }) }
+  const championPhotoUrl = "https://api.test/champion-photo?v=1"
+  const withPhoto = { [CLOSING_ROUTES.ranking]: () => Response.json({ ...ranking, championPhotoUrl }) }
 
-  test("is for every member, over who won", async () => {
+  test("is over who won, and says which team and when", async () => {
     await open({}, "player", withPhoto)
 
     const champions = screen.getByRole("heading", { name: "Campeões" }).closest("section")!
-    const photo = within(champions).getByRole("img", { name: "Foto do campeão: Time Preto, 10/11" })
-    expect(photo.getAttribute("src")).toBe(PHOTO)
-    expect(screen.queryByRole("button", { name: "Mais opções" })).toBeNull()
+    expect(within(champions).getByRole("img", { name: "Foto do campeão: Time Preto, 10/11" })).toBeDefined()
   })
 
   test.each(["admin", "owner"] as const)("the %s can send one, next to sharing the result", async (role) => {

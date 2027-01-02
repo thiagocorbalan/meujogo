@@ -99,11 +99,19 @@ describe("the titles of the night", () => {
   const cards = () => within(screen.getByRole("region", { name: "Destaques da noite" })).getAllByRole("img")
 
   test("come first, in the order of the API, with a card for each one who shares them", async () => {
+    const removed = identityOf("Jogador removido")
     await show({
       ...full,
       titles: [
-        { type: "night_champion", winners: [duda, identityOf("Jogador removido")].map((player) => ({ player, value: 1 })) },
+        { type: "night_champion", winners: [duda, removed].map((player) => ({ player, value: 1 })) },
         { type: "top_scorer", winners: [{ player: { ...bia, nickname: "Bibi" }, value: 3 }] },
+        {
+          type: "unbeaten",
+          winners: [
+            { player: ana, value: 2 },
+            { player: removed, value: 5 },
+          ],
+        },
         {
           type: "rising_elo",
           winners: [
@@ -119,6 +127,8 @@ describe("the titles of the night", () => {
       "Campeão da noite: Duda, 1º lugar",
       "Campeão da noite: Jogador removido, 1º lugar",
       "Artilheiro da noite: Bibi, 3 gols",
+      "Invicto: Ana, 2 noites seguidas sem perder",
+      "Invicto: Jogador removido, 5 noites seguidas sem perder",
       "ELO em alta: Ana, +14 de ELO",
       "ELO em alta: Caio, +13 de ELO",
     ])

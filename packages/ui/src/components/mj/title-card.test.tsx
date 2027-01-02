@@ -21,6 +21,7 @@ it.each([
   ["top_assister", 4, "Garçom da noite: Dudu, 4 assistências", "placa-ciano", "assist"],
   ["best_goalkeeper", 0, "Paredão da noite: Dudu, 0 gols sofridos", "placa-ciano", "goalkeeper"],
   ["best_goalkeeper", 1, "Paredão da noite: Dudu, 1 gol sofrido", "placa-ciano", "goalkeeper"],
+  ["unbeaten", 5, "Invicto: Dudu, 5 noites seguidas sem perder", "placa-rosa", "unbeaten"],
   ["rising_elo", 42, "ELO em alta: Dudu, +42 de ELO", "placa-ciano", "elo"],
 ] as const)("%s with %d is read as what was won, by whom and with how much", (title, value, label, plate, icon) => {
   draw({ title, value })

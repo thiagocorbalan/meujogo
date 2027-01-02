@@ -1,5 +1,5 @@
 import type { HallOfFame, HallOfFameSession } from "@meujogo/shared"
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { SESSION } from "../../../../../../features/group-shell/testing"
 import { startAt, useSearchParams } from "../../../../../../features/navigation/address-testing"
@@ -78,7 +78,7 @@ function open(handlers: Parameters<typeof stubSeasons>[0] = {}) {
     [ROUTE]: () => Response.json(api.state.query === `?season=${CLOSED_ID}` ? last : current),
     ...handlers,
   })
-  return { ...api, queryClient: renderInGroup(<Page />, "player") }
+  return { ...api, queryClient: renderInGroup(<Page />, "player", { retryDelay: 0 }) }
 }
 
 const cards = () => screen.findAllByRole("article")
@@ -129,7 +129,7 @@ describe("a season", () => {
 test("tells that it is loading, that it failed, and tries again", async () => {
   const { handlers } = open({ [SEASON_ROUTES.list]: offline })
   expect(screen.getByRole("status", { name: "Carregando o Hall da Fama" })).toBeDefined()
-  const retry = await screen.findByRole("button", { name: "Tentar de novo" }, { timeout: 5000 })
+  const retry = await screen.findByRole("button", { name: "Tentar de novo" })
 
   handlers[SEASON_ROUTES.list] = () => Response.json({ seasons: [openSeason] })
   fireEvent.click(retry)
@@ -143,6 +143,6 @@ test("what was read stays on the screen when it cannot be read again", async () 
   handlers[ROUTE] = () => refusal(500, "internal", "Erro.")
   void queryClient.invalidateQueries({ queryKey: ["groups", SLUG, "seasons"] })
 
-  await waitFor(() => expect(screen.getByText("Não deu para atualizar.")).toBeDefined(), { timeout: 5000 })
+  expect(await screen.findByText("Não deu para atualizar.")).toBeDefined()
   expect(await cards()).toHaveLength(2)
 })

@@ -36,7 +36,9 @@ const CARDS: (TitleCardProps & { id: string })[] = [
   { id: "3", title: "top_scorer", value: 7, name: "Guga", initials: "GU" },
   { id: "4", title: "top_assister", value: 1, name: "Wanderley Vasconcelos do Nascimento", initials: "WN" },
   { id: "5", title: "best_goalkeeper", value: 0, name: "Bia", initials: "BI" },
-  { id: "6", title: "rising_elo", value: 142, name: "Jogador removido", initials: "JR" },
+  { id: "6", title: "unbeaten", value: 5, name: "Teteu", initials: "TE" },
+  { id: "7", title: "unbeaten", value: 12, name: "Marcão", initials: "MA" },
+  { id: "8", title: "rising_elo", value: 142, name: "Jogador removido", initials: "JR" },
 ]
 
 function Caption({ e }: { e: EmblemImage }) {

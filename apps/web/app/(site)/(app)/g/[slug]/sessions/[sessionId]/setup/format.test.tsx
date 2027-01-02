@@ -136,8 +136,10 @@ describe("with the single match chosen and not saved, three teams drawn on anoth
   test("make the API refuse it, and the same is said", async () => {
     const api = await open()
     choose("Uma partida só")
-    api.handlers[SAVE] = () => refusal(409, "single_match_needs_two_teams", "Só dá para jogar uma partida só com 2 times.")
-    api.handlers[GET] = () => Response.json(now)
+    api.handlers[SAVE] = () => {
+      api.handlers[GET] = () => Response.json(now)
+      return refusal(409, "single_match_needs_two_teams", "Só dá para jogar uma partida só com 2 times.")
+    }
     save()
 
     await waitFor(() => expect(field()).toBeNull())

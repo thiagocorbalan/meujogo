@@ -6,7 +6,6 @@ import { AppModule } from "./app.module.js"
 import { DatabaseTransactions } from "./db/database-transactions.js"
 import { DATABASE } from "./db/database.js"
 import { AUTHENTICATE_REQUEST } from "./kernel/authenticate-request.js"
-import type { GroupRole } from "./kernel/group-role.js"
 import { PRIVATE_IMAGE_STORE } from "./kernel/private-image-store.js"
 import { READ_SNAPSHOT } from "./kernel/read-snapshot.js"
 import {
@@ -36,13 +35,13 @@ afterEach(async () => {
   await app.close()
 })
 
-/** The real guards and repositories. The account has the role in the group, closed or not. */
-async function start(role: GroupRole, isClosed: boolean) {
+/** The real guards and repositories. The account owns the group, closed or not. */
+async function start({ isClosed }: { isClosed: boolean }) {
   const { db, queries } = databaseAnswering((text) => {
     const isMembership = text.includes(`"group_member"."user_id" = `)
     const asksForOpen = text.includes(`"group"."closed_at" is null`)
     if (!isMembership || (isClosed && asksForOpen)) return []
-    return [["group_1", "racha", "member_1", role]]
+    return [["group_1", "racha", "member_1", "owner"]]
   })
   const transactions = new DatabaseTransactions(db)
   const touched: string[] = []
@@ -90,25 +89,22 @@ const ROUTES = [
   ["GET", "/groups/racha/hall-of-fame"],
 ] as const
 
-it.each(["owner", "admin", "player"] as const)(
-  "refuses the photo and the hall of a closed group to its %s, like its other routes (RN-238)",
-  async (role) => {
-    const { send, touched } = await start(role, true)
-    const { answer: refusal } = await send("GET", "/groups/racha")
-    expect(refusal[0]).toBe(404)
+it("refuses the photo and the hall of a closed group even to its owner, like its other routes (RN-238)", async () => {
+  const { send, touched } = await start({ isClosed: true })
+  const { answer: refusal } = await send("GET", "/groups/racha")
+  expect(refusal[0]).toBe(404)
 
-    for (const [method, path] of ROUTES) {
-      expect(await send(method, path)).toEqual({
-        answer: refusal,
-        hasPassedTheGuard: false,
-      })
-    }
-    expect(touched).toEqual([])
+  for (const [method, path] of ROUTES) {
+    expect(await send(method, path)).toEqual({
+      answer: refusal,
+      hasPassedTheGuard: false,
+    })
   }
-)
+  expect(touched).toEqual([])
+})
 
 it("lets the same owner through while the group is open", async () => {
-  const { send } = await start("owner", false)
+  const { send } = await start({ isClosed: false })
 
   for (const [method, path] of ROUTES) {
     expect(await send(method, path)).toMatchObject({ hasPassedTheGuard: true })

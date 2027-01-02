@@ -1,9 +1,15 @@
-import type { GoalEvent, MatchEvent, TeamStanding } from "@meujogo/engines"
+import type {
+  ClockPause,
+  EloChange,
+  GoalEvent,
+  MatchEvent,
+  TeamStanding,
+} from "@meujogo/engines"
 import { describe, expect, it } from "vitest"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { MatchSummary } from "../domain/match.js"
 import { SessionNotClosedError } from "../domain/session-errors.js"
-import type { Session } from "../domain/session.js"
+import type { Session, SessionConfig } from "../domain/session.js"
 import { GetDayRanking, type DayRankingView } from "./get-day-ranking.js"
 import type { RosterPlayer } from "./ports/attendance-roster.js"
 import type { SessionStay } from "./ports/day-ranking-reader.js"
@@ -117,28 +123,45 @@ const standingOf = (teamId: string, isChampion: boolean): TeamStanding => ({
 
 interface Night {
   readonly session?: Pick<Session, "status"> | null
+  readonly goalkeeperMode?: SessionConfig["goalkeeperMode"]
+  readonly elo?: readonly EloChange[]
+  readonly matches?: readonly MatchSummary[]
+  readonly stays?: readonly SessionStay[]
+  readonly pauses?: ReadonlyMap<string, readonly ClockPause[]>
   readonly champions?: readonly string[]
   readonly events?: ReadonlyMap<string, readonly MatchEvent[]>
+  /** In the order of the names. */
+  readonly players?: readonly RosterPlayer[]
 }
 
 function rankingOf({
   session = { status: "closed" },
+  goalkeeperMode = "per_team",
   champions = ["C"],
+  elo = [],
+  matches = MATCHES,
+  stays = STAYS,
+  pauses = new Map(),
   events = EVENTS,
+  players = PLAYERS,
 }: Night = {}): Promise<DayRankingView> {
   const standings = ["A", "B", "C"]
     .map((id) => standingOf(id, champions.includes(id)))
     .toSorted((one, other) => one.position - other.position)
   return new GetDayRanking(
     { inSnapshot: (work) => work() },
-    { find: async () => session as Session | null },
-    { findResult: async () => ({ closedAt: new Date(0), elo: [], standings }) },
-    { listMatches: async () => MATCHES },
     {
-      listSessionStays: async () => STAYS,
+      find: async () =>
+        session && ({ ...session, config: { goalkeeperMode } } as Session),
+    },
+    { findResult: async () => ({ closedAt: new Date(0), elo, standings }) },
+    { listMatches: async () => [...matches] },
+    {
+      listSessionStays: async () => [...stays],
+      listSessionPauses: async () => pauses,
       listSessionEvents: async () => events,
     },
-    { read: async () => ({ players: PLAYERS, teams: [] }) }
+    { read: async () => ({ players, teams: [] }) }
   ).execute(REF)
 }
 
@@ -147,6 +170,17 @@ const championsIn = ({ champions }: DayRankingView) =>
     teamId,
     ...players.map(({ id }) => id),
   ])
+
+/** `top_scorer: ana 2, fabi 2`, one line for each title. */
+const titlesIn = ({ titles }: DayRankingView) =>
+  titles.map(
+    ({ type, winners }) =>
+      `${type}: ${winners.map(({ player, value }) => `${player.id} ${String(value)}`).join(", ")}`
+  )
+
+const gain = (playerId: string, delta: number): EloChange => ({
+  ...{ playerId, before: 1200, delta, after: 1200 + delta },
+})
 
 describe("GetDayRanking", () => {
   it("ranks the scorers by goals, fewer matches and more wins, without the own goals (RN-104)", async () => {
@@ -232,5 +266,110 @@ describe("GetDayRanking", () => {
 
   it("finds no session that is not of the group", async () => {
     await expect(rankingOf({ session: null })).rejects.toThrow(NotFoundError)
+  })
+})
+
+describe("GetDayRanking: the titles", () => {
+  it("gives the titles of the night, with the number of each winner (RN-222 to RN-227)", async () => {
+    const elo = [gain("ana", -5), gain("edu", 12), gain("fabi", 12)]
+
+    expect(titlesIn(await rankingOf({ elo }))).toEqual([
+      "night_champion: edu 1, fabi 1, rui 1",
+      "top_scorer: ana 2, fabi 2",
+      "top_assister: gil 1",
+      "best_goalkeeper: kai 1",
+      "rising_elo: fabi 12",
+    ])
+  })
+
+  it("agrees with the first of the lists of scorers and assists (RN-223, RN-224)", async () => {
+    const ranking = await rankingOf()
+    const firstOf = (key: "scorers" | "assists") =>
+      ranking[key].flatMap(({ player, position }) =>
+        position === 1 ? [player.id] : []
+      )
+    const winnersOf = (title: string) =>
+      ranking.titles
+        .find(({ type }) => type === title)
+        ?.winners.map(({ player }) => player.id)
+
+    expect(winnersOf("top_scorer")).toEqual(firstOf("scorers"))
+    expect(winnersOf("top_assister")).toEqual(firstOf("assists"))
+  })
+
+  it("orders who shares a title by name, and not by id", async () => {
+    const events = new Map([["m1", [goal("A", "ana"), goal("B", "caio")]]])
+    const matches = [matchOf(1, "A", "B")]
+    const stays = [stay("m1", "A", "ana"), stay("m1", "B", "caio")]
+    const players = PLAYERS.toReversed()
+
+    expect(
+      titlesIn(await rankingOf({ events, matches, stays, players }))
+    ).toContain("top_scorer: caio 1, ana 1")
+  })
+
+  it("changes the title when an event is voided, with nothing else to do (RN-003)", async () => {
+    const withoutPenalty = new Map(EVENTS)
+    withoutPenalty.set(
+      "m1",
+      (EVENTS.get("m1") ?? []).filter(
+        (event) => event.type !== "goal" || !event.isPenalty
+      )
+    )
+
+    expect(titlesIn(await rankingOf({ events: withoutPenalty }))).toContain(
+      "top_scorer: fabi 2"
+    )
+  })
+
+  it("has no best goalkeeper without a goalkeeper strategy (RN-225)", async () => {
+    const { titles } = await rankingOf({ goalkeeperMode: "none" })
+
+    expect(titles.map(({ type }) => type)).not.toContain("best_goalkeeper")
+  })
+
+  it("charges a goal after the end to who ended the match in the goal, without the pauses", async () => {
+    // Ten minutes by the clock and five of them played.
+    const pauses = new Map([
+      ["m1", [{ clientEventId: "p1", pausedAt: 100_000, resumedAt: 400_000 }]],
+    ])
+    const inGoal = { role: "goalkeeper" } as const
+    const stays = [
+      ...[stay("m1", "A", "ana"), stay("m1", "B", "caio")],
+      stay("m1", "A", "kai", { ...inGoal, leftAtS: 200 }),
+      stay("m1", "A", "gil", { ...inGoal, enteredAtS: 200, leftAtS: 300 }),
+      // Recorded when the clock went back: later than the end of the match.
+      stay("m1", "B", "duda", { enteredAtS: 303, leftAtS: 303 }),
+    ]
+    const events = new Map([
+      [
+        "m1",
+        [
+          goal("B", "caio", { minuteS: 150 }),
+          goal("B", "caio", { minuteS: 250 }),
+          goal("B", "caio", { minuteS: 302 }),
+        ],
+      ],
+    ])
+
+    expect(
+      titlesIn(
+        await rankingOf({
+          ...{ matches: [matchOf(1, "A", "B")], stays, pauses, events },
+        })
+      )
+    ).toContain("best_goalkeeper: kai 1")
+  })
+
+  it("ignores the assist of who has no stay in the match", async () => {
+    const events = new Map([
+      ["m1", [goal("A", "ana", { relatedPlayerId: "hugo" })]],
+    ])
+
+    const ranking = await rankingOf({ events })
+
+    expect(ranking.assists).toEqual([])
+    expect(titlesIn(ranking)).toContain("top_scorer: ana 1")
+    expect(ranking.titles.map(({ type }) => type)).not.toContain("top_assister")
   })
 })

@@ -68,3 +68,33 @@ it("reads in one statement only the events that count, without the voided ones, 
     /order by "match_event"\."created_at" asc, "match_event"\."id" asc$/
   )
 })
+
+it("reads in one statement the pauses of the matches of the session, by match", async () => {
+  const { db, queries } = databaseAnswering(() => [
+    ["match_1", "p1", "2026-12-29 23:01:00+00", "2026-12-29 23:02:00+00"],
+    ["match_1", "p2", "2026-12-29 23:05:00+00", null],
+  ])
+
+  const pauses = await new DrizzleDayRanking(db).listSessionPauses(ref)
+
+  expect([...pauses]).toEqual([
+    [
+      "match_1",
+      [
+        {
+          ...{ clientEventId: "p1", pausedAt: Date.UTC(2026, 11, 29, 23, 1) },
+          resumedAt: Date.UTC(2026, 11, 29, 23, 2),
+        },
+        {
+          ...{ clientEventId: "p2", pausedAt: Date.UTC(2026, 11, 29, 23, 5) },
+          resumedAt: null,
+        },
+      ],
+    ],
+  ])
+  expect(queries).toHaveLength(1)
+  expect(queries[0]?.params).toEqual(SCOPE)
+  expect(queries[0]?.text).toContain(
+    `where ("match_pause"."group_id" = $1 and "match"."session_id" = $2)`
+  )
+})

@@ -19,6 +19,7 @@ import type { InSession } from "../application/match-gateway"
 import { LiveMatch, MatchFrame } from "./live-match"
 import type { MatchPlace } from "./match-queries"
 import { MatchHeader } from "./match-top"
+import { NextMatchLine } from "./next-match-line"
 import { TiebreakDialog } from "./tiebreak-dialog"
 import { useMatchEnd } from "./use-match-end"
 import { useOpenMatch, type OpenMatchView, type OpenNight } from "./use-open-match"
@@ -60,10 +61,13 @@ function SessionMatch({ place, group, accountId, view, night, live }: SessionMat
   const isOperator = isOperatorRole(group.role)
   const connection = useConnection({ sessionId: place.sessionId, live, canMark: isOperator && view.match.status === "in_progress" })
   const gamePath = sessionPath(place.slug, place.sessionId)
+  const session = night.data
+  const awaitsNext =
+    view.match.status === "finished" && session?.status === "in_progress" && session.matches.at(-1)?.id === place.matchId
   const [isHeld, setIsHeld] = useState(false)
   const tiebreakRef = useRef<HTMLDivElement>(null)
-  const { noteEnding } = useMatchEnd({ place, match: confirmed, isRead, isOperator, isHeld: isHeld || night.data?.status === "closed" })
-  useSessionEnd({ place, status: night.data?.status, isHeld })
+  const { noteEnding } = useMatchEnd({ place, match: confirmed, isRead, isOperator, isHeld: isHeld || session?.status === "closed" })
+  useSessionEnd({ place, status: session?.status, isHeld })
 
   return (
     <LiveMatch
@@ -74,6 +78,7 @@ function SessionMatch({ place, group, accountId, view, night, live }: SessionMat
       onHold={setIsHeld}
       onFinish={noteEnding}
       outcomeRef={tiebreakRef}
+      next={!isOperator && awaitsNext ? <NextMatchLine place={place} /> : null}
       outcome={
         <Link href={gamePath} replace prefetch={false} className={buttonVariants()}>
           Abrir o jogo

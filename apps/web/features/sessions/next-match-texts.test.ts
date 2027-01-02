@@ -1,7 +1,7 @@
-import type { NextMatchReason } from "@meujogo/shared"
+import type { NextMatch, NextMatchReason } from "@meujogo/shared"
 import { expect, test } from "vitest"
-import { reasonText } from "./next-match-texts"
-import { sessionTeamsOf } from "./test-support"
+import { gapText, reasonText } from "./next-match-texts"
+import { nextMatchOf, sessionTeamsOf } from "./test-support"
 
 const [yellow, red, black] = sessionTeamsOf([], [], []) as [Team, Team, Team]
 type Team = ReturnType<typeof sessionTeamsOf>[number]
@@ -23,4 +23,15 @@ test("two teams, and two that leave together, name nobody", () => {
   expect(reasonText({ teamA: black, teamB: yellow, reason: "both_leave" }, [red, red])).toBe(
     "O vencedor completou 2 seguidas, e saem os dois."
   )
+})
+
+test.each<[NextMatch["step"], string | null]>([
+  ["ready", "Próxima: Vermelho × Preto"],
+  ["queue_team", "Falta escolher em qual time a fila entra."],
+  ["leaving", "Falta escolher quem sai."],
+  ["limit_reached", "Foi a última partida."],
+  ["tiebreak", null],
+  [null, null],
+])("who only watches is told of the step %s", (step, text) => {
+  expect(gapText(nextMatchOf({ step }))).toBe(text)
 })

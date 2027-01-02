@@ -36,6 +36,8 @@ type LiveMatchProps = {
   onFinish?: () => void
   /** What takes the focus when the end asks something else. */
   outcomeRef?: RefObject<HTMLElement | null>
+  /** What comes after the match, for who only watches. */
+  next?: ReactNode
   /** What there is to do once the match is over. */
   outcome: ReactNode
   /** Over the match. */
@@ -58,6 +60,7 @@ export function LiveMatch({
   onHold,
   onFinish,
   outcomeRef,
+  next,
   outcome,
   children,
 }: LiveMatchProps) {
@@ -156,6 +159,7 @@ export function LiveMatch({
             {TIEBREAK_TEXT}
           </p>
         ) : null}
+        {next}
         {/* The band moves the players, and the tap would be for another one. */}
         <SettledArea content={source?.connection.bandSize} onlyAfterChange className="flex flex-col gap-4">
           <MatchTabs

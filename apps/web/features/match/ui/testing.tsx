@@ -1,8 +1,8 @@
 import { act, screen } from "@testing-library/react"
 import { expect } from "vitest"
-import type { GroupRole, Match, MatchEvent, Session } from "@meujogo/shared"
+import type { GroupRole, Match, MatchEvent, NextMatch, Session } from "@meujogo/shared"
 import { renderInGroup, SLUG, stubApi } from "../../players/test-support"
-import { matchOf, sessionOf, SESSIONS_PATH, sessionTeamsOf } from "../../sessions/test-support"
+import { matchOf, nextMatchOf, sessionOf, SESSIONS_PATH, sessionTeamsOf } from "../../sessions/test-support"
 import { MatchScreen } from "./match-screen"
 
 const MATCH = matchOf()
@@ -29,6 +29,7 @@ const PATH = `${SESSIONS_PATH}/${SESSION.id}/matches/${MATCH.id}`
 export const ROUTES = {
   match: `GET ${PATH}`,
   session: `GET ${SESSIONS_PATH}/${SESSION.id}`,
+  next: `GET ${SESSIONS_PATH}/${SESSION.id}/next-match`,
   events: `POST ${PATH}/events`,
   undo: `DELETE ${PATH}/events/last`,
   late: `POST ${PATH}/events/late`,
@@ -71,6 +72,9 @@ export function matchWith(events: MatchEvent[], fields: Partial<Match> = {}): Ma
   }
 }
 
+/** What comes after the match, as the API tells it. */
+export const nextWith = (fields: Partial<NextMatch> = {}) => nextMatchOf({ lastMatchId: MATCH.id, ...fields })
+
 export const ENDED = { status: "finished", endedAt: "2026-11-10T23:02:59.000Z" } as const
 
 /** Opens the match, and lets the test change what the API has. */
@@ -82,10 +86,11 @@ export async function openMatch(...opening: Parameters<typeof startMatch>) {
 
 /** Without waiting for it, for a test that moves every timer by itself. */
 export function startMatch(match: Match, { role = "admin", session = SESSION }: { role?: GroupRole; session?: Session } = {}) {
-  const has = { match, session }
+  const has = { match, session, next: nextWith() }
   const api = stubApi({
     [ROUTES.match]: () => Response.json(has.match),
     [ROUTES.session]: () => Response.json(has.session),
+    [ROUTES.next]: () => Response.json(has.next),
   })
   const queryClient = renderInGroup(<MatchScreen />, role)
   return { ...api, has, queryClient }

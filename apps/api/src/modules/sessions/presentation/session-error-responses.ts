@@ -14,6 +14,7 @@ import {
   SessionAlreadyStartedError,
   SessionBusyError,
   SessionInProgressError,
+  SessionNotClosedError,
   SessionSameDayError,
   SingleMatchNeedsTwoTeamsError,
   TeamsLockedError,
@@ -100,6 +101,10 @@ export const SESSION_ERROR_RESPONSES: DomainErrorResponses = {
   [new SingleMatchNeedsTwoTeamsError().code]: {
     status: HttpStatus.CONFLICT,
     message: "Só dá para jogar uma partida só com 2 times.",
+  },
+  [new SessionNotClosedError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Esta sessão ainda não foi encerrada.",
   },
 }
 

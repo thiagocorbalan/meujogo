@@ -2,6 +2,7 @@ import type { ClosingPreview, GroupRole, Session, SessionResult } from "@meujogo
 import { fireEvent, screen, within } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { refusal, renderInGroup, stubApi } from "../players/test-support"
+import { rankingOf } from "./day-ranking-testing"
 import { pass, session, tap, teams } from "./next-match-test-support"
 import { identityOf, nextMatchOf, SESSIONS_PATH } from "./test-support"
 
@@ -14,6 +15,7 @@ export const CLOSING_ROUTES = {
   attendance: `GET ${PATH}/attendance`,
   preview: `GET ${PATH}/closing-preview`,
   close: `POST ${PATH}/close`,
+  ranking: `GET ${PATH}/ranking`,
 } as const
 
 const standingOf = (teamId: string, position: number, points: number) => ({
@@ -63,6 +65,7 @@ export function stubClosing(preview: ClosingPreview = ranking, handlers: Paramet
       has.session = closed
       return Response.json(closed)
     },
+    [CLOSING_ROUTES.ranking]: () => Response.json(rankingOf()),
     [CLOSING_ROUTES.next]: () => refusal(409, "invalid_transition", "A sessão já foi encerrada."),
     ...handlers,
   })

@@ -28,6 +28,7 @@ const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 vi.mock("next/navigation", () => ({
   useParams: () => ({ slug: navigation.slug, sessionId: navigation.sessionId }),
   useRouter: () => navigation,
+  useSearchParams: () => new URLSearchParams(),
   useSelectedLayoutSegments: () => ["sessions", navigation.sessionId, "next"],
 }))
 vi.mock("../../../../../../../../lib/auth-client", () => ({ authClient: auth }))

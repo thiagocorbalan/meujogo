@@ -1,4 +1,4 @@
-import type { GameSessionStatus, GroupRole, Session, SessionMatch } from "@meujogo/shared"
+import type { GameSessionStatus, GroupRole, Session, SessionMatch, SessionResult } from "@meujogo/shared"
 import { isAdminRole } from "../group-shell/roles"
 
 /** Scheduled, and without a match yet. */
@@ -24,4 +24,9 @@ export function isHeldForAdmin({ matches, plannedMatches }: Session, role: Group
 /** The one that is played or waits for the tiebreak: there is never another next to it. */
 export function openMatchOf({ matches }: Session): SessionMatch | undefined {
   return matches.find(({ status }) => status !== "finished")
+}
+
+/** Missing for a session that ended any other way. */
+export function resultOf({ status, result }: Pick<Session, "status" | "result">): SessionResult | null {
+  return status === "closed" ? result : null
 }

@@ -111,6 +111,10 @@ export class SingleMatchNeedsTwoTeamsError extends DomainError {
   readonly code = "single_match_needs_two_teams"
 }
 
+export class SessionNotClosedError extends DomainError {
+  readonly code = "session_not_closed"
+}
+
 export type SetupRefusal =
   | VestRefusal
   | "team_gone"

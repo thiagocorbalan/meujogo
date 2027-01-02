@@ -71,6 +71,20 @@ export {
   type CreateGroupRequest,
 } from "./create-group.ts"
 export {
+  championTeamSchema,
+  dayAssisterSchema,
+  dayOwnGoalsSchema,
+  dayPenaltiesSchema,
+  dayRankingSchema,
+  dayScorerSchema,
+  type ChampionTeam,
+  type DayAssister,
+  type DayOwnGoals,
+  type DayPenalties,
+  type DayRanking,
+  type DayScorer,
+} from "./day-ranking.ts"
+export {
   MAX_DRAW_QUEUE,
   MAX_DRAW_TEAMS,
   MAX_DRAW_TEAM_PLAYERS,

@@ -9,17 +9,19 @@ import { GroupCrest } from "@meujogo/ui/components/mj/group-crest"
 import { BottomNav, NAV_ITEMS } from "@meujogo/ui/components/mj/bottom-nav"
 import { RootHeader } from "@meujogo/ui/components/mj/header"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
+import { cn } from "@meujogo/ui/lib/utils"
 import { useAccess } from "../access/access-query"
 import { AccountAvatar } from "../access/account-avatar"
 import { saveLastGroup } from "../access/last-group"
 import { LoadingScreen } from "../access/loading-spinner"
 import type { Account } from "../access/resolve-redirect"
+import { useShowsDayRanking } from "../sessions/day-ranking-queries"
 import { crestColors } from "./crest-colors"
 import { groupQuery } from "./group-queries"
 import { GroupSwitcherSheet } from "./group-switcher-sheet"
 import { LoadError } from "./load-error"
 import { seasonTitle } from "./season-title"
-import { locate, tabPath, type TabId } from "./tabs"
+import { gameIdOf, locate, tabPath, type TabId } from "./tabs"
 import { UnavailableGroup } from "./unavailable-group"
 import { useCurrentGroup } from "./use-current-group"
 
@@ -64,7 +66,7 @@ export function GroupShell({ children }: { children: ReactNode }) {
   if (openGroup) {
     if (!isRoot) return children
     return (
-      <TabFrame group={openGroup} groups={signedIn.groups} account={signedIn.account} tab={tab}>
+      <TabFrame group={openGroup} groups={signedIn.groups} account={signedIn.account} tab={tab} gameId={gameIdOf(segments)}>
         {children}
       </TabFrame>
     )
@@ -94,37 +96,42 @@ type TabFrameProps = {
   groups: GroupSummary[]
   account: Account
   tab: TabId
+  /** Of the screen of a game. */
+  gameId: string | undefined
   children: ReactNode
 }
 
-function TabFrame({ group, groups, account, tab, children }: TabFrameProps) {
+function TabFrame({ group, groups, account, tab, gameId, children }: TabFrameProps) {
   const router = useRouter()
   const hasScrolled = useHasScrolled()
+  const hasOwnTop = useShowsDayRanking(group.slug, gameId)
   const [isSwitching, setIsSwitching] = useState(false)
   const items = NAV_ITEMS.map((item) => ({ ...item, href: tabPath(group.slug, item.id) }))
   const title = items.find((item) => item.id === tab)?.label
 
   return (
     <div className="mx-auto flex min-h-svh w-full max-w-2xl flex-col">
-      <RootHeader
-        sticky
-        collapsed={hasScrolled}
-        group={group.name}
-        crest={
-          <GroupCrest
-            name={group.name}
-            emblem={group.emblemUrl}
-            {...crestColors(group.accentColor)}
-            size={24}
-          />
-        }
-        onSwitchGroup={() => setIsSwitching(true)}
-        avatar={<AccountAvatar account={account} />}
-        onProfile={() => router.push("/account")}
-        title={title}
-        meta={<SeasonName slug={group.slug} />}
-      />
-      <main className="flex flex-1 flex-col px-4 pt-6 pb-6">{children}</main>
+      {hasOwnTop ? null : (
+        <RootHeader
+          sticky
+          collapsed={hasScrolled}
+          group={group.name}
+          crest={
+            <GroupCrest
+              name={group.name}
+              emblem={group.emblemUrl}
+              {...crestColors(group.accentColor)}
+              size={24}
+            />
+          }
+          onSwitchGroup={() => setIsSwitching(true)}
+          avatar={<AccountAvatar account={account} />}
+          onProfile={() => router.push("/account")}
+          title={title}
+          meta={<SeasonName slug={group.slug} />}
+        />
+      )}
+      <main className={cn("flex flex-1 flex-col", !hasOwnTop && "px-4 pt-6 pb-6")}>{children}</main>
       <BottomNav active={tab} items={items} linkComponent={Link} className="sticky bottom-0 z-30" />
       <GroupSwitcherSheet
         groups={groups}

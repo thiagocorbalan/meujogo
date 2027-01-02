@@ -27,7 +27,13 @@ export function locate(segments: string[]): { tab: TabId; isRoot: boolean } {
 
 /** The tab Jogo leads to the game, which so keeps the frame of the tab. */
 function isGame(segments: string[]): boolean {
-  return segments.length === 2 && segments[0] === "sessions" && segments[1] !== "new"
+  return gameIdOf(segments) !== undefined
+}
+
+/** Of the screen of a game, and not of the ones pushed over it. */
+export function gameIdOf(segments: string[]): string | undefined {
+  const [area, id] = segments
+  return segments.length === 2 && area === "sessions" && id !== "new" ? id : undefined
 }
 
 export function tabPath(slug: string, tab: TabId): string {

@@ -9,12 +9,17 @@ export const ONLY_ADMIN_CLOSES = "Só o admin encerra antes da última partida."
 const NOTHING_SAVED = "Não deu para encerrar. Nada foi aplicado. Tenta de novo."
 const MAYBE_CLOSED = "Não deu para confirmar se a sessão foi encerrada. Tenta de novo."
 
+/** "Ana, Bia e Caio" */
+export function listText(names: readonly string[]): string {
+  return LIST.format(names)
+}
+
 /** "Campeão: Time Vermelho", "Cocampeões: Vermelho e Preto" */
 export function championsText(champions: readonly TeamIdentity[]): string {
   const [first, ...others] = champions
   if (!first) return "Classificação"
   if (others.length === 0) return `Campeão: ${first.name}`
-  return `Cocampeões: ${LIST.format(champions.map(({ colorName }) => colorName))}`
+  return `Cocampeões: ${listText(champions.map(({ colorName }) => colorName))}`
 }
 
 export function unratedTitle(count: number): string {

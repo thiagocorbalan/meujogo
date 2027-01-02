@@ -15,3 +15,11 @@ it.each([
 
   expect(screen.getByRole("region", { name: "Resultado" }).textContent).toBe(text)
 })
+
+it("has the points in gold only for a champion alone", () => {
+  const { rerender } = render(<ChampionHero champions={[red]} points={10} />)
+  expect(screen.getByText("10").classList.contains("text-gold")).toBe(true)
+
+  rerender(<ChampionHero champions={[red, black]} points={10} />)
+  expect(screen.getByText("10").classList.contains("text-gold")).toBe(false)
+})

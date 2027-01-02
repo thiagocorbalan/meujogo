@@ -52,6 +52,7 @@ export const matchKey = (slug: string, sessionId: string, matchId: string) =>
 export const attendanceKey = (slug: string, id: string) => [...sessionsKey(slug), "attendance", id] as const
 export const nextMatchKey = (slug: string, id: string) => [...sessionsKey(slug), "next-match", id] as const
 export const closingPreviewKey = (slug: string, id: string) => [...sessionsKey(slug), "closing-preview", id] as const
+export const dayRankingKey = (slug: string, id: string) => [...sessionsKey(slug), "ranking", id] as const
 
 /** The game of the tab Jogo, and what a new one would have. */
 export function currentSessionQuery(slug: string) {
@@ -139,6 +140,7 @@ export function sessionKeys(slug: string, id: string): QueryKey[] {
     attendanceKey(slug, id),
     nextMatchKey(slug, id),
     closingPreviewKey(slug, id),
+    dayRankingKey(slug, id),
     currentSessionQuery(slug).queryKey,
   ]
 }

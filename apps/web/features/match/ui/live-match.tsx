@@ -8,6 +8,7 @@ import { SettledArea } from "../../../lib/settled-area"
 import type { ConnectionView } from "../../connection/connection-view"
 import { useOpenedSheet } from "../../forms/use-opened-sheet"
 import { isAdminRole } from "../../group-shell/roles"
+import { useAddressTab } from "../../navigation/use-address-tab"
 import { TIEBREAK_TEXT } from "../../sessions/next-match-texts"
 import { isOperatorRole } from "../../sessions/session-roles"
 import { canCompleteAssist } from "../application/can-complete-assist"
@@ -17,7 +18,7 @@ import { CorrectableTimeline } from "./correctable-timeline"
 import { FinishMatch } from "./finish-match"
 import { GoalkeeperSheet, SubstitutionSheet } from "./lineup-sheets"
 import type { MatchPlace } from "./match-queries"
-import { MatchTabs, useMatchTab } from "./match-tabs"
+import { MatchTabs, type MatchTab } from "./match-tabs"
 import { MatchHeader, MatchMenu, MatchTop } from "./match-top"
 import { NightPending } from "./night-pending"
 import { ScoreTab } from "./score-tab"
@@ -73,7 +74,7 @@ export function LiveMatch({
   const isHeld = isCorrecting || isAskingAssist || (sheet?.isOpen ?? false)
   const table = source ? <TableTab slug={slug} role={role} match={match} night={source.night} /> : null
   const others = table ? (["timeline", "table"] as const) : (["timeline"] as const)
-  const { tab, open } = useMatchTab(isOperated ? ["score", ...others] : others)
+  const { tab, open } = useAddressTab<MatchTab>(isOperated ? ["score", ...others] : others)
   const timelineRef = useRef<HTMLButtonElement>(null)
   const showScorers = () => {
     open("timeline")

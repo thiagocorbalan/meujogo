@@ -18,6 +18,7 @@ import { EmptyScreen } from "../group-shell/empty-screen"
 import { LoadError } from "../group-shell/load-error"
 import { isAdminRole } from "../group-shell/roles"
 import { seasonTitle } from "../group-shell/season-title"
+import { TabMeta, TabMetaLoading } from "../group-shell/tab-meta"
 import { useCurrentGroup } from "../group-shell/use-current-group"
 import { displayName } from "../players/player-names"
 import { closeSeasonPath, hallOfFamePath } from "./season-paths"
@@ -42,9 +43,23 @@ function GroupRanking({ group: { slug, role } }: { group: GroupSummary }) {
     void refetch()
   }
 
-  if (!seasons || !season) return error ? <LoadError onRetry={retry} /> : <RankingLoading />
+  if (!seasons || !season) {
+    if (error) return <LoadError onRetry={retry} />
+    return (
+      <>
+        <TabMeta>
+          <TabMetaLoading />
+        </TabMeta>
+        <RankingLoading />
+      </>
+    )
+  }
   return (
     <div className="flex flex-1 flex-col gap-6">
+      <TabMeta>
+        {/* The total only with the table of the same read. */}
+        {ranking ? `${seasonTitle(season.name)} · ${sessionsText(season.closedSessions)}` : seasonTitle(season.name)}
+      </TabMeta>
       {isStale && ranking ? <StaleNotice isRetrying={isFetching} onRetry={retry} /> : null}
       <Panel>
         {seasons.length > 1 ? <SeasonSelect seasons={seasons} chosen={season} onChoose={choose} /> : null}
@@ -102,12 +117,7 @@ function Standings({ season, ranking: { standings, champions } }: { season: Seas
     <>
       {own ? <OwnPlace {...own} /> : null}
       <section className="flex flex-col gap-2">
-        <SectionTitle
-          title={seasonTitle(season.name)}
-          action={
-            <span className="font-medium whitespace-nowrap text-muted-foreground">{sessionsText(season.closedSessions)}</span>
-          }
-        />
+        <SectionTitle title="Classificação" />
         <PlayerStandingsTable label={`Classificação da ${seasonInText(season.name)}`} players={players} />
       </section>
     </>

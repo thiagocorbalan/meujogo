@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { readLastGroup } from "../access/last-group"
 import { playersQuery } from "../players/player-queries"
 import { GroupShell } from "./group-shell"
+import { TabMeta } from "./tab-meta"
 import {
   apiFailure,
   groupDetail,
@@ -47,22 +48,27 @@ afterEach(() => {
 
 describe("the five tabs", () => {
   test.each([
-    [[], "Início"],
-    [["game"], "Jogo"],
-    [["ranking"], "Ranking"],
-    [["manage"], "Grupo"],
-    [["me"], "Perfil"],
-  ])("%j has the root header with the logo, the season and the tab %s marked", async (segments, title) => {
+    [[], "Início", "Temporada 2026"],
+    [["game"], "Jogo", "Temporada 2026"],
+    [["ranking"], "Ranking", "o que a aba põe"],
+    [["manage"], "Grupo", "Temporada 2026"],
+    [["me"], "Perfil", "Temporada 2026"],
+  ])("%j has the root header with the logo, the tab %s marked and %j under it", async (segments, title, meta) => {
     open(RACHA, ...segments)
-    renderSignedIn(SHELL)
+    renderSignedIn(
+      <GroupShell>
+        conteúdo
+        <TabMeta>o que a aba põe</TabMeta>
+      </GroupShell>
+    )
 
-    expect(screen.getByRole("heading", { level: 1, name: title })).toBeDefined()
+    const heading = screen.getByRole("heading", { level: 1, name: title })
+    await waitFor(() => expect(heading.nextElementSibling?.textContent).toBe(meta))
     const switcher = screen.getByRole("button", { name: "Trocar de grupo, Racha do Bolinha" })
     expect(switcher.querySelector('[data-slot="group-crest"]')?.textContent).toBe("RB")
     expect(screen.getByRole("img", { name: "Meu Jogo" }).closest("button")).toBeNull()
     expect(screen.queryByRole("button", { name: /Notificações/ })).toBeNull()
     expect(screen.getByText("conteúdo")).toBeDefined()
-    expect(await screen.findByText("Temporada 2026")).toBeDefined()
 
     const links = within(screen.getByRole("navigation")).getAllByRole("link")
     expect(links.filter((link) => link.getAttribute("aria-current")).map((link) => link.textContent)).toEqual([title])

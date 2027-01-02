@@ -67,6 +67,8 @@ async function open(handlers: Parameters<typeof stubSeasons>[0] = {}) {
 const loading = () => screen.queryByRole("status", { name: "Carregando a classificação" })
 const toggleGuests = () => fireEvent.click(screen.getByRole("switch", { name: "Incluir convidados" }))
 
+const header = () => document.querySelector('[data-slot="root-header"] h1 + div')?.textContent
+
 const names = () =>
   within(screen.getByRole("table"))
     .getAllByRole("row")
@@ -94,7 +96,7 @@ describe("with the tab open", () => {
 
     await pass(1_000)
     expect(names()).toEqual(["Enzo", "Ana"])
-    expect(screen.getByText("32 sessões")).toBeDefined()
+    expect(screen.getByText("Temporada 2026 · 32 sessões")).toBeDefined()
     expect(screen.getByRole("table")).toBe(shown)
     expect(filter.getAttribute("aria-checked")).toBe("true")
     expect(document.activeElement).toBe(filter)
@@ -171,8 +173,8 @@ describe("the total of sessions and the table", () => {
     handlers[ROUTES.ranking] = () => Response.json(rankingOf([enzo, ana]))
   }
   const shown = () => [screen.getByText(/ sessões$/).textContent, ...names()]
-  const BEFORE = ["31 sessões", "Ana", "Caio"]
-  const AFTER = ["32 sessões", "Enzo", "Ana"]
+  const BEFORE = ["Temporada 2026 · 31 sessões", "Ana", "Caio"]
+  const AFTER = ["Temporada 2026 · 32 sessões", "Enzo", "Ana"]
   test("come together when the filter changes, and a minute after it", async () => {
     const { handlers, reads } = await open()
     const calls = () => reads().map(({ route }) => route)
@@ -291,6 +293,7 @@ describe("numbers that can be old", () => {
 
     comeBack()
     expect(hasNumbers()).toBe(false)
+    expect(header()).toBe("Temporada 2026")
     expect(loading()).not.toBeNull()
     await pass(SLOW - 100)
     expect(hasNumbers()).toBe(false)
@@ -396,8 +399,10 @@ describe("numbers that can be old", () => {
 describe("without internet", () => {
   test("a first read says so, and can be tried again", async () => {
     const { handlers } = await open({ [ROUTES.list]: offline })
+    expect(screen.getByRole("status", { name: "Carregando a temporada" })).toBeDefined()
     await pass(FAILED)
     expect(screen.getByText("Sem conexão. Tenta de novo em instantes.")).toBeDefined()
+    expect(screen.queryByRole("status", { name: "Carregando a temporada" })).toBeNull()
 
     handlers[ROUTES.list] = () => Response.json({ seasons: [openSeason] })
     handlers["GET /groups"] = offline

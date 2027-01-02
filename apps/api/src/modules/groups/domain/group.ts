@@ -1,6 +1,6 @@
 import type { GroupRole } from "../../../kernel/group-role.js"
+import type { OpeningSeason } from "../../../kernel/opening-season.js"
 import type { GroupSettings } from "./group-settings.js"
-import type { OpeningSeason } from "./opening-season.js"
 import type { OpeningVenue } from "./opening-venue.js"
 import type { OwnerPlayer } from "./owner-player.js"
 import type { GroupPlan } from "./plan.js"

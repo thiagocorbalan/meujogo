@@ -6,6 +6,7 @@ import {
 } from "@meujogo/shared"
 import { AccountNameRequiredError } from "../../../kernel/account-name-required.error.js"
 import { canOwnAnotherGroup } from "../../../kernel/group-ownership.js"
+import { openingSeason } from "../../../kernel/opening-season.js"
 import { playerNameFromAccount } from "../../../kernel/player-name.js"
 import {
   GroupLimitReachedError,
@@ -16,7 +17,6 @@ import {
   DEFAULT_GROUP_SETTINGS,
   type GroupSettings,
 } from "../domain/group-settings.js"
-import { openingSeason } from "../domain/opening-season.js"
 import {
   openingVenue,
   type OpeningVenueInput,

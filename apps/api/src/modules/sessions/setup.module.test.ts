@@ -317,7 +317,7 @@ describe("when the setup can change (RN-048, RN-051)", () => {
         expect(body.code).toBe(code)
         if (code === "goalkeepers_locked") {
           expect(body.message).toBe(
-            "A 1ª partida já começou. Coletes e goleiros estão definidos."
+            "A 1ª partida já começou. O preparo está definido."
           )
         }
       }

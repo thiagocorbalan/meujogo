@@ -1,7 +1,7 @@
 import type { ReadSnapshot } from "../../../kernel/read-snapshot.js"
 import { pickCurrentSession } from "../domain/current-session.js"
 import { nextWeeklyDate } from "../domain/game-day.js"
-import { countPlannedMatches } from "../domain/planned-matches.js"
+import { matchDurationOf, planMatches } from "../domain/match-plan.js"
 import type { DescribeSession, SessionDescription } from "./describe-session.js"
 import type { CurrentSessionReader } from "./ports/current-session-reader.js"
 
@@ -32,14 +32,15 @@ export class GetCurrentSession {
     const candidates = await this.sessions.listCandidates(groupId, now)
     const latestStart = await this.sessions.findLatestStart(groupId)
     const config = await this.sessions.readConfig(groupId)
+    const { matchFormat, plannedMatches } = planMatches("short", config)
     const session = pickCurrentSession(candidates, now)
     return {
       session:
         session && (await this.describeSession.execute(groupId, session, now)),
       suggestedStartsAt: latestStart && nextWeeklyDate(latestStart, now),
       newSession: {
-        plannedMatches: countPlannedMatches(config),
-        matchDurationMin: config.matchDurationMin,
+        plannedMatches,
+        matchDurationMin: matchDurationOf({ matchFormat, config }),
       },
     }
   }

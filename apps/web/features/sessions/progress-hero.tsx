@@ -6,7 +6,7 @@ import { LiveBadge } from "@meujogo/ui/components/mj/live-badge"
 import { Progress } from "@meujogo/ui/components/ui/progress"
 import { Changeover } from "./changeover"
 import { HeroNum } from "./hero-num"
-import { matchupText, TIEBREAK_TEXT } from "./next-match-texts"
+import { matchupText, playedText, TIEBREAK_TEXT } from "./next-match-texts"
 import { matchPath, nextMatchPath } from "./session-paths"
 import type { TimedSession } from "./session-queries"
 import { openMatchOf } from "./session-status"
@@ -45,7 +45,7 @@ export function ProgressHero({ slug, session, suggestion, isOperator }: Progress
             {playedCount} <span className="font-body text-xl font-semibold">de</span> {plannedMatches}
           </>
         }
-        label="partidas jogadas"
+        label={playedText(plannedMatches)}
       />
       <Progress
         aria-label="Partidas jogadas"

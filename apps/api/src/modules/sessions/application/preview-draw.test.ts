@@ -14,6 +14,7 @@ const SESSION: Session = {
   id: "session_1",
   startsAt: new Date("2026-12-29T23:00:00Z"),
   status: "preparing",
+  matchFormat: "short",
   plannedMatches: 6,
   venue: { id: "venue_1", name: null, address: null, mapsUrl: null },
   config: {

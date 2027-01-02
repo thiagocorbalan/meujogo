@@ -4,9 +4,10 @@ import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { OpenGames } from "../../../kernel/open-games.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import type { VenueVests, VestRefusal } from "../../../kernel/venue-vests.js"
+import { planMatches, requireTeamsFor } from "../domain/match-plan.js"
 import { InvalidSetupError } from "../domain/session-errors.js"
 import { requireSetupOpen } from "../domain/session-status.js"
-import type { Session } from "../domain/session.js"
+import type { MatchFormat, Session } from "../domain/session.js"
 import type { Roster, RosterReader } from "./ports/attendance-roster.js"
 import type { SessionLock } from "./ports/session-lock.js"
 import type { Setup, SetupReader, SetupWriter } from "./ports/setup-store.js"
@@ -29,6 +30,7 @@ export interface NewTeamVest extends VestChange {
 
 export interface SaveSetupOrder extends SessionRef, Setup {
   readonly role: GroupRole
+  readonly matchFormat: MatchFormat
   /** Only of the teams that change color. */
   readonly vests: readonly NewTeamVest[]
 }
@@ -47,6 +49,7 @@ export class SaveSetup {
 
   async execute({
     role,
+    matchFormat,
     vests,
     firstMatch,
     goalkeepers,
@@ -56,8 +59,8 @@ export class SaveSetup {
     if (changesVenue && !hasMinimumRole(role, "admin")) {
       throw new ForbiddenError()
     }
-    const { session, isVenueChanged, hasChanged } = await this.transactions.run(
-      async () => {
+    const { session, isVenueChanged, isNewFormat, hasChanged } =
+      await this.transactions.run(async () => {
         if (changesVenue) await this.venues.lock(ref.groupId)
         const session = await this.sessions.lock(ref)
         if (!session) throw new NotFoundError()
@@ -65,26 +68,31 @@ export class SaveSetup {
         const roster = await this.rosters.read(ref)
         const setup = { firstMatch, goalkeepers }
         requirePlayersOfGroup(setup, roster)
+        requireTeamsFor(matchFormat, roster.teams.length)
         const teamVests = changeTeamVests(roster.teams, vests)
         requireSetup(setup, roster, session.config)
         const saved = await this.reader.readSetup(ref)
         await this.writer.saveVests(ref, teamVests)
+        const plan = planMatches(matchFormat, session.config)
         await this.writer.saveSetup(ref, setup)
+        await this.writer.savePlan(ref, plan)
         const isVenueChanged = await this.keepInVenue(
           ref.groupId,
           session.venue.id,
           vests
         )
+        const isNewFormat = matchFormat !== session.matchFormat
         return {
-          session,
+          session: { ...session, ...plan },
           isVenueChanged,
+          isNewFormat,
           hasChanged:
+            isNewFormat ||
             hasNewVest(roster.teams, teamVests) ||
             saved === null ||
             !isSameSetup(saved, setup),
         }
-      }
-    )
+      })
     if (isVenueChanged) {
       // This game is one of the open games of the venue.
       this.openGames.venueChanged({
@@ -92,7 +100,10 @@ export class SaveSetup {
         venueId: session.venue.id,
       })
     } else if (hasChanged) {
-      this.updates.publish({ ...ref, changes: ["teams"] })
+      this.updates.publish({
+        ...ref,
+        changes: isNewFormat ? ["session", "teams"] : ["teams"],
+      })
     }
     return session
   }

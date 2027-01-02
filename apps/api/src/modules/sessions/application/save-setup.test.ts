@@ -122,6 +122,10 @@ class FakePorts
     this.steps.push("save setup")
   }
 
+  async savePlan() {
+    this.steps.push("save plan")
+  }
+
   async addExtra(
     ...[{ groupId, venueId }, { name }]: Parameters<VenueVests["addExtra"]>
   ) {
@@ -134,6 +138,7 @@ class FakePorts
       id: "tonight",
       startsAt: new Date("2026-12-29T23:00:00Z"),
       status: this.status,
+      matchFormat: "short",
       plannedMatches: 6,
       venue: { id: "arena", name: "Arena", address: null, mapsUrl: null },
       config: {
@@ -171,6 +176,7 @@ const save = (extra: Partial<SaveSetupOrder> = {}) =>
     groupId: "group_1",
     sessionId: "tonight",
     role: "moderator",
+    matchFormat: "short",
     vests: [],
     firstMatch: { teamAId: "team_1", teamBId: "team_2" },
     goalkeepers: [{ slot: { side: "a" }, playerId: "keeper" }],
@@ -186,6 +192,7 @@ describe("SaveSetup (UC-10)", () => {
       "lock session",
       "save vests",
       "save setup",
+      "save plan",
       "commit",
       "publish teams of tonight, group_1",
     ])
@@ -247,6 +254,7 @@ describe("SaveSetup (UC-10)", () => {
         "lock session",
         "save vests",
         "save setup",
+        "save plan",
         "add Lima to arena of group_1",
         "commit",
         "publish arena of group_1",
@@ -292,8 +300,9 @@ describe("SaveSetup (UC-10)", () => {
 
       expect(error).toBeInstanceOf(InvalidSetupError)
       expect(error).toMatchObject({ field, reason: refusal })
-      expect(ports.steps.slice(-3)).toEqual([
+      expect(ports.steps.slice(-4)).toEqual([
         "save setup",
+        "save plan",
         "add Lima to arena of group_1",
         "rollback",
       ])

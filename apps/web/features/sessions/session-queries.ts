@@ -116,6 +116,7 @@ export function useReloadSession(slug: string, id: string): () => void {
 }
 
 export const NOT_STARTED_TEXT = "A partida não começou."
+export const SETUP_NOT_SAVED_TEXT = "O preparo não foi salvo."
 
 /** The game as it is now, for a decision that cannot rest on the one on the screen. Nothing is saved meanwhile. */
 export function useRereadSession(slug: string, id: string, accountId: string, unsaved: string) {
@@ -193,7 +194,7 @@ export function useSaveDraw(slug: string, id: string, accountId: string) {
 /** The vests, the goalkeepers and the teams of the 1st match, all at once. */
 export function useSaveSetup(slug: string, id: string, accountId: string) {
   return useSessionWrite(slug, accountId, {
-    unsaved: "O preparo não foi salvo.",
+    unsaved: SETUP_NOT_SAVED_TEXT,
     write: (request: SaveSetupRequest) =>
       apiWrite("PUT", `${sessionPathOf(slug, id)}/setup`, timedSessionSchema, request),
   })

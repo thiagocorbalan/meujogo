@@ -32,6 +32,7 @@ const SESSION_ROW = [
   "session_1",
   START_ROW,
   "preparing",
+  "short",
   6,
   "venue_1",
   null,
@@ -44,6 +45,7 @@ const session: Session = {
   id: "session_1",
   startsAt: START,
   status: "preparing",
+  matchFormat: "short",
   plannedMatches: 6,
   venue: { id: "venue_1", name: null, address: "Rua A", mapsUrl: null },
   config: CONFIG,
@@ -233,6 +235,7 @@ describe("DrizzleSessionScheduler", () => {
   const newSession = {
     startsAt: START,
     status: "preparing",
+    matchFormat: "short",
     plannedMatches: 6,
     venueId: "venue_1",
     config: CONFIG,
@@ -257,8 +260,7 @@ describe("DrizzleSessionScheduler", () => {
       "season_1",
       "venue_1",
       START.toISOString(),
-      "preparing",
-      6,
+      ...["preparing", "short", 6],
       ...Object.values(CONFIG),
     ])
   })

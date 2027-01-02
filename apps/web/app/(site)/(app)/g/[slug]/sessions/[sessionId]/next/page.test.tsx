@@ -98,7 +98,7 @@ describe("what the screen shows", () => {
     const over = nextMatchOf({ step: "limit_reached", suggestion: null, waitingTeams: [] })
     await open(over, { plannedMatches: 1 })
 
-    expect(hero()).toContain("1 de 1partidas jogadas")
+    expect(hero()).toContain("1 de 1partida jogada")
     expect(screen.queryByRole("button", { name: /^Começar/ })).toBeNull()
     expect(button("Encerrar a sessão")).toBeDefined()
     expect(card()).toBeUndefined()

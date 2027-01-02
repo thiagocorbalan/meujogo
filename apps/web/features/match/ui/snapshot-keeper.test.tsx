@@ -150,7 +150,7 @@ describe("a match that was read", () => {
         ...["id", "name", "nickname", "position"].map((key) => `match.people[].${key}`),
         ...["clientEventId", "pausedAt", "resumedAt"].map((key) => `match.pauses[].${key}`),
         ...["id", "type", "minuteS", "teamId", "playerId", "recordedByMe", "isPenalty", "relatedPlayerId"].map((key) => `match.events[].${key}`),
-        ...["id", "startsAt", "status", "plannedMatches"].map((key) => `session.${key}`),
+        ...["id", "startsAt", "status", "matchFormat", "plannedMatches"].map((key) => `session.${key}`),
         ...["assistsEnabled", "goalkeeperMode", "fieldPlayersPerTeam"].map((key) => `session.config.${key}`),
         ...["id", "name", "colorName", "colorHex", "position"].map((key) => `session.teams[].${key}`),
         ...["id", "number", "status", "teamAId", "teamBId", "advancingTeamId", "score.a", "score.b"].map((key) => `session.matches[].${key}`),
@@ -199,12 +199,41 @@ test.each([
   expect(await restoreMatch(new QueryClient(), { ...PLACE, ...place })).toBeNull()
 })
 
+async function putSnapshot(snapshot: object) {
+  const database = await openDatabase()
+  database.transaction("snapshots", "readwrite").objectStore("snapshots").put(snapshot)
+  database.close()
+}
+
+test("opens when an older version of the app kept it without the format, as one of many short matches", async () => {
+  await readMatch(openApp())
+  const [snapshot] = (new Map(await stored()).get("snapshots") ?? []) as { session: object }[]
+  const { matchFormat, ...session } = snapshot!.session as { matchFormat?: string }
+  expect(matchFormat).toBe("short")
+  await putSnapshot({ ...snapshot, session })
+  const restored = await openedAgain()
+
+  expect(restored?.match.score).toEqual({ a: 1, b: 0 })
+  expect(restored?.session.matchFormat).toBe("short")
+})
+
+test("opens a single match of 90 minutes, with the time that it lasts", async () => {
+  const client = openApp()
+  await readMatch(client, withPhoto({ ...matchWith([]), durationMin: 90 }))
+  await act(async () => {
+    client.setQueryData(sessionQuery(PLACE.slug, PLACE.sessionId).queryKey, { ...SESSION, matchFormat: "single", plannedMatches: 1, changeover: null })
+    await settle()
+  })
+  const restored = await openedAgain()
+
+  expect(restored?.match.durationMin).toBe(90)
+  expect(restored?.session).toMatchObject({ matchFormat: "single", plannedMatches: 1 })
+})
+
 test("opens when a newer version of the app kept more in it", async () => {
   await readMatch(openApp())
   const [snapshot] = new Map(await stored()).get("snapshots") ?? []
-  const database = await openDatabase()
-  database.transaction("snapshots", "readwrite").objectStore("snapshots").put({ ...(snapshot as object), weather: "rain" })
-  database.close()
+  await putSnapshot({ ...(snapshot as object), weather: "rain" })
 
   expect((await openedAgain())?.match.score).toEqual({ a: 1, b: 0 })
 })

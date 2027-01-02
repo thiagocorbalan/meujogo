@@ -8,6 +8,7 @@ import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { GroupRole } from "../../../kernel/group-role.js"
 import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
+import { matchDurationOf } from "../domain/match-plan.js"
 import { requireTimeToFinish, statusAfterEnd } from "../domain/match.js"
 import { toClock } from "./match-clock.js"
 import type { MatchCloser } from "./match-closer.js"
@@ -46,7 +47,7 @@ export class FinishMatch {
 
       const clock = toClock(match)
       const { endedAt } = endClock(clock, this.now().getTime())
-      const { matchDurationMin: durationMin } = session.config
+      const durationMin = matchDurationOf(session)
       const confirmedS = confirmedPlayedSeconds(clock, endedAt)
       requireTimeToFinish(
         role,

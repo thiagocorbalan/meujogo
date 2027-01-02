@@ -46,6 +46,7 @@ beforeEach(() => {
     readSetup: unexpected,
     saveVests: unexpected,
     saveSetup: unexpected,
+    savePlan: unexpected,
   }
   const matches = {
     listMatches: async () => [DRAWN],

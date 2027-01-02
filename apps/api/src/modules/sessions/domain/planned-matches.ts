@@ -1,6 +1,6 @@
 import type { SessionConfig } from "./session.js"
 
-type MatchTimes = Pick<
+export type MatchTimes = Pick<
   SessionConfig,
   | "sessionDurationMin"
   | "matchDurationMin"

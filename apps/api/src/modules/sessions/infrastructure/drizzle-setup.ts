@@ -13,6 +13,7 @@ import type {
   TeamVest,
 } from "../application/ports/setup-store.js"
 import type { SessionRef } from "../application/session-ref.js"
+import type { MatchPlan } from "../domain/match-plan.js"
 import { isGoalkeeperOf, isSession } from "./session-rows.js"
 
 type GoalkeeperRow = Pick<
@@ -65,6 +66,16 @@ export class DrizzleSetup implements SetupReader, SetupWriter {
     await this.db
       .insert(sessionGoalkeeper)
       .values(goalkeepers.map((goalkeeper) => toRow(ref, goalkeeper)))
+  }
+
+  async savePlan(
+    ref: SessionRef,
+    { matchFormat, plannedMatches }: MatchPlan
+  ): Promise<void> {
+    await this.db
+      .update(gameSession)
+      .set({ matchFormat, plannedMatches })
+      .where(isSession(ref))
   }
 
   private async readGoalkeepers(ref: SessionRef): Promise<GoalkeeperRequest[]> {

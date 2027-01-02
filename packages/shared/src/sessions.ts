@@ -4,7 +4,7 @@ import { playerIdentitySchema, teamIdentitySchema } from "./attendance.ts"
 import { sessionResultSchema } from "./closing.ts"
 import { editableGroupSettingsSchema } from "./group-settings.ts"
 import { sessionMatchSchema } from "./matches.ts"
-import { setupSchema } from "./setup.ts"
+import { matchFormatSchema, setupSchema } from "./setup.ts"
 import { venueSchema } from "./venues.ts"
 
 const DATE_INVALID = "Escolha um dia e uma hora válidos."
@@ -53,6 +53,7 @@ export const sessionSchema = z.object({
   id: z.uuid(),
   startsAt: z.iso.datetime(),
   status: gameSessionStatusSchema,
+  matchFormat: matchFormatSchema,
   plannedMatches: plannedMatchesSchema,
   venue: venueSchema.pick({
     id: true,

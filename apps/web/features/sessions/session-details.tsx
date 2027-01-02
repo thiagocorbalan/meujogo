@@ -13,6 +13,7 @@ import {
   ROTATION_MODES,
   SETTING_LABELS,
 } from "../settings/settings-labels"
+import { matchDurationOf } from "./match-duration"
 
 const TITLE = "Configuração do jogo"
 
@@ -34,7 +35,8 @@ export function SessionDetails({ session, isCollapsed = false }: SessionDetailsP
 }
 
 /** What the game copied from the settings of the group, which may have changed since. */
-function CopiedSettings({ session: { plannedMatches, config } }: { session: Session }) {
+function CopiedSettings({ session: { matchFormat, plannedMatches, ...session } }: { session: Session }) {
+  const config = { ...session.config, matchDurationMin: matchDurationOf(matchFormat, session.config) }
   const numberRow = (field: NumberSetting, label = NUMBER_LABELS[field].label) => (
     <DetailRow label={label} isNumber>
       {config[field]}

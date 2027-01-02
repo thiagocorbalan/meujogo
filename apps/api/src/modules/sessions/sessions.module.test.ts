@@ -394,6 +394,7 @@ describe("POST sessions (UC-06)", () => {
     const { status, body } = await send("mila", "POST", "", {
       ...requestAt("2026-12-29T20:00:00-03:00"),
       status: "closed",
+      matchFormat: "single",
       plannedMatches: 99,
     })
 
@@ -403,6 +404,7 @@ describe("POST sessions (UC-06)", () => {
       id: expect.any(String),
       startsAt: EIGHT,
       status: "preparing",
+      matchFormat: "short",
       plannedMatches: 6,
       venue: { id: ARENA_ID, name: null, address: null, mapsUrl: null },
       config: CONFIG,

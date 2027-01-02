@@ -72,6 +72,7 @@ export class SessionsNight {
       groupId,
       startsAt: STARTS_AT,
       status,
+      matchFormat: "short",
       plannedMatches: 6,
       venue: { id: idOf(9), name: null, address: null, mapsUrl: null },
       config: CONFIG,

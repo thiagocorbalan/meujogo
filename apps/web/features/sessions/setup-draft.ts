@@ -3,6 +3,7 @@ import {
   type FieldSide,
   type GoalkeeperFallbacks,
   type GoalkeeperSlot,
+  type MatchFormat,
   type PlayerIdentity,
   type SaveSetupRequest,
   type Session,
@@ -11,6 +12,7 @@ import {
   type VestColor,
 } from "@meujogo/shared"
 import { displayName } from "../players/player-names"
+import { matchDurationOf } from "./match-duration"
 
 export type DrawnSession = Session & { setup: Setup }
 
@@ -24,6 +26,9 @@ export type GoalChoice = {
 
 export type MatchTeams = { teamAId: string | null; teamBId: string | null }
 
+/** Holds only for the teams that it was chosen for: another draw starts the setup over. */
+export type FormatChoice = { value: MatchFormat; teamIds: readonly string[] }
+
 /** Only what the person changed: the rest follows the game, even when it changes behind the screen. */
 export type SetupEdits = {
   /** By the id of the team. */
@@ -33,6 +38,7 @@ export type SetupEdits = {
   match: MatchTeams | null
   /** The last match with both teams, which the goalkeepers of the sides are in place for. */
   placedMatch: MatchTeams | null
+  format: FormatChoice | null
 }
 
 export type SetupTeam = { id: string; name: string; vest: VestColor }
@@ -46,11 +52,20 @@ export type SetupGoal = {
   choice: GoalChoice | null
 }
 
+export type SetupFormat = {
+  value: MatchFormat
+  /** `null` while only the API can tell. */
+  plannedMatches: number | null
+  durationMin: number
+}
+
 export type SetupDraft = {
   teams: readonly SetupTeam[]
   /** None when the game has no goalkeepers. */
   goals: readonly SetupGoal[]
   match: MatchTeams
+  /** `null` when there is nothing to choose. */
+  format: SetupFormat | null
 }
 
 /** `firstMatch` is missing while a team is. */
@@ -73,8 +88,9 @@ export type OpenGoal = { key: string; slot: GoalkeeperSlot; team: SessionTeam }
 /** With who can go to it. */
 export type EmptyGoal = OpenGoal & { fallbacks: GoalkeeperFallbacks }
 
-export const NO_EDITS: SetupEdits = { vests: {}, goals: {}, match: null, placedMatch: null }
+export const NO_EDITS: SetupEdits = { vests: {}, goals: {}, match: null, placedMatch: null, format: null }
 
+const TEAMS_OF_SINGLE_MATCH = 2
 const SIDES: readonly FieldSide[] = ["a", "b"]
 const { compare } = new Intl.Collator("pt-BR")
 
@@ -120,7 +136,9 @@ export function standingEdits({ teams }: Session, edits: SetupEdits): SetupEdits
   const isStanding = (id: string | null) => id === null || inGame(id)
   const isStandingGoal = (key: string) => SIDES.some((side) => side === key) || inGame(key)
   const isStandingMatch = (match: MatchTeams | null) => !match || [match.teamAId, match.teamBId].every(isStanding)
+  const isStandingFormat = !edits.format || (edits.format.teamIds.length === teams.length && edits.format.teamIds.every(inGame))
   if (
+    isStandingFormat &&
     Object.keys(edits.vests).every(inGame) &&
     Object.keys(edits.goals).every(isStandingGoal) &&
     isStandingMatch(edits.match) &&
@@ -133,6 +151,7 @@ export function standingEdits({ teams }: Session, edits: SetupEdits): SetupEdits
     goals: Object.fromEntries(Object.entries(edits.goals).filter(([key]) => isStandingGoal(key))),
     match: isStandingMatch(edits.match) ? edits.match : null,
     placedMatch: isStandingMatch(edits.placedMatch) ? edits.placedMatch : null,
+    format: isStandingFormat ? edits.format : null,
   }
 }
 
@@ -146,7 +165,20 @@ export function draftOf(session: DrawnSession, edits: SetupEdits): SetupDraft {
     const teamId = defenderId(slot, match)
     return { key, slot, team: teams.find(({ id }) => id === teamId), choice: choices.get(key) ?? null }
   })
-  return { teams, goals, match }
+  return { teams, goals, match, format: formatOf(session, edits) }
+}
+
+/** The saved one is not a change. */
+export function chooseFormat({ matchFormat, teams }: Session, edits: SetupEdits, value: MatchFormat): SetupEdits {
+  return { ...edits, format: value === matchFormat ? null : { value, teamIds: teams.map(({ id }) => id) } }
+}
+
+function formatOf({ teams, matchFormat, plannedMatches, config }: Session, edits: SetupEdits): SetupFormat | null {
+  if (teams.length !== TEAMS_OF_SINGLE_MATCH) return null
+  const value = edits.format?.value ?? matchFormat
+  const durationMin = matchDurationOf(value, config)
+  if (value === "single") return { value, plannedMatches: 1, durationMin }
+  return { value, plannedMatches: matchFormat === "short" ? plannedMatches : null, durationMin }
 }
 
 export function changeVest(edits: SetupEdits, teamId: string, vest: TeamVest): SetupEdits {
@@ -205,12 +237,14 @@ export function goalkeeperOptions({ setup, teams }: DrawnSession, { goals, match
 }
 
 export function requestOf(session: DrawnSession, edits: SetupEdits): SetupRequestDraft {
-  const { goals, match } = draftOf(session, edits)
+  const { goals, match, format } = draftOf(session, edits)
   const vests = Object.entries(standingVests(session.teams, edits.vests)).map(([teamId, vest]) => ({ teamId, ...vest }))
   return {
     vests: vests.toSorted((one, other) => positionOf(session, one.teamId) - positionOf(session, other.teamId)),
     goalkeepers: goals.flatMap(({ slot, choice }) => (choice ? [goalkeeperRequest(slot, choice)] : [])),
     ...(isComplete(match) ? { firstMatch: match } : {}),
+    // Left out, it would put the saved one back to short.
+    matchFormat: format?.value ?? "short",
   }
 }
 

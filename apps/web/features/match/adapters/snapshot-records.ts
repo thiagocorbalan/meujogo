@@ -1,4 +1,4 @@
-import type { MatchEvent, MatchTeam, PlayerIdentity } from "@meujogo/shared"
+import { matchFormatSchema, type MatchEvent, type MatchTeam, type PlayerIdentity } from "@meujogo/shared"
 import { z } from "zod"
 import type { Snapshot, SnapshotHeader, SnapshotSource } from "../application/match-snapshot"
 
@@ -69,6 +69,8 @@ const sessionSchema = z.object({
   id: idSchema,
   startsAt: momentSchema,
   status: z.enum(["preparing", "drawn", "in_progress", "closed", "canceled", "voided"]),
+  /** Without it, an older version of the app kept the match. */
+  matchFormat: matchFormatSchema.default("short"),
   plannedMatches: countSchema,
   config: z.object({ assistsEnabled: z.boolean(), goalkeeperMode: goalkeeperModeSchema, fieldPlayersPerTeam: countSchema }),
   teams: z.array(teamSchema.extend({ position: countSchema })),

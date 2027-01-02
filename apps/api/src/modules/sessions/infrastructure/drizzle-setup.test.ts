@@ -149,3 +149,23 @@ describe("DrizzleSetup.saveSetup (RN-050, RN-091)", () => {
     expect(queries.some(({ text }) => text.startsWith("insert"))).toBe(false)
   })
 })
+
+describe("DrizzleSetup.savePlan (RN-241)", () => {
+  it("saves the format with its number of matches, only in the session of the group", async () => {
+    const { setup, queries } = using()
+
+    await setup.savePlan(ref, { matchFormat: "single", plannedMatches: 1 })
+
+    expect(queries).toHaveLength(1)
+    expect(queries[0]?.text).toMatch(
+      /^update "game_session" set "match_format" = \$1, "planned_matches" = \$2, /
+    )
+    expect(queries[0]?.text).toContain(
+      `where ("game_session"."group_id" = $4 and "game_session"."id" = $5)`
+    )
+    expect(queries[0]?.params).toEqual([
+      ...["single", 1, UPDATED_AT],
+      ...["group_1", "session_1"],
+    ])
+  })
+})

@@ -194,6 +194,7 @@ const SESSION: Session = {
   id: idOf(80),
   startsAt: "2026-11-10T23:00:00.000Z",
   status: "in_progress",
+  matchFormat: "short",
   plannedMatches: 6,
   venue: { id: idOf(81), name: "Arena", address: null, mapsUrl: null },
   config: {

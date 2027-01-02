@@ -1,4 +1,5 @@
 import type { FieldTeams, GoalkeeperRequest } from "@meujogo/engines"
+import type { MatchPlan } from "../../domain/match-plan.js"
 import type { SessionRef } from "../session-ref.js"
 import type { TeamLabel } from "../team-labels.js"
 
@@ -26,4 +27,5 @@ export interface SetupWriter {
   saveVests(ref: SessionRef, vests: readonly TeamVest[]): Promise<void>
   /** Takes the place of the previous one. */
   saveSetup(ref: SessionRef, setup: Setup): Promise<void>
+  savePlan(ref: SessionRef, plan: MatchPlan): Promise<void>
 }

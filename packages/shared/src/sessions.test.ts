@@ -32,6 +32,7 @@ const session = {
   id: "3f0c2b1e-8a4d-4c6f-9b7e-000000000001",
   startsAt: "2026-12-29T23:00:00.000Z",
   status: "preparing",
+  matchFormat: "short",
   plannedMatches: 6,
   venue: {
     id: VENUE_ID,
@@ -192,6 +193,8 @@ describe("sessionSchema", () => {
 
   it.each([
     { status: "preparacao" },
+    { matchFormat: undefined },
+    { matchFormat: "long" },
     { plannedMatches: 0 },
     { plannedMatches: 1.5 },
     { startsAt: "2026-12-29" },

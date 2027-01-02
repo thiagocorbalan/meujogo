@@ -218,8 +218,8 @@ describe("what comes from other modules", () => {
 
 describe("the teams", () => {
   /** The setup refuses two teams of the same color. */
-  function drawInColors() {
-    const drawn = night.drawTeams()
+  function drawInColors(teamCount = 3) {
+    const drawn = night.drawTeams({}, teamCount)
     store.tables.teams = store.tables.teams.map((team, index) => ({
       ...team,
       colorHex: `#00000${String(index)}`,
@@ -293,6 +293,31 @@ describe("the teams", () => {
 
     await send("PUT", "/setup", setup)
     expect(told()).toEqual([])
+  })
+
+  it("tells the format of the night when it changes, once, unless it fails", async () => {
+    const { teamIds } = drawInColors(2)
+    const choose = (matchFormat: string, expected = 200) =>
+      send(
+        "PUT",
+        "/setup",
+        {
+          firstMatch: { teamAId: teamIds[0], teamBId: teamIds[1] },
+          ...{ goalkeepers: [], matchFormat },
+        },
+        { expected }
+      )
+    store.failOn = "saveSetup"
+    await choose("single", 500)
+    expect(told()).toEqual([])
+
+    store.failOn = null
+    await choose("single")
+    expect(told()).toEqual([here(["session", "teams"])])
+    await choose("single")
+    expect(told()).toEqual([])
+    await choose("short")
+    expect(told()).toEqual([here(["session", "teams"])])
   })
 
   it("tells the color that the venue gains in each of its open games, once", async () => {

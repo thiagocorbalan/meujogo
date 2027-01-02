@@ -13,6 +13,7 @@ import type {
   NewTeam,
 } from "../application/ports/draw-writer.js"
 import type { SessionRef } from "../application/session-ref.js"
+import type { MatchPlan } from "../domain/match-plan.js"
 import type { SessionStatus } from "../domain/session-status.js"
 import { isGoalkeeperOf, isSession } from "./session-rows.js"
 
@@ -22,9 +23,10 @@ export class DrizzleDrawWriter implements DrawWriter {
   async saveDraw(
     ref: SessionRef,
     { teams, queue }: NewDraw,
+    plan: MatchPlan,
     { changedBy, at }: { changedBy: string; at: Date }
   ): Promise<void> {
-    await this.eraseTeams(ref, changedBy)
+    await this.eraseTeams(ref, plan, changedBy)
     const teamIds = await this.insertTeams(ref, teams)
     const members = teams.flatMap(({ playerIds }, index) => {
       const teamId = teamIds.get(index + 1)
@@ -41,14 +43,22 @@ export class DrizzleDrawWriter implements DrawWriter {
     await this.saveStatus(ref, "drawn")
   }
 
-  async discardDraw(ref: SessionRef, changedBy: string): Promise<void> {
-    await this.eraseTeams(ref, changedBy)
+  async discardDraw(
+    ref: SessionRef,
+    plan: MatchPlan,
+    changedBy: string
+  ): Promise<void> {
+    await this.eraseTeams(ref, plan, changedBy)
     await this.saveStatus(ref, "preparing")
   }
 
-  private async eraseTeams(ref: SessionRef, changedBy: string): Promise<void> {
+  private async eraseTeams(
+    ref: SessionRef,
+    plan: MatchPlan,
+    changedBy: string
+  ): Promise<void> {
     const { groupId, sessionId } = ref
-    await this.eraseSetup(ref)
+    await this.eraseSetup(ref, plan)
     await this.db
       .delete(teamPlayer)
       .where(
@@ -73,11 +83,19 @@ export class DrizzleDrawWriter implements DrawWriter {
   }
 
   /** Points to the teams, so it goes before them. */
-  private async eraseSetup(ref: SessionRef): Promise<void> {
+  private async eraseSetup(
+    ref: SessionRef,
+    { matchFormat, plannedMatches }: MatchPlan
+  ): Promise<void> {
     await this.db.delete(sessionGoalkeeper).where(isGoalkeeperOf(ref))
     await this.db
       .update(gameSession)
-      .set({ firstTeamAId: null, firstTeamBId: null })
+      .set({
+        matchFormat,
+        plannedMatches,
+        firstTeamAId: null,
+        firstTeamBId: null,
+      })
       .where(isSession(ref))
   }
 

@@ -258,7 +258,7 @@ describe("group constraints", () => {
     ])
   })
 
-  it("have no database default beyond id and dates", () => {
+  it("have no database default beyond id, dates and the format of a session", () => {
     const withDefault = ["group", ...domainTables.map(({ name }) => name)]
       .flatMap((name) => tableNamed(name).columns)
       .filter(({ hasDefault }) => hasDefault)
@@ -266,6 +266,7 @@ describe("group constraints", () => {
     expect([...new Set(withDefault)].sort()).toEqual([
       "createdAt",
       "id",
+      "matchFormat",
       "updatedAt",
     ])
   })

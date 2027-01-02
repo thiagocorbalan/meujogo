@@ -24,7 +24,8 @@ function sessionOf(
   goalkeeperMode: SessionConfig["goalkeeperMode"]
 ): Session {
   return {
-    ...{ id: REF.sessionId, startsAt: new Date(0), status, plannedMatches: 1 },
+    ...{ id: REF.sessionId, startsAt: new Date(0), status },
+    ...{ matchFormat: "short", plannedMatches: 1 },
     venue: { id: "arena", name: null, address: null, mapsUrl: null },
     config: {
       ...{ fieldPlayersPerTeam: 3, maxTeams: 3, sessionDurationMin: 60 },

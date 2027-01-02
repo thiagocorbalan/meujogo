@@ -158,12 +158,20 @@ describe("matchSchema", () => {
     { voidedEventIds: undefined },
     { undoableEventId: undefined },
     { score: undefined },
-    { durationMin: 0 },
+    { durationMin: 2 },
+    { durationMin: 301 },
+    { durationMin: 90.5 },
     { canReopen: undefined },
     { serverNow: undefined },
     { lastFinishedAt: undefined },
   ])("refuses %j", (change) => {
     expect(matchSchema.safeParse({ ...match, ...change }).success).toBe(false)
+  })
+
+  it.each([3, 60, 90, 300])("accepts a match of %i min", (durationMin) => {
+    expect(matchSchema.parse({ ...match, durationMin }).durationMin).toBe(
+      durationMin
+    )
   })
 })
 

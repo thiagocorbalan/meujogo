@@ -2,6 +2,7 @@ import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { requireLineup, type Lineup } from "../domain/draw.js"
+import { planMatches } from "../domain/match-plan.js"
 import { requireTeamsUnlocked } from "../domain/session-status.js"
 import type { Session } from "../domain/session.js"
 import {
@@ -48,8 +49,12 @@ export class SaveDraw {
       requireCurrentVersion(current, attendanceVersion)
       requireLineup(lineup, lineupRuleOf(current, session.config))
       const draw = await this.toDraw(ref, lineup)
-      await this.writer.saveDraw(ref, draw, { changedBy, at: this.now() })
-      return { ...session, status: "drawn" } as const
+      const plan = planMatches("short", session.config)
+      await this.writer.saveDraw(ref, draw, plan, {
+        changedBy,
+        at: this.now(),
+      })
+      return { ...session, ...plan, status: "drawn" } as const
     })
     this.updates.publish({
       ...ref,

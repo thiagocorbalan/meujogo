@@ -19,7 +19,11 @@ const SLOT_TAKEN = "Este gol já tem goleiro."
 const PLAYER_INVALID = "Jogador inválido."
 const PLAYER_REPEATED = "Este jogador está repetido."
 const MATCH_REQUIRED = "Escolha os times da 1ª partida."
+const FORMAT_INVALID = "Escolha uma das opções."
 const SAME_TEAM = "Escolha dois times diferentes."
+
+/** Many short matches, or one that lasts the whole game. */
+export const matchFormatSchema = z.enum(["short", "single"])
 
 export const fieldSideSchema = z.enum(["a", "b"])
 
@@ -83,6 +87,8 @@ export const saveSetupRequestSchema = z.object({
     ({ teamAId, teamBId }) => teamAId !== teamBId,
     { path: ["teamBId"], error: SAME_TEAM }
   ),
+  /** `single` only with two teams. */
+  matchFormat: z.enum(matchFormatSchema.enum, FORMAT_INVALID).default("short"),
 })
 
 /** Ids of who is in the teams and in the queue of the session. */
@@ -126,6 +132,7 @@ export const vestAlreadyTakenErrorSchema = apiErrorSchema.extend({
   details: z.object({ teamName: z.string().min(1) }),
 })
 
+export type MatchFormat = z.infer<typeof matchFormatSchema>
 export type FieldSide = z.infer<typeof fieldSideSchema>
 export type GoalkeeperSlot = z.infer<typeof goalkeeperSlotSchema>
 export type SaveSetupRequest = z.infer<typeof saveSetupRequestSchema>

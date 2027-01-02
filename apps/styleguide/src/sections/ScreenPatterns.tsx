@@ -2,6 +2,7 @@ import * as React from "react"
 import { cn } from "@meujogo/ui/lib/utils"
 import { Icon } from "@meujogo/ui/components/icon"
 import { iconPath } from "@meujogo/ui/icons"
+import { EmptyPhotoFrame, PhotoFrame } from "@meujogo/ui/components/mj/photo-frame"
 import { PlayerAvatar } from "@meujogo/ui/components/mj/player-avatar"
 import { HeaderButton, ProfileButton, ImmersiveBlock, ImmersiveSheet, DetailHeader, ImmersiveHeader, RootHeader } from "@meujogo/ui/components/mj/header"
 import { Hero, HeroAction, HeroNumber, HeroPill } from "@meujogo/ui/components/mj/hero"
@@ -32,6 +33,7 @@ import { BrandMark } from "@meujogo/ui/components/mj/brand-mark"
 import { ActionBar } from "@meujogo/ui/components/mj/action-bar"
 import { AddressField } from "@meujogo/ui/components/mj/address-field"
 import { AttributeRating, type AttributeRatingProps, type AttributeValues } from "@meujogo/ui/components/mj/attribute-rating"
+import { ChampionCard } from "@meujogo/ui/components/mj/champion-card"
 import { ChampionHero } from "@meujogo/ui/components/mj/champion-hero"
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ColorPicker } from "@meujogo/ui/components/mj/color-picker"
@@ -566,6 +568,50 @@ function PlayersToRate({ disabled }: { disabled?: boolean }) {
 function Upload(props: Pick<React.ComponentProps<typeof ImageUpload>, "label" | "initials" | "error" | "disabled">) {
   const [file, setFile] = React.useState<File | null>(null)
   return <ImageUpload {...props} file={file} onFileChange={setFile} />
+}
+
+/** Um desenho no lugar de uma foto de verdade. */
+function samplePhoto(width: number, height: number) {
+  const people = [0.2, 0.35, 0.5, 0.65, 0.8]
+    .map((x) => `<circle cx="${x * width}" cy="${height * 0.45}" r="${width * 0.05}" fill="#F2D3B3"/><rect x="${(x - 0.06) * width}" y="${height * 0.45 + width * 0.05}" width="${width * 0.12}" height="${height * 0.25}" rx="12" fill="#D93636"/>`)
+    .join("")
+  const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#3E7B4F"/>${people}</svg>`
+  return `data:image/svg+xml,${encodeURIComponent(drawing)}`
+}
+
+function PhotoUpload(props: Pick<React.ComponentProps<typeof ImageUpload>, "error"> & { currentUrl: string | null }) {
+  const [file, setFile] = React.useState<File | null>(null)
+  return (
+    <ImageUpload
+      {...props}
+      label="Foto"
+      file={file}
+      onFileChange={setFile}
+      preview={<PhotoFrame source={file ?? props.currentUrl} alt="" fallback={<EmptyPhotoFrame />} />}
+    />
+  )
+}
+
+const HALL_RED = {
+  id: "red",
+  name: "Time Vermelho",
+  hex: "#D93636",
+  players: [
+    { id: "gu", name: "Guga", initials: "GU" },
+    { id: "ra", name: "Rafa", initials: "RA" },
+    { id: "ma", name: "Marcão", initials: "MA" },
+    { id: "ms", name: "Maximiliano Albuquerque dos Santos", initials: "MS" },
+    { id: "jr", name: "Jogador removido", initials: "JR" },
+  ],
+}
+const HALL_WHITE = {
+  id: "white",
+  name: "Time Branco",
+  hex: "#FFFFFF",
+  players: [
+    { id: "du", name: "Dudu", initials: "DU" },
+    { id: "te", name: "Teteu", initials: "TE" },
+  ],
 }
 
 const DRAWN_TEAM = { averageElo: 1238, goalsPerMatch: 1.4 }
@@ -1659,6 +1705,25 @@ export function ScreenPatterns() {
               <StandingsTable label="Classificação da noite com cocampeões" teams={CO_CHAMPIONS} />
             </ImmersiveSheet>
           </Phone>
+        </Demo>
+      </Block>
+
+      <Block title="Foto sem corte" note={<>A <Code>PhotoFrame</Code> em 4:3 mostra a foto inteira, também a em pé. Sem foto, ou com uma que não abre, entra o que a tela mandar. Em <Code>preview</Code> do envio de imagem, ela ocupa a largura toda, acima do botão.</>}>
+        <Demo>
+          <PhotoFrame source={samplePhoto(1600, 1200)} alt="Foto do campeão: Time Vermelho, 10/11" />
+          <PhotoFrame source={samplePhoto(900, 1400)} alt="Foto do campeão: Time Vermelho, 3/11" />
+          <div className="flex flex-col gap-6 rounded-xl bg-surface p-4">
+            <PhotoUpload currentUrl={null} error="Só imagem, até 5 MB." />
+            <PhotoUpload currentUrl={samplePhoto(1600, 1200)} />
+          </div>
+        </Demo>
+      </Block>
+
+      <Block title="Campeão na galeria" note="Uma sessão por cartão: a foto em 4:3 ou, sem ela, o colete grande; a data com o time, quantos ganharam e quem jogou por ele. Cocampeões dividem o cartão. Sem cor viva: a foto já é o destaque.">
+        <Demo>
+          <ChampionCard date="10/11" teams={[HALL_RED]} photo={samplePhoto(1600, 1200)} />
+          <ChampionCard date="3/11" teams={[HALL_RED]} photo={null} />
+          <ChampionCard date="27/10" teams={[HALL_RED, HALL_WHITE]} photo={null} />
         </Demo>
       </Block>
 

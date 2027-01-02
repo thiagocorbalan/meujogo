@@ -21,7 +21,7 @@ type ImageUploadProps = {
   /** Arquivo escolhido e ainda não enviado; aparece no lugar da imagem salva. */
   file: File | null
   onFileChange: (file: File) => void
-  /** No lugar da prévia comum. */
+  /** No lugar da prévia comum. Uma `PhotoFrame`, ou o que a substitui, fica acima dos botões e com a largura toda. */
   preview?: React.ReactNode
   /** Ao lado da escolha, como tirar a imagem. */
   action?: React.ReactNode
@@ -66,7 +66,7 @@ function ImageUpload({
   return (
     <Field role={undefined} data-slot="image-upload" data-invalid={shownError ? true : undefined}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-4 has-data-[slot^=photo-frame]:flex-col has-data-[slot^=photo-frame]:items-stretch">
         {preview ?? (
           <span
             aria-hidden="true"

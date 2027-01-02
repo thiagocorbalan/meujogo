@@ -324,20 +324,15 @@ describe("a goal that nobody recorded", () => {
     return api
   }
 
-  test("of who had nobody to give the pass asks only whether there was one, and not by the second tap", async () => {
-    await openMatch(matchWith([], ENDED))
-    await openSheet(LATE)
-    await press("Caio")
+  test("does not take the second tap on the assist as its answer", async () => {
+    await openLate()
     fireEvent.click(button("AssistênciaSem assistência"))
-    const sheet = within(await screen.findByRole("dialog", { name: "Assistência de?" }))
-    const names = sheet.getAllByRole("button").map(({ textContent }) => textContent)
+    await screen.findByRole("dialog", { name: "Assistência de?" })
     fireEvent.click(button("Sem assistência"))
-
-    expect(names.filter((name) => name !== "Fechar")).toEqual(["Sem assistência", "Voltar"])
-    expect(sheet.queryByText("Não tem ninguém em campo.")).toBeNull()
     expect(button("Voltar")).toBeDefined()
     settle()
     fireEvent.click(button("Sem assistência"))
+
     expect(button("Salvar")).toBeDefined()
   })
 

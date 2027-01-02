@@ -160,7 +160,7 @@ test("a whole match works, and nothing of it leaves the screen", async () => {
 
   await pass(60)
   await tap("Marcar gol de Fulano")
-  await tap("Assistência de Beltrano")
+  await choose("dialog", "Assistência de?", /Beltrano$/)
   scoreIs(1, 0)
 
   await tap("Gol contra")
@@ -210,6 +210,7 @@ test("nothing that came from the real match can still be undone, and what was no
 test("has only what a match without a session has", async () => {
   await open()
   await tap("Marcar gol de Fulano")
+  await tap("Sem assistência")
   scoreIs(1, 0)
   expect(screen.getAllByRole("tab").map(({ textContent }) => textContent)).toEqual(["Marcar", "Linha do tempo"])
   expect(screen.queryByRole("button", { name: "Mais opções" })).toBeNull()
@@ -225,6 +226,7 @@ test("simulating again starts from zero, with the focus on the title", async () 
   await open()
   await pass(60)
   await tap("Marcar gol de Fulano")
+  await tap("Sem assistência")
   scoreIs(1, 0)
   await finish()
   await tap("Simular de novo")

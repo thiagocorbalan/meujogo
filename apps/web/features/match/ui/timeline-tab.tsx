@@ -4,15 +4,13 @@ import { ListGroup } from "@meujogo/ui/components/mj/list"
 import { TimelineRow } from "@meujogo/ui/components/mj/timeline-row"
 import { Button } from "@meujogo/ui/components/ui/button"
 import { deviceMoment } from "../../../lib/device-clock"
-import { SheetStep } from "../../forms/sheet-step"
 import { isOfLineup } from "../application/command-of"
 import type { CorrectableEvent } from "../application/event-draft"
 import type { ReceivedMatch } from "../application/match-gateway"
 import { assistantsOf, matchAt, teamsOf } from "../application/on-field"
 import { timelineOf } from "../application/timeline-of"
-import { FieldPlayerPicker } from "./field-player-picker"
+import { AssistSheet } from "./assist-sheet"
 import { eventIcon } from "./event-icon"
-import { QuestionSheet } from "../../forms/question-sheet"
 import { eventText, isPenaltyGoal, minuteLabel } from "./match-texts"
 
 type TimelineTabProps = {
@@ -55,7 +53,11 @@ export function TimelineTab({ match, unsentIds, canComplete, onComplete, canCorr
       <AssistSheet
         match={match}
         goal={goal}
-        onChoose={onComplete}
+        matesOf={(asked) => assistantsOf(matchAt(match, asked.minuteS, deviceMoment()), asked)}
+        onChoose={(asked, playerId) => {
+          onComplete(asked, playerId)
+          setGoalId(null)
+        }}
         onClose={() => setGoalId(null)}
         onHold={onAskingAssist}
       />
@@ -97,39 +99,5 @@ function EventRow({ match, event, isPending, onAsk, onCorrect, blockedById }: Ev
     >
       {text}
     </TimelineRow>
-  )
-}
-
-type AssistSheetProps = {
-  match: ReceivedMatch
-  /** Without one, the sheet is closed. */
-  goal: MatchEvent | undefined
-  onChoose: (goal: MatchEvent, assistPlayerId: string) => void
-  onClose: () => void
-  onHold: (isAsking: boolean) => void
-}
-
-function AssistSheet({ match, goal, onChoose, onClose, onHold }: AssistSheetProps) {
-  const [shown, setShown] = useState(goal)
-  // Stays on the way out.
-  if (goal && goal !== shown) setShown(goal)
-  const team = teamsOf(match).find(({ id }) => id === shown?.teamId)
-
-  return (
-    <QuestionSheet isOpen={goal !== undefined} onClose={onClose} onHold={onHold}>
-      {shown && team ? (
-        <SheetStep title="Assistência de?" description={eventText(match, shown)}>
-          <FieldPlayerPicker
-            label="Assistência de?"
-            teams={[{ ...team, players: assistantsOf(matchAt(match, shown.minuteS, deviceMoment()), shown) }]}
-            onChoose={(playerId) => {
-              if (!goal) return
-              onChoose(goal, playerId)
-              onClose()
-            }}
-          />
-        </SheetStep>
-      ) : null}
-    </QuestionSheet>
   )
 }

@@ -169,10 +169,15 @@ describe("without network, after the clocks of the device came apart", () => {
       [ROUTES.session]: () => Response.json(SESSION),
       [ROUTES.events]: () => new Promise(() => {}),
     })
-    fireEvent.click(screen.getByRole("button", { name: /^Marcar gol de Caio/ }))
+    vi.advanceTimersByTime(500)
+    fireEvent.click(button("Sem assistência"))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    vi.advanceTimersByTime(500)
+    fireEvent.click(button(/^Marcar gol de Caio/))
     await waitFor(() => expect(api.writes()).toHaveLength(1))
 
-    expect(api.writes()[0]?.body).toMatchObject({ playerId: PLAYERS.ANA.id, playedS: 240 })
+    // The question about the assist took a second since the goal.
+    expect(api.writes()[0]?.body).toMatchObject({ playerId: PLAYERS.ANA.id, playedS: 239 })
   })
 })
 

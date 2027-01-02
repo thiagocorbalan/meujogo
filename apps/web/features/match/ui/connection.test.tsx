@@ -4,7 +4,7 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION as ACCOUNT } from "../../group-shell/testing"
 import { FakeEventSource } from "../../live/test-support"
 import { startAt, useSearchParams } from "../../navigation/address-testing"
-import { button, ENDED, goalOf, matchWith, openMatch, PLACE, PLAYERS, ROUTES, scoreIs, startMatch } from "./testing"
+import { button, ENDED, goalOf, matchWith, openMatch, PLACE, PLAYERS, ROUTES, scoreIs, startMatch, WITHOUT_ASSISTS } from "./testing"
 
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 const navigation = { ...PLACE, push: vi.fn(), replace: vi.fn(), back: vi.fn() }
@@ -52,7 +52,7 @@ async function open(...opening: Parameters<typeof openMatch>) {
 
 /** With a goal that could not be sent. */
 async function markOffline() {
-  const api = await open(matchWith([]))
+  const api = await open(matchWith([]), WITHOUT_ASSISTS)
   expect(band()).toBe("")
   api.handlers[ROUTES.events] = lost
   tapGoal()
@@ -83,7 +83,7 @@ describe("what could not be sent", () => {
   })
 
   test("is marked in the timeline, and nothing else is", async () => {
-    const api = await open(matchWith([goalOf(7, PLAYERS.CAIO)]))
+    const api = await open(matchWith([goalOf(7, PLAYERS.CAIO)]), WITHOUT_ASSISTS)
     api.handlers[ROUTES.events] = lost
     tapGoal()
     await waitFor(() => expect(band()).toBe(HELD))

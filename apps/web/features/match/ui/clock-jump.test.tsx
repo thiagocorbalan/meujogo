@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { Match } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION as ACCOUNT } from "../../group-shell/testing"
-import { button, matchWith, openMatch, PLACE, ROUTES } from "./testing"
+import { button, matchWith, openMatch, PLACE, ROUTES, WITHOUT_ASSISTS } from "./testing"
 
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 const navigation = { ...PLACE, push: vi.fn(), replace: vi.fn(), back: vi.fn() }
@@ -58,7 +58,7 @@ const JUMPS = [6, 60, 3 * 3600, -3 * 3600]
 
 describe.each(JUMPS)("the clock of the device goes %i s ahead", (seconds) => {
   test.each(["visible", "hidden"] as const)("and a goal has the second of the server, with the page %s", async (state) => {
-    const api = await openMatch(playedFor(PLAYED_S))
+    const api = await openMatch(playedFor(PLAYED_S), WITHOUT_ASSISTS)
     api.handlers[ROUTES.events] = () => new Promise(() => {})
     jump(seconds, state)
     fireEvent.click(button("Marcar gol de Ana"))
@@ -69,7 +69,7 @@ describe.each(JUMPS)("the clock of the device goes %i s ahead", (seconds) => {
   })
 
   test("on the screen and without a network, and the time goes on as it was", async () => {
-    const api = await openMatch(playedFor(PLAYED_S))
+    const api = await openMatch(playedFor(PLAYED_S), WITHOUT_ASSISTS)
     api.handlers[ROUTES.match] = lost
     jump(seconds, "visible")
     vi.advanceTimersByTime(5_000)
@@ -79,7 +79,7 @@ describe.each(JUMPS)("the clock of the device goes %i s ahead", (seconds) => {
 })
 
 test.each([6, 60, 300])("a device that slept %i s without a network counts it, and what was given is right once it is back", async (seconds) => {
-  const api = await openMatch(playedFor(PLAYED_S))
+  const api = await openMatch(playedFor(PLAYED_S), WITHOUT_ASSISTS)
   Object.assign(api.handlers, { [ROUTES.match]: lost, [ROUTES.events]: lost })
   jump(seconds, "hidden")
   await showsPlayed(PLAYED_S + seconds)
@@ -94,7 +94,7 @@ test.each([6, 60, 300])("a device that slept %i s without a network counts it, a
 })
 
 test("asks the server for the time as soon as the clocks come apart on the screen", async () => {
-  const api = await openMatch(playedFor(PLAYED_S))
+  const api = await openMatch(playedFor(PLAYED_S), WITHOUT_ASSISTS)
   api.handlers[ROUTES.match] = () => Response.json(playedFor(PLAYED_S + 240))
   vi.advanceTimersByTime(1_000)
   vi.setSystemTime(Date.now() + 240_000)

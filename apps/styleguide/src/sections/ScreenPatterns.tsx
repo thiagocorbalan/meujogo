@@ -14,7 +14,7 @@ import { MatchTimer } from "@meujogo/ui/components/mj/match-timer"
 import { BottomNav } from "@meujogo/ui/components/mj/bottom-nav"
 import { GroupSwitcher } from "@meujogo/ui/components/mj/group-switcher"
 import { Button } from "@meujogo/ui/components/ui/button"
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@meujogo/ui/components/ui/sheet"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@meujogo/ui/components/ui/sheet"
 import { toastFailure, toastNotice } from "@meujogo/ui/components/ui/sonner"
 import { StatusChip, ListRow, ListGroup, SectionTitle } from "@meujogo/ui/components/mj/list"
 import { OperatorActions, PlayerRow, TeamPanel } from "@meujogo/ui/components/mj/operator"
@@ -355,35 +355,31 @@ function LiveMatch() {
 }
 
 function AssistStep() {
-  const [isOpen, setIsOpen] = React.useState(true)
-  const [round, setRound] = React.useState(0)
+  const [isOpen, setIsOpen] = React.useState(false)
   const close = () => setIsOpen(false)
   React.useEffect(() => {
     if (!isOpen) return
     const id = window.setTimeout(close, 5000)
     return () => window.clearTimeout(id)
   }, [isOpen])
-  const reopen = () => {
-    setRound((n) => n + 1)
-    setIsOpen(true)
-  }
   return (
-    <div className="grid grid-cols-2 gap-3">
-      {isOpen ? (
-        <AssistPicker key={round} color="red" players={LINEUP.red.slice(1, 4)} onChoose={close} onSkip={close} durationMs={5000} />
-      ) : (
-        <TeamPanel color="red" name="Vermelho" goals={2}>
-          {LINEUP.red.slice(0, 3).map((j) => (
-            <PlayerRow key={j.id} name={j.name} initials={j.initials} tone={j.tone} goalkeeper={j.goalkeeper} goals={INITIAL_GOALS[j.id]} onScore={reopen} />
-          ))}
-        </TeamPanel>
-      )}
-      <TeamPanel hex="#1C1426" name="Preto" goals={2}>
-        {LINEUP.yellow.slice(0, 3).map((j) => (
-          <PlayerRow key={j.id} name={j.name} initials={j.initials} tone={j.tone} goalkeeper={j.goalkeeper} disabled />
-        ))}
-      </TeamPanel>
-    </div>
+    <Sheet open={isOpen} onOpenChange={setIsOpen}>
+      <SheetTrigger render={<Button variant="secondary" className="self-start" />}>Marcar gol de Sandro</SheetTrigger>
+      <SheetContent side="bottom" className="mx-auto max-h-[92dvh] w-full max-w-lg gap-0">
+        <SheetHeader className="pr-14">
+          <SheetTitle>Assistência de?</SheetTitle>
+          <SheetDescription>Gol de Sandro</SheetDescription>
+        </SheetHeader>
+        <div className="overflow-y-auto px-4 pt-1 pb-6">
+          <AssistPicker
+            team={{ title: "Time Vermelho", vestHex: "#D93636", players: LINEUP.red.filter(({ id }) => id !== "sa") }}
+            onChoose={close}
+            onSkip={close}
+            durationMs={5000}
+          />
+        </div>
+      </SheetContent>
+    </Sheet>
   )
 }
 
@@ -1446,7 +1442,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Painel do operador" note="Na aba Marcar: um painel por time, goleiro primeiro, linhas de toque de 48 px. Embaixo, as ações secundárias e o encerrar em rosa-tinta.">
+      <Block title="Painel do operador" note="Na aba Marcar: um painel por time, goleiro primeiro, linhas de toque de 48 px. Embaixo, as ações secundárias e o encerrar em rosa-tinta. Depois do gol, a assistência é perguntada num sheet de baixo, que some em 5 s; fechar vale Sem assistência.">
         <Demo>
           <div className="flex flex-col gap-4">
             <div className="grid grid-cols-2 gap-3">

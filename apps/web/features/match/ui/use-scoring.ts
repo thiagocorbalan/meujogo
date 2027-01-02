@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useEffectEvent, useState } from "react"
 import type { MatchEvent } from "@meujogo/shared"
 import { isOfLineup, type EventIntent, type LineupIntent } from "../application/command-of"
 import { assistantsOf, teamOfPlayer } from "../application/on-field"
@@ -11,7 +11,6 @@ import type { OpenMatchView } from "./use-open-match"
 export const ASSIST_STEP_MS = 5000
 
 type Goal = { goalEventId: string; scorerId: string; notice?: Notice }
-type AssistStep = Goal & { teamId: string }
 
 export type Scoring = ReturnType<typeof useScoring>
 
@@ -19,18 +18,27 @@ type ScoringOptions = Pick<OpenMatchView, "match" | "assistsEnabled" | "squad" |
 
 /** Records what happens on the field, tells it, and asks for the assist of the last goal. */
 export function useScoring({ match, assistsEnabled, squad, submit, capabilities }: ScoringOptions) {
-  const [step, setStep] = useState<AssistStep | null>(null)
+  const [step, setStep] = useState<Goal | null>(null)
   const goalEventId = step?.goalEventId
   const notices = useEventNotice({ match, submit, capabilities })
 
+  // A goal that did not work leaves the match, and takes its question with it.
+  const askedGoal = match.events.find(({ id, relatedPlayerId }) => id === goalEventId && relatedPlayerId === null)
+
+  function skipAssist(): void {
+    if (askedGoal) notices.offerAgain(askedGoal.id)
+    setStep(null)
+  }
+
+  const giveUp = useEffectEvent(skipAssist)
   useEffect(() => {
     if (!goalEventId) return
-    const timer = setTimeout(() => setStep(null), ASSIST_STEP_MS)
+    const timer = setTimeout(() => giveUp(), ASSIST_STEP_MS)
     return () => clearTimeout(timer)
   }, [goalEventId])
 
-  /** `null` when there was nothing to record. */
-  function record(intent: EventIntent | LineupIntent): { eventId: string; notice: Notice } | null {
+  /** `null` when there was nothing to record. The notice of a goal outlives the question that covers it. */
+  function record(intent: EventIntent | LineupIntent, asksAssist = false): { eventId: string; notice: Notice } | null {
     const known = { ...match, people: [...match.people, ...(squad?.players ?? [])] }
     const name = playerNameIn(known, subjectIdOf(intent))
     const submission = submit(intent)
@@ -42,18 +50,17 @@ export function useScoring({ match, assistsEnabled, squad, submit, capabilities 
       undoneText: undoneText(intent, name),
       icon: eventIcon(intent),
     }
-    const notice = notices.offerUndo(told, settled)
+    const notice = notices.offerUndo(told, settled, { durationMs: asksAssist ? 2 * ASSIST_STEP_MS : undefined })
     setStep(null)
     return { eventId: command.clientEventId, notice }
   }
 
   function scoreGoal(playerId: string): boolean {
-    const recorded = record({ type: "goal", playerId, isPenalty: false })
-    if (!recorded) return false
     const team = teamOfPlayer(match, playerId)
-    if (assistsEnabled && team && assistantsOf(match, { teamId: team.id, playerId }).length > 0) {
-      setStep({ goalEventId: recorded.eventId, scorerId: playerId, teamId: team.id, notice: recorded.notice })
-    }
+    const asksAssist = Boolean(assistsEnabled && team && assistantsOf(match, { teamId: team.id, playerId }).length > 0)
+    const recorded = record({ type: "goal", playerId, isPenalty: false }, asksAssist)
+    if (!recorded) return false
+    if (asksAssist) setStep({ goalEventId: recorded.eventId, scorerId: playerId, notice: recorded.notice })
     return true
   }
 
@@ -65,7 +72,7 @@ export function useScoring({ match, assistsEnabled, squad, submit, capabilities 
     const scorer = playerNameIn(match, scorerId)
     const text = `Gol de ${scorer}, assistência de ${playerNameIn(match, assistPlayerId)}`
     if (goalEventId !== match.undoableEventId) return void notices.tell(text, icon, submission.settled, notice)
-    notices.offerUndo({ eventId: goalEventId, text, undoneText: undoneText(goal, scorer), icon }, submission.settled, notice)
+    notices.offerUndo({ eventId: goalEventId, text, undoneText: undoneText(goal, scorer), icon }, submission.settled, { id: notice })
   }
 
   function undo(event: MatchEvent): void {
@@ -77,15 +84,14 @@ export function useScoring({ match, assistsEnabled, squad, submit, capabilities 
     setStep(null)
   }
 
-  // A goal that did not work leaves the match, and takes its question with it.
-  const isAsking = match.events.some(({ id, relatedPlayerId }) => id === goalEventId && relatedPlayerId === null)
   return {
     record: (intent: EventIntent | LineupIntent) => record(intent) !== null,
     scoreGoal,
     completeAssist,
     undo,
     chooseAssist,
-    skipAssist: () => setStep(null),
-    assistStep: isAsking ? step : null,
+    skipAssist,
+    /** Whose assist is being asked for. */
+    askedGoal,
   }
 }

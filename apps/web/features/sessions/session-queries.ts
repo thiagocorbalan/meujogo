@@ -28,6 +28,7 @@ import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { courtsKey } from "../courts/court-queries"
 import { groupQuery, isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
 import { refreshPlayers } from "../players/player-queries"
+import { seasonsKey } from "../seasons/season-queries"
 import { isOpen } from "./session-status"
 
 /** A session as it is kept here, where the time since the last match goes on counting. */
@@ -98,13 +99,14 @@ export function sessionQuery(slug: string, id: string) {
 
 /**
  * For a session that has just closed, here or elsewhere: takes away what could still be undone, and reads the ELO of
- * everybody again. Called before it takes the place of the open one in the cache, which is what tells that it is news.
+ * everybody and the ranking of the season again. Called before it takes the place of the open one in the cache, which is what tells that it is news.
  */
 function refreshAfterClosing(client: QueryClient, slug: string, { id, status }: TimedSession): void {
   const before = client.getQueryData<TimedSession | null>(sessionDetailKey(slug, id))
   if (status !== "closed" || !before || !isOpen(before.status)) return
   withdrawActions()
   refreshPlayers(client, slug)
+  void client.invalidateQueries({ queryKey: seasonsKey(slug) })
 }
 
 function isMoving(status: GameSessionStatus | undefined): boolean {

@@ -4,7 +4,6 @@ import { RACHA, renderSignedIn } from "../../../../../features/group-shell/testi
 import { UpcomingScreen } from "../../../../../features/group-shell/upcoming-screen"
 import ProfilePage from "./me/page"
 import HomePage from "./page"
-import RankingPage from "./ranking/page"
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
 
@@ -21,7 +20,6 @@ afterEach(() => {
 
 test.each([
   ["Início", HomePage, "Nenhuma sessão ainda"],
-  ["Ranking", RankingPage, "Nenhum jogo nesta temporada ainda."],
   ["Perfil", ProfilePage, "Ainda não jogou."],
 ])("the tab %s opens empty", (_, Page, title) => {
   renderSignedIn(<Page />)

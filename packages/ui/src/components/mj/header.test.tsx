@@ -99,4 +99,12 @@ describe("DetailHeader", () => {
     rerender(<DetailHeader title="Convite" onBack={() => {}} />)
     expect(screen.getByRole("button", { name: "Voltar" })).toBeDefined()
   })
+
+  it("cuts a long subtitle between the two buttons", () => {
+    const subtitle = "10/11 · Centro Esportivo Municipal Professor Antônio Carlos"
+    render(<DetailHeader title="Sessão de terça" subtitle={subtitle} />)
+
+    const classes = screen.getByText(subtitle).classList
+    expect([classes.contains("truncate"), classes.contains("max-w-full")]).toEqual([true, true])
+  })
 })

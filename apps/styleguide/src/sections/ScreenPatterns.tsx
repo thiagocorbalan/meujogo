@@ -955,7 +955,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Topo imersivo" note="Dentro do bloco roxo de ponta a ponta; a folha branca de raio 24 sobe 24 px sobre ele.">
+      <Block title="Topo imersivo" note="Dentro do bloco roxo de ponta a ponta; a folha branca de raio 24 sobe 24 px sobre ele. Título e subtítulo compridos terminam em reticências entre os dois botões.">
         <Demo>
           <Phone className="bg-surface">
             <ImmersiveBlock className="pb-12">
@@ -969,6 +969,16 @@ export function ScreenPatterns() {
             <ImmersiveSheet>
               <FilterPills label="Visão da partida" options={LIVE_TABS} value="score" onChange={() => {}} />
             </ImmersiveSheet>
+          </Phone>
+          <Phone className="bg-surface">
+            <ImmersiveBlock className="pb-12">
+              <ImmersiveHeader
+                title="Sessão de terça"
+                subtitle="10/11 · Centro Esportivo Municipal Professor Antônio Carlos"
+                onBack={() => {}}
+                action={<HeaderButton tone="immersive" icon={iconPath("share")} label="Compartilhar" />}
+              />
+            </ImmersiveBlock>
           </Phone>
         </Demo>
       </Block>

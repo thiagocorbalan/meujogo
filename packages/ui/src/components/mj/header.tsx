@@ -214,7 +214,7 @@ function CenteredHeader({
           {title}
         </h1>
         {subtitle ? (
-          <p className={cn("mt-0.5 truncate text-xs leading-tight font-medium", immersive ? "text-white/70" : "text-muted-foreground")}>
+          <p className={cn("mt-0.5 max-w-full truncate text-xs leading-tight font-medium", immersive ? "text-white/70" : "text-muted-foreground")}>
             {subtitle}
           </p>
         ) : null}

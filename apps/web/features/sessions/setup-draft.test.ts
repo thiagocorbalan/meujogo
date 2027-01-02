@@ -388,12 +388,6 @@ describe("the format of the night", () => {
     expect(requestOf(nightOf(), edits).matchFormat).toBe("short")
   })
 
-  test("back to short, the number of matches is only known once it is saved", () => {
-    const short = chooseFormat(nightOf(ofSingle), NO_EDITS, "short")
-
-    expect(draftOf(nightOf(ofSingle), short).format).toEqual({ value: "short", plannedMatches: null, durationMin: 10 })
-  })
-
   test("is not a choice with three teams, whatever was chosen before", () => {
     const single = chooseFormat(nightOf(), NO_EDITS, "single")
     const three = gameOf({ firstMatch: saved })

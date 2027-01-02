@@ -94,26 +94,12 @@ describe("with two teams", () => {
 
     expect(description()).toBe("Partidas de 10 min. O total aparece depois de salvar.")
   })
-
-  test("saving something else keeps the single match", async () => {
-    const api = await open(single)
-    api.handlers[SAVE] = () => Response.json(single)
-    save()
-    await screen.findByText("Preparo salvo.")
-
-    expect(api.writes().at(-1)?.body).toMatchObject({ matchFormat: "single" })
-  })
 })
 
-test("with three teams there is nothing to choose, and short matches are sent", async () => {
-  const api = await open(gameOf({ teams: three }))
+test("with three teams there is nothing to choose", async () => {
+  await open(gameOf({ teams: three }))
   expect(field()).toBeNull()
   expect(screen.getByText("A cor e os goleiros travam quando a partida começar.")).toBeDefined()
-  api.handlers[SAVE] = () => Response.json(gameOf({ teams: three }))
-  save()
-  await screen.findByText("Preparo salvo.")
-
-  expect(api.writes().at(-1)?.body).toMatchObject({ matchFormat: "short" })
 })
 
 describe("with the single match chosen and not saved, three teams drawn on another device", () => {

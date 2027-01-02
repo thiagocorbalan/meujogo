@@ -34,7 +34,7 @@ import { newSessionPath } from "./session-paths"
 import { SessionNotFound } from "./session-not-found"
 import { sessionQuery } from "./session-queries"
 import { isOperatorRole } from "./session-roles"
-import { isOpen, isUpcoming } from "./session-status"
+import { isUpcoming } from "./session-status"
 import { SimulationLink } from "./simulation-link"
 import { championsOf } from "./standings-rows"
 import { UnratedReminder } from "./unrated-reminder"
@@ -103,7 +103,7 @@ function Game({ group, id, accountId }: GameProps) {
             Marcar outro jogo
           </Link>
         ) : null}
-        {isOpen(session.status) ? <SimulationLink group={group} /> : null}
+        {isUpcoming(session.status) ? <SimulationLink group={group} /> : null}
         {isAdminRole(role) ? <CancelSession slug={slug} session={session} accountId={accountId} noticeRef={canceledRef} /> : null}
         {session.status === "closed" ? (
           <UnratedReminder key={`remind ${accountId}`} slug={slug} sessionId={id} role={role} outcomeRef={championRef} />

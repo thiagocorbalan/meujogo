@@ -28,6 +28,8 @@ import { PlayersModule } from "./modules/players/players.module.js"
 import { PLAYER_ERROR_RESPONSES } from "./modules/players/presentation/player-error-responses.js"
 import { RULES_ERROR_RESPONSES } from "./modules/rules/presentation/rules-error-responses.js"
 import { RulesModule } from "./modules/rules/rules.module.js"
+import { SEASON_ERROR_RESPONSES } from "./modules/seasons/presentation/season-error-responses.js"
+import { SeasonsModule } from "./modules/seasons/seasons.module.js"
 import { SESSION_ERROR_RESPONSES } from "./modules/sessions/presentation/session-error-responses.js"
 import { SessionsModule } from "./modules/sessions/sessions.module.js"
 import { VENUE_ERROR_RESPONSES } from "./modules/venues/presentation/venue-error-responses.js"
@@ -57,6 +59,7 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
     MembersModule,
     PlayersModule,
     RulesModule,
+    SeasonsModule,
     SessionsModule,
     VenuesModule,
   ],
@@ -76,6 +79,7 @@ import { UnexpectedErrorFilter } from "./unexpected-error.filter.js"
           ...MEMBER_ERROR_RESPONSES,
           ...PLAYER_ERROR_RESPONSES,
           ...RULES_ERROR_RESPONSES,
+          ...SEASON_ERROR_RESPONSES,
           ...SESSION_ERROR_RESPONSES,
           ...VENUE_ERROR_RESPONSES,
         }),

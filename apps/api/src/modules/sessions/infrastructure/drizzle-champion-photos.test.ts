@@ -34,15 +34,15 @@ it.each(["a.webp", null])("saves %j, only in the group", async (key) => {
   expect(queries[0]?.text).toContain(scopeFrom(3))
 })
 
-it("lists the keys in use, without the sessions that have no photo", async () => {
+it("lists the keys in use of every group, the closed ones too (RN-238)", async () => {
   const { db, queries } = databaseAnswering(() => [["a.webp"], ["b.webp"]])
 
   await expect(new DrizzleChampionPhotos(db).listKeysInUse()).resolves.toEqual([
     ...["a.webp", "b.webp"],
   ])
 
-  expect(queries[0]?.text).toContain(
-    `where "game_session"."champion_photo_key" is not null`
+  expect(queries[0]?.text).toBe(
+    `select "champion_photo_key" from "game_session" where "game_session"."champion_photo_key" is not null`
   )
 })
 

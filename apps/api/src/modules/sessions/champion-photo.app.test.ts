@@ -1,16 +1,8 @@
 import type { INestApplication } from "@nestjs/common"
 import { championPhotoSchema } from "@meujogo/shared"
 import { Test } from "@nestjs/testing"
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  rm,
-  utimes,
-  writeFile,
-} from "node:fs/promises"
+import { mkdir, readdir, rm, utimes, writeFile } from "node:fs/promises"
 import type { AddressInfo } from "node:net"
-import { tmpdir } from "node:os"
 import path from "node:path"
 import sharp from "sharp"
 import {
@@ -22,6 +14,7 @@ import {
   it,
   vi,
 } from "vitest"
+import { AppModule } from "../../app.module.js"
 import { AUTHENTICATE_REQUEST } from "../../kernel/authenticate-request.js"
 import {
   ForbiddenError,
@@ -41,6 +34,24 @@ import { SESSION_LOCK } from "./application/ports/session-lock.js"
 import type { SessionRef } from "./application/session-ref.js"
 import type { Session } from "./domain/session.js"
 import { SessionTransactionRunner } from "./infrastructure/session-transaction-runner.js"
+
+// The module validates the environment while it is being imported.
+const uploads = await vi.hoisted(async () => {
+  const { mkdtemp } = await import("node:fs/promises")
+  const { tmpdir } = await import("node:os")
+  const folder = await mkdtemp(`${tmpdir()}/champion-photo-`)
+  const env = {
+    NODE_ENV: "development",
+    DATABASE_URL: "postgres://test:test@127.0.0.1:1/test",
+    BETTER_AUTH_SECRET: "test-only-secret-0123456789-abcdefghij",
+    BETTER_AUTH_URL: "http://localhost:5000",
+    WEB_ORIGIN: "http://localhost:8080",
+    UPLOADS_DIR: folder,
+    PRIVATE_UPLOADS_DIR: "",
+  }
+  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value)
+  return folder
+})
 
 const SESSION_ID = "0199a0a0-0000-7000-8000-000000000001"
 const OTHER_SESSION_ID = "0199a0a0-0000-7000-8000-000000000002"
@@ -93,23 +104,9 @@ async function leaveOldFiles() {
 
 let app: INestApplication
 let url: string
-let uploads: string
 
 beforeAll(async () => {
-  uploads = await mkdtemp(path.join(tmpdir(), "champion-photo-"))
   await leaveOldFiles()
-  const env = {
-    NODE_ENV: "development",
-    DATABASE_URL: "postgres://test:test@127.0.0.1:1/test",
-    BETTER_AUTH_SECRET: "test-only-secret-0123456789-abcdefghij",
-    BETTER_AUTH_URL: "http://localhost:5000",
-    WEB_ORIGIN: "http://localhost:8080",
-    UPLOADS_DIR: uploads,
-    PRIVATE_UPLOADS_DIR: "",
-  }
-  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value)
-  // The module validates the environment while it is being imported.
-  const { AppModule } = await import("../../app.module.js")
   const builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(AUTHENTICATE_REQUEST)
     .useValue({

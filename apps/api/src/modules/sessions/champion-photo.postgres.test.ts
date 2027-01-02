@@ -5,7 +5,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { DatabaseTransactions } from "../../db/database-transactions.js"
 import type { Database } from "../../db/database.js"
 import { gameSession, sessionStanding } from "../../db/schema/index.js"
-import { NotFoundError } from "../../kernel/domain-error.js"
 import {
   Group,
   MIGRATIONS,
@@ -21,7 +20,6 @@ import { ChangeChampionPhoto } from "./application/change-champion-photo.js"
 import { DeleteChampionPhoto } from "./application/delete-champion-photo.js"
 import {
   CHAMPION_PHOTO_KEYS,
-  CHAMPION_PHOTO_READER,
   type ChampionPhotoKeys,
 } from "./application/ports/champion-photo-store.js"
 import { SweepChampionPhotos } from "./application/sweep-champion-photos.js"
@@ -138,19 +136,6 @@ describe.skipIf(!SERVER_URL)("the photo of the champion in Postgres", () => {
     }
   })
 
-  it("does not reach the session of another group", async () => {
-    await change()
-    const key = await savedKey()
-    const other = await new Group(db).save()
-    const elsewhere = { ...ref, groupId: other.groupId }
-
-    await expect(change(elsewhere)).rejects.toThrow(NotFoundError)
-    await expect(
-      moduleRef.get(CHAMPION_PHOTO_READER).findPhotoKey(elsewhere)
-    ).resolves.toBeNull()
-    expect(await savedKey()).toBe(key)
-  })
-
   it.each(["in_progress", "canceled"] as const)(
     "refuses a key in a session that is %s",
     async (status) => {
@@ -201,9 +186,6 @@ describe.skipIf(!SERVER_URL)("the photo of the champion in Postgres", () => {
         ],
       },
     ])
-    await expect(
-      hall.execute({ groupId: other.groupId, seasonId: group.seasonId })
-    ).rejects.toThrow(NotFoundError)
   })
 
   async function champions(

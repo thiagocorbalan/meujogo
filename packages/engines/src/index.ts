@@ -187,4 +187,8 @@ export type {
   Participation,
   ScorerMatch,
 } from "./standings/types.ts"
+export { playerStats } from "./stats/player-stats.ts"
+export type { PlayerStatsInput } from "./stats/player-stats.ts"
+export { pointsRateOf, winRateOf } from "./stats/rates.ts"
+export type { PlayedMatch, PlayerStats } from "./stats/types.ts"
 export { normalizeSlug } from "./text/normalize-slug.ts"

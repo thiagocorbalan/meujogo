@@ -1,7 +1,7 @@
 import { sumGoals } from "../goals.ts"
 import type { MatchScore } from "./types.ts"
 
-const POINTS_PER_WIN = 3
+export const POINTS_PER_WIN = 3
 const POINTS_PER_DRAW = 1
 
 export interface TeamRecord {

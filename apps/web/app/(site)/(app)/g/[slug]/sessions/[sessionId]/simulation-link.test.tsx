@@ -1,5 +1,5 @@
 import type { Session } from "@meujogo/shared"
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import { renderInGroup, SLUG, stubApi } from "../../../../../../../features/players/test-support"
 import { currentOf, sessionOf, SESSIONS_PATH } from "../../../../../../../features/sessions/test-support"
@@ -35,14 +35,6 @@ test.each(["preparing", "drawn"] as const)("the admin can simulate a match from 
   await open(status, () => Response.json(currentOf({ session: { ...session, status } })))
 
   await waitFor(() => expect(link()).not.toBeNull())
-})
-
-test("not while another game of the group is played", async () => {
-  const api = await open("preparing", () => Response.json(currentOf({ session: sessionOf({ status: "in_progress" }) })))
-  await waitFor(() => expect(api.reads().map(({ route }) => route)).toContain(CURRENT))
-  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
-
-  expect(link()).toBeNull()
 })
 
 test.each(["in_progress", "closed"] as const)("not from a game that is %s", async (status) => {

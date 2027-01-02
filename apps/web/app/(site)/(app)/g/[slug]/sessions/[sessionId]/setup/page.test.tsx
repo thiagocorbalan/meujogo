@@ -261,12 +261,13 @@ describe("CA3: a new color, by role", () => {
 describe("CA4: the goalkeepers, by strategy", () => {
   test("fixed: one per side, and nobody in two goals", async () => {
     const api = await open()
-    expect(await optionsOf("Lado A")).toEqual(["Sem goleiro", "Juninho", "Marcão"])
+    expect(await optionsOf("Esquerdo")).toEqual(["Sem goleiro", "Juninho", "Marcão"])
     fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" })
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull())
-    await pickGoalkeeper("Lado A", "Marcão")
-    expect(goal("Lado A").textContent).toBe("Marcão")
-    expect(await optionsOf("Lado B")).toEqual(["Sem goleiro", "Juninho"])
+    await pickGoalkeeper("Esquerdo", "Marcão")
+    expect(goal("Esquerdo").textContent).toBe("Marcão")
+    expect(goal("Esquerdo").closest(".grid-cols-2")).toBe(goal("Direito").closest(".grid-cols-2"))
+    expect(await optionsOf("Direito")).toEqual(["Sem goleiro", "Juninho"])
 
     fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" })
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull())
@@ -275,14 +276,14 @@ describe("CA4: the goalkeepers, by strategy", () => {
     fireEvent.click(save())
     await screen.findByText("Preparo salvo.")
     expect(bodyOf(api)).toEqual({ vests: [], goalkeepers: [{ slot: { side: "a" }, playerId: marcao.id }], firstMatch })
-    expect(goal("Lado B · Time Vermelho").textContent).toBe("Juninho")
+    expect(goal("Direito · Time Vermelho").textContent).toBe("Juninho")
   })
 
   test("one per team: every team, the one that waits too", async () => {
     await open(gameOf(available, "per_team"))
 
     expect(screen.getAllByRole("combobox").map((select) => select.textContent)).toEqual(Array(3).fill("Sem goleiro"))
-    expect(goal("Time Preto")).toBeDefined()
+    expect(goal("Time Preto").closest(".grid-cols-2")).toBeNull()
   })
 
   test("without goalkeepers there is no section", async () => {
@@ -294,7 +295,7 @@ describe("CA4: the goalkeepers, by strategy", () => {
   test("who was improvised shows with who takes the line, and is sent again", async () => {
     const improvised = { slot: { side: "a" as const }, player: ana, replacement: gil, isImprovised: true }
     const api = await open(gameOf({ goalkeepers: [improvised, inGoal("b", juninho)], firstMatch }))
-    expect(goal("Lado A · Time Amarelo").textContent).toBe("Ana")
+    expect(goal("Esquerdo · Time Amarelo").textContent).toBe("Ana")
     expect(screen.getByText("Gil entra na linha.")).toBeDefined()
     api.handlers[SAVE] = () => refusal(503, "session_busy", "Tenta de novo.")
     fireEvent.click(save())
@@ -321,10 +322,10 @@ describe("CA4: the goalkeepers, by strategy", () => {
     fireEvent.click(save())
 
     expect((await screen.findByRole("alert")).textContent).toBe("Juninho não pode ir para este gol.")
-    const side = goal("Lado B · Time Vermelho")
+    const side = goal("Direito · Time Vermelho")
     expect(side.getAttribute("aria-invalid")).toBe("true")
     expect(document.activeElement).toBe(side)
-    await pickGoalkeeper("Lado B · Time Vermelho", "Sem goleiro")
+    await pickGoalkeeper("Direito · Time Vermelho", "Sem goleiro")
     expect(screen.queryByRole("alert")).toBeNull()
     expect(screen.getByRole("note").textContent).toBe("Time Vermelho está sem goleiro")
   })
@@ -366,7 +367,7 @@ describe("CA5: a team of the 1st match without a goalkeeper", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(bodyOf(api).goalkeepers).toEqual([{ slot: { side: "a" }, playerId: enzo.id }])
-    expect(goal("Lado A · Time Amarelo").textContent).toBe("Enzo")
+    expect(goal("Esquerdo · Time Amarelo").textContent).toBe("Enzo")
   })
 
   test("a swap asks who goes to the goal and who takes the line", async () => {
@@ -480,7 +481,7 @@ describe("CA5: a team of the 1st match without a goalkeeper", () => {
     api.handlers[GET] = () => Response.json(gameOf({ firstMatch, missingGoalkeepers: [emptySide("a")] }))
     await reread(api.queryClient)
 
-    await waitFor(() => expect(goal("Lado B · Time Vermelho").textContent).toBe("Sem goleiro"))
+    await waitFor(() => expect(goal("Direito · Time Vermelho").textContent).toBe("Sem goleiro"))
     expect(screen.queryByRole("dialog")).toBeNull()
   })
 
@@ -497,13 +498,13 @@ describe("CA5: a team of the 1st match without a goalkeeper", () => {
     api.handlers[SAVE] = () => Response.json(gameOf({ firstMatch, missingGoalkeepers: [emptySide("a")] }))
     fireEvent.click(save())
     await screen.findByText("Preparo salvo.")
-    await waitFor(() => expect(goal("Lado B · Time Vermelho").textContent).toBe("Juninho"))
-    await pickGoalkeeper("Lado A · Time Amarelo", "Sem goleiro")
+    await waitFor(() => expect(goal("Direito · Time Vermelho").textContent).toBe("Juninho"))
+    await pickGoalkeeper("Esquerdo · Time Amarelo", "Sem goleiro")
     api.handlers[GET] = () => Response.json(gameOf({ firstMatch, missingGoalkeepers: [emptySide("a")] }))
     await reread(api.queryClient)
 
     await waitFor(() =>
-      expect(screen.getByRole("combobox", { name: "Lado B · Time Vermelho", hidden: true }).textContent).toBe(
+      expect(screen.getByRole("combobox", { name: "Direito · Time Vermelho", hidden: true }).textContent).toBe(
         "Sem goleiro"
       )
     )
@@ -606,13 +607,13 @@ describe("CA7: the teams of the 1st match", () => {
 
   test("trading the teams trades the goalkeepers of the sides", async () => {
     await open(gameOf(bothIn))
-    expect(goal("Lado A · Time Amarelo").textContent).toBe("Marcão")
+    expect(goal("Esquerdo · Time Amarelo").textContent).toBe("Marcão")
     tapTeam("Time A", "Time Amarelo")
     tapTeam("Time B", "Time Amarelo")
     tapTeam("Time A", "Time Vermelho")
 
-    expect(goal("Lado A · Time Vermelho").textContent).toBe("Juninho")
-    expect(goal("Lado B · Time Amarelo").textContent).toBe("Marcão")
+    expect(goal("Esquerdo · Time Vermelho").textContent).toBe("Juninho")
+    expect(goal("Direito · Time Amarelo").textContent).toBe("Marcão")
     expect(news()).toBe("Time Vermelho saiu das opções do Time B. Os goleiros trocaram de lado com os times.")
   })
 
@@ -623,7 +624,7 @@ describe("CA7: the teams of the 1st match", () => {
     test("another team empties the goal, says so, and the ways out come after it is saved", async () => {
       const api = await open(gameOf(improvised))
       tapTeam("Time A", "Time Preto")
-      expect(goal("Lado A · Time Preto").textContent).toBe("Sem goleiro")
+      expect(goal("Esquerdo · Time Preto").textContent).toBe("Sem goleiro")
       expect(news()).toBe("Time Preto saiu das opções do Time B. Time Preto ficou sem goleiro.")
       const match = { teamAId: black, teamBId: red }
       const missing = { slot: { side: "a" as const }, fallbacks: { ...emptySide("a").fallbacks, guestIds: [ana.id] } }
@@ -645,7 +646,7 @@ describe("CA7: the teams of the 1st match", () => {
       api.handlers[GET] = () => Response.json(gameOf(improvised, "fixed", { venue: { ...base.venue, name: "Arena nova" } }))
       await reread(api.queryClient)
       await screen.findByText("Arena nova")
-      expect(goal("Lado A · Time Preto").textContent).toBe("Sem goleiro")
+      expect(goal("Esquerdo · Time Preto").textContent).toBe("Sem goleiro")
       api.handlers[SAVE] = () => Response.json(gameOf(bothIn))
       fireEvent.click(save())
       await screen.findByText("Preparo salvo.")
@@ -658,7 +659,7 @@ describe("CA7: the teams of the 1st match", () => {
       tapTeam("Time A", "Time Amarelo")
       tapTeam("Time B", "Time Amarelo")
       tapTeam("Time A", "Time Vermelho")
-      expect(goal("Lado B · Time Amarelo").textContent).toBe("Ana")
+      expect(goal("Direito · Time Amarelo").textContent).toBe("Ana")
       api.handlers[SAVE] = () => Response.json(gameOf(improvised))
       fireEvent.click(save())
 
@@ -1052,7 +1053,7 @@ describe("who is reading", () => {
     fireEvent.change(form.getByRole("textbox", { name: "Nome da cor" }), { target: { value: "Lima" } })
     fireEvent.click(form.getByRole("button", { name: "Adicionar cor à quadra" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    await pickGoalkeeper("Lado A", "Marcão")
+    await pickGoalkeeper("Esquerdo", "Marcão")
     tapTeam("Time A", "Time Lima")
     tapTeam("Time B", "Time Vermelho")
     api.handlers[SAVE] = () => refusal(403, "forbidden", "Você não pode fazer isso.")
@@ -1064,7 +1065,7 @@ describe("who is reading", () => {
 
     expect(screen.getByRole("alert").textContent).toBe("Você não pode fazer isso.")
     expect(document.activeElement).toBe(save())
-    expect(goal("Lado A · Time Lima").textContent).toBe("Marcão")
+    expect(goal("Esquerdo · Time Lima").textContent).toBe("Marcão")
     fireEvent.click(teamRow("Time Vermelho"))
     const moderatorSheet = within(await screen.findByRole("dialog", { name: "Cor do Time Vermelho" }))
     expect(moderatorSheet.getByRole("button", { name: "Usar outra cor" })).toBeDefined()

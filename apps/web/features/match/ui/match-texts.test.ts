@@ -88,7 +88,7 @@ describe("who changes on the field", () => {
     [{ ...change, reason: "none" }, `Sai ${ANA}, entra ${GIL}`],
     [{ ...recorded, type: "injury", relatedPlayerId: null }, `${ANA} se machucou`],
     [{ ...recorded, type: "injury", relatedPlayerId: GIL }, `${ANA} se machucou · entra ${GIL}`],
-    [inGoal, `${KIM} no gol do lado A`],
+    [inGoal, `${KIM} no gol do lado esquerdo`],
     [{ ...inGoal, slot: { teamId: a.id } }, `${KIM} no gol do Time Amarelo`],
   ])("is in the timeline: %#", (event, text) => {
     expect(eventText(match, event)).toBe(text)
@@ -101,7 +101,7 @@ describe("who changes on the field", () => {
     ],
     [{ type: "injury", outPlayerId: ANA, inPlayerId: GIL }, `${GIL} entrou no lugar de ${ANA}.`],
     [{ type: "injury", outPlayerId: ANA }, `${ANA} se machucou.`],
-    [{ type: "goalkeeper_change", slot: { side: "b" }, inPlayerId: KIM }, `${KIM} no gol do lado B.`],
+    [{ type: "goalkeeper_change", slot: { side: "b" }, inPlayerId: KIM }, `${KIM} no gol do lado direito.`],
   ])("is told right after it: %#", (intent, text) => {
     expect(lineupNoticeOf(match, intent)).toBe(text)
   })

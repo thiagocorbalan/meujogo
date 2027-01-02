@@ -16,7 +16,7 @@ const duda = personOf("Duda", { teamId: black })
 const gil = personOf("Gil", { status: "queued", queuePosition: 1 })
 const kim = personOf("Kim", { position: "goalkeeper" })
 const rey = personOf("Rey", { position: "goalkeeper" })
-const goal = { key: "a", name: "lado A", label: "Lado A", slot: { side: "a" as const } }
+const goal = { key: "a", name: "lado esquerdo", label: "Lado esquerdo", slot: { side: "a" as const } }
 
 /** The red defends the side A against the black. */
 function nightWith(goals: Partial<ReturnType<typeof goalsOf>>, players = [ana, caio, duda, gil, kim, rey]) {

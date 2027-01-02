@@ -43,15 +43,15 @@ test("asks which goal, and offers who can go to it, without the goalkeeper that 
   await openLineup({ mode: "fixed" })
   await choose("Trocar goleiro")
   const goals = within(screen.getByRole("group", { name: "Qual gol?" })).getAllByRole("button")
-  expect(goals.map(({ textContent }) => textContent)).toEqual(["Lado A", "Lado B"])
-  tap("Lado A")
+  expect(goals.map(({ textContent }) => textContent)).toEqual(["Lado esquerdo", "Lado direito"])
+  tap("Lado esquerdo")
 
   expect(screen.getByText("Sai Marcão")).toBeDefined()
   expect(offered()).toEqual({ Goleiros: ["Kim"], "Times esperando": ["EvaTime Preto"], "Linha em campo": ["Ana"] })
 })
 
 test.each([
-  ["fixed", "Lado A", { side: "a" }, "Kim no gol do lado A."],
+  ["fixed", "Lado esquerdo", { side: "a" }, "Kim no gol do lado esquerdo."],
   ["per_team", "Time Amarelo", { teamId: a.id }, "Kim no gol do Time Amarelo."],
 ] as const)("with goalkeepers %s, the one who comes in takes the goal at once", async (mode, goal, slot, text) => {
   const api = await openLineup({ mode })
@@ -97,7 +97,7 @@ test("the list stays as it is once the goal was chosen, whatever the API answers
 test("an empty goal takes somebody of a team that waits, without anybody to leave it", async () => {
   const api = await openLineup({ mode: "fixed" })
   await choose("Trocar goleiro")
-  tap("Lado B")
+  tap("Lado direito")
   expect(screen.queryByText(/^Sai /)).toBeNull()
   tap(/EvaTime Preto$/)
 
@@ -109,7 +109,7 @@ describe("somebody who leaves the line for the goal", () => {
   test("has their place taken by who can play in it", async () => {
     const api = await openLineup({ mode: "fixed" })
     await choose("Trocar goleiro")
-    tap("Lado A")
+    tap("Lado esquerdo")
     tap(/Ana$/)
     expect(screen.getByRole("heading", { name: "Quem entra na linha?" })).toBeDefined()
     expect(screen.getByText("Ana vai para o gol")).toBeDefined()
@@ -137,7 +137,7 @@ describe("somebody who leaves the line for the goal", () => {
       },
     })
     await choose("Trocar goleiro")
-    tap("Lado A")
+    tap("Lado esquerdo")
     tap(/Eva$/)
     expect(offered()).toMatchObject({ "Do time": ["Ana"] })
     tap(/Ana$/)
@@ -150,7 +150,7 @@ describe("somebody who leaves the line for the goal", () => {
   test("can leave the team one short", async () => {
     const api = await openLineup({ mode: "fixed" })
     await choose("Trocar goleiro")
-    tap("Lado A")
+    tap("Lado esquerdo")
     tap(/Ana$/)
     tap(/^Ninguém/)
 
@@ -162,7 +162,7 @@ describe("somebody who leaves the line for the goal", () => {
 test("a goalkeeper changed on another device meanwhile is not taken out unseen", async () => {
   const api = await openLineup({ mode: "fixed" })
   await choose("Trocar goleiro")
-  tap("Lado A")
+  tap("Lado esquerdo")
   const line = a.players.filter(({ role }) => role === "outfield")
   const kimInGoal = { ...a, players: [{ ...KIM, role: "goalkeeper" as const }, ...line] }
   const teams = { a: kimInGoal, b }
@@ -172,7 +172,7 @@ test("a goalkeeper changed on another device meanwhile is not taken out unseen",
 
   await screen.findByText("Troca de goleiro não foi registrada. O goleiro mudou. Confira e escolha de novo.")
   expect(api.writes()).toEqual([])
-  tap("Lado A")
+  tap("Lado esquerdo")
   expect(screen.getByText("Sai Kim")).toBeDefined()
 })
 
@@ -194,7 +194,7 @@ test("reads nothing before the account is confirmed, even with everybody read be
 test("a double tap on the first question does not answer the second one", async () => {
   const api = await openLineup({ mode: "fixed" })
   await choose("Trocar goleiro")
-  tap("Lado A")
+  tap("Lado esquerdo")
   fireEvent.click(button(/Ana$/))
   fireEvent.click(button(/Gil$/))
   settle()
@@ -206,7 +206,7 @@ test("a double tap on the first question does not answer the second one", async 
 test("is not taken as of who signed in on another tab from outside of the group", async () => {
   const api = await openLineup({ mode: "fixed" })
   await choose("Trocar goleiro")
-  tap("Lado A")
+  tap("Lado esquerdo")
   await signInOnAnotherTab({ ...api, ...auth })
   api.handlers["GET /groups"] = () => Response.json({ groups: [] })
   tap(/Kim$/)

@@ -11,7 +11,8 @@ import { settle } from "../../access/test-support"
 import { groupsAs, renderSignedIn, SESSION as ACCOUNT } from "../../group-shell/testing"
 import { playerOf, refusal, SLUG, stubApi } from "../../players/test-support"
 import { attendanceQuery, confirmReader } from "../../sessions/attendance-queries"
-import { sessionQuery } from "../../sessions/session-queries"
+import { rankingOf } from "../../sessions/day-ranking-testing"
+import { dayRankingKey, sessionQuery } from "../../sessions/session-queries"
 import { createDeviceCommandQueue } from "../adapters/device-command-queue"
 import { activeAccount, setActiveAccount } from "../adapters/device-snapshots"
 import { keptCommands } from "./kept-commands"
@@ -125,6 +126,17 @@ describe("a match that was read", () => {
 
     expect(kept).toContain("Bia")
     expect(kept).not.toMatch(/@|https?:|avatars?\/|skill|fieldPosition|"pace"|token|cookie/)
+  })
+
+  test("leaves on the device nothing of the result of the session, such as the photo of the champion", async () => {
+    const client = openApp()
+    const photoUrl = `https://api.example/groups/${SLUG}/sessions/${PLACE.sessionId}/champion-photo?v=1`
+    client.setQueryData(dayRankingKey(SLUG, PLACE.sessionId), rankingOf({ championPhotoUrl: photoUrl }))
+    await readMatch(client)
+    const kept = await everything()
+
+    expect(kept).toContain("Bia")
+    expect(kept).not.toMatch(/champion|titles|scorers/i)
   })
 
   test("leaves only what the screen of the match shows", async () => {

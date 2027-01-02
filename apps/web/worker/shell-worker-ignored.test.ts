@@ -11,6 +11,7 @@ describe("leaves to the browser", () => {
     `${MATCH}/`,
     `/x${MATCH}`,
     "/g/racha/sessions/1/matches/2",
+    "/g/racha/hall-of-fame",
     "/invite/abc",
     "/sign-in",
     "/offline/match",
@@ -29,6 +30,9 @@ describe("leaves to the browser", () => {
     ["the same file of another deployment", "/_next/static/chunks/a.js?dpl=2", {}],
     ["the same address on another site", `https://other.example${STYLE}`, {}],
     ["the API", "https://api.example/groups", { mode: "cors" }],
+    ["the photo of the champion", `https://api.example/groups/racha/sessions/${ID}/champion-photo?v=1`, { mode: "no-cors" }],
+    ["the ranking of a session", `https://api.example/groups/racha/sessions/${ID}/ranking`, { mode: "cors" }],
+    ["the hall of fame", `https://api.example/groups/racha/hall-of-fame?season=${ID}`, { mode: "cors" }],
   ])("%s", async (_, url, asked) => {
     expect((await installed()).ask(url, asked)).toBeNull()
   })

@@ -1,4 +1,5 @@
 import {
+  hallOfFameSchema,
   seasonClosingPreviewSchema,
   seasonListSchema,
   seasonRankingSchema,
@@ -21,9 +22,11 @@ const seasonsPath = (slug: string) => `/groups/${slug}/seasons`
 /** What the keys of the seasons, and of their rankings, start with. */
 export const seasonsKey = (slug: string) => ["groups", slug, "seasons"] as const
 const rankingsKey = (slug: string) => [...seasonsKey(slug), "ranking"] as const
+/** What the keys of the champions of each season start with. */
+export const hallOfFameKey = (slug: string) => [...seasonsKey(slug), "hall-of-fame"] as const
 const closingKey = (slug: string) => ["groups", slug, "season-closing"] as const
 
-/** As the last round read them. Only `seasonRankingQuery` reads them, because the two go on the screen together. */
+/** As the last round read them. Nothing reads them alone, because they go on the screen with something of the season. */
 export function seasonsQuery(slug: string) {
   return queryOptions<Season[]>({ queryKey: [...seasonsKey(slug), "list"], queryFn: skipToken })
 }
@@ -39,15 +42,9 @@ export function seasonRankingQuery(slug: string, { asked, includeGuests }: Ranki
   return queryOptions({
     queryKey: [...rankingsKey(slug), asked, { includeGuests }],
     queryFn: ({ client }) =>
-      rereadingRefused(client, slug, async () => {
-        const { seasons } = await apiGet(seasonsPath(slug), seasonListSchema)
-        // Here, so that there are seasons to choose from even if the ranking fails.
-        client.setQueryData(seasonsQuery(slug).queryKey, seasons)
-        followOpenSeason(client, slug, seasons)
-        const season = seasonOf(seasons, asked)
-        if (!season) throw new Error("The group has no open season")
+      readSeason(client, slug, asked, async (season) => {
         const path = `${seasonsPath(slug)}/${season.id}/ranking?includeGuests=${String(includeGuests)}`
-        return { seasons, season, ranking: await apiGet(path, seasonRankingSchema) }
+        return { ranking: await apiGet(path, seasonRankingSchema) }
       }),
     ...apiQueryDefaults,
     // A filter that comes back shows what it had, which can be older than what was on the screen.
@@ -57,17 +54,44 @@ export function seasonRankingQuery(slug: string, { asked, includeGuests }: Ranki
   })
 }
 
+/** Who won each session of the season, and the seasons, of one same round of reads. */
+export function hallOfFameQuery(slug: string, asked: string | null) {
+  return queryOptions({
+    queryKey: [...hallOfFameKey(slug), asked],
+    queryFn: ({ client }) =>
+      readSeason(client, slug, asked, async ({ id }) => ({
+        hall: await apiGet(`/groups/${slug}/hall-of-fame?season=${id}`, hallOfFameSchema),
+      })),
+    ...apiQueryDefaults,
+    staleTime: 0,
+    // Off by default for `networkMode: "always"`.
+    refetchOnReconnect: true,
+  })
+}
+
+async function readSeason<Data>(client: QueryClient, slug: string, asked: string | null, read: (season: Season) => Promise<Data>) {
+  return rereadingRefused(client, slug, async () => {
+    const { seasons } = await apiGet(seasonsPath(slug), seasonListSchema)
+    // Here, so that there are seasons to choose from even if the rest fails.
+    client.setQueryData(seasonsQuery(slug).queryKey, seasons)
+    followOpenSeason(client, slug, seasons)
+    const season = seasonOf(seasons, asked)
+    if (!season) throw new Error("The group has no open season")
+    return { seasons, season, ...(await read(season)) }
+  })
+}
+
 /** The one that was asked for or, when the group does not have it, the open one. */
 export function seasonOf(seasons: readonly Season[], asked: string | null): Season | undefined {
   return seasons.find(({ id }) => id === asked) ?? seasons.find(({ status }) => status === "open")
 }
 
-/** When somebody else closed the season, the group and the rankings out of the screen still have the old one as open. */
+/** When somebody else closed the season, the group and what is out of the screen still have the old one as open. */
 function followOpenSeason(client: QueryClient, slug: string, seasons: readonly Season[]): void {
   const known = client.getQueryData(groupQuery(slug).queryKey)?.season.id
   const isKnownClosed = seasons.some(({ id, status }) => id === known && status === "closed")
   if (!isKnownClosed) return
-  client.removeQueries({ queryKey: rankingsKey(slug), type: "inactive" })
+  for (const queryKey of [rankingsKey(slug), hallOfFameKey(slug)]) client.removeQueries({ queryKey, type: "inactive" })
   rereadGroup(client, slug)
 }
 

@@ -164,3 +164,26 @@ test("one without a result still opens, in the frame of the tab", async () => {
   expect(screen.getByRole("heading", { name: "Configuração do jogo" }).closest("details")).toBeNull()
   expect(api.reads()).toHaveLength(1)
 })
+
+describe("the photo of the champion", () => {
+  const PHOTO = "https://api.test/champion-photo?v=1"
+  const withPhoto = { [CLOSING_ROUTES.ranking]: () => Response.json({ ...ranking, championPhotoUrl: PHOTO }) }
+
+  test("is for every member, over who won", async () => {
+    await open({}, "player", withPhoto)
+
+    const champions = screen.getByRole("heading", { name: "Campeões" }).closest("section")!
+    const photo = within(champions).getByRole("img", { name: "Foto do campeão: Time Preto, 10/11" })
+    expect(photo.getAttribute("src")).toBe(PHOTO)
+    expect(screen.queryByRole("button", { name: "Mais opções" })).toBeNull()
+  })
+
+  test.each(["admin", "owner"] as const)("the %s can send one, next to sharing the result", async (role) => {
+    await open({}, role)
+
+    expect(shareButton()).not.toBeNull()
+    expect(screen.getByRole("button", { name: "Mais opções" })).toBeDefined()
+    fireEvent.click(screen.getByRole("button", { name: "Enviar foto do campeão" }))
+    expect(await screen.findByRole("dialog", { name: "Foto do campeão" })).toBeDefined()
+  })
+})

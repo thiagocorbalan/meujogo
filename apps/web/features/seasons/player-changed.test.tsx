@@ -5,7 +5,8 @@ import { createQueryClient } from "../../lib/query-client"
 import { InApp, SESSION } from "../group-shell/testing"
 import { SLUG } from "../players/test-support"
 import { refreshPlayers, usePlayersMutation } from "../players/player-queries"
-import { seasonRankingQuery } from "./season-queries"
+import { dayRankingKey } from "../sessions/session-queries"
+import { hallOfFameQuery, seasonRankingQuery } from "./season-queries"
 import { openSeason, rankingOf } from "./test-support"
 
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
@@ -33,10 +34,12 @@ test("a player that the group changes makes the ranking old", async () => {
   expect(client.getQueryState(ranking)?.isInvalidated).toBe(true)
 })
 
-test("a player that changes elsewhere, as in the account of the person, makes the ranking old", () => {
+test("a player that changes elsewhere, as in the account of the person, makes old all that shows who won", () => {
   const client = clientWithRanking()
+  const others = [dayRankingKey(SLUG, "s1"), hallOfFameQuery(SLUG, null).queryKey]
+  for (const queryKey of others) client.setQueryData(queryKey, {})
 
   refreshPlayers(client, SLUG)
 
-  expect(client.getQueryState(ranking)?.isInvalidated).toBe(true)
+  for (const queryKey of [ranking, ...others]) expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true)
 })

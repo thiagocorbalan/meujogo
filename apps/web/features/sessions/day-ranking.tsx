@@ -5,9 +5,11 @@ import { ImmersiveBlock, ImmersiveHeader, ImmersiveSheet } from "@meujogo/ui/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@meujogo/ui/components/ui/tabs"
 import { useQuery } from "@tanstack/react-query"
 import { courtName } from "../courts/court-names"
+import { isAdminRole } from "../group-shell/roles"
 import { tabPath } from "../group-shell/tabs"
 import { useGoBack } from "../group-shell/use-go-back"
 import { useAddressTab } from "../navigation/use-address-tab"
+import { championPhotoAlt } from "./champion-photo-texts"
 import { championsText } from "./closing-texts"
 import { dayRankingQuery } from "./day-ranking-queries"
 import { DaySummary } from "./day-summary"
@@ -15,10 +17,12 @@ import { shortDay, weekday } from "./game-clock"
 import { NightMatches } from "./night"
 import { ShareResult } from "./share-result"
 import { championsOf } from "./standings-rows"
+import { useChampionPhoto } from "./use-champion-photo"
 
 type DayRankingProps = {
   slug: string
   role: GroupRole
+  accountId: string
   session: Session
   result: SessionResult
   /** What takes the focus of who closed the session. */
@@ -30,14 +34,22 @@ type Tab = (typeof TABS)[number]
 const LABELS: Record<Tab, string> = { summary: "Resumo", matches: "Partidas" }
 
 /** How a session ended. */
-export function DayRanking({ slug, role, session, result, championRef }: DayRankingProps) {
+export function DayRanking({ slug, role, accountId, session, result, championRef }: DayRankingProps) {
   const { startsAt, venue, teams, matches } = session
   const goBack = useGoBack(tabPath(slug, "game"))
   const { tab, open } = useAddressTab<Tab>(TABS)
   const { data: ranking } = useQuery(dayRankingQuery(slug, session.id))
   const champions = championsOf(teams, result)
+  const photo = useChampionPhoto({
+    slug,
+    session,
+    accountId,
+    url: ranking?.championPhotoUrl ?? null,
+    alt: championPhotoAlt(champions, startsAt),
+    canManage: ranking !== undefined && isAdminRole(role),
+  })
   const panels: Record<Tab, ReactNode> = {
-    summary: <DaySummary slug={slug} session={session} result={result} />,
+    summary: <DaySummary slug={slug} session={session} result={result} championPhoto={photo.shown} />,
     matches: <NightMatches slug={slug} role={role} {...session} plannedMatches={matches.length} />,
   }
 
@@ -48,7 +60,14 @@ export function DayRanking({ slug, role, session, result, championRef }: DayRank
           title={`Sessão de ${weekday(startsAt)}`}
           subtitle={`${shortDay(startsAt)} · ${courtName(venue)}`}
           onBack={goBack}
-          action={ranking ? <ShareResult slug={slug} session={session} result={result} ranking={ranking} /> : undefined}
+          action={
+            ranking ? (
+              <div className="flex shrink-0 gap-2">
+                <ShareResult slug={slug} session={session} result={result} ranking={ranking} />
+                {photo.menu}
+              </div>
+            ) : undefined
+          }
         />
         <ChampionHero
           ref={championRef}
@@ -74,6 +93,7 @@ export function DayRanking({ slug, role, session, result, championRef }: DayRank
           ))}
         </Tabs>
       </ImmersiveSheet>
+      {photo.forms}
     </>
   )
 }

@@ -91,6 +91,7 @@ import {
   type Match,
   type MatchPause,
 } from "../modules/sessions/domain/match.js"
+import type { MatchPlan } from "../modules/sessions/domain/match-plan.js"
 import { SessionInProgressError } from "../modules/sessions/domain/session-errors.js"
 import {
   OPEN_STATUSES,
@@ -529,12 +530,25 @@ export class InMemoryAttendance
     if (this.failOn === "saveSetup") throw new Error("refused")
   }
 
+  async savePlan(
+    { sessionId }: SessionRef,
+    { matchFormat, plannedMatches }: MatchPlan
+  ) {
+    this.requireTurn()
+    this.tables.sessions = this.tables.sessions.map((session) =>
+      session.id === sessionId
+        ? { ...session, matchFormat, plannedMatches }
+        : session
+    )
+  }
+
   async saveDraw(
     ref: SessionRef,
     { teams, queue }: NewDraw,
+    plan: MatchPlan,
     { changedBy }: { changedBy: string }
   ) {
-    await this.discardDraw(ref, changedBy)
+    await this.discardDraw(ref, plan, changedBy)
     for (const [index, { playerIds, ...label }] of teams.entries()) {
       const id = randomUUID()
       this.tables.teams.push({ ...ref, ...label, id, position: index + 1 })
@@ -551,9 +565,14 @@ export class InMemoryAttendance
     if (this.failOn === "saveDraw") throw new Error("refused")
   }
 
-  async discardDraw({ sessionId, groupId }: SessionRef, changedBy: string) {
+  async discardDraw(
+    { sessionId, groupId }: SessionRef,
+    plan: MatchPlan,
+    changedBy: string
+  ) {
     this.requireTurn()
     this.eraseSetup(sessionId)
+    await this.savePlan({ sessionId, groupId }, plan)
     const { teams, members, answers } = this.tables
     this.tables.teams = teams.filter((team) => team.sessionId !== sessionId)
     this.tables.members = members.filter((row) => row.sessionId !== sessionId)

@@ -8,6 +8,7 @@ import { fromFirstVisible } from "@meujogo/shared"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import { playerNameFromAccount } from "../../../kernel/player-name.js"
 import type { ReadSnapshot } from "../../../kernel/read-snapshot.js"
+import { matchDurationOf } from "../domain/match-plan.js"
 import { undoableEventIdOf } from "../domain/match-correction.js"
 import {
   canReopen,
@@ -121,7 +122,7 @@ export class GetMatch {
         .map(({ clientEventId }) => clientEventId),
       undoableEventId: undoableEventIdOf(match, recorded.events, userId),
       score: scoreOf(events, match),
-      durationMin: session.config.matchDurationMin,
+      durationMin: matchDurationOf(session),
       lastFinishedAt: lastFinishedAtOf(stored.matches),
       serverNow,
     }

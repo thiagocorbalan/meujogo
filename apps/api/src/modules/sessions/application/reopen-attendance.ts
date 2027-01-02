@@ -1,6 +1,7 @@
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
+import { planMatches } from "../domain/match-plan.js"
 import { requireTeamsUnlocked } from "../domain/session-status.js"
 import type { Session } from "../domain/session.js"
 import type { DrawWriter } from "./ports/draw-writer.js"
@@ -24,9 +25,10 @@ export class ReopenAttendance {
       if (!session) throw new NotFoundError()
       requireTeamsUnlocked(session.status)
       if (session.status === "preparing") return { session, hasChanged: false }
-      await this.writer.discardDraw(ref, changedBy)
+      const plan = planMatches("short", session.config)
+      await this.writer.discardDraw(ref, plan, changedBy)
       return {
-        session: { ...session, status: "preparing" } as const,
+        session: { ...session, ...plan, status: "preparing" } as const,
         hasChanged: true,
       }
     })

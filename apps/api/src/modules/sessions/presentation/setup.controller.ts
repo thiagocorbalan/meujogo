@@ -29,7 +29,7 @@ export class SetupController {
     @CurrentUser() { id: userId }: AuthenticatedUser,
     @Param("sessionId", UuidParamPipe) sessionId: string,
     @Body(new ZodValidationPipe(saveSetupRequestSchema))
-    { vests, goalkeepers, firstMatch }: SaveSetupRequest
+    { vests, goalkeepers, firstMatch, matchFormat }: SaveSetupRequest
   ): Promise<SessionResponse> {
     const session = await this.saveSetup
       .execute({
@@ -45,6 +45,7 @@ export class SetupController {
           })
         ),
         firstMatch,
+        matchFormat,
       })
       .catch(throwAsInvalidField)
     return this.presenter.show(session, { groupId, userId })

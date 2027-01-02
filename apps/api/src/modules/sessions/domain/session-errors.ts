@@ -107,6 +107,10 @@ export class GoalkeepersLockedError extends DomainError {
   readonly code = "goalkeepers_locked"
 }
 
+export class SingleMatchNeedsTwoTeamsError extends DomainError {
+  readonly code = "single_match_needs_two_teams"
+}
+
 export type SetupRefusal =
   | VestRefusal
   | "team_gone"

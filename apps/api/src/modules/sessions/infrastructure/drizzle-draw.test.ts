@@ -5,6 +5,7 @@ import { DrizzleDrawWriter } from "./drizzle-draw-writer.js"
 
 const AT = new Date("2026-12-29T15:00:00Z")
 const ref = { groupId: "group_1", sessionId: "session_1" }
+const SHORT = { matchFormat: "short", plannedMatches: 6 } as const
 const author = { changedBy: "mila", at: AT }
 const BLUE = { name: "Time Azul", colorName: "Azul", colorHex: "#2F6FD6" }
 const RED = {
@@ -42,6 +43,7 @@ describe("DrizzleDrawWriter (RN-002)", () => {
         ],
         queue: ["c"],
       },
+      SHORT,
       author
     )
 
@@ -52,9 +54,9 @@ describe("DrizzleDrawWriter (RN-002)", () => {
       `delete from "session_goalkeeper" where (${inSession("session_goalkeeper")})`
     )
     expect(match?.text).toMatch(
-      /^update "game_session" set "first_team_a_id" = \$1, "first_team_b_id" = \$2, /
+      /^update "game_session" set "match_format" = \$1, "planned_matches" = \$2, "first_team_a_id" = \$3, "first_team_b_id" = \$4, /
     )
-    expect(match?.params.slice(0, 2)).toEqual([null, null])
+    expect(match?.params.slice(0, 4)).toEqual(["short", 6, null, null])
     expect(match?.params.slice(-2)).toEqual(["group_1", "session_1"])
     expect(leave?.text).toBe(
       `delete from "team_player" where (${inSession("team_player")})`
@@ -94,7 +96,7 @@ describe("DrizzleDrawWriter (RN-002)", () => {
       { ...RED, playerIds: ["b"] },
     ]
 
-    await writer.saveDraw(ref, { teams, queue: [] }, author)
+    await writer.saveDraw(ref, { teams, queue: [] }, SHORT, author)
 
     expect(
       queries.some(({ text }) => text.startsWith(`insert into "attendance"`))
@@ -108,7 +110,7 @@ describe("DrizzleDrawWriter (RN-002)", () => {
       { ...RED, playerIds: [] },
     ]
 
-    await writer.saveDraw(ref, { teams, queue: [] }, author)
+    await writer.saveDraw(ref, { teams, queue: [] }, SHORT, author)
 
     expect(
       queries.some(({ text }) => text.startsWith(`insert into "team_player"`))
@@ -118,7 +120,7 @@ describe("DrizzleDrawWriter (RN-002)", () => {
   it("discards the draw, and the session goes back to preparation", async () => {
     const { writer, queries } = writing()
 
-    await writer.discardDraw(ref, "mila")
+    await writer.discardDraw(ref, SHORT, "mila")
 
     expect(queries.map(({ text }) => text.split(" set ")[0])).toEqual([
       `delete from "session_goalkeeper" where (${inSession("session_goalkeeper")})`,
@@ -128,6 +130,7 @@ describe("DrizzleDrawWriter (RN-002)", () => {
       `update "attendance"`,
       `update "game_session"`,
     ])
+    expect(queries[1]?.params.slice(0, 4)).toEqual(["short", 6, null, null])
     expect(queries.at(-1)?.params[0]).toBe("preparing")
   })
 })

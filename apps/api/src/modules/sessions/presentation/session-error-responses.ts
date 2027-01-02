@@ -15,6 +15,7 @@ import {
   SessionBusyError,
   SessionInProgressError,
   SessionSameDayError,
+  SingleMatchNeedsTwoTeamsError,
   TeamsLockedError,
   TooManyPlayersError,
   VestAlreadyTakenError,
@@ -95,6 +96,10 @@ export const SESSION_ERROR_RESPONSES: DomainErrorResponses = {
   [new GoalkeepersLockedError().code]: {
     status: HttpStatus.CONFLICT,
     message: "A 1ª partida já começou. Coletes e goleiros estão definidos.",
+  },
+  [new SingleMatchNeedsTwoTeamsError().code]: {
+    status: HttpStatus.CONFLICT,
+    message: "Só dá para jogar uma partida só com 2 times.",
   },
 }
 

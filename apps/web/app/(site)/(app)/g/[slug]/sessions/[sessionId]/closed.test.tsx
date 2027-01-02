@@ -58,6 +58,7 @@ const listed = (title: string) =>
   within(screen.getByRole("heading", { name: title }).closest("section")!)
     .getAllByRole("listitem")
     .map(({ textContent }) => textContent)
+const shareButton = () => screen.queryByRole("button", { name: "Compartilhar" })
 const openMatches = () => fireEvent.click(screen.getByRole("tab", { name: "Partidas" }))
 
 test("any member who opens a closed session sees how it ended, as it was saved, with nothing to manage", async () => {
@@ -122,6 +123,7 @@ test("a failure in the numbers of the players does not hide the rest", async () 
 
   expect((await screen.findByRole("alert")).textContent).toBe("Não deu para carregar os números da noite.")
   expect(champion()).not.toBeNull()
+  expect(shareButton()).toBeNull()
   expect(sections()).toEqual(["Classificação", "Variação de ELO", "Configuração do jogo"])
 })
 
@@ -136,6 +138,10 @@ describe("without internet", () => {
     expect(champion()).not.toBeNull()
     expect(listed("Artilharia")).toHaveLength(1)
     expect(screen.queryByRole("alert")).toBeNull()
+    const share = vi.fn<(data: ShareData) => Promise<void>>(() => Promise.resolve())
+    vi.stubGlobal("navigator", Object.assign(Object.create(window.navigator) as object, { share }))
+    fireEvent.click(shareButton()!)
+    expect(share.mock.calls[0]?.[0].text).toContain("Artilheiro: Ana · 2 gols")
   })
 
   test("opening it says so, and can be tried again", async () => {

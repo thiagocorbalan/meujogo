@@ -63,6 +63,7 @@ function Playing({ simulation: { query, commands }, group, onRestart }: PlayingP
         match: buildMatchView({ match: confirmed, assistsEnabled: SIMULATION_ASSISTS_ENABLED }, pending),
         confirmed,
         isRead: true,
+        isFromApi: false,
         assistsEnabled: SIMULATION_ASSISTS_ENABLED,
         sessionStatus: "in_progress",
         capabilities,

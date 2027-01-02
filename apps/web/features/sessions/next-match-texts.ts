@@ -77,3 +77,22 @@ export function matchupText({ teamA, teamB }: { teamA: TeamIdentity; teamB: Team
 export function enteringText({ team, entering }: NonNullable<NextMatch["rotation"]>): string {
   return `${entering.length === 1 ? "Entra" : "Entram"} no ${team.name}: ${String(entering.length)} da fila`
 }
+
+export const upcomingText = (suggestion: Suggestion) => `Próxima: ${matchupText(suggestion)}`
+
+/** For who only watches, between two matches. `null` while the answer does not tell. */
+export function gapText({ step, suggestion }: Pick<NextMatch, "step" | "suggestion">): string | null {
+  switch (step) {
+    case "ready":
+      return suggestion && upcomingText(suggestion)
+    case "queue_team":
+      return "Falta escolher em qual time a fila entra."
+    case "leaving":
+      return "Falta escolher quem sai."
+    case "limit_reached":
+      return "Foi a última partida."
+    case "tiebreak":
+    case null:
+      return null
+  }
+}

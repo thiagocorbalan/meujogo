@@ -15,12 +15,14 @@ import { useCurrentGroup } from "../../group-shell/use-current-group"
 import { SessionNotFound } from "../../sessions/session-not-found"
 import { sessionPath } from "../../sessions/session-paths"
 import { isOperatorRole } from "../../sessions/session-roles"
-import type { InSession } from "../application/match-gateway"
+import type { InSession, ReceivedMatch } from "../application/match-gateway"
 import { LiveMatch, MatchFrame } from "./live-match"
 import type { MatchPlace } from "./match-queries"
 import { MatchHeader } from "./match-top"
+import { NextMatchLine } from "./next-match-line"
 import { TiebreakDialog } from "./tiebreak-dialog"
 import { useMatchEnd } from "./use-match-end"
+import { useMatchPassage } from "./use-match-passage"
 import { useOpenMatch, type OpenMatchView, type OpenNight } from "./use-open-match"
 import { useSessionEnd } from "./use-session-end"
 
@@ -56,14 +58,18 @@ type SessionMatchProps = OpenMatchProps & { view: OpenMatchView<InSession>; nigh
 
 /** With what the end of a match does in its session. */
 function SessionMatch({ place, group, accountId, view, night, live }: SessionMatchProps) {
-  const { confirmed, isRead } = view
+  const { confirmed, isRead, isFromApi } = view
   const isOperator = isOperatorRole(group.role)
   const connection = useConnection({ sessionId: place.sessionId, live, canMark: isOperator && view.match.status === "in_progress" })
   const gamePath = sessionPath(place.slug, place.sessionId)
+  const session = night.data
+  const awaitsNext =
+    view.match.status === "finished" && session?.status === "in_progress" && session.matches.at(-1)?.id === place.matchId
   const [isHeld, setIsHeld] = useState(false)
   const tiebreakRef = useRef<HTMLDivElement>(null)
-  const { noteEnding } = useMatchEnd({ place, match: confirmed, isRead, isOperator, isHeld: isHeld || night.data?.status === "closed" })
-  useSessionEnd({ place, status: night.data?.status, isHeld })
+  const { noteEnding } = useMatchEnd({ place, match: confirmed, isRead, isOperator, isHeld: isHeld || session?.status === "closed" })
+  useMatchPassage({ place, match: confirmed, isFromApi, session, isOperator, isHeld })
+  useSessionEnd({ place, status: session?.status, isHeld })
 
   return (
     <LiveMatch
@@ -74,6 +80,7 @@ function SessionMatch({ place, group, accountId, view, night, live }: SessionMat
       onHold={setIsHeld}
       onFinish={noteEnding}
       outcomeRef={tiebreakRef}
+      next={!isOperator && awaitsNext ? <NextMatchLine key={endingOf(confirmed)} place={place} /> : null}
       outcome={
         <Link href={gamePath} replace prefetch={false} className={buttonVariants()}>
           Abrir o jogo
@@ -92,6 +99,11 @@ function SessionMatch({ place, group, accountId, view, night, live }: SessionMat
       ) : null}
     </LiveMatch>
   )
+}
+
+/** Another one each time that the match ends, or that a correction changes how it did. */
+function endingOf({ endedAt, advancingTeamId, score }: ReceivedMatch): string {
+  return [endedAt, advancingTeamId, score.a, score.b].join()
 }
 
 function MatchLoading({ header }: { header: ReactNode }) {

@@ -25,3 +25,15 @@ it("shows the icon of what it stands for when it is not a person", () => {
 
   expect(drawnIcon()).toBe(iconPath("group"))
 })
+
+it("has the gold ring only for a champion of the night", () => {
+  render(
+    <>
+      <PlayerAvatar initials="GU" champion />
+      <PlayerAvatar initials="RA" />
+    </>
+  )
+
+  const ringed = [...document.querySelectorAll('[data-slot="avatar"]')].filter((avatar) => avatar.classList.contains("ring-gold"))
+  expect(ringed.map(({ textContent }) => textContent)).toEqual(["GU"])
+})

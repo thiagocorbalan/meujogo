@@ -1,0 +1,74 @@
+import type { ReactNode, RefObject } from "react"
+import type { GroupRole, Session, SessionResult } from "@meujogo/shared"
+import { ChampionHero } from "@meujogo/ui/components/mj/champion-hero"
+import { ImmersiveBlock, ImmersiveHeader, ImmersiveSheet } from "@meujogo/ui/components/mj/header"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@meujogo/ui/components/ui/tabs"
+import { courtName } from "../courts/court-names"
+import { tabPath } from "../group-shell/tabs"
+import { useGoBack } from "../group-shell/use-go-back"
+import { useAddressTab } from "../navigation/use-address-tab"
+import { championsText } from "./closing-texts"
+import { DaySummary } from "./day-summary"
+import { shortDay, weekday } from "./game-clock"
+import { NightMatches } from "./night"
+import { championsOf } from "./standings-rows"
+
+type DayRankingProps = {
+  slug: string
+  role: GroupRole
+  session: Session
+  result: SessionResult
+  /** What takes the focus of who closed the session. */
+  championRef?: RefObject<HTMLElement | null>
+}
+
+const TABS = ["summary", "matches"] as const
+type Tab = (typeof TABS)[number]
+const LABELS: Record<Tab, string> = { summary: "Resumo", matches: "Partidas" }
+
+/** How a session ended. */
+export function DayRanking({ slug, role, session, result, championRef }: DayRankingProps) {
+  const { startsAt, venue, teams, matches } = session
+  const goBack = useGoBack(tabPath(slug, "game"))
+  const { tab, open } = useAddressTab<Tab>(TABS)
+  const champions = championsOf(teams, result)
+  const panels: Record<Tab, ReactNode> = {
+    summary: <DaySummary slug={slug} session={session} result={result} />,
+    matches: <NightMatches slug={slug} role={role} {...session} plannedMatches={matches.length} />,
+  }
+
+  return (
+    <>
+      <ImmersiveBlock pattern="rhythm">
+        <ImmersiveHeader
+          title={`Sessão de ${weekday(startsAt)}`}
+          subtitle={`${shortDay(startsAt)} · ${courtName(venue)}`}
+          onBack={goBack}
+        />
+        <ChampionHero
+          ref={championRef}
+          tabIndex={-1}
+          aria-label={championsText(champions)}
+          champions={champions.map(({ id, name, colorHex }) => ({ id, name, hex: colorHex }))}
+          points={result.standings[0]?.points ?? 0}
+        />
+      </ImmersiveBlock>
+      <ImmersiveSheet className="flex-1">
+        <Tabs value={tab} onValueChange={(next) => open(next as Tab)} className="gap-6">
+          <TabsList aria-label="Visão da sessão">
+            {TABS.map((one) => (
+              <TabsTrigger key={one} value={one}>
+                {LABELS[one]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {TABS.map((one) => (
+            <TabsContent key={one} value={one} className="flex flex-col gap-6">
+              {panels[one]}
+            </TabsContent>
+          ))}
+        </Tabs>
+      </ImmersiveSheet>
+    </>
+  )
+}

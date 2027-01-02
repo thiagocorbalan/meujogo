@@ -7,6 +7,7 @@ import type { GameSessionStatus, GroupSummary, Session, SessionResult } from "@m
 import { ConnectionStatus } from "@meujogo/ui/components/mj/connection-status"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { toast } from "@meujogo/ui/components/ui/sonner"
+import { cn } from "@meujogo/ui/lib/utils"
 import { useQuery } from "@tanstack/react-query"
 import { BehindModals } from "../../lib/behind-modals"
 import { SettledArea } from "../../lib/settled-area"
@@ -21,8 +22,8 @@ import { CancelSession } from "./cancel-session"
 import { CanceledNotice } from "./canceled-notice"
 import { CloseSession } from "./close-session"
 import { useTitleFocusWhenOver } from "./closed-game"
-import { ClosedSummary } from "./closed-summary"
 import { championsText } from "./closing-texts"
+import { DayRanking } from "./day-ranking"
 import { DrawnGame } from "./drawn-game"
 import { DrawnActions } from "./drawn-actions"
 import { GameHero } from "./game-hero"
@@ -34,7 +35,7 @@ import { newSessionPath } from "./session-paths"
 import { SessionNotFound } from "./session-not-found"
 import { sessionQuery } from "./session-queries"
 import { isOperatorRole } from "./session-roles"
-import { isUpcoming } from "./session-status"
+import { isUpcoming, resultOf } from "./session-status"
 import { SimulationLink } from "./simulation-link"
 import { championsOf } from "./standings-rows"
 import { UnratedReminder } from "./unrated-reminder"
@@ -54,7 +55,7 @@ type SessionTopProps = ComponentProps<typeof NightPanel> & { championRef: RefObj
 function SessionTop({ championRef, ...props }: SessionTopProps) {
   const { slug, role, session } = props
   const result = resultOf(session)
-  if (result) return <ClosedSummary slug={slug} role={role} session={session} result={result} championRef={championRef} />
+  if (result) return <DayRanking slug={slug} role={role} session={session} result={result} championRef={championRef} />
   if (isUpcoming(session.status)) return <WhenAndWhere session={session} />
   if (session.status === "in_progress") return <NightPanel {...props} />
   return <GameHero session={session} />
@@ -81,7 +82,7 @@ function Game({ group, id, accountId }: GameProps) {
   const result = resultOf(session)
   return (
     <BehindModals>
-      <SettledArea content={isPlaying ? bandSize : undefined} className="flex flex-col gap-6">
+      <SettledArea content={isPlaying ? bandSize : undefined} className={cn("flex flex-col", result ? "flex-1" : "gap-6")}>
         {isPlaying ? <ConnectionStatus {...band} /> : null}
         {/* Before the text comes, because a live region that arrives with it is not read out. */}
         {session.status === "in_progress" || session.status === "closed" ? (
@@ -97,7 +98,7 @@ function Game({ group, id, accountId }: GameProps) {
         {session.status === "preparing" ? <AttendancePanel group={group} session={session} accountId={accountId} /> : null}
         {session.status === "drawn" ? <DrawnGame group={group} session={session} accountId={accountId} /> : null}
         <DrawnActions group={group} session={session} accountId={accountId} />
-        <SessionDetails session={session} isCollapsed={result !== null} />
+        {result ? null : <SessionDetails session={session} />}
         {isUpcoming(session.status) && isOperatorRole(role) ? (
           <Link href={newSessionPath(slug)} className={buttonVariants({ variant: "secondary" })}>
             Marcar outro jogo
@@ -120,11 +121,6 @@ function useLostChoice(status: GameSessionStatus | undefined, isUnsavedRef: RefO
     if (isUnsavedRef.current) toast.info(lostChoiceText(status))
     isUnsavedRef.current = false
   }, [status, isUnsavedRef])
-}
-
-/** Missing for a session that ended any other way. */
-function resultOf({ status, result }: Session): SessionResult | null {
-  return status === "closed" ? result : null
 }
 
 function closedNews({ teams }: Session, result: SessionResult): string {

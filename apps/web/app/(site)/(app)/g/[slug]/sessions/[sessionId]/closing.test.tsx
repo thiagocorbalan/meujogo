@@ -35,6 +35,7 @@ const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 vi.mock("next/navigation", () => ({
   useParams: () => ({ slug: navigation.slug, sessionId: navigation.sessionId }),
   useRouter: () => navigation,
+  useSearchParams: () => new URLSearchParams(),
   useSelectedLayoutSegments: () => ["sessions", navigation.sessionId],
 }))
 vi.mock("../../../../../../../lib/auth-client", () => ({ authClient: auth }))
@@ -237,6 +238,15 @@ describe("closing", () => {
     expect(api.queryClient.getQueryState([...playersKey(SLUG), "all"])?.isInvalidated).toBe(true)
     fireEvent.click(undoButton)
     expect(undo).not.toHaveBeenCalled()
+  })
+
+  test("by somebody else gives the focus of what went away to the title of the result", async () => {
+    const api = await open()
+    button(ASK).focus()
+    api.has.session = closed
+    await hear()
+
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Sessão de terça" }))
   })
 
   test("two taps send one request, and the second one does nothing in the reminder", async () => {

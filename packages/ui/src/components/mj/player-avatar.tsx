@@ -19,14 +19,17 @@ type PlayerAvatarProps = {
   size?: keyof typeof SIZES
   /** `purple` são iniciais sobre roxo; `light` é o círculo neutro que faz as vezes de foto. */
   tone?: "purple" | "light"
+  /** O anel ouro, só para quem foi campeão da noite. */
+  champion?: boolean
   className?: string
 }
 
-function PlayerAvatar({ initials, icon = iconPath("account"), photo, alt, size = 40, tone = "purple", className }: PlayerAvatarProps) {
+function PlayerAvatar({ initials, icon = iconPath("account"), photo, alt, size = 40, tone = "purple", champion = false, className }: PlayerAvatarProps) {
   return (
     <Avatar
       aria-hidden={alt ? undefined : true}
-      className={cn("after:hidden", SIZES[size], className)}
+      data-champion={champion || undefined}
+      className={cn("after:hidden", SIZES[size], champion && "ring-2 ring-gold ring-offset-2 ring-offset-surface", className)}
     >
       {photo ? <AvatarImage src={photo} alt={alt ?? ""} /> : null}
       <AvatarFallback

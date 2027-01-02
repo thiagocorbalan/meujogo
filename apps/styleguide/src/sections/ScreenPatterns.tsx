@@ -52,6 +52,7 @@ import { ImageUpload } from "@meujogo/ui/components/mj/image-upload"
 import { NumberStepper } from "@meujogo/ui/components/mj/number-stepper"
 import { OptionCard, OptionCardGroup } from "@meujogo/ui/components/mj/option-card"
 import { PlayerPicker, type PickerSection } from "@meujogo/ui/components/mj/player-picker"
+import { RankingRow } from "@meujogo/ui/components/mj/ranking-row"
 import { PlayerRatingRow } from "@meujogo/ui/components/mj/player-rating-row"
 import { VestPicker } from "@meujogo/ui/components/mj/vest-picker"
 import { VestSetEditor, type VestItem, type VestSetErrors } from "@meujogo/ui/components/mj/vest-set-editor"
@@ -1589,17 +1590,50 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Sessão encerrada" note="O herói diz o campeão, e a coroa é o único ouro dele. Cocampeões dividem o herói, cada um com o seu colete.">
+      <Block title="Sessão encerrada" note="No bloco imersivo, quem ganhou, com a coroa e os pontos em ouro. Cocampeões dividem o bloco, cada um com o seu colete, e os pontos ficam em branco.">
         <Demo>
-          <ChampionHero aria-label="Campeão: Time Vermelho" champions={[{ id: "red", color: "red", name: "Time Vermelho" }]} points={10} />
-          <ChampionHero
-            aria-label="Cocampeões: Vinho e Branco"
-            champions={[
-              { id: "wine", hex: "#5B1A2E", name: "Time Vinho" },
-              { id: "white", hex: "#FFFFFF", name: "Time Branco" },
-            ]}
-            points={12}
-          />
+          <Phone className="bg-surface">
+            <ImmersiveBlock pattern="rhythm">
+              <ImmersiveHeader
+                title="Sessão de terça"
+                subtitle="10/11 · Arena Vila Madalena"
+                onBack={() => {}}
+                action={<HeaderButton tone="immersive" icon={iconPath("share")} label="Compartilhar" />}
+              />
+              <ChampionHero aria-label="Campeão: Time Vermelho" champions={[{ id: "red", color: "red", name: "Time Vermelho" }]} points={10} />
+            </ImmersiveBlock>
+            <ImmersiveSheet className="gap-6">
+              <ListGroup title="Artilharia">
+                <RankingRow position={1} name="Guga" initials="GU" meta="4 jogos · 3 vitórias · 1 de pênalti" value={5} unit="gols" />
+                <RankingRow position={2} name="Rafa" initials="RA" meta="4 jogos · 2 vitórias" value={3} unit="gols" self />
+                <RankingRow position={2} name="Maximiliano Albuquerque dos Santos" initials="MS" meta="4 jogos · 2 vitórias" value={3} unit="gols" />
+              </ListGroup>
+              <ListGroup title="Pênaltis">
+                <RankingRow name="Guga" initials="GU" meta="2 cobrados · 1 convertido" />
+                <RankingRow name="Marcão" initials="MA" meta="1 defendido" />
+              </ListGroup>
+              <ListGroup title="Campeões">
+                <ListRow height="auto" start={<PlayerAvatar initials="GU" champion />} title="Guga" />
+                <ListRow height="auto" start={<PlayerAvatar initials="TE" tone="light" champion />} title="Teteu" meta="Você" self />
+              </ListGroup>
+            </ImmersiveSheet>
+          </Phone>
+          <Phone className="bg-surface">
+            <ImmersiveBlock pattern="rhythm">
+              <ImmersiveHeader title="Sessão de terça" subtitle="10/11 · Arena Vila Madalena" onBack={() => {}} />
+              <ChampionHero
+                aria-label="Cocampeões: Vinho e Branco"
+                champions={[
+                  { id: "wine", hex: "#5B1A2E", name: "Time Vinho" },
+                  { id: "white", hex: "#FFFFFF", name: "Time Branco" },
+                ]}
+                points={12}
+              />
+            </ImmersiveBlock>
+            <ImmersiveSheet>
+              <StandingsTable label="Classificação da noite com cocampeões" teams={CO_CHAMPIONS} />
+            </ImmersiveSheet>
+          </Phone>
         </Demo>
       </Block>
 

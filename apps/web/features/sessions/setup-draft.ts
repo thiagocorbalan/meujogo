@@ -12,6 +12,7 @@ import {
   type VestColor,
 } from "@meujogo/shared"
 import { displayName } from "../players/player-names"
+import { matchDurationOf } from "./match-duration"
 
 export type DrawnSession = Session & { setup: Setup }
 
@@ -175,8 +176,9 @@ export function chooseFormat({ matchFormat, teams }: Session, edits: SetupEdits,
 function formatOf({ teams, matchFormat, plannedMatches, config }: Session, edits: SetupEdits): SetupFormat | null {
   if (teams.length !== TEAMS_OF_SINGLE_MATCH) return null
   const value = edits.format?.value ?? matchFormat
-  if (value === "single") return { value, plannedMatches: 1, durationMin: config.sessionDurationMin }
-  return { value, plannedMatches: matchFormat === "short" ? plannedMatches : null, durationMin: config.matchDurationMin }
+  const durationMin = matchDurationOf(value, config)
+  if (value === "single") return { value, plannedMatches: 1, durationMin }
+  return { value, plannedMatches: matchFormat === "short" ? plannedMatches : null, durationMin }
 }
 
 export function changeVest(edits: SetupEdits, teamId: string, vest: TeamVest): SetupEdits {

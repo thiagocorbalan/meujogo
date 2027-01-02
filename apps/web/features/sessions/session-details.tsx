@@ -13,6 +13,7 @@ import {
   ROTATION_MODES,
   SETTING_LABELS,
 } from "../settings/settings-labels"
+import { matchDurationOf } from "./match-duration"
 
 const TITLE = "Configuração do jogo"
 
@@ -34,10 +35,11 @@ export function SessionDetails({ session, isCollapsed = false }: SessionDetailsP
 }
 
 /** What the game copied from the settings of the group, which may have changed since. */
-function CopiedSettings({ session: { matchFormat, plannedMatches, config } }: { session: Session }) {
-  const numberRow = (field: NumberSetting, label = NUMBER_LABELS[field].label, value = config[field]) => (
+function CopiedSettings({ session: { matchFormat, plannedMatches, ...session } }: { session: Session }) {
+  const config = { ...session.config, matchDurationMin: matchDurationOf(matchFormat, session.config) }
+  const numberRow = (field: NumberSetting, label = NUMBER_LABELS[field].label) => (
     <DetailRow label={label} isNumber>
-      {value}
+      {config[field]}
       {NUMBER_LABELS[field].unit}
     </DetailRow>
   )
@@ -48,7 +50,7 @@ function CopiedSettings({ session: { matchFormat, plannedMatches, config } }: { 
         {plannedMatches}
       </DetailRow>
       {numberRow("sessionDurationMin")}
-      {numberRow("matchDurationMin", undefined, matchFormat === "single" ? config.sessionDurationMin : undefined)}
+      {numberRow("matchDurationMin")}
       {config.changeoverEnabled ? (
         numberRow("changeoverMin", SETTING_LABELS.changeover)
       ) : (

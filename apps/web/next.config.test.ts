@@ -41,16 +41,25 @@ test("the page that the worker keeps does not run for who opens its address", as
 
 test.each([
   ["production", "on", "on"],
-  ["production", undefined, "off"],
-  ["production", "true", "off"],
-  ["production", "ON", "off"],
+  ["production", undefined, "on"],
+  ["production", "", "on"],
+  ["production", "off", "off"],
   ["development", "on", "off"],
+  ["development", undefined, "off"],
 ])("in %s with OFFLINE_SHELL=%s, the shell is %s", async (environment, value, expected) => {
   vi.stubEnv("NODE_ENV", environment)
   vi.stubEnv("OFFLINE_SHELL", value)
   vi.resetModules()
 
   expect((await import("./next.config")).default.env?.OFFLINE_SHELL).toBe(expected)
+})
+
+test.each(["OFF", "false", "0"])("OFFLINE_SHELL=%s stops the build instead of leaving the shell on", async (value) => {
+  vi.stubEnv("NODE_ENV", "production")
+  vi.stubEnv("OFFLINE_SHELL", value)
+  vi.resetModules()
+
+  await expect(import("./next.config")).rejects.toThrow("OFFLINE_SHELL")
 })
 
 test("in development there is no worker, not even the one of an earlier build", async () => {

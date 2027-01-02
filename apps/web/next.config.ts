@@ -29,7 +29,7 @@ const uiRequire = createRequire(join(process.cwd(), "../../packages/ui/package.j
 const SONNER_FILE = join(dirname(uiRequire.resolve("sonner")), "index.mjs")
 
 const isDev = process.env.NODE_ENV === "development"
-const isShellOn = process.env.OFFLINE_SHELL === "on" && !isDev
+const isShellOn = shellSetting() === "on" && !isDev
 
 const nextConfig: NextConfig = {
   env: {
@@ -57,6 +57,13 @@ const nextConfig: NextConfig = {
     ]),
   // A build made in this folder leaves its worker in `public/`, and development has none.
   rewrites: () => Promise.resolve({ beforeFiles: isDev ? [{ source: "/sw.js", destination: "/no-worker" }] : [] }),
+}
+
+/** A mistyped "off" stops the build, because it would leave on a worker that someone is trying to remove. */
+function shellSetting(): "on" | "off" {
+  const value = process.env.OFFLINE_SHELL || "on"
+  if (value !== "on" && value !== "off") throw new Error(`OFFLINE_SHELL is ${value}, and has to be on or off.`)
+  return value
 }
 
 export default nextConfig

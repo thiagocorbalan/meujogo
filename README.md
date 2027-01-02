@@ -79,7 +79,7 @@ adb reverse tcp:5000 tcp:5000
 
 ### Testar sem internet
 
-Com `OFFLINE_SHELL=on`, a partida abre e aceita lances sem internet:
+A versão de produção já abre a partida e aceita lances sem internet. O `make up` roda a de desenvolvimento, que não tem esse modo. Para testá-lo no seu computador:
 
 ```sh
 make up OFFLINE_SHELL=on

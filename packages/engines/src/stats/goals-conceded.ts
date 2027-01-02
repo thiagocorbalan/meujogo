@@ -19,7 +19,7 @@ function concederOf(
   event: GoalEvent | OwnGoalEvent,
   match: PlayedMatch
 ): MatchStay | undefined {
-  const { stays, playedS } = match
+  const { stays } = match
   const scoringTeamId = teamThatScored(event, match)
   if (event.minuteS === null) return starterAgainst(stays, scoringTeamId)
   // Who scored may take the goal of the other team in that same second.
@@ -27,9 +27,20 @@ function concederOf(
     event.type === "goal"
       ? stays.filter(({ playerId }) => playerId !== event.playerId)
       : stays
-  // When the clock goes back, a goal may be later than the end of the match.
-  const second = Math.min(event.minuteS, playedS)
-  return goalkeeperAgainst(others, scoringTeamId, second)
+  return goalkeeperAgainst(
+    withoutEnd(others, match.playedS),
+    scoringTeamId,
+    event.minuteS
+  )
+}
+
+/** When the clock goes back, a goal may be later than the exits at the end of the match. */
+function withoutEnd(stays: readonly MatchStay[], playedS: number): MatchStay[] {
+  return stays.map((stay) =>
+    stay.leftAtS !== null && stay.leftAtS >= playedS
+      ? { ...stay, leftAtS: null }
+      : stay
+  )
 }
 
 function starterAgainst(

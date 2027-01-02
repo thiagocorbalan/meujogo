@@ -164,6 +164,42 @@ describe("playerStats: goals conceded", () => {
       "kai 1g 1m 0c",
     ])
   })
+
+  it.each([
+    { change: 603, goalAt: 604, conceder: "kim" },
+    { change: 605, goalAt: 606, conceder: "kim" },
+    { change: 603, goalAt: 602, conceder: "kai" },
+  ])(
+    "charges a goal at $goalAt to $conceder, with a change at $change after the end",
+    ({ change, goalAt, conceder }) => {
+      const stays = [
+        ...LINE,
+        inGoal("kai", "A", { leftAtS: change }),
+        inGoal("kim", "A", { enteredAtS: change, leftAtS: change }),
+      ]
+      const stats = playerStats({
+        matches: [withEvents(stays, goalOfB(goalAt))],
+      })
+
+      expect(
+        stats.flatMap(({ playerId, goalsConceded }) =>
+          goalsConceded > 0 ? [[playerId, goalsConceded]] : []
+        )
+      ).toEqual([[conceder, 1]])
+    }
+  )
+
+  it("charges nobody for a goal after the end when who was in the goal had gone to the line", () => {
+    const stays = [
+      ...LINE,
+      inGoal("kai", "A", { leftAtS: 603 }),
+      stay("kai", "A", { enteredAtS: 603, leftAtS: 603 }),
+    ]
+
+    expect(goalkeepers(withEvents(stays, goalOfB(604)))).toEqual([
+      "kai 0g 1m 1c",
+    ])
+  })
 })
 
 describe("playerStats: matches in the goal", () => {

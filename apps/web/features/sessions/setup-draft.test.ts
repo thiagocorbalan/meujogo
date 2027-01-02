@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest"
 import type { Session } from "@meujogo/shared"
 import {
   changeVest,
+  chooseFormat,
   chooseGoalkeeper,
   chooseTeam,
   draftOf,
@@ -308,6 +309,7 @@ describe("the refused fields", () => {
   const request = {
     vests: [{ teamId: red, ...blue, addToVenue: false }],
     goalkeepers: [{ slot: { side: "b" as const }, playerId: marcao.id }],
+    matchFormat: "short" as const,
   }
   const none = { teamAId: null, teamBId: null }
 
@@ -334,5 +336,56 @@ describe("the refused fields", () => {
     [{ teamAId: yellow, teamBId: null }, { b: "Escolha." }],
   ])("the missing match is told on the first side without a team: %j", (match, sides) => {
     expect(errorsByPlace(request, { firstMatch: "Escolha." }, match).sides).toEqual(sides)
+  })
+})
+
+describe("the format of the night", () => {
+  const two = sessionTeamsOf([ana], [caio])
+  const nightOf = (fields: Partial<Session> = {}) => ({ ...gameOf({ firstMatch: saved }), teams: two, ...fields }) as DrawnSession
+  const ofSingle = { matchFormat: "single", plannedMatches: 1 } as const
+  const drawnAgain = (count: number) => teams.slice(0, count).map((team, index) => ({ ...team, id: `66666666-6666-4666-8666-00000000000${String(index)}` }))
+
+  test("is short until somebody chooses, and a change only when it is not the saved one", () => {
+    const single = chooseFormat(nightOf(), NO_EDITS, "single")
+
+    expect(draftOf(nightOf(), NO_EDITS).format).toEqual({ value: "short", plannedMatches: 6, durationMin: 10 })
+    expect(draftOf(nightOf(), single).format).toEqual({ value: "single", plannedMatches: 1, durationMin: 75 })
+    expect(hasChanges(nightOf(), single)).toBe(true)
+    expect(hasChanges(nightOf(), chooseFormat(nightOf(), single, "short"))).toBe(false)
+  })
+
+  test("goes as it was saved with the changes of everything else", () => {
+    const edits = changeVest(NO_EDITS, red, { ...blue, addToVenue: false })
+
+    expect(requestOf(nightOf(ofSingle), edits).matchFormat).toBe("single")
+    expect(requestOf(nightOf(), edits).matchFormat).toBe("short")
+  })
+
+  test("back to short, the number of matches is only known once it is saved", () => {
+    const short = chooseFormat(nightOf(ofSingle), NO_EDITS, "short")
+
+    expect(draftOf(nightOf(ofSingle), short).format).toEqual({ value: "short", plannedMatches: null, durationMin: 10 })
+  })
+
+  test("is not a choice with three teams, whatever was chosen before", () => {
+    const single = chooseFormat(nightOf(), NO_EDITS, "single")
+    const three = gameOf({ firstMatch: saved })
+
+    expect(draftOf(three, single).format).toBeNull()
+    expect(requestOf(three, single).matchFormat).toBe("short")
+    expect(hasChanges(three, single)).toBe(false)
+  })
+
+  test.each([2, 3])("leaves with the teams that it was chosen for, when %i others are drawn", (count) => {
+    const single = chooseFormat(nightOf(), NO_EDITS, "single")
+
+    expect(standingEdits(nightOf(), single)).toBe(single)
+    expect(standingEdits(nightOf({ teams: drawnAgain(count) }), single)).toEqual(NO_EDITS)
+  })
+
+  test("leaves when a third team joins the two, and does not come back with them", () => {
+    const single = chooseFormat(nightOf(), NO_EDITS, "single")
+
+    expect(standingEdits(nightOf({ teams }), single)).toEqual(NO_EDITS)
   })
 })

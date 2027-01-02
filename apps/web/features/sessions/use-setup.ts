@@ -2,6 +2,7 @@ import { useState } from "react"
 import {
   saveSetupRequestSchema,
   type FieldSide,
+  type MatchFormat,
   type SaveSetupRequest,
   type Session,
   type StartMatchRequest,
@@ -12,6 +13,7 @@ import { codeOf, fieldErrorsOf } from "../../lib/api-client"
 import { isSavingSession, NOT_STARTED_TEXT, useRereadSession, useSaveSetup, type useStartMatch } from "./session-queries"
 import {
   changeVest,
+  chooseFormat,
   chooseGoalkeeper,
   chooseTeam,
   draftOf,
@@ -238,6 +240,7 @@ export function useSetup({ slug, session, accountId, canAddToVenue, starting }: 
     pickVest: (teamId: string, vest: TeamVest) => edit(changeVest(edits, teamId, vest)),
     pickGoalkeeper: (key: string, choice: GoalChoice | null) => edit(chooseGoalkeeper(edits, key, choice)),
     pickTeam,
+    pickFormat: (format: MatchFormat) => edit(chooseFormat(session, edits, format)),
     save,
     start,
     fillGoal,

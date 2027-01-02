@@ -275,7 +275,7 @@ describe("CA4: the goalkeepers, by strategy", () => {
     api.handlers[SAVE] = () => Response.json(gameOf(bothIn))
     fireEvent.click(save())
     await screen.findByText("Preparo salvo.")
-    expect(bodyOf(api)).toEqual({ vests: [], goalkeepers: [{ slot: { side: "a" }, playerId: marcao.id }], firstMatch })
+    expect(bodyOf(api)).toEqual({ vests: [], goalkeepers: [{ slot: { side: "a" }, playerId: marcao.id }], firstMatch, matchFormat: "short" })
     expect(goal("Direito · Time Vermelho").textContent).toBe("Juninho")
   })
 
@@ -637,6 +637,7 @@ describe("CA7: the teams of the 1st match", () => {
         vests: [],
         goalkeepers: [{ slot: { side: "b" }, playerId: juninho.id }],
         firstMatch: match,
+        matchFormat: "short",
       })
     })
 
@@ -1003,7 +1004,7 @@ describe("saving and leaving", () => {
     fireEvent.click(save())
 
     await screen.findByText("Preparo salvo.")
-    expect(bodyOf(api)).toEqual({ vests: [], goalkeepers: [], firstMatch })
+    expect(bodyOf(api)).toEqual({ vests: [], goalkeepers: [], firstMatch, matchFormat: "short" })
     expect(screen.queryByRole("alert")).toBeNull()
   })
 
@@ -1078,6 +1079,7 @@ describe("who is reading", () => {
       vests: [{ teamId: yellow, name: "Lima", hex: "#AADD00", addToVenue: false }],
       goalkeepers: [{ slot: { side: "a" }, playerId: marcao.id }],
       firstMatch,
+      matchFormat: "short",
     })
   })
 

@@ -26,6 +26,7 @@ import { isOperatorRole } from "./session-roles"
 import { openMatchOf } from "./session-status"
 import { isDrawn, type DrawnSession, type SetupErrors } from "./setup-draft"
 import { SetupFailure } from "./setup-failure"
+import { SetupFormat } from "./setup-format"
 import { SetupGoalkeepers } from "./setup-goalkeepers"
 import { SetupMatch } from "./setup-match"
 import { SetupVests } from "./setup-vests"
@@ -129,6 +130,7 @@ function OpenSetup({ slug, role, session, accountId, starting }: OpenSetupProps)
             onChange={setup.pickGoalkeeper}
           />
         ) : null}
+        {draft.format ? <SetupFormat format={draft.format} isBusy={isSaving} onChange={setup.pickFormat} /> : null}
         <SetupMatch draft={draft} errors={errors.sides} isBusy={isSaving} onChange={setup.pickTeam} />
       </div>
       <EmptyGoalSheet
@@ -146,7 +148,7 @@ function OpenSetup({ slug, role, session, accountId, starting }: OpenSetupProps)
 }
 
 function SetupActions({ setup }: { setup: ReturnType<typeof useSetup> }) {
-  const { failure, errors, haveTeamsChanged, emptyGoal, isSaving, isStarting, save, start } = setup
+  const { draft, failure, errors, haveTeamsChanged, emptyGoal, isSaving, isStarting, save, start } = setup
   return (
     <ActionBar>
       {haveTeamsChanged ? (
@@ -156,7 +158,11 @@ function SetupActions({ setup }: { setup: ReturnType<typeof useSetup> }) {
       ) : failure && !emptyGoal && !hasErrors(errors) ? (
         <SetupFailure error={failure} />
       ) : null}
-      <p className="pb-2 text-sm text-muted-foreground">A cor e os goleiros travam quando a partida começar.</p>
+      <p className="pb-2 text-sm text-muted-foreground">
+        {draft.format
+          ? "A cor, os goleiros e o formato travam quando a partida começar."
+          : "A cor e os goleiros travam quando a partida começar."}
+      </p>
       <div className="flex flex-wrap gap-2 *:flex-1">
         <SaveButton isSaving={isStarting} disabled={isSaving} onClick={start}>
           {isStarting ? null : <Icon path={iconPath("whistle")} />}

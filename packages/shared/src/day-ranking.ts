@@ -41,6 +41,30 @@ export const championTeamSchema = z.object({
   players: z.array(playerIdentitySchema),
 })
 
+/** In the order they are shown. */
+export const dayTitleTypeSchema = z.enum([
+  "night_champion",
+  "top_scorer",
+  "top_assister",
+  "best_goalkeeper",
+  "rising_elo",
+])
+
+export const titleWinnerSchema = z.object({
+  player: playerIdentitySchema,
+  /**
+   * The number on the plate, which may differ between who shares a title: the position of a
+   * champion, the goals, the assists, the goals conceded or the ELO gained.
+   */
+  value: countSchema,
+})
+
+export const dayTitleSchema = z.object({
+  type: dayTitleTypeSchema,
+  /** Everyone who shares it, by name. */
+  winners: z.array(titleWinnerSchema).min(1),
+})
+
 /** Of a closed session. Each list has only who has something in it. */
 export const dayRankingSchema = z.object({
   /** Best first, and the tied ones by name. */
@@ -53,11 +77,21 @@ export const dayRankingSchema = z.object({
   ownGoals: z.array(dayOwnGoalsSchema),
   /** More than one team when there are co-champions. */
   champions: z.array(championTeamSchema).min(1),
+  /** In the order of the types. One that nobody won is not there. */
+  titles: z.array(dayTitleSchema),
+  /** Only opens with the login of a member. `null` without a photo. */
+  championPhotoUrl: z.url().nullable(),
 })
+
+export const championPhotoSchema = z.object({ championPhotoUrl: z.url() })
 
 export type DayScorer = z.infer<typeof dayScorerSchema>
 export type DayAssister = z.infer<typeof dayAssisterSchema>
 export type DayPenalties = z.infer<typeof dayPenaltiesSchema>
 export type DayOwnGoals = z.infer<typeof dayOwnGoalsSchema>
 export type ChampionTeam = z.infer<typeof championTeamSchema>
+export type DayTitleType = z.infer<typeof dayTitleTypeSchema>
+export type TitleWinner = z.infer<typeof titleWinnerSchema>
+export type DayTitle = z.infer<typeof dayTitleSchema>
+export type ChampionPhoto = z.infer<typeof championPhotoSchema>
 export type DayRanking = z.infer<typeof dayRankingSchema>

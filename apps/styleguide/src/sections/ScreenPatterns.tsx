@@ -1081,13 +1081,13 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Placar e cronômetro" note="O cronômetro é controlado: pausado, o rótulo diz Pausado e o trilho para. O botão tem 36 px e área de toque de 44.">
+      <Block title="Placar e cronômetro" note="O cronômetro é controlado: pausado, o rótulo diz Pausado e o trilho para. O botão tem 36 px e área de toque de 44. O colete que some no roxo ganha o círculo branco, sem contorno.">
         <Demo>
           <div className="relative overflow-hidden rounded-2xl bg-hero px-4 py-6">
             <BrandPattern pattern="impulse" fade="diagonal" position="-top-10 -right-[60px] size-[400px]" />
             <div className="relative flex flex-col gap-4">
               <Scoreboard
-                home={{ color: "red", name: "Time Vermelho", goals: 1, scorers: ["Guga 2'"] }}
+                home={{ color: "black", name: "Time Preto", goals: 1, scorers: ["Guga 2'"] }}
                 away={{ color: "yellow", name: "Time Amarelo", goals: 2, scorers: ["Rafa 5' pen", "Dudu 7'"] }}
               />
               <div className="flex flex-wrap justify-center gap-6">

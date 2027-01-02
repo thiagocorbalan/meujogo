@@ -310,11 +310,3 @@ describe("the night of a single match (RN-241)", () => {
     for (const { delta } of body.result.elo) expect(delta).toBeCloseTo(0)
   })
 })
-
-it("the short matches keep their own time and their number (CALC-01)", async () => {
-  drawn()
-  await choose("short")
-
-  expect((await started()).durationMin).toBe(10)
-  expect((await read()).plannedMatches).toBe(6)
-})

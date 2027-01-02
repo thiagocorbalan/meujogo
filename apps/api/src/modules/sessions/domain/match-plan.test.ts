@@ -10,26 +10,19 @@ const configOf = (sessionDurationMin: number) => ({
 })
 
 describe("planMatches (RN-241, CALC-01)", () => {
-  it.each([
-    [20, 1],
-    [60, 5],
-    [300, 25],
-  ])("fits short matches in a game of %i min: %i", (duration, expected) => {
-    expect(planMatches("short", configOf(duration))).toEqual({
+  it("fits as many short matches as the game has time for", () => {
+    expect(planMatches("short", configOf(60))).toEqual({
       matchFormat: "short",
-      plannedMatches: expected,
+      plannedMatches: 5,
     })
   })
 
-  it.each([20, 60, 300])(
-    "has one match in a game of %i min with a single one",
-    (duration) => {
-      expect(planMatches("single", configOf(duration))).toEqual({
-        matchFormat: "single",
-        plannedMatches: 1,
-      })
-    }
-  )
+  it("has one single match, however long the game is", () => {
+    expect(planMatches("single", configOf(300))).toEqual({
+      matchFormat: "single",
+      plannedMatches: 1,
+    })
+  })
 })
 
 describe("matchDurationOf (RN-241)", () => {

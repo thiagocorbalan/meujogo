@@ -16,6 +16,14 @@ import { SQUAD, TEAMS, stateWith } from "./testing/states.ts"
 import type { MatchChange, MatchEvent, MatchState } from "./types.ts"
 
 const RUNS = 300
+const SEEDS_PER_TEST = 60
+const SEED_BLOCKS = Array.from(
+  { length: RUNS / SEEDS_PER_TEST },
+  (_, index) => ({
+    first: index * SEEDS_PER_TEST + 1,
+    last: (index + 1) * SEEDS_PER_TEST,
+  })
+)
 const PEOPLE = SQUAD.players.map(({ playerId }) => playerId)
 const KEEPERS = ["kai", "keo", "kim"]
 
@@ -121,13 +129,17 @@ const accept = (state: MatchState, command: MatchCommand, at: number) => {
   return change.state
 }
 
-const pauseCommands = (state: MatchState, { id, from, to }: OfflinePause) => {
-  const playedS = playedSeconds(state.clock, second(from))
-  const paused = { clientEventId: id, playedS }
-  return [
-    { type: "pause", ...paused },
-    { type: "resume", ...paused, pausedForS: to - from },
-  ] as const
+const pauseCommand = ({ clock }: MatchState, { id, from }: OfflinePause) => {
+  const playedS = playedSeconds(clock, second(from))
+  return { type: "pause", clientEventId: id, playedS } as const
+}
+
+const resumeCommand = ({ clock }: MatchState, pause: OfflinePause) => {
+  const { id, from, to } = pause
+  const paused = clock.pauses.find((one) => one.clientEventId === id)
+  const playedS = playedSeconds(clock, paused!.pausedAt)
+  const pausedForS = to - from
+  return { type: "resume", clientEventId: id, playedS, pausedForS } as const
 }
 
 /** Who scored, assisted or saved, but was not on the field in that second. */
@@ -184,11 +196,12 @@ function play(random: SeededRandom, gap: number) {
 
   for (let at = 1; at <= last; at += 1) {
     for (const pause of pauses) {
-      const [start, end] = pauseCommands(state, pause)
-      if (pause.arrivesAt === at) state = accept(state, start, at)
+      if (pause.arrivesAt === at) {
+        state = accept(state, pauseCommand(state, pause), at)
+      }
       if (pause.endArrivesAt === at) {
         const before = state
-        state = accept(state, { ...end, playedS: startOf(state, pause) }, at)
+        state = accept(state, resumeCommand(state, pause), at)
         expect(outcomeOf(state)).toEqual(outcomeOf(before))
         expect(outOfTheField(before)).toEqual([])
         expect(outOfTheField(state)).toEqual([])
@@ -208,11 +221,6 @@ function play(random: SeededRandom, gap: number) {
   return { state, pauses, happened, last }
 }
 
-function startOf({ clock }: MatchState, { id }: OfflinePause): number {
-  const paused = clock.pauses.find((pause) => pause.clientEventId === id)
-  return playedSeconds(clock, paused!.pausedAt)
-}
-
 /** The same match, with everybody told of each pause at its own instant. */
 function playOnTime(
   pauses: readonly OfflinePause[],
@@ -221,17 +229,15 @@ function playOnTime(
   const start = stateWith()
   const instants = [
     ...pauses.flatMap((pause) => [
-      { at: pause.from, order: 0, pause, step: 0 as const },
-      { at: pause.to, order: 1, pause, step: 1 as const },
+      { at: pause.from, order: 0, pause, commandOf: pauseCommand },
+      { at: pause.to, order: 1, pause, commandOf: resumeCommand },
     ]),
     ...happened.map((one) => ({ order: 2, ...one })),
   ].toSorted((one, other) => one.at - other.at || one.order - other.order)
   return instants.reduce((state, instant) => {
     if ("pause" in instant) {
-      const { pause, step, at } = instant
-      const command = pauseCommands(state, pause)[step]
-      const playedS = step === 0 ? command.playedS : startOf(state, pause)
-      return accept(state, { ...command, playedS }, at)
+      const { pause, commandOf, at } = instant
+      return accept(state, commandOf(state, pause), at)
     }
     const { at, command } = instant
     if (command.type === "undo") return accept(state, command, at)
@@ -286,6 +292,9 @@ function expectPossible(state: MatchState, book: Book, at: number) {
   const open = clock.pauses.find(({ resumedAt }) => resumedAt === null)
   const recordedClock = open ? withoutPause(clock, open) : clock
   const playedS = playedSeconds(recordedClock, second(at))
+  const shown = withinPlayedTime(state)
+  // Without an open pause, what is shown is the very same match.
+  const states = shown === state ? [state] : [state, shown]
   const outOfOrder = PEOPLE.filter((playerId) => {
     const seconds = stays
       .filter((stay) => stay.playerId === playerId)
@@ -296,7 +305,7 @@ function expectPossible(state: MatchState, book: Book, at: number) {
   })
   expect({
     score: scoreOf(events, TEAMS),
-    out: [...outOfTheField(state), ...outOfTheField(withinPlayedTime(state))],
+    out: states.flatMap(outOfTheField),
     notPlayed: events.filter(({ minuteS }) => (minuteS ?? 0) > playedS),
     outOfOrder,
   }).toEqual({ score: book.score(), out: [], notPlayed: [], outOfOrder: [] })
@@ -334,11 +343,12 @@ function playWithEverybody(random: SeededRandom) {
 
   for (let at = 1; at <= last; at += 1) {
     for (const pause of pauses) {
-      const [start, end] = pauseCommands(state, pause)
-      if (pause.arrivesAt === at) state = accept(state, start, at)
+      if (pause.arrivesAt === at) {
+        state = accept(state, pauseCommand(state, pause), at)
+      }
       if (pause.endArrivesAt === at) {
         const before = outcomeOf(state)
-        state = accept(state, { ...end, playedS: startOf(state, pause) }, at)
+        state = accept(state, resumeCommand(state, pause), at)
         const { clock } = state
         const received = clock.pauses.map((one) =>
           one.clientEventId === pause.id
@@ -543,71 +553,98 @@ function sendLate(random: SeededRandom, queue: readonly Queued[]): MatchState {
 }
 
 describe("any match with pauses that arrive late", () => {
-  it("ends with the seconds it would have had if they had arrived on time", () => {
-    for (let seed = 1; seed <= RUNS; seed += 1) {
-      const { state, pauses, happened } = play(seededRandom(seed), 0)
-      expect(state, `seed ${String(seed)}`).toEqual(
-        playOnTime(pauses, happened)
-      )
-    }
-  })
-
-  it("keeps the score, the scorers, who is on the field and the ELO, also with changes while the pause is open", () => {
-    for (let seed = 1; seed <= RUNS; seed += 1) {
-      const { state, last } = play(seededRandom(seed), 90)
-      const playedS = playedSeconds(state.clock, second(last))
-      for (const { enteredAtS, leftAtS } of state.stays) {
-        expect(enteredAtS).toBeLessThanOrEqual(leftAtS ?? playedS)
-        expect(leftAtS ?? 0).toBeLessThanOrEqual(playedS)
+  it.each(SEED_BLOCKS)(
+    "ends with the seconds it would have had if they had arrived on time (seeds $first to $last)",
+    (block) => {
+      for (let seed = block.first; seed <= block.last; seed += 1) {
+        const { state, pauses, happened } = play(seededRandom(seed), 0)
+        expect(state, `seed ${String(seed)}`).toEqual(
+          playOnTime(pauses, happened)
+        )
       }
     }
-  })
+  )
 
-  it("records what one device marked in the seconds of then, however late it arrives", () => {
-    for (let seed = 1; seed <= RUNS; seed += 1) {
-      const random = seededRandom(seed)
-      const { state, queue } = markAlone(random)
-      const { stays, events } = sendLate(random, queue)
-
-      expect({ stays, events }, `seed ${String(seed)}`).toEqual({
-        ...{ stays: state.stays, events: state.events },
-      })
+  it.each(SEED_BLOCKS)(
+    "keeps the score, the scorers, who is on the field and the ELO, also with changes while the pause is open (seeds $first to $last)",
+    (block) => {
+      for (let seed = block.first; seed <= block.last; seed += 1) {
+        const { state, last } = play(seededRandom(seed), 90)
+        const playedS = playedSeconds(state.clock, second(last))
+        for (const { enteredAtS, leftAtS } of state.stays) {
+          expect(enteredAtS).toBeLessThanOrEqual(leftAtS ?? playedS)
+          expect(leftAtS ?? 0).toBeLessThanOrEqual(playedS)
+        }
+      }
     }
-  })
+  )
 
-  it("counts every event for the team it was marked for, with its people on the field", () => {
+  it.each(SEED_BLOCKS)(
+    "records what one device marked in the seconds of then, however late it arrives (seeds $first to $last)",
+    (block) => {
+      for (let seed = block.first; seed <= block.last; seed += 1) {
+        const random = seededRandom(seed)
+        const { state, queue } = markAlone(random)
+        const { stays, events } = sendLate(random, queue)
+
+        expect({ stays, events }, `seed ${String(seed)}`).toEqual({
+          ...{ stays: state.stays, events: state.events },
+        })
+      }
+    }
+  )
+
+  describe("with everybody marking and an admin who corrects", () => {
     const total = { delayed: 0, refused: 0, corrected: 0, late: 0, assisted: 0 }
-    for (let seed = 1; seed <= RUNS; seed += 1) {
-      const counts = playWithEverybody(seededRandom(seed))
-      for (const kind of Object.keys(total) as (keyof typeof total)[]) {
-        total[kind] += counts[kind]
+    let played = 0
+
+    it.each(SEED_BLOCKS)(
+      "counts every event for the team it was marked for, with its people on the field (seeds $first to $last)",
+      ({ first, last }) => {
+        for (let seed = first; seed <= last; seed += 1) {
+          const counts = playWithEverybody(seededRandom(seed))
+          for (const kind of Object.keys(total) as (keyof typeof total)[]) {
+            total[kind] += counts[kind]
+          }
+          played += 1
+        }
+      }
+    )
+
+    it("refuses almost nothing, and had enough of each kind, in all the seeds together", () => {
+      expect(played).toBe(RUNS)
+      expect(total.refused).toBeLessThan(total.delayed / 20)
+      expect(
+        Math.min(total.corrected, total.late, total.assisted)
+      ).toBeGreaterThan(RUNS / 3)
+    })
+  })
+
+  it.each(SEED_BLOCKS)(
+    "keeps them too when it ends paused, and when it is only shown (seeds $first to $last)",
+    (block) => {
+      for (let seed = block.first; seed <= block.last; seed += 1) {
+        const random = seededRandom(seed)
+        const { state, last } = play(random, random.below(90))
+        const late = last + random.below(60)
+        const playedS = playedSeconds(state.clock, second(last - 40))
+        const pause = { type: "pause", clientEventId: "last", playedS } as const
+        const paused = accept(state, pause, late)
+        const ended = withClock(
+          paused,
+          endClock(paused.clock, second(late + 9))
+        )
+
+        const { events, stays } = withinPlayedTime(paused)
+        expect({ events, stays }).toEqual({
+          ...{ events: ended.events, stays: ended.stays },
+        })
+        expect(outcomeOf(withinPlayedTime(paused))).toEqual(outcomeOf(paused))
+        expect(outOfTheField(ended)).toEqual([])
+        expect(outcomeOf({ ...ended, clock: paused.clock })).toEqual(
+          outcomeOf(paused)
+        )
       }
     }
-    expect(total.refused).toBeLessThan(total.delayed / 20)
-    expect(
-      Math.min(total.corrected, total.late, total.assisted)
-    ).toBeGreaterThan(RUNS / 3)
-  })
-
-  it("keeps them too when it ends paused, and when it is only shown", () => {
-    for (let seed = 1; seed <= RUNS; seed += 1) {
-      const random = seededRandom(seed)
-      const { state, last } = play(random, random.below(90))
-      const late = last + random.below(60)
-      const playedS = playedSeconds(state.clock, second(last - 40))
-      const pause = { type: "pause", clientEventId: "last", playedS } as const
-      const paused = accept(state, pause, late)
-      const ended = withClock(paused, endClock(paused.clock, second(late + 9)))
-
-      const { events, stays } = withinPlayedTime(paused)
-      expect({ events, stays }).toEqual({
-        ...{ events: ended.events, stays: ended.stays },
-      })
-      expect(outcomeOf(withinPlayedTime(paused))).toEqual(outcomeOf(paused))
-      expect(outOfTheField(ended)).toEqual([])
-      expect(outcomeOf({ ...ended, clock: paused.clock })).toEqual(
-        outcomeOf(paused)
-      )
-    }
-  })
+  )
 })

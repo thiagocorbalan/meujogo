@@ -5,7 +5,8 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION } from "../../../../../../../../features/group-shell/testing"
 import { closeTab } from "../../../../../../../../features/navigation/test-support"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../../features/players/test-support"
-import { identityOf, matchOf, sessionOf, SESSIONS_PATH, sessionTeamsOf, setupOf } from "../../../../../../../../features/sessions/test-support"
+import { identityOf, later, matchOf, sessionOf, SESSIONS_PATH, sessionTeamsOf, setupOf } from "../../../../../../../../features/sessions/test-support"
+import { sessionQuery } from "../../../../../../../../features/sessions/session-queries"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -20,6 +21,7 @@ vi.mock("../../../../../../../../lib/auth-client", () => ({ authClient: auth }))
 
 const three = sessionTeamsOf([identityOf("Ana")], [identityOf("Caio")], [identityOf("Enzo")])
 const two = three.slice(0, 2)
+const reserve = identityOf("Gil")
 const drawnAgain = three.map((team, index) => ({ ...team, id: `66666666-6666-4666-8666-00000000000${String(index)}` }))
 const base = sessionOf({ status: "drawn", teams: two })
 const PATH = `${SESSIONS_PATH}/${base.id}`
@@ -143,13 +145,13 @@ describe("with the single match chosen and not saved, three teams drawn on anoth
   })
 })
 
-describe("with the format changed on another device, and nothing chosen here", () => {
-  const START = `POST ${PATH}/matches`
-  const CHANGED = "O formato mudou em outro aparelho. Confira antes de começar."
-  const match = matchOf()
-  const tapStart = () => fireEvent.click(screen.getByRole("button", { name: "Começar a partida" }))
-  const leadsToTheMatch = () => waitFor(() => expect(navigation.replace).toHaveBeenCalledWith(`/g/${SLUG}/sessions/${base.id}/matches/${match.id}`))
+const START = `POST ${PATH}/matches`
+const CHANGED = "O formato mudou em outro aparelho. Confira e toque de novo."
+const match = matchOf()
+const tapStart = () => fireEvent.click(screen.getByRole("button", { name: "Começar a partida" }))
+const leadsToTheMatch = () => waitFor(() => expect(navigation.replace).toHaveBeenCalledWith(`/g/${SLUG}/sessions/${base.id}/matches/${match.id}`))
 
+describe("with the format changed on another device, and nothing chosen here", () => {
   test.each([
     ["short to single", gameOf(), single, ["Partidas curtas", "Uma partida só *"]],
     ["single to short", single, gameOf(), ["Partidas curtas *", "Uma partida só"]],
@@ -168,10 +170,14 @@ describe("with the format changed on another device, and nothing chosen here", (
   })
 
   describe("while the question about an empty goal is open", () => {
-    const missingGoalkeepers = [{ slot: { side: "a" as const }, fallbacks: { guestIds: [], fieldPlayerIds: [], replacementIds: [] } }]
+    const [ana] = two[0]!.players
+    const missingGoalkeepers = [
+      { slot: { side: "a" as const }, fallbacks: { guestIds: [], fieldPlayerIds: [ana!.id], replacementIds: [reserve.id] } },
+    ]
     const withEmptyGoal = (game: Session): Session => ({
       ...game,
       config: { ...game.config, goalkeeperMode: "fixed" },
+      queue: [reserve],
       setup: setupOf({ firstMatch, missingGoalkeepers }),
     })
     const playAnyway = () => screen.findByRole("button", { name: /^Jogar assim/ })
@@ -187,6 +193,21 @@ describe("with the format changed on another device, and nothing chosen here", (
       expect(api.writes()).toEqual([])
     })
 
+    test("somebody put in the goal is not sent, and the next tap asks again", async () => {
+      const api = await open(withEmptyGoal(gameOf()))
+      tapStart()
+      fireEvent.click(await screen.findByRole("button", { name: /^Troca/ }))
+      fireEvent.click(await screen.findByRole("button", { name: /Ana/ }))
+      api.handlers[GET] = () => Response.json(withEmptyGoal(single))
+      fireEvent.click(await screen.findByRole("button", { name: /Gil/ }))
+
+      expect((await screen.findByRole("alert")).textContent).toBe(CHANGED)
+      expect(api.writes()).toEqual([])
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+      tapStart()
+      expect(await playAnyway()).toBeDefined()
+    })
+
     test("the change that gets here closes the question, which covers the format", async () => {
       const api = await open(withEmptyGoal(gameOf()))
       tapStart()
@@ -199,4 +220,108 @@ describe("with the format changed on another device, and nothing chosen here", (
       expect(api.writes()).toEqual([])
     })
   })
+})
+
+describe("with only a color chosen here", () => {
+  const blue = { name: "Azul", hex: "#2F6FD6" }
+  const sent = { vests: [{ teamId: two[0]!.id, ...blue, addToVenue: false }], goalkeepers: [], firstMatch }
+  const hasBlue = () => screen.getByRole("button", { name: /^Time Azul\s*Trocar$/ })
+
+  async function openWithBlue() {
+    const api = await open()
+    fireEvent.click(screen.getByRole("button", { name: /^Time Amarelo\s*Trocar$/ }))
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Azul" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    return api
+  }
+
+  function takesAll(api: Awaited<ReturnType<typeof open>>) {
+    api.handlers[SAVE] = () => Response.json(single)
+    api.handlers[START] = () => Response.json(match, { status: 201 })
+  }
+
+  test.each([
+    ["saving", save, [SAVE]],
+    ["starting", tapStart, [SAVE, START]],
+  ])("%s does not undo the format of another device: shows it, keeps the color, and the next tap goes on", async (_, tap, routes) => {
+    const api = await openWithBlue()
+    takesAll(api)
+    api.handlers[GET] = () => Response.json(single)
+    tap()
+
+    expect((await screen.findByRole("alert")).textContent).toBe(CHANGED)
+    expect(options()).toEqual(["Partidas curtas", "Uma partida só *"])
+    expect(hasBlue()).toBeDefined()
+    expect(closeTab()).toBe(true)
+    expect(api.writes()).toEqual([])
+    tap()
+    await waitFor(() => expect(api.writes().map(({ route }) => route)).toEqual(routes))
+    expect(api.writes()[0]?.body).toEqual({ ...sent, matchFormat: "single" })
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
+  })
+
+  test.each([
+    ["saving", save, [SAVE]],
+    ["starting", tapStart, [SAVE, START]],
+  ])("%s with nothing changed elsewhere takes one tap, and sends once", async (_, tap, routes) => {
+    const api = await openWithBlue()
+    takesAll(api)
+    tap()
+    tap()
+
+    await waitFor(() => expect(api.writes().map(({ route }) => route)).toEqual(routes))
+    await screen.findByText("Preparo salvo.")
+    expect(api.writes().map(({ route }) => route)).toEqual(routes)
+    expect(api.writes()[0]?.body).toEqual({ ...sent, matchFormat: "short" })
+  })
+
+  test("a game that cannot be read again sends nothing, says why, and keeps the color", async () => {
+    const api = await openWithBlue()
+    api.handlers[GET] = () => refusal(503, "session_busy", "Tenta de novo.")
+    save()
+
+    expect((await screen.findByRole("alert", {}, { timeout: 5_000 })).textContent).toContain("Tenta de novo.")
+    expect(hasBlue()).toBeDefined()
+    expect(api.writes()).toEqual([])
+  }, 10_000)
+})
+
+test("the format chosen here wins over the one of another device", async () => {
+  const api = await open(single)
+  choose("Partidas curtas")
+  await act(async () => {
+    api.queryClient.setQueryData(sessionQuery(SLUG, base.id).queryKey, { ...gameOf(), changeover: null })
+  })
+  api.handlers[GET] = () => Response.json(single)
+  api.handlers[SAVE] = () => Response.json(gameOf())
+  save()
+  await screen.findByText("Preparo salvo.")
+
+  expect(api.writes().map(({ body }) => body)).toMatchObject([{ matchFormat: "short" }])
+  expect(screen.queryByText(CHANGED)).toBeNull()
+})
+
+test("what changed while it was being saved is not told after it is saved", async () => {
+  const missing = { slot: { side: "a" as const }, fallbacks: { guestIds: [], fieldPlayerIds: [two[0]!.players[0]!.id], replacementIds: [reserve.id] } }
+  const asking = (game: Session): Session => ({
+    ...game,
+    config: { ...game.config, goalkeeperMode: "fixed" },
+    queue: [reserve],
+    setup: setupOf({ firstMatch, missingGoalkeepers: [missing] }),
+  })
+  const api = await open(asking(gameOf()))
+  tapStart()
+  fireEvent.click(await screen.findByRole("button", { name: /^Troca/ }))
+  fireEvent.click(await screen.findByRole("button", { name: /Ana/ }))
+  const { response, answer } = later()
+  api.handlers[SAVE] = () => response
+  fireEvent.click(await screen.findByRole("button", { name: /Gil/ }))
+  await waitFor(() => expect(api.writes()).toHaveLength(1))
+  act(() => void api.queryClient.setQueryData(sessionQuery(SLUG, base.id).queryKey, { ...asking(single), changeover: null }))
+  await screen.findByText(CHANGED)
+  api.handlers[START] = () => refusal(409, "empty_team", "O Time Amarelo está sem jogadores.")
+  answer(Response.json(gameOf()))
+
+  await screen.findByText("O Time Amarelo está sem jogadores.")
+  expect(screen.queryByText(CHANGED)).toBeNull()
 })

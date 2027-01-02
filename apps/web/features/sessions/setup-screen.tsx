@@ -154,7 +154,7 @@ function SetupActions({ setup }: { setup: ReturnType<typeof useSetup> }) {
       {haveTeamsChanged ? (
         <ErrorMessage>Os times mudaram. Confira o preparo e salve de novo.</ErrorMessage>
       ) : hasFormatChanged ? (
-        <ErrorMessage>O formato mudou em outro aparelho. Confira antes de começar.</ErrorMessage>
+        <ErrorMessage>O formato mudou em outro aparelho. Confira e toque de novo.</ErrorMessage>
       ) : errors.other ? (
         <ErrorMessage>{errors.other}</ErrorMessage>
       ) : failure && !emptyGoal && !hasErrors(errors) ? (

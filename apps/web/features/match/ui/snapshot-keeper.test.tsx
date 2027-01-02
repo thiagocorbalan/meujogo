@@ -32,7 +32,7 @@ const PHOTO = "https://fotos.example/ana.jpg"
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date", "performance"] })
-  vi.stubGlobal("indexedDB", new IDBFactory())
+  vi.stubGlobal("indexedDB", followedDevice())
   vi.stubEnv("OFFLINE_SHELL", "on")
   auth.getSession.mockResolvedValue({ data: ACCOUNT, error: null })
   stubApi({ "GET /groups": () => Response.json({ groups: groupsAs("admin") }) })
@@ -71,6 +71,44 @@ async function readMatch(client: QueryClient, match = withPhoto(), place = PLACE
     client.setQueryData(matchQuery(place).queryKey, received(match))
     await settle()
   })
+  await written()
+}
+
+/** What was asked of the device and has no answer yet. */
+let asked: Set<object>
+
+function followedDevice(): IDBFactory {
+  asked = new Set()
+  const pending = asked
+  const factory = new IDBFactory()
+  const open = factory.open.bind(factory)
+  factory.open = (...address) => {
+    const request = open(...address)
+    pending.add(request)
+    request.addEventListener("error", () => pending.delete(request))
+    request.addEventListener("success", () => {
+      pending.delete(request)
+      const database = request.result
+      const start = database.transaction.bind(database)
+      database.transaction = (...scope) => {
+        const transaction = start(...scope)
+        pending.add(transaction)
+        for (const end of ["complete", "abort"]) transaction.addEventListener(end, () => pending.delete(transaction))
+        return transaction
+      }
+    })
+    return request
+  }
+  return factory
+}
+
+/**
+ * The app writes one thing after the other, with nothing but promises in between: after a whole turn with nothing asked
+ * of the device, there is nothing left to write.
+ */
+async function written() {
+  do await new Promise((resolve) => setTimeout(resolve))
+  while (asked.size > 0)
 }
 
 const openedAgain = () => restoreMatch(new QueryClient(), PLACE)
@@ -208,6 +246,7 @@ async function putSnapshot(snapshot: object) {
   const database = await openDatabase()
   database.transaction("snapshots", "readwrite").objectStore("snapshots").put(snapshot)
   database.close()
+  await written()
 }
 
 test("opens when an older version of the app kept it without the format, as one of many short matches", async () => {
@@ -229,6 +268,7 @@ test("opens a single match of 90 minutes, with the time that it lasts", async ()
     client.setQueryData(sessionQuery(PLACE.slug, PLACE.sessionId).queryKey, { ...SESSION, matchFormat: "single", plannedMatches: 1, changeover: null })
     await settle()
   })
+  await written()
   const restored = await openedAgain()
 
   expect(restored?.match.durationMin).toBe(90)
@@ -246,12 +286,10 @@ test("opens when a newer version of the app kept more in it", async () => {
 describe("is thrown away", () => {
   test("when it is broken, and does not open", async () => {
     await readMatch(openApp())
-    const database = await openDatabase()
-    database.transaction("snapshots", "readwrite").objectStore("snapshots").put({ accountId: "u1", matchId: PLACE.matchId, match: { score: 9 } })
-    database.close()
+    await putSnapshot({ accountId: "u1", matchId: PLACE.matchId, match: { score: 9 } })
 
-    await waitFor(async () => expect(await openedAgain()).toBeNull())
-    await waitFor(async () => expect(await everything()).not.toContain(PLACE.matchId))
+    expect(await openedAgain()).toBeNull()
+    expect(await everything()).not.toContain(PLACE.matchId)
   })
 
   test("when the match is over and nothing waits to be sent", async () => {
@@ -340,6 +378,7 @@ describe("is thrown away", () => {
       client.setQueryData(sessionQuery(PLACE.slug, PLACE.sessionId).queryKey, { ...SESSION, changeover: null })
       await settle()
     })
+    await written()
 
     expect(await openedAgain()).toBeNull()
   })
@@ -384,6 +423,7 @@ describe("once the API refuses who can come in", () => {
       await client.fetchQuery({ ...list, staleTime: 0 }).catch(() => {})
       await settle()
     })
+    await written()
   }
 
   test("the match opens without them", async () => {
@@ -404,6 +444,7 @@ describe("once the API refuses who can come in", () => {
     stubApi({ "GET /groups": () => new Promise<Response>(() => {}) })
     confirmReader(client, PLACE, ACCOUNT.user.id, "").catch(() => {})
     await act(settle)
+    await written()
 
     expect((await openedAgain())?.attendance).toBeNull()
   })

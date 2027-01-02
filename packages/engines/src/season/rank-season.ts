@@ -8,15 +8,15 @@ export type SeasonRecord = Pick<
   "playerId" | "points" | "matches" | "wins" | "goals"
 >
 
-export type SeasonPlace<Record extends SeasonRecord> = Record & {
+export type SeasonPlace<Row extends SeasonRecord> = Row & {
   /** Who ties in everything shares it, and the next one skips: 1, 1, 3. */
   readonly position: number
 }
 
 /** Best first. Who ties in everything keeps the order received. */
-export function rankSeason<Record extends SeasonRecord>(
-  records: readonly Record[]
-): SeasonPlace<Record>[] {
+export function rankSeason<Row extends SeasonRecord>(
+  records: readonly Row[]
+): SeasonPlace<Row>[] {
   assertRecords(records)
   return withPositions(groupTied(records, compareRecords))
 }

@@ -11,7 +11,8 @@ import {
 import { queryOptions, skipToken, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { MAYBE_SAVED } from "../../lib/account-errors"
-import { ApiError, apiGet, apiWrite, codeOf, mayHaveBeenWritten } from "../../lib/api-client"
+import { ApiError, apiGet, apiWrite, codeOf } from "../../lib/api-client"
+import { mayHaveClosed } from "../../lib/closing-doubt"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import { wasRead } from "../../lib/use-doubt"
 import { confirmAccount, isStillSignedIn } from "../access/access-query"
@@ -189,17 +190,6 @@ function storeOpenSeason(client: QueryClient, slug: string, { id, name, startsOn
   client.setQueryData(groupQuery(slug).queryKey, (group: GroupDetail | null | undefined) =>
     group ? { ...group, season: { id, name, startsOn } } : group
   )
-}
-
-/** The season was busy, so the API gave up before it changed anything. */
-export function isSeasonBusy(error: Error): boolean {
-  return codeOf(error) === "seasons_busy"
-}
-
-/** A failure of the API itself proves nothing either, except when it is that the season was busy. */
-export function mayHaveClosed(error: Error): boolean {
-  if (mayHaveBeenWritten(error)) return true
-  return error instanceof ApiError && error.status >= 500 && !isSeasonBusy(error)
 }
 
 /** Read at the moment of a tap, because a second one can come before the screen is drawn again. */

@@ -2,18 +2,18 @@ import { closingPreviewSchema, type CloseSessionRequest, type ClosingPreview, ty
 import { queryOptions, skipToken, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { AccountChangedError, MAYBE_SAVED } from "../../lib/account-errors"
 import { apiGet, apiWrite } from "../../lib/api-client"
+import { mayHaveClosed } from "../../lib/closing-doubt"
 import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import { readAgain } from "../../lib/read-again"
 import { wasRead } from "../../lib/use-doubt"
 import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { statusOf, unratedPlayersKey } from "../players/player-queries"
-import { mayHaveClosed } from "./closing-doubt"
+import { sessionsKey } from "./session-keys"
 import {
   closingPreviewKey,
   refreshAfterRefusal,
   sessionPathOf,
   sessionQuery,
-  sessionsKey,
   storeSession,
   timedSessionSchema,
   type TimedSession,

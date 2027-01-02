@@ -93,20 +93,21 @@ Read first, and follow them over this file when they disagree:
   Two subagents never touch the same `package.json` or `pnpm-lock.yaml` at the same time. Subagents
   don't run `pnpm dev`.
 - TDD: failing test, minimal code, refactor.
-- Each dev subagent leaves the gate green: `corepack pnpm lint && corepack pnpm typecheck &&
-  corepack pnpm test && corepack pnpm build`. In a worktree or clone, `export
+- Each dev subagent leaves the local gate green: lint, typecheck and the affected tests, with the
+  command in its agent file. CI runs the full suite and the build. In a worktree or clone, `export
   ASDF_NODEJS_VERSION=24.14.0` first: `.tool-versions` isn't versioned.
 - Review the branches yourself against the acceptance criteria before QA.
 
 ## 4. QA
-- A QA subagent runs alone: reads the diff, reruns the gate in a clean clone, runs what it can of the
+- A QA subagent runs alone: reads the diff and, in a clean clone, runs what it can of the
   issue's manual test (start the API and call the route, start the web and open the page) and hunts
   edge cases without a test. Every new or changed route gets checked for the group-role guard, the
   404 for another group's resource, and Zod input.
 - Changes that touch auth, sessions, invites, uploads or roles also get the `owasp-security` and
   `better-auth-security-best-practices` checklists for the touched area.
 - Then run the `code-review` skill against `main`.
-- QA doesn't fix. Findings go back to the dev subagents; QA reruns until it passes.
+- QA doesn't fix. Findings go back to the dev subagents; the next
+  round checks only what was fixed. Inside a wave, "Achados" in `executar-onda` says what blocks.
 
 ## 5. Run locally and test list
 Bring the branch under test up yourself, then give Thiago the test list. V2 is local until there is
@@ -144,7 +145,7 @@ corepack pnpm install && corepack pnpm --filter @meujogo/styleguide dev   # when
 - **One PR per issue**, commits per item, body in pt-BR: what it delivers, `Closes [COR-NN](<Linear
   url>)`, hub sources used, decisions worth a look, what is out, what the tests cover, and the manual
   test copied from the issue. Use the `pr` skill. Open it yourself.
-- On the issue: tick the acceptance criteria and automated tests that the gate and QA proved (the
+- On the issue: tick the acceptance criteria and automated tests that CI and QA proved (the
   manual test is his and stays unticked), move it to In Review and comment the PR link.
 - Remove the worktree as soon as the PR is pushed, unless the app is running from it: the containers
   mount that folder, so wait for his test and `make down` first. A later change gets a new worktree. Inside a wave,
@@ -153,7 +154,7 @@ corepack pnpm install && corepack pnpm --filter @meujogo/styleguide dev   # when
 ## 7. Merge (only when he says so)
 - Inside a wave the approved document is his word: merge when every condition of "Merge automático" in
   `executar-onda` holds, and leave the issue in In Review.
-- If `main` moved, rebase, resolve, rerun the gate, warn, `--force-with-lease`.
+- If `main` moved, rebase, resolve, rerun the local gate, wait for CI, warn, `--force-with-lease`.
 - `gh pr merge --squash --delete-branch`.
 - No deploy step until the infra issues land. When they do, deploy is its own step and only on his
   word, like the merge.

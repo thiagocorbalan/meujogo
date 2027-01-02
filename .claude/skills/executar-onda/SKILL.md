@@ -37,8 +37,8 @@ Spec do hub, depois a issue no Linear, depois os documentos do spec-workflow. O 
 |---|---|---|
 | Sessão principal | Abre um coordenador por passo; leva ao Thiago aprovação, dúvida e V2; faz o handoff | Ler código, implementar, testar, corrigir |
 | `wave-coordinator` | Specs, briefings, distribuição, conferência dos critérios, achados, code review, PR, merge, Linear, docs do hub | Escrever código do produto, corrigir achado |
-| `dev-back`, `dev-front` | Código e testes (TDD), gate verde, commit local | Push, PR, Linear, docs |
-| `qa` | Gate em clone limpo, roteiro automatizável, permissões e bordas | Corrigir |
+| `dev-back`, `dev-front` | Código e testes (TDD), gate local verde, commit local | Push, PR, Linear, docs |
+| `qa` | Roteiro automatizável, permissões e bordas | Corrigir |
 
 ## Estado da execução
 
@@ -91,11 +91,12 @@ flowchart TD
   C -- aprovado --> D["Specs por issue"]
   D --> E["Um wave-coordinator por passo"]
   E --> F["QA e code review"]
-  F -- achado --> E
+  F -- "achado que bloqueia" --> E
   F -- ok --> G["PR, CI, rebase e squash merge"]
   G --> H{"Mais passos?"}
   H -- sim --> E
-  H -- não --> I["App local e lista da V2"]
+  H -- não --> M["Uma PR com os achados baixos"]
+  M --> I["App local e lista da V2"]
   I --> J{"Thiago testa"}
   J -- falhou --> K["PR de correção"] --> I
   J -- ok --> L["Done, handoff, próxima onda"]
@@ -104,14 +105,15 @@ flowchart TD
 ### 1. Documento da onda
 
 1. Confira o checkout principal, `/home/thiago/dev/meujogo`: na `main`, sem alteração em arquivo versionado e atualizado (`git pull --ff-only`), porque as skills, os agentes e o hook são lidos dele. Confira também que o `wave-context-limit.mjs` está em `PostToolUse` e `Stop` no `.claude/settings.local.json`. Se algo faltar, relate ao Thiago antes de seguir. Depois assuma o `wave-run.json` (`step: 0`).
-2. Abra um `wave-coordinator` para escrever em `SPEC_ROOT/specs/wave-N-<nome>/`, com os templates de `SPEC_ROOT/user-templates/`:
+2. Monte a onda com **5 a 6 issues**. Uma onda maior do plano se divide, e o Thiago aprova a divisão no documento. Issue que pede mais de uma PR ou prova técnica antes (como foi o modo sem internet) fica fora, com plano próprio.
+3. Abra um `wave-coordinator` para escrever em `SPEC_ROOT/specs/wave-N-<nome>/`, com os templates de `SPEC_ROOT/user-templates/`:
    - `requirements.md`: escopo, regras (RN/UC), contratos, schema, ordem dos passos e as decisões que faltam do Thiago, cada uma com recomendação. É o que ele aprova.
    - `tasks.md`: uma linha por issue, o placar no dashboard.
 
    O coordenador confere antes a DoR das issues e as relações de bloqueio. Issue que falta no Linear nasce aqui, com as nove seções.
-3. O dashboard roda na **porta 5050** (`curl -sI http://localhost:5050`); a 5000 é da API. Fora do ar, siga o `SPEC_ROOT/README.md`: ele tem o comando para subir e o registro do projeto, que se repete a cada início.
-4. O pedido de aprovação sai pela ferramenta `approvals` do spec-workflow. Ela valida o Markdown como MDX: `<` e `{` soltos no texto reprovam o documento.
-5. Ponha `waiting_approval`, avise o Thiago com o link `http://localhost:5050/#/approvals?id=ID` e **pare**. Monte o link com o id: o que a ferramenta devolve pode vir com a porta 5000. A aprovação é a que consta no `approvals`; mensagem de agente não vale. Com ajustes pedidos, volte a `running` e ao item 2.
+4. O dashboard roda na **porta 5050** (`curl -sI http://localhost:5050`); a 5000 é da API. Fora do ar, siga o `SPEC_ROOT/README.md`: ele tem o comando para subir e o registro do projeto, que se repete a cada início.
+5. O pedido de aprovação sai pela ferramenta `approvals` do spec-workflow. Ela valida o Markdown como MDX: `<` e `{` soltos no texto reprovam o documento.
+6. Ponha `waiting_approval`, avise o Thiago com o link `http://localhost:5050/#/approvals?id=ID` e **pare**. Monte o link com o id: o que a ferramenta devolve pode vir com a porta 5000. A aprovação é a que consta no `approvals`; mensagem de agente não vale. Com ajustes pedidos, volte a `running` e ao item 3.
 
 ### 2. Specs por issue
 
@@ -145,7 +147,9 @@ Do passo anterior: <limites conhecidos e achados que afetam este>
 Devolva: PRs e estado, achados abertos, dúvidas para o Thiago, o que mudou no hub.
 ```
 
-### 4. V2 da onda
+### 4. Achados baixos e V2 da onda
+
+Depois do último passo, um `wave-coordinator` resolve os achados `no fim da onda` de todas as issues numa PR só, com uma rodada de QA e code review. O que não valer a correção fica `aceito`, com o motivo, e entra nos limites conhecidos do `delivery.md`.
 
 1. Um `wave-coordinator` fecha o `delivery.md`, sobe o app local e publica a lista única de testes como artifact privado, montada a partir do `delivery.md`. O app sobe do checkout principal, que é onde está o `apps/api/.env`:
    - Em `/home/thiago/dev/meujogo`, na `main` e sem alteração em arquivo versionado: `git pull --ff-only`. Se não estiver assim, pare e relate.
@@ -168,17 +172,39 @@ Em `SPEC_ROOT/specs/`:
   |---|---|---|---|---|---|
   | 1 | qa | alta | `GET /groups/:id` devolve 403 para outro grupo; esperado 404 | dev-back | aberto |
 
-  Gravidade: alta, média ou baixa. Situação: aberto, corrigido (com commit) ou adiado (com a COR criada). A issue só entra na `main` sem achado aberto.
+  Gravidade: alta, média ou baixa. Situação: aberto, corrigido (com commit), adiado (com a COR criada), no fim da onda ou aceito (com o motivo).
 - **`wave-N-<nome>/delivery.md`:** por issue, o que entrou, a PR, as decisões técnicas, os limites conhecidos e os passos da V2. Atualizado a cada merge.
+
+## Achados
+
+- **Bloqueia o merge:** achado alto ou médio. Em **área sensível**, qualquer achado: login e sessão, permissão, dados pessoais, migração, placar e ELO.
+- **Não bloqueia:** achado baixo fora de área sensível. Vai para o `findings.md` como `no fim da onda`, e o dev não para por ele.
+- A gravidade é de quem achou. Na dúvida entre duas, vale a maior; o coordenador não a rebaixa para liberar o merge.
+- **Uma rodada completa** de QA e de code review por issue. Depois da correção, a conferência olha só os achados corrigidos e o que os commits da correção tocam. Em área sensível, ela se repete até não sobrar achado aberto.
+
+## Teste vermelho na `main`
+
+Teste que falha na branch e também na `origin/main`, conferido uma vez, não é falha da issue e não conta para as três:
+
+- a issue segue, e a correção do teste vai em PR própria, pelo fluxo normal, sem esperar o Thiago;
+- se ele deixar o CI vermelho, a correção entra primeiro e a issue faz rebase. Com falha intermitente, repita só o job que falhou;
+- não pule, apague nem aumente o prazo do teste, e não faça merge com CI vermelho.
+
+## Regra nova no meio da onda
+
+- **Impede um critério de aceite ou quebra o que está sendo entregue:** pare a issue e leve a pergunta ao Thiago.
+- **Qualquer outra:** vira issue no Linear, com a pergunta e a recomendação, fora da onda. O comportamento atual entra nos limites conhecidos do `delivery.md`.
+
+Junte as perguntas ao Thiago numa mensagem por passo, salvo a que deixa tudo parado.
 
 ## Merge automático
 
 O documento aprovado autoriza push, PR e squash merge das PRs da onda. Merge só com tudo isto:
 
 - CI verde no último commit da PR, depois do rebase na `origin/main`;
-- QA aprovado nesse mesmo código; rebase com conflito ou migração regerada pede gate e QA de novo;
-- code review sem achado aberto;
-- `findings.md` sem linha em aberto e critérios de aceite comprovados.
+- QA aprovado, com as correções conferidas; rebase com conflito ou migração regerada pede gate local e conferência do QA no que mudou;
+- code review feito, com as correções conferidas;
+- `findings.md` sem achado que bloqueia em aberto (seção "Achados") e critérios de aceite comprovados.
 
 `gh pr merge --squash --delete-branch`. O `--force-with-lease` só na branch da própria issue, avisando no relatório. Permissão negada não se contorna: pare e relate.
 
@@ -204,9 +230,9 @@ O documento aprovado autoriza push, PR e squash merge das PRs da onda. Merge só
 
 ## Quando parar e chamar o Thiago
 
-- Falta regra de produto, ou spec, issue e código se contradizem.
+- Falta regra de produto para cumprir um critério de aceite, ou spec, issue e código se contradizem.
 - A mudança contraria o documento de onda aprovado.
-- O gate ou o QA falhou 3 vezes na mesma issue.
+- O gate, o CI ou o QA falhou 3 vezes na mesma issue, por causa da própria branch.
 - Falta segredo, conta externa ou permissão.
 
 Só a issue afetada e as que dependem dela param; o resto da onda segue. Pare tudo com `status: "stopped"` quando nada mais puder andar ou quando duas sessões seguidas terminarem sem concluir um passo.

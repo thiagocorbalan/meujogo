@@ -7,6 +7,7 @@ import { ConnectionStatus } from "@meujogo/ui/components/mj/connection-status"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQuery, type UseQueryResult } from "@tanstack/react-query"
 import { BehindModals } from "../../lib/behind-modals"
+import { SettledArea } from "../../lib/settled-area"
 import { useSettled } from "../../lib/use-settled"
 import type { ConnectionView } from "../connection/connection-view"
 import { useConnection } from "../connection/use-connection"
@@ -141,7 +142,9 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
           <DetailScreen title={TITLE} parentPath={gamePath}>
             <div className="flex flex-col gap-4">
               <ConnectionStatus {...connection.band} />
-              <LastMatchHero session={session} action={<AskToClose state={closing} isInHero />} />
+              <SettledArea content={connection.bandSize} onlyAfterChange>
+                <LastMatchHero session={session} action={<AskToClose state={closing} isInHero />} />
+              </SettledArea>
             </div>
           </DetailScreen>
         </BehindModals>
@@ -230,7 +233,7 @@ function BetweenMatches({
   const isBusy = isStarting || isFilling || queueRotation.isSaving || newTeam.isForming
   const hasUnsaved = isSwapped || queueRotation.leavingIds.length > 0 || newTeam.hasChosenVest
   const guard = useLeaveGuard(hasUnsaved)
-  const settled = useSettled([step, pair?.teamAId, pair?.teamBId, ...news.texts, connection.bandMessage].join())
+  const settled = useSettled([step, pair?.teamAId, pair?.teamBId, ...news.texts].join())
   const formRef = useRef<HTMLButtonElement>(null)
   const lastTeams = lastTeamsOf(session)
   const isPending = step === "queue_team" || step === "leaving"
@@ -259,50 +262,52 @@ function BetweenMatches({
       >
         <div className="flex flex-col gap-6">
           <ConnectionStatus {...connection.band} />
-          <NextMatchHero
-            session={session}
-            next={next}
-            blockedReason={blockedReasonOf(step, isAdmin)}
-            isStarting={isStarting}
-            isBusy={isBusy}
-            onStart={settled(choices.start)}
-          />
-          <ChangeNotice changes={news.texts} />
-          {failure && !choices.emptyGoal ? <SetupFailure error={failure} /> : null}
-          {isPending ? (
-            <QueueRotation
-              rotation={rotation}
-              teams={lastTeams}
-              isAdmin={isAdmin}
-              choices={queueRotation}
-              isBusy={isBusy}
-            />
-          ) : null}
-          {suggestion && pair ? (
-            <NextMatchup
+          <SettledArea content={connection.bandSize} onlyAfterChange className="flex flex-col gap-6">
+            <NextMatchHero
+              session={session}
               next={next}
-              suggestion={suggestion}
-              pair={pair}
-              isSwapped={isSwapped}
-              lastTeams={lastTeams}
-              changes={news.texts}
+              blockedReason={blockedReasonOf(step, isAdmin)}
+              isStarting={isStarting}
               isBusy={isBusy}
-              onPick={choices.pickTeam}
+              onStart={settled(choices.start)}
             />
-          ) : null}
-          <NextQueue next={next} isRotated={isRotated} isBusy={isBusy} formRef={formRef} onForm={newTeam.open} />
-          {pair ? <WaitingTeams next={next} pair={pair} /> : null}
-          <NextLineup
-            slug={slug}
-            session={session}
-            accountId={accountId}
-            pair={suggestion && pair}
-            isBusy={isBusy}
-            begin={choices.begin}
-            follow={choices.follow}
-            unsavedChangeRef={unsavedChangeRef}
-          />
-          <AskToClose state={closing} isBusy={isBusy} />
+            <ChangeNotice changes={news.texts} />
+            {failure && !choices.emptyGoal ? <SetupFailure error={failure} /> : null}
+            {isPending ? (
+              <QueueRotation
+                rotation={rotation}
+                teams={lastTeams}
+                isAdmin={isAdmin}
+                choices={queueRotation}
+                isBusy={isBusy}
+              />
+            ) : null}
+            {suggestion && pair ? (
+              <NextMatchup
+                next={next}
+                suggestion={suggestion}
+                pair={pair}
+                isSwapped={isSwapped}
+                lastTeams={lastTeams}
+                changes={news.texts}
+                isBusy={isBusy}
+                onPick={choices.pickTeam}
+              />
+            ) : null}
+            <NextQueue next={next} isRotated={isRotated} isBusy={isBusy} formRef={formRef} onForm={newTeam.open} />
+            {pair ? <WaitingTeams next={next} pair={pair} /> : null}
+            <NextLineup
+              slug={slug}
+              session={session}
+              accountId={accountId}
+              pair={suggestion && pair}
+              isBusy={isBusy}
+              begin={choices.begin}
+              follow={choices.follow}
+              unsavedChangeRef={unsavedChangeRef}
+            />
+            <AskToClose state={closing} isBusy={isBusy} />
+          </SettledArea>
         </div>
         <EmptyGoalSheet
           goal={choices.emptyGoal}

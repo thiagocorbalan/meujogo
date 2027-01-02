@@ -74,6 +74,24 @@ test("after the last match, closing is the action of the hero, also for the mode
   expect(question()).not.toBeNull()
 })
 
+test("after the last match, the band that shows up holds the tap on closing for an instant", async () => {
+  await open("admin", over, { plannedMatches: 1 })
+  // A question that closed in another test also holds the taps, and the clock starts over with each one.
+  await pass(5_000)
+  act(() => FakeEventSource.last.send("ready"))
+  act(() => FakeEventSource.last.fail())
+  expect(screen.getByRole("status", { name: "Conexão" }).textContent).toBe("Reconectando…")
+  const ask = async () => {
+    fireEvent.click(button("Encerrar a sessão"), { detail: 1 })
+    await wait()
+  }
+  await ask()
+  expect(question()).toBeNull()
+  await ask()
+
+  expect(question()).not.toBeNull()
+})
+
 test("between two matches it is an action in text, that leads to the result and to the reminder there", async () => {
   await open("admin", nextMatchOf())
   expect(document.querySelector('[data-slot="hero"]')?.textContent).not.toContain("Encerrar")

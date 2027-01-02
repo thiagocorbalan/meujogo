@@ -71,6 +71,25 @@ describe("without a connection", () => {
     expect(screen.getByRole("status", { name: "Conexão" }).textContent).toBe(SCORE_ONLY)
   })
 
+  test("the band holds the taps for an instant when its message takes more room", async () => {
+    auth.getSession.mockRejectedValue(OFFLINE)
+    const { queryClient } = await open()
+    const outboxes = outboxesOf(queryClient)
+    const match = { sessionId: session.id, matchId: "m1" }
+    act(() => outboxes.set(match, { count: 1, state: "held" }))
+    await wait()
+    act(() => outboxes.remove(match))
+    expect(screen.getByRole("status", { name: "Conexão" }).textContent).toBe(SCORE_ONLY)
+    const prepare = () => fireEvent.click(button("Preparar a partida 2"), { detail: 1 })
+    await pass(499)
+    prepare()
+    expect(navigation.push).not.toHaveBeenCalled()
+    await pass(1)
+    prepare()
+
+    expect(navigation.push).toHaveBeenCalledOnce()
+  })
+
   test("what a match still has to send holds the closing", async () => {
     const { queryClient } = await open()
     act(() => outboxesOf(queryClient).set({ sessionId: session.id, matchId: "m1" }, { count: 2, state: "held" }))

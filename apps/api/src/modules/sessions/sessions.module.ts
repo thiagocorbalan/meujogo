@@ -38,6 +38,7 @@ import { FinishMatch } from "./application/finish-match.js"
 import { FormTeam } from "./application/form-team.js"
 import { GetAttendance } from "./application/get-attendance.js"
 import { GetCurrentSession } from "./application/get-current-session.js"
+import { GetDayRanking } from "./application/get-day-ranking.js"
 import { GetMatch } from "./application/get-match.js"
 import { GetNextMatch } from "./application/get-next-match.js"
 import { GetSession } from "./application/get-session.js"
@@ -64,6 +65,10 @@ import {
   CLOSING_READER,
   type ClosingReader,
 } from "./application/ports/closing-reader.js"
+import {
+  DAY_RANKING_READER,
+  type DayRankingReader,
+} from "./application/ports/day-ranking-reader.js"
 import {
   DRAW_WRITER,
   type DrawWriter,
@@ -160,6 +165,7 @@ import { TellOpenGames } from "./application/tell-open-games.js"
 import { UndoEvent } from "./application/undo-event.js"
 import { DrizzleAccountAttendance } from "./infrastructure/drizzle-account-attendance.js"
 import { DrizzleAttendance } from "./infrastructure/drizzle-attendance.js"
+import { DrizzleDayRanking } from "./infrastructure/drizzle-day-ranking.js"
 import { DrizzleDrawSources } from "./infrastructure/drizzle-draw-sources.js"
 import { DrizzleDrawWriter } from "./infrastructure/drizzle-draw-writer.js"
 import { DrizzleGoalHistory } from "./infrastructure/drizzle-goal-history.js"
@@ -175,6 +181,7 @@ import { DrizzleSetup } from "./infrastructure/drizzle-setup.js"
 import { SessionTransactionRunner } from "./infrastructure/session-transaction-runner.js"
 import { AttendanceController } from "./presentation/attendance.controller.js"
 import { ClosingController } from "./presentation/closing.controller.js"
+import { DayRankingController } from "./presentation/day-ranking.controller.js"
 import { DrawController } from "./presentation/draw.controller.js"
 import { MatchCorrectionsController } from "./presentation/match-corrections.controller.js"
 import { MatchPresenter } from "./presentation/match-presenter.js"
@@ -301,6 +308,11 @@ const adapters: Provider[] = [
   { provide: SESSION_RESULT_READER, useExisting: DrizzleSessionResults },
   { provide: SESSION_RESULT_WRITER, useExisting: DrizzleSessionResults },
   { provide: CLOSING_READER, useExisting: DrizzleSessionResults },
+  {
+    provide: DAY_RANKING_READER,
+    inject: [DATABASE],
+    useFactory: (db: Database) => new DrizzleDayRanking(db),
+  },
 ]
 
 const useCases: Provider[] = [
@@ -443,6 +455,26 @@ const closingUseCases: Provider[] = [
         now,
         updates
       ),
+  },
+  {
+    provide: GetDayRanking,
+    inject: [
+      READ_SNAPSHOT,
+      SESSION_FINDER,
+      SESSION_RESULT_READER,
+      MATCH_READER,
+      DAY_RANKING_READER,
+      ROSTER_READER,
+    ],
+    useFactory: (
+      snapshot: ReadSnapshot,
+      sessions: SessionFinder,
+      results: SessionResultReader,
+      matches: MatchReader,
+      ranking: DayRankingReader,
+      rosters: RosterReader
+    ) =>
+      new GetDayRanking(snapshot, sessions, results, matches, ranking, rosters),
   },
 ]
 
@@ -1207,6 +1239,7 @@ const offeredToOtherModules: Provider[] = [
     RotationController,
     SubstitutionsController,
     ClosingController,
+    DayRankingController,
   ],
   providers: [
     SessionPresenter,

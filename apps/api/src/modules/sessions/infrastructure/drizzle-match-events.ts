@@ -103,6 +103,19 @@ const scoringSchema = z.object({
   teamId: z.string(),
 })
 
+export const EVENT_COLUMNS = {
+  clientEventId: matchEvent.clientEventId,
+  type: matchEvent.type,
+  minuteS: matchEvent.minuteS,
+  teamId: matchEvent.teamId,
+  playerId: matchEvent.playerId,
+  relatedPlayerId: matchEvent.relatedPlayerId,
+  payload: matchEvent.payload,
+  recordedBy: matchEvent.createdBy,
+  voidedAt: matchEvent.voidedAt,
+  voidedBy: matchEvent.voidedBy,
+}
+
 const RECORDED_BY_KEY = "match_event_created_by_user_id_fk"
 const VOIDED_BY_KEY = "match_event_voided_by_user_id_fk"
 
@@ -245,18 +258,7 @@ export class DrizzleMatchEvents implements MatchEventReader, MatchEventWriter {
 
   private select(ref: MatchRef) {
     return this.db
-      .select({
-        clientEventId: matchEvent.clientEventId,
-        type: matchEvent.type,
-        minuteS: matchEvent.minuteS,
-        teamId: matchEvent.teamId,
-        playerId: matchEvent.playerId,
-        relatedPlayerId: matchEvent.relatedPlayerId,
-        payload: matchEvent.payload,
-        recordedBy: matchEvent.createdBy,
-        voidedAt: matchEvent.voidedAt,
-        voidedBy: matchEvent.voidedBy,
-      })
+      .select(EVENT_COLUMNS)
       .from(matchEvent)
       .where(and(isInMatch(ref), inArray(matchEvent.type, [...READ_TYPES])))
       .orderBy(asc(matchEvent.createdAt), asc(matchEvent.id))
@@ -265,7 +267,7 @@ export class DrizzleMatchEvents implements MatchEventReader, MatchEventWriter {
 
 type EventRow = Awaited<ReturnType<DrizzleMatchEvents["select"]>>[number]
 
-function toEvent({ payload, voidedAt, ...row }: EventRow): StoredEvent {
+export function toEvent({ payload, voidedAt, ...row }: EventRow): StoredEvent {
   return eventSchema.parse({ ...payload, ...row, isVoided: voidedAt !== null })
 }
 

@@ -5,10 +5,12 @@ import { NOON, SessionsNight, TONIGHT } from "../../testing/sessions-night.js"
 import { CloseSession } from "./application/close-session.js"
 import { DescribeSession } from "./application/describe-session.js"
 import { GetCurrentSession } from "./application/get-current-session.js"
+import { GetDayRanking } from "./application/get-day-ranking.js"
 import { GetMatch } from "./application/get-match.js"
 import { GetSession } from "./application/get-session.js"
 import { PreviewClosing } from "./application/preview-closing.js"
 import type { CurrentSessionReader } from "./application/ports/current-session-reader.js"
+import type { DayRankingReader } from "./application/ports/day-ranking-reader.js"
 
 const session = { groupId: "racha", sessionId: TONIGHT }
 
@@ -47,6 +49,27 @@ it("reads the match in one snapshot, and the clock before it", async () => {
     "listEvents",
     "listMatches",
     "over",
+  ])
+})
+
+it("reads the ranking of the day in one snapshot, the stays and the events once each", async () => {
+  const { teamIds } = night.drawTeams()
+  await night.play(teamIds, teamIds[0])
+  await night.closeSession()
+  const store = log.noting(night.store)
+  const reader: DayRankingReader = {
+    listSessionStays: async () => [],
+    listSessionEvents: async () => new Map(),
+  }
+
+  await new GetDayRanking(
+    log.snapshot,
+    ...([store, store, store, log.noting(reader), store] as const)
+  ).execute(session)
+
+  expect(log.steps).toEqual([
+    ...["snapshot", "find", "findResult", "listMatches"],
+    ...["listSessionStays", "listSessionEvents", "read", "over"],
   ])
 })
 

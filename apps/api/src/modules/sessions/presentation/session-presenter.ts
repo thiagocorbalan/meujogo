@@ -1,8 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common"
 import {
   closingPreviewSchema,
+  dayRankingSchema,
   sessionSchema,
   type ClosingPreview,
+  type DayRanking,
   type Session as SessionResponse,
 } from "@meujogo/shared"
 import { IMAGE_STORE, type ImageStore } from "../../../kernel/image-store.js"
@@ -10,11 +12,13 @@ import {
   DescribeSession,
   type SessionDescription,
 } from "../application/describe-session.js"
+import type { DayRankingView } from "../application/get-day-ranking.js"
 import type { RosterPlayer } from "../application/ports/attendance-roster.js"
 import type { ClosingPreviewView } from "../application/preview-closing.js"
 import type { SessionRef } from "../application/session-ref.js"
 import type { Session } from "../domain/session.js"
 import { toClosingPreview, toResultResponse } from "./closing-response.js"
+import { toDayRanking } from "./day-ranking-response.js"
 import { toSessionMatch } from "./match-response.js"
 import { toPlayerResponse } from "./player-response.js"
 import { toSetupResponse } from "./setup-response.js"
@@ -71,6 +75,12 @@ export class SessionPresenter {
   presentClosing(preview: ClosingPreviewView, userId: string): ClosingPreview {
     return closingPreviewSchema.parse(
       toClosingPreview(preview, this.playerResponseFor(userId))
+    )
+  }
+
+  presentRanking(ranking: DayRankingView, userId: string): DayRanking {
+    return dayRankingSchema.parse(
+      toDayRanking(ranking, this.playerResponseFor(userId))
     )
   }
 

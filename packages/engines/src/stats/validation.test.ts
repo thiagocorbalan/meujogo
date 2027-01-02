@@ -46,7 +46,6 @@ describe("playerStats: malformed data", () => {
 
     expect(withEvents(goal({ playerId: "bia" }))).toThrow(RangeError)
     expect(withEvents(ownGoal({ playerId: "bia" }))).toThrow(RangeError)
-    expect(withEvents(goal(related))).toThrow(RangeError)
     expect(withEvents(missedPenalty({ result: "saved", ...related }))).toThrow(
       RangeError
     )

@@ -36,14 +36,16 @@ function assertEvents(
 ): void {
   const playerIds = new Set(stays.map(({ playerId }) => playerId))
   for (const event of events) {
-    const { clientEventId, teamId, minuteS, playerId, relatedPlayerId } = event
+    const { clientEventId, teamId, minuteS, playerId } = event
     if (teamId !== teamAId && teamId !== teamBId) {
       throw new RangeError(`${teamId} is not a team of match ${id}`)
     }
     if (minuteS !== null) {
       assertIntegerAtLeast(`minuteS of ${clientEventId}`, minuteS, 0)
     }
-    for (const person of [playerId, relatedPlayerId]) {
+    // Undoing a substitution may take the stay of who already has an assist.
+    const savedBy = event.type === "goal" ? null : event.relatedPlayerId
+    for (const person of [playerId, savedBy]) {
       if (person !== null && !playerIds.has(person)) {
         throw new RangeError(`${person} did not play match ${id}`)
       }

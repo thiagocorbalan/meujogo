@@ -4,7 +4,7 @@ import path from "node:path"
 import { cleanup, render, screen } from "@testing-library/react"
 import { compile } from "tailwindcss"
 import { afterEach, describe, expect, test } from "vitest"
-import { Tabs, TabsList, TabsTrigger } from "./tabs"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs"
 
 const STYLES = path.resolve(import.meta.dirname, "../../styles")
 const { resolve } = createRequire(import.meta.url)
@@ -64,4 +64,20 @@ describe("with the mouse over it", () => {
     expect(colorsOf("Ligada").color).toBe("var(--mj-ink)")
     expect(colorsOf("Desligada").color).toBe("var(--mj-ink)")
   })
+})
+
+test("the panel, which the keyboard reaches, shows the focus ring", () => {
+  render(
+    <Tabs defaultValue="on">
+      <TabsList>
+        <TabsTrigger value="on">Ligada</TabsTrigger>
+      </TabsList>
+      <TabsContent value="on">Texto</TabsContent>
+    </Tabs>
+  )
+
+  const panel = screen.getByRole("tabpanel")
+  expect(panel.tabIndex).toBe(0)
+  expect(panel.className).toContain("focus-visible:ring-3")
+  expect(panel.className).toContain("focus-visible:ring-ring")
 })

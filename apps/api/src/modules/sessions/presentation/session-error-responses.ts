@@ -95,7 +95,7 @@ export const SESSION_ERROR_RESPONSES: DomainErrorResponses = {
   },
   [new GoalkeepersLockedError().code]: {
     status: HttpStatus.CONFLICT,
-    message: "A 1ª partida já começou. Coletes e goleiros estão definidos.",
+    message: "A 1ª partida já começou. O preparo está definido.",
   },
   [new SingleMatchNeedsTwoTeamsError().code]: {
     status: HttpStatus.CONFLICT,

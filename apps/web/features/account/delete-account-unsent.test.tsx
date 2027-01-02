@@ -8,7 +8,7 @@ import { DeviceAccountContext, type DeviceAccount, type Unsent } from "../access
 import { leaveApp } from "../access/leave-app"
 import { SESSION } from "../group-shell/testing"
 import { refusal } from "../players/test-support"
-import { accountOf, answer, click, DELETE, lostAnswer, mustTransfer, openAccount, question, RACHA_GROUP } from "./test-support"
+import { ACCOUNT, accountOf, answer, click, DELETE, lostAnswer, mustTransfer, openAccount, question, RACHA_GROUP } from "./test-support"
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), back: vi.fn(), push: vi.fn() }))
 
@@ -24,7 +24,8 @@ const ONE_OR_MORE = `${ONE} Não deu para conferir se há outros.`
 const stay = vi.fn()
 const sendBeforeLeaving = vi.fn<DeviceAccount["sendBeforeLeaving"]>()
 const erase = vi.fn<DeviceAccount["erase"]>(() => Promise.resolve())
-const device: DeviceAccount = { holdNotices: vi.fn(() => stay), sendBeforeLeaving, forget: () => Promise.resolve(), erase }
+const forget = vi.fn<DeviceAccount["forget"]>(() => Promise.resolve())
+const device: DeviceAccount = { holdNotices: vi.fn(() => stay), sendBeforeLeaving, forget, erase }
 
 const left = (count: number, isKnown = true, refusals: Unsent["refusals"] = []) =>
   sendBeforeLeaving.mockResolvedValue({ count, isKnown, refusals })
@@ -215,14 +216,43 @@ describe("what the device has of the account", () => {
     expect(erase).not.toHaveBeenCalled()
   })
 
-  test("stays while a lost answer is not confirmed, and goes once the session is over", async () => {
-    const { api } = open()
+  /** A try whose answer never came, with the session still going on. */
+  async function loseAnswer() {
+    const page = open()
     await ask()
-    api.handlers[DELETE] = lostAnswer
+    page.api.handlers[DELETE] = lostAnswer
     answer("Excluir conta")
     await question().findByText(UNCONFIRMED)
+    return page
+  }
+
+  async function expectOnlyForgotten() {
+    await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
+    expect(forget.mock.calls).toEqual([[SESSION.user.id]])
     expect(erase).not.toHaveBeenCalled()
+  }
+
+  test("keeps what waits to be sent when the session is over after a lost answer", async () => {
+    await loseAnswer()
     getSession().mockResolvedValue({ data: null, error: null })
+    answer("Excluir conta")
+
+    await expectOnlyForgotten()
+  })
+
+  test("keeps it too when the person had given up, and asks again with the session over", async () => {
+    const { api } = await loseAnswer()
+    answer("Cancelar")
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    api.handlers[ACCOUNT] = () => refusal(401, "unauthenticated", "Entre para continuar.")
+    click("Excluir minha conta")
+
+    await expectOnlyForgotten()
+  })
+
+  test("is erased when another try gets the answer that the lost one did not", async () => {
+    const { api } = await loseAnswer()
+    api.handlers[DELETE] = () => new Response(null, { status: 204 })
     answer("Excluir conta")
 
     await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))

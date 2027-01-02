@@ -12,7 +12,7 @@ import { AccountChangedError } from "../../lib/account-errors"
 import { warnAccountChanged } from "../../lib/account-notice"
 import { confirmAccount, isAnotherSignedIn } from "../access/access-query"
 import { useDeviceAccount, type DeviceAccount, type Refusal, type Unsent } from "../access/device-account"
-import { forgetDeletedAccount, forgetSignedOutAccount } from "../access/sign-out"
+import { forgetAccount, forgetDeletedAccount, forgetSignedOutAccount } from "../access/sign-out"
 import { accountQuery, rereadAccount } from "./account-queries"
 
 const NOTHING_DELETED_TEXT = "Nenhuma conta foi excluída."
@@ -71,7 +71,7 @@ const DELETION_KEY = ["delete-account"]
 export function useAccountDeletion(accountId: string) {
   const queryClient = useQueryClient()
   const device = useDeviceAccount()
-  /** The answer of a try was lost, so a missing session tells that it worked. */
+  /** The answer of a try was lost. A missing session then may be because it worked, but it can also be over by itself. */
   const mayBeDeleted = useRef(false)
 
   /** The callbacks can be of a later render, with the account that signed in since then. */
@@ -84,7 +84,7 @@ export function useAccountDeletion(accountId: string) {
     } else if (isAnotherSignedIn(queryClient, sender)) {
       return
     } else if (isSessionOver(error)) {
-      if (mayBeDeleted.current) return forgetDeletedAccount(queryClient, device, sender)
+      if (mayBeDeleted.current) return forgetAccount(device, sender)
       toast.error(SESSION_OVER_TEXT)
       forgetSignedOutAccount(queryClient)
     } else {

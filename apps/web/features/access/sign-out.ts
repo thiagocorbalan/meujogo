@@ -54,14 +54,14 @@ async function leave({ client, accountId, device, leavesUnsent = false }: Signin
 }
 
 /** For a session that is already over: this browser keeps nothing of the account, except what it still has to send. */
-async function forgetAccount(device: DeviceAccount, accountId: string): Promise<void> {
+export async function forgetAccount(device: DeviceAccount, accountId: string): Promise<void> {
   clearStorage()
   // Leaving would interrupt it.
   await device.forget(accountId)
   leaveApp()
 }
 
-/** For an account that does not exist any more. Somebody else who signed in meanwhile stays in the app. */
+/** Only for an account that the API said it deleted. Somebody else who signed in meanwhile stays in the app. */
 export async function forgetDeletedAccount(client: QueryClient, device: DeviceAccount, accountId: string): Promise<void> {
   // Leaving would interrupt it.
   await device.erase(client, accountId)

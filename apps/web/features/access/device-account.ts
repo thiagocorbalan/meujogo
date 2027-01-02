@@ -21,7 +21,7 @@ export type DeviceAccount = {
   sendBeforeLeaving: (client: QueryClient, accountId: string) => Promise<Unsent>
   /** Nothing of the account opens on this device any more. What waits to be sent stays. */
   forget: (accountId: string) => Promise<void>
-  /** For an account that was deleted: nothing of it stays, not even what waits to be sent. Never rejects. */
+  /** Only once the API says that the account was deleted: nothing of it stays, not even what waits to be sent. Never rejects. */
   erase: (client: QueryClient, accountId: string) => Promise<void>
 }
 

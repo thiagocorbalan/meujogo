@@ -37,11 +37,11 @@ export class DrizzleChampionPhotos
     return sessions.flatMap(({ key }) => key ?? [])
   }
 
-  async isInUse(key: string): Promise<boolean> {
-    const count = await this.db.$count(
-      gameSession,
-      eq(gameSession.championPhotoKey, key)
-    )
-    return count > 0
+  async findKeyOf(sessionId: string): Promise<string | null | undefined> {
+    const [session] = await this.db
+      .select({ key: gameSession.championPhotoKey })
+      .from(gameSession)
+      .where(eq(gameSession.id, sessionId))
+    return session?.key
   }
 }

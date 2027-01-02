@@ -13,11 +13,14 @@ import path from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { PrivateDiskImageFiles } from "./private-disk-image-files.js"
 
-const OLD = `${"a".repeat(32)}.webp`
-const NEW = `${"b".repeat(32)}.webp`
-const LINK = `${"c".repeat(32)}.webp`
-const FOLDER = `${"d".repeat(32)}.webp`
+const OWNER = "0199a0a0-0000-7000-8000-000000000001"
+const keyOf = (digit: string) => `${OWNER}.${digit.repeat(32)}.webp`
+const OLD = keyOf("a")
+const NEW = keyOf("b")
+const LINK = keyOf("c")
+const FOLDER = keyOf("d")
 const CONTENT = new Uint8Array([1])
+const PUBLIC = `${"a".repeat(32)}.webp`
 const NOON = new Date("2027-01-02T12:00:00Z")
 
 let root: string
@@ -64,7 +67,7 @@ describe("PrivateDiskImageFiles", () => {
     await files.write(NEW, CONTENT)
     await savedAt(path.join(directory, OLD), "11:59:59")
     await savedAt(path.join(directory, NEW), "12:00:00")
-    for (const name of ["notes.txt", "A.webp", `${OLD}.bak`]) {
+    for (const name of ["notes.txt", PUBLIC, `${OLD}.bak`]) {
       await writeFile(path.join(directory, name), "")
       await savedAt(path.join(directory, name), "01:00:00")
     }
@@ -75,7 +78,9 @@ describe("PrivateDiskImageFiles", () => {
     await writeFile(publicImage, "")
     await savedAt(publicImage, "01:00:00")
 
-    await expect(files.listSavedBefore(NOON)).resolves.toEqual([OLD])
+    await expect(files.listSavedBefore(NOON)).resolves.toEqual([
+      { key: OLD, ownerId: OWNER },
+    ])
   })
 
   it("lists nothing before the first image", async () => {

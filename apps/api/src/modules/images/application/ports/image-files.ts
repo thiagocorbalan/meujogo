@@ -1,3 +1,5 @@
+import type { SavedPrivateImage } from "../../../../kernel/private-image-store.js"
+
 export const IMAGE_FILES = Symbol("ImageFiles")
 
 export interface ImageFiles {
@@ -8,6 +10,6 @@ export interface ImageFiles {
 }
 
 export interface PrivateImageFiles extends ImageFiles {
-  /** Only what has the name of an image key. */
-  listSavedBefore(instant: Date): Promise<string[]>
+  /** Only what has the name of a private key. */
+  listSavedBefore(instant: Date): Promise<SavedPrivateImage[]>
 }

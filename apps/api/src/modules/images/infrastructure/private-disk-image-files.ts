@@ -1,6 +1,7 @@
 import { chmod, mkdir, readdir, stat, writeFile } from "node:fs/promises"
+import type { SavedPrivateImage } from "../../../kernel/private-image-store.js"
 import type { PrivateImageFiles } from "../application/ports/image-files.js"
-import { isImageKey } from "../domain/image-key.js"
+import { ownerOfImage } from "../domain/image-key.js"
 import { DiskImageFiles, isMissingFile } from "./disk-image-files.js"
 
 const ONLY_OWNER_ENTERS = 0o700
@@ -16,25 +17,26 @@ export class PrivateDiskImageFiles
     // The mode of `mkdir` would also go to the parents, and not to a folder that exists.
     await chmod(this.directory, ONLY_OWNER_ENTERS)
     await writeFile(this.pathOf(key), content, {
-      ...{ flag: "wx", mode: ONLY_OWNER_READS },
+      flag: "wx",
+      mode: ONLY_OWNER_READS,
     })
   }
 
-  async listSavedBefore(instant: Date): Promise<string[]> {
-    const keys: string[] = []
-    for (const key of await this.listKeys()) {
+  async listSavedBefore(instant: Date): Promise<SavedPrivateImage[]> {
+    const images: SavedPrivateImage[] = []
+    for (const key of await this.listFiles()) {
+      const ownerId = ownerOfImage(key)
+      if (!ownerId) continue
       const savedAt = await this.savedAtOf(key)
-      if (savedAt && savedAt < instant) keys.push(key)
+      if (savedAt && savedAt < instant) images.push({ key, ownerId })
     }
-    return keys
+    return images
   }
 
-  private async listKeys(): Promise<string[]> {
+  private async listFiles(): Promise<string[]> {
     try {
       const entries = await readdir(this.directory, { withFileTypes: true })
-      return entries
-        .filter((entry) => entry.isFile() && isImageKey(entry.name))
-        .map(({ name }) => name)
+      return entries.filter((entry) => entry.isFile()).map(({ name }) => name)
     } catch (error) {
       if (isMissingFile(error)) return []
       throw error

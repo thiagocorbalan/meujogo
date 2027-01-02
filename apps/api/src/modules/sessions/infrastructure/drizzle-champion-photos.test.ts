@@ -45,3 +45,18 @@ it("lists the keys in use, without the sessions that have no photo", async () =>
     `where "game_session"."champion_photo_key" is not null`
   )
 })
+
+it.each([
+  [[["a.webp"]], "a.webp"],
+  [[[null]], null],
+  [[], undefined],
+])(
+  "tells a session without a photo from one it does not know: %j",
+  async (rows, key) => {
+    const { db } = databaseAnswering(() => rows)
+
+    await expect(
+      new DrizzleChampionPhotos(db).findKeyOf("session_1")
+    ).resolves.toBe(key)
+  }
+)

@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest"
 import { InvalidImageError } from "../../../kernel/image-errors.js"
+import { ownerOfImage } from "../domain/image-key.js"
 import type { PrivateImageFiles } from "./ports/image-files.js"
 import { PrivateImages } from "./private-images.js"
 
+const OWNER = "0199a0a0-0000-7000-8000-000000000001"
+const KEY = `${OWNER}.${"a".repeat(32)}.webp`
 const CONTENT = new Uint8Array([1, 2])
 
 function open(change: Partial<PrivateImageFiles> = {}) {
@@ -12,7 +15,7 @@ function open(change: Partial<PrivateImageFiles> = {}) {
     write: async (key, content) => void saved.set(key, content),
     read: async (key) => saved.get(key) ?? null,
     remove: async (key) => void saved.delete(key),
-    listSavedBefore: async () => [...saved.keys()],
+    listSavedBefore: async () => [],
     ...change,
   }
   const processor = {
@@ -32,9 +35,9 @@ describe("PrivateImages (RN-242)", () => {
   it("saves the processed content under a new key, reads it and deletes it", async () => {
     const { images, saved } = open()
 
-    const key = await images.save(CONTENT)
+    const key = await images.save(OWNER, CONTENT)
 
-    expect(await images.save(CONTENT)).not.toBe(key)
+    expect(await images.save(OWNER, CONTENT)).not.toBe(key)
     expect(await images.read(key)).toEqual(new Uint8Array([2, 4]))
     expect(await images.delete(key)).toBe(true)
     expect(await images.read(key)).toBeNull()
@@ -44,7 +47,7 @@ describe("PrivateImages (RN-242)", () => {
   it("saves nothing when the content is not an image", async () => {
     const { images, saved } = open()
 
-    await expect(images.save(new Uint8Array())).rejects.toThrow(
+    await expect(images.save(OWNER, new Uint8Array())).rejects.toThrow(
       InvalidImageError
     )
     expect(saved.size).toBe(0)
@@ -60,7 +63,7 @@ describe("PrivateImages (RN-242)", () => {
       remove: async (key) => void partial.delete(key),
     })
 
-    await expect(images.save(CONTENT)).rejects.toThrow("EACCES")
+    await expect(images.save(OWNER, CONTENT)).rejects.toThrow("EACCES")
     expect(partial.size).toBe(0)
   })
 
@@ -69,8 +72,32 @@ describe("PrivateImages (RN-242)", () => {
       remove: (key) => Promise.reject(refusal(key)),
     })
 
-    expect(await images.delete("abc.webp")).toBe(false)
+    expect(await images.delete(KEY)).toBe(false)
 
     expect(warnings).toEqual(["A private image was not deleted: EACCES"])
   })
+
+  it("saves each image under its owner", async () => {
+    const { images } = open()
+
+    expect(ownerOfImage(await images.save(OWNER, CONTENT))).toBe(OWNER)
+  })
+
+  it.each(["", "../secret", `../${KEY}`, `${"a".repeat(32)}.webp`])(
+    "touches no file with the key %j",
+    async (key) => {
+      const touched: string[] = []
+      const { images } = open({
+        read: async (name) => {
+          touched.push(name)
+          return CONTENT
+        },
+        remove: async (name) => void touched.push(name),
+      })
+
+      await expect(images.read(key)).resolves.toBeNull()
+      await expect(images.delete(key)).resolves.toBe(false)
+      expect(touched).toEqual([])
+    }
+  )
 })

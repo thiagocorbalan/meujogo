@@ -28,9 +28,14 @@ export class PhotoSweepTimer {
 
   private async run(): Promise<void> {
     try {
-      const deleted = await this.sweep.execute()
+      const { deleted, unknown } = await this.sweep.execute()
       if (deleted > 0) {
         this.log.log(`Lost champion photos deleted: ${String(deleted)}`)
+      }
+      if (unknown > 0) {
+        this.log.warn(
+          `Champion photos of unknown sessions kept: ${String(unknown)}`
+        )
       }
     } catch (error) {
       // The message of a driver error has the params of the query, and so the key.

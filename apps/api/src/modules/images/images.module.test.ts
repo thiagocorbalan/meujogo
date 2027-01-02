@@ -51,7 +51,10 @@ it.each([
     create: { width: 8, height: 8, channels: 3, background: "#2E0B57" },
   })
 
-  const key = await images.save(await photo.png().toBuffer())
+  const key = await images.save(
+    "0199a0a0-0000-7000-8000-000000000001",
+    await photo.png().toBuffer()
+  )
 
   expect(await readdir(path.join(root, expected))).toEqual([key])
 })

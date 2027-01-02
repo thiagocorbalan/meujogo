@@ -1,15 +1,7 @@
 import type { TestingModule } from "@nestjs/testing"
 import { eq, sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/node-postgres/migrator"
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest"
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { DatabaseTransactions } from "../../db/database-transactions.js"
 import type { Database } from "../../db/database.js"
 import { gameSession, sessionStanding } from "../../db/schema/index.js"
@@ -30,25 +22,28 @@ import { DeleteChampionPhoto } from "./application/delete-champion-photo.js"
 import {
   CHAMPION_PHOTO_KEYS,
   CHAMPION_PHOTO_READER,
+  type ChampionPhotoKeys,
 } from "./application/ports/champion-photo-store.js"
 import { SweepChampionPhotos } from "./application/sweep-champion-photos.js"
+import { DrizzleChampionPhotos } from "./infrastructure/drizzle-champion-photos.js"
 
 const PHOTO = new Uint8Array([1])
 
 describe.skipIf(!SERVER_URL)("the photo of the champion in Postgres", () => {
-  const files = new Set<string>()
+  /** The session of each file. */
+  const files = new Map<string, string>()
   const images = {
-    save: async () => {
+    save: async (ownerId: string) => {
       const key = `photo-${String(++saved)}`
-      files.add(key)
+      files.set(key, ownerId)
       return key
     },
     delete: async (key: string) => files.delete(key),
-    listSavedBefore: async () => [...files],
+    listSavedBefore: async () =>
+      [...files].map(([key, ownerId]) => ({ key, ownerId })),
   }
   let saved = 0
   let database: TestDatabase
-  let transactions: DatabaseTransactions
   let db: Database
   let moduleRef: TestingModule
   let group: Group
@@ -57,7 +52,7 @@ describe.skipIf(!SERVER_URL)("the photo of the champion in Postgres", () => {
   beforeAll(async () => {
     database = await createDatabase()
     await migrate(database.pooled, { migrationsFolder: MIGRATIONS })
-    transactions = new DatabaseTransactions(database.pooled)
+    const transactions = new DatabaseTransactions(database.pooled)
     db = transactions.database
     moduleRef = await openModule(transactions, images)
   })
@@ -89,7 +84,7 @@ describe.skipIf(!SERVER_URL)("the photo of the champion in Postgres", () => {
 
     await Promise.all([change(), change(), change()])
 
-    expect([...files]).toEqual([await savedKey()])
+    expect([...files.keys()]).toEqual([await savedKey()])
   })
 
   it("leaves no lost file when a change and a delete meet", async () => {
@@ -98,7 +93,7 @@ describe.skipIf(!SERVER_URL)("the photo of the champion in Postgres", () => {
     await Promise.all([change(), remove()])
 
     const key = await savedKey()
-    expect([...files]).toEqual(key ? [key] : [])
+    expect([...files.keys()]).toEqual(key ? [key] : [])
   })
 
   it("keeps the old photo when the database refuses the new one", async () => {
@@ -114,38 +109,33 @@ describe.skipIf(!SERVER_URL)("the photo of the champion in Postgres", () => {
     }
 
     expect(await savedKey()).toBe(key)
-    expect([...files]).toEqual([key])
+    expect([...files.keys()]).toEqual([key])
   })
 
-  it("sweeps what no session has, and keeps the photos of every group", async () => {
+  it("sweeps the same folder from two databases, each one only what it knows", async () => {
     await change()
-    const other = await new Group(db).save()
-    const otherSession = await other.session("closed")
-    await change({ groupId: other.groupId, sessionId: otherSession })
-    const used = [...files]
-    files.add("lost")
-    const keys = moduleRef.get(CHAMPION_PHOTO_KEYS)
+    const other = await createDatabase()
+    try {
+      await migrate(other.pooled, { migrationsFolder: MIGRATIONS })
+      const otherGroup = await new Group(other.pooled).save()
+      const otherSession = await otherGroup.session("closed")
+      const kept = [...files]
+      files.set("lost here", ref.sessionId)
+      files.set("lost there", otherSession)
+      const sweep = (keys: ChampionPhotoKeys) =>
+        new SweepChampionPhotos(images, keys, () => new Date()).execute()
 
-    const deleted = await new SweepChampionPhotos(
-      ...([images, keys, () => new Date()] as const)
-    ).execute()
-
-    expect(deleted).toBe(1)
-    expect([...files]).toEqual(used)
-  })
-
-  it("keeps the new file when the connection falls after the commit", async () => {
-    await change()
-    // The commit happens, and then its answer is lost.
-    const run = transactions.run.bind(transactions)
-    vi.spyOn(transactions, "run").mockImplementationOnce(async (work) => {
-      await run(work)
-      throw new Error("Connection terminated unexpectedly")
-    })
-
-    await expect(change()).rejects.toThrow("Connection terminated")
-
-    expect(files).toContain(await savedKey())
+      await expect(sweep(moduleRef.get(CHAMPION_PHOTO_KEYS))).resolves.toEqual({
+        ...{ deleted: 1, unknown: 1 },
+      })
+      expect([...files.keys()]).toContain("lost there")
+      await expect(
+        sweep(new DrizzleChampionPhotos(other.pooled))
+      ).resolves.toEqual({ deleted: 1, unknown: 1 })
+      expect([...files]).toEqual(kept)
+    } finally {
+      await other.drop()
+    }
   })
 
   it("does not reach the session of another group", async () => {

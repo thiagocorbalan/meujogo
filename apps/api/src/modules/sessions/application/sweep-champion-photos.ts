@@ -4,7 +4,13 @@ import type { ChampionPhotoKeys } from "./ports/champion-photo-store.js"
 /** More than any change takes between saving the file and committing its key. */
 const MIN_AGE_MS = 60 * 60 * 1000
 
-/** Deletes the files that a failure left behind, and that no session has. */
+export interface Sweep {
+  readonly deleted: number
+  /** Left alone: this database does not know their sessions, and another one may. */
+  readonly unknown: number
+}
+
+/** Deletes the files that a failure left behind: their session exists and has another photo, or none. */
 export class SweepChampionPhotos {
   constructor(
     private readonly images: Pick<
@@ -15,18 +21,20 @@ export class SweepChampionPhotos {
     private readonly now: () => Date
   ) {}
 
-  /** Answers how many it deleted. */
-  async execute(): Promise<number> {
+  async execute(): Promise<Sweep> {
     const limit = new Date(this.now().getTime() - MIN_AGE_MS)
     const saved = await this.images.listSavedBefore(limit)
-    if (saved.length === 0) return 0
+    const sweep = { deleted: 0, unknown: 0 }
+    if (saved.length === 0) return sweep
     // After the files: a key committed in between is already here.
     const inUse = new Set(await this.photos.listKeysInUse())
-    let deleted = 0
-    for (const key of saved.filter((file) => !inUse.has(file))) {
-      if (await this.photos.isInUse(key)) continue
-      if (await this.images.delete(key)) deleted += 1
+    for (const { key, ownerId } of saved.filter(({ key }) => !inUse.has(key))) {
+      const current = await this.photos.findKeyOf(ownerId)
+      if (current === undefined) sweep.unknown += 1
+      else if (current !== key && (await this.images.delete(key))) {
+        sweep.deleted += 1
+      }
     }
-    return deleted
+    return sweep
   }
 }

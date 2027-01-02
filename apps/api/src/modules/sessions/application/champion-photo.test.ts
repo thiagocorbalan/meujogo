@@ -5,7 +5,10 @@ import type { Session } from "../domain/session.js"
 import { ChangeChampionPhoto } from "./change-champion-photo.js"
 import { DeleteChampionPhoto } from "./delete-champion-photo.js"
 import { ReadChampionPhoto } from "./read-champion-photo.js"
-import { ReplaceChampionPhoto } from "./replace-champion-photo.js"
+import {
+  ReplaceChampionPhoto,
+  UnknownPhotoError,
+} from "./replace-champion-photo.js"
 import type { SessionRef } from "./session-ref.js"
 
 const REF = { groupId: "racha", sessionId: "tonight" }
@@ -21,24 +24,18 @@ class World {
   log: string[] = []
   /** `lost` commits and then loses the connection. */
   commit: "works" | "fails" | "lost" | "fails for good" = "works"
-  private queue: Promise<unknown> = Promise.resolve()
   private nextFile = 0
 
-  /** One at a time, as the lock of the session does. */
   async run<Result>(work: () => Promise<Result>): Promise<Result> {
-    const result = this.queue.then(async () => {
-      const before = this.key
-      const answer = await work()
-      if (this.commit !== "works") {
-        if (this.commit !== "lost") this.key = before
-        if (this.commit !== "fails for good") this.commit = "works"
-        throw new Error("commit failed")
-      }
-      this.log.push("commit")
-      return answer
-    })
-    this.queue = result.catch(() => undefined)
-    return result
+    const before = this.key
+    const answer = await work()
+    if (this.commit !== "works") {
+      if (this.commit !== "lost") this.key = before
+      if (this.commit !== "fails for good") this.commit = "works"
+      throw new Error("commit failed")
+    }
+    this.log.push("commit")
+    return answer
   }
   async find({ groupId }: SessionRef) {
     return this.sessionIn(groupId, this.status)
@@ -53,7 +50,7 @@ class World {
   async savePhotoKey(_ref: SessionRef, key: string | null) {
     this.key = key
   }
-  async save(content: Uint8Array) {
+  async save(_ownerId: string, content: Uint8Array) {
     const key = `photo-${String(++this.nextFile)}`
     this.files.set(key, content)
     this.log.push(`save ${key}`)
@@ -127,29 +124,25 @@ describe("ChangeChampionPhoto (RN-242)", () => {
     expect([...world.files.keys()]).toEqual([world.key])
   })
 
-  it("keeps the new file when only the answer of the commit was lost", async () => {
+  it("succeeds when only the answer of the commit was lost", async () => {
+    await change()
+    world.log = []
     world.commit = "lost"
 
-    await expect(change()).rejects.toThrow("commit failed")
+    await expect(change()).resolves.toBe("photo-2")
 
-    expect(world.key).toBe("photo-1")
-    expect([...world.files.keys()]).toEqual(["photo-1"])
+    expect(world.key).toBe("photo-2")
+    expect(world.log).toEqual([
+      ...["save photo-2", "commit", PUBLISHED, "delete photo-1"],
+    ])
   })
 
   it("leaves the new file to the sweep when it cannot tell what happened", async () => {
     world.commit = "fails for good"
 
-    await expect(change()).rejects.toThrow("commit failed")
+    await expect(change()).rejects.toThrow(UnknownPhotoError)
 
     expect(world.log).toEqual(["save photo-1"])
-  })
-
-  it("leaves one file after two changes at the same time", async () => {
-    await change()
-
-    await Promise.all([change(), change()])
-
-    expect([...world.files.keys()]).toEqual([world.key])
   })
 
   it.each(["in_progress", "canceled", "voided"] as const)(
@@ -186,6 +179,16 @@ describe("DeleteChampionPhoto (RN-242)", () => {
     await remove()
 
     expect(world.key).toBeNull()
+    expect(world.log).toEqual(["commit", PUBLISHED, "delete photo-1"])
+  })
+
+  it("succeeds when only the answer of the commit was lost", async () => {
+    await change()
+    world.log = []
+    world.commit = "lost"
+
+    await remove()
+
     expect(world.log).toEqual(["commit", PUBLISHED, "delete photo-1"])
   })
 

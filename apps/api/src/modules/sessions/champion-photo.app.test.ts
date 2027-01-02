@@ -69,13 +69,13 @@ const store = {
     store.key = key
   },
   listKeysInUse: async () => (store.key ? [store.key] : []),
-  isInUse: async (key: string) => key === store.key,
+  findKeyOf: async () => store.key,
   publish: () => {
     store.published += 1
   },
 }
 
-const LOST = `${"a".repeat(32)}.webp`
+const LOST = `${SESSION_ID}.${"a".repeat(32)}.webp`
 
 /** The same lost key in both folders, and a file that is no image. */
 async function leaveOldFiles() {

@@ -1,7 +1,7 @@
 import { Global, Logger, Module, type Provider } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
 import path from "node:path"
-import type { Env } from "../../config/env.js"
+import { API_ROOT, type Env } from "../../config/env.js"
 import { IMAGE_STORE, MAX_IMAGES_IN_FLIGHT } from "../../kernel/image-store.js"
 import { PRIVATE_IMAGE_STORE } from "../../kernel/private-image-store.js"
 import {
@@ -24,8 +24,6 @@ import {
   SharpWholeImage,
 } from "./infrastructure/sharp-images.js"
 import { UploadsController } from "./presentation/uploads.controller.js"
-
-const API_ROOT = path.resolve(import.meta.dirname, "../../..")
 
 /** Falls back to a folder of the other one, whose keys never have a `/`. */
 function privateDirectoryOf(config: ConfigService<Env, true>): string {

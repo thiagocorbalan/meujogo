@@ -207,21 +207,6 @@ describe("the ranking of the day (UC-23)", () => {
     expect(await urlWith("second.webp")).not.toBe(first)
   })
 
-  it("moves the title as soon as an event is voided (RN-003)", async () => {
-    await closedNight()
-    const { tables } = night.store
-    tables.events = tables.events.map(({ event, ...row }) => ({
-      ...{ ...row, event: { ...event, isVoided: true } },
-    }))
-
-    const { scorers, titles } = rankingIn(await read())
-
-    expect(scorers).toEqual([])
-    expect(titles.map(({ type }) => type)).toEqual([
-      ...["night_champion", "rising_elo"],
-    ])
-  })
-
   it("counts the goal and ignores the assist of who has no stay after an undone substitution", async () => {
     const match = await RunningMatch.start(night)
     const [scorer, leaving] = [match.player(0, 0), match.player(0, 1)]

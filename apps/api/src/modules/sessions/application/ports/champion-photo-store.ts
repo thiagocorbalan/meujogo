@@ -12,7 +12,8 @@ export const CHAMPION_PHOTO_KEYS = Symbol("ChampionPhotoKeys")
 /** Of every group: the folder of the photos is one for all. */
 export interface ChampionPhotoKeys {
   listKeysInUse(): Promise<string[]>
-  isInUse(key: string): Promise<boolean>
+  /** `undefined` when this database has no such session, `null` when it has no photo. */
+  findKeyOf(sessionId: string): Promise<string | null | undefined>
 }
 
 export const CHAMPION_PHOTO_WRITER = Symbol("ChampionPhotoWriter")

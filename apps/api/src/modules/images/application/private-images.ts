@@ -1,5 +1,8 @@
-import type { PrivateImageStore } from "../../../kernel/private-image-store.js"
-import { newImageKey } from "../domain/image-key.js"
+import type {
+  PrivateImageStore,
+  SavedPrivateImage,
+} from "../../../kernel/private-image-store.js"
+import { newPrivateImageKey, ownerOfImage } from "../domain/image-key.js"
 import type { PrivateImageFiles } from "./ports/image-files.js"
 import type { ImageProcessor } from "./ports/image-processor.js"
 import type { WarningLog } from "./ports/warning-log.js"
@@ -11,9 +14,9 @@ export class PrivateImages implements PrivateImageStore {
     private readonly log: WarningLog
   ) {}
 
-  async save(content: Uint8Array): Promise<string> {
+  async save(ownerId: string, content: Uint8Array): Promise<string> {
+    const key = newPrivateImageKey(ownerId)
     const image = await this.processor.process(content)
-    const key = newImageKey()
     try {
       await this.files.write(key, image)
     } catch (error) {
@@ -24,15 +27,17 @@ export class PrivateImages implements PrivateImageStore {
     return key
   }
 
-  read(key: string): Promise<Uint8Array | null> {
+  async read(key: string): Promise<Uint8Array | null> {
+    if (!ownerOfImage(key)) return null
     return this.files.read(key)
   }
 
-  listSavedBefore(instant: Date): Promise<string[]> {
+  listSavedBefore(instant: Date): Promise<SavedPrivateImage[]> {
     return this.files.listSavedBefore(instant)
   }
 
   async delete(key: string): Promise<boolean> {
+    if (!ownerOfImage(key)) return false
     try {
       await this.files.remove(key)
       return true

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import type { Sweep } from "../application/sweep-champion-photos.js"
 import { PhotoSweepTimer } from "./photo-sweep-timer.js"
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -11,7 +12,9 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function open(execute: () => Promise<number>) {
+const NOTHING = { deleted: 0, unknown: 0 }
+
+function open(execute: () => Promise<Sweep>) {
   const sweep = { execute: vi.fn(execute) }
   const lines: string[] = []
   const write = (line: string) => void lines.push(line)
@@ -20,7 +23,7 @@ function open(execute: () => Promise<number>) {
 }
 
 it("sweeps at the start and once a day, until it stops", async () => {
-  const { timer, sweep } = open(async () => 0)
+  const { timer, sweep } = open(async () => NOTHING)
 
   timer.start()
   expect(sweep.execute).toHaveBeenCalledTimes(1)
@@ -36,7 +39,7 @@ it("sweeps at the start and once a day, until it stops", async () => {
 
 it("does not keep the process alive", () => {
   const setTimer = vi.spyOn(globalThis, "setInterval")
-  const { timer } = open(async () => 0)
+  const { timer } = open(async () => NOTHING)
 
   timer.start()
 
@@ -45,15 +48,18 @@ it("does not keep the process alive", () => {
   timer.stop()
 })
 
-it("logs only how many it deleted, and nothing when there was none", async () => {
-  const counts = [3, 0]
-  const { timer, lines } = open(async () => counts.shift() ?? 0)
+it("logs only how many it deleted and kept, and nothing when there was none", async () => {
+  const sweeps = [{ deleted: 3, unknown: 2 }, NOTHING]
+  const { timer, lines } = open(async () => sweeps.shift() ?? NOTHING)
 
   timer.start()
   await vi.advanceTimersByTimeAsync(DAY_MS)
   timer.stop()
 
-  expect(lines).toEqual(["Lost champion photos deleted: 3"])
+  expect(lines).toEqual([
+    "Lost champion photos deleted: 3",
+    "Champion photos of unknown sessions kept: 2",
+  ])
 })
 
 it("survives a failure, logs it without the key and tries again the next day", async () => {

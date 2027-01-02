@@ -4,8 +4,13 @@ import type { GoalkeeperMode } from "../goalkeepers/types.ts"
 import { groupTied, type Comparison } from "../standings/shared-positions.ts"
 import type { PlayerStats } from "../stats/types.ts"
 import { assertUniqueIds } from "../validation.ts"
-import { MIN_SHARE_OF_GOALKEEPER_MATCHES } from "./title-rules.ts"
+import {
+  MIN_NIGHTS_UNBEATEN,
+  MIN_SHARE_OF_GOALKEEPER_MATCHES,
+} from "./title-rules.ts"
 import type { NightTitle, TitleWinner } from "./types.ts"
+
+type NightRecord = Pick<PlayerStats, "playerId" | "losses">
 
 export interface NightTitlesInput {
   readonly goalkeeperMode: GoalkeeperMode
@@ -18,6 +23,8 @@ export interface NightTitlesInput {
     EloChange,
     "playerId" | "before" | "after"
   >[]
+  /** The last one first, each with everyone who played in it. */
+  readonly previousNights: readonly (readonly NightRecord[])[]
 }
 
 interface EloRise extends Pick<PlayerStats, "playerId" | "goals" | "assists"> {
@@ -32,6 +39,7 @@ export function nightTitles(night: NightTitlesInput): NightTitle[] {
     { type: "top_scorer", winners: mostOf("goals", night) },
     { type: "top_assister", winners: mostOf("assists", night) },
     { type: "best_goalkeeper", winners: bestGoalkeepersOf(night) },
+    { type: "unbeaten", winners: unbeatenOf(night) },
     { type: "rising_elo", winners: risingElosOf(night) },
   ]
   return titles
@@ -76,6 +84,23 @@ function bestGoalkeepersOf({
   ).map(({ playerId, goalsConceded }) => ({ playerId, value: goalsConceded }))
 }
 
+function unbeatenOf({
+  stats,
+  previousNights,
+}: NightTitlesInput): TitleWinner[] {
+  const nights = [stats, ...previousNights].map(
+    (night) => new Map(night.map(({ playerId, losses }) => [playerId, losses]))
+  )
+  return stats
+    .map(({ playerId }) => {
+      const played = nights.flatMap((losses) => losses.get(playerId) ?? [])
+      const lastDefeat = played.findIndex((losses) => losses > 0)
+      const value = lastDefeat === -1 ? played.length : lastDefeat
+      return { playerId, value }
+    })
+    .filter(({ value }) => value >= MIN_NIGHTS_UNBEATEN)
+}
+
 function risingElosOf({ stats, eloChanges }: NightTitlesInput): TitleWinner[] {
   const gains = new Map(
     eloChanges.map(({ playerId, before, after }) => [playerId, after - before])
@@ -107,15 +132,20 @@ function byId(one: TitleWinner, other: TitleWinner): number {
   return compareIds(one.playerId, other.playerId)
 }
 
+function idOf({ playerId }: NightRecord) {
+  return { id: playerId }
+}
+
 function assertNight({
   stats,
   championPlayerIds,
   eloChanges,
+  previousNights,
 }: NightTitlesInput): void {
-  assertUniqueIds(
-    "stats",
-    stats.map(({ playerId }) => ({ id: playerId }))
-  )
+  assertUniqueIds("stats", stats.map(idOf))
+  for (const night of previousNights) {
+    assertUniqueIds("previousNights", night.map(idOf))
+  }
   const played = new Set(stats.map(({ playerId }) => playerId))
   const named = eloChanges.map(({ playerId }) => playerId)
   for (const playerId of [...championPlayerIds, ...named]) {

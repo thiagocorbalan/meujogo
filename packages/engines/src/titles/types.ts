@@ -3,13 +3,14 @@ export type NightTitleType =
   | "top_scorer"
   | "top_assister"
   | "best_goalkeeper"
+  | "unbeaten"
   | "rising_elo"
 
 export interface TitleWinner {
   readonly playerId: string
   /**
-   * The position of a champion, the goals, the assists, the goals conceded, the ELO gained or
-   * the titles of a legend.
+   * The position of a champion, the goals, the assists, the goals conceded, the nights
+   * unbeaten, the ELO gained or the titles of a legend.
    */
   readonly value: number
 }

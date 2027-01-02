@@ -29,6 +29,7 @@ const PHOTO_URL =
 const titles = [
   { type: "night_champion", winners: [{ player, value: 1 }] },
   { type: "best_goalkeeper", winners: [{ player, value: 0 }] },
+  { type: "unbeaten", winners: [{ player, value: 2 }] },
 ]
 
 const ranking = {

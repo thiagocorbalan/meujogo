@@ -47,6 +47,7 @@ export const dayTitleTypeSchema = z.enum([
   "top_scorer",
   "top_assister",
   "best_goalkeeper",
+  "unbeaten",
   "rising_elo",
 ])
 
@@ -54,7 +55,8 @@ export const titleWinnerSchema = z.object({
   player: playerIdentitySchema,
   /**
    * The number on the plate, which may differ between who shares a title: the position of a
-   * champion, the goals, the assists, the goals conceded or the ELO gained.
+   * champion, the goals, the assists, the goals conceded, the nights in a row without a
+   * defeat or the ELO gained.
    */
   value: countSchema,
 })

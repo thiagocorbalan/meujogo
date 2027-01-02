@@ -1,4 +1,5 @@
 import { Global, Module, type INestApplication } from "@nestjs/common"
+import { ConfigService } from "@nestjs/config"
 import { APP_FILTER } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
 import { ThrottlerModule } from "@nestjs/throttler"
@@ -23,6 +24,7 @@ import { AUTHORIZE_GROUP_MEMBER } from "../../kernel/group-access.js"
 import { hasMinimumRole, type GroupRole } from "../../kernel/group-role.js"
 import { IMAGE_STORE } from "../../kernel/image-store.js"
 import { LIVE_UPDATES } from "../../kernel/live-updates.js"
+import { PRIVATE_IMAGE_STORE } from "../../kernel/private-image-store.js"
 import { READ_SNAPSHOT } from "../../kernel/read-snapshot.js"
 import {
   AFTER_COMMIT,
@@ -199,6 +201,11 @@ beforeEach(async () => {
     },
     { provide: AFTER_COMMIT, useValue: null },
     { provide: IMAGE_STORE, useValue: null },
+    { provide: PRIVATE_IMAGE_STORE, useValue: null },
+    {
+      provide: ConfigService,
+      useValue: new ConfigService({ BETTER_AUTH_URL: "https://api.test" }),
+    },
     { provide: VENUE_VESTS, useValue: null },
     { provide: LIVE_UPDATES, useValue: { publish: () => {} } },
     {

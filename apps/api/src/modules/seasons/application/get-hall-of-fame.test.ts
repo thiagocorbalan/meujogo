@@ -32,11 +32,19 @@ const snapshotOf = (playerId: string, isChampion: boolean): SeasonSnapshot => ({
   ...{ position: isChampion ? 1 : 3, positionWithGuests: 1 },
 })
 
+const sessionOn = (
+  id: string,
+  day: string,
+  championPhotoKey: string | null = null
+): ClosedSession => ({
+  ...{ id, startsAt: new Date(`${day}T23:00:00Z`), championPhotoKey },
+})
+
 class InMemoryHall {
   readonly log: string[] = []
   sessions: ClosedSession[] = [
-    { id: "s2", startsAt: new Date("2027-02-08T23:00:00Z") },
-    { id: "s1", startsAt: new Date("2027-02-01T23:00:00Z") },
+    sessionOn("s2", "2027-02-08", "s2.webp"),
+    sessionOn("s1", "2027-02-01"),
   ]
   teams = [teamOf("s1", "blue"), teamOf("s2", "red"), teamOf("s2", "green")]
   played: ChampionPlayer[] = [
@@ -104,6 +112,14 @@ describe("GetHallOfFame (UC-24)", () => {
     ).toEqual([
       ["s2", ["red", "bia"], ["green", "ana"]],
       ["s1", ["blue", "zeca", "ana"]],
+    ])
+  })
+
+  it("has the photo of each session that has one (RN-242)", async () => {
+    const { sessions } = await new InMemoryHall().read()
+
+    expect(sessions.map(({ championPhotoKey }) => championPhotoKey)).toEqual([
+      ...["s2.webp", null],
     ])
   })
 

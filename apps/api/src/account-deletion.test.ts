@@ -1,4 +1,5 @@
 import { Global, Module, type INestApplication } from "@nestjs/common"
+import { ConfigService } from "@nestjs/config"
 import { APP_FILTER } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
 import { ThrottlerModule } from "@nestjs/throttler"
@@ -13,6 +14,7 @@ import { FORGET_SESSION } from "./kernel/forget-session.js"
 import { AUTHORIZE_GROUP_MEMBER } from "./kernel/group-access.js"
 import { IMAGE_STORE } from "./kernel/image-store.js"
 import { LIVE_UPDATES } from "./kernel/live-updates.js"
+import { PRIVATE_IMAGE_STORE } from "./kernel/private-image-store.js"
 import { READ_SNAPSHOT } from "./kernel/read-snapshot.js"
 import {
   AFTER_COMMIT,
@@ -52,6 +54,11 @@ async function start(answer: (text: string) => unknown[][]) {
     { provide: READ_SNAPSHOT, useValue: transactions },
     { provide: AFTER_COMMIT, useValue: transactions },
     { provide: IMAGE_STORE, useValue: {} },
+    { provide: PRIVATE_IMAGE_STORE, useValue: {} },
+    {
+      provide: ConfigService,
+      useValue: new ConfigService({ BETTER_AUTH_URL: "https://api.test" }),
+    },
     { provide: VENUE_VESTS, useValue: {} },
     { provide: AUTHORIZE_GROUP_MEMBER, useValue: {} },
     { provide: FORGET_SESSION, useValue: { execute: async () => [] } },

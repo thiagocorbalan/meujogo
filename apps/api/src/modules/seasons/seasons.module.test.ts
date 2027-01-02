@@ -21,6 +21,10 @@ import {
 } from "../../kernel/domain-error.js"
 import { AUTHORIZE_GROUP_MEMBER } from "../../kernel/group-access.js"
 import { hasMinimumRole, type GroupRole } from "../../kernel/group-role.js"
+import {
+  CHAMPION_PHOTO_URLS,
+  type ChampionPhoto,
+} from "../../kernel/champion-photo-urls.js"
 import { IMAGE_STORE } from "../../kernel/image-store.js"
 import { READ_SNAPSHOT } from "../../kernel/read-snapshot.js"
 import { TRANSACTION_RUNNER } from "../../kernel/transaction-runner.js"
@@ -96,6 +100,7 @@ const HALL: HallOfFameView = {
   sessions: [
     {
       ...{ id: SESSION_ID, startsAt: new Date("2026-07-15T22:00:00Z") },
+      championPhotoKey: "secret.webp",
       champions: [
         {
           team: { ...TEAM, sessionId: SESSION_ID },
@@ -137,6 +142,13 @@ beforeAll(async () => {
     {
       provide: IMAGE_STORE,
       useValue: { urlOf: (key: string) => `https://api.test/uploads/${key}` },
+    },
+    {
+      provide: CHAMPION_PHOTO_URLS,
+      useValue: {
+        urlOf: ({ slug, sessionId }: ChampionPhoto) =>
+          `https://api.test/${slug}/${sessionId}/photo`,
+      },
     },
     {
       provide: AUTHENTICATE_REQUEST,
@@ -331,7 +343,7 @@ describe("the Hall of Fame (UC-24)", () => {
       sessions: [
         {
           ...{ id: SESSION_ID, startsAt: "2026-07-15T22:00:00.000Z" },
-          ...{ championPhotoUrl: null },
+          championPhotoUrl: `https://api.test/racha/${SESSION_ID}/photo`,
           champions: [
             {
               team: TEAM,
@@ -344,6 +356,7 @@ describe("the Hall of Fame (UC-24)", () => {
         },
       ],
     })
+    expect(JSON.stringify(body)).not.toContain("secret")
   })
 
   it("asks for the season of the address, or for none", async () => {

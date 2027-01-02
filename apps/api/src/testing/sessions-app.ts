@@ -1,4 +1,5 @@
 import { Global, Module, type INestApplication } from "@nestjs/common"
+import { ConfigService } from "@nestjs/config"
 import { APP_FILTER } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
 import { ThrottlerModule } from "@nestjs/throttler"
@@ -16,6 +17,7 @@ import { AUTHORIZE_GROUP_MEMBER } from "../kernel/group-access.js"
 import { hasMinimumRole, type GroupRole } from "../kernel/group-role.js"
 import { IMAGE_STORE } from "../kernel/image-store.js"
 import { LIVE_UPDATES } from "../kernel/live-updates.js"
+import { PRIVATE_IMAGE_STORE } from "../kernel/private-image-store.js"
 import { READ_SNAPSHOT } from "../kernel/read-snapshot.js"
 import {
   AFTER_COMMIT,
@@ -26,6 +28,7 @@ import { AfterCommitLiveUpdates } from "../modules/live/infrastructure/after-com
 import { ACCOUNT_ATTENDANCE } from "../modules/sessions/application/ports/account-attendance.js"
 import { ROSTER_READER } from "../modules/sessions/application/ports/attendance-roster.js"
 import { ATTENDANCE_WRITER } from "../modules/sessions/application/ports/attendance-writer.js"
+import { CHAMPION_PHOTO_READER } from "../modules/sessions/application/ports/champion-photo-store.js"
 import { CLOSING_READER } from "../modules/sessions/application/ports/closing-reader.js"
 import { DRAW_WRITER } from "../modules/sessions/application/ports/draw-writer.js"
 import { GOAL_HISTORY } from "../modules/sessions/application/ports/goal-history.js"
@@ -100,6 +103,11 @@ export async function openSessionsApp(
     {
       provide: IMAGE_STORE,
       useValue: { urlOf: (key: string) => `https://api.test/uploads/${key}` },
+    },
+    { provide: PRIVATE_IMAGE_STORE, useValue: {} },
+    {
+      provide: ConfigService,
+      useValue: new ConfigService({ BETTER_AUTH_URL: "https://api.test" }),
     },
     {
       provide: AUTHENTICATE_REQUEST,
@@ -178,6 +186,7 @@ export async function openSessionsApp(
     SESSION_RESULT_READER,
     SESSION_RESULT_WRITER,
     CLOSING_READER,
+    CHAMPION_PHOTO_READER,
   ]) {
     builder.overrideProvider(port).useValue(store)
   }

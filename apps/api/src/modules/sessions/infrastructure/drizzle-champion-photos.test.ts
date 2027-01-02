@@ -1,0 +1,35 @@
+import { expect, it } from "vitest"
+import { databaseAnswering } from "../../../testing/fake-database.js"
+import { DrizzleChampionPhotos } from "./drizzle-champion-photos.js"
+
+const ref = { groupId: "group_1", sessionId: "session_1" }
+const OF_THE_SESSION = `where ("game_session"."group_id" = $%1 and "game_session"."id" = $%2)`
+const scopeFrom = (first: number) =>
+  OF_THE_SESSION.replace("%1", String(first)).replace("%2", String(first + 1))
+
+it.each([
+  [[["a.webp"]], "a.webp"],
+  [[[null]], null],
+  [[], null],
+])("finds the key in %j, only in the group", async (rows, key) => {
+  const { db, queries } = databaseAnswering(() => rows)
+
+  await expect(new DrizzleChampionPhotos(db).findPhotoKey(ref)).resolves.toBe(
+    key
+  )
+
+  expect(queries[0]?.params).toEqual(["group_1", "session_1"])
+  expect(queries[0]?.text).toContain(scopeFrom(1))
+})
+
+it.each(["a.webp", null])("saves %j, only in the group", async (key) => {
+  const { db, queries } = databaseAnswering(() => [])
+
+  await new DrizzleChampionPhotos(db).savePhotoKey(ref, key)
+
+  expect(queries).toHaveLength(1)
+  expect(queries[0]?.params).toEqual([
+    ...[key, expect.anything(), "group_1", "session_1"],
+  ])
+  expect(queries[0]?.text).toContain(scopeFrom(3))
+})

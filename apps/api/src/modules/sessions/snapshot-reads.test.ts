@@ -65,11 +65,11 @@ it("reads the ranking of the day in one snapshot, the stays, the pauses and the 
 
   await new GetDayRanking(
     log.snapshot,
-    ...([store, store, store, log.noting(reader), store] as const)
+    ...([store, store, store, log.noting(reader), store, store] as const)
   ).execute(session)
 
   expect(log.steps).toEqual([
-    ...["snapshot", "find", "findResult", "listMatches"],
+    ...["snapshot", "find", "findResult", "findPhotoKey", "listMatches"],
     ...["listSessionStays", "listSessionPauses", "listSessionEvents"],
     ...["read", "over"],
   ])

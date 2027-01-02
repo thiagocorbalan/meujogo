@@ -5,6 +5,7 @@ export const HALL_OF_FAME_READER = Symbol("HallOfFameReader")
 export interface ClosedSession {
   readonly id: string
   readonly startsAt: Date
+  readonly championPhotoKey: string | null
 }
 
 export interface ChampionTeam {

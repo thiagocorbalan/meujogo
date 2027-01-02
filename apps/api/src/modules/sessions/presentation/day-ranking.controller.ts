@@ -19,11 +19,11 @@ export class DayRankingController {
   @Get("ranking")
   @RequireGroupRole("player")
   async ranking(
-    @CurrentGroup() { groupId }: GroupAccess,
+    @CurrentGroup() { groupId, slug }: GroupAccess,
     @CurrentUser() { id: userId }: AuthenticatedUser,
     @Param("sessionId", UuidParamPipe) sessionId: string
   ): Promise<DayRanking> {
     const ranking = await this.getDayRanking.execute({ groupId, sessionId })
-    return this.presenter.presentRanking(ranking, userId)
+    return this.presenter.presentRanking(ranking, { userId, slug, sessionId })
   }
 }

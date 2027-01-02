@@ -185,6 +185,28 @@ describe("the ranking of the day (UC-23)", () => {
     ])
   })
 
+  it("has the address of the photo of the champion, which changes with it and hides the key (RN-242)", async () => {
+    await closedNight()
+    const urlWith = async (championPhotoKey: string) => {
+      const { tables } = night.store
+      tables.sessions = tables.sessions.map((session) => ({
+        ...{ ...session, championPhotoKey },
+      }))
+      return rankingIn(await read()).championPhotoUrl
+    }
+
+    const first = await urlWith("first.webp")
+
+    expect(first).toMatch(
+      new RegExp(
+        `^https://api\\.test/groups/racha/sessions/${TONIGHT}/champion-photo\\?v=[\\w-]{16}$`
+      )
+    )
+    expect(first).not.toContain("first")
+    expect(await urlWith("first.webp")).toBe(first)
+    expect(await urlWith("second.webp")).not.toBe(first)
+  })
+
   it("moves the title as soon as an event is voided (RN-003)", async () => {
     await closedNight()
     const { tables } = night.store

@@ -15,13 +15,13 @@ flowchart LR
 
 ## Camadas
 
-| Pasta | Guarda | Pode importar |
-|---|---|---|
-| `domain/` | Entidades, value objects e erros de domínio, em TypeScript puro | `domain` e `src/kernel` |
-| `application/` | Um caso de uso por arquivo (`get-current-user.ts`) e, em `application/ports/`, as interfaces que ele precisa | `domain`, `src/kernel`, `@meujogo/shared`, `@meujogo/engines` |
-| `infrastructure/` | Adapters de saída que implementam os ports, mais a config das libs | `application`, `domain`, `src/kernel`, libs, `src/db` |
-| `presentation/` | Adapters de entrada: controller e a tabela de respostas dos erros próprios | `application`, `domain`, `@nestjs/*`, `@meujogo/shared`, `src/kernel`, `src/http` e o resto do compartilhado de `src/` |
-| `<domínio>.module.ts` | **Composition root:** liga cada port ao adapter por token de injeção | todas |
+| Pasta                 | Guarda                                                                                                       | Pode importar                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `domain/`             | Entidades, value objects e erros de domínio, em TypeScript puro                                              | `domain` e `src/kernel`                                                                                                |
+| `application/`        | Um caso de uso por arquivo (`get-current-user.ts`) e, em `application/ports/`, as interfaces que ele precisa | `domain`, `src/kernel`, `@meujogo/shared`, `@meujogo/engines`                                                          |
+| `infrastructure/`     | Adapters de saída que implementam os ports, mais a config das libs                                           | `application`, `domain`, `src/kernel`, libs, `src/db`                                                                  |
+| `presentation/`       | Adapters de entrada: controller e a tabela de respostas dos erros próprios                                   | `application`, `domain`, `@nestjs/*`, `@meujogo/shared`, `src/kernel`, `src/http` e o resto do compartilhado de `src/` |
+| `<domínio>.module.ts` | **Composition root:** liga cada port ao adapter por token de injeção                                         | todas                                                                                                                  |
 
 - **Ports** levam o nome do que o caso de uso precisa (`SessionReader`, `SignInCodeMailer`). **Adapters** levam a tecnologia na frente (`BetterAuthSessionReader`, `ResendEmailSender`). Um port com mais de um adapter (Resend, SMTP e log) é escolhido na composition root, pelo ambiente.
 - **Regra de negócio calculável** (sorteio, ELO, classificação) mora em `packages/engines`, como função pura. O caso de uso chama a engine. O domínio do módulo fica com o que é do agregado: invariantes, validação, estados.
@@ -46,6 +46,7 @@ flowchart LR
   - Os comandos para testar o admin sem tela estão no `ADMIN.md`.
 - **Rotas do Better Auth:** plugin novo pode abrir rotas próprias. As que o app não usa entram em `CLOSED_PATHS`, no `create-auth.ts`.
 - **Imagem enviada:** a rota usa `@ReceiveImage()` e `@UploadedImage()`, de `src/http`, e o caso de uso recebe o `ImageStore` do kernel pelo token `IMAGE_STORE`. O banco guarda só a chave; o endereço sai de `urlOf`.
+  - **Imagem que só o grupo vê:** o caso de uso recebe o `PrivateImageStore`, do kernel, pelo token `PRIVATE_IMAGE_STORE`, que não tem endereço. Ela sai por uma rota com papel mínimo e `privateResponse`, com a chave lida do banco pelo grupo e pelo recurso. A chave nunca vai para resposta nem log. O diretório é outro, e `/uploads` não o alcança.
 - **E-mail:** o caso de uso escreve o texto por um port próprio, e o adapter dele envia pelo `EmailSender` do kernel, no token `EMAIL_SENDER`. Só o módulo `email` conhece o Resend e o SMTP, que é só de desenvolvimento, para o Mailpit. Nenhum log leva endereço, nome ou conteúdo, menos o do adapter de log, que é só de desenvolvimento.
 - **Resposta com segredo na URL ou no corpo:** o módulo aplica o middleware `privateResponse` aos controllers, para nada ser guardado nem indexado, nem nas recusas. Limite por conta é do `AccountThrottlerGuard`, depois do `SessionGuard`.
 - **Entre módulos:** um módulo nunca importa outro. O que ele oferece aos demais é uma interface com token em `src/kernel`, ligada na composition root dele, que é `@Global()` e exporta só esse token (molde: `AUTHENTICATE_REQUEST`).
@@ -68,9 +69,12 @@ flowchart LR
 - **Encerrar a sessão:** a prévia e a gravação usam a mesma `resultOf`, que só chama as engines, e a mesma recusa, `requireClosable`. Sessão `closed` responde o que foi gravado e nunca é recalculada.
   - O `CloseSession` trava a sessão e depois, por id, quem jogou, e só então lê o ELO e os lances. É o único que muda `player.elo`.
   - O pedido traz a classificação que a prévia mostrou. Ela só é comparada com a recalculada, antes de gravar, e a diferença recusa com `standings_changed`. Sessão já `closed` não olha o que veio.
+  - **Foto do campeão:** só sessão `closed` tem, e `requireClosed` recusa as outras. A troca grava o arquivo novo antes da transação e apaga o antigo só depois dela; se ela falhar, apaga o novo. O endereço, com a versão da foto, sai de `CHAMPION_PHOTO_URLS`, do kernel.
+  - **Títulos da noite:** saem só de `nightTitles`, da engine, e são calculados a cada leitura. Nenhum é gravado.
   - Quem está sem avaliação só é lido para dono e admin. Para o moderador, o campo não existe na resposta.
 - **Encerrar a temporada:** o `CloseSeason` trava `group_settings`, a temporada e as sessões não terminadas, por id, e só então lê o estado e a classificação. Quem marca jogo trava o mesmo `group_settings`. Nenhum caminho trava sessão e depois `group_settings`.
   - Quem aparece na lista e concorre aos títulos sai só de `isListed`, do domínio. Temporada encerrada lê o `season_snapshot`: as duas posições gravadas (sem e com convidados) valem como estão, sem olhar o tipo nem a situação atuais do jogador.
+  - O Hall da Fama lê só sessão `closed`, com uma consulta por tipo de dado, nunca uma por sessão. Os campeões da temporada vêm do `season_snapshot`.
 - **Avisos ao vivo:** todo caso de uso que grava em sessão, presença, times ou partida recebe `LiveUpdates`, do kernel, pelo token `LIVE_UPDATES`, e chama `publish` **depois** que o `run` dele volta, só se algo mudou. Repetição não publica. Se a mudança alcança mais de um jogo, publica um aviso por jogo.
   - Quem grava o que as telas do jogo mostram de um jogador (nome, apelido, foto, posição, tipo, situação) ou de uma quadra (nome, endereço, mapa, coletes) chama `playersChanged` ou `venueChanged` de `OpenGames`, do kernel, pelo token `OPEN_GAMES`, também depois da gravação e só se algo mudou. Uma chamada por gravação, mesmo em lote, avisa uma vez cada jogo não começado ou em andamento. Ela lê os jogos sem trava, só pelo `groupId` recebido.
   - Exceção: o `CloseSeason` muda a temporada das sessões e não publica, porque a resposta do jogo não traz a temporada.

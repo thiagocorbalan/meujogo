@@ -110,7 +110,11 @@ type StoredPlayer = Omit<RosterPlayer, "answer" | "queuePosition" | "teamId"> &
     attributesRatedAt?: Date
     removedAt?: Date
   }
-type StoredSession = Session & { groupId: string; closedAt?: Date }
+type StoredSession = Session & {
+  groupId: string
+  closedAt?: Date
+  championPhotoKey?: string
+}
 type StoredTeam = Omit<RosterTeam, "matchesBeforeCreation"> &
   Partial<RosterTeam> & { sessionId: string }
 type StoredAnswer = PlayerInSession & SavedAnswer
@@ -882,6 +886,13 @@ export class InMemoryAttendance
         .filter((player) => !player.attributesRatedAt && !player.removedAt)
         .map(({ id }) => id)
     )
+  }
+
+  async findPhotoKey({ groupId, sessionId }: SessionRef) {
+    const session = this.tables.sessions.find(
+      (row) => row.id === sessionId && row.groupId === groupId
+    )
+    return session?.championPhotoKey ?? null
   }
 
   async findResult(ref: SessionRef) {

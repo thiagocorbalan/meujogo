@@ -20,7 +20,11 @@ export class DrizzleHallOfFame implements HallOfFameReader {
 
   listClosedSessions(ref: SeasonRef): Promise<ClosedSession[]> {
     return this.db
-      .select({ id: gameSession.id, startsAt: gameSession.startsAt })
+      .select({
+        id: gameSession.id,
+        startsAt: gameSession.startsAt,
+        championPhotoKey: gameSession.championPhotoKey,
+      })
       .from(gameSession)
       .where(isClosedIn(ref))
       .orderBy(desc(gameSession.startsAt), desc(gameSession.id))

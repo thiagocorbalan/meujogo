@@ -161,7 +161,8 @@ function rankingOf({
       listSessionPauses: async () => pauses,
       listSessionEvents: async () => events,
     },
-    { read: async () => ({ players, teams: [] }) }
+    { read: async () => ({ players, teams: [] }) },
+    { findPhotoKey: async () => "photo.webp" }
   ).execute(REF)
 }
 
@@ -267,6 +268,10 @@ describe("GetDayRanking", () => {
   it("finds no session that is not of the group", async () => {
     await expect(rankingOf({ session: null })).rejects.toThrow(NotFoundError)
   })
+})
+
+it("has the photo of the champion (RN-242)", async () => {
+  expect((await rankingOf()).championPhotoKey).toBe("photo.webp")
 })
 
 describe("GetDayRanking: the titles", () => {

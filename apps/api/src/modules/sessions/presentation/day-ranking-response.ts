@@ -3,9 +3,16 @@ import type { DayRankingView } from "../application/get-day-ranking.js"
 import type { RosterPlayer } from "../application/ports/attendance-roster.js"
 
 export function toDayRanking(
-  { scorers, assists, penalties, ownGoals, champions, titles }: DayRankingView,
+  {
+    scorers,
+    assists,
+    penalties,
+    ownGoals,
+    champions,
+    titles,
+  }: Omit<DayRankingView, "championPhotoKey">,
   toPlayer: (player: RosterPlayer) => PlayerIdentity
-): DayRanking {
+): Omit<DayRanking, "championPhotoUrl"> {
   const withPlayer = <Row extends { readonly player: RosterPlayer }>(
     row: Row
   ) => ({ ...row, player: toPlayer(row.player) })
@@ -22,6 +29,5 @@ export function toDayRanking(
       type,
       winners: winners.map(withPlayer),
     })),
-    championPhotoUrl: null,
   }
 }

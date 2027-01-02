@@ -1,10 +1,25 @@
 import { createHash, randomInt, randomUUID } from "node:crypto"
-import { Global, Logger, Module, type Provider } from "@nestjs/common"
+import {
+  Global,
+  Logger,
+  Module,
+  type MiddlewareConsumer,
+  type NestModule,
+  type Provider,
+} from "@nestjs/common"
+import { ConfigService } from "@nestjs/config"
+import type { Env } from "../../config/env.js"
 import { DATABASE, type Database } from "../../db/database.js"
+import { privateResponse } from "../../http/private-response.js"
 import { ACCOUNT_GAMES } from "../../kernel/account-games.js"
+import { CHAMPION_PHOTO_URLS } from "../../kernel/champion-photo-urls.js"
 import { LIVE_UPDATES, type LiveUpdates } from "../../kernel/live-updates.js"
 import { OPEN_GAMES, type OpenGames } from "../../kernel/open-games.js"
 import { PLAYER_GAMES } from "../../kernel/player-games.js"
+import {
+  PRIVATE_IMAGE_STORE,
+  type PrivateImageStore,
+} from "../../kernel/private-image-store.js"
 import { READ_SNAPSHOT, type ReadSnapshot } from "../../kernel/read-snapshot.js"
 import {
   AFTER_COMMIT,
@@ -21,6 +36,7 @@ import { AttendanceRecorder } from "./application/attendance-recorder.js"
 import { BetweenMatchesReader } from "./application/between-matches.js"
 import { CancelSession } from "./application/cancel-session.js"
 import { ChangeAttendance } from "./application/change-attendance.js"
+import { ChangeChampionPhoto } from "./application/change-champion-photo.js"
 import { ChangeLineup } from "./application/change-lineup.js"
 import { ChangeMatchClock } from "./application/change-match-clock.js"
 import { ChangeNextGoalkeeper } from "./application/change-next-goalkeeper.js"
@@ -30,6 +46,7 @@ import { CloseSession } from "./application/close-session.js"
 import { CorrectEvent } from "./application/correct-event.js"
 import { CorrectedResult } from "./application/corrected-result.js"
 import { CreateSession } from "./application/create-session.js"
+import { DeleteChampionPhoto } from "./application/delete-champion-photo.js"
 import { DeleteEvent } from "./application/delete-event.js"
 import { DescribeSession } from "./application/describe-session.js"
 import { DrawPoolLoader } from "./application/draw-pool-loader.js"
@@ -57,6 +74,12 @@ import {
   ATTENDANCE_WRITER,
   type AttendanceWriter,
 } from "./application/ports/attendance-writer.js"
+import {
+  CHAMPION_PHOTO_READER,
+  CHAMPION_PHOTO_WRITER,
+  type ChampionPhotoReader,
+  type ChampionPhotoWriter,
+} from "./application/ports/champion-photo-store.js"
 import {
   CURRENT_SESSION_READER,
   type CurrentSessionReader,
@@ -149,8 +172,10 @@ import { PreviewClosing } from "./application/preview-closing.js"
 import { PreviewDraw } from "./application/preview-draw.js"
 import { PreviewLineup } from "./application/preview-lineup.js"
 import { PromoteFromQueue } from "./application/promote-from-queue.js"
+import { ReadChampionPhoto } from "./application/read-champion-photo.js"
 import { RecordEvent } from "./application/record-event.js"
 import { ReopenAttendance } from "./application/reopen-attendance.js"
+import { ReplaceChampionPhoto } from "./application/replace-champion-photo.js"
 import { SaveDraw } from "./application/save-draw.js"
 import { SaveSetup } from "./application/save-setup.js"
 import { SetAssist } from "./application/set-assist.js"
@@ -165,6 +190,7 @@ import { TellOpenGames } from "./application/tell-open-games.js"
 import { UndoEvent } from "./application/undo-event.js"
 import { DrizzleAccountAttendance } from "./infrastructure/drizzle-account-attendance.js"
 import { DrizzleAttendance } from "./infrastructure/drizzle-attendance.js"
+import { DrizzleChampionPhotos } from "./infrastructure/drizzle-champion-photos.js"
 import { DrizzleDayRanking } from "./infrastructure/drizzle-day-ranking.js"
 import { DrizzleDrawSources } from "./infrastructure/drizzle-draw-sources.js"
 import { DrizzleDrawWriter } from "./infrastructure/drizzle-draw-writer.js"
@@ -180,6 +206,8 @@ import { DrizzleSessionWriter } from "./infrastructure/drizzle-session-writer.js
 import { DrizzleSetup } from "./infrastructure/drizzle-setup.js"
 import { SessionTransactionRunner } from "./infrastructure/session-transaction-runner.js"
 import { AttendanceController } from "./presentation/attendance.controller.js"
+import { ChampionPhotoAddresses } from "./presentation/champion-photo-addresses.js"
+import { ChampionPhotoController } from "./presentation/champion-photo.controller.js"
 import { ClosingController } from "./presentation/closing.controller.js"
 import { DayRankingController } from "./presentation/day-ranking.controller.js"
 import { DrawController } from "./presentation/draw.controller.js"
@@ -313,6 +341,11 @@ const adapters: Provider[] = [
     inject: [DATABASE],
     useFactory: (db: Database) => new DrizzleDayRanking(db),
   },
+  ...[CHAMPION_PHOTO_READER, CHAMPION_PHOTO_WRITER].map((provide) => ({
+    provide,
+    inject: [DATABASE],
+    useFactory: (db: Database) => new DrizzleChampionPhotos(db),
+  })),
 ]
 
 const useCases: Provider[] = [
@@ -465,6 +498,7 @@ const closingUseCases: Provider[] = [
       MATCH_READER,
       DAY_RANKING_READER,
       ROSTER_READER,
+      CHAMPION_PHOTO_READER,
     ],
     useFactory: (
       snapshot: ReadSnapshot,
@@ -472,9 +506,66 @@ const closingUseCases: Provider[] = [
       results: SessionResultReader,
       matches: MatchReader,
       ranking: DayRankingReader,
-      rosters: RosterReader
+      rosters: RosterReader,
+      photos: ChampionPhotoReader
     ) =>
-      new GetDayRanking(snapshot, sessions, results, matches, ranking, rosters),
+      new GetDayRanking(
+        snapshot,
+        sessions,
+        results,
+        matches,
+        ranking,
+        rosters,
+        photos
+      ),
+  },
+]
+
+const championPhotoUseCases: Provider[] = [
+  {
+    provide: ReadChampionPhoto,
+    inject: [CHAMPION_PHOTO_READER, PRIVATE_IMAGE_STORE],
+    useFactory: (photos: ChampionPhotoReader, images: PrivateImageStore) =>
+      new ReadChampionPhoto(photos, images),
+  },
+  {
+    provide: ReplaceChampionPhoto,
+    inject: [
+      SessionTransactionRunner,
+      SESSION_LOCK,
+      CHAMPION_PHOTO_READER,
+      CHAMPION_PHOTO_WRITER,
+    ],
+    useFactory: (
+      transactions: TransactionRunner,
+      sessions: SessionLock,
+      reader: ChampionPhotoReader,
+      writer: ChampionPhotoWriter
+    ) => new ReplaceChampionPhoto(transactions, sessions, reader, writer),
+  },
+  {
+    provide: ChangeChampionPhoto,
+    inject: [
+      SESSION_FINDER,
+      PRIVATE_IMAGE_STORE,
+      ReplaceChampionPhoto,
+      LIVE_UPDATES,
+    ],
+    useFactory: (
+      sessions: SessionFinder,
+      images: PrivateImageStore,
+      replacePhoto: ReplaceChampionPhoto,
+      updates: LiveUpdates
+    ) => new ChangeChampionPhoto(sessions, images, replacePhoto, updates),
+  },
+  {
+    provide: DeleteChampionPhoto,
+    inject: [PRIVATE_IMAGE_STORE, ReplaceChampionPhoto, LIVE_UPDATES],
+    useFactory: (
+      images: PrivateImageStore,
+      replacePhoto: ReplaceChampionPhoto,
+      updates: LiveUpdates
+    ) => new DeleteChampionPhoto(images, replacePhoto, updates),
   },
 ]
 
@@ -1225,6 +1316,15 @@ const offeredToOtherModules: Provider[] = [
     useFactory: (attendance: AccountAttendance, updates: LiveUpdates) =>
       new AccountInGames(attendance, now, updates),
   },
+  {
+    provide: CHAMPION_PHOTO_URLS,
+    inject: [ConfigService],
+    useFactory: (config: ConfigService<Env, true>) =>
+      new ChampionPhotoAddresses(
+        config.get("BETTER_AUTH_URL", { infer: true }),
+        digest
+      ),
+  },
 ]
 
 @Global()
@@ -1240,6 +1340,7 @@ const offeredToOtherModules: Provider[] = [
     SubstitutionsController,
     ClosingController,
     DayRankingController,
+    ChampionPhotoController,
   ],
   providers: [
     SessionPresenter,
@@ -1247,6 +1348,7 @@ const offeredToOtherModules: Provider[] = [
     NextMatchPresenter,
     ...adapters,
     ...useCases,
+    ...championPhotoUseCases,
     ...attendanceUseCases,
     ...drawUseCases,
     ...setupUseCases,
@@ -1257,6 +1359,10 @@ const offeredToOtherModules: Provider[] = [
     ...closingUseCases,
     ...offeredToOtherModules,
   ],
-  exports: [PLAYER_GAMES, ACCOUNT_GAMES, OPEN_GAMES],
+  exports: [PLAYER_GAMES, ACCOUNT_GAMES, OPEN_GAMES, CHAMPION_PHOTO_URLS],
 })
-export class SessionsModule {}
+export class SessionsModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(privateResponse).forRoutes(ChampionPhotoController)
+  }
+}

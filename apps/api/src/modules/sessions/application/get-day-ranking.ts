@@ -13,10 +13,11 @@ import {
 } from "@meujogo/engines"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { ReadSnapshot } from "../../../kernel/read-snapshot.js"
+import { requireClosed } from "../domain/closing.js"
 import type { MatchSummary } from "../domain/match.js"
-import { SessionNotClosedError } from "../domain/session-errors.js"
 import type { SessionConfig } from "../domain/session.js"
 import type { RosterPlayer, RosterReader } from "./ports/attendance-roster.js"
+import type { ChampionPhotoReader } from "./ports/champion-photo-store.js"
 import type {
   DayRankingReader,
   SessionStay,
@@ -62,12 +63,14 @@ export interface DayRankingView {
   }[]
   readonly champions: readonly ChampionTeam[]
   readonly titles: readonly DayTitle[]
+  readonly championPhotoKey: string | null
 }
 
 interface Night {
   readonly goalkeeperMode: SessionConfig["goalkeeperMode"]
   readonly championIds: readonly string[]
   readonly eloChanges: SavedResult["elo"]
+  readonly championPhotoKey: string | null
   readonly matches: readonly MatchSummary[]
   readonly stays: readonly SessionStay[]
   /** By the id of the match, as the events. */
@@ -95,7 +98,8 @@ export class GetDayRanking {
     private readonly results: SessionResultReader,
     private readonly matches: Pick<MatchReader, "listMatches">,
     private readonly ranking: DayRankingReader,
-    private readonly rosters: RosterReader
+    private readonly rosters: RosterReader,
+    private readonly photos: ChampionPhotoReader
   ) {}
 
   async execute(ref: SessionRef): Promise<DayRankingView> {
@@ -105,13 +109,14 @@ export class GetDayRanking {
   private async read(ref: SessionRef): Promise<Night> {
     const session = await this.sessions.find(ref)
     if (!session) throw new NotFoundError()
-    if (session.status !== "closed") throw new SessionNotClosedError()
+    requireClosed(session)
     const saved = await this.results.findResult(ref)
     if (!saved) throw new Error("Closed session without a result")
     return {
       goalkeeperMode: session.config.goalkeeperMode,
       championIds: championIdsOf(saved.standings),
       eloChanges: saved.elo,
+      championPhotoKey: await this.photos.findPhotoKey(ref),
       matches: await this.matches.listMatches(ref),
       stays: await this.ranking.listSessionStays(ref),
       pauses: await this.ranking.listSessionPauses(ref),
@@ -150,6 +155,7 @@ function describeNight(night: Night): DayRankingView {
       .toSorted((one, other) => other.ownGoals - one.ownGoals),
     champions: championTeamsOf(night),
     titles: titlesOf(night, [...stats.values()]),
+    championPhotoKey: night.championPhotoKey,
   }
 }
 

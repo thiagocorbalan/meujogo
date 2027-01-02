@@ -87,6 +87,8 @@ export function AskToClose({ state, isInHero, isBusy }: AskToCloseProps) {
           {(blockedById) => (
             <HeroAction
               ref={askRef}
+              // In a column, growing would take the height of the button away.
+              className="flex-none"
               aria-disabled={blockedById ? true : undefined}
               aria-describedby={blockedById}
               onClick={blockedById ? undefined : settled(ask)}

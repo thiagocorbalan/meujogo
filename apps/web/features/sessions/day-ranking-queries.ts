@@ -2,7 +2,8 @@ import { dayRankingSchema } from "@meujogo/shared"
 import { queryOptions, useQuery } from "@tanstack/react-query"
 import { apiGet } from "../../lib/api-client"
 import { apiQueryDefaults } from "../../lib/query-client"
-import { dayRankingKey, sessionPathOf, sessionQuery } from "./session-queries"
+import { dayRankingKey } from "./session-keys"
+import { sessionPathOf, sessionQuery } from "./session-queries"
 import { resultOf } from "./session-status"
 
 /** Who did what in a session that is closed. */

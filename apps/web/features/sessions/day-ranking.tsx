@@ -3,13 +3,13 @@ import type { GroupRole, Session, SessionResult } from "@meujogo/shared"
 import { ChampionHero } from "@meujogo/ui/components/mj/champion-hero"
 import { ImmersiveBlock, ImmersiveHeader, ImmersiveSheet } from "@meujogo/ui/components/mj/header"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@meujogo/ui/components/ui/tabs"
+import { championPhotoAlt } from "@meujogo/ui/lib/champion-photo-alt"
 import { useQuery } from "@tanstack/react-query"
 import { courtName } from "../courts/court-names"
 import { isAdminRole } from "../group-shell/roles"
 import { tabPath } from "../group-shell/tabs"
 import { useGoBack } from "../group-shell/use-go-back"
 import { useAddressTab } from "../navigation/use-address-tab"
-import { championPhotoAlt } from "./champion-photo-texts"
 import { championsText } from "./closing-texts"
 import { dayRankingQuery } from "./day-ranking-queries"
 import { DaySummary } from "./day-summary"
@@ -38,14 +38,15 @@ export function DayRanking({ slug, role, accountId, session, result, championRef
   const { startsAt, venue, teams, matches } = session
   const goBack = useGoBack(tabPath(slug, "game"))
   const { tab, open } = useAddressTab<Tab>(TABS)
-  const { data: ranking } = useQuery(dayRankingQuery(slug, session.id))
+  const { data: ranking, dataUpdatedAt: readAt } = useQuery(dayRankingQuery(slug, session.id))
   const champions = championsOf(teams, result)
   const photo = useChampionPhoto({
     slug,
     session,
     accountId,
     url: ranking?.championPhotoUrl ?? null,
-    alt: championPhotoAlt(champions, startsAt),
+    readAt,
+    alt: championPhotoAlt(champions, shortDay(startsAt)),
     canManage: ranking !== undefined && isAdminRole(role),
   })
   const panels: Record<Tab, ReactNode> = {

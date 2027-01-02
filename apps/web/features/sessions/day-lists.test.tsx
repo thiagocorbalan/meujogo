@@ -7,7 +7,7 @@ import { refusal, SLUG, stubApi } from "../players/test-support"
 import { closed, CLOSING_ROUTES } from "./closing-test-support"
 import { DayLists } from "./day-lists"
 import { rankingOf, scorerOf } from "./day-ranking-testing"
-import { dayRankingKey } from "./session-queries"
+import { dayRankingKey } from "./session-keys"
 import { ana, bia, black, caio, duda, red } from "./next-match-test-support"
 import { identityOf, later } from "./test-support"
 

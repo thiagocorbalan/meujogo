@@ -48,13 +48,13 @@ function Hall({ slug }: { slug: string }) {
         {seasons && season && seasons.length > 1 ? (
           <SeasonSelect seasons={seasons} chosen={season} onChoose={choose} />
         ) : null}
-        {hall ? <Champions {...hall} /> : error ? <LoadError onRetry={retry} /> : <HallLoading />}
+        {hall ? <Champions {...hall} readAt={round.dataUpdatedAt} /> : error ? <LoadError onRetry={retry} /> : <HallLoading />}
       </div>
     </DetailScreen>
   )
 }
 
-function Champions({ seasonChampions, sessions }: HallOfFame) {
+function Champions({ seasonChampions, sessions, readAt }: HallOfFame & { readAt: number }) {
   return (
     <>
       {seasonChampions && seasonChampions.length > 0 ? <SeasonChampions champions={seasonChampions} /> : null}
@@ -64,6 +64,7 @@ function Champions({ seasonChampions, sessions }: HallOfFame) {
           key={id}
           date={shortDay(startsAt)}
           photo={championPhotoUrl}
+          readAt={readAt}
           teams={champions.map(({ team, players }) => ({
             id: team.id,
             name: team.name,

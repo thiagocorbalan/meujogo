@@ -1,7 +1,7 @@
 import type { GroupRole } from "@meujogo/shared"
 import { toast, Toaster } from "@meujogo/ui/components/ui/sonner"
 import { useQuery } from "@tanstack/react-query"
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { accessQuery } from "../access/access-query"
 import { forgetSignedOutAccount } from "../access/sign-out"
@@ -42,12 +42,13 @@ afterEach(() => {
 })
 
 function Photo({ role }: { role: GroupRole }) {
-  const { data } = useQuery(dayRankingQuery(SLUG, closed.id))
+  const { data, dataUpdatedAt } = useQuery(dayRankingQuery(SLUG, closed.id))
   const { shown, menu, forms } = useChampionPhoto({
     slug: SLUG,
     session: closed,
     accountId: SESSION.user.id,
     url: data?.championPhotoUrl ?? null,
+    readAt: dataUpdatedAt,
     alt: ALT,
     canManage: data !== undefined && isAdminRole(role),
   })
@@ -131,12 +132,35 @@ describe("who sees what", () => {
     expect(row()).not.toBeNull()
   })
 
-  test("a photo that does not open is the same as none", async () => {
-    await open({ url: FIRST })
+  test("a photo that does not open is the same as none for who cannot change it", async () => {
+    await open({ role: "player", url: FIRST })
     fireEvent.error(photo()!)
 
     expect(photo()).toBeNull()
-    expect(row()).not.toBeNull()
+    expect(screen.queryByText("A foto não abriu.")).toBeNull()
+  })
+
+  test("who can change it reads that the photo did not open, and tries again", async () => {
+    await open({ url: FIRST })
+    fireEvent.error(photo()!)
+    expect(screen.getByText("A foto não abriu.")).toBeDefined()
+    expect(row()).toBeNull()
+
+    const retry = screen.getByRole("button", { name: "Tentar de novo" })
+    retry.focus()
+    fireEvent.click(retry)
+    fireEvent.load(screen.getByRole("img", { name: ALT, hidden: true }))
+    expect(screen.queryByText("A foto não abriu.")).toBeNull()
+    expect(document.activeElement?.contains(photo())).toBe(true)
+  })
+
+  test("a new read of the ranking tries again the photo that did not open", async () => {
+    const { queryClient } = await open({ role: "player", url: FIRST })
+    fireEvent.error(photo()!)
+    await queryClient.invalidateQueries({ queryKey: dayRankingQuery(SLUG, closed.id).queryKey })
+
+    fireEvent.load(await screen.findByRole("img", { name: ALT, hidden: true }))
+    expect(photo()).not.toBeNull()
   })
 })
 
@@ -157,6 +181,30 @@ describe("sending", () => {
     expect(writes()).toHaveLength(1)
     expect((writes()[0]!.body as FormData).get("file")).toBe(file)
     expect(queryClient.getQueryState(hall)?.isInvalidated).toBe(true)
+    await waitFor(() => expect(document.activeElement?.contains(photo())).toBe(true))
+  })
+
+  test("the focus goes to the photo also when a new read brings it before the answer", async () => {
+    const { response, answer } = later()
+    const has = { url: null as string | null }
+    const { queryClient } = await open({
+      handlers: {
+        [CLOSING_ROUTES.ranking]: () => Response.json(rankingOf({ championPhotoUrl: has.url })),
+        [SEND]: () => {
+          has.url = SECOND
+          return response
+        },
+      },
+    })
+    await openSheet()
+    choose(jpeg())
+    save()
+    await waitFor(() => expect(has.url).toBe(SECOND))
+    await act(() => queryClient.invalidateQueries({ queryKey: dayRankingQuery(SLUG, closed.id).queryKey }))
+    await screen.findByRole("img", { name: ALT, hidden: true })
+    answer(Response.json({ championPhotoUrl: SECOND }))
+
+    await waitFor(() => expect(sheet()).toBeNull())
     await waitFor(() => expect(document.activeElement?.contains(photo())).toBe(true))
   })
 

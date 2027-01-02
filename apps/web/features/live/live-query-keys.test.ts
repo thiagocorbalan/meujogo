@@ -1,6 +1,7 @@
 import { liveSubjectSchema } from "@meujogo/shared"
 import { expect, test } from "vitest"
-import { closingPreviewKey, dayRankingKey, nextMatchKey } from "../sessions/session-queries"
+import { dayRankingKey } from "../sessions/session-keys"
+import { closingPreviewKey, nextMatchKey } from "../sessions/session-queries"
 import { hallOfFameKey } from "../seasons/season-queries"
 import { changedKeys } from "./live-query-keys"
 

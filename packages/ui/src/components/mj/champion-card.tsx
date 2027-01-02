@@ -3,6 +3,7 @@ import { PhotoFrame } from "@meujogo/ui/components/mj/photo-frame"
 import { PlayerAvatar } from "@meujogo/ui/components/mj/player-avatar"
 import { Vest } from "@meujogo/ui/components/mj/vest"
 import { Card, CardContent } from "@meujogo/ui/components/ui/card"
+import { championPhotoAlt } from "@meujogo/ui/lib/champion-photo-alt"
 import { cn } from "@meujogo/ui/lib/utils"
 
 const LIST = new Intl.ListFormat("pt-BR", { type: "conjunction" })
@@ -17,13 +18,15 @@ type ChampionTeam = {
 type ChampionCardProps = Omit<React.ComponentProps<typeof Card>, "children"> & {
   /** "10/11" */
   date: string
-  /** Mais de um quando empatam em tudo. */
+  /** More than one when they tie in everything. */
   teams: readonly ChampionTeam[]
   photo: string | null
+  /** When `photo` was last read. */
+  readAt?: number
 }
 
-/** Quem ganhou uma sessão, na galeria. Sem foto, os coletes no lugar dela. */
-function ChampionCard({ date, teams, photo, className, ...props }: ChampionCardProps) {
+/** Who won a session, in the gallery. Without a photo, the vests take its place. */
+function ChampionCard({ date, teams, photo, readAt, className, ...props }: ChampionCardProps) {
   const titleId = React.useId()
   const names = LIST.format(teams.map(({ name }) => name))
   const count = new Set(teams.flatMap(({ players }) => players.map(({ id }) => id))).size
@@ -33,16 +36,20 @@ function ChampionCard({ date, teams, photo, className, ...props }: ChampionCardP
     <Card role="article" aria-labelledby={titleId} className={cn("gap-3 pt-0", className)} {...props}>
       <PhotoFrame
         source={photo}
-        alt={`Foto do campeão: ${names}, ${date}`}
+        readAt={readAt}
+        alt={championPhotoAlt(teams, date)}
         fit="cover"
         className="rounded-none"
         fallback={<Vests teams={teams} />}
       />
       <CardContent className="flex flex-col gap-3">
         <div>
-          <h2 id={titleId} className="font-display text-base leading-snug font-semibold wrap-anywhere text-ink">
-            {date} · {names}
-          </h2>
+          <div className="flex items-start gap-2">
+            {isShared ? null : teams.map(({ id, hex }) => <Vest key={id} hex={hex} size="lg" className="mt-px" />)}
+            <h2 id={titleId} className="min-w-0 font-display text-base leading-snug font-semibold wrap-anywhere text-ink">
+              {date} · {names}
+            </h2>
+          </div>
           {count > 0 ? (
             <p className="text-sm font-medium text-muted-foreground">
               {count} {count === 1 ? "campeão" : "campeões"}

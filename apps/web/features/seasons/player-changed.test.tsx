@@ -5,7 +5,7 @@ import { createQueryClient } from "../../lib/query-client"
 import { InApp, SESSION } from "../group-shell/testing"
 import { SLUG } from "../players/test-support"
 import { refreshPlayers, usePlayersMutation } from "../players/player-queries"
-import { dayRankingKey } from "../sessions/session-queries"
+import { dayRankingKey } from "../sessions/session-keys"
 import { hallOfFameQuery, seasonRankingQuery } from "./season-queries"
 import { openSeason, rankingOf } from "./test-support"
 

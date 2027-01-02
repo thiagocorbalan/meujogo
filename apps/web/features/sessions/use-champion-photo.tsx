@@ -3,7 +3,7 @@ import type { Session } from "@meujogo/shared"
 import { Icon } from "@meujogo/ui/components/icon"
 import { HeaderButton } from "@meujogo/ui/components/mj/header"
 import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
-import { PhotoFrame } from "@meujogo/ui/components/mj/photo-frame"
+import { PhotoFrame, UnopenedPhoto } from "@meujogo/ui/components/mj/photo-frame"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,6 +22,8 @@ type ChampionPhotoOptions = {
   session: Session
   accountId: string
   url: string | null
+  /** When `url` was last read. */
+  readAt: number
   alt: string
   canManage: boolean
 }
@@ -35,29 +37,36 @@ type ChampionPhotoParts = {
 }
 
 /** The photo of the champion, in the parts that go in different places of the result of a session. */
-export function useChampionPhoto({ slug, session, accountId, url, alt, canManage }: ChampionPhotoOptions): ChampionPhotoParts {
+export function useChampionPhoto({ slug, session, accountId, url, readAt, alt, canManage }: ChampionPhotoOptions): ChampionPhotoParts {
   const menuRef = useRef<HTMLButtonElement>(null)
   const rowRef = useRef<HTMLButtonElement>(null)
   const placeRef = useRef<HTMLDivElement>(null)
-  const returnTo = useRef<HTMLElement | null>(null)
+  const opener = useRef<"menu" | "row" | "photo">("menu")
   const [open, setOpen] = useState<"send" | "delete" | null>(null)
   const write = { slug, sessionId: session.id, accountId, onClose: () => setOpen(null), finalFocus }
 
-  function openFrom(opener: HTMLElement | null, form: "send" | "delete") {
-    returnTo.current = opener
+  function openFrom(from: "menu" | "row", form: "send" | "delete") {
+    opener.current = from
     setOpen(form)
   }
 
   function finalFocus(): HTMLElement | false {
-    if (returnTo.current?.isConnected) return returnTo.current
+    // The row can have given its place to the photo.
+    const row = opener.current === "row" ? rowRef.current : null
+    const target = opener.current === "menu" ? menuRef.current : (row ?? placeRef.current)
+    if (target) return target
     queueMicrotask(focusTitle)
     return false
   }
 
   function finishSending() {
-    // The row gives its place to the photo.
-    if (returnTo.current === rowRef.current) returnTo.current = placeRef.current
+    if (opener.current === "row") opener.current = "photo"
     setOpen(null)
+  }
+
+  /** The button that tried again goes away with the failure, and would take the focus with it. */
+  function keepFocus() {
+    if (placeRef.current?.contains(document.activeElement)) placeRef.current.focus({ preventScroll: true })
   }
 
   return {
@@ -66,10 +75,13 @@ export function useChampionPhoto({ slug, session, accountId, url, alt, canManage
         <div
           ref={placeRef}
           tabIndex={-1}
-          className="rounded-xl outline-none empty:hidden focus-visible:ring-3 focus-visible:ring-ring"
+          className="rounded-xl outline-none not-has-[>:not([hidden])]:hidden focus-visible:ring-3 focus-visible:ring-ring"
         >
           <PhotoFrame
             source={url}
+            readAt={readAt}
+            onReopen={keepFocus}
+            unopened={canManage ? (retry) => <UnopenedPhoto {...retry} /> : undefined}
             alt={alt}
             fallback={
               canManage ? (
@@ -79,7 +91,7 @@ export function useChampionPhoto({ slug, session, accountId, url, alt, canManage
                     start={<Icon path={iconPath("photo")} className="size-5 text-ink" />}
                     title={SEND}
                     chevron
-                    onClick={() => openFrom(rowRef.current, "send")}
+                    onClick={() => openFrom("row", "send")}
                   />
                 </ListGroup>
               ) : null
@@ -93,11 +105,11 @@ export function useChampionPhoto({ slug, session, accountId, url, alt, canManage
           render={<HeaderButton ref={menuRef} tone="immersive" icon={iconPath("more-vertical")} label="Mais opções" />}
         />
         <DropdownMenuContent align="end" className="min-w-60">
-          <DropdownMenuItem className="min-h-11" onClick={() => openFrom(menuRef.current, "send")}>
+          <DropdownMenuItem className="min-h-11" onClick={() => openFrom("menu", "send")}>
             {url === null ? SEND : "Trocar foto do campeão"}
           </DropdownMenuItem>
           {url === null ? null : (
-            <DropdownMenuItem variant="destructive" className="min-h-11" onClick={() => openFrom(menuRef.current, "delete")}>
+            <DropdownMenuItem variant="destructive" className="min-h-11" onClick={() => openFrom("menu", "delete")}>
               Apagar foto do campeão
             </DropdownMenuItem>
           )}

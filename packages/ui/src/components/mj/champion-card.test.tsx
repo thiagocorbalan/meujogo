@@ -14,6 +14,7 @@ test("has the photo, the day, the team and everybody who played for it", () => {
 
   const card = screen.getByRole("article", { name: "10/11 · Time Vermelho" })
   expect(within(card).getByRole("img", { name: "Foto do campeão: Time Vermelho, 10/11" }).getAttribute("src")).toBe(PHOTO)
+  expect(card.querySelector("[data-slot=vest]")?.getAttribute("data-color")).toBe("#D93636")
   expect(within(card).getByText("3 campeões")).toBeDefined()
   expect(within(card).getByText("Dudu, Marcão e Caio")).toBeDefined()
 })

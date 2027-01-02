@@ -2,7 +2,7 @@ import * as React from "react"
 import { cn } from "@meujogo/ui/lib/utils"
 import { Icon } from "@meujogo/ui/components/icon"
 import { iconPath } from "@meujogo/ui/icons"
-import { EmptyPhotoFrame, PhotoFrame } from "@meujogo/ui/components/mj/photo-frame"
+import { EmptyPhotoFrame, PhotoFrame, UnopenedPhoto } from "@meujogo/ui/components/mj/photo-frame"
 import { PlayerAvatar } from "@meujogo/ui/components/mj/player-avatar"
 import { HeaderButton, ProfileButton, ImmersiveBlock, ImmersiveSheet, DetailHeader, ImmersiveHeader, RootHeader } from "@meujogo/ui/components/mj/header"
 import { Hero, HeroAction, HeroNumber, HeroPill } from "@meujogo/ui/components/mj/hero"
@@ -1708,10 +1708,12 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Foto sem corte" note={<>A <Code>PhotoFrame</Code> em 4:3 mostra a foto inteira, também a em pé. Sem foto, ou com uma que não abre, entra o que a tela mandar. Em <Code>preview</Code> do envio de imagem, ela ocupa a largura toda, acima do botão.</>}>
+      <Block title="Foto sem corte" note={<>A <Code>PhotoFrame</Code> em 4:3 mostra a foto inteira, também a em pé. Sem foto, ou com uma que não abre, entra o que a tela mandar; quem pode trocar lê que ela não abriu. Em <Code>preview</Code> do envio de imagem, ela ocupa a largura toda, acima do botão.</>}>
         <Demo>
           <PhotoFrame source={samplePhoto(1600, 1200)} alt="Foto do campeão: Time Vermelho, 10/11" />
           <PhotoFrame source={samplePhoto(900, 1400)} alt="Foto do campeão: Time Vermelho, 3/11" />
+          <UnopenedPhoto isRetrying={false} retry={() => {}} />
+          <UnopenedPhoto isRetrying retry={() => {}} />
           <div className="flex flex-col gap-6 rounded-xl bg-surface p-4">
             <PhotoUpload currentUrl={null} error="Só imagem, até 5 MB." />
             <PhotoUpload currentUrl={samplePhoto(1600, 1200)} />

@@ -2,7 +2,7 @@ import { IDBFactory } from "fake-indexeddb"
 import { QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { AttendanceResponse, GroupRole } from "@meujogo/shared"
+import type { AttendanceResponse, GroupRole, Session } from "@meujogo/shared"
 import { toast, Toaster } from "@meujogo/ui/components/ui/sonner"
 import { createQueryClient } from "../../lib/query-client"
 import { groupsAs, SESSION as ACCOUNT } from "../group-shell/testing"
@@ -46,14 +46,14 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
-async function keep({ role = "admin", match = matchWith([goalOf(1, PLAYERS.ANA)]), accountId = USER_ID, attendance = null }: { role?: GroupRole; match?: ReturnType<typeof matchWith>; accountId?: string; attendance?: AttendanceResponse | null } = {}) {
+async function keep({ role = "admin", match = matchWith([goalOf(1, PLAYERS.ANA)]), accountId = USER_ID, attendance = null, session = SESSION }: { role?: GroupRole; match?: ReturnType<typeof matchWith>; accountId?: string; attendance?: AttendanceResponse | null; session?: Session } = {}) {
   await setActiveAccount(accountId)
   await writeSnapshot({
     accountId,
     matchId: PLACE.matchId,
     group: groupsAs(role)[0]!,
     match: { ...match, receivedAtMs: performance.now(), receivedAtWallMs: Date.now() },
-    session: { ...SESSION, changeover: null },
+    session: { ...session, changeover: null },
     attendance,
   })
 }
@@ -108,6 +108,36 @@ describe("without network", () => {
     openShell()
 
     await screen.findByLabelText("Time Amarelo 2, Time Vermelho 0")
+  })
+
+  it("a goal of a single match, past the first hour, outlives the page and goes once the network is back", async () => {
+    const single = { ...SESSION, matchFormat: "single" as const, plannedMatches: 1 }
+    const waiting = async () => (await createDeviceCommandQueue({ accountId: USER_ID, ...PLACE }).read()).pending
+    const { startedAt } = matchWith([])
+    const now = { durationMin: 90, serverNow: new Date(Date.parse(startedAt) + 70 * 60_000).toISOString() }
+    await keep({ match: matchWith([], now), session: single })
+    openShell()
+    expect((await screen.findByRole("timer")).textContent).toContain("20:00")
+    fireEvent.click(button(/^Marcar gol de Ana/))
+    await waitFor(() => scoreIs(1, 0))
+    await waitFor(async () => expect(await waiting()).toHaveLength(1))
+    cleanup()
+
+    let recorded = matchWith([], now)
+    const api = openShell({
+      ...signedIn(),
+      [ROUTES.match]: () => Response.json(recorded),
+      [ROUTES.session]: () => Response.json(single),
+      [ROUTES.events]: () => {
+        recorded = matchWith([goalOf(1, PLAYERS.ANA)], now)
+        return Response.json(recorded)
+      },
+    })
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+
+    expect(api.writes()[0]?.body).toMatchObject({ playerId: PLAYERS.ANA.id, playedS: 70 * 60 })
+    await waitFor(async () => expect(await waiting()).toEqual([]))
+    await waitFor(() => scoreIs(1, 0))
   })
 
   it("holds who goes back, and says why", async () => {

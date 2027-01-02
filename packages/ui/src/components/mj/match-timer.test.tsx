@@ -21,3 +21,9 @@ test("who only watches has no button", () => {
   expect(screen.getByRole("timer", { name: "00:00 Acabou o tempo" })).toBeDefined()
   expect(screen.queryByRole("button")).toBeNull()
 })
+
+test("a match of 300 minutes counts them all, without turning into hours", () => {
+  render(<MatchTimer remaining={300 * 60} duration={300 * 60} />)
+
+  expect(screen.getByRole("timer", { name: "300:00 restantes" }).textContent).toBe("300:00")
+})

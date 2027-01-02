@@ -136,6 +136,7 @@ export function sessionOf(fields: Partial<Session> = {}): Session {
     id: `33333333-3333-4333-8333-${String(created).padStart(12, "0")}`,
     startsAt: "2026-11-10T23:00:00.000Z",
     status: "preparing",
+    matchFormat: "short",
     plannedMatches: 6,
     venue: {
       id: "22222222-2222-4222-8222-999999999999",

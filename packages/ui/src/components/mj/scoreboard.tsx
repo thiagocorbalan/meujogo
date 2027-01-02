@@ -33,7 +33,7 @@ function ScoreboardSide({ vest, name, scorers = [], onShowScorers }: ScoreboardS
       <span className={cn("mb-2 flex size-[72px] items-center justify-center rounded-full", vanishesOnHero(vest) ? "bg-white" : "bg-on-hero-12")}>
         <Vest {...vest} size="scoreboard" outlined={false} />
       </span>
-      <span className="text-sm leading-tight font-semibold text-balance wrap-break-word text-white">{name}</span>
+      <span className="w-full text-sm leading-tight font-semibold text-balance wrap-break-word text-white">{name}</span>
       <ScorerList teamName={name} scorers={scorers} onShowAll={onShowScorers} />
     </div>
   )
@@ -103,19 +103,25 @@ function UnknownMinute() {
   )
 }
 
+/**
+ * O meio tem a largura do maior placar, "99 × 99": se ela mudasse com os algarismos, um nome quebraria ou não a linha
+ * e a tela pularia a cada gol.
+ */
+const COLUMNS = "grid-cols-[minmax(0,1fr)_150px_minmax(0,1fr)] max-[379px]:grid-cols-[minmax(0,1fr)_128px_minmax(0,1fr)]"
+
 /** Placar da partida, para dentro do `ImmersiveBlock`. */
 function Scoreboard({ home, away, onShowScorers, className, ...props }: ScoreboardProps) {
   const { name: homeName, goals: homeGoals, scorers: homeScorers, ...homeVest } = home
   const { name: awayName, goals: awayGoals, scorers: awayScorers, ...awayVest } = away
   const isWide = homeGoals > 9 || awayGoals > 9
   return (
-    <div data-slot="scoreboard" className={cn("grid grid-cols-[1fr_auto_1fr] items-start", className)} {...props}>
+    <div data-slot="scoreboard" className={cn("grid items-start", COLUMNS, className)} {...props}>
       <ScoreboardSide vest={homeVest} name={homeName} scorers={homeScorers} onShowScorers={onShowScorers} />
       <p
         aria-label={`${homeName} ${homeGoals}, ${awayName} ${awayGoals}`}
         className={cn(
-          "px-1 font-num leading-none font-bold tracking-tight whitespace-nowrap text-white",
-          isWide ? "pt-4 text-5xl" : "pt-2 text-[64px] max-[379px]:pt-3 max-[379px]:text-[56px]"
+          "text-center font-num leading-none font-bold tracking-tight whitespace-nowrap text-white",
+          isWide ? "pt-4 text-[48px] max-[379px]:pt-5 max-[379px]:text-[40px]" : "pt-2 text-[64px] max-[379px]:pt-3 max-[379px]:text-[56px]"
         )}
       >
         {homeGoals} × {awayGoals}

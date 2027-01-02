@@ -143,3 +143,21 @@ describe("the scorers", () => {
     expect(onShowScorers).toHaveBeenCalledOnce()
   })
 })
+
+it("gives the names the same width with any score, so that the height does not change with it", () => {
+  const boardWith = (home: number, away: number) => {
+    const { container, unmount } = render(
+      <Scoreboard
+        home={{ color: "yellow", name: "Time Amarelo", goals: home }}
+        away={{ color: "white", name: "Time Branco", goals: away }}
+        onShowScorers={vi.fn()}
+      />
+    )
+    const { className } = container.querySelector("[data-slot=scoreboard]")!
+    unmount()
+    return className
+  }
+
+  expect(boardWith(0, 0)).not.toMatch(/auto/)
+  expect(new Set([boardWith(0, 0), boardWith(1, 1), boardWith(20, 18), boardWith(99, 99)]).size).toBe(1)
+})

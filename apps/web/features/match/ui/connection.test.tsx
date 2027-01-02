@@ -107,6 +107,17 @@ describe("what could not be sent", () => {
 })
 
 describe("ending the match", () => {
+  test("has its two answers one under the other at any width, with the end on top", async () => {
+    await open(matchWith([]))
+    fireEvent.click(finish())
+    const question = within(await screen.findByRole("alertdialog"))
+    const footer = question.getByRole("button", { name: "Encerrar partida" }).parentElement!
+
+    expect([...footer.children].map(({ textContent }) => textContent)).toEqual(["Continuar jogando", "Encerrar partida"])
+    expect(footer.classList.contains("flex-col-reverse")).toBe(true)
+    expect(footer.className).not.toMatch(/sm:flex-row/)
+  })
+
   test("waits for the connection, says why, and does not take a tap as it comes back", async () => {
     const api = await markOffline()
     expect(finish().getAttribute("aria-disabled")).toBe("true")

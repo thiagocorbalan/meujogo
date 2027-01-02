@@ -1489,7 +1489,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Linha do tempo" note="O lance mais novo em cima: minuto em Rajdhani, ícone roxo do tipo, o que aconteceu e o colete do time. O que falta completar fica numa linha embaixo. O lance que ainda não foi enviado leva a nuvem. Com onOpen, o toque na linha abre o lance e ela ganha a seta.">
+      <Block title="Linha do tempo" note="O lance mais novo em cima: minuto em Rajdhani, ícone roxo do tipo, o que aconteceu e o colete do time. O que falta completar fica numa linha embaixo. O lance que ainda não foi enviado leva a nuvem. Com onOpen, o toque na linha abre o lance e ela ganha a seta. Com blockedById, a linha continua ali, mas não abre, e o texto diz por quê.">
         <Demo>
           <ListGroup>
             <TimelineRow
@@ -1528,6 +1528,24 @@ export function ScreenPatterns() {
               Gol contra de Teteu
             </TimelineRow>
           </ListGroup>
+          <div className="flex flex-col gap-4">
+            <p id="timeline-blocked" className="text-sm text-muted-foreground">
+              Precisa de internet para corrigir os lances.
+            </p>
+            <ListGroup>
+              <TimelineRow
+                color="yellow"
+                teamName="Amarelo"
+                minute="7'"
+                icon={iconPath("goal")}
+                onOpen={() => {}}
+                openLabel="Corrigir lance: Gol de Dudu"
+                blockedById="timeline-blocked"
+              >
+                Gol de Dudu · assist. Rafa
+              </TimelineRow>
+            </ListGroup>
+          </div>
         </Demo>
       </Block>
 

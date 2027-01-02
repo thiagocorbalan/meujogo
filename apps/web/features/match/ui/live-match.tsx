@@ -108,6 +108,7 @@ export function LiveMatch({
       onCorrecting={setIsCorrecting}
       onAskingAssist={setIsAskingAssist}
       canCorrect={capabilities.corrections && isAdminRole(role) && sessionStatus === "in_progress"}
+      blockedReason={source?.connection.correctingBlock}
       canComplete={(event) =>
         canCompleteAssist(event, {
           match,

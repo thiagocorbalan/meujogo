@@ -4,6 +4,7 @@ import type { LiveStatus } from "./live-status"
 import type { UnsentCount } from "./outboxes"
 
 export const NEEDS_INTERNET = "Precisa de internet para encerrar."
+export const NEEDS_INTERNET_TO_CORRECT = "Precisa de internet para corrigir os lances."
 
 const OFFLINE_MARKING = "Sem conexão. Pode marcar: os lances vão quando a internet voltar."
 const OFFLINE_WATCHING = "Sem conexão. O placar volta quando a internet voltar."
@@ -21,17 +22,25 @@ export type ConnectionView = {
   band: ConnectionStatusProps
   /** Why nothing that ends the match or the session can be asked now. */
   closingBlock: string | undefined
+  /** Why no event can be corrected, deleted or added late now. */
+  correctingBlock: string | undefined
 }
 
 export function connectionView(facts: ConnectionFacts): ConnectionView {
   const band = bandOf(facts)
-  return { band, closingBlock: closingBlockOf(facts, band) }
+  return { band, closingBlock: closingBlockOf(facts, band), correctingBlock: correctingBlockOf(facts, band) }
 }
 
 function closingBlockOf({ outbox: { count, state }, isLate }: ConnectionFacts, { kind }: ConnectionStatusProps): string | undefined {
   if (count > 0 && state === "signed_out") return SESSION_OVER_TEXT
   const isWaiting = count > 0 && (state !== "flowing" || isLate)
   return isWaiting || kind === "offline" ? NEEDS_INTERNET : undefined
+}
+
+/** What is on its way does not hold a correction, which does not wait among the commands. */
+function correctingBlockOf({ live, outbox: { count, state } }: ConnectionFacts, { kind }: ConnectionStatusProps): string | undefined {
+  if (count > 0 && state === "signed_out") return SESSION_OVER_TEXT
+  return live === "offline" || kind === "offline" ? NEEDS_INTERNET_TO_CORRECT : undefined
 }
 
 function bandOf({ live, outbox: { count, state }, isLate, canMark }: ConnectionFacts): ConnectionStatusProps {

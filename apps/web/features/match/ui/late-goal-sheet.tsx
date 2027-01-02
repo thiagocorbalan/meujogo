@@ -4,6 +4,7 @@ import { fieldErrorsOf } from "../../../lib/api-client"
 import { deviceMoment } from "../../../lib/device-clock"
 import { useSettled } from "../../../lib/use-settled"
 import { SaveFailure } from "../../courts/save-failure"
+import { BlockedReason } from "../../forms/blocked-reason"
 import { SaveButton } from "../../forms/save-button"
 import { lateGoalOf, minuteDigits, minuteSOf, type EventDraft } from "../application/event-draft"
 import { matchAtNew } from "../application/on-field"
@@ -13,7 +14,7 @@ import { QuestionSheet } from "../../forms/question-sheet"
 import { useEventChange } from "./use-event-change"
 
 /** Mounted again each time that it opens. */
-export function LateGoalSheet({ isOpen, assistsEnabled, onClose, onHold, ...props }: EventSheetProps) {
+export function LateGoalSheet({ isOpen, assistsEnabled, blockedReason, onClose, onHold, ...props }: EventSheetProps) {
   const [step, setStep] = useState<EventStep>("author")
   const [draft, setDraft] = useState<EventDraft | null>(null)
   const [minute, setMinute] = useState("")
@@ -36,6 +37,7 @@ export function LateGoalSheet({ isOpen, assistsEnabled, onClose, onHold, ...prop
           minute={minute}
           onMinute={(typed) => setMinute(minuteDigits(typed))}
           failure={error}
+          blockedReason={blockedReason}
           isSaving={isPending}
           onSave={() => {
             if (draft) submit({ type: "late", goal: lateGoalOf(draft, minute, assistsEnabled) })
@@ -50,12 +52,14 @@ type LateGoalEndProps = {
   minute: string
   onMinute: (typed: string) => void
   failure: Error | null
+  /** Why it cannot be saved for now. */
+  blockedReason: string | undefined
   isSaving: boolean
   onSave: () => void
 }
 
-function LateGoalEnd({ minute, onMinute, failure, isSaving, onSave }: LateGoalEndProps) {
-  const settled = useSettled()
+function LateGoalEnd({ minute, onMinute, failure, blockedReason, isSaving, onSave }: LateGoalEndProps) {
+  const settled = useSettled(blockedReason)
   const { minuteS: minuteError } = fieldErrorsOf(failure)
   return (
     <>
@@ -69,9 +73,13 @@ function LateGoalEnd({ minute, onMinute, failure, isSaving, onSave }: LateGoalEn
         readOnly={isSaving}
       />
       {failure && !minuteError ? <SaveFailure error={failure} /> : null}
-      <SaveButton isSaving={isSaving} onClick={settled(onSave)}>
-        Salvar
-      </SaveButton>
+      <BlockedReason reason={blockedReason} isInDialog>
+        {(blockedById) => (
+          <SaveButton isSaving={isSaving} blockedById={blockedById} onClick={settled(onSave)}>
+            Salvar
+          </SaveButton>
+        )}
+      </BlockedReason>
     </>
   )
 }

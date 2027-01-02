@@ -50,13 +50,26 @@ export function SessionScreen() {
   ) : null
 }
 
-type SessionTopProps = ComponentProps<typeof NightPanel> & { championRef: RefObject<HTMLElement | null> }
+type SessionTopProps = ComponentProps<typeof NightPanel> & {
+  championRef: RefObject<HTMLElement | null>
+  hasClosedNow: boolean
+}
 
-function SessionTop({ championRef, ...props }: SessionTopProps) {
+function SessionTop({ championRef, hasClosedNow, ...props }: SessionTopProps) {
   const { slug, role, session, accountId } = props
   const result = resultOf(session)
   if (result) {
-    return <DayRankingView slug={slug} role={role} accountId={accountId} session={session} result={result} championRef={championRef} />
+    return (
+      <DayRankingView
+        slug={slug}
+        role={role}
+        accountId={accountId}
+        session={session}
+        result={result}
+        championRef={championRef}
+        isNew={hasClosedNow}
+      />
+    )
   }
   if (isUpcoming(session.status)) return <WhenAndWhere session={session} />
   if (session.status === "in_progress") return <NightPanel {...props} />
@@ -93,7 +106,7 @@ function Game({ group, id, accountId }: GameProps) {
           </p>
         ) : null}
         {session.status === "canceled" ? <CanceledNotice ref={canceledRef} /> : null}
-        <SessionTop slug={slug} role={role} session={session} accountId={accountId} isUnsavedRef={isUnsavedRef} championRef={championRef} />
+        <SessionTop slug={slug} role={role} session={session} accountId={accountId} isUnsavedRef={isUnsavedRef} championRef={championRef} hasClosedNow={hasClosedNow} />
         {isOperatorRole(role) ? (
           <CloseSession key={`close ${accountId}`} slug={slug} session={session} role={role} accountId={accountId} closingBlock={closingBlock} outcomeRef={championRef} />
         ) : null}

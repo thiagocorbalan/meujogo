@@ -4,6 +4,7 @@ import { ChampionHero } from "@meujogo/ui/components/mj/champion-hero"
 import { ImmersiveBlock, ImmersiveHeader, ImmersiveSheet } from "@meujogo/ui/components/mj/header"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@meujogo/ui/components/ui/tabs"
 import { championPhotoAlt } from "@meujogo/ui/lib/champion-photo-alt"
+import { cn } from "@meujogo/ui/lib/utils"
 import { useQuery } from "@tanstack/react-query"
 import { courtName } from "../courts/court-names"
 import { isAdminRole } from "../group-shell/roles"
@@ -27,6 +28,8 @@ type DayRankingViewProps = {
   result: SessionResult
   /** What takes the focus of who closed the session. */
   championRef?: RefObject<HTMLElement | null>
+  /** Whether the session was closed just now, which shows who won slowly. */
+  isNew: boolean
 }
 
 const TABS = ["summary", "matches"] as const
@@ -34,7 +37,7 @@ type Tab = (typeof TABS)[number]
 const LABELS: Record<Tab, string> = { summary: "Resumo", matches: "Partidas" }
 
 /** How a session ended. */
-export function DayRankingView({ slug, role, accountId, session, result, championRef }: DayRankingViewProps) {
+export function DayRankingView({ slug, role, accountId, session, result, championRef, isNew }: DayRankingViewProps) {
   const { startsAt, venue, teams, matches } = session
   const goBack = useGoBack(tabPath(slug, "game"))
   const { tab, open } = useAddressTab<Tab>(TABS)
@@ -76,6 +79,7 @@ export function DayRankingView({ slug, role, accountId, session, result, champio
           aria-label={championsText(champions)}
           champions={champions.map(({ id, name, colorHex }) => ({ id, name, hex: colorHex }))}
           points={result.standings[0]?.points ?? 0}
+          className={cn(isNew && "fade-in-0 slide-in-from-bottom-2 duration-(--mj-dur-slow) ease-out motion-safe:animate-in")}
         />
       </ImmersiveBlock>
       <ImmersiveSheet className="flex-1">

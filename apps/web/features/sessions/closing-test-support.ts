@@ -80,6 +80,8 @@ export const inQuestion = (name: string) => within(question()!).getByRole<HTMLBu
 export const reminder = () => screen.queryByRole("dialog", { name: /sem avaliação/ })
 /** Also with the reminder over it. */
 export const champion = () => screen.queryByRole("region", { name: /ampe/, hidden: true })
+/** With the slow transition, which only who allows motion gets. */
+export const isRevealed = () => champion()?.classList.contains("motion-safe:animate-in")
 
 export const ASK = "Encerrar a sessão"
 export const CONFIRM = "Encerrar sessão"

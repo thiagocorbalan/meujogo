@@ -8,7 +8,7 @@ import { Hero, HeroAction, HeroNumber, HeroPill } from "@meujogo/ui/components/m
 import { BrandPattern } from "@meujogo/ui/components/mj/brand-pattern"
 import { LiveDot, LiveBadge } from "@meujogo/ui/components/mj/live-badge"
 import { Vest, VEST_NAMES, type VestColor } from "@meujogo/ui/components/mj/vest"
-import { Scoreboard } from "@meujogo/ui/components/mj/scoreboard"
+import { Scoreboard, type Scorer } from "@meujogo/ui/components/mj/scoreboard"
 import { SimulationBanner } from "@meujogo/ui/components/mj/simulation-banner"
 import { MatchTimer } from "@meujogo/ui/components/mj/match-timer"
 import { BottomNav } from "@meujogo/ui/components/mj/bottom-nav"
@@ -81,6 +81,19 @@ const LINEUP: Record<"red" | "yellow", Player[]> = {
     { id: "vi", name: "Vitão", initials: "VI", tone: "light" },
   ],
 }
+
+const GUGA: Scorer = { id: "gu", name: "Guga", goals: [{ minute: "2'" }] }
+const RAFA: Scorer = { id: "ra", name: "Rafa", goals: [{ minute: "5'", mark: "pen" }] }
+const DUDU: Scorer = { id: "du", name: "Dudu", goals: [{ minute: "7'" }] }
+
+/** Mais autores do que cabem, com nome longo, muitos gols e um sem minuto. */
+const CROWDED_SCORERS: Scorer[] = [
+  { id: "gu", name: "Guga", goals: [{ minute: "2'" }, {}] },
+  { id: "ma", name: "Maximiliano Albuquerque", goals: [{ minute: "3'" }] },
+  { id: "te", name: "Teteu", goals: [{ minute: "4'" }, { minute: "5'", mark: "pen" }, { minute: "7'" }, { minute: "8'" }, { minute: "9'" }] },
+  { id: "sa", name: "Sandro", goals: [{ minute: "6'" }] },
+  { id: "pe", name: "Pedrão", goals: [{ minute: "9'" }] },
+]
 
 const INITIAL_GOALS: Record<string, number> = { gu: 1, ra: 1, du: 1 }
 
@@ -322,8 +335,9 @@ function LiveMatch() {
           <LiveBadge />
         </div>
         <Scoreboard
-          home={{ color: "red", name: "Time Vermelho", goals: teamGoals("red"), scorers: ["Guga 2'"] }}
-          away={{ color: "yellow", name: "Time Amarelo", goals: teamGoals("yellow"), scorers: ["Rafa 5' pen", "Dudu 7'"] }}
+          home={{ color: "red", name: "Time Vermelho", goals: teamGoals("red"), scorers: [GUGA] }}
+          away={{ color: "yellow", name: "Time Amarelo", goals: teamGoals("yellow"), scorers: [RAFA, DUDU] }}
+          onShowScorers={() => setTab("timeline")}
         />
         <LiveMatchTimer className="mt-4" />
       </ImmersiveBlock>
@@ -1081,20 +1095,30 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Placar e cronômetro" note="O cronômetro é controlado: pausado, o rótulo diz Pausado e o trilho para. O botão tem 36 px e área de toque de 44. O colete que some no roxo ganha o círculo branco, sem contorno.">
+      <Block title="Placar e cronômetro" note="O cronômetro é controlado: pausado, o rótulo diz Pausado e o trilho para. O botão tem 36 px e área de toque de 44. O colete que some no roxo ganha o círculo branco, sem contorno. Os autores dos gols ocupam sempre três linhas, uma por jogador; o +N leva à Linha do tempo.">
         <Demo>
           <div className="relative overflow-hidden rounded-2xl bg-hero px-4 py-6">
             <BrandPattern pattern="impulse" fade="diagonal" position="-top-10 -right-[60px] size-[400px]" />
             <div className="relative flex flex-col gap-4">
               <Scoreboard
-                home={{ color: "black", name: "Time Preto", goals: 1, scorers: ["Guga 2'"] }}
-                away={{ color: "yellow", name: "Time Amarelo", goals: 2, scorers: ["Rafa 5' pen", "Dudu 7'"] }}
+                home={{ color: "black", name: "Time Preto", goals: 1, scorers: [GUGA] }}
+                away={{ color: "yellow", name: "Time Amarelo", goals: 2, scorers: [RAFA, DUDU] }}
+                onShowScorers={() => {}}
               />
               <div className="flex flex-wrap justify-center gap-6">
                 <LiveMatchTimer />
                 <LiveMatchTimer start={262} initiallyPaused />
               </div>
             </div>
+          </div>
+          <div className="relative overflow-hidden rounded-2xl bg-hero px-4 py-6">
+            <BrandPattern pattern="impulse" fade="diagonal" position="-top-10 -right-[60px] size-[400px]" />
+            <Scoreboard
+              className="relative"
+              home={{ hex: "#5B1A2E", name: "Time Vinho", goals: 10, scorers: CROWDED_SCORERS }}
+              away={{ color: "white", name: "Time Branco", goals: 0 }}
+              onShowScorers={() => {}}
+            />
           </div>
         </Demo>
       </Block>

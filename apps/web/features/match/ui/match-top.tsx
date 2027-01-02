@@ -99,10 +99,12 @@ type MatchTopProps = {
   header: ReactNode
   /** Only for who operates the match. */
   onToggleClock?: () => void
+  /** Leads to all the goals, when their scorers do not fit. */
+  onShowScorers: () => void
 }
 
 /** The hero of the match: who plays, the score and the time. */
-export function MatchTop({ match, header, onToggleClock }: MatchTopProps) {
+export function MatchTop({ match, header, onToggleClock, onShowScorers }: MatchTopProps) {
   const { teams, score, status } = match
   return (
     <ImmersiveBlock>
@@ -111,7 +113,11 @@ export function MatchTop({ match, header, onToggleClock }: MatchTopProps) {
         {status === "in_progress" ? <LiveBadge pulse={!openPauseOf(match)} /> : null}
         {status === "finished" ? <HeroPill>Encerrada</HeroPill> : null}
       </div>
-      <Scoreboard home={sideOf(match, teams.a, score.a)} away={sideOf(match, teams.b, score.b)} />
+      <Scoreboard
+        home={sideOf(match, teams.a, score.a)}
+        away={sideOf(match, teams.b, score.b)}
+        onShowScorers={onShowScorers}
+      />
       {status === "finished" ? null : <RunningTimer match={match} onToggle={onToggleClock} />}
     </ImmersiveBlock>
   )

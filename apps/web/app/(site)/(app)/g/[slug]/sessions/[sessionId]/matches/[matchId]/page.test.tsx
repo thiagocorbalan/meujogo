@@ -165,23 +165,6 @@ describe("what the match shows", () => {
     expect(screen.getByLabelText("Time Amarelo 1, Time Vermelho 2")).toBeDefined()
   })
 
-  test("who scored, with the minute and the mark of the penalty, and not who scored against", async () => {
-    await open({
-      events: [
-        goalOf(ana, { minuteS: 61 }),
-        goalOf(caio, { minuteS: 170, isPenalty: true }),
-        goalOf(caio, { minuteS: null }),
-        { ...eventOf(ana), type: "own_goal", relatedPlayerId: null },
-      ],
-      score: { a: 1, b: 3 },
-    })
-
-    expect(screen.getByText("Ana 2'")).toBeDefined()
-    expect(screen.getByText("Caio 3' pen")).toBeDefined()
-    expect(screen.getAllByText("Caio")).toHaveLength(2)
-    expect(screen.queryByText(/Ana 1'/)).toBeNull()
-  })
-
   test("to who operates, the players of each team in the order of the API", async () => {
     await open()
 

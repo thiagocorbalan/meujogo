@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { ReactNode, Ref } from "react"
 import { useSearchParams } from "next/navigation"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@meujogo/ui/components/ui/tabs"
 
@@ -30,15 +30,17 @@ type MatchTabsProps = {
   onOpen: (tab: MatchTab) => void
   /** Of each tab that the reader has, in order. */
   panels: Partial<Record<MatchTab, ReactNode>>
+  /** Of the tab itself, and not of what it shows. */
+  timelineRef?: Ref<HTMLButtonElement>
 }
 
-export function MatchTabs({ tab, onOpen, panels }: MatchTabsProps) {
+export function MatchTabs({ tab, onOpen, panels, timelineRef }: MatchTabsProps) {
   const tabs = Object.keys(panels) as MatchTab[]
   return (
     <Tabs value={tab} onValueChange={(next) => onOpen(next as MatchTab)} className="gap-4">
       <TabsList aria-label="Visão da partida" className="max-w-full flex-wrap">
         {tabs.map((one) => (
-          <TabsTrigger key={one} value={one}>
+          <TabsTrigger key={one} value={one} ref={one === "timeline" ? timelineRef : undefined}>
             {LABELS[one]}
           </TabsTrigger>
         ))}

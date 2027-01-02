@@ -74,6 +74,11 @@ export function LiveMatch({
   const table = source ? <TableTab match={match} night={source.night} /> : null
   const others = table ? (["timeline", "table"] as const) : (["timeline"] as const)
   const { tab, open } = useMatchTab(isOperated ? ["score", ...others] : others)
+  const timelineRef = useRef<HTMLButtonElement>(null)
+  const showScorers = () => {
+    open("timeline")
+    timelineRef.current?.focus()
+  }
   const toggleClock = () => submit({ type: openPauseOf(match) ? "resume" : "pause" })
 
   useEffect(() => onHold?.(isHeld), [onHold, isHeld])
@@ -134,7 +139,16 @@ export function LiveMatch({
 
   return (
     <BehindModals>
-      <MatchFrame top={<MatchTop match={match} header={header} onToggleClock={isOperated ? toggleClock : undefined} />}>
+      <MatchFrame
+        top={
+          <MatchTop
+            match={match}
+            header={header}
+            onToggleClock={isOperated ? toggleClock : undefined}
+            onShowScorers={showScorers}
+          />
+        }
+      >
         {source ? <ConnectionStatus {...source.connection.band} /> : null}
         {match.status === "awaiting_tiebreak" && !isOperator ? (
           <p role="status" className="text-center text-sm font-medium text-muted-foreground">
@@ -146,6 +160,7 @@ export function LiveMatch({
           <MatchTabs
             tab={tab}
             onOpen={open}
+            timelineRef={timelineRef}
             panels={{
               ...(isOperated ? { score } : {}),
               timeline,

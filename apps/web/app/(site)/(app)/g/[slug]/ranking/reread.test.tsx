@@ -129,6 +129,23 @@ describe("with the tab open", () => {
     expect(screen.queryByText("Temporada 2026")).toBeNull()
   })
 
+  test("a filter that comes back does not bring back the season that closed", async () => {
+    const { handlers, state } = await open()
+    const filter = screen.getByRole("switch", { name: "Incluir convidados" })
+    fireEvent.click(filter)
+    await pass(50)
+    const next = nextSeason("2027")
+    state.season = { id: next.id, name: next.name, startsOn: next.startsOn }
+    handlers[ROUTES.list] = () =>
+      Response.json({ seasons: [next, { ...openSeason, status: "closed", endsOn: next.startsOn }, closedSeason] })
+    handlers[`GET ${SEASONS_PATH}/${next.id}/ranking`] = () => Response.json(rankingOf([]))
+    await pass(MINUTE + 50)
+
+    fireEvent.click(filter)
+    expect(screen.getByRole("combobox", { name: "Temporada" }).textContent).toBe("Temporada 2027")
+    expect(screen.queryByRole("table")).toBeNull()
+  })
+
   test("a failure keeps the table and says that it is old, until a read works", async () => {
     const { handlers } = await open()
     handlers[ROUTES.ranking] = offline
@@ -140,6 +157,103 @@ describe("with the tab open", () => {
     await pass(MINUTE)
     expect(screen.queryByText(STALE)).toBeNull()
     expect(names()).toEqual(["Duda"])
+  })
+})
+
+describe("the total of sessions and the table", () => {
+  /** What the API has after somebody else closes the 32nd session. */
+  function closeSession(handlers: Parameters<typeof stubSeasons>[0]) {
+    handlers[ROUTES.list] = () => Response.json({ seasons: [{ ...openSeason, closedSessions: 32 }, closedSeason] })
+    handlers[ROUTES.ranking] = () => Response.json(rankingOf([enzo, ana]))
+  }
+  const shown = () => [screen.getByText(/ sessões$/).textContent, ...names()]
+  const BEFORE = ["31 sessões", "Ana", "Caio"]
+  const AFTER = ["32 sessões", "Enzo", "Ana"]
+  const toggleGuests = () => fireEvent.click(screen.getByRole("switch", { name: "Incluir convidados" }))
+
+  test("come together when the filter changes, and a minute after it", async () => {
+    const { handlers, reads } = await open()
+    const calls = () => reads().map(({ route }) => route)
+    const ROUND = [ROUTES.list, ROUTES.ranking]
+    const atOpening = calls().length
+    await pass(25_000)
+    toggleGuests()
+    await pass(50)
+    expect(shown()).toEqual(BEFORE)
+    expect(calls().slice(atOpening)).toEqual(ROUND)
+
+    await pass(10_000)
+    closeSession(handlers)
+    await pass(MINUTE - 10_100)
+    expect(shown()).toEqual(BEFORE)
+    expect(calls().slice(atOpening)).toEqual(ROUND)
+
+    await pass(200)
+    expect(shown()).toEqual(AFTER)
+    expect(calls().slice(atOpening)).toEqual([...ROUND, ...ROUND])
+
+    await pass(2 * MINUTE)
+    expect(calls().slice(atOpening)).toEqual([...ROUND, ...ROUND, ...ROUND, ...ROUND])
+  })
+
+  test("come together when the filter goes on, off and on again within the minute", async () => {
+    const { handlers, reads } = await open()
+    toggleGuests()
+    await pass(50)
+    closeSession(handlers)
+    const before = reads().length
+
+    const toggleAgain = async () => {
+      await pass(5_000)
+      toggleGuests()
+      expect(shown()).toEqual(BEFORE)
+      await pass(50)
+      expect(shown()).toEqual(AFTER)
+    }
+    await toggleAgain()
+    await toggleAgain()
+    expect(reads()).toHaveLength(before + 4)
+  })
+
+  test("stay those of the last whole round when only one of the two can be read", async () => {
+    const { handlers } = await open()
+    closeSession(handlers)
+    const readRanking = handlers[ROUTES.ranking]
+    handlers[ROUTES.ranking] = offline
+    await pass(MINUTE + FAILED)
+    expect(screen.getByText(STALE)).toBeDefined()
+    expect(shown()).toEqual(BEFORE)
+
+    handlers[ROUTES.ranking] = readRanking
+    await pass(MINUTE)
+    expect(screen.queryByText(STALE)).toBeNull()
+    expect(shown()).toEqual(AFTER)
+  })
+
+  test("come together when the person comes back to the window", async () => {
+    const { handlers, reads } = await open()
+    act(() => focusManager.setFocused(false))
+    await pass(3 * MINUTE)
+    closeSession(handlers)
+    const before = reads().length
+
+    act(() => focusManager.setFocused(true))
+    await pass(50)
+    expect(shown()).toEqual(AFTER)
+    const calls = reads().slice(before).map(({ route }) => route)
+    expect(calls.filter((route) => route.includes("/seasons"))).toEqual([ROUTES.list, ROUTES.ranking])
+  })
+
+  test("come together when the season is chosen again", async () => {
+    const { handlers } = await open()
+    act(() => window.history.replaceState(null, "", `${PATH}?season=${CLOSED_ID}`))
+    await pass(50)
+    expect(names()).toEqual(["Duda"])
+    closeSession(handlers)
+
+    act(() => window.history.replaceState(null, "", PATH))
+    await pass(50)
+    expect(shown()).toEqual(AFTER)
   })
 })
 

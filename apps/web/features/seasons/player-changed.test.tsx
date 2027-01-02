@@ -6,18 +6,18 @@ import { InApp, SESSION } from "../group-shell/testing"
 import { SLUG } from "../players/test-support"
 import { refreshPlayers, usePlayersMutation } from "../players/player-queries"
 import { seasonRankingQuery } from "./season-queries"
-import { OPEN_ID, rankingOf } from "./test-support"
+import { openSeason, rankingOf } from "./test-support"
 
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 vi.mock("../../lib/auth-client", () => ({ authClient: auth }))
 
-const ranking = seasonRankingQuery(SLUG, { seasonId: OPEN_ID, includeGuests: false }).queryKey
+const ranking = seasonRankingQuery(SLUG, { asked: null, includeGuests: false }).queryKey
 
 afterEach(cleanup)
 
 function clientWithRanking() {
   const client = createQueryClient()
-  client.setQueryData(ranking, rankingOf([]))
+  client.setQueryData(ranking, { seasons: [openSeason], season: openSeason, ranking: rankingOf([]) })
   return client
 }
 

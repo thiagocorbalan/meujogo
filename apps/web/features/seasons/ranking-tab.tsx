@@ -9,7 +9,6 @@ import { SwitchField } from "@meujogo/ui/components/mj/switch-field"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { initialsOf } from "@meujogo/ui/lib/initials"
-import { useQuery } from "@tanstack/react-query"
 import Link from "next/link"
 import { useAccess } from "../access/access-query"
 import { Panel } from "../forms/panel"
@@ -20,11 +19,10 @@ import { seasonTitle } from "../group-shell/season-title"
 import { useCurrentGroup } from "../group-shell/use-current-group"
 import { displayName } from "../players/player-names"
 import { closeSeasonPath } from "./season-paths"
-import { seasonRankingQuery } from "./season-queries"
 import { SeasonSelect } from "./season-select"
 import { seasonInText, sessionsText } from "./season-texts"
 import { StaleNotice } from "./stale-notice"
-import { rereadEvery, useChosenSeason } from "./use-chosen-season"
+import { useSeasonRanking } from "./use-season-ranking"
 
 export function RankingTab() {
   const { group } = useCurrentGroup()
@@ -35,34 +33,24 @@ export function RankingTab() {
 function GroupRanking({ group: { slug, role } }: { group: GroupSummary }) {
   const { reload: reloadAccess } = useAccess()
   const [includeGuests, setIncludeGuests] = useState(false)
-  const { seasons, season, choose } = useChosenSeason(slug)
-  const ranking = useQuery({
-    ...seasonRankingQuery(slug, { seasonId: season?.id ?? "", includeGuests }),
-    enabled: season !== undefined,
-    // One that was never read has an error with a button in its place, which a new try would take away.
-    refetchInterval: ({ state }) => state.data !== undefined && rereadEvery(season),
-  })
-  const failed = [seasons, ranking].filter(({ error }) => error !== null)
-  const isOld = failed.length > 0 && ranking.data !== undefined
+  const { seasons, season, ranking, choose, error, isFetching, refetch } = useSeasonRanking(slug, includeGuests)
 
   function retry() {
     reloadAccess()
-    for (const { refetch } of failed) void refetch()
+    void refetch()
   }
 
-  if (!seasons.data || !season) {
-    return seasons.error ? <LoadError onRetry={retry} /> : <RankingLoading />
-  }
+  if (!seasons || !season) return error ? <LoadError onRetry={retry} /> : <RankingLoading />
   return (
     <div className="flex flex-1 flex-col gap-6">
-      {isOld ? <StaleNotice isRetrying={failed.some(({ isFetching }) => isFetching)} onRetry={retry} /> : null}
+      {error && ranking ? <StaleNotice isRetrying={isFetching} onRetry={retry} /> : null}
       <Panel>
-        {seasons.data.length > 1 ? <SeasonSelect seasons={seasons.data} chosen={season} onChoose={choose} /> : null}
+        {seasons.length > 1 ? <SeasonSelect seasons={seasons} chosen={season} onChoose={choose} /> : null}
         <SwitchField label="Incluir convidados" isOn={includeGuests} onChange={setIncludeGuests} />
       </Panel>
-      {ranking.data ? (
-        <Standings season={season} ranking={ranking.data} />
-      ) : ranking.error ? (
+      {ranking ? (
+        <Standings season={season} ranking={ranking} />
+      ) : error ? (
         <LoadError onRetry={retry} />
       ) : (
         <RankingLoading />

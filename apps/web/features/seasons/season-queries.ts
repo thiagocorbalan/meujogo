@@ -7,7 +7,7 @@ import {
   type GroupDetail,
   type Season,
 } from "@meujogo/shared"
-import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { queryOptions, skipToken, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { MAYBE_SAVED } from "../../lib/account-errors"
 import { ApiError, apiGet, apiWrite, codeOf, mayHaveBeenWritten } from "../../lib/api-client"
@@ -23,41 +23,52 @@ export const seasonsKey = (slug: string) => ["groups", slug, "seasons"] as const
 const rankingsKey = (slug: string) => [...seasonsKey(slug), "ranking"] as const
 const closingKey = (slug: string) => ["groups", slug, "season-closing"] as const
 
-/** The open one first, and then from the newest to the oldest. */
+/** As the last round read them. Only `seasonRankingQuery` reads them, because the two go on the screen together. */
 export function seasonsQuery(slug: string) {
+  return queryOptions<Season[]>({ queryKey: [...seasonsKey(slug), "list"], queryFn: skipToken })
+}
+
+type RankingFilter = {
+  /** The id of a season, or nothing for the open one. */
+  asked: string | null
+  includeGuests: boolean
+}
+
+/** The ranking and the seasons, whose total of sessions goes over it, of one same round of reads. */
+export function seasonRankingQuery(slug: string, { asked, includeGuests }: RankingFilter) {
   return queryOptions({
-    queryKey: [...seasonsKey(slug), "list"],
+    queryKey: [...rankingsKey(slug), asked, { includeGuests }],
     queryFn: ({ client }) =>
       rereadingRefused(client, slug, async () => {
         const { seasons } = await apiGet(seasonsPath(slug), seasonListSchema)
+        // Here, so that there are seasons to choose from even if the ranking fails.
+        client.setQueryData(seasonsQuery(slug).queryKey, seasons)
         followOpenSeason(client, slug, seasons)
-        return seasons
+        const season = seasonOf(seasons, asked)
+        if (!season) throw new Error("The group has no open season")
+        const path = `${seasonsPath(slug)}/${season.id}/ranking?includeGuests=${String(includeGuests)}`
+        return { seasons, season, ranking: await apiGet(path, seasonRankingSchema) }
       }),
     ...apiQueryDefaults,
+    // A filter that comes back shows what it had, which can be older than what was on the screen.
+    staleTime: 0,
     // Off by default for `networkMode: "always"`.
     refetchOnReconnect: true,
   })
 }
 
-/** When somebody else closed the season, the group has the name of the old one, and its ranking lacks the champions. */
+/** The one that was asked for or, when the group does not have it, the open one. */
+export function seasonOf(seasons: readonly Season[], asked: string | null): Season | undefined {
+  return seasons.find(({ id }) => id === asked) ?? seasons.find(({ status }) => status === "open")
+}
+
+/** When somebody else closed the season, the group and the rankings out of the screen still have the old one as open. */
 function followOpenSeason(client: QueryClient, slug: string, seasons: readonly Season[]): void {
   const known = client.getQueryData(groupQuery(slug).queryKey)?.season.id
   const isKnownClosed = seasons.some(({ id, status }) => id === known && status === "closed")
   if (!isKnownClosed) return
-  void client.invalidateQueries({ queryKey: rankingsKey(slug) })
+  client.removeQueries({ queryKey: rankingsKey(slug), type: "inactive" })
   rereadGroup(client, slug)
-}
-
-type RankingFilter = { seasonId: string; includeGuests: boolean }
-
-export function seasonRankingQuery(slug: string, { seasonId, includeGuests }: RankingFilter) {
-  const path = `${seasonsPath(slug)}/${seasonId}/ranking?includeGuests=${String(includeGuests)}`
-  return queryOptions({
-    queryKey: [...rankingsKey(slug), seasonId, { includeGuests }],
-    queryFn: ({ client }) => rereadingRefused(client, slug, () => apiGet(path, seasonRankingSchema)),
-    ...apiQueryDefaults,
-    refetchOnReconnect: true,
-  })
 }
 
 export const SEASON_CLOSED = "season_already_closed"

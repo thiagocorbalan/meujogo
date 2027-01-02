@@ -24,7 +24,6 @@ import {
   type Opening,
 } from "../../../../../../../features/seasons/closing-test-support"
 import {
-  OPEN_ID,
   openSeason,
   previewOf,
   rankingOf,
@@ -209,8 +208,8 @@ describe("closing", () => {
 
   test("names the new season, leads to the ranking and forgets what was read of the old one", async () => {
     const { queryClient } = await open()
-    const ranking = seasonRankingQuery(SLUG, { seasonId: OPEN_ID, includeGuests: false }).queryKey
-    queryClient.setQueryData(ranking, rankingOf([standingOf("Ana")]))
+    const ranking = seasonRankingQuery(SLUG, { asked: null, includeGuests: false }).queryKey
+    queryClient.setQueryData(ranking, { seasons: [openSeason], season: openSeason, ranking: rankingOf([standingOf("Ana")]) })
     queryClient.setQueryData(seasonsQuery(SLUG).queryKey, [openSeason])
     await ask()
     await confirm()

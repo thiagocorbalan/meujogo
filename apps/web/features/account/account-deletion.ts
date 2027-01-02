@@ -12,7 +12,7 @@ import { AccountChangedError } from "../../lib/account-errors"
 import { warnAccountChanged } from "../../lib/account-notice"
 import { confirmAccount, isAnotherSignedIn } from "../access/access-query"
 import { useDeviceAccount, type DeviceAccount, type Refusal, type Unsent } from "../access/device-account"
-import { forgetAccount, forgetSignedOutAccount } from "../access/sign-out"
+import { forgetDeletedAccount, forgetSignedOutAccount } from "../access/sign-out"
 import { accountQuery, rereadAccount } from "./account-queries"
 
 const NOTHING_DELETED_TEXT = "Nenhuma conta foi excluída."
@@ -84,7 +84,7 @@ export function useAccountDeletion(accountId: string) {
     } else if (isAnotherSignedIn(queryClient, sender)) {
       return
     } else if (isSessionOver(error)) {
-      if (mayBeDeleted.current) return forgetAccount(device, sender)
+      if (mayBeDeleted.current) return forgetDeletedAccount(queryClient, device, sender)
       toast.error(SESSION_OVER_TEXT)
       forgetSignedOutAccount(queryClient)
     } else {
@@ -111,9 +111,7 @@ export function useAccountDeletion(accountId: string) {
     },
     networkMode: "always",
     onMutate,
-    onSuccess: (_output, _confirmation, sender) => {
-      if (!isAnotherSignedIn(queryClient, sender)) return forgetAccount(device, sender)
-    },
+    onSuccess: (_output, _confirmation, sender) => forgetDeletedAccount(queryClient, device, sender),
     onError,
   })
 

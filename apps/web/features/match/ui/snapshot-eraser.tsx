@@ -3,12 +3,18 @@
 import { useEffect } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { accessQuery } from "../../access/access-query"
+import { followErasedAccounts } from "./erased-account"
 import { forgetDeviceAccount } from "./match-snapshots"
 
-/** On every screen: a session that is over, or an app without the screen for them, leaves no match on the device. */
+/**
+ * On every screen: a session that is over, or an app without the screen for them, leaves no match on the device. An
+ * account deleted in another tab leaves nothing.
+ */
 export function SnapshotEraser() {
   const queryClient = useQueryClient()
   const isShellOn = process.env.OFFLINE_SHELL === "on"
+
+  useEffect(() => followErasedAccounts(queryClient), [queryClient])
 
   useEffect(() => {
     if (!isShellOn) return void forgetDeviceAccount()

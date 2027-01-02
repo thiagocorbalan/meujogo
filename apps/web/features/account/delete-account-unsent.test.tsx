@@ -2,12 +2,13 @@ import { cleanup, screen, waitFor } from "@testing-library/react"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { authClient } from "../../lib/auth-client"
+import { ACCESS_QUERY_KEY } from "../../lib/query-client"
 import { DOUBLE_TAP_MS } from "../../lib/double-tap"
 import { DeviceAccountContext, type DeviceAccount, type Unsent } from "../access/device-account"
 import { leaveApp } from "../access/leave-app"
 import { SESSION } from "../group-shell/testing"
 import { refusal } from "../players/test-support"
-import { accountOf, answer, click, DELETE, mustTransfer, openAccount, question, RACHA_GROUP } from "./test-support"
+import { accountOf, answer, click, DELETE, lostAnswer, mustTransfer, openAccount, question, RACHA_GROUP } from "./test-support"
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), back: vi.fn(), push: vi.fn() }))
 
@@ -22,7 +23,8 @@ const ONE_OR_MORE = `${ONE} Não deu para conferir se há outros.`
 
 const stay = vi.fn()
 const sendBeforeLeaving = vi.fn<DeviceAccount["sendBeforeLeaving"]>()
-const device: DeviceAccount = { holdNotices: vi.fn(() => stay), sendBeforeLeaving, forget: () => Promise.resolve() }
+const erase = vi.fn<DeviceAccount["erase"]>(() => Promise.resolve())
+const device: DeviceAccount = { holdNotices: vi.fn(() => stay), sendBeforeLeaving, forget: () => Promise.resolve(), erase }
 
 const left = (count: number, isKnown = true, refusals: Unsent["refusals"] = []) =>
   sendBeforeLeaving.mockResolvedValue({ count, isKnown, refusals })
@@ -183,6 +185,72 @@ describe("what was refused on the way", () => {
 
     await waitFor(() => expect(question().getAllByText(REFUSED)).toHaveLength(2))
     expect(deletes(api)).toEqual([])
+  })
+})
+
+describe("what the device has of the account", () => {
+  const getSession = () => vi.mocked(authClient.getSession as unknown as ReturnType<typeof vi.fn>)
+  const UNCONFIRMED = "Não deu para confirmar se a conta foi excluída. Tenta de novo em instantes."
+
+  test("is erased before the app is left, once the account is deleted", async () => {
+    let finish = () => {}
+    erase.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    open()
+    await ask()
+    answer("Excluir conta")
+    await waitFor(() => expect(erase.mock.calls.map(([, accountId]) => accountId)).toEqual([SESSION.user.id]))
+    expect(leaveApp).not.toHaveBeenCalled()
+    finish()
+
+    await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
+  })
+
+  test("stays when the API refuses the deletion", async () => {
+    const { api } = open()
+    await ask()
+    api.handlers[DELETE] = () => refusal(503, "account_busy", "Tenta de novo.")
+    answer("Excluir conta")
+    await question().findByText("Tenta de novo.")
+
+    expect(erase).not.toHaveBeenCalled()
+  })
+
+  test("stays while a lost answer is not confirmed, and goes once the session is over", async () => {
+    const { api } = open()
+    await ask()
+    api.handlers[DELETE] = lostAnswer
+    answer("Excluir conta")
+    await question().findByText(UNCONFIRMED)
+    expect(erase).not.toHaveBeenCalled()
+    getSession().mockResolvedValue({ data: null, error: null })
+    answer("Excluir conta")
+
+    await waitFor(() => expect(leaveApp).toHaveBeenCalledTimes(1))
+    expect(erase).toHaveBeenCalledOnce()
+  })
+
+  test("stays when the session was over before anything was asked", async () => {
+    open()
+    await ask()
+    getSession().mockResolvedValue({ data: null, error: null })
+    answer("Excluir conta")
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    expect(erase).not.toHaveBeenCalled()
+  })
+
+  test("is erased even if somebody else signed in meanwhile, who stays in the app", async () => {
+    const { api, queryClient } = open()
+    await ask()
+    api.handlers[DELETE] = () => {
+      const account = { ...SESSION.user, id: "u2" }
+      queryClient.setQueryData(ACCESS_QUERY_KEY, { status: "signed_in", account, groups: [] })
+      return new Response(null, { status: 204 })
+    }
+    answer("Excluir conta")
+
+    await waitFor(() => expect(erase.mock.calls.map(([, accountId]) => accountId)).toEqual([SESSION.user.id]))
+    expect(leaveApp).not.toHaveBeenCalled()
   })
 })
 

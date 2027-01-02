@@ -71,6 +71,11 @@ async function openLeft(queryClient: QueryClient, accountId: string): Promise<vo
   for (const { slug, sessionId, matchId } of places) keptCommands(queryClient, { slug, sessionId, matchId }, accountId)
 }
 
+/** Nothing of the account is sent from this page any more. */
+export function closeCommands(queryClient: QueryClient, accountId: string): void {
+  queryClient.removeQueries({ queryKey: [KEY, accountId] })
+}
+
 /** How long who is leaving waits for what they marked. */
 const LEAVING_LIMIT_MS = 5_000
 

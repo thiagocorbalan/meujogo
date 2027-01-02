@@ -4,7 +4,7 @@ import { COMMANDS, createStorage, DEVICE, SNAPSHOTS, type Storage, type StoreNam
 import { enteringIn, recordOf as commandOf } from "./queue-records"
 import { headerOf, readRecord, recordOf, snapshotOf, withoutPlayers, type SnapshotRecord } from "./snapshot-records"
 
-const ACTIVE_ACCOUNT = "account"
+export const ACTIVE_ACCOUNT = "account"
 
 /** Takes the place of the one before it. Another tab may have signed the account out, and then nothing is kept. */
 export async function writeSnapshot(source: SnapshotSource): Promise<void> {

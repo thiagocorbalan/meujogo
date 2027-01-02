@@ -19,7 +19,7 @@ import { ShareResult } from "./share-result"
 import { championsOf } from "./standings-rows"
 import { useChampionPhoto } from "./use-champion-photo"
 
-type DayRankingProps = {
+type DayRankingViewProps = {
   slug: string
   role: GroupRole
   accountId: string
@@ -34,7 +34,7 @@ type Tab = (typeof TABS)[number]
 const LABELS: Record<Tab, string> = { summary: "Resumo", matches: "Partidas" }
 
 /** How a session ended. */
-export function DayRanking({ slug, role, accountId, session, result, championRef }: DayRankingProps) {
+export function DayRankingView({ slug, role, accountId, session, result, championRef }: DayRankingViewProps) {
   const { startsAt, venue, teams, matches } = session
   const goBack = useGoBack(tabPath(slug, "game"))
   const { tab, open } = useAddressTab<Tab>(TABS)

@@ -48,6 +48,7 @@ beforeEach(() => {
 afterEach(() => {
   toast.dismiss()
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
@@ -227,6 +228,8 @@ describe("with the format changed on another device, and nothing chosen here", (
 describe("with only a color chosen here", () => {
   const blue = { name: "Azul", hex: "#2F6FD6" }
   const sent = { vests: [{ teamId: two[0]!.id, ...blue, addToVenue: false }], goalkeepers: [], firstMatch }
+  /** The query waits 1 s before its only other try. */
+  const AFTER_RETRY_MS = 1_050
   const hasBlue = () => screen.getByRole("button", { name: /^Time Azul\s*Trocar$/ })
 
   async function openWithBlue() {
@@ -279,13 +282,15 @@ describe("with only a color chosen here", () => {
 
   test("a game that cannot be read again sends nothing, says why, and keeps the color", async () => {
     const api = await openWithBlue()
+    vi.useFakeTimers()
     api.handlers[GET] = () => refusal(503, "session_busy", "Tenta de novo.")
     save()
+    await act(() => vi.advanceTimersByTimeAsync(AFTER_RETRY_MS))
 
-    expect((await screen.findByRole("alert", {}, { timeout: 5_000 })).textContent).toContain("Tenta de novo.")
+    expect(screen.getByRole("alert").textContent).toContain("Tenta de novo.")
     expect(hasBlue()).toBeDefined()
     expect(api.writes()).toEqual([])
-  }, 10_000)
+  })
 })
 
 test("the format chosen here wins over the one of another device", async () => {

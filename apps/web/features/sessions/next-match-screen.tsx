@@ -3,11 +3,12 @@
 import { useEffect, useRef, type RefObject } from "react"
 import { useParams, useRouter } from "next/navigation"
 import type { GroupRole, NextMatch, Session } from "@meujogo/shared"
-import { ConnectionStatus, type ConnectionStatusProps } from "@meujogo/ui/components/mj/connection-status"
+import { ConnectionStatus } from "@meujogo/ui/components/mj/connection-status"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useQuery, type UseQueryResult } from "@tanstack/react-query"
 import { BehindModals } from "../../lib/behind-modals"
 import { useSettled } from "../../lib/use-settled"
+import type { ConnectionView } from "../connection/connection-view"
 import { useConnection } from "../connection/use-connection"
 import { LeaveDialog } from "../forms/leave-dialog"
 import { DetailScreen } from "../group-shell/detail-screen"
@@ -92,8 +93,8 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
   const isLimitReached = isCurrent && next.step === "limit_reached"
   const isOver = startedId !== undefined || session.status !== "in_progress"
   const live = useSessionLive(slug, session.id, { staysWhenSessionIsOver: true })
-  const { band, closingBlock } = useConnection({ sessionId: session.id, live, isShown: isCurrent })
-  const closing = useClosing({ ...props, session, closingBlock })
+  const connection = useConnection({ sessionId: session.id, live, isShown: isCurrent })
+  const closing = useClosing({ ...props, session, closingBlock: connection.closingBlock })
   // Or it would come back by itself after the match.
   if (closing.isAsking && isOver) closing.dismiss()
 
@@ -139,7 +140,7 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
         <BehindModals>
           <DetailScreen title={TITLE} parentPath={gamePath}>
             <div className="flex flex-col gap-4">
-              <ConnectionStatus {...band} />
+              <ConnectionStatus {...connection.band} />
               <LastMatchHero session={session} action={<AskToClose state={closing} isInHero />} />
             </div>
           </DetailScreen>
@@ -152,7 +153,7 @@ function Upcoming({ session, upcoming, ...props }: UpcomingProps) {
           next={next}
           starting={starting}
           closing={closing}
-          band={band}
+          connection={connection}
           isUnsavedRef={isUnsavedRef}
           unsavedChangeRef={unsavedChangeRef}
         />
@@ -200,7 +201,7 @@ type BetweenMatchesProps = OperatorProps & {
   next: TimedNextMatch
   starting: ReturnType<typeof useStartMatch>
   closing: ReturnType<typeof useClosing>
-  band: ConnectionStatusProps
+  connection: ConnectionView
   /** Kept for when the screen has to lead to another one. */
   isUnsavedRef: RefObject<boolean>
   unsavedChangeRef: RefObject<string | null>
@@ -214,7 +215,7 @@ function BetweenMatches({
   next,
   starting,
   closing,
-  band,
+  connection,
   isUnsavedRef,
   unsavedChangeRef,
 }: BetweenMatchesProps) {
@@ -229,7 +230,7 @@ function BetweenMatches({
   const isBusy = isStarting || isFilling || queueRotation.isSaving || newTeam.isForming
   const hasUnsaved = isSwapped || queueRotation.leavingIds.length > 0 || newTeam.hasChosenVest
   const guard = useLeaveGuard(hasUnsaved)
-  const settled = useSettled([step, pair?.teamAId, pair?.teamBId, ...news.texts, band.kind].join())
+  const settled = useSettled([step, pair?.teamAId, pair?.teamBId, ...news.texts, connection.bandMessage].join())
   const formRef = useRef<HTMLButtonElement>(null)
   const lastTeams = lastTeamsOf(session)
   const isPending = step === "queue_team" || step === "leaving"
@@ -257,7 +258,7 @@ function BetweenMatches({
         onLeave={guard.onLeave}
       >
         <div className="flex flex-col gap-6">
-          <ConnectionStatus {...band} />
+          <ConnectionStatus {...connection.band} />
           <NextMatchHero
             session={session}
             next={next}

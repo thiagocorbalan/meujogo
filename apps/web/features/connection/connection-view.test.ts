@@ -32,6 +32,23 @@ test.each<[string, Partial<ConnectionFacts>, string | null, string | undefined]>
   expect(viewOf(fields)).toEqual([band, closingBlock])
 })
 
+test("only another message of the band is another one, and not another count in it", () => {
+  const held = (count: number) => facts({ outbox: { count, state: "held" } })
+  const sending = (count: number) => facts({ outbox: { count, state: "resumed" } })
+  const messages = [
+    facts({}),
+    facts({ live: "reconnecting" }),
+    facts({ live: "offline" }),
+    facts({ live: "offline", canMark: false }),
+    held(1),
+    sending(1),
+  ].map((one) => connectionView(one).bandMessage)
+
+  expect(new Set(messages).size).toBe(messages.length)
+  expect(connectionView(held(2)).bandMessage).toBe(connectionView(held(1)).bandMessage)
+  expect(connectionView(sending(2)).bandMessage).toBe(connectionView(sending(1)).bandMessage)
+})
+
 test.each<[string, Partial<ConnectionFacts>, string | undefined]>([
   ["connected", {}, undefined],
   ["reconnecting", { live: "reconnecting" }, undefined],

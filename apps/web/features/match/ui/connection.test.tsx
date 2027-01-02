@@ -104,6 +104,33 @@ describe("what could not be sent", () => {
 
     scoreIs(1, 1)
   })
+
+  test("does not hold the taps when only the count changes", async () => {
+    await markOffline()
+    settle()
+    touch(button("Marcar gol de Caio"))
+    await waitFor(() => expect(band()).toBe("Sem conexão · 2 lances para enviar"))
+    touch(button("Marcar gol de Marcão, goleiro"))
+
+    scoreIs(2, 1)
+  })
+})
+
+test("a band that was there already holds the taps for an instant when it says something else", async () => {
+  await open(matchWith([]), WITHOUT_ASSISTS)
+  auth.getSession.mockImplementation(lost)
+  act(() => FakeEventSource.last.fail())
+  expect(band()).toBe("Reconectando…")
+  settle()
+  act(() => void window.dispatchEvent(new Event("online")))
+  await waitFor(() => expect(band()).toMatch(/^Sem conexão\. Pode marcar/))
+  vi.advanceTimersByTime(499)
+  touch(button("Marcar gol de Ana"))
+  scoreIs(0, 0)
+  vi.advanceTimersByTime(1)
+  touch(button("Marcar gol de Ana"))
+
+  scoreIs(1, 0)
 })
 
 describe("ending the match", () => {

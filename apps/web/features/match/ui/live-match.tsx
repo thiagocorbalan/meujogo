@@ -156,7 +156,7 @@ export function LiveMatch({
           </p>
         ) : null}
         {/* The band moves the players, and the tap would be for another one. */}
-        <SettledArea content={source?.connection.band.kind && "with band"} onlyAfterChange className="flex flex-col gap-4">
+        <SettledArea content={source?.connection.bandMessage} onlyAfterChange className="flex flex-col gap-4">
           <MatchTabs
             tab={tab}
             onOpen={open}

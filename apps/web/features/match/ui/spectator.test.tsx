@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import type { GroupRole, NextMatch, Session, SessionMatch } from "@meujogo/shared"
+import type { GroupRole, Match, NextMatch, Session, SessionMatch } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION as ACCOUNT } from "../../group-shell/testing"
 import { identityOf, later } from "../../sessions/test-support"
@@ -28,6 +28,7 @@ afterEach(() => {
 })
 
 const NEXT = "Próxima: Vermelho × Preto"
+const TIED: Partial<Match>[] = [{ status: "awaiting_tiebreak", endedAt: ENDED.endedAt }]
 const nextReads = (api: OpenedMatch) => api.reads().filter(({ route }) => route === ROUTES.next)
 const listed = (fields: Partial<SessionMatch> = {}): SessionMatch => ({ ...SESSION.matches[0]!, ...fields })
 const buttons = () => screen.getAllByRole("button").map((one) => one.getAttribute("aria-label") ?? one.textContent)
@@ -51,6 +52,8 @@ describe("between two matches, who only watches", () => {
     expect(buttons()).toEqual(["Voltar"])
     expect(screen.getByRole("link", { name: "Abrir o jogo" })).toBeDefined()
     expect(api.writes()).toEqual([])
+    await idle(api)
+    expect(nextReads(api)).toHaveLength(1)
   })
 
   test("is told of the next one once it is chosen", async () => {
@@ -95,6 +98,20 @@ describe("between two matches, who only watches", () => {
     expect(document.activeElement?.textContent).toBe(NEXT)
   })
 
+  test("does not take the focus from where it was when the next one is read after all", async () => {
+    const api = await openMatch(matchWith([], ENDED), { role: "player" })
+    api.handlers[ROUTES.next] = lost
+    await api.queryClient.resetQueries({ queryKey: ["groups", PLACE.slug, "sessions", "next-match"] })
+    ;(await screen.findByRole("button", { name: "Tentar de novo" }, { timeout: 3000 })).focus()
+    const back = button("Voltar")
+    back.focus()
+    api.handlers[ROUTES.next] = () => Response.json(api.has.next)
+    await changeElsewhere(api, matchWith([], ENDED))
+
+    expect(await screen.findByText(NEXT)).toBeDefined()
+    expect(document.activeElement).toBe(back)
+  })
+
   test("keeps the next one on the screen when it cannot be read again", async () => {
     const api = await watchTheEnd()
     await screen.findByText(NEXT)
@@ -107,7 +124,7 @@ describe("between two matches, who only watches", () => {
   })
 
   test.each([
-    ["seen", [{ status: "awaiting_tiebreak" as const, endedAt: ENDED.endedAt }]],
+    ["seen", TIED],
     ["missed", []],
   ])("is not told the next one of before a tiebreak that was %s, and can try again", async (_, meanwhile) => {
     const api = await watchTheEnd()
@@ -126,6 +143,57 @@ describe("between two matches, who only watches", () => {
     expect(screen.queryByText(NEXT)).toBeNull()
     api.handlers[ROUTES.next] = () =>
       Response.json(nextWith({ suggestion: { teamA: SESSION.teams[0]!, teamB: SESSION.teams[2]!, reason: "chosen_stays" } }))
+    fireEvent.click(button("Tentar de novo"))
+
+    expect(await screen.findByText("Próxima: Amarelo × Preto")).toBeDefined()
+  })
+
+  /** The first answer about what comes next is on its way when a correction changes how the match ended. */
+  async function correctWhileReading(meanwhile: Partial<Match>[]) {
+    const api = await openMatch(matchWith([]), { role: "player" })
+    await idle(api)
+    const [early, late] = [later(), later()]
+    api.handlers[ROUTES.next] = () => early.response
+    const change = async (fields: Partial<Match>) => {
+      api.has.match = matchWith([], fields)
+      await act(async () => {
+        void api.queryClient.invalidateQueries({ queryKey: ["groups", PLACE.slug, "sessions"] })
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      })
+    }
+    await change(ENDED)
+    expect(nextReads(api)).toHaveLength(1)
+    for (const fields of meanwhile) await change(fields)
+    api.handlers[ROUTES.next] = () => late.response
+    await change({ ...ENDED, advancingTeamId: SESSION.teams[0]!.id })
+    await act(async () => {
+      early.answer(Response.json(nextWith()))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    expect(screen.queryByText(NEXT)).toBeNull()
+    expect(screen.getByText("Carregando a próxima partida")).toBeDefined()
+    return { ...api, answer: (response: Response) => act(async () => late.answer(response)) }
+  }
+  const AFTER = nextWith({ suggestion: { teamA: SESSION.teams[0]!, teamB: SESSION.teams[2]!, reason: "chosen_stays" } })
+
+  test.each([
+    ["seen", TIED],
+    ["missed", []],
+  ])("is not told what a read from before a tiebreak that was %s brings late", async (_, meanwhile) => {
+    const api = await correctWhileReading(meanwhile)
+    await api.answer(Response.json(AFTER))
+
+    expect(await screen.findByText("Próxima: Amarelo × Preto")).toBeDefined()
+    expect(nextReads(api)).toHaveLength(2)
+  })
+
+  test("can try again when the read that replaces a late one fails", async () => {
+    const api = await correctWhileReading([])
+    api.handlers[ROUTES.next] = lost
+    await api.answer(Response.json({}, { status: 500 }))
+    await screen.findByRole("button", { name: "Tentar de novo" }, { timeout: 3000 })
+    expect(screen.queryByText(NEXT)).toBeNull()
+    api.handlers[ROUTES.next] = () => Response.json(AFTER)
     fireEvent.click(button("Tentar de novo"))
 
     expect(await screen.findByText("Próxima: Amarelo × Preto")).toBeDefined()

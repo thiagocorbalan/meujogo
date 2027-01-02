@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { SaveButton } from "../../forms/save-button"
-import { nextMatchQuery } from "../../sessions/next-match-queries"
+import { nextMatchQuery, type TimedNextMatch } from "../../sessions/next-match-queries"
 import { gapText } from "../../sessions/next-match-texts"
 import type { MatchPlace } from "./match-queries"
 
@@ -12,17 +12,23 @@ import type { MatchPlace } from "./match-queries"
  */
 export function NextMatchLine({ place: { slug, sessionId, matchId } }: { place: MatchPlace }) {
   const queryClient = useQueryClient()
-  const query = nextMatchQuery(slug, sessionId)
-  const [old] = useState(() => queryClient.getQueryData(query.queryKey))
-  const { data, dataUpdatedAt, errorUpdatedAt, isFetching, refetch } = useQuery({ ...query, refetchOnMount: false })
-  const text = data && data !== old && data.lastMatchId === matchId ? gapText(data) : null
+  /** What was kept once no read from before this line was on its way. */
+  const [before, setBefore] = useState<{ data: TimedNextMatch | undefined } | null>(null)
+  const { data, dataUpdatedAt, errorUpdatedAt, isFetching, refetch } = useQuery({
+    ...nextMatchQuery(slug, sessionId),
+    enabled: before !== null,
+  })
+  const text = before && data && data !== before.data && data.lastMatchId === matchId ? gapText(data) : null
   // Not `error`, which goes away while it is tried again, and would take the button with it.
   const hasFailed = text === null && errorUpdatedAt > dataUpdatedAt
   const lineRef = useRef<HTMLDivElement>(null)
   const isRetryFocused = useRef(false)
 
-  // Not the read of the mount, which would take the answer of one that was already on its way.
-  useEffect(() => void refetch(), [refetch])
+  useEffect(() => {
+    const { queryKey } = nextMatchQuery(slug, sessionId)
+    // Without anything kept, a new read would take the answer of the one that is on its way.
+    void queryClient.cancelQueries({ queryKey, exact: true }).then(() => setBefore({ data: queryClient.getQueryData(queryKey) }))
+  }, [queryClient, slug, sessionId])
 
   useLayoutEffect(() => {
     if (hasFailed || !isRetryFocused.current) return

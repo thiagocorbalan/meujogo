@@ -21,18 +21,21 @@ import {
 } from "../../../db/schema/index.js"
 import type {
   DayRankingReader,
-  RecordedNight,
+  PreviousMatch,
   SessionStay,
 } from "../application/ports/day-ranking-reader.js"
 import type { SessionRef } from "../application/session-ref.js"
 import { EVENT_COLUMNS, toEvent } from "./drizzle-match-events.js"
 
+type EventType = MatchEvent["type"]
+
+const GOAL_TYPES = ["goal", "own_goal"] as const satisfies readonly EventType[]
+
 /** The ones that count for a player. */
 const COUNTED_TYPES = [
-  "goal",
-  "own_goal",
+  ...GOAL_TYPES,
   "missed_penalty",
-] as const satisfies readonly MatchEvent["type"][]
+] as const satisfies readonly EventType[]
 
 /** Which sessions to read, by the column that has their id. */
 type SessionsFilter = (sessionId: AnyColumn) => SQL
@@ -44,21 +47,49 @@ export class DrizzleDayRanking implements DayRankingReader {
     return this.listStays(groupId, (column) => eq(column, sessionId))
   }
 
-  listSessionPauses({
+  async listSessionPauses({
     groupId,
     sessionId,
   }: SessionRef): Promise<Map<string, ClockPause[]>> {
-    return this.listPauses(groupId, (column) => eq(column, sessionId))
+    const rows = await this.db
+      .select({
+        matchId: matchPause.matchId,
+        clientEventId: matchPause.clientEventId,
+        pausedAt: matchPause.pausedAt,
+        resumedAt: matchPause.resumedAt,
+      })
+      .from(matchPause)
+      .innerJoin(
+        match,
+        and(
+          eq(match.groupId, matchPause.groupId),
+          eq(match.id, matchPause.matchId)
+        )
+      )
+      .where(
+        and(eq(matchPause.groupId, groupId), eq(match.sessionId, sessionId))
+      )
+    return byMatch(rows, ({ clientEventId, pausedAt, resumedAt }) => ({
+      clientEventId,
+      pausedAt: pausedAt.getTime(),
+      resumedAt: resumedAt?.getTime() ?? null,
+    }))
   }
 
   listSessionEvents({
     groupId,
     sessionId,
   }: SessionRef): Promise<Map<string, MatchEvent[]>> {
-    return this.listEvents(groupId, (column) => eq(column, sessionId))
+    return this.listEvents(
+      groupId,
+      (column) => eq(column, sessionId),
+      COUNTED_TYPES
+    )
   }
 
-  async listPreviousNights(ref: SessionRef): Promise<RecordedNight[]> {
+  async listPreviousNights(
+    ref: SessionRef
+  ): Promise<(readonly PreviousMatch[])[]> {
     const isPrevious: SessionsFilter = (column) =>
       inArray(column, this.previousSessionsOf(ref))
     const matches = await this.listMatchesBefore(ref)
@@ -66,16 +97,17 @@ export class DrizzleDayRanking implements DayRankingReader {
       await this.listStays(ref.groupId, isPrevious),
       (stay) => stay
     )
-    const pauses = await this.listPauses(ref.groupId, isPrevious)
-    const events = await this.listEvents(ref.groupId, isPrevious)
-    const sessionIds = new Set(matches.map(({ sessionId }) => sessionId))
-    return [...sessionIds].map((sessionId) => {
-      const own = matches.filter((played) => played.sessionId === sessionId)
-      return {
-        ...{ matches: own, pauses, events },
-        stays: own.flatMap(({ id }) => stays.get(id) ?? []),
-      }
-    })
+    const goals = await this.listEvents(ref.groupId, isPrevious, GOAL_TYPES)
+    const nights = groupRows(
+      matches,
+      ({ sessionId }) => sessionId,
+      (played): PreviousMatch => ({
+        ...played,
+        stays: stays.get(played.id) ?? [],
+        goals: goals.get(played.id) ?? [],
+      })
+    )
+    return [...nights.values()]
   }
 
   private previousSessionsOf({ groupId, sessionId }: SessionRef) {
@@ -150,38 +182,10 @@ export class DrizzleDayRanking implements DayRankingReader {
       .orderBy(asc(matchPlayer.createdAt), asc(matchPlayer.id))
   }
 
-  private async listPauses(
-    groupId: string,
-    isInSessions: SessionsFilter
-  ): Promise<Map<string, ClockPause[]>> {
-    const rows = await this.db
-      .select({
-        matchId: matchPause.matchId,
-        clientEventId: matchPause.clientEventId,
-        pausedAt: matchPause.pausedAt,
-        resumedAt: matchPause.resumedAt,
-      })
-      .from(matchPause)
-      .innerJoin(
-        match,
-        and(
-          eq(match.groupId, matchPause.groupId),
-          eq(match.id, matchPause.matchId)
-        )
-      )
-      .where(
-        and(eq(matchPause.groupId, groupId), isInSessions(match.sessionId))
-      )
-    return byMatch(rows, ({ clientEventId, pausedAt, resumedAt }) => ({
-      clientEventId,
-      pausedAt: pausedAt.getTime(),
-      resumedAt: resumedAt?.getTime() ?? null,
-    }))
-  }
-
   private async listEvents(
     groupId: string,
-    isInSessions: SessionsFilter
+    isInSessions: SessionsFilter,
+    types: readonly EventType[]
   ): Promise<Map<string, MatchEvent[]>> {
     const rows = await this.db
       .select({ matchId: matchEvent.matchId, ...EVENT_COLUMNS })
@@ -190,7 +194,7 @@ export class DrizzleDayRanking implements DayRankingReader {
         and(
           eq(matchEvent.groupId, groupId),
           isInSessions(matchEvent.sessionId),
-          inArray(matchEvent.type, [...COUNTED_TYPES]),
+          inArray(matchEvent.type, [...types]),
           isNull(matchEvent.voidedAt)
         )
       )
@@ -203,11 +207,20 @@ function byMatch<Row extends { readonly matchId: string }, Item>(
   rows: readonly Row[],
   toItem: (row: Row) => Item
 ): Map<string, Item[]> {
+  return groupRows(rows, ({ matchId }) => matchId, toItem)
+}
+
+/** In the order in which each key first appears. */
+function groupRows<Row, Item>(
+  rows: readonly Row[],
+  keyOf: (row: Row) => string,
+  toItem: (row: Row) => Item
+): Map<string, Item[]> {
   const items = new Map<string, Item[]>()
   for (const row of rows) {
-    const known = items.get(row.matchId)
+    const known = items.get(keyOf(row))
     if (known) known.push(toItem(row))
-    else items.set(row.matchId, [toItem(row)])
+    else items.set(keyOf(row), [toItem(row)])
   }
   return items
 }

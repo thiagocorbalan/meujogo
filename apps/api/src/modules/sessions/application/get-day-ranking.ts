@@ -5,6 +5,8 @@ import {
   playerStats,
   rankScorers,
   scoreOf,
+  type ClockPause,
+  type MatchEvent,
   type NightTitle,
   type PlayedMatch,
   type PlayerStats,
@@ -12,12 +14,13 @@ import {
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { ReadSnapshot } from "../../../kernel/read-snapshot.js"
 import { requireClosed } from "../domain/closing.js"
+import type { MatchSummary } from "../domain/match.js"
 import type { SessionConfig } from "../domain/session.js"
 import type { RosterPlayer, RosterReader } from "./ports/attendance-roster.js"
 import type { ChampionPhotoReader } from "./ports/champion-photo-store.js"
 import type {
   DayRankingReader,
-  RecordedNight,
+  PreviousMatch,
   SessionStay,
 } from "./ports/day-ranking-reader.js"
 import type { MatchReader } from "./ports/match-store.js"
@@ -64,13 +67,18 @@ export interface DayRankingView {
   readonly championPhotoKey: string | null
 }
 
-interface Night extends RecordedNight {
+interface Night {
   readonly goalkeeperMode: SessionConfig["goalkeeperMode"]
   readonly championIds: readonly string[]
   readonly eloChanges: SavedResult["elo"]
   readonly championPhotoKey: string | null
+  readonly matches: readonly MatchSummary[]
+  readonly stays: readonly SessionStay[]
+  /** By the id of the match, as the events. */
+  readonly pauses: ReadonlyMap<string, readonly ClockPause[]>
+  readonly events: ReadonlyMap<string, readonly MatchEvent[]>
   /** The last one first. */
-  readonly previousNights: readonly RecordedNight[]
+  readonly previousNights: readonly (readonly PreviousMatch[])[]
   /** By name, which is the order of who ties. */
   readonly players: readonly RosterPlayer[]
 }
@@ -160,24 +168,50 @@ function playedMatchesOf({
   stays,
   pauses,
   events,
-}: RecordedNight): PlayedMatch[] {
-  return matches.map(({ id, teamAId, teamBId, startedAt, endedAt }) => {
-    if (!endedAt) throw new Error("Closed session with a match without an end")
-    const teams = { teamAId, teamBId }
-    const ownEvents = events.get(id) ?? []
-    const ownStays = stays.filter(({ matchId }) => matchId === id)
-    const { a, b } = scoreOf(ownEvents, teams)
-    const clock = {
-      startedAt: startedAt.getTime(),
-      endedAt: endedAt.getTime(),
-      pauses: pauses.get(id) ?? [],
-    }
-    return {
-      ...{ id, ...teams, goalsA: a, goalsB: b },
-      playedS: playedSeconds(clock, clock.endedAt),
-      ...{ stays: ownStays, events: ownEvents },
-    }
-  })
+}: Night): PlayedMatch[] {
+  return matches.map((match) =>
+    playedMatchOf(match, {
+      stays: stays.filter(({ matchId }) => matchId === match.id),
+      pauses: pauses.get(match.id) ?? [],
+      events: events.get(match.id) ?? [],
+    })
+  )
+}
+
+/** The pauses only change the time on the field, which says nothing about who lost. */
+function previousMatchOf({ stays, goals, ...match }: PreviousMatch) {
+  return playedMatchOf(match, { stays, events: goals, pauses: [] })
+}
+
+function playedMatchOf(
+  {
+    id,
+    teamAId,
+    teamBId,
+    startedAt,
+    endedAt,
+  }: Omit<PreviousMatch, "stays" | "goals">,
+  {
+    stays,
+    events,
+    pauses,
+  }: Pick<PlayedMatch, "stays" | "events"> & {
+    readonly pauses: readonly ClockPause[]
+  }
+): PlayedMatch {
+  if (!endedAt) throw new Error("Closed session with a match without an end")
+  const teams = { teamAId, teamBId }
+  const { a, b } = scoreOf(events, teams)
+  const clock = {
+    startedAt: startedAt.getTime(),
+    endedAt: endedAt.getTime(),
+    pauses,
+  }
+  return {
+    ...{ id, ...teams, goalsA: a, goalsB: b },
+    playedS: playedSeconds(clock, clock.endedAt),
+    ...{ stays, events },
+  }
 }
 
 /** An assist is ranked as a goal is, so that both have the same tiebreak. */
@@ -247,8 +281,8 @@ function titlesOf(
     championPlayerIds: championPlayers({
       ...{ championIds: night.championIds, participations: night.stays },
     }),
-    previousNights: previousNights.map((previous) =>
-      playerStats({ matches: playedMatchesOf(previous) })
+    previousNights: previousNights.map((matches) =>
+      playerStats({ matches: matches.map(previousMatchOf) })
     ),
   }).map(({ type, winners }) => {
     const values = new Map(

@@ -8,15 +8,15 @@ export interface SessionStay extends MatchStay {
   readonly matchId: string
 }
 
-/** What was recorded in a closed session. The pauses and the events are by the id of the match. */
-export interface RecordedNight {
-  readonly matches: readonly Pick<
-    MatchSummary,
-    "id" | "teamAId" | "teamBId" | "startedAt" | "endedAt"
-  >[]
-  readonly stays: readonly SessionStay[]
-  readonly pauses: ReadonlyMap<string, readonly ClockPause[]>
-  readonly events: ReadonlyMap<string, readonly MatchEvent[]>
+/** What of a match tells who lost it. */
+export interface PreviousMatch extends Pick<
+  MatchSummary,
+  "id" | "teamAId" | "teamBId" | "startedAt" | "endedAt"
+> {
+  /** In the order they were recorded. */
+  readonly stays: readonly MatchStay[]
+  /** With the own goals, and without the voided ones. */
+  readonly goals: readonly MatchEvent[]
 }
 
 /** Of every match of the session. */
@@ -35,8 +35,8 @@ export interface DayRankingReader {
     ref: SessionRef
   ): Promise<ReadonlyMap<string, readonly MatchEvent[]>>
   /**
-   * The closed sessions of the group that started before this one, of any season, the last one
-   * first. One without matches is not there. The events are as in `listSessionEvents`.
+   * The matches of each closed session of the group that started before this one, of any season,
+   * the last session first. One without matches is not there.
    */
-  listPreviousNights(ref: SessionRef): Promise<RecordedNight[]>
+  listPreviousNights(ref: SessionRef): Promise<(readonly PreviousMatch[])[]>
 }

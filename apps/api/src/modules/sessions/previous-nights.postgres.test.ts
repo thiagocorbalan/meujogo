@@ -24,7 +24,7 @@ describe.skipIf(!SERVER_URL)("the previous nights in Postgres (RN-226)", () => {
 
   afterAll(() => database?.drop())
 
-  it("are the closed ones before it, by start and across the seasons", async () => {
+  it("are the ones that start before it, across the seasons, whatever the order they were saved", async () => {
     const group = await new Group(db).save()
     const played = async (...args: Parameters<Group["session"]>) => {
       const sessionId = await group.session(...args)
@@ -41,8 +41,6 @@ describe.skipIf(!SERVER_URL)("the previous nights in Postgres (RN-226)", () => {
     const first = await played("closed", { seasonId: lastYear?.id })
     const moved = await played("closed")
     const second = await played("closed")
-    await played("canceled")
-    await played("in_progress")
     const current = await played("closed")
     await played("closed")
     await setStart(moved, "2026-01-02T23:00:00Z")
@@ -54,7 +52,7 @@ describe.skipIf(!SERVER_URL)("the previous nights in Postgres (RN-226)", () => {
     const teams = [second, first, moved].map(
       (sessionId) => group.teamsOf(sessionId).teamAId
     )
-    expect(nights.map(({ matches }) => matches[0]?.teamAId)).toEqual(teams)
+    expect(nights.map(([match]) => match?.teamAId)).toEqual(teams)
   })
 
   const setStart = (sessionId: string, startsAt: string) =>

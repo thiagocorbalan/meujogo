@@ -1,4 +1,4 @@
-import { expect, test } from "vitest"
+import { describe, expect, test } from "vitest"
 import { SESSION_OVER_TEXT } from "../../lib/api-client"
 import { connectionView, NEEDS_INTERNET, NEEDS_INTERNET_TO_CORRECT, type ConnectionFacts } from "./connection-view"
 
@@ -30,6 +30,30 @@ test.each<[string, Partial<ConnectionFacts>, string | null, string | undefined]>
   ["waiting for the sign-in and offline", { live: "offline", outbox: { count: 1, state: "signed_out" } }, null, SESSION_OVER_TEXT],
 ])("%s", (_, fields, band, closingBlock) => {
   expect(viewOf(fields)).toEqual([band, closingBlock])
+})
+
+describe("how much room the band takes", () => {
+  const reconnecting = facts({ live: "reconnecting" })
+  const offline = facts({ live: "offline" })
+  const held = (count: number) => facts({ outbox: { count, state: "held" } })
+  const sending = facts({ outbox: { count: 1, state: "resumed" } })
+  const sizesOf = (...moments: ConnectionFacts[]) => new Set(moments.map((one) => connectionView(one).bandSize))
+
+  test.each([
+    ["from one short message to another", reconnecting, sending],
+    ["from what is held to what is on its way", held(1), sending],
+    ["when only the count changes", held(1), held(2)],
+  ])("stays the same %s", (_, before, after) => {
+    expect(sizesOf(before, after).size).toBe(1)
+  })
+
+  test.each([
+    ["as the band shows up", facts({}), reconnecting],
+    ["from a short message to a long one", reconnecting, offline],
+    ["from a long message to a short one", offline, held(1)],
+  ])("changes %s", (_, before, after) => {
+    expect(sizesOf(before, after).size).toBe(2)
+  })
 })
 
 test.each<[string, Partial<ConnectionFacts>, string | undefined]>([

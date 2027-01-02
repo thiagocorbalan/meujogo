@@ -1,6 +1,6 @@
 import type { CurrentSessionResponse, GroupRole } from "@meujogo/shared"
-import { QueryClientProvider } from "@tanstack/react-query"
-import { act, cleanup, render, screen } from "@testing-library/react"
+import { QueryClientProvider, useQuery } from "@tanstack/react-query"
+import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import { createQueryClient } from "../../lib/query-client"
 import { currentSessionQuery } from "./session-queries"
@@ -18,6 +18,12 @@ const SLUG = "bolinha"
 const link = () => screen.queryByRole("link", { name: "Simular uma partida" })
 const playing = currentOf({ session: sessionOf({ status: "in_progress" }) })
 
+/** Shows up in the same render that has the answer. */
+function Answered() {
+  const { isFetchedAfterMount } = useQuery({ ...currentSessionQuery(SLUG), enabled: false })
+  return isFetchedAfterMount ? <p>Answered</p> : null
+}
+
 /** `kept` is from before this screen, and already old. */
 function show(role: GroupRole, kept?: CurrentSessionResponse) {
   const { response, answer } = later()
@@ -28,13 +34,13 @@ function show(role: GroupRole, kept?: CurrentSessionResponse) {
   render(
     <QueryClientProvider client={client}>
       <SimulationLink group={{ slug: SLUG, role }} />
+      <Answered />
     </QueryClientProvider>
   )
-  const tell = (current: CurrentSessionResponse) =>
-    act(async () => {
-      answer(Response.json(current))
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    })
+  const tell = async (current: CurrentSessionResponse) => {
+    answer(Response.json(current))
+    await screen.findByText("Answered")
+  }
   return { fetch, tell }
 }
 

@@ -70,7 +70,7 @@ function Game({ group, id, accountId }: GameProps) {
   const isUnsavedRef = useRef(false)
   const live = useSessionLive(slug, id)
   const isPlaying = session?.status === "in_progress"
-  const { band, closingBlock } = useConnection({ sessionId: id, live, isShown: isPlaying })
+  const { band, bandSize, closingBlock } = useConnection({ sessionId: id, live, isShown: isPlaying })
   useAttributesCleanup(group, isAdminRole(role))
   useLostChoice(session?.status, isUnsavedRef)
   const hasClosedNow = useHasClosedNow(session?.status)
@@ -81,7 +81,7 @@ function Game({ group, id, accountId }: GameProps) {
   const result = resultOf(session)
   return (
     <BehindModals>
-      <SettledArea content={isPlaying ? band.kind && "with band" : undefined} className="flex flex-col gap-6">
+      <SettledArea content={isPlaying ? bandSize : undefined} className="flex flex-col gap-6">
         {isPlaying ? <ConnectionStatus {...band} /> : null}
         {/* Before the text comes, because a live region that arrives with it is not read out. */}
         {session.status === "in_progress" || session.status === "closed" ? (

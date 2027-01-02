@@ -324,6 +324,18 @@ describe("a goal that nobody recorded", () => {
     return api
   }
 
+  test("does not take the second tap on the assist as its answer", async () => {
+    await openLate()
+    fireEvent.click(button("AssistênciaSem assistência"))
+    await screen.findByRole("dialog", { name: "Assistência de?" })
+    fireEvent.click(button("Sem assistência"))
+    expect(button("Voltar")).toBeDefined()
+    settle()
+    fireEvent.click(button("Sem assistência"))
+
+    expect(button("Salvar")).toBeDefined()
+  })
+
   test("has its author, assist and minute, which goes in seconds", async () => {
     const api = await openLate()
     api.handlers[ROUTES.late] = ({ body }) => {

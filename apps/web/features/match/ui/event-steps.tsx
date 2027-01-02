@@ -1,10 +1,12 @@
 import type { ReactNode } from "react"
 import type { Match } from "@meujogo/shared"
+import { AssistPicker } from "@meujogo/ui/components/mj/assist-picker"
 import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ListGroup, ListRow } from "@meujogo/ui/components/mj/list"
 import { Button } from "@meujogo/ui/components/ui/button"
 import { useSettled } from "../../../lib/use-settled"
 import { SheetStep } from "../../forms/sheet-step"
+import { pickerPlayer } from "../../players/picker-player"
 import { draftAssistants, withAuthor, type EventDraft, type EventKind } from "../application/event-draft"
 import { teamOfPlayer, teamsOf } from "../application/on-field"
 import { FieldPlayerPicker } from "./field-player-picker"
@@ -138,15 +140,18 @@ type AssistStepProps = {
 function AssistStep({ match, draft, onChoose, onBack }: AssistStepProps) {
   const settled = useSettled()
   const team = teamOfPlayer(match, draft.playerId)
-  const players = draftAssistants(match, draft)
+  const mates = draftAssistants(match, draft)
   return (
     <SheetStep title="Assistência de?" description={playerNameIn(match, draft.playerId)}>
-      {team && players.length > 0 ? (
-        <FieldPlayerPicker label="Assistência de?" teams={[{ ...team, players }]} onChoose={onChoose} />
-      ) : null}
-      <ListGroup>
-        <ListRow title={NO_ASSIST} onClick={settled(() => onChoose(null))} />
-      </ListGroup>
+      <AssistPicker
+        team={
+          team && mates.length > 0
+            ? { title: team.name, vestHex: team.colorHex, players: mates.map(pickerPlayer) }
+            : undefined
+        }
+        onChoose={settled(onChoose)}
+        onSkip={settled(() => onChoose(null))}
+      />
       <BackButton onBack={onBack} />
     </SheetStep>
   )

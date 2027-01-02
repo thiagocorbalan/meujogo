@@ -1,8 +1,9 @@
 import type { GroupRole, NextMatch, Session } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
-import { cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { OTHER_SESSION } from "../../../../../../../../features/access/test-support"
+import { outboxesOf } from "../../../../../../../../features/connection/outboxes"
 import { SESSION } from "../../../../../../../../features/group-shell/testing"
 import { FakeEventSource } from "../../../../../../../../features/live/test-support"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../../features/players/test-support"
@@ -135,6 +136,25 @@ test("a tap on what just changed under the finger starts nothing", async () => {
 
   expect(card()).toContain("Amarelo × Preto")
   expect(api.writes()).toEqual([])
+})
+
+test("the band holds the taps on what is below it for an instant when its message takes more room", async () => {
+  auth.getSession.mockRejectedValue(new TypeError("Failed to fetch"))
+  const { queryClient } = await open(leaving(), twoTeams)
+  const outboxes = outboxesOf(queryClient)
+  const match = { sessionId: session.id, matchId: "m1" }
+  act(() => outboxes.set(match, { count: 1, state: "held" }))
+  await pass(SETTLED_MS)
+  act(() => outboxes.remove(match))
+  expect(screen.getByRole("status", { name: "Conexão" }).textContent).toMatch(/^Sem conexão\. O placar/)
+  const mark = () => fireEvent.click(screen.getByRole("checkbox", { name: "Ana" }), { detail: 1 })
+  await pass(SETTLED_MS - 1)
+  mark()
+  expect(screen.getByText("0 de 1 para sair")).toBeDefined()
+  await pass(1)
+  mark()
+
+  expect(screen.getByText("1 de 1 para sair")).toBeDefined()
 })
 
 test("the teams that the person traded stay, next to the new suggestion", async () => {

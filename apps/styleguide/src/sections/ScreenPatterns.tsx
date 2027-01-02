@@ -1373,7 +1373,7 @@ export function ScreenPatterns() {
 
       <Block title="Conteúdo recolhido" note="Para o que poucos procuram, no fim da tela: fechado por padrão, título neutro em Manrope 14 e a seta. A linha inteira abre, com 44 px.">
         <Demo>
-          <Disclosure title="Configuração do jogo" level="h3">
+          <Disclosure title="Configuração do jogo">
             <DetailList>
               <DetailRow label="Duração da partida" isNumber>10 min</DetailRow>
               <DetailRow label="Quem sobra">Só substituição</DetailRow>

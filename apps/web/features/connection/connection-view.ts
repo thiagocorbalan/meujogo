@@ -20,6 +20,11 @@ export type ConnectionFacts = {
 
 export type ConnectionView = {
   band: ConnectionStatusProps
+  /**
+   * About how much room the band takes: another size moves what is below it. The count has no part in it, even where a
+   * very narrow screen breaks the line, so that events marked one after the other are not held.
+   */
+  bandSize: "short" | "long" | undefined
   /** Why nothing that ends the match or the session can be asked now. */
   closingBlock: string | undefined
   /** Why no event can be corrected, deleted or added late now. */
@@ -28,7 +33,7 @@ export type ConnectionView = {
 
 export function connectionView(facts: ConnectionFacts): ConnectionView {
   const band = bandOf(facts)
-  return { band, closingBlock: closingBlockOf(facts, band), correctingBlock: correctingBlockOf(facts, band) }
+  return { band, bandSize: bandSizeOf(band), closingBlock: closingBlockOf(facts, band), correctingBlock: correctingBlockOf(facts, band) }
 }
 
 function closingBlockOf({ outbox: { count, state }, isLate }: ConnectionFacts, { kind }: ConnectionStatusProps): string | undefined {
@@ -52,6 +57,11 @@ function bandOf({ live, outbox: { count, state }, isLate, canMark }: ConnectionF
   }
   if (isOffline) return { kind: "offline", children: canMark ? OFFLINE_MARKING : OFFLINE_WATCHING }
   return live === "reconnecting" ? { kind: "reconnecting", children: "Reconectando…" } : {}
+}
+
+function bandSizeOf({ kind, children }: ConnectionStatusProps): ConnectionView["bandSize"] {
+  if (!kind) return undefined
+  return children === OFFLINE_MARKING || children === OFFLINE_WATCHING ? "long" : "short"
 }
 
 function commandsText(count: number): string {

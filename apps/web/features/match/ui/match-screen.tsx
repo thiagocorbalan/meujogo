@@ -15,7 +15,8 @@ import { useCurrentGroup } from "../../group-shell/use-current-group"
 import { SessionNotFound } from "../../sessions/session-not-found"
 import { sessionPath } from "../../sessions/session-paths"
 import { isOperatorRole } from "../../sessions/session-roles"
-import type { InSession, ReceivedMatch } from "../application/match-gateway"
+import { endingOf } from "../application/match-ending"
+import type { InSession } from "../application/match-gateway"
 import { LiveMatch, MatchFrame } from "./live-match"
 import type { MatchPlace } from "./match-queries"
 import { MatchHeader } from "./match-top"
@@ -99,11 +100,6 @@ function SessionMatch({ place, group, accountId, view, night, live }: SessionMat
       ) : null}
     </LiveMatch>
   )
-}
-
-/** Another one each time that the match ends, or that a correction changes how it did. */
-function endingOf({ endedAt, advancingTeamId, score }: ReceivedMatch): string {
-  return [endedAt, advancingTeamId, score.a, score.b].join()
 }
 
 function MatchLoading({ header }: { header: ReactNode }) {

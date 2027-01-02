@@ -69,6 +69,8 @@ const openTable = () => table("Classificação da temporada 2026")
 const closedTable = () => table("Classificação da temporada 2025")
 const rows = (of: HTMLElement) => within(of).getAllByRole("row").slice(1)
 const names = (of: HTMLElement) => rows(of).map((row) => within(row).getAllByRole("cell")[1]!.textContent.match(/Ana|Caio|Duda|Enzo/)?.[0])
+/** What each row has next to the position. */
+const crowns = (of: HTMLElement) => rows(of).map((row) => row.querySelector("[role=img]")?.textContent)
 const closeLink = () => screen.queryByRole("link", { name: CLOSE })
 
 async function chooseSeason(name: string) {
@@ -84,12 +86,18 @@ test("shows the open season as the API ranks it, with the place of the reader", 
 
   const shown = await openTable()
   expect(names(shown)).toEqual(["Ana", "Caio", "Duda"])
-  expect(rows(shown).map((row) => within(row).getAllByRole("cell")[0]!.textContent)).toEqual(["1", "2", "2"])
+  expect(rows(shown).map((row) => within(row).getAllByRole("cell")[0]!.textContent)).toEqual(["11º lugar", "2", "2"])
   expect(rows(shown).map((row) => row.dataset.self)).toEqual([undefined, "true", undefined])
   expect(screen.getByText("2º")).toBeDefined()
   expect(screen.getByText("20 pts · 57% de aproveitamento")).toBeDefined()
   expect(screen.getByText("31 sessões")).toBeDefined()
-  expect(within(shown).queryByRole("img", { name: "Campeão da temporada" })).toBeNull()
+  expect(crowns(shown)).toEqual(["1º lugar", undefined, undefined])
+})
+
+test("everybody tied in the 1st place leads, and nobody is called the champion", async () => {
+  open({ handlers: { [ROUTES.ranking]: () => Response.json(rankingOf([ana, { ...duda, position: 1 }])) } })
+
+  expect(crowns(await openTable())).toEqual(["1º lugar", "1º lugar"])
 })
 
 test("who is not in the list has no place of their own", async () => {
@@ -120,9 +128,8 @@ describe("the season", () => {
     await chooseSeason("Temporada 2025")
     const shown = await closedTable()
     expect(window.location.search).toBe(`?season=${CLOSED_ID}`)
-    const crowned = rows(shown).filter((row) => within(row).queryByRole("img", { name: "Campeão da temporada" }))
     expect(names(shown)).toEqual(["Duda", "Ana"])
-    expect(crowned.map((row) => rows(shown).indexOf(row))).toEqual([0])
+    expect(crowns(shown)).toEqual(["Campeão da temporada", undefined])
     expect(screen.getByText("1 sessão")).toBeDefined()
 
     await chooseSeason("Temporada 2026")

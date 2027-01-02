@@ -92,7 +92,7 @@ function Standings({ season, ranking: { standings, champions } }: { season: Seas
       initials: initialsOf(name),
       photo: player.avatarUrl ?? undefined,
       played: matches,
-      champion: champions?.includes(player.id),
+      crown: crownOf(numbers.position, champions?.includes(player.id)),
       self: player.isMe,
     }
   })
@@ -112,6 +112,12 @@ function Standings({ season, ranking: { standings, champions } }: { season: Seas
       </section>
     </>
   )
+}
+
+/** Until the season is closed there is no champion, only who leads. */
+function crownOf(position: number, isChampion: boolean | undefined): PlayerStanding["crown"] {
+  if (isChampion === undefined) return position === 1 ? "leader" : undefined
+  return isChampion ? "champion" : undefined
 }
 
 function OwnPlace({ position, points, pointsRate }: PlayerStanding) {

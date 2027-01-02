@@ -101,7 +101,7 @@ const CROWDED_SCORERS: Scorer[] = [
 const INITIAL_GOALS: Record<string, number> = { gu: 1, ra: 1, du: 1 }
 
 const SEASON_PLAYERS: PlayerStanding[] = [
-  { id: "gu", name: "Guga", initials: "GU", position: 1, champion: true, points: 214, played: 118, wins: 64, draws: 22, losses: 32, pointsRate: 214 / 354, goals: 71 },
+  { id: "gu", name: "Guga", initials: "GU", position: 1, crown: "leader", points: 214, played: 118, wins: 64, draws: 22, losses: 32, pointsRate: 214 / 354, goals: 71 },
   { id: "ra", name: "Rafa", initials: "RA", position: 2, self: true, points: 187, played: 104, wins: 55, draws: 22, losses: 27, pointsRate: 187 / 312, goals: 38 },
   { id: "ma", name: "Maximiliano Albuquerque dos Santos", initials: "MS", position: 3, points: 43, played: 27, wins: 13, draws: 4, losses: 10, pointsRate: 43 / 81, goals: 9 },
   { id: "te", name: "Teteu", initials: "TE", position: 3, points: 43, played: 27, wins: 13, draws: 4, losses: 10, pointsRate: 43 / 81, goals: 9 },
@@ -1601,7 +1601,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Tabela da temporada" note="Os jogadores por pontos. Vitórias, empates e derrotas ficam embaixo do nome, para os números caberem em 390 px. A linha de quem lê leva roxo 6% e diz você. Quem empata em tudo divide a posição, e a coroa ouro é só de quem foi campeão.">
+      <Block title="Tabela da temporada" note="Os jogadores por pontos. Vitórias, empates e derrotas ficam embaixo do nome, para os números caberem em 390 px. A linha de quem lê leva roxo 6% e diz você. Quem empata em tudo divide a posição, e quem empata em 1º divide também a coroa ouro. Com a temporada aberta, ela diz 1º lugar; encerrada, diz quem foi campeão.">
         <Demo>
           <PlayerStandingsTable label="Classificação da temporada" players={SEASON_PLAYERS} />
         </Demo>

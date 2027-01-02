@@ -5,6 +5,8 @@ import { ShortLabel } from "@meujogo/ui/components/mj/short-label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@meujogo/ui/components/ui/table"
 import { iconPath } from "@meujogo/ui/icons"
 
+const CROWN_TITLES = { champion: "Campeão da temporada", leader: "1º lugar" } as const
+
 type PlayerStanding = {
   id: string
   name: string
@@ -20,8 +22,8 @@ type PlayerStanding = {
   /** De 0 a 1. */
   pointsRate: number
   goals: number
-  /** Leva a coroa. Pode ser mais de um, ou ninguém. */
-  champion?: boolean
+  /** A coroa: de quem foi campeão, ou de quem está em 1º. Pode ser de mais de um, ou de ninguém. */
+  crown?: keyof typeof CROWN_TITLES
   /** A linha de quem lê. */
   self?: boolean
 }
@@ -68,15 +70,15 @@ function PlayerStandingsTable({ players, label }: PlayerStandingsTableProps) {
   )
 }
 
-function PlayerStandingRow({ name, initials, photo, position, champion, self, ...numbers }: PlayerStanding) {
+function PlayerStandingRow({ name, initials, photo, position, crown, self, ...numbers }: PlayerStanding) {
   return (
     <TableRow self={self} className="not-data-self:hover:bg-transparent">
       <TableCell className="pr-1 pl-4">
         <span className="flex items-center gap-1">
-          <span className={cn("font-num text-base font-semibold", champion ? "font-bold text-foreground" : "text-muted-foreground")}>
+          <span className={cn("font-num text-base font-semibold", crown ? "font-bold text-foreground" : "text-muted-foreground")}>
             {position}
           </span>
-          {champion ? <Icon path={iconPath("champion")} title="Campeão da temporada" className="size-4 text-gold" /> : null}
+          {crown ? <Icon path={iconPath("champion")} title={CROWN_TITLES[crown]} className="size-4 text-gold" /> : null}
         </span>
       </TableCell>
       <TableCell className="w-full px-1 whitespace-normal">

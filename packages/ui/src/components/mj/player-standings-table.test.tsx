@@ -57,14 +57,16 @@ it("writes which row is of the reader, besides the color", () => {
   expect(within(other!).queryByText("(você)")).toBeNull()
 })
 
-it("gives the crown to the champions, and not to who is only in the 1st place", () => {
+it("gives the crown to who it is told, and calls a champion only who is one", () => {
   render(
     <PlayerStandingsTable
       label="Classificação"
-      players={[player({ name: "Guga", champion: true }), player({ name: "Rafa", champion: true }), player({ name: "Teteu" })]}
+      players={[player({ name: "Guga", crown: "champion" }), player({ name: "Rafa", crown: "leader" }), player({ name: "Teteu" })]}
     />
   )
 
-  const crowned = screen.getAllByRole("row").filter((row) => within(row).queryByRole("img", { name: "Campeão da temporada" }))
-  expect(crowned.map((row) => row.textContent)).toEqual([expect.stringContaining("Guga"), expect.stringContaining("Rafa")])
+  const [, champion, leader, other] = screen.getAllByRole("row")
+  expect(within(champion!).getByRole("img", { name: "Campeão da temporada" })).toBeTruthy()
+  expect(within(leader!).getByRole("img", { name: "1º lugar" })).toBeTruthy()
+  expect(within(other!).queryByRole("img")).toBeNull()
 })

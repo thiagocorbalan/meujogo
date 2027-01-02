@@ -79,10 +79,11 @@ class FakeSessions
   private readonly waiting: (() => void)[] = []
 
   given(startsAt: Date, status: SessionStatus = "preparing"): Session {
-    const session = {
+    const session: Session = {
       id: `session_${String(this.saved.length + 1)}`,
       startsAt,
       status,
+      matchFormat: "short",
       plannedMatches: 6,
       venue: ARENA,
       config: CONFIG,
@@ -240,6 +241,7 @@ describe("CreateSession (UC-06)", () => {
       id: "session_1",
       startsAt: TEN,
       status: "preparing",
+      matchFormat: "short",
       plannedMatches: 6,
       venue: ARENA,
       config: CONFIG,

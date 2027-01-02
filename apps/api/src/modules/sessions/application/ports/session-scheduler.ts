@@ -14,7 +14,7 @@ export interface SchedulableVenue extends SessionVenue {
 
 export interface NewSession extends Pick<
   Session,
-  "startsAt" | "status" | "plannedMatches" | "config"
+  "startsAt" | "status" | "matchFormat" | "plannedMatches" | "config"
 > {
   readonly venueId: string
 }

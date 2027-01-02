@@ -18,7 +18,7 @@ function betweenMatches(): InMemoryAttendance {
   store.tables.sessions = [
     {
       ...{ id: "tonight", groupId: "group_1", status: "in_progress" },
-      ...{ startsAt: NOW, plannedMatches: 6 },
+      ...{ startsAt: NOW, matchFormat: "short", plannedMatches: 6 },
       venue: { id: "venue_1", name: null, address: null, mapsUrl: null },
       config: {
         ...{ fieldPlayersPerTeam: 1, maxTeams: 3 },

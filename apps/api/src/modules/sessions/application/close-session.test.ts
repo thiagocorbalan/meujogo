@@ -10,6 +10,7 @@ const REF = { groupId: "racha", sessionId: "tonight" }
 
 const SESSION: Session = {
   ...{ id: REF.sessionId, startsAt: new Date(0), status: "in_progress" },
+  matchFormat: "short",
   plannedMatches: 6,
   venue: { id: "arena", name: null, address: null, mapsUrl: null },
   config: {

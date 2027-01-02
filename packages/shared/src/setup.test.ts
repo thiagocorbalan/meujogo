@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { z } from "zod"
 import {
   MAX_SETUP_SLOTS,
+  matchFormatSchema,
   saveSetupRequestSchema,
   setupSchema,
   vestAlreadyTakenErrorSchema,
@@ -33,12 +34,28 @@ function issuesOf(schema: z.ZodType, value: unknown) {
     .error?.issues.map(({ path, message }) => [path.join("."), message])
 }
 
+describe("matchFormatSchema (RN-241)", () => {
+  it("has the short matches and the single one", () => {
+    expect(matchFormatSchema.options).toEqual(["short", "single"])
+  })
+})
+
 describe("saveSetupRequestSchema (UC-10)", () => {
   it("changes no vest by default", () => {
-    expect(saveSetupRequestSchema.parse(request)).toEqual({
-      ...request,
-      vests: [],
-    })
+    expect(saveSetupRequestSchema.parse(request).vests).toEqual([])
+  })
+
+  it("is for short matches when the format does not come (RN-241)", () => {
+    expect(saveSetupRequestSchema.parse(request).matchFormat).toBe("short")
+  })
+
+  it("accepts a single match, and no other format", () => {
+    const single = { ...request, matchFormat: "single" }
+
+    expect(saveSetupRequestSchema.parse(single).matchFormat).toBe("single")
+    expect(
+      issuesOf(saveSetupRequestSchema, { ...request, matchFormat: "long" })
+    ).toEqual([["matchFormat", "Escolha uma das opções."]])
   })
 
   it("accepts the vests, the goalkeepers and the match, in a single spelling", () => {
@@ -72,6 +89,7 @@ describe("saveSetupRequestSchema (UC-10)", () => {
         },
       ],
       firstMatch,
+      matchFormat: "short",
     })
   })
 
@@ -171,7 +189,10 @@ describe("saveSetupRequestSchema (UC-10)", () => {
   })
 
   it("refuses two colors for the same team", () => {
-    const vests = [blue, { ...blue, teamId: TEAM_A.toUpperCase(), name: "Lima" }]
+    const vests = [
+      blue,
+      { ...blue, teamId: TEAM_A.toUpperCase(), name: "Lima" },
+    ]
 
     expect(issuesOf(saveSetupRequestSchema, { ...request, vests })).toEqual([
       ["vests.1.teamId", "Este time está repetido."],

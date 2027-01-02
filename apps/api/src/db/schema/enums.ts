@@ -8,6 +8,7 @@ import {
   groupRoleSchema,
   leftoverPolicySchema,
   matchEventTypeSchema,
+  matchFormatSchema,
   matchRoleSchema,
   matchStatusSchema,
   memberStatusSchema,
@@ -30,6 +31,7 @@ export const gameSessionStatus = pgEnum(
   "game_session_status",
   gameSessionStatusSchema.enum
 )
+export const matchFormat = pgEnum("match_format", matchFormatSchema.enum)
 export const goalkeeperMode = pgEnum(
   "goalkeeper_mode",
   goalkeeperModeSchema.enum

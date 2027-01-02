@@ -1,5 +1,8 @@
 import type { SessionStatus } from "./session-status.js"
 
+/** Many short matches, or one that lasts the whole game. */
+export type MatchFormat = "short" | "single"
+
 /** Copied from the group, so that a later change there does not reach the session. */
 export interface SessionConfig {
   readonly fieldPlayersPerTeam: number
@@ -27,6 +30,7 @@ export interface Session {
   readonly id: string
   readonly startsAt: Date
   readonly status: SessionStatus
+  readonly matchFormat: MatchFormat
   readonly plannedMatches: number
   readonly venue: SessionVenue
   readonly config: SessionConfig

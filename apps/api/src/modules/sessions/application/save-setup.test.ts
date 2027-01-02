@@ -134,6 +134,7 @@ class FakePorts
       id: "tonight",
       startsAt: new Date("2026-12-29T23:00:00Z"),
       status: this.status,
+      matchFormat: "short",
       plannedMatches: 6,
       venue: { id: "arena", name: "Arena", address: null, mapsUrl: null },
       config: {

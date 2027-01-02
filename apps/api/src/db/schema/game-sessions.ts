@@ -19,6 +19,7 @@ import {
   gameSessionStatus,
   goalkeeperMode,
   leftoverPolicy,
+  matchFormat,
   rotationMode,
 } from "./enums.js"
 import { group, season } from "./groups.js"
@@ -40,6 +41,7 @@ export const gameSession = pgTable(
     venueId: uuid().notNull(),
     startsAt: timestamp({ withTimezone: true }).notNull(),
     status: gameSessionStatus().notNull(),
+    matchFormat: matchFormat().notNull().default("short"),
     plannedMatches: integer().notNull(),
     fieldPlayersPerTeam: integer().notNull(),
     maxTeams: integer().notNull(),
@@ -96,6 +98,10 @@ export const gameSession = pgTable(
     check(
       "game_session_planned_matches_min",
       sql`${table.plannedMatches} >= 1`
+    ),
+    check(
+      "game_session_single_match",
+      sql`${table.matchFormat} <> 'single' or ${table.plannedMatches} = 1`
     ),
     check(
       "game_session_first_teams",

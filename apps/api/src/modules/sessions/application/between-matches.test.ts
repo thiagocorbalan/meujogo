@@ -12,6 +12,7 @@ const SESSION: Session = {
   id: "tonight",
   startsAt: START,
   status: "in_progress",
+  matchFormat: "short",
   plannedMatches: 6,
   venue: { id: "venue_1", name: null, address: null, mapsUrl: null },
   config: {

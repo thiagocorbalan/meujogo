@@ -23,6 +23,7 @@ const SESSION_COLUMNS = {
   id: gameSession.id,
   startsAt: gameSession.startsAt,
   status: gameSession.status,
+  matchFormat: gameSession.matchFormat,
   plannedMatches: gameSession.plannedMatches,
   venue: VENUE_COLUMNS,
   config: configColumnsOf(gameSession),

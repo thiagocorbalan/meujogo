@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { playerIdentitySchema, teamIdentitySchema } from "./attendance.ts"
-import { editableGroupSettingsSchema } from "./group-settings.ts"
+import { GROUP_SETTINGS_RANGES } from "./group-settings.ts"
 import { matchEventSchema, scoreSchema } from "./match-events.ts"
 import {
   PAUSE_INVALID,
@@ -93,7 +93,11 @@ export const matchSchema = z.object({
   undoableEventId: z.uuid().nullable(),
   /** Always the sum of `events`. */
   score: scoreSchema,
-  durationMin: editableGroupSettingsSchema.shape.matchDurationMin,
+  /** Of a short match, or of the whole game when it is the only one. */
+  durationMin: z
+    .int()
+    .min(GROUP_SETTINGS_RANGES.matchDurationMin.min)
+    .max(GROUP_SETTINGS_RANGES.sessionDurationMin.max),
   advancingTeamId: sessionMatchSchema.shape.advancingTeamId,
   /** In the tiebreak, whether `cancel` goes back to the match instead of choosing who stays. */
   canReopen: z.boolean(),

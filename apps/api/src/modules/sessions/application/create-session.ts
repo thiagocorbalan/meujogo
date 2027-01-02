@@ -3,7 +3,7 @@ import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { VenueArchivedError } from "../../../kernel/venue-archived.error.js"
 import { aroundTheDayOf } from "../domain/game-day.js"
-import { countPlannedMatches } from "../domain/planned-matches.js"
+import { planMatches } from "../domain/match-plan.js"
 import {
   requireStartAllowed,
   type RequestedStart,
@@ -32,7 +32,7 @@ export class CreateSession {
       const session = {
         startsAt,
         status: "preparing",
-        plannedMatches: countPlannedMatches(config),
+        ...planMatches("short", config),
         config,
       } as const
       const id = await this.scheduler.create(groupId, { ...session, venueId })

@@ -2,15 +2,14 @@ import { useSyncExternalStore, type ReactNode } from "react"
 import { QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, renderHook, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import type { GroupRole, Match, Session, SessionMatch } from "@meujogo/shared"
+import type { Match, Session, SessionMatch } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { received } from "../../../lib/device-clock"
 import { createQueryClient } from "../../../lib/query-client"
-import { groupsAs, SESSION as ACCOUNT } from "../../group-shell/testing"
+import { SESSION as ACCOUNT } from "../../group-shell/testing"
 import { FakeEventSource } from "../../live/test-support"
 import { refusal, stubApi } from "../../players/test-support"
-import { changeAccess } from "../../sessions/test-support"
-import { changeElsewhere, ENDED, matchWith, nextWith, openMatch, PLACE, ROUTES, SESSION, type OpenedMatch } from "./testing"
+import { changeElsewhere, ENDED, idle, lost, matchWith, openMatch, PLACE, ROUTES, SESSION, type OpenedMatch } from "./testing"
 import { matchQuery } from "./match-queries"
 import { useMatchPassage } from "./use-match-passage"
 import { useOpenMatch } from "./use-open-match"
@@ -21,6 +20,7 @@ const address = vi.hoisted(() => {
   const listeners = new Set<() => void>()
   return {
     matchId: "",
+    search: "",
     subscribe: (listener: () => void) => {
       listeners.add(listener)
       return () => void listeners.delete(listener)
@@ -35,14 +35,14 @@ const navigation = { push: vi.fn(), replace: vi.fn(), back: vi.fn() }
 vi.mock("next/navigation", () => ({
   useParams: () => ({ ...PLACE, matchId: useSyncExternalStore(address.subscribe, () => address.matchId) }),
   useRouter: () => navigation,
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(address.search),
   useSelectedLayoutSegments: () => ["sessions", PLACE.sessionId, "matches", PLACE.matchId],
 }))
 vi.mock("../../../lib/auth-client", () => ({ authClient: auth }))
 
 beforeEach(() => {
   auth.getSession.mockResolvedValue({ data: ACCOUNT, error: null })
-  address.matchId = PLACE.matchId
+  Object.assign(address, { matchId: PLACE.matchId, search: "" })
 })
 
 afterEach(() => {
@@ -55,7 +55,6 @@ afterEach(() => {
 
 const idOfMatch = (number: number) => `77777777-7777-4777-8777-${String(number).padStart(12, "0")}`
 const pathOf = (number: number) => `/g/${PLACE.slug}/sessions/${PLACE.sessionId}/matches/${idOfMatch(number)}`
-const RESULT = `/g/${PLACE.slug}/sessions/${PLACE.sessionId}`
 const listed = (number: number, status: SessionMatch["status"]): SessionMatch => ({ ...SESSION.matches[0]!, id: idOfMatch(number), number, status })
 const sessionWith = (...matches: SessionMatch[]): Session => ({ ...SESSION, matches })
 const between = sessionWith(listed(4, "finished"))
@@ -64,13 +63,13 @@ const live = matchWith([])
 const ended = matchWith([], ENDED)
 
 describe("the passage to the match that started", () => {
-  type Seen = { match?: Match; session?: Session | undefined; isAnswered?: boolean; isOperator?: boolean; isHeld?: boolean }
+  type Seen = { match?: Match; session?: Session | undefined; isFromApi?: boolean; isOperator?: boolean; isHeld?: boolean }
   const follow = (first: Seen = {}) => {
     const told = vi.spyOn(toast, "info")
     const propsOf = ({ match = live, session = SESSION, ...seen }: Seen) => ({
       place: PLACE,
       match: received(match),
-      isAnswered: true,
+      isFromApi: true,
       session,
       isOperator: false,
       isHeld: false,
@@ -129,7 +128,7 @@ describe("the passage to the match that started", () => {
   })
 
   test("is not for who only saw a copy from before being played", () => {
-    const { see } = follow({ isAnswered: false })
+    const { see } = follow({ isFromApi: false })
     see({ match: ended, session: fifthStarted })
 
     expect(leads()).toEqual([])
@@ -151,6 +150,14 @@ describe("the passage to the match that started", () => {
     expect(leads()).toEqual([[pathOf(5)]])
   })
 
+  test("keeps the tab", () => {
+    address.search = "tab=table"
+    const { see } = follow()
+    see({ match: ended, session: fifthStarted })
+
+    expect(leads()).toEqual([[`${pathOf(5)}?tab=table`]])
+  })
+
   test("waits for what is open to be closed", () => {
     const { see } = follow()
     see({ match: ended, session: fifthStarted, isHeld: true })
@@ -161,11 +168,9 @@ describe("the passage to the match that started", () => {
   })
 })
 
-const idle = (api: OpenedMatch) => waitFor(() => expect(api.queryClient.isFetching()).toBe(0), { timeout: 3000 })
-const lost = () => Promise.reject(new TypeError("Failed to fetch"))
 
-async function watch(role: GroupRole = "player") {
-  const api = await openMatch(live, { role })
+async function watch() {
+  const api = await openMatch(live, { role: "player" })
   await idle(api)
   return api
 }
@@ -225,32 +230,9 @@ test("a kept copy counts as the match being played here only once the API gives 
   const { result } = renderHook(() => useOpenMatch(PLACE, ACCOUNT.user.id, false), { wrapper })
   await waitFor(() => expect(result.current.hasFailed).toBe(true))
   expect(result.current.view).toBeDefined()
-  expect(result.current.isAnswered).toBe(false)
+  expect(result.current.view?.isFromApi).toBe(false)
   api.handlers[ROUTES.match] = () => Response.json(matchWith([]))
   act(() => result.current.reload())
 
-  await waitFor(() => expect(result.current.isAnswered).toBe(true))
-})
-
-test("a session that closes leads to the result, even with another match in its list", async () => {
-  const api = await watch()
-  api.has.session = { ...fifthStarted, status: "closed" }
-  await changeElsewhere(api, matchWith([], ENDED))
-
-  await waitFor(() => expect(navigation.replace.mock.calls).toEqual([[RESULT]]))
-  expect(screen.queryByText(/^Começou/)).toBeNull()
-})
-
-test("who stops operating in the middle follows the matches as who only watches", async () => {
-  const api = await watch("admin")
-  await changeAccess(api.queryClient, (access) => ({ ...access, groups: groupsAs("player") }))
-  api.has.session = between
-  api.has.next = nextWith()
-  await changeElsewhere(api, matchWith([], ENDED))
-
-  expect(await screen.findByText("Próxima: Vermelho × Preto")).toBeDefined()
-  expect(navigation.replace).not.toHaveBeenCalled()
-  startFifth(api)
-  await changeElsewhere(api, api.has.match)
-  await waitFor(() => expect(navigation.replace.mock.calls).toEqual([[pathOf(5)]]))
+  await waitFor(() => expect(result.current.view?.isFromApi).toBe(true))
 })

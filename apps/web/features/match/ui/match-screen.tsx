@@ -15,7 +15,7 @@ import { useCurrentGroup } from "../../group-shell/use-current-group"
 import { SessionNotFound } from "../../sessions/session-not-found"
 import { sessionPath } from "../../sessions/session-paths"
 import { isOperatorRole } from "../../sessions/session-roles"
-import type { InSession } from "../application/match-gateway"
+import type { InSession, ReceivedMatch } from "../application/match-gateway"
 import { LiveMatch, MatchFrame } from "./live-match"
 import type { MatchPlace } from "./match-queries"
 import { MatchHeader } from "./match-top"
@@ -40,14 +40,10 @@ type OpenMatchProps = { place: MatchPlace; group: GroupSummary; accountId: strin
 
 export function OpenMatch({ place, group, accountId }: OpenMatchProps) {
   const { slug, sessionId } = place
-  const { view, isAnswered, night, live, hasFailed, reload } = useOpenMatch(place, accountId, isOperatorRole(group.role))
+  const { view, night, live, hasFailed, reload } = useOpenMatch(place, accountId, isOperatorRole(group.role))
   const gamePath = sessionPath(slug, sessionId)
 
-  if (view) {
-    return (
-      <SessionMatch place={place} group={group} accountId={accountId} view={view} isAnswered={isAnswered} night={night} live={live} />
-    )
-  }
+  if (view) return <SessionMatch place={place} group={group} accountId={accountId} view={view} night={night} live={live} />
   if (view === undefined && !hasFailed) {
     return <MatchLoading header={<MatchHeader groupName={group.name} parentPath={gamePath} session={night.data} />} />
   }
@@ -58,11 +54,11 @@ export function OpenMatch({ place, group, accountId }: OpenMatchProps) {
   )
 }
 
-type SessionMatchProps = OpenMatchProps & { view: OpenMatchView<InSession>; isAnswered: boolean; night: OpenNight; live: LiveStatus }
+type SessionMatchProps = OpenMatchProps & { view: OpenMatchView<InSession>; night: OpenNight; live: LiveStatus }
 
 /** With what the end of a match does in its session. */
-function SessionMatch({ place, group, accountId, view, isAnswered, night, live }: SessionMatchProps) {
-  const { confirmed, isRead } = view
+function SessionMatch({ place, group, accountId, view, night, live }: SessionMatchProps) {
+  const { confirmed, isRead, isFromApi } = view
   const isOperator = isOperatorRole(group.role)
   const connection = useConnection({ sessionId: place.sessionId, live, canMark: isOperator && view.match.status === "in_progress" })
   const gamePath = sessionPath(place.slug, place.sessionId)
@@ -72,7 +68,7 @@ function SessionMatch({ place, group, accountId, view, isAnswered, night, live }
   const [isHeld, setIsHeld] = useState(false)
   const tiebreakRef = useRef<HTMLDivElement>(null)
   const { noteEnding } = useMatchEnd({ place, match: confirmed, isRead, isOperator, isHeld: isHeld || session?.status === "closed" })
-  useMatchPassage({ place, match: confirmed, isAnswered, session, isOperator, isHeld })
+  useMatchPassage({ place, match: confirmed, isFromApi, session, isOperator, isHeld })
   useSessionEnd({ place, status: session?.status, isHeld })
 
   return (
@@ -84,7 +80,7 @@ function SessionMatch({ place, group, accountId, view, isAnswered, night, live }
       onHold={setIsHeld}
       onFinish={noteEnding}
       outcomeRef={tiebreakRef}
-      next={!isOperator && awaitsNext ? <NextMatchLine place={place} /> : null}
+      next={!isOperator && awaitsNext ? <NextMatchLine key={endingOf(confirmed)} place={place} /> : null}
       outcome={
         <Link href={gamePath} replace prefetch={false} className={buttonVariants()}>
           Abrir o jogo
@@ -103,6 +99,11 @@ function SessionMatch({ place, group, accountId, view, isAnswered, night, live }
       ) : null}
     </LiveMatch>
   )
+}
+
+/** Another one each time that the match ends, or that a correction changes how it did. */
+function endingOf({ endedAt, advancingTeamId, score }: ReceivedMatch): string {
+  return [endedAt, advancingTeamId, score.a, score.b].join()
 }
 
 function MatchLoading({ header }: { header: ReactNode }) {

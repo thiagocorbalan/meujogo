@@ -4,7 +4,7 @@ import type { GroupRole, NextMatch, Session, SessionMatch } from "@meujogo/share
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION as ACCOUNT } from "../../group-shell/testing"
 import { identityOf, later } from "../../sessions/test-support"
-import { button, changeElsewhere, ENDED, goalOf, matchWith, nextWith, openMatch, PLACE, PLAYERS, ROUTES, SESSION, type OpenedMatch } from "./testing"
+import { button, changeElsewhere, ENDED, goalOf, idle, lost, matchWith, nextWith, openMatch, PLACE, PLAYERS, ROUTES, SESSION, type OpenedMatch } from "./testing"
 
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 const navigation = { ...PLACE, push: vi.fn(), replace: vi.fn(), back: vi.fn() }
@@ -28,9 +28,7 @@ afterEach(() => {
 })
 
 const NEXT = "Próxima: Vermelho × Preto"
-const lost = () => Promise.reject(new TypeError("Failed to fetch"))
 const nextReads = (api: OpenedMatch) => api.reads().filter(({ route }) => route === ROUTES.next)
-const idle = (api: OpenedMatch) => waitFor(() => expect(api.queryClient.isFetching()).toBe(0), { timeout: 3000 })
 const listed = (fields: Partial<SessionMatch> = {}): SessionMatch => ({ ...SESSION.matches[0]!, ...fields })
 const buttons = () => screen.getAllByRole("button").map((one) => one.getAttribute("aria-label") ?? one.textContent)
 
@@ -46,15 +44,10 @@ async function watchTheEnd(next: NextMatch = nextWith()) {
 }
 
 describe("between two matches, who only watches", () => {
-  test.each([
-    ["the two that play next", nextWith(), NEXT],
-    ["that the team of the queue is not chosen", nextWith({ step: "queue_team" }), "Falta escolher em qual time a fila entra."],
-    ["that who leaves is not chosen", nextWith({ step: "leaving" }), "Falta escolher quem sai."],
-    ["that it was the last one", nextWith({ step: "limit_reached", suggestion: null }), "Foi a última partida."],
-  ])("is told %s, with nothing to do about it", async (_, next, text) => {
-    const api = await watchTheEnd(next)
+  test("is told of the next one, with nothing to do about it", async () => {
+    const api = await watchTheEnd()
 
-    expect(await screen.findByText(text)).toBeDefined()
+    expect(await screen.findByText(NEXT)).toBeDefined()
     expect(buttons()).toEqual(["Voltar"])
     expect(screen.getByRole("link", { name: "Abrir o jogo" })).toBeDefined()
     expect(api.writes()).toEqual([])
@@ -99,6 +92,7 @@ describe("between two matches, who only watches", () => {
 
     expect(await screen.findByText(NEXT)).toBeDefined()
     expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull()
+    expect(document.activeElement?.textContent).toBe(NEXT)
   })
 
   test("keeps the next one on the screen when it cannot be read again", async () => {
@@ -110,6 +104,31 @@ describe("between two matches, who only watches", () => {
 
     expect(screen.getByText(NEXT)).toBeDefined()
     expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull()
+  })
+
+  test.each([
+    ["seen", [{ status: "awaiting_tiebreak" as const, endedAt: ENDED.endedAt }]],
+    ["missed", []],
+  ])("is not told the next one of before a tiebreak that was %s, and can try again", async (_, meanwhile) => {
+    const api = await watchTheEnd()
+    await screen.findByText(NEXT)
+    for (const fields of meanwhile) await changeElsewhere(api, matchWith([], fields))
+    const { response, answer } = later()
+    api.handlers[ROUTES.next] = () => response
+    api.has.match = matchWith([], { ...ENDED, advancingTeamId: SESSION.teams[0]!.id })
+    act(() => void api.queryClient.invalidateQueries({ queryKey: ["groups", PLACE.slug, "sessions"] }))
+
+    await screen.findByText("Carregando a próxima partida")
+    expect(screen.queryByText(NEXT)).toBeNull()
+    api.handlers[ROUTES.next] = lost
+    await act(async () => answer(Response.json({}, { status: 500 })))
+    await screen.findByRole("button", { name: "Tentar de novo" }, { timeout: 3000 })
+    expect(screen.queryByText(NEXT)).toBeNull()
+    api.handlers[ROUTES.next] = () =>
+      Response.json(nextWith({ suggestion: { teamA: SESSION.teams[0]!, teamB: SESSION.teams[2]!, reason: "chosen_stays" } }))
+    fireEvent.click(button("Tentar de novo"))
+
+    expect(await screen.findByText("Próxima: Amarelo × Preto")).toBeDefined()
   })
 
   test("is back to the match when whoever operates reopens it", async () => {

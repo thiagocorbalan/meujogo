@@ -20,6 +20,8 @@ export type OpenMatchView<Capabilities extends MatchCapabilities = MatchCapabili
   confirmed: ReceivedMatch
   /** Whether that was since the screen opened. */
   isRead: boolean
+  /** Whether `confirmed` came from the API since then. For `isRead`, a read that failed is enough. */
+  isFromApi: boolean
   /** Missing until the session is read. */
   assistsEnabled: boolean | undefined
   /** Who can come in. Missing until it is read. */
@@ -65,6 +67,7 @@ export function useOpenMatch(place: MatchPlace, accountId: string, isOperator: b
       match: buildMatchView(server, pending),
       confirmed: server.match,
       isRead: isFetchedAfterMount,
+      isFromApi: server.match !== kept,
       assistsEnabled,
       squad,
       sessionStatus: night.data?.status,
@@ -83,8 +86,6 @@ export function useOpenMatch(place: MatchPlace, accountId: string, isOperator: b
   const isReading = match && queueStatus !== "ready"
   return {
     view: isReading ? undefined : match && viewOf({ match, assistsEnabled, squad }),
-    /** Whether the API gave the match since the screen opened. For `isRead`, a read that failed is enough. */
-    isAnswered: match !== undefined && match !== kept,
     night,
     live,
     hasFailed: isReading ? queueStatus === "failed" : error !== null,

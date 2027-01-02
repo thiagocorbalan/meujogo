@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react"
+import { useSearchParams } from "next/navigation"
 import type { Session } from "@meujogo/shared"
 import { toast } from "@meujogo/ui/components/ui/sonner"
 import { useNavigation } from "../../navigation/navigation"
@@ -13,7 +14,7 @@ type MatchPassageOptions = {
   /** As the server last gave it. */
   match: ReceivedMatch
   /** Whether the server gave it since the screen opened. */
-  isAnswered: boolean
+  isFromApi: boolean
   /** Missing until it is read. */
   session: Session | null | undefined
   isOperator: boolean
@@ -22,8 +23,9 @@ type MatchPassageOptions = {
 }
 
 /** For who only watches: leads from a match that ended on this screen to the one that started after it. */
-export function useMatchPassage({ place: { slug, sessionId }, match, isAnswered, session, isOperator, isHeld }: MatchPassageOptions): void {
+export function useMatchPassage({ place: { slug, sessionId }, match, isFromApi, session, isOperator, isHeld }: MatchPassageOptions): void {
   const navigation = useNavigation()
+  const tab = useSearchParams().get("tab")
   const hasSeenOpen = useRef(false)
   const hasPassed = useRef(false)
   const { number, status } = match
@@ -32,11 +34,12 @@ export function useMatchPassage({ place: { slug, sessionId }, match, isAnswered,
   const started = open && open.number > number ? open : undefined
 
   useEffect(() => {
-    if (isAnswered && status !== "finished") hasSeenOpen.current = true
+    if (isFromApi && status !== "finished") hasSeenOpen.current = true
     if (!started || !hasSeenOpen.current || hasPassed.current || isOperator || isHeld) return
     hasPassed.current = true
     // Outside of the screen, which goes away with its match.
     toast.info(startedText(started))
-    navigation.replace(matchPath(slug, sessionId, started.id))
-  }, [isAnswered, status, started, isOperator, isHeld, navigation, slug, sessionId])
+    const path = matchPath(slug, sessionId, started.id)
+    navigation.replace(tab ? `${path}?${new URLSearchParams({ tab }).toString()}` : path)
+  }, [tab, isFromApi, status, started, isOperator, isHeld, navigation, slug, sessionId])
 }

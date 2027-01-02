@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react"
+import { act, screen, waitFor } from "@testing-library/react"
 import { expect } from "vitest"
 import type { GroupRole, Match, MatchEvent, NextMatch, Session } from "@meujogo/shared"
 import { renderInGroup, SLUG, stubApi } from "../../players/test-support"
@@ -103,6 +103,11 @@ export async function changeElsewhere({ has, queryClient }: OpenedMatch, match: 
   has.match = match
   await act(() => queryClient.invalidateQueries({ queryKey: ["groups", SLUG, "sessions"] }))
 }
+
+/** Nothing is being read any more, not even what is tried a second time. */
+export const idle = ({ queryClient }: OpenedMatch) => waitFor(() => expect(queryClient.isFetching()).toBe(0), { timeout: 3000 })
+/** For a handler, without a connection. */
+export const lost = () => Promise.reject(new TypeError("Failed to fetch"))
 
 export const button = (name: string | RegExp) => screen.getByRole("button", { name })
 export const scoreIs = (home: number, away: number) =>

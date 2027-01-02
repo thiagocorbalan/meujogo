@@ -176,6 +176,7 @@ export { rankSeason } from "./season/rank-season.ts"
 export type { SeasonPlace, SeasonRecord } from "./season/rank-season.ts"
 export { championPlayers } from "./standings/champion-players.ts"
 export type { ChampionPlayersInput } from "./standings/champion-players.ts"
+export { rankByCount } from "./standings/rank-by-count.ts"
 export { rankScorers } from "./standings/rank-scorers.ts"
 export type {
   RankScorersInput,

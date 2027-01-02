@@ -1,6 +1,6 @@
 import { compareIds } from "../compare-ids.ts"
 import { firstTeamIn } from "../first-team-in.ts"
-import { groupTied, withPositions } from "./shared-positions.ts"
+import { rankByCount } from "./rank-by-count.ts"
 import { recordOf } from "./team-record.ts"
 import type { Participation, ScorerMatch } from "./types.ts"
 import {
@@ -53,7 +53,7 @@ export function rankScorers({
       ...matchesAndWinsOf(playerId, matches, participations),
     }))
     .sort(byPlayerId)
-  return withPositions(groupTied(records, compareScorers))
+  return rankByCount("goals", records)
 }
 
 function countGoals(goals: readonly ScorerGoal[]): Map<string, number> {
@@ -84,12 +84,4 @@ function matchesAndWinsOf(
 
 function byPlayerId(one: ScorerRecord, other: ScorerRecord): number {
   return compareIds(one.playerId, other.playerId)
-}
-
-function compareScorers(one: ScorerRecord, other: ScorerRecord): number {
-  return (
-    other.goals - one.goals ||
-    one.matches - other.matches ||
-    other.wins - one.wins
-  )
 }

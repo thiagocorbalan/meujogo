@@ -87,6 +87,22 @@ function Vest({ color, hex, size = "md", onHero = false, outlined = true, classN
   )
 }
 
+/** O colete do placar no seu círculo, sobre o roxo do herói. O círculo é branco para o colete que sumiria nele. */
+function VestDisc({ vest, className }: { vest: VestFill; className?: string }) {
+  return (
+    <span
+      data-slot="vest-disc"
+      className={cn(
+        "flex size-[72px] items-center justify-center rounded-full",
+        vanishesOnHero(vest) ? "bg-white" : "bg-on-hero-12",
+        className
+      )}
+    >
+      <Vest {...vest} size="scoreboard" outlined={false} />
+    </span>
+  )
+}
+
 /** Se o colete some no roxo do herói, com o círculo branco a 12% atrás dele. */
 function vanishesOnHero({ color, hex }: VestFill): boolean {
   const fill = hex ?? HEXES[color]
@@ -115,5 +131,5 @@ function luminance(hex: string): number {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue
 }
 
-export { Vest, vanishesOnHero, NAMES as VEST_NAMES }
+export { Vest, VestDisc, NAMES as VEST_NAMES }
 export type { VestProps, VestColor, VestFill }

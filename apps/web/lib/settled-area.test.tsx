@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { Sheet, SheetContent } from "@meujogo/ui/components/ui/sheet"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { SettledArea } from "./settled-area"
 
@@ -75,4 +76,23 @@ test("what takes the place of the first content waits too, and the same content 
   rerender(area("list"))
   save()
   expect(onSave).toHaveBeenCalledTimes(1)
+})
+
+test("a sheet that was opened from it does not wait when what is behind changes", () => {
+  const onAnswer = vi.fn()
+  const area = (content: string) => (
+    <SettledArea content={content}>
+      <Sheet open>
+        <SheetContent>
+          <button onClick={onAnswer}>Answer</button>
+        </SheetContent>
+      </Sheet>
+    </SettledArea>
+  )
+  const { rerender } = render(area("online"))
+  vi.advanceTimersByTime(1000)
+  rerender(area("offline"))
+  fireEvent.click(screen.getByRole("button", { name: "Answer" }), byFinger)
+
+  expect(onAnswer).toHaveBeenCalledOnce()
 })

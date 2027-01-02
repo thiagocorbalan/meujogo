@@ -1601,10 +1601,10 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Partidas da sessão" note="O empate diz quem ficou. A partida ao vivo leva roxo 6% e o ponto vermelho; a que ainda não tem times fica a definir.">
+      <Block title="Partidas da sessão" note="O empate diz quem ficou. A partida ao vivo leva roxo 6% e o ponto vermelho; a que ainda não tem times fica a definir. Com endereço, a linha inteira abre a partida, e a seta fica na margem para não tirar largura dos nomes.">
         <Demo>
           <ListGroup title="Partidas">
-            <MatchRow number={1} match={{ home: { color: "red", name: "Vermelho" }, away: { color: "black", name: "Preto" }, homeGoals: 2, awayGoals: 1 }} />
+            <MatchRow number={1} href="#" match={{ home: { color: "red", name: "Vermelho" }, away: { color: "black", name: "Preto" }, homeGoals: 2, awayGoals: 1 }} />
             <MatchRow number={2} match={{ home: { color: "red", name: "Vermelho" }, away: { color: "yellow", name: "Amarelo" }, homeGoals: 1, awayGoals: 1, note: "Empate · Amarelo ficou" }} />
             <MatchRow number={3} match={{ home: { color: "yellow", name: "Amarelo" }, away: { hex: "#0FA3A3", name: "Verde-água florescente" }, homeGoals: 0, awayGoals: 1, live: true }} />
             <MatchRow number={4} />

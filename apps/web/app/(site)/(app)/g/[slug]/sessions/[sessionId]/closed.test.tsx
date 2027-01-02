@@ -1,4 +1,4 @@
-import type { Session } from "@meujogo/shared"
+import type { GroupRole, Session } from "@meujogo/shared"
 import { cleanup, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { SESSION } from "../../../../../../../features/group-shell/testing"
@@ -29,9 +29,9 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-async function open(fields: Partial<Session> = {}) {
+async function open(fields: Partial<Session> = {}, role: GroupRole = "player") {
   const api = stubClosing(undefined, { [CLOSING_ROUTES.session]: () => Response.json({ ...closed, ...fields }) })
-  renderInGroup(<Page />, "player")
+  renderInGroup(<Page />, role)
   await screen.findByText("Terça, 10/11")
   return api
 }
@@ -54,6 +54,15 @@ test("any member who opens a closed session sees how it ended, as it was saved",
   ])
   expect(screen.queryAllByRole("button", { name: /Encerrar|Cancelar|Preparar/ })).toEqual([])
   expect(api.reads()).toHaveLength(1)
+})
+
+test("the admin opens a match of it from the list", async () => {
+  await open({}, "admin")
+
+  const [match] = closed.matches
+  expect(screen.getByRole("link", { name: /^Partida 1: / }).getAttribute("href")).toBe(
+    `/g/${SLUG}/sessions/${closed.id}/matches/${match!.id}`
+  )
 })
 
 test("co-champions share the hero, and nobody's ELO is not a list", async () => {

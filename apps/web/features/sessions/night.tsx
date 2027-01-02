@@ -1,19 +1,38 @@
-import type { Session, SessionMatch } from "@meujogo/shared"
+import Link from "next/link"
+import type { ComponentProps } from "react"
+import type { GroupRole, Session, SessionMatch } from "@meujogo/shared"
 import { ListGroup } from "@meujogo/ui/components/mj/list"
 import { MatchRow, type MatchRowProps } from "@meujogo/ui/components/mj/match-row"
+import { isAdminRole } from "../group-shell/roles"
+import { matchPath } from "./session-paths"
 import { standingsOf } from "./standings-of"
 import { standingsRows } from "./standings-rows"
 import { StandingsSection } from "./standings-section"
 
 type Night = Pick<Session, "teams" | "matches" | "plannedMatches">
 
-/** The matches of the session, with the ones that are still to be played. */
-export function NightMatches({ teams, matches, plannedMatches }: Night) {
+type NightMatchesProps = Night &
+  Pick<Session, "id"> & {
+    slug: string
+    role: GroupRole
+    /** The one on the screen, which does not lead to itself. */
+    openMatchId?: string
+  }
+
+/** The matches of the session, with the ones that are still to be played. An admin opens the ones that are over. */
+export function NightMatches({ slug, role, id, teams, matches, plannedMatches, openMatchId }: NightMatchesProps) {
   const toCome = Math.max(0, plannedMatches - matches.length)
+  const canOpen = (match: SessionMatch) => isAdminRole(role) && match.status === "finished" && match.id !== openMatchId
   return (
     <ListGroup title="Partidas">
       {matches.map((match) => (
-        <MatchRow key={match.id} number={match.number} match={rowOf(match, teams)} />
+        <MatchRow
+          key={match.id}
+          number={match.number}
+          match={rowOf(match, teams)}
+          href={canOpen(match) ? matchPath(slug, id, match.id) : undefined}
+          linkComponent={MatchLink}
+        />
       ))}
       {Array.from({ length: toCome }, (_, index) => {
         const number = matches.length + index + 1
@@ -21,6 +40,11 @@ export function NightMatches({ teams, matches, plannedMatches }: Night) {
       })}
     </ListGroup>
   )
+}
+
+/** Without reading ahead every match of the list. */
+function MatchLink(props: ComponentProps<typeof Link>) {
+  return <Link prefetch={false} {...props} />
 }
 
 export function NightStandings({ teams, matches }: Pick<Night, "teams" | "matches">) {

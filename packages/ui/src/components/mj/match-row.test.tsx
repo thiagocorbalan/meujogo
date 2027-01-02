@@ -24,3 +24,18 @@ it("without the teams yet, says so only once to who listens", () => {
 
   expect(screen.getAllByText("A definir").filter((text) => !text.closest("[aria-hidden]"))).toHaveLength(1)
 })
+
+it("with an address, the whole row is a link that says the match, the teams and the score", () => {
+  render(<MatchRow number={2} href="/m2" match={{ ...TEAMS, homeGoals: 1, awayGoals: 1, note: "Empate · Amarelo ficou" }} />)
+
+  const link = screen.getByRole("link", { name: "Partida 2: Vermelho 1 × 1 Amarelo. Empate · Amarelo ficou" })
+  expect(link.getAttribute("href")).toBe("/m2")
+  expect(link.parentElement).toBe(screen.getByRole("listitem"))
+  expect(link.textContent).toBe(screen.getByRole("listitem").textContent)
+})
+
+it("without the teams yet, there is nothing to open", () => {
+  render(<MatchRow number={5} href="/m5" />)
+
+  expect(screen.queryByRole("link")).toBeNull()
+})

@@ -71,7 +71,7 @@ export function LiveMatch({
   if (sheet && !night) sheets.discard()
   const menuRef = useRef<HTMLButtonElement>(null)
   const isHeld = isCorrecting || isAskingAssist || (sheet?.isOpen ?? false)
-  const table = source ? <TableTab match={match} night={source.night} /> : null
+  const table = source ? <TableTab slug={slug} role={role} match={match} night={source.night} /> : null
   const others = table ? (["timeline", "table"] as const) : (["timeline"] as const)
   const { tab, open } = useMatchTab(isOperated ? ["score", ...others] : others)
   const timelineRef = useRef<HTMLButtonElement>(null)

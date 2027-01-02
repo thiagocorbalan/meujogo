@@ -1,7 +1,9 @@
 import * as React from "react"
 import { cn } from "@meujogo/ui/lib/utils"
+import { Icon } from "@meujogo/ui/components/icon"
 import { LiveDot } from "@meujogo/ui/components/mj/live-badge"
 import { Vest, type VestFill } from "@meujogo/ui/components/mj/vest"
+import { iconPath } from "@meujogo/ui/icons"
 
 type MatchRowTeam = VestFill & { name: string }
 
@@ -19,23 +21,48 @@ type MatchRowProps = {
     /** Como "Empate · Amarelo ficou". */
     note?: string
   }
+  /** Abre a partida, com a linha inteira como alvo. Sem os times, não há o que abrir. */
+  href?: string
+  /** Link do roteador do app, para navegar sem recarregar a página. */
+  linkComponent?: React.ElementType
 }
 
 /** Uma partida da sessão, para dentro do `ListGroup`. */
-function MatchRow({ number, match }: MatchRowProps) {
+function MatchRow({ number, match, href, linkComponent: Link = "a" }: MatchRowProps) {
+  const body = (
+    <span className="flex flex-col justify-center border-b border-line py-2 pr-4 group-last/row:border-b-0 min-h-row">
+      <span className="flex items-center gap-2">
+        <span className={cn("w-5 shrink-0 font-num text-base font-semibold", match?.live ? "text-ink" : "text-muted-foreground")}>
+          {number}
+        </span>
+        {match ? <Matchup {...match} /> : <Undefined />}
+      </span>
+      {match?.note ? <span className="ml-7 text-[13px] leading-tight font-medium text-muted-foreground">{match.note}</span> : null}
+    </span>
+  )
+
   return (
-    <li data-slot="match-row" className={cn("group/row pl-4", match?.live && "bg-tint-6")}>
-      <div className="flex flex-col justify-center border-b border-line py-2 pr-4 group-last/row:border-b-0 min-h-row">
-        <div className="flex items-center gap-2">
-          <span className={cn("w-5 shrink-0 font-num text-base font-semibold", match?.live ? "text-ink" : "text-muted-foreground")}>
-            {number}
-          </span>
-          {match ? <Matchup {...match} /> : <Undefined />}
-        </div>
-        {match?.note ? <p className="ml-7 text-[13px] leading-tight font-medium text-muted-foreground">{match.note}</p> : null}
-      </div>
+    <li data-slot="match-row" className={cn("group/row", match?.live && "bg-tint-6")}>
+      {match && href ? (
+        <Link
+          href={href}
+          aria-label={nameOf(number, match)}
+          className="relative block pl-4 outline-none transition-colors duration-150 hover:bg-tint-6 focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset"
+        >
+          {body}
+          {/* In the padding of the row, so that the names keep the width that they have without it. */}
+          <Icon path={iconPath("next")} className="absolute top-1/2 right-0 size-4 -translate-y-1/2 text-muted-foreground" />
+        </Link>
+      ) : (
+        <div className="pl-4">{body}</div>
+      )}
     </li>
   )
+}
+
+function nameOf(number: number, { home, away, homeGoals, awayGoals, note }: NonNullable<MatchRowProps["match"]>): string {
+  const score = `Partida ${String(number)}: ${home.name} ${String(homeGoals)} × ${String(awayGoals)} ${away.name}`
+  return note ? `${score}. ${note}` : score
 }
 
 function Matchup({ home, away, homeGoals, awayGoals, live }: NonNullable<MatchRowProps["match"]>) {

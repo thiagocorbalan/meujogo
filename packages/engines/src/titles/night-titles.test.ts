@@ -1,18 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { PlayerStats } from "../stats/types.ts"
-import { nightTitles, type NightTitlesInput } from "./night-titles.ts"
-
-const numbersOf = (
-  playerId: string,
-  change: Partial<PlayerStats> = {}
-): PlayerStats => ({
-  ...{ playerId, matches: 4, wins: 0, draws: 0, losses: 0, points: 0 },
-  ...{ goals: 0, penaltyGoals: 0, assists: 0, ownGoals: 0 },
-  ...{ penaltiesTaken: 0, penaltiesScored: 0, penaltiesSaved: 0 },
-  ...{ playedS: 2400, goalkeeperMatches: 0, goalkeeperWins: 0 },
-  ...{ goalsConceded: 0, cleanSheets: 0 },
-  ...change,
-})
+import type { NightTitlesInput } from "./night-titles.ts"
+import { numbersOf, titlesOf } from "./testing/night.ts"
 
 const inGoal = (
   playerId: string,
@@ -24,17 +13,6 @@ const inGoal = (
 const elo = (playerId: string, before: number, after: number) => ({
   ...{ playerId, before, after },
 })
-
-/** `top_scorer: ana 3, bia 3`, one line for each title. */
-function titlesOf(night: Partial<NightTitlesInput>): string[] {
-  return nightTitles({
-    ...{ stats: [], championPlayerIds: [], eloChanges: [], previousNights: [] },
-    ...{ goalkeeperMode: "per_team", ...night },
-  }).map(
-    ({ type, winners }) =>
-      `${type}: ${winners.map(({ playerId, value }) => `${playerId} ${String(value)}`).join(", ")}`
-  )
-}
 
 describe("nightTitles", () => {
   it("RN-222: gives everyone of the champions the first place, in the order of the ids", () => {
@@ -232,71 +210,5 @@ describe("nightTitles RN-227: the ELO on the rise", () => {
     ],
   ])("%s", (_case, eloChanges, winners) => {
     expect(risingOf(eloChanges)).toEqual([`rising_elo: ${winners}`])
-  })
-})
-
-describe("nightTitles RN-226: the unbeaten", () => {
-  const won = (playerId: string) => numbersOf(playerId, { wins: 4 })
-  const drew = (playerId: string) => numbersOf(playerId, { draws: 4 })
-  const lost = (playerId: string) => numbersOf(playerId, { wins: 3, losses: 1 })
-
-  /** The nights of Ana, from the oldest to this one. */
-  it.each([
-    ["a first night has no title", [[won("ana")]], []],
-    ["the second in a row has", [[won("ana")], [won("ana")]], ["ana 2"]],
-    [
-      "the third has it again",
-      [[won("ana")], [won("ana")], [won("ana")]],
-      ["ana 3"],
-    ],
-    ["a draw does not break it", [[drew("ana")], [drew("ana")]], ["ana 2"]],
-    [
-      "a night without playing neither counts nor breaks it",
-      [[won("ana")], [lost("bia")], [], [won("ana")]],
-      ["ana 2"],
-    ],
-    [
-      "a single defeat in this night breaks it",
-      [[won("ana")], [won("ana")], [lost("ana")]],
-      [],
-    ],
-    [
-      "a defeat in the middle starts again from one",
-      [[won("ana")], [won("ana")], [lost("ana")], [won("ana")]],
-      [],
-    ],
-    [
-      "and counts only what came after it",
-      [[won("ana")], [lost("ana")], [won("ana")], [drew("ana")]],
-      ["ana 2"],
-    ],
-    [
-      "who did not play in this night does not have it",
-      [[won("ana")], [won("ana")], [won("bia")]],
-      [],
-    ],
-    [
-      "everyone who gets there has it, each with a number",
-      [
-        [won("bia")],
-        [won("ana"), won("bia"), won("caio")],
-        [won("caio"), won("bia"), won("ana"), won("duda")],
-      ],
-      ["ana 2, bia 3, caio 2"],
-    ],
-  ])("%s", (_case, nights, winners) => {
-    const [stats = [], ...previousNights] = nights.toReversed()
-
-    expect(titlesOf({ stats, previousNights })).toEqual(
-      winners.map((list) => `unbeaten: ${list}`)
-    )
-  })
-
-  it("refuses the same player twice in a night", () => {
-    const previousNights = [[won("ana"), lost("ana")]]
-
-    expect(() => titlesOf({ previousNights })).toThrow(
-      "duplicate id in previousNights: ana"
-    )
   })
 })

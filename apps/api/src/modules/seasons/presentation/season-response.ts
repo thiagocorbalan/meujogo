@@ -57,7 +57,7 @@ function toStandingResponse(
   }
 }
 
-function toPlayerResponse(
+export function toPlayerResponse(
   player: SeasonPlayer,
   { userId, images }: RankingReader
 ): PlayerIdentity {

@@ -53,6 +53,11 @@ export const seasonSnapshot = pgTable(
     }),
     index("season_snapshot_player_idx").on(table.groupId, table.playerId),
     check("season_snapshot_position_min", sql`${table.position} >= 1`),
+    // A plain comparison with an empty position would be null, which a check accepts.
+    check(
+      "season_snapshot_champion_first",
+      sql`not ${table.isChampion} or ${table.position} is not distinct from 1`
+    ),
     check(
       "season_snapshot_counts_min",
       sql`least(${table.points}, ${table.gamesPlayed}, ${table.wins}, ${table.draws}, ${table.losses}, ${table.goals}, ${table.assists}) >= 0`

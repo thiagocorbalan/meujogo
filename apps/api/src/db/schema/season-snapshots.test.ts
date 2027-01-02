@@ -42,11 +42,12 @@ describe("season_snapshot (RN-131)", () => {
     ])
   })
 
-  it("never counts below zero", () => {
+  it("never counts below zero, and has the champions in the first place", () => {
     const dialect = new PgDialect({ casing: DATABASE_CASING })
 
     expect(checks.map(({ value }) => dialect.sqlToQuery(value).sql)).toEqual([
       `"season_snapshot"."position" >= 1`,
+      `not "season_snapshot"."is_champion" or "season_snapshot"."position" is not distinct from 1`,
       `least("season_snapshot"."points", "season_snapshot"."games_played", "season_snapshot"."wins", "season_snapshot"."draws", "season_snapshot"."losses", "season_snapshot"."goals", "season_snapshot"."assists") >= 0`,
     ])
   })

@@ -1,7 +1,15 @@
 import type { TestingModule } from "@nestjs/testing"
 import { eq, sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/node-postgres/migrator"
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest"
 import { DatabaseTransactions } from "../../db/database-transactions.js"
 import type { Database } from "../../db/database.js"
 import { gameSession, sessionStanding } from "../../db/schema/index.js"
@@ -19,7 +27,11 @@ import {
 import { GetHallOfFame } from "../seasons/application/get-hall-of-fame.js"
 import { ChangeChampionPhoto } from "./application/change-champion-photo.js"
 import { DeleteChampionPhoto } from "./application/delete-champion-photo.js"
-import { CHAMPION_PHOTO_READER } from "./application/ports/champion-photo-store.js"
+import {
+  CHAMPION_PHOTO_KEYS,
+  CHAMPION_PHOTO_READER,
+} from "./application/ports/champion-photo-store.js"
+import { SweepChampionPhotos } from "./application/sweep-champion-photos.js"
 
 const PHOTO = new Uint8Array([1])
 
@@ -31,10 +43,12 @@ describe.skipIf(!SERVER_URL)("the photo of the champion in Postgres", () => {
       files.add(key)
       return key
     },
-    delete: async (key: string) => void files.delete(key),
+    delete: async (key: string) => files.delete(key),
+    listSavedBefore: async () => [...files],
   }
   let saved = 0
   let database: TestDatabase
+  let transactions: DatabaseTransactions
   let db: Database
   let moduleRef: TestingModule
   let group: Group
@@ -43,7 +57,7 @@ describe.skipIf(!SERVER_URL)("the photo of the champion in Postgres", () => {
   beforeAll(async () => {
     database = await createDatabase()
     await migrate(database.pooled, { migrationsFolder: MIGRATIONS })
-    const transactions = new DatabaseTransactions(database.pooled)
+    transactions = new DatabaseTransactions(database.pooled)
     db = transactions.database
     moduleRef = await openModule(transactions, images)
   })
@@ -101,6 +115,37 @@ describe.skipIf(!SERVER_URL)("the photo of the champion in Postgres", () => {
 
     expect(await savedKey()).toBe(key)
     expect([...files]).toEqual([key])
+  })
+
+  it("sweeps what no session has, and keeps the photos of every group", async () => {
+    await change()
+    const other = await new Group(db).save()
+    const otherSession = await other.session("closed")
+    await change({ groupId: other.groupId, sessionId: otherSession })
+    const used = [...files]
+    files.add("lost")
+    const keys = moduleRef.get(CHAMPION_PHOTO_KEYS)
+
+    const deleted = await new SweepChampionPhotos(
+      ...([images, keys, () => new Date()] as const)
+    ).execute()
+
+    expect(deleted).toBe(1)
+    expect([...files]).toEqual(used)
+  })
+
+  it("keeps the new file when the connection falls after the commit", async () => {
+    await change()
+    // The commit happens, and then its answer is lost.
+    const run = transactions.run.bind(transactions)
+    vi.spyOn(transactions, "run").mockImplementationOnce(async (work) => {
+      await run(work)
+      throw new Error("Connection terminated unexpectedly")
+    })
+
+    await expect(change()).rejects.toThrow("Connection terminated")
+
+    expect(files).toContain(await savedKey())
   })
 
   it("does not reach the session of another group", async () => {

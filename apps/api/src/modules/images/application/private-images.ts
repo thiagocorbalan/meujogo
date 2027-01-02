@@ -1,13 +1,13 @@
 import type { PrivateImageStore } from "../../../kernel/private-image-store.js"
 import { newImageKey } from "../domain/image-key.js"
-import type { ImageFiles } from "./ports/image-files.js"
+import type { PrivateImageFiles } from "./ports/image-files.js"
 import type { ImageProcessor } from "./ports/image-processor.js"
 import type { WarningLog } from "./ports/warning-log.js"
 
 export class PrivateImages implements PrivateImageStore {
   constructor(
     private readonly processor: ImageProcessor,
-    private readonly files: ImageFiles,
+    private readonly files: PrivateImageFiles,
     private readonly log: WarningLog
   ) {}
 
@@ -28,12 +28,18 @@ export class PrivateImages implements PrivateImageStore {
     return this.files.read(key)
   }
 
-  async delete(key: string): Promise<void> {
+  listSavedBefore(instant: Date): Promise<string[]> {
+    return this.files.listSavedBefore(instant)
+  }
+
+  async delete(key: string): Promise<boolean> {
     try {
       await this.files.remove(key)
+      return true
     } catch (error) {
       // The message of a file system error has the path, and so the key.
       this.log.warn(`A private image was not deleted: ${codeOf(error)}`)
+      return false
     }
   }
 }

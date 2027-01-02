@@ -5,12 +5,15 @@ import {
   Module,
   type MiddlewareConsumer,
   type NestModule,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
   type Provider,
 } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config"
 import type { Env } from "../../config/env.js"
 import { DATABASE, type Database } from "../../db/database.js"
 import { privateResponse } from "../../http/private-response.js"
+import { sameSiteResponse } from "../../http/same-site-response.js"
 import { ACCOUNT_GAMES } from "../../kernel/account-games.js"
 import { CHAMPION_PHOTO_URLS } from "../../kernel/champion-photo-urls.js"
 import { LIVE_UPDATES, type LiveUpdates } from "../../kernel/live-updates.js"
@@ -75,8 +78,10 @@ import {
   type AttendanceWriter,
 } from "./application/ports/attendance-writer.js"
 import {
+  CHAMPION_PHOTO_KEYS,
   CHAMPION_PHOTO_READER,
   CHAMPION_PHOTO_WRITER,
+  type ChampionPhotoKeys,
   type ChampionPhotoReader,
   type ChampionPhotoWriter,
 } from "./application/ports/champion-photo-store.js"
@@ -188,6 +193,7 @@ import { SubstituteBetweenMatches } from "./application/substitute-between-match
 import { TeamMoves } from "./application/team-moves.js"
 import { TellOpenGames } from "./application/tell-open-games.js"
 import { UndoEvent } from "./application/undo-event.js"
+import { SweepChampionPhotos } from "./application/sweep-champion-photos.js"
 import { DrizzleAccountAttendance } from "./infrastructure/drizzle-account-attendance.js"
 import { DrizzleAttendance } from "./infrastructure/drizzle-attendance.js"
 import { DrizzleChampionPhotos } from "./infrastructure/drizzle-champion-photos.js"
@@ -204,6 +210,7 @@ import { DrizzleSessionResults } from "./infrastructure/drizzle-session-results.
 import { DrizzleSessionScheduler } from "./infrastructure/drizzle-session-scheduler.js"
 import { DrizzleSessionWriter } from "./infrastructure/drizzle-session-writer.js"
 import { DrizzleSetup } from "./infrastructure/drizzle-setup.js"
+import { PhotoSweepTimer } from "./infrastructure/photo-sweep-timer.js"
 import { SessionTransactionRunner } from "./infrastructure/session-transaction-runner.js"
 import { AttendanceController } from "./presentation/attendance.controller.js"
 import { ChampionPhotoAddresses } from "./presentation/champion-photo-addresses.js"
@@ -341,11 +348,13 @@ const adapters: Provider[] = [
     inject: [DATABASE],
     useFactory: (db: Database) => new DrizzleDayRanking(db),
   },
-  ...[CHAMPION_PHOTO_READER, CHAMPION_PHOTO_WRITER].map((provide) => ({
-    provide,
-    inject: [DATABASE],
-    useFactory: (db: Database) => new DrizzleChampionPhotos(db),
-  })),
+  ...[CHAMPION_PHOTO_READER, CHAMPION_PHOTO_WRITER, CHAMPION_PHOTO_KEYS].map(
+    (provide) => ({
+      provide,
+      inject: [DATABASE],
+      useFactory: (db: Database) => new DrizzleChampionPhotos(db),
+    })
+  ),
 ]
 
 const useCases: Provider[] = [
@@ -522,6 +531,15 @@ const closingUseCases: Provider[] = [
 ]
 
 const championPhotoUseCases: Provider[] = [
+  {
+    provide: PhotoSweepTimer,
+    inject: [PRIVATE_IMAGE_STORE, CHAMPION_PHOTO_KEYS],
+    useFactory: (images: PrivateImageStore, photos: ChampionPhotoKeys) =>
+      new PhotoSweepTimer(
+        new SweepChampionPhotos(images, photos, now),
+        new Logger("ChampionPhotos")
+      ),
+  },
   {
     provide: ReadChampionPhoto,
     inject: [CHAMPION_PHOTO_READER, PRIVATE_IMAGE_STORE],
@@ -1361,8 +1379,22 @@ const offeredToOtherModules: Provider[] = [
   ],
   exports: [PLAYER_GAMES, ACCOUNT_GAMES, OPEN_GAMES, CHAMPION_PHOTO_URLS],
 })
-export class SessionsModule implements NestModule {
+export class SessionsModule
+  implements NestModule, OnApplicationBootstrap, OnModuleDestroy
+{
+  constructor(private readonly photoSweep: PhotoSweepTimer) {}
+
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(privateResponse).forRoutes(ChampionPhotoController)
+    consumer
+      .apply(privateResponse, sameSiteResponse)
+      .forRoutes(ChampionPhotoController)
+  }
+
+  onApplicationBootstrap(): void {
+    this.photoSweep.start()
+  }
+
+  onModuleDestroy(): void {
+    this.photoSweep.stop()
   }
 }

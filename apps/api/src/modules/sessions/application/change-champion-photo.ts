@@ -1,4 +1,4 @@
-import { NotFoundError } from "../../../kernel/domain-error.js"
+import { DomainError, NotFoundError } from "../../../kernel/domain-error.js"
 import type { LiveUpdates } from "../../../kernel/live-updates.js"
 import type { PrivateImageStore } from "../../../kernel/private-image-store.js"
 import { requireClosed } from "../domain/closing.js"
@@ -14,7 +14,10 @@ export class ChangeChampionPhoto {
   constructor(
     private readonly sessions: SessionFinder,
     private readonly images: PrivateImageStore,
-    private readonly replacePhoto: Pick<ReplaceChampionPhoto, "execute">,
+    private readonly replacePhoto: Pick<
+      ReplaceChampionPhoto,
+      "execute" | "isCurrent"
+    >,
     private readonly updates: LiveUpdates
   ) {}
 
@@ -35,8 +38,23 @@ export class ChangeChampionPhoto {
     try {
       return await this.replacePhoto.execute(ref, key)
     } catch (error) {
-      await this.images.delete(key)
+      if (await this.wasRefused(error, ref, key)) await this.images.delete(key)
       throw error
+    }
+  }
+
+  /** A connection lost during the commit does not tell whether it happened. */
+  private async wasRefused(
+    error: unknown,
+    ref: SessionRef,
+    key: string
+  ): Promise<boolean> {
+    if (error instanceof DomainError) return true
+    try {
+      return !(await this.replacePhoto.isCurrent(ref, key))
+    } catch {
+      // The sweep deletes the file if no session has it.
+      return false
     }
   }
 }

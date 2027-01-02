@@ -104,7 +104,10 @@ export async function openSessionsApp(
       provide: IMAGE_STORE,
       useValue: { urlOf: (key: string) => `https://api.test/uploads/${key}` },
     },
-    { provide: PRIVATE_IMAGE_STORE, useValue: {} },
+    {
+      provide: PRIVATE_IMAGE_STORE,
+      useValue: { listSavedBefore: async () => [] },
+    },
     {
       provide: ConfigService,
       useValue: new ConfigService({ BETTER_AUTH_URL: "https://api.test" }),

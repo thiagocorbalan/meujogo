@@ -17,6 +17,7 @@ import { ReadImage } from "./application/read-image.js"
 import { StoredImages } from "./application/stored-images.js"
 import { DiskImageFiles } from "./infrastructure/disk-image-files.js"
 import { ImageQueue } from "./infrastructure/image-queue.js"
+import { PrivateDiskImageFiles } from "./infrastructure/private-disk-image-files.js"
 import { QueuedImageProcessor } from "./infrastructure/queued-image-processor.js"
 import {
   SharpSquareImage,
@@ -66,7 +67,7 @@ const providers: Provider[] = [
     useFactory: (queue: ImageQueue, config: ConfigService<Env, true>) =>
       new PrivateImages(
         new QueuedImageProcessor(new SharpWholeImage(), queue),
-        new DiskImageFiles(privateDirectoryOf(config)),
+        new PrivateDiskImageFiles(privateDirectoryOf(config)),
         new Logger("Images")
       ),
   },

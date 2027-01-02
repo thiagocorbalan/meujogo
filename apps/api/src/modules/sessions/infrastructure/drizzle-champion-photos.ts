@@ -1,6 +1,8 @@
+import { eq, isNotNull } from "drizzle-orm"
 import type { Database } from "../../../db/database.js"
 import { gameSession } from "../../../db/schema/index.js"
 import type {
+  ChampionPhotoKeys,
   ChampionPhotoReader,
   ChampionPhotoWriter,
 } from "../application/ports/champion-photo-store.js"
@@ -8,7 +10,7 @@ import type { SessionRef } from "../application/session-ref.js"
 import { isSession } from "./session-rows.js"
 
 export class DrizzleChampionPhotos
-  implements ChampionPhotoReader, ChampionPhotoWriter
+  implements ChampionPhotoReader, ChampionPhotoWriter, ChampionPhotoKeys
 {
   constructor(private readonly db: Database) {}
 
@@ -25,5 +27,21 @@ export class DrizzleChampionPhotos
       .update(gameSession)
       .set({ championPhotoKey: key })
       .where(isSession(ref))
+  }
+
+  async listKeysInUse(): Promise<string[]> {
+    const sessions = await this.db
+      .select({ key: gameSession.championPhotoKey })
+      .from(gameSession)
+      .where(isNotNull(gameSession.championPhotoKey))
+    return sessions.flatMap(({ key }) => key ?? [])
+  }
+
+  async isInUse(key: string): Promise<boolean> {
+    const count = await this.db.$count(
+      gameSession,
+      eq(gameSession.championPhotoKey, key)
+    )
+    return count > 0
   }
 }

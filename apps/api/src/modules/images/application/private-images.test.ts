@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest"
 import { InvalidImageError } from "../../../kernel/image-errors.js"
-import type { ImageFiles } from "./ports/image-files.js"
+import type { PrivateImageFiles } from "./ports/image-files.js"
 import { PrivateImages } from "./private-images.js"
 
 const CONTENT = new Uint8Array([1, 2])
 
-function open(change: Partial<ImageFiles> = {}) {
+function open(change: Partial<PrivateImageFiles> = {}) {
   const saved = new Map<string, Uint8Array>()
   const warnings: string[] = []
-  const files: ImageFiles = {
+  const files: PrivateImageFiles = {
     write: async (key, content) => void saved.set(key, content),
     read: async (key) => saved.get(key) ?? null,
     remove: async (key) => void saved.delete(key),
+    listSavedBefore: async () => [...saved.keys()],
     ...change,
   }
   const processor = {
@@ -35,7 +36,7 @@ describe("PrivateImages (RN-242)", () => {
 
     expect(await images.save(CONTENT)).not.toBe(key)
     expect(await images.read(key)).toEqual(new Uint8Array([2, 4]))
-    await images.delete(key)
+    expect(await images.delete(key)).toBe(true)
     expect(await images.read(key)).toBeNull()
     expect(saved.size).toBe(1)
   })
@@ -68,7 +69,7 @@ describe("PrivateImages (RN-242)", () => {
       remove: (key) => Promise.reject(refusal(key)),
     })
 
-    await images.delete("abc.webp")
+    expect(await images.delete("abc.webp")).toBe(false)
 
     expect(warnings).toEqual(["A private image was not deleted: EACCES"])
   })

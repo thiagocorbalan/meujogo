@@ -7,6 +7,14 @@ export interface ChampionPhotoReader {
   findPhotoKey(ref: SessionRef): Promise<string | null>
 }
 
+export const CHAMPION_PHOTO_KEYS = Symbol("ChampionPhotoKeys")
+
+/** Of every group: the folder of the photos is one for all. */
+export interface ChampionPhotoKeys {
+  listKeysInUse(): Promise<string[]>
+  isInUse(key: string): Promise<boolean>
+}
+
 export const CHAMPION_PHOTO_WRITER = Symbol("ChampionPhotoWriter")
 
 export interface ChampionPhotoWriter {

@@ -28,4 +28,12 @@ export class ReplaceChampionPhoto {
       return previousKey
     })
   }
+
+  /** With the lock, which waits for a change whose answer was lost on the way. */
+  isCurrent(ref: SessionRef, key: string): Promise<boolean> {
+    return this.transactions.run(async () => {
+      await this.sessions.lock(ref)
+      return (await this.photos.findPhotoKey(ref)) === key
+    })
+  }
 }

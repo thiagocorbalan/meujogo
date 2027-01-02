@@ -6,6 +6,8 @@ export interface PrivateImageStore {
   save(content: Uint8Array): Promise<string>
   /** `null` when the file is not there. */
   read(key: string): Promise<Uint8Array | null>
-  /** Never rejects: a failed delete goes to the log, without the key. */
-  delete(key: string): Promise<void>
+  /** Never rejects: a failed delete answers `false` and goes to the log, without the key. */
+  delete(key: string): Promise<boolean>
+  /** The keys of what is there since before the instant. */
+  listSavedBefore(instant: Date): Promise<string[]>
 }

@@ -332,7 +332,10 @@ export async function openModule(
     { provide: AFTER_COMMIT, useValue: transactions },
     { provide: LIVE_UPDATES, useValue: { publish: () => undefined } },
     { provide: IMAGE_STORE, useValue: { urlOf: (key: string) => key } },
-    { provide: PRIVATE_IMAGE_STORE, useValue: images },
+    {
+      provide: PRIVATE_IMAGE_STORE,
+      useValue: { listSavedBefore: async () => [], ...images },
+    },
     {
       provide: ConfigService,
       useValue: new ConfigService({ BETTER_AUTH_URL: "https://api.test" }),

@@ -1,15 +1,22 @@
 import type { INestApplication } from "@nestjs/common"
 import { championPhotoSchema } from "@meujogo/shared"
 import { Test } from "@nestjs/testing"
-import { mkdtemp, readdir, rm } from "node:fs/promises"
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  rm,
+  utimes,
+  writeFile,
+} from "node:fs/promises"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import sharp from "sharp"
 import {
   afterAll,
+  afterEach,
   beforeAll,
-  beforeEach,
   describe,
   expect,
   it,
@@ -25,6 +32,7 @@ import { AUTHORIZE_GROUP_MEMBER } from "../../kernel/group-access.js"
 import { hasMinimumRole, type GroupRole } from "../../kernel/group-role.js"
 import { LIVE_UPDATES } from "../../kernel/live-updates.js"
 import {
+  CHAMPION_PHOTO_KEYS,
   CHAMPION_PHOTO_READER,
   CHAMPION_PHOTO_WRITER,
 } from "./application/ports/champion-photo-store.js"
@@ -60,9 +68,27 @@ const store = {
   savePhotoKey: async (_ref: SessionRef, key: string | null) => {
     store.key = key
   },
+  listKeysInUse: async () => (store.key ? [store.key] : []),
+  isInUse: async (key: string) => key === store.key,
   publish: () => {
     store.published += 1
   },
+}
+
+const LOST = `${"a".repeat(32)}.webp`
+
+/** The same lost key in both folders, and a file that is no image. */
+async function leaveOldFiles() {
+  const folder = path.join(uploads, "private")
+  await mkdir(folder)
+  for (const file of [
+    path.join(uploads, LOST),
+    path.join(folder, LOST),
+    path.join(folder, "notes.txt"),
+  ]) {
+    await writeFile(file, "")
+    await utimes(file, new Date(0), new Date(0))
+  }
 }
 
 let app: INestApplication
@@ -71,6 +97,7 @@ let uploads: string
 
 beforeAll(async () => {
   uploads = await mkdtemp(path.join(tmpdir(), "champion-photo-"))
+  await leaveOldFiles()
   const env = {
     NODE_ENV: "development",
     DATABASE_URL: "postgres://test:test@127.0.0.1:1/test",
@@ -112,6 +139,7 @@ beforeAll(async () => {
   for (const port of [
     SESSION_FINDER,
     SESSION_LOCK,
+    CHAMPION_PHOTO_KEYS,
     CHAMPION_PHOTO_READER,
     CHAMPION_PHOTO_WRITER,
     SessionTransactionRunner,
@@ -124,7 +152,15 @@ beforeAll(async () => {
   url = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`
 })
 
-beforeEach(async () => {
+it("sweeps the lost photos when the API starts, and never a public image", async () => {
+  await vi.waitFor(async () =>
+    expect(await savedFiles()).toEqual(["notes.txt"])
+  )
+
+  expect(await readdir(uploads)).toContain(LOST)
+})
+
+afterEach(async () => {
   await rm(path.join(uploads, "private"), { recursive: true, force: true })
   Object.assign(store, { key: null, status: "closed", published: 0 })
 })
@@ -177,6 +213,7 @@ function expectPrivate({ headers }: Response) {
   expect(headers.get("cache-control")).toBe("private, no-store")
   expect(headers.get("x-content-type-options")).toBe("nosniff")
   expect(headers.get("referrer-policy")).toBe("no-referrer")
+  expect(headers.get("cross-origin-resource-policy")).toBe("same-site")
 }
 
 describe("the photo of the champion (RN-242)", () => {

@@ -19,7 +19,8 @@ class World {
   key: string | null = null
   readonly files = new Map<string, Uint8Array>()
   log: string[] = []
-  commitFails = false
+  /** `lost` commits and then loses the connection. */
+  commit: "works" | "fails" | "lost" | "fails for good" = "works"
   private queue: Promise<unknown> = Promise.resolve()
   private nextFile = 0
 
@@ -28,8 +29,9 @@ class World {
     const result = this.queue.then(async () => {
       const before = this.key
       const answer = await work()
-      if (this.commitFails) {
-        this.key = before
+      if (this.commit !== "works") {
+        if (this.commit !== "lost") this.key = before
+        if (this.commit !== "fails for good") this.commit = "works"
         throw new Error("commit failed")
       }
       this.log.push("commit")
@@ -57,12 +59,15 @@ class World {
     this.log.push(`save ${key}`)
     return key
   }
+  async listSavedBefore() {
+    return []
+  }
   async read(key: string) {
     return this.files.get(key) ?? null
   }
   async delete(key: string) {
-    this.files.delete(key)
     this.log.push(`delete ${key}`)
+    return this.files.delete(key)
   }
   publish(change: unknown) {
     this.log.push(`publish ${JSON.stringify(change)}`)
@@ -114,12 +119,29 @@ describe("ChangeChampionPhoto (RN-242)", () => {
   it("deletes the new file and keeps the old one when the change fails", async () => {
     await change()
     world.log = []
-    world.commitFails = true
+    world.commit = "fails"
 
     await expect(change()).rejects.toThrow("commit failed")
 
-    expect(world.log).toEqual(["save photo-2", "delete photo-2"])
+    expect(world.log).toEqual(["save photo-2", "commit", "delete photo-2"])
     expect([...world.files.keys()]).toEqual([world.key])
+  })
+
+  it("keeps the new file when only the answer of the commit was lost", async () => {
+    world.commit = "lost"
+
+    await expect(change()).rejects.toThrow("commit failed")
+
+    expect(world.key).toBe("photo-1")
+    expect([...world.files.keys()]).toEqual(["photo-1"])
+  })
+
+  it("leaves the new file to the sweep when it cannot tell what happened", async () => {
+    world.commit = "fails for good"
+
+    await expect(change()).rejects.toThrow("commit failed")
+
+    expect(world.log).toEqual(["save photo-1"])
   })
 
   it("leaves one file after two changes at the same time", async () => {
@@ -175,7 +197,7 @@ describe("DeleteChampionPhoto (RN-242)", () => {
 
   it("keeps the file when the change fails", async () => {
     await change()
-    world.commitFails = true
+    world.commit = "fails"
 
     await expect(remove()).rejects.toThrow("commit failed")
     expect([...world.files.keys()]).toEqual([world.key])

@@ -201,7 +201,10 @@ beforeEach(async () => {
     },
     { provide: AFTER_COMMIT, useValue: null },
     { provide: IMAGE_STORE, useValue: null },
-    { provide: PRIVATE_IMAGE_STORE, useValue: null },
+    {
+      provide: PRIVATE_IMAGE_STORE,
+      useValue: { listSavedBefore: async () => [] },
+    },
     {
       provide: ConfigService,
       useValue: new ConfigService({ BETTER_AUTH_URL: "https://api.test" }),

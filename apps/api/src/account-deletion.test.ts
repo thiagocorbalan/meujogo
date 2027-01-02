@@ -54,7 +54,10 @@ async function start(answer: (text: string) => unknown[][]) {
     { provide: READ_SNAPSHOT, useValue: transactions },
     { provide: AFTER_COMMIT, useValue: transactions },
     { provide: IMAGE_STORE, useValue: {} },
-    { provide: PRIVATE_IMAGE_STORE, useValue: {} },
+    {
+      provide: PRIVATE_IMAGE_STORE,
+      useValue: { listSavedBefore: async () => [] },
+    },
     {
       provide: ConfigService,
       useValue: new ConfigService({ BETTER_AUTH_URL: "https://api.test" }),

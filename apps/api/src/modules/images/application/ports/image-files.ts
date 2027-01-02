@@ -6,3 +6,8 @@ export interface ImageFiles {
   /** Removing a file that does not exist is not an error. */
   remove(key: string): Promise<void>
 }
+
+export interface PrivateImageFiles extends ImageFiles {
+  /** Only what has the name of an image key. */
+  listSavedBefore(instant: Date): Promise<string[]>
+}

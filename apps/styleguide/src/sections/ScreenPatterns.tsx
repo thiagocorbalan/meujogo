@@ -993,7 +993,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Herói" note="Um por tela, raio 20, padrão branco saindo de um canto, o número-chave e no máximo uma ação. O par de resposta é a única exceção; o que vem depois dele é texto.">
+      <Block title="Herói" note="Um por tela, raio 20, padrão branco saindo de um canto, o número-chave e no máximo uma ação. O par de resposta é a única exceção, com &quot;Estou lesionado&quot; embaixo dele, no mesmo contorno.">
         <Demo>
           <div className="mx-auto flex w-full max-w-[358px] flex-col gap-4">
             <Hero
@@ -1033,7 +1033,7 @@ export function ScreenPatterns() {
                   </HeroAction>
                   <HeroAction variant="outline">Não vou</HeroAction>
                 </div>
-                <HeroAction variant="text" className="self-start">
+                <HeroAction variant="outline">
                   <Icon path={iconPath("injured")} />
                   Estou lesionado
                 </HeroAction>

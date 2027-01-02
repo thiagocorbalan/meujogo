@@ -45,11 +45,10 @@ const ACTION_VARIANTS = {
   filled: "h-button flex-1 rounded-full bg-white px-6 text-base font-bold text-purple hover:brightness-95",
   outline:
     "h-button rounded-full border-[1.5px] border-white/60 px-6 text-[15px] font-semibold text-white hover:bg-white/10",
-  text: "min-h-11 rounded-sm text-sm font-semibold text-white underline-offset-4 hover:underline",
 } as const
 
 type HeroActionProps = React.ComponentProps<"button"> & {
-  /** `outline` no par de resposta ("Vou jogar" / "Não vou") e no "Mudar"; `text` para o que vem depois da resposta. */
+  /** `outline` nas respostas que não são "Vou jogar" ("Não vou", "Estou lesionado") e no "Mudar". */
   variant?: keyof typeof ACTION_VARIANTS
 }
 

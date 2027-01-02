@@ -84,7 +84,7 @@ function Question({ canBeInjured, onChoose }: { canBeInjured: boolean; onChoose:
         </HeroAction>
       </div>
       {canBeInjured ? (
-        <HeroAction variant="text" className="self-start" onClick={() => onChoose("injured")}>
+        <HeroAction variant="outline" onClick={() => onChoose("injured")}>
           <Icon path={iconPath("injured")} />
           Estou lesionado
         </HeroAction>

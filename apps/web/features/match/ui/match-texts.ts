@@ -240,6 +240,11 @@ export function endedText({ endedBy }: Pick<Match, "endedBy">): string {
   return endedBy ? `A partida foi encerrada por ${endedBy.name}.` : "A partida foi encerrada."
 }
 
+/** For who only watches, and is led to it. */
+export function startedText({ number }: Pick<Match, "number">): string {
+  return `Começou a partida ${String(number)}.`
+}
+
 /** What became of the draw that the person was still looking at. `null` while it waits. */
 export function settledText(
   { status, advancingTeamId }: Pick<Match, "status" | "advancingTeamId">,

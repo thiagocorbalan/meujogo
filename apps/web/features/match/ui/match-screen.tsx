@@ -22,6 +22,7 @@ import { MatchHeader } from "./match-top"
 import { NextMatchLine } from "./next-match-line"
 import { TiebreakDialog } from "./tiebreak-dialog"
 import { useMatchEnd } from "./use-match-end"
+import { useMatchPassage } from "./use-match-passage"
 import { useOpenMatch, type OpenMatchView, type OpenNight } from "./use-open-match"
 import { useSessionEnd } from "./use-session-end"
 
@@ -39,10 +40,14 @@ type OpenMatchProps = { place: MatchPlace; group: GroupSummary; accountId: strin
 
 export function OpenMatch({ place, group, accountId }: OpenMatchProps) {
   const { slug, sessionId } = place
-  const { view, night, live, hasFailed, reload } = useOpenMatch(place, accountId, isOperatorRole(group.role))
+  const { view, isAnswered, night, live, hasFailed, reload } = useOpenMatch(place, accountId, isOperatorRole(group.role))
   const gamePath = sessionPath(slug, sessionId)
 
-  if (view) return <SessionMatch place={place} group={group} accountId={accountId} view={view} night={night} live={live} />
+  if (view) {
+    return (
+      <SessionMatch place={place} group={group} accountId={accountId} view={view} isAnswered={isAnswered} night={night} live={live} />
+    )
+  }
   if (view === undefined && !hasFailed) {
     return <MatchLoading header={<MatchHeader groupName={group.name} parentPath={gamePath} session={night.data} />} />
   }
@@ -53,10 +58,10 @@ export function OpenMatch({ place, group, accountId }: OpenMatchProps) {
   )
 }
 
-type SessionMatchProps = OpenMatchProps & { view: OpenMatchView<InSession>; night: OpenNight; live: LiveStatus }
+type SessionMatchProps = OpenMatchProps & { view: OpenMatchView<InSession>; isAnswered: boolean; night: OpenNight; live: LiveStatus }
 
 /** With what the end of a match does in its session. */
-function SessionMatch({ place, group, accountId, view, night, live }: SessionMatchProps) {
+function SessionMatch({ place, group, accountId, view, isAnswered, night, live }: SessionMatchProps) {
   const { confirmed, isRead } = view
   const isOperator = isOperatorRole(group.role)
   const connection = useConnection({ sessionId: place.sessionId, live, canMark: isOperator && view.match.status === "in_progress" })
@@ -67,6 +72,7 @@ function SessionMatch({ place, group, accountId, view, night, live }: SessionMat
   const [isHeld, setIsHeld] = useState(false)
   const tiebreakRef = useRef<HTMLDivElement>(null)
   const { noteEnding } = useMatchEnd({ place, match: confirmed, isRead, isOperator, isHeld: isHeld || session?.status === "closed" })
+  useMatchPassage({ place, match: confirmed, isAnswered, session, isOperator, isHeld })
   useSessionEnd({ place, status: session?.status, isHeld })
 
   return (

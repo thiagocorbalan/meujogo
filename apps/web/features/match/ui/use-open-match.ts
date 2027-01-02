@@ -45,6 +45,7 @@ export function useOpenMatch(place: MatchPlace, accountId: string, isOperator: b
   const pending = useSyncExternalStore(commands.subscribe, commands.getPending, commands.getPending)
   const { unsent } = useSyncExternalStore(commands.subscribe, commands.getOutbox, commands.getOutbox)
   const queueStatus = useSyncExternalStore(commands.subscribe, commands.getQueueStatus, commands.getQueueStatus)
+  const [kept] = useState(() => queryClient.getQueryData(matchQuery(place).queryKey))
   const { data: match, error, isFetchedAfterMount, refetch } = useQuery(matchQuery(place))
   const night = useQuery(sessionQuery(place.slug, place.sessionId))
   const assistsEnabled = night.data?.config.assistsEnabled
@@ -82,6 +83,8 @@ export function useOpenMatch(place: MatchPlace, accountId: string, isOperator: b
   const isReading = match && queueStatus !== "ready"
   return {
     view: isReading ? undefined : match && viewOf({ match, assistsEnabled, squad }),
+    /** Whether the API gave the match since the screen opened. For `isRead`, a read that failed is enough. */
+    isAnswered: match !== undefined && match !== kept,
     night,
     live,
     hasFailed: isReading ? queueStatus === "failed" : error !== null,

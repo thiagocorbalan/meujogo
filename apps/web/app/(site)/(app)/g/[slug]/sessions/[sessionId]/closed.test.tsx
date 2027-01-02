@@ -1,5 +1,5 @@
 import type { GroupRole, Session } from "@meujogo/shared"
-import { cleanup, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { SESSION } from "../../../../../../../features/group-shell/testing"
 import { renderInGroup, SLUG } from "../../../../../../../features/players/test-support"
@@ -56,6 +56,18 @@ test("any member who opens a closed session sees how it ended, as it was saved",
   expect(api.reads()).toHaveLength(1)
 })
 
+test.each(["player", "admin"] as const)("the %s finds the settings of the game at the end, closed until asked for", async (role) => {
+  await open({}, role)
+  const title = screen.getByText("Configuração do jogo")
+  const details = title.closest("details")!
+  expect(details.open).toBe(false)
+  fireEvent.click(title)
+
+  expect(details.open).toBe(true)
+  expect(within(details).getByText("Duração da partida").nextElementSibling?.textContent).toBe("10 min")
+  expect(screen.getByText("Variação de ELO").compareDocumentPosition(details)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+})
+
 test("the admin opens a match of it from the list", async () => {
   await open({}, "admin")
 
@@ -76,5 +88,5 @@ test("one without a result still opens", async () => {
   await open({ result: null })
 
   expect(champion()).toBeNull()
-  expect(screen.getByRole("heading", { name: "Configuração do jogo" })).toBeDefined()
+  expect(screen.getByRole("heading", { name: "Configuração do jogo" }).closest("details")).toBeNull()
 })

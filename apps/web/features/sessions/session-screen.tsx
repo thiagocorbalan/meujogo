@@ -97,7 +97,7 @@ function Game({ group, id, accountId }: GameProps) {
         {session.status === "preparing" ? <AttendancePanel group={group} session={session} accountId={accountId} /> : null}
         {session.status === "drawn" ? <DrawnGame group={group} session={session} accountId={accountId} /> : null}
         <DrawnActions group={group} session={session} accountId={accountId} />
-        {result ? null : <SessionDetails session={session} />}
+        <SessionDetails session={session} isCollapsed={result !== null} />
         {isUpcoming(session.status) && isOperatorRole(role) ? (
           <Link href={newSessionPath(slug)} className={buttonVariants({ variant: "secondary" })}>
             Marcar outro jogo

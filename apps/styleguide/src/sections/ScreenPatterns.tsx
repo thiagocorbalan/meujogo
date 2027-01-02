@@ -36,6 +36,7 @@ import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ColorPicker } from "@meujogo/ui/components/mj/color-picker"
 import { ConnectionStatus } from "@meujogo/ui/components/mj/connection-status"
 import { DetailList, DetailRow } from "@meujogo/ui/components/mj/detail-list"
+import { Disclosure } from "@meujogo/ui/components/mj/disclosure"
 import { DrawBalance, type DrawBalanceProps } from "@meujogo/ui/components/mj/draw-balance"
 import { EloChangeRow } from "@meujogo/ui/components/mj/elo-change-row"
 import { EmblemUpload } from "@meujogo/ui/components/mj/emblem-upload"
@@ -1367,6 +1368,17 @@ export function ScreenPatterns() {
             <DetailRow label="Times no máximo" isNumber>4</DetailRow>
             <DetailRow label="Endereço do grupo">meujogo.app/g/racha-do-bolinha</DetailRow>
           </DetailList>
+        </Demo>
+      </Block>
+
+      <Block title="Conteúdo recolhido" note="Para o que poucos procuram, no fim da tela: fechado por padrão, título neutro em Manrope 14 e a seta. A linha inteira abre, com 44 px.">
+        <Demo>
+          <Disclosure title="Configuração do jogo" level="h3">
+            <DetailList>
+              <DetailRow label="Duração da partida" isNumber>10 min</DetailRow>
+              <DetailRow label="Quem sobra">Só substituição</DetailRow>
+            </DetailList>
+          </Disclosure>
         </Demo>
       </Block>
 

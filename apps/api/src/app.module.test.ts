@@ -93,6 +93,11 @@ import {
 } from "./modules/players/domain/player-errors.js"
 import { RulesBusyError } from "./modules/rules/domain/rules-errors.js"
 import {
+  SeasonAlreadyClosedError,
+  SeasonWithoutSessionsError,
+  SeasonsBusyError,
+} from "./modules/seasons/domain/season-errors.js"
+import {
   AnswerDeadlinePassedError,
   GoalkeeperLimitReachedError,
   InvalidTransitionError,
@@ -164,6 +169,23 @@ describe("AppModule venues", () => {
     failure = new UnauthenticatedError()
 
     const response = await fetch(new URL("/groups/racha/venues", url))
+
+    expect(response.status).toBe(401)
+  })
+})
+
+describe("AppModule seasons", () => {
+  it.each([
+    ["GET", "seasons"],
+    ["GET", "seasons/1/ranking"],
+    ["GET", "seasons/1/closing-preview"],
+    ["POST", "seasons/1/close"],
+  ])("asks for a session on %s %s of a group", async (method, path) => {
+    failure = new UnauthenticatedError()
+
+    const response = await fetch(new URL(`/groups/racha/${path}`, url), {
+      method,
+    })
 
     expect(response.status).toBe(401)
   })
@@ -354,6 +376,9 @@ describe("AppModule error filters", () => {
     [new FlagExistsError(), 409, "flag_exists"],
     [new FlagInUseError(), 409, "flag_in_use"],
     [new FlagsBusyError(), 503, "flags_busy"],
+    [new SeasonAlreadyClosedError(), 409, "season_already_closed"],
+    [new SeasonWithoutSessionsError(), 409, "season_without_sessions"],
+    [new SeasonsBusyError(), 503, "seasons_busy"],
     [new SessionSameDayError(new Date()), 409, "session_same_day"],
     [new SessionAlreadyExistsError(), 409, "session_already_exists"],
     [new SessionInProgressError(), 409, "session_in_progress"],

@@ -69,8 +69,11 @@ flowchart LR
   - O `CloseSession` trava a sessão e depois, por id, quem jogou, e só então lê o ELO e os lances. É o único que muda `player.elo`.
   - O pedido traz a classificação que a prévia mostrou. Ela só é comparada com a recalculada, antes de gravar, e a diferença recusa com `standings_changed`. Sessão já `closed` não olha o que veio.
   - Quem está sem avaliação só é lido para dono e admin. Para o moderador, o campo não existe na resposta.
+- **Encerrar a temporada:** o `CloseSeason` trava `group_settings`, a temporada e as sessões não terminadas, por id, e só então lê o estado e a classificação. Quem marca jogo trava o mesmo `group_settings`. Nenhum caminho trava sessão e depois `group_settings`.
+  - Quem aparece na lista e concorre aos títulos sai só de `isListed`, do domínio. Temporada encerrada lê o `season_snapshot`: as duas posições gravadas (sem e com convidados) valem como estão, sem olhar o tipo nem a situação atuais do jogador.
 - **Avisos ao vivo:** todo caso de uso que grava em sessão, presença, times ou partida recebe `LiveUpdates`, do kernel, pelo token `LIVE_UPDATES`, e chama `publish` **depois** que o `run` dele volta, só se algo mudou. Repetição não publica. Se a mudança alcança mais de um jogo, publica um aviso por jogo.
   - Quem grava o que as telas do jogo mostram de um jogador (nome, apelido, foto, posição, tipo, situação) ou de uma quadra (nome, endereço, mapa, coletes) chama `playersChanged` ou `venueChanged` de `OpenGames`, do kernel, pelo token `OPEN_GAMES`, também depois da gravação e só se algo mudou. Uma chamada por gravação, mesmo em lote, avisa uma vez cada jogo não começado ou em andamento. Ela lê os jogos sem trava, só pelo `groupId` recebido.
+  - Exceção: o `CloseSeason` muda a temporada das sessões e não publica, porque a resposta do jogo não traz a temporada.
   - Uma gravação não avisa duas vezes o mesmo jogo: `PLAYER_GAMES` só responde se algum jogo mudou, e quem chamou junta isso ao que mudou no jogador num `playersChanged` só.
   - Rota que publica e que quem é só jogador pode repetir leva `AccountThrottlerGuard`, porque cada aviso faz os aparelhos do grupo relerem o jogo. São 30 pedidos por minuto por conta na própria resposta de presença, em `PATCH players/me` e na foto, cada uma com a sua contagem.
   - O aviso diz só o que reler, nunca o dado: `session` (estado do jogo), `attendance` (respostas, fila e lesão), `teams` (times, coletes, goleiros e preparo) e `match` (cronômetro e lances, com `matchId`). Início e fim de partida são `session` e `match`.
@@ -100,6 +103,12 @@ A regra local `eslint-rules/layers.js` fiscaliza a dependência. Ela resolve o c
 - **Nível:** cada comportamento é provado uma vez, no nível mais baixo que o alcança: função de domínio, caso de uso, adapter e, por último, o módulo com HTTP. O teste de módulo fica com o que só aparece ali: rota, guard, serialização e ligação entre as peças.
 - **Bug:** uma regressão, nesse mesmo nível.
 - **Tempo:** relógio falso ou `now` injetado; o teste nunca espera o relógio real.
+- **Postgres de verdade:** só para trava, corrida, migração e transação que o banco falso não prova, num arquivo `*.postgres.test.ts` (molde: `seasons.postgres.test.ts`). Ele cria e apaga bancos próprios no servidor de `TEST_DATABASE_URL`, e sem a variável é pulado, também no CI. Rode com um contêiner descartável, fora das portas 5432 e 5433:
+  ```sh
+  docker run --rm -d --name api-test-pg -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:16
+  TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:55432/postgres corepack pnpm exec vitest run postgres.test
+  docker stop api-test-pg
+  ```
 - **Arquivo:** acima de 30 testes, divida por assunto.
 - **Auxiliares comuns:** ficam em `src/testing`, fora do build: `FakePool`, que registra cada consulta por conexão, e `adminProviders()`, com o que `@AdminController` pede além dos guards.
 

@@ -1,5 +1,6 @@
 import { cn } from "@meujogo/ui/lib/utils"
 import { Icon } from "@meujogo/ui/components/icon"
+import { ShortLabel } from "@meujogo/ui/components/mj/short-label"
 import { Vest, type VestFill } from "@meujogo/ui/components/mj/vest"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@meujogo/ui/components/ui/table"
 import { iconPath } from "@meujogo/ui/icons"
@@ -51,12 +52,12 @@ function StandingsTable({ teams, label, compact = false }: StandingsTableProps) 
           <TableHeader>
             <TableRow>
               <TableHead className="pr-1 pl-4">
-                <Short text="#" name="Posição" />
+                <ShortLabel text="#" name="Posição" />
               </TableHead>
               <TableHead className="px-1">Time</TableHead>
               {columns.map(({ key, short, name }) => (
                 <TableHead key={key} className="px-1 text-right last:pr-4 sm:px-1.5">
-                  <Short text={short} name={name} />
+                  <ShortLabel text={short} name={name} />
                 </TableHead>
               ))}
             </TableRow>
@@ -108,15 +109,6 @@ function TeamRow({ columns, name, position, leader, color, hex, ...numbers }: St
         </TableCell>
       ))}
     </TableRow>
-  )
-}
-
-function Short({ text, name }: { text: string; name: string }) {
-  return (
-    <>
-      <span aria-hidden="true">{text}</span>
-      <span className="sr-only">{name}</span>
-    </>
   )
 }
 

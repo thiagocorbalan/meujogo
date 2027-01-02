@@ -172,6 +172,8 @@ export type {
   RotationMode,
   RotationTeam,
 } from "./rotation/types.ts"
+export { rankSeason } from "./season/rank-season.ts"
+export type { SeasonPlace, SeasonRecord } from "./season/rank-season.ts"
 export { championPlayers } from "./standings/champion-players.ts"
 export type { ChampionPlayersInput } from "./standings/champion-players.ts"
 export { rankScorers } from "./standings/rank-scorers.ts"

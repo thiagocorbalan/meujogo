@@ -98,7 +98,8 @@ export function sessionQuery(slug: string, id: string) {
 
 /**
  * For a session that has just closed, here or elsewhere: takes away what could still be undone, and reads the ELO of
- * everybody again. Called before it takes the place of the open one in the cache, which is what tells that it is news.
+ * everybody and the ranking of the season again. Called before it takes the place of the open one in the cache, which is
+ * what tells that it is news.
  */
 function refreshAfterClosing(client: QueryClient, slug: string, { id, status }: TimedSession): void {
   const before = client.getQueryData<TimedSession | null>(sessionDetailKey(slug, id))

@@ -71,6 +71,7 @@ describe("group scope (RN-002, RN-004)", () => {
         "rotation_move",
         "rules_ack",
         "season",
+        "season_snapshot",
         "session_elo",
         "session_goalkeeper",
         "session_standing",

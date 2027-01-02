@@ -20,6 +20,7 @@ import { ACCESS_QUERY_KEY, apiQueryDefaults } from "../../lib/query-client"
 import { AccountNotConfirmedError, withoutAccountChange } from "../../lib/account-errors"
 import { confirmAccount, isStillSignedIn, useAccountId, type ConfirmAccount } from "../access/access-query"
 import { isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
+import { seasonsKey } from "../seasons/season-queries"
 import { compareForRating } from "./player-attributes"
 import type { RatingBoard } from "./rating-board"
 
@@ -102,9 +103,10 @@ export async function countActivePlayers(queryClient: QueryClient, slug: string)
   return players.filter(({ status }) => status === "active").length
 }
 
-/** For a write elsewhere that changes the players, such as the link with an account. */
+/** For a write that changes the players, such as the link with an account. The ranking of the season also shows them. */
 export function refreshPlayers(queryClient: QueryClient, slug: string): void {
   void queryClient.invalidateQueries({ queryKey: playersKey(slug) })
+  void queryClient.invalidateQueries({ queryKey: seasonsKey(slug) })
 }
 
 type PlayersMutation<Input, Output> = {
@@ -128,7 +130,7 @@ export function usePlayersMutation<Input, Output>(slug: string, { unsaved, write
     onSettled: (_output, error) => {
       // Not sent. A write in steps puts by itself in the lists what it saved before the one that was not.
       if (error instanceof AccountNotConfirmedError) return
-      void queryClient.invalidateQueries({ queryKey: playersKey(slug) })
+      refreshPlayers(queryClient, slug)
       if (isAccessRefused(error)) void queryClient.invalidateQueries({ queryKey: ACCESS_QUERY_KEY })
     },
   })

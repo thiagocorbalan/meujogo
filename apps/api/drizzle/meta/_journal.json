@@ -183,6 +183,13 @@
       "when": 1798905262989,
       "tag": "0025_match_format",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798911451632,
+      "tag": "0026_season_snapshot",
+      "breakpoints": true
     }
   ]
 }

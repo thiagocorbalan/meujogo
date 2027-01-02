@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation"
 import { seasonOf, seasonsQuery } from "./season-queries"
 
 /** Somebody else can close a session, or the season, while this one is on the screen. */
-const REREAD_MS = 60_000
+export const REREAD_MS = 60_000
 
 type SeasonRound = { seasons: Season[]; season: Season }
 

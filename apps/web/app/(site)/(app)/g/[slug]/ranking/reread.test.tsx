@@ -1,5 +1,6 @@
 import { focusManager } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { useState } from "react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { SESSION } from "../../../../../../features/group-shell/testing"
 import { startAt, useSearchParams } from "../../../../../../features/navigation/address-testing"
@@ -63,6 +64,9 @@ async function open(handlers: Parameters<typeof stubSeasons>[0] = {}) {
   return api
 }
 
+const loading = () => screen.queryByRole("status", { name: "Carregando a classificação" })
+const toggleGuests = () => fireEvent.click(screen.getByRole("switch", { name: "Incluir convidados" }))
+
 const names = () =>
   within(screen.getByRole("table"))
     .getAllByRole("row")
@@ -86,7 +90,7 @@ describe("with the tab open", () => {
     }
     await pass(MINUTE)
     expect(names()).toEqual(["Ana", "Caio"])
-    expect(screen.queryByRole("status", { name: "Carregando a classificação" })).toBeNull()
+    expect(loading()).toBeNull()
 
     await pass(1_000)
     expect(names()).toEqual(["Enzo", "Ana"])
@@ -169,8 +173,6 @@ describe("the total of sessions and the table", () => {
   const shown = () => [screen.getByText(/ sessões$/).textContent, ...names()]
   const BEFORE = ["31 sessões", "Ana", "Caio"]
   const AFTER = ["32 sessões", "Enzo", "Ana"]
-  const toggleGuests = () => fireEvent.click(screen.getByRole("switch", { name: "Incluir convidados" }))
-
   test("come together when the filter changes, and a minute after it", async () => {
     const { handlers, reads } = await open()
     const calls = () => reads().map(({ route }) => route)
@@ -206,7 +208,7 @@ describe("the total of sessions and the table", () => {
     const toggleAgain = async () => {
       await pass(5_000)
       toggleGuests()
-      expect(shown()).toEqual(BEFORE)
+      expect(loading()).not.toBeNull()
       await pass(50)
       expect(shown()).toEqual(AFTER)
     }
@@ -254,6 +256,140 @@ describe("the total of sessions and the table", () => {
     act(() => window.history.replaceState(null, "", PATH))
     await pass(50)
     expect(shown()).toEqual(AFTER)
+  })
+})
+
+describe("numbers that can be old", () => {
+  const SLOW = 1_000
+  const mine = standingOf("Ana", {}, { isMe: true })
+  const slowly = (answer: () => Response | Promise<Response>) => async () => {
+    await new Promise((resolve) => setTimeout(resolve, SLOW))
+    return answer()
+  }
+  const hasNumbers = () =>
+    screen.queryByRole("table") !== null || screen.queryByText(/ sessões$/) !== null || screen.queryByText("na temporada") !== null
+
+  /** Each filter read once, and back in the first one. */
+  async function leaveFilter() {
+    const api = await open({ [ROUTES.ranking]: () => Response.json(rankingOf([mine, caio])) })
+    toggleGuests()
+    await pass(50)
+    return api
+  }
+
+  test.each([
+    ["the guests", toggleGuests],
+    ["the season", () => act(() => window.history.replaceState(null, "", PATH))],
+  ])("of a filter that comes back, with %s, wait for the new ones", async (what, comeBack) => {
+    const { handlers } = await leaveFilter()
+    if (what === "the season") {
+      toggleGuests()
+      act(() => window.history.replaceState(null, "", `${PATH}?season=${CLOSED_ID}`))
+      await pass(50)
+    }
+    handlers[ROUTES.ranking] = slowly(() => Response.json(rankingOf([enzo])))
+
+    comeBack()
+    expect(hasNumbers()).toBe(false)
+    expect(loading()).not.toBeNull()
+    await pass(SLOW - 100)
+    expect(hasNumbers()).toBe(false)
+
+    await pass(200)
+    expect(loading()).toBeNull()
+    expect(names()).toEqual(["Enzo"])
+  })
+
+  test.each([
+    ["the API fails", () => Response.json({}, { status: 500 })],
+    ["there is no internet", offline],
+  ])("show up with the notice as soon as %s, and the new tries do not take them away", async (_, fail) => {
+    const { handlers } = await leaveFilter()
+    handlers[ROUTES.list] = fail
+    handlers[ROUTES.ranking] = fail
+
+    toggleGuests()
+    await pass(50)
+    for (const wait of [0, FAILED, MINUTE - FAILED, MINUTE]) {
+      await pass(wait)
+      expect(loading()).toBeNull()
+      expect(screen.getByText(STALE)).toBeDefined()
+      expect(names()).toEqual(["Ana", "Caio"])
+    }
+  })
+
+  test("come back without the notice when the second try works", async () => {
+    const { handlers } = await leaveFilter()
+    handlers[ROUTES.ranking] = offline
+    toggleGuests()
+    await pass(50)
+    handlers[ROUTES.ranking] = () => Response.json(rankingOf([enzo]))
+
+    await pass(FAILED)
+    expect(screen.queryByText(STALE)).toBeNull()
+    expect(names()).toEqual(["Enzo"])
+  })
+
+  test("wait for the new ones when the tab Ranking is opened again", async () => {
+    const api = stubSeasons({
+      [ROUTES.list]: () => Response.json({ seasons: [openSeason] }),
+      [ROUTES.ranking]: () => Response.json(rankingOf([mine])),
+    })
+    const Tab = () => {
+      const [isOpen, setIsOpen] = useState(true)
+      return (
+        <>
+          <button onClick={() => setIsOpen(!isOpen)}>Outra aba</button>
+          {isOpen ? <Page /> : null}
+        </>
+      )
+    }
+    renderInGroup(<Tab />, "player")
+    await pass(50)
+    fireEvent.click(button("Outra aba"))
+    api.handlers[ROUTES.ranking] = slowly(() => Response.json(rankingOf([enzo])))
+
+    fireEvent.click(button("Outra aba"))
+    expect(hasNumbers()).toBe(false)
+    await pass(SLOW + 50)
+    expect(names()).toEqual(["Enzo"])
+  })
+
+  test("wait for the new ones when the person was away for longer than they last", async () => {
+    const { handlers } = await open()
+    handlers[ROUTES.ranking] = slowly(() => Response.json(rankingOf([enzo])))
+    const leaveFor = async (ms: number) => {
+      act(() => focusManager.setFocused(false))
+      await pass(ms)
+      act(() => focusManager.setFocused(true))
+      await pass(50)
+    }
+
+    await leaveFor(5_000)
+    expect(names()).toEqual(["Ana", "Caio"])
+    await pass(SLOW)
+    expect(names()).toEqual(["Enzo"])
+
+    await leaveFor(3 * MINUTE)
+    expect(hasNumbers()).toBe(false)
+    await pass(SLOW)
+    expect(names()).toEqual(["Enzo"])
+  })
+
+  test("show up with the notice, and stay, when the person comes back without internet", async () => {
+    const { handlers } = await open()
+    act(() => focusManager.setFocused(false))
+    await pass(3 * MINUTE)
+    handlers[ROUTES.list] = offline
+    act(() => focusManager.setFocused(true))
+    await pass(50)
+    expect(screen.getByText(STALE)).toBeDefined()
+
+    await pass(FAILED)
+    handlers[ROUTES.list] = slowly(offline)
+    await pass(MINUTE)
+    expect(loading()).toBeNull()
+    expect(names()).toEqual(["Ana", "Caio"])
   })
 })
 

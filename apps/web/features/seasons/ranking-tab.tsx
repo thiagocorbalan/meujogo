@@ -35,7 +35,7 @@ export function RankingTab() {
 function GroupRanking({ group: { slug, role } }: { group: GroupSummary }) {
   const { reload: reloadAccess } = useAccess()
   const [includeGuests, setIncludeGuests] = useState(false)
-  const { seasons, season, ranking, choose, error, isFetching, refetch } = useSeasonRanking(slug, includeGuests)
+  const { seasons, season, ranking, choose, error, isStale, isFetching, refetch } = useSeasonRanking(slug, includeGuests)
 
   function retry() {
     reloadAccess()
@@ -45,7 +45,7 @@ function GroupRanking({ group: { slug, role } }: { group: GroupSummary }) {
   if (!seasons || !season) return error ? <LoadError onRetry={retry} /> : <RankingLoading />
   return (
     <div className="flex flex-1 flex-col gap-6">
-      {error && ranking ? <StaleNotice isRetrying={isFetching} onRetry={retry} /> : null}
+      {isStale && ranking ? <StaleNotice isRetrying={isFetching} onRetry={retry} /> : null}
       <Panel>
         {seasons.length > 1 ? <SeasonSelect seasons={seasons} chosen={season} onChoose={choose} /> : null}
         <SwitchField label="Incluir convidados" isOn={includeGuests} onChange={setIncludeGuests} />

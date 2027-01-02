@@ -5,7 +5,8 @@ import { apiDelete, apiUpload, codeOf } from "../../lib/api-client"
 import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { hallOfFameKey } from "../seasons/season-queries"
 import { dayRankingQuery } from "./day-ranking-queries"
-import { refreshAfterRefusal, sessionPathOf, sessionsKey } from "./session-queries"
+import { sessionsKey } from "./session-keys"
+import { refreshAfterRefusal, sessionPathOf } from "./session-queries"
 
 type ChampionPhotoOptions = { slug: string; sessionId: string; accountId: string }
 

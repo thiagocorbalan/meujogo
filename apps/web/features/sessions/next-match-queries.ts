@@ -15,6 +15,7 @@ import { useDoubt } from "../../lib/use-doubt"
 import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { isNotFound } from "../group-shell/group-queries"
 import { isSamePair, pairOf, type Pair } from "./next-match-view"
+import { sessionsKey } from "./session-keys"
 import {
   attendanceKey,
   nextMatchKey,
@@ -22,7 +23,6 @@ import {
   refreshAfterRefusal,
   sessionPathOf,
   sessionQuery,
-  sessionsKey,
   type TimedSession,
 } from "./session-queries"
 

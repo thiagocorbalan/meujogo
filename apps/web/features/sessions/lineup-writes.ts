@@ -17,12 +17,12 @@ import { refreshPlayers } from "../players/player-queries"
 import { attendanceQuery } from "./attendance-queries"
 import { nextGoalsQuery } from "./next-match-queries"
 import { isSamePair, type Pair } from "./next-match-view"
+import { sessionsKey } from "./session-keys"
 import {
   nextMatchKey,
   refreshAfterRefusal,
   sessionPathOf,
   sessionQuery,
-  sessionsKey,
   storeSession,
   timedSessionSchema,
   type TimedSession,

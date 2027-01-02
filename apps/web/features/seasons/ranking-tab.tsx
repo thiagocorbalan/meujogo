@@ -20,11 +20,11 @@ import { seasonTitle } from "../group-shell/season-title"
 import { useCurrentGroup } from "../group-shell/use-current-group"
 import { displayName } from "../players/player-names"
 import { closeSeasonPath } from "./season-paths"
-import { seasonRankingQuery, seasonsQuery } from "./season-queries"
+import { seasonRankingQuery } from "./season-queries"
 import { SeasonSelect } from "./season-select"
 import { seasonInText, sessionsText } from "./season-texts"
 import { StaleNotice } from "./stale-notice"
-import { useChosenSeason } from "./use-chosen-season"
+import { rereadEvery, useChosenSeason } from "./use-chosen-season"
 
 export function RankingTab() {
   const { group } = useCurrentGroup()
@@ -35,11 +35,12 @@ export function RankingTab() {
 function GroupRanking({ group: { slug, role } }: { group: GroupSummary }) {
   const { reload: reloadAccess } = useAccess()
   const [includeGuests, setIncludeGuests] = useState(false)
-  const seasons = useQuery(seasonsQuery(slug))
-  const { season, choose } = useChosenSeason(seasons.data)
+  const { seasons, season, choose } = useChosenSeason(slug)
   const ranking = useQuery({
     ...seasonRankingQuery(slug, { seasonId: season?.id ?? "", includeGuests }),
     enabled: season !== undefined,
+    // One that was never read has an error with a button in its place, which a new try would take away.
+    refetchInterval: ({ state }) => state.data !== undefined && rereadEvery(season),
   })
   const failed = [seasons, ranking].filter(({ error }) => error !== null)
   const isOld = failed.length > 0 && ranking.data !== undefined

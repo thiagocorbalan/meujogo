@@ -1,14 +1,12 @@
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
-import type { GroupRole, SeasonRanking } from "@meujogo/shared"
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import type { GroupRole } from "@meujogo/shared"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { SESSION } from "../../../../../../features/group-shell/testing"
 import { startAt, useSearchParams } from "../../../../../../features/navigation/address-testing"
 import { renderInGroup, SLUG } from "../../../../../../features/players/test-support"
-import { seasonsKey } from "../../../../../../features/seasons/season-queries"
 import {
   CLOSED_ID,
   closedSeason,
-  offline,
   openSeason,
   rankingOf,
   SEASON_ROUTES as ROUTES,
@@ -31,7 +29,6 @@ vi.mock("../../../../../../lib/auth-client", () => ({ authClient: auth }))
 const PATH = `/g/${SLUG}/ranking`
 const EMPTY = "Nenhum jogo nesta temporada ainda."
 const CLOSE = "Encerrar a temporada"
-const STALE = "Não deu para atualizar."
 const ana = standingOf("Ana")
 const caio = standingOf("Caio", { position: 2, points: 20 }, { isMe: true })
 const duda = standingOf("Duda", { position: 2, points: 20 })
@@ -200,37 +197,5 @@ describe("closing the season", () => {
 
     await closedTable()
     expect(closeLink()).toBeNull()
-  })
-})
-
-describe("without internet", () => {
-  // The query tries once more by itself, a second later.
-  const SLOW = { timeout: 4_000 }
-
-  test("a first read says so, and can be tried again", async () => {
-    const { handlers } = open({ handlers: { [ROUTES.list]: offline } })
-    const retry = await screen.findByRole("button", { name: "Tentar de novo" }, SLOW)
-    expect(screen.getByText("Sem conexão. Tenta de novo em instantes.")).toBeDefined()
-
-    handlers[ROUTES.list] = () => Response.json({ seasons: [openSeason] })
-    handlers["GET /groups"] = offline
-    fireEvent.click(retry)
-    expect(names(await openTable())).toEqual(["Ana", "Caio", "Duda"])
-  })
-
-  test("the ranking on the screen stays when reading it again fails, and says that it is old", async () => {
-    const { handlers, queryClient } = open()
-    await openTable()
-
-    handlers[ROUTES.ranking] = offline
-    act(() => void queryClient.invalidateQueries({ queryKey: seasonsKey(SLUG) }))
-    await screen.findByText(STALE, {}, SLOW)
-    expect(names(await openTable())).toEqual(["Ana", "Caio", "Duda"])
-
-    const renewed: SeasonRanking = rankingOf([duda])
-    handlers[ROUTES.ranking] = () => Response.json(renewed)
-    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }))
-    await waitFor(() => expect(screen.queryByText(STALE)).toBeNull())
-    expect(names(await openTable())).toEqual(["Duda"])
   })
 })

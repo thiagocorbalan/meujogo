@@ -20,6 +20,7 @@ const seasonsPath = (slug: string) => `/groups/${slug}/seasons`
 
 /** What the keys of the seasons, and of their rankings, start with. */
 export const seasonsKey = (slug: string) => ["groups", slug, "seasons"] as const
+const rankingsKey = (slug: string) => [...seasonsKey(slug), "ranking"] as const
 const closingKey = (slug: string) => ["groups", slug, "season-closing"] as const
 
 /** The open one first, and then from the newest to the oldest. */
@@ -27,11 +28,24 @@ export function seasonsQuery(slug: string) {
   return queryOptions({
     queryKey: [...seasonsKey(slug), "list"],
     queryFn: ({ client }) =>
-      rereadingRefused(client, slug, async () => (await apiGet(seasonsPath(slug), seasonListSchema)).seasons),
+      rereadingRefused(client, slug, async () => {
+        const { seasons } = await apiGet(seasonsPath(slug), seasonListSchema)
+        followOpenSeason(client, slug, seasons)
+        return seasons
+      }),
     ...apiQueryDefaults,
     // Off by default for `networkMode: "always"`.
     refetchOnReconnect: true,
   })
+}
+
+/** When somebody else closed the season, the group has the name of the old one, and its ranking lacks the champions. */
+function followOpenSeason(client: QueryClient, slug: string, seasons: readonly Season[]): void {
+  const known = client.getQueryData(groupQuery(slug).queryKey)?.season.id
+  const isKnownClosed = seasons.some(({ id, status }) => id === known && status === "closed")
+  if (!isKnownClosed) return
+  void client.invalidateQueries({ queryKey: rankingsKey(slug) })
+  rereadGroup(client, slug)
 }
 
 type RankingFilter = { seasonId: string; includeGuests: boolean }
@@ -39,7 +53,7 @@ type RankingFilter = { seasonId: string; includeGuests: boolean }
 export function seasonRankingQuery(slug: string, { seasonId, includeGuests }: RankingFilter) {
   const path = `${seasonsPath(slug)}/${seasonId}/ranking?includeGuests=${String(includeGuests)}`
   return queryOptions({
-    queryKey: [...seasonsKey(slug), "ranking", seasonId, { includeGuests }],
+    queryKey: [...rankingsKey(slug), seasonId, { includeGuests }],
     queryFn: ({ client }) => rereadingRefused(client, slug, () => apiGet(path, seasonRankingSchema)),
     ...apiQueryDefaults,
     refetchOnReconnect: true,

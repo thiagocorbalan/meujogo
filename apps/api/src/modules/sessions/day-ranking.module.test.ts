@@ -38,6 +38,7 @@ function readRankingFromStore() {
   })
   const isIn = (ref: SessionRef) => (row: SessionRef) =>
     row.groupId === ref.groupId && row.sessionId === ref.sessionId
+  vi.spyOn(reader, "listPreviousNights").mockResolvedValue([])
   vi.spyOn(reader, "listSessionStays").mockImplementation(async (ref) =>
     store.tables.participations.filter(isIn(ref))
   )

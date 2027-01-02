@@ -12,7 +12,7 @@ import { SessionNotClosedError } from "../domain/session-errors.js"
 import type { Session, SessionConfig } from "../domain/session.js"
 import { GetDayRanking, type DayRankingView } from "./get-day-ranking.js"
 import type { RosterPlayer } from "./ports/attendance-roster.js"
-import type { SessionStay } from "./ports/day-ranking-reader.js"
+import type { RecordedNight, SessionStay } from "./ports/day-ranking-reader.js"
 
 const REF = { groupId: "racha", sessionId: "tonight" }
 
@@ -130,6 +130,7 @@ interface Night {
   readonly pauses?: ReadonlyMap<string, readonly ClockPause[]>
   readonly champions?: readonly string[]
   readonly events?: ReadonlyMap<string, readonly MatchEvent[]>
+  readonly previousNights?: readonly RecordedNight[]
   /** In the order of the names. */
   readonly players?: readonly RosterPlayer[]
 }
@@ -143,6 +144,7 @@ function rankingOf({
   stays = STAYS,
   pauses = new Map(),
   events = EVENTS,
+  previousNights = [],
   players = PLAYERS,
 }: Night = {}): Promise<DayRankingView> {
   const standings = ["A", "B", "C"]
@@ -160,6 +162,7 @@ function rankingOf({
       listSessionStays: async () => [...stays],
       listSessionPauses: async () => pauses,
       listSessionEvents: async () => events,
+      listPreviousNights: async () => [...previousNights],
     },
     { read: async () => ({ players, teams: [] }) },
     { findPhotoKey: async () => "photo.webp" }
@@ -300,6 +303,31 @@ describe("GetDayRanking: the titles", () => {
 
     expect(winnersOf("top_scorer")).toEqual(firstOf("scorers"))
     expect(winnersOf("top_assister")).toEqual(firstOf("assists"))
+  })
+
+  it("counts the nights before this one for who did not lose, guests too (RN-226)", async () => {
+    // A 1-0 B in the last one, and an assist of who has no stay in it.
+    const last: RecordedNight = {
+      matches: [matchOf(9, "A", "B")],
+      stays: [
+        ...[stay("m9", "A", "gil"), stay("m9", "A", "rui")],
+        stay("m9", "B", "edu"),
+      ],
+      pauses: new Map(),
+      events: new Map([
+        ["m9", [goal("A", "gil", { relatedPlayerId: "hugo" })]],
+      ]),
+    }
+    const before = {
+      ...last,
+      matches: [matchOf(8, "A", "B")],
+      stays: [stay("m8", "A", "rui"), stay("m8", "B", "gil")],
+      events: new Map([["m8", [goal("A", "rui")]]]),
+    }
+
+    expect(
+      titlesIn(await rankingOf({ previousNights: [last, before] }))
+    ).toContain("unbeaten: gil 2, rui 3")
   })
 
   it("orders who shares a title by name, and not by id", async () => {

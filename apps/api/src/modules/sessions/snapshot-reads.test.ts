@@ -52,7 +52,7 @@ it("reads the match in one snapshot, and the clock before it", async () => {
   ])
 })
 
-it("reads the ranking of the day in one snapshot, the stays, the pauses and the events once each", async () => {
+it("reads the ranking of the day in one snapshot, the stays, the pauses, the events and the previous nights once each", async () => {
   const { teamIds } = night.drawTeams()
   await night.play(teamIds, teamIds[0])
   await night.closeSession()
@@ -61,6 +61,7 @@ it("reads the ranking of the day in one snapshot, the stays, the pauses and the 
     listSessionStays: async () => night.store.tables.participations,
     listSessionPauses: async () => new Map(),
     listSessionEvents: async () => new Map(),
+    listPreviousNights: async () => [],
   }
 
   await new GetDayRanking(
@@ -71,7 +72,7 @@ it("reads the ranking of the day in one snapshot, the stays, the pauses and the 
   expect(log.steps).toEqual([
     ...["snapshot", "find", "findResult", "findPhotoKey", "listMatches"],
     ...["listSessionStays", "listSessionPauses", "listSessionEvents"],
-    ...["read", "over"],
+    ...["listPreviousNights", "read", "over"],
   ])
 })
 

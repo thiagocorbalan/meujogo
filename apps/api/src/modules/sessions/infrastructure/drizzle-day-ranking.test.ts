@@ -98,3 +98,50 @@ it("reads in one statement the pauses of the matches of the session, by match", 
     `where ("match_pause"."group_id" = $1 and "match"."session_id" = $2)`
   )
 })
+
+it("reads all the previous nights in four statements, by session and in the order of the matches", async () => {
+  const time = "2026-12-29 23:00:00+00"
+  const stay = (matchId: string) => [
+    ...[matchId, "ana", "team_1", "outfield", 0, 600],
+  ]
+  const { db, queries } = databaseAnswering((text) => {
+    if (text.includes(`from "match_player"`)) {
+      return [stay("match_1"), stay("match_3"), stay("match_2")]
+    }
+    if (text.includes(`from "match_pause"`)) return []
+    if (text.includes(`from "match_event"`)) {
+      return [
+        ...[["match_3", "e1", "own_goal", 60, "team_1", "ana", null, {}]],
+      ].map((row) => [...row, "mila", null, null])
+    }
+    return [
+      ["match_3", "last", "team_1", "team_2", time, time],
+      ["match_1", "first", "team_3", "team_4", time, time],
+      ["match_2", "first", "team_4", "team_3", time, time],
+    ]
+  })
+
+  const nights = await new DrizzleDayRanking(db).listPreviousNights(ref)
+
+  expect(
+    nights.map(({ matches, stays }) => [
+      matches.map(({ id }) => id),
+      stays.map(({ matchId }) => matchId),
+    ])
+  ).toEqual([
+    [["match_3"], ["match_3"]],
+    [
+      ["match_1", "match_2"],
+      ["match_1", "match_2"],
+    ],
+  ])
+  expect(nights[0]?.events.get("match_3")).toMatchObject([
+    { clientEventId: "e1", type: "own_goal" },
+  ])
+  expect(queries).toHaveLength(4)
+  for (const { text, params } of queries) {
+    expect(params.slice(0, 2)).toEqual(["group_1", "group_1"])
+    expect(text).toContain(`"game_session"."group_id" = $2`)
+  }
+  expect(queries.at(-1)?.text).toContain(`"match_event"."voided_at" is null`)
+})

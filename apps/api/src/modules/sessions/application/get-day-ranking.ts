@@ -5,8 +5,6 @@ import {
   playerStats,
   rankScorers,
   scoreOf,
-  type ClockPause,
-  type MatchEvent,
   type NightTitle,
   type PlayedMatch,
   type PlayerStats,
@@ -14,12 +12,12 @@ import {
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { ReadSnapshot } from "../../../kernel/read-snapshot.js"
 import { requireClosed } from "../domain/closing.js"
-import type { MatchSummary } from "../domain/match.js"
 import type { SessionConfig } from "../domain/session.js"
 import type { RosterPlayer, RosterReader } from "./ports/attendance-roster.js"
 import type { ChampionPhotoReader } from "./ports/champion-photo-store.js"
 import type {
   DayRankingReader,
+  RecordedNight,
   SessionStay,
 } from "./ports/day-ranking-reader.js"
 import type { MatchReader } from "./ports/match-store.js"
@@ -66,16 +64,13 @@ export interface DayRankingView {
   readonly championPhotoKey: string | null
 }
 
-interface Night {
+interface Night extends RecordedNight {
   readonly goalkeeperMode: SessionConfig["goalkeeperMode"]
   readonly championIds: readonly string[]
   readonly eloChanges: SavedResult["elo"]
   readonly championPhotoKey: string | null
-  readonly matches: readonly MatchSummary[]
-  readonly stays: readonly SessionStay[]
-  /** By the id of the match, as the events. */
-  readonly pauses: ReadonlyMap<string, readonly ClockPause[]>
-  readonly events: ReadonlyMap<string, readonly MatchEvent[]>
+  /** The last one first. */
+  readonly previousNights: readonly RecordedNight[]
   /** By name, which is the order of who ties. */
   readonly players: readonly RosterPlayer[]
 }
@@ -121,6 +116,7 @@ export class GetDayRanking {
       stays: await this.ranking.listSessionStays(ref),
       pauses: await this.ranking.listSessionPauses(ref),
       events: await this.ranking.listSessionEvents(ref),
+      previousNights: await this.ranking.listPreviousNights(ref),
       players: (await this.rosters.read(ref)).players,
     }
   }
@@ -164,7 +160,7 @@ function playedMatchesOf({
   stays,
   pauses,
   events,
-}: Night): PlayedMatch[] {
+}: RecordedNight): PlayedMatch[] {
   return matches.map(({ id, teamAId, teamBId, startedAt, endedAt }) => {
     if (!endedAt) throw new Error("Closed session with a match without an end")
     const teams = { teamAId, teamBId }
@@ -242,12 +238,18 @@ function championTeamsOf({
 }
 
 function titlesOf(
-  { goalkeeperMode, championIds, eloChanges, stays, players }: Night,
+  { previousNights, players, ...night }: Night,
   stats: readonly PlayerStats[]
 ): DayTitle[] {
   return nightTitles({
-    ...{ goalkeeperMode, stats, eloChanges },
-    championPlayerIds: championPlayers({ championIds, participations: stays }),
+    ...{ goalkeeperMode: night.goalkeeperMode, stats },
+    eloChanges: night.eloChanges,
+    championPlayerIds: championPlayers({
+      ...{ championIds: night.championIds, participations: night.stays },
+    }),
+    previousNights: previousNights.map((previous) =>
+      playerStats({ matches: playedMatchesOf(previous) })
+    ),
   }).map(({ type, winners }) => {
     const values = new Map(
       winners.map(({ playerId, value }) => [playerId, value])

@@ -1,7 +1,7 @@
 import type { DayRanking, DayScorer, PlayerIdentity } from "@meujogo/shared"
 import { black, duda } from "./next-match-test-support"
 
-/** A night without a goal, which the black won with Duda. */
+/** A night without a goal, which the black won with Duda, and without the titles. */
 export function rankingOf(fields: Partial<DayRanking> = {}): DayRanking {
   return {
     scorers: [],
@@ -9,6 +9,8 @@ export function rankingOf(fields: Partial<DayRanking> = {}): DayRanking {
     penalties: [],
     ownGoals: [],
     champions: [{ teamId: black.id, players: [duda] }],
+    titles: [],
+    championPhotoUrl: null,
     ...fields,
   }
 }

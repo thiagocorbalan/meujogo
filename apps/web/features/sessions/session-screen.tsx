@@ -53,9 +53,11 @@ export function SessionScreen() {
 type SessionTopProps = ComponentProps<typeof NightPanel> & { championRef: RefObject<HTMLElement | null> }
 
 function SessionTop({ championRef, ...props }: SessionTopProps) {
-  const { slug, role, session } = props
+  const { slug, role, session, accountId } = props
   const result = resultOf(session)
-  if (result) return <DayRanking slug={slug} role={role} session={session} result={result} championRef={championRef} />
+  if (result) {
+    return <DayRanking slug={slug} role={role} accountId={accountId} session={session} result={result} championRef={championRef} />
+  }
   if (isUpcoming(session.status)) return <WhenAndWhere session={session} />
   if (session.status === "in_progress") return <NightPanel {...props} />
   return <GameHero session={session} />

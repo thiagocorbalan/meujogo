@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, type ReactNode } from "react"
 import type { ChampionTeam, DayRanking, Session, SessionTeam } from "@meujogo/shared"
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { ListGroup, ListRow, SectionTitle } from "@meujogo/ui/components/mj/list"
@@ -11,14 +11,22 @@ import { useQuery } from "@tanstack/react-query"
 import { focusTitle } from "../navigation/focus-title"
 import { dayRankingQuery } from "./day-ranking-queries"
 import { matchesText, penaltiesText, pluralOf, scorerText } from "./day-ranking-texts"
+import { DayTitles } from "./day-titles"
 import { playerRowOf } from "./player-row-of"
 
+type DayListsProps = {
+  slug: string
+  session: Session
+  /** Over who played for the champion. */
+  championPhoto?: ReactNode
+}
+
 /** Who did what in the night. What was read stays on the screen when it cannot be read again. */
-export function DayLists({ slug, session }: { slug: string; session: Session }) {
+export function DayLists({ slug, session, championPhoto }: DayListsProps) {
   const { data: ranking, isError, refetch } = useQuery(dayRankingQuery(slug, session.id))
   useFocusAfterFailure(ranking === undefined && isError)
 
-  if (ranking) return <Lists ranking={ranking} teams={session.teams} />
+  if (ranking) return <Lists ranking={ranking} teams={session.teams} championPhoto={championPhoto} />
   if (isError) {
     return (
       <div className="flex flex-col gap-3">
@@ -46,11 +54,12 @@ function useFocusAfterFailure(hasFailed: boolean): void {
   }, [hasFailed])
 }
 
-type ListsProps = { ranking: DayRanking; teams: readonly SessionTeam[] }
+type ListsProps = Pick<DayListsProps, "championPhoto"> & { ranking: DayRanking; teams: readonly SessionTeam[] }
 
-function Lists({ ranking: { scorers, assists, penalties, ownGoals, champions }, teams }: ListsProps) {
+function Lists({ ranking: { scorers, assists, penalties, ownGoals, champions, titles }, teams, championPhoto }: ListsProps) {
   return (
     <>
+      <DayTitles titles={titles} />
       {scorers.length > 0 ? (
         <ListGroup title="Artilharia">
           {scorers.map(({ player, position, goals, ...numbers }) => (
@@ -98,17 +107,20 @@ function Lists({ ranking: { scorers, assists, penalties, ownGoals, champions }, 
           ))}
         </ListGroup>
       ) : null}
-      <Champions champions={champions} teams={teams} />
+      <Champions champions={champions} teams={teams} photo={championPhoto} />
     </>
   )
 }
 
-function Champions({ champions, teams }: { champions: readonly ChampionTeam[]; teams: readonly SessionTeam[] }) {
+type ChampionsProps = { champions: readonly ChampionTeam[]; teams: readonly SessionTeam[]; photo: ReactNode }
+
+function Champions({ champions, teams, photo }: ChampionsProps) {
   const withPlayers = champions.filter(({ players }) => players.length > 0)
-  if (withPlayers.length === 0) return null
+  if (withPlayers.length === 0 && !photo) return null
   return (
     <section className="flex flex-col gap-3">
       <SectionTitle title="Campeões" />
+      {photo}
       {withPlayers.map(({ teamId, players }) => (
         <ChampionPlayers key={teamId} team={teams.find(({ id }) => id === teamId)} players={players} />
       ))}

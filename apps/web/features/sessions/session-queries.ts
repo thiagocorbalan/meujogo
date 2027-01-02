@@ -28,6 +28,8 @@ import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { courtsKey } from "../courts/court-queries"
 import { groupQuery, isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
 import { refreshPlayers } from "../players/player-queries"
+import { hallOfFameKey } from "../seasons/season-queries"
+import { dayRankingKey, sessionsKey } from "./session-keys"
 import { isOpen } from "./session-status"
 
 /** A session as it is kept here, where the time since the last match goes on counting. */
@@ -41,9 +43,10 @@ export const timedSessionSchema = {
   },
 }
 
+export { sessionsKey }
+
 export const sessionsPath = (slug: string) => `/groups/${slug}/sessions`
 export const sessionPathOf = (slug: string, id: string) => `${sessionsPath(slug)}/${id}`
-export const sessionsKey = (slug: string) => ["groups", slug, "sessions"] as const
 const sessionDetailKey = (slug: string, id: string) => [...sessionsKey(slug), "detail", id] as const
 /** What the keys of all the matches of a session start with. */
 export const matchesKey = (slug: string, sessionId: string) => [...sessionsKey(slug), "match", sessionId] as const
@@ -52,7 +55,6 @@ export const matchKey = (slug: string, sessionId: string, matchId: string) =>
 export const attendanceKey = (slug: string, id: string) => [...sessionsKey(slug), "attendance", id] as const
 export const nextMatchKey = (slug: string, id: string) => [...sessionsKey(slug), "next-match", id] as const
 export const closingPreviewKey = (slug: string, id: string) => [...sessionsKey(slug), "closing-preview", id] as const
-export const dayRankingKey = (slug: string, id: string) => [...sessionsKey(slug), "ranking", id] as const
 
 /** The game of the tab Jogo, and what a new one would have. */
 export function currentSessionQuery(slug: string) {
@@ -143,6 +145,7 @@ export function sessionKeys(slug: string, id: string): QueryKey[] {
     closingPreviewKey(slug, id),
     dayRankingKey(slug, id),
     currentSessionQuery(slug).queryKey,
+    hallOfFameKey(slug),
   ]
 }
 

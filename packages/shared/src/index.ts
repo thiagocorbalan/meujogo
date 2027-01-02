@@ -71,18 +71,26 @@ export {
   type CreateGroupRequest,
 } from "./create-group.ts"
 export {
+  championPhotoSchema,
   championTeamSchema,
   dayAssisterSchema,
   dayOwnGoalsSchema,
   dayPenaltiesSchema,
   dayRankingSchema,
   dayScorerSchema,
+  dayTitleSchema,
+  dayTitleTypeSchema,
+  titleWinnerSchema,
+  type ChampionPhoto,
   type ChampionTeam,
   type DayAssister,
   type DayOwnGoals,
   type DayPenalties,
   type DayRanking,
   type DayScorer,
+  type DayTitle,
+  type DayTitleType,
+  type TitleWinner,
 } from "./day-ranking.ts"
 export {
   MAX_DRAW_QUEUE,
@@ -175,6 +183,16 @@ export {
   type RotationMode,
   type SeasonStatus,
 } from "./groups.ts"
+export {
+  hallOfFameQuerySchema,
+  hallOfFameSchema,
+  hallOfFameSessionSchema,
+  hallOfFameTeamSchema,
+  type HallOfFame,
+  type HallOfFameQuery,
+  type HallOfFameSession,
+  type HallOfFameTeam,
+} from "./hall-of-fame.ts"
 export { healthResponseSchema, type HealthResponse } from "./health.ts"
 export {
   claimablePlayerSchema,

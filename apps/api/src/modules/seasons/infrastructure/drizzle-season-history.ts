@@ -97,6 +97,7 @@ export class DrizzleSeasonHistory implements SeasonHistory {
       })
       .from(player)
       .where(eq(player.groupId, groupId))
+      .orderBy(asc(player.name), asc(player.id))
   }
 
   private listFinished(ref: SeasonRef) {

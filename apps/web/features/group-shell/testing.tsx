@@ -69,11 +69,12 @@ export function InApp({ client, children }: { client: QueryClient; children: Rea
 
 let rendered: QueryClient | undefined
 
-export function renderSignedIn(children: ReactNode, { role = "owner" }: { role?: GroupRole } = {}) {
+export function renderSignedIn(children: ReactNode, { role = "owner", retryDelay }: { role?: GroupRole; retryDelay?: number } = {}) {
   // What a test before this one left to be sent does not go to the API of this one.
   rendered?.clear()
   const queryClient = createQueryClient()
   rendered = queryClient
+  if (retryDelay !== undefined) queryClient.setDefaultOptions({ queries: { retryDelay } })
   queryClient.setQueryData(ACCESS_QUERY_KEY, {
     status: "signed_in",
     account: { id: "u1", name: "Rodrigo Ferraz", email: "rodrigo@email.com", image: null },

@@ -671,6 +671,7 @@ describe("AppModule admin routes (RN-191)", () => {
 
 /** What changes a session and never waits in a device to be sent. */
 const SENT_AT_ONCE = [
+  "DELETE /champion-photo",
   "POST /cancel",
   "POST /close",
   "POST /draw/preview",
@@ -682,6 +683,7 @@ const SENT_AT_ONCE = [
   "POST /teams",
   "PUT /attendance/:playerId",
   "PUT /attendance/me",
+  "PUT /champion-photo",
   "PUT /draw",
   "PUT /matches/:matchId/queue-team",
   "PUT /setup",

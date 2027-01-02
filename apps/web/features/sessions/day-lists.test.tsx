@@ -7,7 +7,7 @@ import { refusal, SLUG, stubApi } from "../players/test-support"
 import { closed, CLOSING_ROUTES } from "./closing-test-support"
 import { DayLists } from "./day-lists"
 import { rankingOf, scorerOf } from "./day-ranking-testing"
-import { dayRankingKey } from "./session-queries"
+import { dayRankingKey } from "./session-keys"
 import { ana, bia, black, caio, duda, red } from "./next-match-test-support"
 import { identityOf, later } from "./test-support"
 
@@ -93,6 +93,52 @@ test("co-champions have the players of each team, under its name and with the go
   expect(rows("Campeões")).toEqual(["C" + "Caio", "D" + "Duda", "JR" + "Jogador removido"])
   expect(screen.getAllByRole("heading", { level: 3 }).map(({ textContent }) => textContent)).toEqual(["Time Vermelho", "Time Preto"])
   expect(document.querySelectorAll("[data-champion]")).toHaveLength(3)
+})
+
+describe("the titles of the night", () => {
+  const cards = () => within(screen.getByRole("region", { name: "Destaques da noite" })).getAllByRole("img")
+
+  test("come first, in the order of the API, with a card for each one who shares them", async () => {
+    const removed = identityOf("Jogador removido")
+    await show({
+      ...full,
+      titles: [
+        { type: "night_champion", winners: [duda, removed].map((player) => ({ player, value: 1 })) },
+        { type: "top_scorer", winners: [{ player: { ...bia, nickname: "Bibi" }, value: 3 }] },
+        {
+          type: "unbeaten",
+          winners: [
+            { player: ana, value: 2 },
+            { player: removed, value: 5 },
+          ],
+        },
+        {
+          type: "rising_elo",
+          winners: [
+            { player: ana, value: 14 },
+            { player: caio, value: 13 },
+          ],
+        },
+      ],
+    })
+
+    expect(sections()[0]).toBe("Destaques da noite")
+    expect(cards().map((card) => card.getAttribute("aria-label"))).toEqual([
+      "Campeão da noite: Duda, 1º lugar",
+      "Campeão da noite: Jogador removido, 1º lugar",
+      "Artilheiro da noite: Bibi, 3 gols",
+      "Invicto: Ana, 2 noites seguidas sem perder",
+      "Invicto: Jogador removido, 5 noites seguidas sem perder",
+      "ELO em alta: Ana, +14 de ELO",
+      "ELO em alta: Caio, +13 de ELO",
+    ])
+  })
+
+  test("have no section when nobody won any", async () => {
+    await show(full)
+
+    expect(sections()).not.toContain("Destaques da noite")
+  })
 })
 
 describe("reading the numbers", () => {

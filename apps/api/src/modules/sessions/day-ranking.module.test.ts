@@ -13,9 +13,10 @@ import {
   DAY_RANKING_READER,
   type DayRankingReader,
 } from "./application/ports/day-ranking-reader.js"
+import { toClock } from "./application/match-clock.js"
 import type { SessionRef } from "./application/session-ref.js"
 
-const [GOAL, CHANGE] = [eventIdOf(1), eventIdOf(2)]
+const [GOAL, CHANGE, PAUSE] = [eventIdOf(1), eventIdOf(2), eventIdOf(3)]
 
 let night: SessionsNight
 
@@ -37,9 +38,16 @@ function readRankingFromStore() {
   })
   const isIn = (ref: SessionRef) => (row: SessionRef) =>
     row.groupId === ref.groupId && row.sessionId === ref.sessionId
+  vi.spyOn(reader, "listPreviousNights").mockResolvedValue([])
   vi.spyOn(reader, "listSessionStays").mockImplementation(async (ref) =>
     store.tables.participations.filter(isIn(ref))
   )
+  vi.spyOn(reader, "listSessionPauses").mockImplementation(async (ref) => {
+    const matches = store.tables.matches.filter(isIn(ref))
+    return new Map(
+      matches.map((match) => [match.id, toClock(match).pauses] as const)
+    )
+  })
   vi.spyOn(reader, "listSessionEvents").mockImplementation(async (ref) => {
     const rows = store.tables.events
       .filter(isIn(ref))
@@ -61,6 +69,12 @@ function rankingIn(response: { status: number; body: unknown }): DayRanking {
   expect(dayRankingSchema.parse(response.body)).toEqual(response.body)
   return response.body as DayRanking
 }
+
+const winnersIn = (titles: DayRanking["titles"]) =>
+  titles.map(({ type, winners }) => [
+    type,
+    ...winners.map(({ player, value }) => [player.id, value]),
+  ])
 
 function change(playerId: string, changes: Partial<StoredPlayer>) {
   const { tables } = night.store
@@ -86,7 +100,7 @@ describe("the ranking of the day (UC-23)", () => {
     night.store.published = []
     const saved = structuredClone(night.store.tables)
 
-    const { scorers, champions, ...others } = rankingIn(await read())
+    const { scorers, champions, titles, ...others } = rankingIn(await read())
 
     expect(scorers).toEqual([
       {
@@ -98,7 +112,15 @@ describe("the ranking of the day (UC-23)", () => {
         ...{ position: 1, goals: 1, penaltyGoals: 0, matches: 1, wins: 1 },
       },
     ])
-    expect(others).toEqual({ assists: [], penalties: [], ownGoals: [] })
+    expect(others).toEqual({
+      ...{ assists: [], penalties: [], ownGoals: [] },
+      championPhotoUrl: null,
+    })
+    expect(winnersIn(titles)).toEqual([
+      ["night_champion", ...[scorer, ...mates].map((id) => [id, 1])],
+      ["top_scorer", [scorer, 1]],
+      ["rising_elo", [scorer, 16]],
+    ])
     expect(
       champions.map(({ teamId, players }) => [
         teamId,
@@ -114,12 +136,76 @@ describe("the ranking of the day (UC-23)", () => {
     await night.play(teamIds)
     await night.closeSession()
 
-    const { champions, ...lists } = rankingIn(await read())
+    const { champions, titles, ...lists } = rankingIn(await read())
 
     expect(champions.map(({ teamId }) => teamId)).toEqual(teamIds)
     expect(lists).toEqual({
       ...{ scorers: [], assists: [], penalties: [], ownGoals: [] },
+      championPhotoUrl: null,
     })
+    expect(titles.map(({ type }) => type)).toEqual(["night_champion"])
+    expect(titles[0]?.winners).toHaveLength(6)
+  })
+
+  it("charges each goalkeeper only what went in while in the goal, in a match with a pause (RN-225)", async () => {
+    const match = await RunningMatch.start(night)
+    const [keeper = ""] = match.keepers
+    const spare = night.register("Spare", { position: "goalkeeper" })
+    night.answered(spare, "confirmed")
+    let goals = 0
+    /** The clock of the server is ahead of the played time by the pause. */
+    const goalAt = async (team: number, playedS: number, pausedS = 0) => {
+      vi.setSystemTime(at(playedS + pausedS))
+      const id = eventIdOf(10 + ++goals)
+      const { status } = await match.score(match.player(team), id, { playedS })
+      expect(status).toBe(200)
+    }
+    await goalAt(0, 50)
+    await goalAt(0, 55)
+    await goalAt(1, 60)
+    vi.setSystemTime(at(100))
+    const pause = { clientEventId: PAUSE, playedS: 100 }
+    await match.send("ana", "POST", "/pause", pause)
+    vi.setSystemTime(at(400))
+    const end = { ...pause, pausedForS: 300 }
+    expect((await match.send("ana", "POST", "/resume", end)).status).toBe(200)
+    vi.setSystemTime(at(420))
+    const change = { playedS: 120, outPlayerId: keeper }
+    await match.changeGoalkeeper(spare, CHANGE, change)
+    await goalAt(1, 150, 300)
+    await goalAt(1, 160, 300)
+    vi.setSystemTime(at(500))
+    await match.finish()
+    await night.closeSession()
+
+    const { titles } = rankingIn(await read())
+
+    expect(winnersIn(titles)).toContainEqual(["best_goalkeeper", [keeper, 1]])
+    expect(winnersIn(titles)).toContainEqual([
+      ...["top_scorer", [match.player(1), 3]],
+    ])
+  })
+
+  it("has the address of the photo of the champion, which changes with it and hides the key (RN-242)", async () => {
+    await closedNight()
+    const urlWith = async (championPhotoKey: string) => {
+      const { tables } = night.store
+      tables.sessions = tables.sessions.map((session) => ({
+        ...{ ...session, championPhotoKey },
+      }))
+      return rankingIn(await read()).championPhotoUrl
+    }
+
+    const first = await urlWith("first.webp")
+
+    expect(first).toMatch(
+      new RegExp(
+        `^https://api\\.test/groups/racha/sessions/${TONIGHT}/champion-photo\\?v=[\\w-]{16}$`
+      )
+    )
+    expect(first).not.toContain("first")
+    expect(await urlWith("first.webp")).toBe(first)
+    expect(await urlWith("second.webp")).not.toBe(first)
   })
 
   it("counts the goal and ignores the assist of who has no stay after an undone substitution", async () => {

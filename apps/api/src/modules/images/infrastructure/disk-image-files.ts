@@ -3,7 +3,7 @@ import path from "node:path"
 import type { ImageFiles } from "../application/ports/image-files.js"
 
 export class DiskImageFiles implements ImageFiles {
-  constructor(private readonly directory: string) {}
+  constructor(protected readonly directory: string) {}
 
   async write(key: string, content: Uint8Array): Promise<void> {
     await mkdir(this.directory, { recursive: true })
@@ -23,11 +23,11 @@ export class DiskImageFiles implements ImageFiles {
     await rm(this.pathOf(key), { force: true })
   }
 
-  private pathOf(key: string): string {
+  protected pathOf(key: string): string {
     return path.join(this.directory, key)
   }
 }
 
-function isMissingFile(error: unknown): boolean {
+export function isMissingFile(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT"
 }

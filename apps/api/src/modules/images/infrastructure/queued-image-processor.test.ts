@@ -4,6 +4,7 @@ import {
   InvalidImageError,
 } from "../../../kernel/image-errors.js"
 import type { ImageProcessor } from "../application/ports/image-processor.js"
+import { ImageQueue } from "./image-queue.js"
 import { QueuedImageProcessor } from "./queued-image-processor.js"
 
 const image = (id: number) => new Uint8Array([id])
@@ -38,7 +39,7 @@ const flush = () => new Promise((resolve) => setImmediate(resolve))
 describe("QueuedImageProcessor", () => {
   it("processes one image at a time, in order", async () => {
     const processor = new ManualProcessor()
-    const queue = new QueuedImageProcessor(processor, 3)
+    const queue = new QueuedImageProcessor(processor, new ImageQueue(3))
     const all = Promise.all([1, 2, 3].map((id) => queue.process(image(id))))
     await flush()
 
@@ -52,7 +53,7 @@ describe("QueuedImageProcessor", () => {
 
   it("refuses what does not fit and keeps what is already in", async () => {
     const processor = new ManualProcessor()
-    const queue = new QueuedImageProcessor(processor, 2)
+    const queue = new QueuedImageProcessor(processor, new ImageQueue(2))
     const all = Promise.all([1, 2].map((id) => queue.process(image(id))))
 
     await expect(queue.process(image(3))).rejects.toBeInstanceOf(
@@ -67,7 +68,7 @@ describe("QueuedImageProcessor", () => {
 
   it("moves on after an invalid image and frees its place", async () => {
     const processor = new ManualProcessor()
-    const queue = new QueuedImageProcessor(processor, 1)
+    const queue = new QueuedImageProcessor(processor, new ImageQueue(1))
     const refused = expect(queue.process(image(1))).rejects.toBeInstanceOf(
       InvalidImageError
     )
@@ -79,5 +80,23 @@ describe("QueuedImageProcessor", () => {
     await flush()
     await processor.finish()
     await expect(next).resolves.toEqual(image(0))
+  })
+
+  it("shares the turn and the limit between the processors of the same queue", async () => {
+    const [squares, photos] = [new ManualProcessor(), new ManualProcessor()]
+    const queue = new ImageQueue(2)
+    const square = new QueuedImageProcessor(squares, queue)
+    const photo = new QueuedImageProcessor(photos, queue)
+    const all = Promise.all([square.process(image(1)), photo.process(image(2))])
+
+    await expect(photo.process(image(3))).rejects.toBeInstanceOf(
+      ImageQueueFullError
+    )
+    await flush()
+    expect([squares.started, photos.started]).toEqual([[1], []])
+    await squares.finish()
+    expect(photos.started).toEqual([2])
+    await photos.finish()
+    await all
   })
 })

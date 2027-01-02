@@ -1,0 +1,2 @@
+ALTER TABLE "game_session" ADD COLUMN "champion_photo_key" text;--> statement-breakpoint
+ALTER TABLE "game_session" ADD CONSTRAINT "game_session_champion_photo_closed" CHECK ("game_session"."champion_photo_key" is null or "game_session"."status" = 'closed');

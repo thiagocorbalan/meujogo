@@ -12,6 +12,7 @@ const TAB_IDS = Object.keys(TAB_PATHS) as TabId[]
 
 /** The screens outside the path of the tab that owns them. */
 const PUSHED_SCREENS = new Map<string, TabId>([
+  ["/hall-of-fame", "ranking"],
   ["/rules", "group"],
   ["/seasons", "ranking"],
   ["/sessions", "game"],

@@ -52,7 +52,7 @@ export function refusal(status: number, code: string, message: string) {
   return Response.json({ code, message }, { status })
 }
 
-export function renderInGroup(page: ReactNode, role: GroupRole) {
+export function renderInGroup(page: ReactNode, role: GroupRole, options: { retryDelay?: number } = {}) {
   // Sonner reads the system theme.
   window.matchMedia ??= vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as never
   const { queryClient } = renderSignedIn(
@@ -62,7 +62,7 @@ export function renderInGroup(page: ReactNode, role: GroupRole) {
       </OfAccount>
       <Toaster />
     </>,
-    { role }
+    { role, ...options }
   )
   return queryClient
 }

@@ -1,26 +1,33 @@
 import {
   championPlayers,
+  nightTitles,
+  playedSeconds,
   playerStats,
   rankScorers,
   scoreOf,
+  type ClockPause,
   type MatchEvent,
+  type NightTitle,
   type PlayedMatch,
   type PlayerStats,
 } from "@meujogo/engines"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { ReadSnapshot } from "../../../kernel/read-snapshot.js"
+import { requireClosed } from "../domain/closing.js"
 import type { MatchSummary } from "../domain/match.js"
-import { SessionNotClosedError } from "../domain/session-errors.js"
+import type { SessionConfig } from "../domain/session.js"
 import type { RosterPlayer, RosterReader } from "./ports/attendance-roster.js"
+import type { ChampionPhotoReader } from "./ports/champion-photo-store.js"
 import type {
   DayRankingReader,
+  PreviousMatch,
   SessionStay,
 } from "./ports/day-ranking-reader.js"
 import type { MatchReader } from "./ports/match-store.js"
 import type { SessionFinder } from "./ports/session-finder.js"
 import type { SessionResultReader } from "./ports/session-result-store.js"
 import type { SessionRef } from "./session-ref.js"
-import { championIdsOf } from "./session-result.js"
+import { championIdsOf, type SavedResult } from "./session-result.js"
 
 interface RankedPlayer extends Pick<PlayerStats, "matches" | "wins"> {
   readonly player: RosterPlayer
@@ -31,6 +38,14 @@ interface RankedPlayer extends Pick<PlayerStats, "matches" | "wins"> {
 interface ChampionTeam {
   readonly teamId: string
   readonly players: readonly RosterPlayer[]
+}
+
+interface DayTitle extends Pick<NightTitle, "type"> {
+  /** By name. */
+  readonly winners: readonly {
+    readonly player: RosterPlayer
+    readonly value: number
+  }[]
 }
 
 export interface DayRankingView {
@@ -48,14 +63,22 @@ export interface DayRankingView {
     readonly ownGoals: number
   }[]
   readonly champions: readonly ChampionTeam[]
+  readonly titles: readonly DayTitle[]
+  readonly championPhotoKey: string | null
 }
 
 interface Night {
+  readonly goalkeeperMode: SessionConfig["goalkeeperMode"]
   readonly championIds: readonly string[]
+  readonly eloChanges: SavedResult["elo"]
+  readonly championPhotoKey: string | null
   readonly matches: readonly MatchSummary[]
   readonly stays: readonly SessionStay[]
-  /** By the id of the match. */
+  /** By the id of the match, as the events. */
+  readonly pauses: ReadonlyMap<string, readonly ClockPause[]>
   readonly events: ReadonlyMap<string, readonly MatchEvent[]>
+  /** The last one first. */
+  readonly previousNights: readonly (readonly PreviousMatch[])[]
   /** By name, which is the order of who ties. */
   readonly players: readonly RosterPlayer[]
 }
@@ -70,7 +93,7 @@ interface PlayedNight {
   readonly stays: readonly SessionStay[]
 }
 
-/** What each player did in a closed session. The champions are the saved ones. */
+/** What each player did in a closed session. The champions and the ELO are the saved ones. */
 export class GetDayRanking {
   constructor(
     private readonly snapshot: ReadSnapshot,
@@ -78,7 +101,8 @@ export class GetDayRanking {
     private readonly results: SessionResultReader,
     private readonly matches: Pick<MatchReader, "listMatches">,
     private readonly ranking: DayRankingReader,
-    private readonly rosters: RosterReader
+    private readonly rosters: RosterReader,
+    private readonly photos: ChampionPhotoReader
   ) {}
 
   async execute(ref: SessionRef): Promise<DayRankingView> {
@@ -88,14 +112,19 @@ export class GetDayRanking {
   private async read(ref: SessionRef): Promise<Night> {
     const session = await this.sessions.find(ref)
     if (!session) throw new NotFoundError()
-    if (session.status !== "closed") throw new SessionNotClosedError()
+    requireClosed(session)
     const saved = await this.results.findResult(ref)
     if (!saved) throw new Error("Closed session without a result")
     return {
+      goalkeeperMode: session.config.goalkeeperMode,
       championIds: championIdsOf(saved.standings),
+      eloChanges: saved.elo,
+      championPhotoKey: await this.photos.findPhotoKey(ref),
       matches: await this.matches.listMatches(ref),
       stays: await this.ranking.listSessionStays(ref),
+      pauses: await this.ranking.listSessionPauses(ref),
       events: await this.ranking.listSessionEvents(ref),
+      previousNights: await this.ranking.listPreviousNights(ref),
       players: (await this.rosters.read(ref)).players,
     }
   }
@@ -129,26 +158,60 @@ function describeNight(night: Night): DayRankingView {
       .map(({ player, stats }) => ({ player, ownGoals: stats.ownGoals }))
       .toSorted((one, other) => other.ownGoals - one.ownGoals),
     champions: championTeamsOf(night),
+    titles: titlesOf(night, [...stats.values()]),
+    championPhotoKey: night.championPhotoKey,
   }
 }
 
-function playedMatchesOf({ matches, stays, events }: Night): PlayedMatch[] {
-  return matches.map(({ id, teamAId, teamBId }) => {
-    const teams = { teamAId, teamBId }
-    const ownEvents = events.get(id) ?? []
-    const ownStays = stays.filter(({ matchId }) => matchId === id)
-    const { a, b } = scoreOf(ownEvents, teams)
-    return {
-      ...{ id, ...teams, goalsA: a, goalsB: b },
-      playedS: lastSecondOf(ownStays),
-      ...{ stays: ownStays, events: ownEvents },
-    }
-  })
+function playedMatchesOf({
+  matches,
+  stays,
+  pauses,
+  events,
+}: Night): PlayedMatch[] {
+  return matches.map((match) =>
+    playedMatchOf(match, {
+      stays: stays.filter(({ matchId }) => matchId === match.id),
+      pauses: pauses.get(match.id) ?? [],
+      events: events.get(match.id) ?? [],
+    })
+  )
 }
 
-/** The end of a match takes everyone off the field at its last played second. */
-function lastSecondOf(stays: readonly SessionStay[]): number {
-  return Math.max(0, ...stays.map(({ leftAtS }) => leftAtS ?? 0))
+/** The pauses only change the time on the field, which says nothing about who lost. */
+function previousMatchOf({ stays, goals, ...match }: PreviousMatch) {
+  return playedMatchOf(match, { stays, events: goals, pauses: [] })
+}
+
+function playedMatchOf(
+  {
+    id,
+    teamAId,
+    teamBId,
+    startedAt,
+    endedAt,
+  }: Omit<PreviousMatch, "stays" | "goals">,
+  {
+    stays,
+    events,
+    pauses,
+  }: Pick<PlayedMatch, "stays" | "events"> & {
+    readonly pauses: readonly ClockPause[]
+  }
+): PlayedMatch {
+  if (!endedAt) throw new Error("Closed session with a match without an end")
+  const teams = { teamAId, teamBId }
+  const { a, b } = scoreOf(events, teams)
+  const clock = {
+    startedAt: startedAt.getTime(),
+    endedAt: endedAt.getTime(),
+    pauses,
+  }
+  return {
+    ...{ id, ...teams, goalsA: a, goalsB: b },
+    playedS: playedSeconds(clock, clock.endedAt),
+    ...{ stays, events },
+  }
 }
 
 /** An assist is ranked as a goal is, so that both have the same tiebreak. */
@@ -205,5 +268,32 @@ function championTeamsOf({
       championPlayers({ championIds: [teamId], participations: stays })
     )
     return { teamId, players: players.filter(({ id }) => playerIds.has(id)) }
+  })
+}
+
+function titlesOf(
+  { previousNights, players, ...night }: Night,
+  stats: readonly PlayerStats[]
+): DayTitle[] {
+  return nightTitles({
+    ...{ goalkeeperMode: night.goalkeeperMode, stats },
+    eloChanges: night.eloChanges,
+    championPlayerIds: championPlayers({
+      ...{ championIds: night.championIds, participations: night.stays },
+    }),
+    previousNights: previousNights.map((matches) =>
+      playerStats({ matches: matches.map(previousMatchOf) })
+    ),
+  }).map(({ type, winners }) => {
+    const values = new Map(
+      winners.map(({ playerId, value }) => [playerId, value])
+    )
+    return {
+      type,
+      winners: players.flatMap((player) => {
+        const value = values.get(player.id)
+        return value === undefined ? [] : [{ player, value }]
+      }),
+    }
   })
 }

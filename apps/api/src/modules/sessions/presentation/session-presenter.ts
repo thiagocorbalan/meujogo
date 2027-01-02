@@ -7,6 +7,11 @@ import {
   type DayRanking,
   type Session as SessionResponse,
 } from "@meujogo/shared"
+import {
+  CHAMPION_PHOTO_URLS,
+  type ChampionPhoto,
+  type ChampionPhotoUrls,
+} from "../../../kernel/champion-photo-urls.js"
 import { IMAGE_STORE, type ImageStore } from "../../../kernel/image-store.js"
 import {
   DescribeSession,
@@ -23,11 +28,16 @@ import { toSessionMatch } from "./match-response.js"
 import { toPlayerResponse } from "./player-response.js"
 import { toSetupResponse } from "./setup-response.js"
 
+interface RankingReader extends Omit<ChampionPhoto, "key"> {
+  readonly userId: string
+}
+
 @Injectable()
 export class SessionPresenter {
   constructor(
     private readonly describeSession: DescribeSession,
-    @Inject(IMAGE_STORE) private readonly images: ImageStore
+    @Inject(IMAGE_STORE) private readonly images: ImageStore,
+    @Inject(CHAMPION_PHOTO_URLS) private readonly photoUrls: ChampionPhotoUrls
   ) {}
 
   /** The session with what is saved of it now, for the account of who reads. */
@@ -78,10 +88,14 @@ export class SessionPresenter {
     )
   }
 
-  presentRanking(ranking: DayRankingView, userId: string): DayRanking {
-    return dayRankingSchema.parse(
-      toDayRanking(ranking, this.playerResponseFor(userId))
-    )
+  presentRanking(
+    { championPhotoKey: key, ...ranking }: DayRankingView,
+    { userId, ...address }: RankingReader
+  ): DayRanking {
+    return dayRankingSchema.parse({
+      ...toDayRanking(ranking, this.playerResponseFor(userId)),
+      championPhotoUrl: key && this.photoUrls.urlOf({ ...address, key }),
+    })
   }
 
   private playerResponseFor(userId: string) {

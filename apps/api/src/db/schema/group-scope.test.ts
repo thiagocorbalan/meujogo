@@ -472,6 +472,7 @@ describe("session constraints", () => {
     )
     expect(namesOf(optional).sort()).toEqual([
       "canceledAt",
+      "championPhotoKey",
       "closedAt",
       "firstTeamAId",
       "firstTeamBId",

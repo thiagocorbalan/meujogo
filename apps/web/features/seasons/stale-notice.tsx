@@ -12,7 +12,7 @@ export function StaleNotice({ isRetrying, onRetry }: StaleNoticeProps) {
       <Icon path={iconPath("info")} />
       <AlertTitle>Não deu para atualizar.</AlertTitle>
       <AlertDescription className="flex flex-col items-start gap-3">
-        Estes números são da última vez que a tela carregou.
+        O que está aqui é da última vez que a tela carregou.
         <SaveButton variant="secondary" size="sm" isSaving={isRetrying} onClick={onRetry}>
           Tentar de novo
         </SaveButton>

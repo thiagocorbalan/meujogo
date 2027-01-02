@@ -1,3 +1,4 @@
+import path from "node:path"
 import { z } from "zod"
 
 function emptyAsUnset(value: unknown): unknown {
@@ -5,6 +6,9 @@ function emptyAsUnset(value: unknown): unknown {
 }
 
 const optionalText = z.preprocess(emptyAsUnset, z.string().min(1).optional())
+
+/** The folders of the env are relative to it. */
+export const API_ROOT = path.resolve(import.meta.dirname, "../..")
 
 const DEFAULT_UPLOADS_DIR = "uploads"
 
@@ -49,6 +53,7 @@ const PRODUCTION_REQUIRED = [
   "EMAIL_FROM",
   "AUTH_IP_ADDRESS_HEADERS",
   "UPLOADS_DIR",
+  "PRIVATE_UPLOADS_DIR",
 ] as const
 
 const DEVELOPMENT_ONLY = ["SMTP_HOST", "SMTP_PORT"] as const
@@ -73,6 +78,7 @@ export const envShape = z.object({
   SMTP_PORT: optionalPort,
   AUTH_IP_ADDRESS_HEADERS: headerList,
   UPLOADS_DIR: optionalText,
+  PRIVATE_UPLOADS_DIR: optionalText,
   ADMIN_ACCESS_WINDOW_SECONDS: adminAccessWindow,
 })
 
@@ -91,10 +97,27 @@ function refuseDevelopmentOnly(env: EnvInput, ctx: z.RefinementCtx): void {
   }
 }
 
+/** The public folder may be served by something else than the API, with all that is inside. */
+function requireSeparateFolders(env: EnvInput, ctx: z.RefinementCtx): void {
+  const { UPLOADS_DIR: open, PRIVATE_UPLOADS_DIR: closed } = env
+  if (!open || !closed) return
+  if (!isInside(open, closed) && !isInside(closed, open)) return
+  ctx.addIssue({
+    ...{ code: "custom", path: ["PRIVATE_UPLOADS_DIR"], message: "separate" },
+  })
+}
+
+function isInside(parent: string, child: string): boolean {
+  const [from, to] = [parent, child].map((dir) => path.resolve(API_ROOT, dir))
+  const steps = path.relative(from ?? "", to ?? "").split(path.sep)
+  return steps[0] !== ".."
+}
+
 export const envSchema = envShape
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== "production") return requireSmtpPair(env, ctx)
     refuseDevelopmentOnly(env, ctx)
+    requireSeparateFolders(env, ctx)
     for (const name of HTTPS_IN_PRODUCTION) {
       if (!env[name].startsWith("https://")) {
         ctx.addIssue({ code: "custom", path: [name], message: "https" })

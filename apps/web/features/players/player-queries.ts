@@ -21,6 +21,7 @@ import { AccountNotConfirmedError, withoutAccountChange } from "../../lib/accoun
 import { confirmAccount, isStillSignedIn, useAccountId, type ConfirmAccount } from "../access/access-query"
 import { isNotFound, markGroupUnavailable } from "../group-shell/group-queries"
 import { seasonsKey } from "../seasons/season-queries"
+import { dayRankingsKey } from "../sessions/session-keys"
 import { compareForRating } from "./player-attributes"
 import type { RatingBoard } from "./rating-board"
 
@@ -103,10 +104,11 @@ export async function countActivePlayers(queryClient: QueryClient, slug: string)
   return players.filter(({ status }) => status === "active").length
 }
 
-/** For a write that changes the players, such as the link with an account. The ranking of the season also shows them. */
+/** For a write that changes the players, such as the link with an account. The rankings also show them. */
 export function refreshPlayers(queryClient: QueryClient, slug: string): void {
   void queryClient.invalidateQueries({ queryKey: playersKey(slug) })
   void queryClient.invalidateQueries({ queryKey: seasonsKey(slug) })
+  void queryClient.invalidateQueries({ queryKey: dayRankingsKey(slug) })
 }
 
 type PlayersMutation<Input, Output> = {

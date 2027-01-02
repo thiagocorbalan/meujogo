@@ -60,6 +60,8 @@ export const gameSession = pgTable(
     firstTeamBId: uuid(),
     canceledAt: timestamp({ withTimezone: true }),
     closedAt: timestamp({ withTimezone: true }),
+    /** Of a private image. */
+    championPhotoKey: text(),
     voidedAt: timestamp({ withTimezone: true }),
     voidedBy: text().references(() => user.id, { onDelete: "set null" }),
     ...timestamps,
@@ -98,6 +100,10 @@ export const gameSession = pgTable(
     check(
       "game_session_planned_matches_min",
       sql`${table.plannedMatches} >= 1`
+    ),
+    check(
+      "game_session_champion_photo_closed",
+      sql`${table.championPhotoKey} is null or ${table.status} = 'closed'`
     ),
     check(
       "game_session_single_match",

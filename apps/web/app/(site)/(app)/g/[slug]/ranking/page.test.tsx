@@ -5,6 +5,7 @@ import { SESSION } from "../../../../../../features/group-shell/testing"
 import { startAt, useSearchParams } from "../../../../../../features/navigation/address-testing"
 import { renderInGroup, SLUG } from "../../../../../../features/players/test-support"
 import {
+  chooseSeason,
   CLOSED_ID,
   closedSeason,
   openSeason,
@@ -69,14 +70,6 @@ const names = (of: HTMLElement) => rows(of).map((row) => within(row).getAllByRol
 /** What each row has next to the position. */
 const crowns = (of: HTMLElement) => rows(of).map((row) => row.querySelector("[role=img]")?.textContent)
 const closeLink = () => screen.queryByRole("link", { name: CLOSE })
-
-async function chooseSeason(name: string) {
-  fireEvent.click(screen.getByRole("combobox", { name: "Temporada" }))
-  const option = await screen.findByRole("option", { name })
-  // Base UI ignores a click that did not start on the option.
-  fireEvent.pointerDown(option)
-  fireEvent.click(option)
-}
 
 test("shows the open season as the API ranks it, with the place of the reader", async () => {
   open()
@@ -198,4 +191,15 @@ describe("closing the season", () => {
     await closedTable()
     expect(closeLink()).toBeNull()
   })
+})
+
+test("leads any member to the champions of the season that is on the screen", async () => {
+  open()
+  await openTable()
+  const hall = () => screen.getByRole("link", { name: "Hall da Fama" }).getAttribute("href")
+  expect(hall()).toBe(`/g/${SLUG}/hall-of-fame`)
+
+  await chooseSeason("Temporada 2025")
+  await closedTable()
+  expect(hall()).toBe(`/g/${SLUG}/hall-of-fame?season=${CLOSED_ID}`)
 })

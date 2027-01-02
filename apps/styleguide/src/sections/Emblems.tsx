@@ -10,12 +10,13 @@ import legend from "@meujogo/brand/emblemas/emblema-lenda-320.webp"
 import nightChampionSmall from "@meujogo/brand/emblemas/emblema-campeao-da-noite-pequeno-96.webp"
 import topScorerSmall from "@meujogo/brand/emblemas/emblema-artilheiro-pequeno-96.webp"
 import topAssisterSmall from "@meujogo/brand/emblemas/emblema-garcom-pequeno-96.webp"
-import championCard from "@meujogo/brand/emblemas/carta-campeao-da-noite-480.webp"
-import topScorerCard from "@meujogo/brand/emblemas/carta-artilheiro-480.webp"
+import { CardCarousel } from "@meujogo/ui/components/mj/card-carousel"
+import { Emblem } from "@meujogo/ui/components/mj/emblem"
+import { TitleCard, type TitleCardProps } from "@meujogo/ui/components/mj/title-card"
 
-type Emblem = { name: string; src: string; feat: string; material: string }
+type EmblemImage = { name: string; src: string; feat: string; material: string }
 
-const NIGHT: Emblem[] = [
+const NIGHT: EmblemImage[] = [
   { name: "Campeão da noite", src: nightChampion, feat: "o 1º da sessão (RN-102)", material: "folha ouro" },
   { name: "Artilheiro da noite", src: topScorer, feat: "gols do dia (RN-104)", material: "folha rosa" },
   { name: "Garçom da noite", src: topAssister, feat: "assistências (RN-065)", material: "folha ciano" },
@@ -24,12 +25,23 @@ const NIGHT: Emblem[] = [
   { name: "ELO em alta", src: onTheRise, feat: "maior ganho de ELO da noite", material: "folha ciano" },
 ]
 
-const SEASON: Emblem[] = [
+const SEASON: EmblemImage[] = [
   { name: "Campeão da temporada", src: seasonChampion, feat: "o 1º do ranking ao fechar (UC-26)", material: "cristal dourado" },
   { name: "Lenda", src: legend, feat: "quem acumula títulos no Hall da Fama", material: "marfim e ouro" },
 ]
 
-function Caption({ e }: { e: Emblem }) {
+const CARDS: (TitleCardProps & { id: string })[] = [
+  { id: "1", title: "night_champion", value: 1, name: "Dudu", initials: "DU" },
+  { id: "2", title: "night_champion", value: 1, name: "Rafa Nogueira", initials: "RN" },
+  { id: "3", title: "top_scorer", value: 7, name: "Guga", initials: "GU" },
+  { id: "4", title: "top_assister", value: 1, name: "Wanderley Vasconcelos do Nascimento", initials: "WN" },
+  { id: "5", title: "best_goalkeeper", value: 0, name: "Bia", initials: "BI" },
+  { id: "6", title: "unbeaten", value: 5, name: "Teteu", initials: "TE" },
+  { id: "7", title: "unbeaten", value: 12, name: "Marcão", initials: "MA" },
+  { id: "8", title: "rising_elo", value: 142, name: "Jogador removido", initials: "JR" },
+]
+
+function Caption({ e }: { e: EmblemImage }) {
   return (
     <figcaption className="flex flex-col gap-0.5 text-sm">
       <span className="font-semibold text-ink">{e.name}</span>
@@ -47,7 +59,7 @@ export function Emblems() {
       title="A placa dos títulos."
       lead={
         <>
-          Cada título que um jogador ganha vira um emblema: uma placa só, com a matéria gerada no Gemini (a folha de cristal em ouro, rosa ou ciano para a noite, o cristal dourado para a temporada, o marfim com ouro para a Lenda), o número do feito em Rajdhani com o ícone pequeno em cima, o nome do título e o Jogador na ponta. A cor diz a família: ouro para título, rosa para gol e sequência, ciano para dado. A mesma placa com o rosto do jogador numa moldura redonda é a <strong className="text-ink">carta do título</strong>: o card dinâmico do dashboard e a imagem que vai para o WhatsApp. Kit em <Code>marca/emblemas/</Code>, composto por <Code>compor_emblemas.py</Code>.
+          Cada título que um jogador ganha vira um emblema: uma placa só, com a matéria gerada no Gemini (a folha de cristal em ouro, rosa ou ciano para a noite, o cristal dourado para a temporada, o marfim com ouro para a Lenda), o número do feito em Rajdhani com o ícone pequeno em cima, o nome do título e a marca na ponta. A cor diz a família: ouro para título, rosa para gol e sequência, ciano para dado. A mesma placa com o rosto do jogador numa moldura redonda é a <strong className="text-ink">carta do título</strong>: o card dinâmico do dashboard e a imagem que vai para o WhatsApp. Kit em <Code>marca/emblemas/</Code>, composto por <Code>compor_emblemas.py</Code>.
         </>
       }
     >
@@ -79,12 +91,37 @@ export function Emblems() {
 
       <Block
         title="A carta do título"
-        note="O número em cima, o rosto do jogador numa moldura redonda no meio e o ícone do título como selo na borda dela; o nome e o título embaixo. A moldura recebe a foto de perfil como está, sem recorte de fundo, por isso a carta é o card dinâmico do dashboard; a mesma carta vai para o WhatsApp e o story. O emblema não leva rosto; a carta leva."
+        note={<>O <Code>TitleCard</Code>: o número em cima, o rosto numa moldura redonda no meio, o ícone do título como selo na borda dela, o nome e o título embaixo, o escudo na ponta. Tudo em CSS, em frações da placa, de 160 a 240 px de largura. O nome comprido encolhe até a metade e depois é cortado. Sem foto, as iniciais. O leitor de tela diz o título, o jogador e o número com a unidade.</>}
+      >
+        <Demo>
+          <div className="flex flex-wrap items-end gap-4">
+            <TitleCard {...CARDS[0]} className="w-40" />
+            <TitleCard {...CARDS[2]} className="w-60" />
+          </div>
+        </Demo>
+      </Block>
+
+      <Block
+        title="Os destaques da noite em fila"
+        note={<>Uma carta por ganhador, no <Code>CardCarousel</Code>. A fila rola de lado sem levar a página; o Tab para nela uma vez e as setas rolam.</>}
+      >
+        <Demo>
+          <CardCarousel aria-label="Destaques da noite" className="-mx-5">
+            {CARDS.map(({ id, ...card }) => (
+              <TitleCard key={id} {...card} className="w-50" />
+            ))}
+          </CardCarousel>
+        </Demo>
+      </Block>
+
+      <Block
+        title="O emblema na tela"
+        note={<>O <Code>Emblem</Code>, com a mesma placa e sem rosto, para ao lado do nome de quem ganhou. Ao lado de um texto que já diz o título, <Code>label</Code> vazio o deixa decorativo.</>}
       >
         <Demo>
           <div className="flex flex-wrap items-end gap-6">
-            <img src={championCard} alt="Carta do título: Rodrigo, campeão da noite" className="h-72 w-auto" />
-            <img src={topScorerCard} alt="Carta do título: Rodrigo, artilheiro com 7 gols" className="h-72 w-auto" />
+            <Emblem title="season_champion" value={1} className="w-17" />
+            <Emblem title="season_champion" value={1} className="w-28" />
           </div>
         </Demo>
       </Block>

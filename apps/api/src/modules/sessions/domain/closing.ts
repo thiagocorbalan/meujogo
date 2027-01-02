@@ -4,6 +4,7 @@ import {
   OnlyAdminBeforeLimitError,
 } from "./match-errors.js"
 import { openMatchOf, type MatchSummary } from "./match.js"
+import { SessionNotClosedError } from "./session-errors.js"
 import { requireTransition } from "./session-status.js"
 import type { Session } from "./session.js"
 
@@ -18,4 +19,9 @@ export function requireClosable(
   if (matches.length < plannedMatches && !hasMinimumRole(role, "admin")) {
     throw new OnlyAdminBeforeLimitError()
   }
+}
+
+/** What only exists once the night is over, as the ranking and the photo of the champion. */
+export function requireClosed({ status }: Pick<Session, "status">): void {
+  if (status !== "closed") throw new SessionNotClosedError()
 }

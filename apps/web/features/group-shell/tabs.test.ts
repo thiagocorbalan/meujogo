@@ -10,6 +10,7 @@ test.each([
   [["manage", "players"], "group", false],
   [["manage", "courts", "new"], "group", false],
   [["rules"], "group", false],
+  [["hall-of-fame"], "ranking", false],
   [["seasons", "close"], "ranking", false],
   [["sessions", "33333333-3333-4333-8333-000000000001"], "game", true],
   [["sessions", "33333333-3333-4333-8333-000000000001", "draw"], "game", false],

@@ -1,4 +1,5 @@
 import { Global, Module, type INestApplication } from "@nestjs/common"
+import { ConfigService } from "@nestjs/config"
 import { APP_FILTER } from "@nestjs/core"
 import { Test } from "@nestjs/testing"
 import { ThrottlerModule } from "@nestjs/throttler"
@@ -13,6 +14,7 @@ import { FORGET_SESSION } from "./kernel/forget-session.js"
 import { AUTHORIZE_GROUP_MEMBER } from "./kernel/group-access.js"
 import { IMAGE_STORE } from "./kernel/image-store.js"
 import { LIVE_UPDATES } from "./kernel/live-updates.js"
+import { PRIVATE_IMAGE_STORE } from "./kernel/private-image-store.js"
 import { READ_SNAPSHOT } from "./kernel/read-snapshot.js"
 import {
   AFTER_COMMIT,
@@ -36,6 +38,7 @@ async function start(answer: (text: string) => unknown[][]) {
   const transactions = new DatabaseTransactions(db)
   /** Each change, after the statement that came right before it. */
   const published: unknown[] = []
+  const deletedPhotos: string[] = []
   const updates = new AfterCommitLiveUpdates(
     transactions,
     {
@@ -52,6 +55,17 @@ async function start(answer: (text: string) => unknown[][]) {
     { provide: READ_SNAPSHOT, useValue: transactions },
     { provide: AFTER_COMMIT, useValue: transactions },
     { provide: IMAGE_STORE, useValue: {} },
+    {
+      provide: PRIVATE_IMAGE_STORE,
+      useValue: {
+        listSavedBefore: async () => [],
+        delete: async (key: string) => deletedPhotos.push(key),
+      },
+    },
+    {
+      provide: ConfigService,
+      useValue: new ConfigService({ BETTER_AUTH_URL: "https://api.test" }),
+    },
     { provide: VENUE_VESTS, useValue: {} },
     { provide: AUTHORIZE_GROUP_MEMBER, useValue: {} },
     { provide: FORGET_SESSION, useValue: { execute: async () => [] } },
@@ -83,7 +97,12 @@ async function start(answer: (text: string) => unknown[][]) {
   app = moduleRef.createNestApplication({ logger: false })
   await app.listen(0, "127.0.0.1")
   const { port } = app.getHttpServer().address() as AddressInfo
-  return { url: `http://127.0.0.1:${port}/me`, queries, published }
+  return {
+    url: `http://127.0.0.1:${port}/me`,
+    queries,
+    published,
+    deletedPhotos,
+  }
 }
 
 const isSessionLock = (text: string) =>
@@ -135,6 +154,25 @@ describe("DELETE /me with the sessions of the account", () => {
     const texts = queries.map(({ text }) => text)
     expect(texts.some((text) => /^(delete|update)/.test(text))).toBe(false)
     expect(texts.at(-1)).toBe("rollback")
+  })
+
+  it("closes the group of who is alone in it, and keeps the photos of its champions (RN-238)", async () => {
+    const { url, queries, deletedPhotos } = await start((text) =>
+      text.includes(`count("other"."id")`)
+        ? [["group_1", "racha", "Racha", false, 0]]
+        : accountOfAna(text)
+    )
+
+    expect((await fetch(url, { method: "DELETE" })).status).toBe(204)
+
+    const texts = queries.map(({ text }) => text)
+    expect(texts).toContainEqual(
+      expect.stringMatching(/^update "group" set "closed_at"/)
+    )
+    expect(texts.filter((text) => text.includes("champion_photo_key"))).toEqual(
+      []
+    )
+    expect(deletedPhotos).toEqual([])
   })
 
   it("waits for the sessions with a limit, in the transaction of the deletion", async () => {

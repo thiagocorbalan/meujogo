@@ -22,6 +22,7 @@ const productionEnv = {
   EMAIL_FROM: "Meu Jogo <codigo@meujogo.app>",
   AUTH_IP_ADDRESS_HEADERS: "cf-connecting-ip",
   UPLOADS_DIR: "/var/lib/meujogo/uploads",
+  PRIVATE_UPLOADS_DIR: "/var/lib/meujogo/private",
 }
 
 function without(env: Record<string, string>, name: string) {
@@ -68,6 +69,14 @@ describe("validateEnv", () => {
       ).toThrow(/ADMIN_ACCESS_WINDOW_SECONDS/)
     }
   )
+
+  it("reads PRIVATE_UPLOADS_DIR, which development does not need", () => {
+    const read = (PRIVATE_UPLOADS_DIR: string) =>
+      validateEnv({ ...devEnv, PRIVATE_UPLOADS_DIR }).PRIVATE_UPLOADS_DIR
+
+    expect(read("/data/private")).toBe("/data/private")
+    expect(read("")).toBeUndefined()
+  })
 
   it("reads UPLOADS_DIR and falls back to the default when empty", () => {
     const read = (UPLOADS_DIR: string) =>
@@ -230,11 +239,42 @@ describe("validateEnv", () => {
     "EMAIL_FROM",
     "AUTH_IP_ADDRESS_HEADERS",
     "UPLOADS_DIR",
+    "PRIVATE_UPLOADS_DIR",
   ] as const)("fails in production without %s", (name) => {
     expect(() => validateEnv(without(productionEnv, name))).toThrow(
       new RegExp(name)
     )
   })
+
+  it.each([
+    ["/data/uploads", "/data/uploads"],
+    ["/data/uploads", "/data/uploads/private"],
+    ["/data/uploads", "/data/other/../uploads/private/"],
+    ["/data/private/uploads", "/data/private"],
+    ["uploads", "./uploads/private"],
+  ])(
+    "fails in production with the public images in %s and the private in %s",
+    (UPLOADS_DIR, PRIVATE_UPLOADS_DIR) => {
+      const folders = { UPLOADS_DIR, PRIVATE_UPLOADS_DIR }
+
+      expect(
+        messageOf(() => validateEnv({ ...productionEnv, ...folders }))
+      ).toBe("Invalid environment variables: PRIVATE_UPLOADS_DIR")
+      expect(() => validateEnv({ ...devEnv, ...folders })).not.toThrow()
+    }
+  )
+
+  it.each(["/data/uploads-private", "/data/..uploads"])(
+    "accepts the private images in %s, next to the public ones",
+    (PRIVATE_UPLOADS_DIR) => {
+      expect(() =>
+        validateEnv({
+          ...{ ...productionEnv, UPLOADS_DIR: "/data/uploads" },
+          PRIVATE_UPLOADS_DIR,
+        })
+      ).not.toThrow()
+    }
+  )
 
   it("never echoes variable values in the error", () => {
     const message = messageOf(() =>

@@ -3,6 +3,7 @@ import { APP_FILTER } from "@nestjs/core"
 import type { NestExpressApplication } from "@nestjs/platform-express"
 import { Test } from "@nestjs/testing"
 import {
+  hallOfFameSchema,
   seasonClosingPreviewSchema,
   seasonListSchema,
   seasonRankingSchema,
@@ -20,11 +21,19 @@ import {
 } from "../../kernel/domain-error.js"
 import { AUTHORIZE_GROUP_MEMBER } from "../../kernel/group-access.js"
 import { hasMinimumRole, type GroupRole } from "../../kernel/group-role.js"
+import {
+  CHAMPION_PHOTO_URLS,
+  type ChampionPhoto,
+} from "../../kernel/champion-photo-urls.js"
 import { IMAGE_STORE } from "../../kernel/image-store.js"
 import { READ_SNAPSHOT } from "../../kernel/read-snapshot.js"
 import { TRANSACTION_RUNNER } from "../../kernel/transaction-runner.js"
 import { UnexpectedErrorFilter } from "../../unexpected-error.filter.js"
 import { CloseSeason } from "./application/close-season.js"
+import {
+  GetHallOfFame,
+  type HallOfFameView,
+} from "./application/get-hall-of-fame.js"
 import {
   GetSeasonRanking,
   type SeasonRankingView,
@@ -79,6 +88,35 @@ const PREVIEW: SeasonClosingPreviewView = {
   ...{ suggestedName: "2027", blockedBy: null },
 }
 
+const SESSION_ID = "0199a0a0-0000-7000-8000-000000000003"
+const TEAM = {
+  ...{ id: "0199a0a0-0000-7000-8000-000000000004", name: "Time Azul" },
+  ...{ colorName: "Azul", colorHex: "#0000FF" },
+}
+
+const HALL: HallOfFameView = {
+  season: SEASON,
+  seasonChampions: [STANDING.player],
+  sessions: [
+    {
+      ...{ id: SESSION_ID, startsAt: new Date("2026-07-15T22:00:00Z") },
+      championPhotoKey: "secret.webp",
+      champions: [
+        {
+          team: { ...TEAM, sessionId: SESSION_ID },
+          players: [
+            STANDING.player,
+            {
+              ...{ ...STANDING.player, userId: null, avatarKey: null },
+              ...{ name: "Jogador removido", status: "inactive" },
+            },
+          ],
+        },
+      ],
+    },
+  ],
+}
+
 /** Each use case keeps what it was asked and answers, or fails with `failure`. */
 let asked: unknown[]
 let failure: Error | null
@@ -104,6 +142,13 @@ beforeAll(async () => {
     {
       provide: IMAGE_STORE,
       useValue: { urlOf: (key: string) => `https://api.test/uploads/${key}` },
+    },
+    {
+      provide: CHAMPION_PHOTO_URLS,
+      useValue: {
+        urlOf: ({ slug, sessionId }: ChampionPhoto) =>
+          `https://api.test/${slug}/${sessionId}/photo`,
+      },
     },
     {
       provide: AUTHENTICATE_REQUEST,
@@ -152,6 +197,8 @@ beforeAll(async () => {
     .useValue(answering([SEASON]))
     .overrideProvider(GetSeasonRanking)
     .useValue(answering(RANKING))
+    .overrideProvider(GetHallOfFame)
+    .useValue(answering(HALL))
     .overrideProvider(PreviewSeasonClosing)
     .useValue(answering(PREVIEW))
     .overrideProvider(CloseSeason)
@@ -184,7 +231,16 @@ async function send(
   path: string,
   { slug = "racha", body }: Sent = {}
 ) {
-  const response = await fetch(`${url}/groups/${slug}/seasons${path}`, {
+  return request(account, method, `/groups/${slug}/seasons${path}`, body)
+}
+
+async function request(
+  account: string | null,
+  method: string,
+  path: string,
+  body?: unknown
+) {
+  const response = await fetch(`${url}${path}`, {
     method,
     headers: {
       ...(account && { cookie: account }),
@@ -195,6 +251,8 @@ async function send(
   return { status: response.status, body: await response.json() }
 }
 
+const hall = (account: string | null, query = "", slug = "racha") =>
+  request(account, "GET", `/groups/${slug}/hall-of-fame${query}`)
 const list = (account: string | null, sent?: Sent) =>
   send(account, "GET", "", sent)
 const rank = (account: string | null, sent?: Sent) =>
@@ -270,6 +328,64 @@ describe("answers", () => {
     expect(asked).toEqual([
       { groupId: "id-of-racha", seasonId: SEASON_ID, nextName: "Verão" },
     ])
+  })
+})
+
+describe("the Hall of Fame (UC-24)", () => {
+  it("answers the champions, with who was removed by that name and without a photo (RN-235)", async () => {
+    const { status, body } = await hall("pedro")
+
+    expect(status).toBe(200)
+    expect(hallOfFameSchema.parse(body)).toEqual(body)
+    expect(body).toMatchObject({
+      season: { id: SEASON_ID },
+      seasonChampions: [{ player: { id: PLAYER_ID, isMe: true }, value: 1 }],
+      sessions: [
+        {
+          ...{ id: SESSION_ID, startsAt: "2026-07-15T22:00:00.000Z" },
+          championPhotoUrl: `https://api.test/racha/${SESSION_ID}/photo`,
+          champions: [
+            {
+              team: TEAM,
+              players: [
+                { name: "Pedro" },
+                { name: "Jogador removido", avatarUrl: null, isMe: false },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    expect(JSON.stringify(body)).not.toContain("secret")
+  })
+
+  it("asks for the season of the address, or for none", async () => {
+    await hall("pedro")
+    await hall("pedro", `?season=${SEASON_ID}`)
+
+    expect(asked).toEqual([
+      { groupId: "id-of-racha", seasonId: undefined },
+      { groupId: "id-of-racha", seasonId: SEASON_ID },
+    ])
+  })
+
+  it.each([
+    [null, "racha", "", 401],
+    ["stranger", "racha", "", 404],
+    ["pedro", "other", "", 404],
+    ["pedro", "racha", "?season=2026", 400],
+  ])(
+    "answers %s in %s, asking for %j, with %i",
+    async (account, slug, query, status) => {
+      expect((await hall(account, query, slug)).status).toBe(status)
+      expect(asked).toEqual([])
+    }
+  )
+
+  it("answers 404 to a season that is not of the group", async () => {
+    failure = new NotFoundError()
+
+    expect((await hall("pedro", `?season=${SEASON_ID}`)).status).toBe(404)
   })
 })
 

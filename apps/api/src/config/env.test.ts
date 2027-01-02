@@ -69,6 +69,14 @@ describe("validateEnv", () => {
     }
   )
 
+  it("reads PRIVATE_UPLOADS_DIR, which nobody has to set", () => {
+    const read = (PRIVATE_UPLOADS_DIR: string) =>
+      validateEnv({ ...devEnv, PRIVATE_UPLOADS_DIR }).PRIVATE_UPLOADS_DIR
+
+    expect(read("/data/private")).toBe("/data/private")
+    expect(read("")).toBeUndefined()
+  })
+
   it("reads UPLOADS_DIR and falls back to the default when empty", () => {
     const read = (UPLOADS_DIR: string) =>
       validateEnv({ ...devEnv, UPLOADS_DIR }).UPLOADS_DIR

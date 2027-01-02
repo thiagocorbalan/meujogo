@@ -73,6 +73,7 @@ export const envShape = z.object({
   SMTP_PORT: optionalPort,
   AUTH_IP_ADDRESS_HEADERS: headerList,
   UPLOADS_DIR: optionalText,
+  PRIVATE_UPLOADS_DIR: optionalText,
   ADMIN_ACCESS_WINDOW_SECONDS: adminAccessWindow,
 })
 

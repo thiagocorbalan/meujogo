@@ -6,7 +6,7 @@ import { Spinner } from "@meujogo/ui/components/ui/spinner"
 import { iconPath } from "@meujogo/ui/icons"
 import { Changeover } from "./changeover"
 import type { TimedNextMatch } from "./next-match-queries"
-import { resultText } from "./next-match-texts"
+import { playedText, resultText } from "./next-match-texts"
 
 type NextMatchHeroProps = {
   session: Session
@@ -58,7 +58,7 @@ export function NextMatchHero({ session, next, blockedReason, isStarting, isBusy
 export function LastMatchHero({ session, action }: { session: Session; action: ReactNode }) {
   return (
     <Hero action={action}>
-      <MatchCount value={session.matches.length} total={session.plannedMatches} label="partidas jogadas" />
+      <MatchCount value={session.matches.length} total={session.plannedMatches} label={playedText(session.plannedMatches)} />
       <LastResult session={session} />
     </Hero>
   )

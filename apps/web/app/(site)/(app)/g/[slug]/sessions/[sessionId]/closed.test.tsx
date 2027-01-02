@@ -47,7 +47,7 @@ test("any member who opens a closed session sees how it ended, as it was saved",
   expect(champion()?.textContent).toBe("Campeão" + "Time Preto" + "3pontos")
   const [, first] = within(screen.getByRole("table", { name: "Classificação" })).getAllByRole("row")
   expect(first?.textContent).toContain("Preto")
-  expect(listed("Partidas")).toHaveLength(1)
+  expect(listed("Partida")).toHaveLength(1)
   expect(listed("Variação de ELO").map((text) => text?.match(/De \d{4} para \d{4}/)?.[0])).toEqual([
     "De 1200 para 1214",
     "De 1210 para 1202",

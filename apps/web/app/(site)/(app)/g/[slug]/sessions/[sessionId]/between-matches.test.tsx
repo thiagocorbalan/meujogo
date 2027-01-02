@@ -48,7 +48,7 @@ async function open(role: GroupRole, next: NextMatch = nextMatchOf(), fields: Pa
     [NEXT]: () => Response.json(next),
   })
   renderInGroup(<Page />, role)
-  await screen.findByRole("heading", { name: "Partidas" })
+  await screen.findByRole("heading", { name: /^Partidas?$/ })
   return api
 }
 
@@ -82,7 +82,7 @@ test("the player only sees what comes next", async () => {
 test("after the last match nothing comes next", async () => {
   const api = await open("admin", nextMatchOf(), { plannedMatches: 1 })
 
-  expect(hero()).toContain("1 de 1partidas jogadas")
+  expect(hero()).toContain("1 de 1partida jogada")
   expect(prepare()).toBeNull()
   expect(api.reads().some(({ route }) => route === NEXT)).toBe(false)
 })

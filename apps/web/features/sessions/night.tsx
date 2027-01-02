@@ -24,7 +24,7 @@ export function NightMatches({ slug, role, id, teams, matches, plannedMatches, o
   const toCome = Math.max(0, plannedMatches - matches.length)
   const canOpen = (match: SessionMatch) => isAdminRole(role) && match.status === "finished" && match.id !== openMatchId
   return (
-    <ListGroup title="Partidas">
+    <ListGroup title={matches.length + toCome === 1 ? "Partida" : "Partidas"}>
       {matches.map((match) => (
         <MatchRow
           key={match.id}

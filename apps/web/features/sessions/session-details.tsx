@@ -34,10 +34,10 @@ export function SessionDetails({ session, isCollapsed = false }: SessionDetailsP
 }
 
 /** What the game copied from the settings of the group, which may have changed since. */
-function CopiedSettings({ session: { plannedMatches, config } }: { session: Session }) {
-  const numberRow = (field: NumberSetting, label = NUMBER_LABELS[field].label) => (
+function CopiedSettings({ session: { matchFormat, plannedMatches, config } }: { session: Session }) {
+  const numberRow = (field: NumberSetting, label = NUMBER_LABELS[field].label, value = config[field]) => (
     <DetailRow label={label} isNumber>
-      {config[field]}
+      {value}
       {NUMBER_LABELS[field].unit}
     </DetailRow>
   )
@@ -48,7 +48,7 @@ function CopiedSettings({ session: { plannedMatches, config } }: { session: Sess
         {plannedMatches}
       </DetailRow>
       {numberRow("sessionDurationMin")}
-      {numberRow("matchDurationMin")}
+      {numberRow("matchDurationMin", undefined, matchFormat === "single" ? config.sessionDurationMin : undefined)}
       {config.changeoverEnabled ? (
         numberRow("changeoverMin", SETTING_LABELS.changeover)
       ) : (

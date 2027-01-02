@@ -64,6 +64,11 @@ export function resultText({ number, score }: SessionMatch, [home, away]: readon
   return `Partida ${String(number)}: ${home.colorName} ${String(score.a)} × ${String(score.b)} ${away.colorName}`
 }
 
+/** Under "1 de 1" */
+export function playedText(plannedMatches: number): string {
+  return plannedMatches === 1 ? "partida jogada" : "partidas jogadas"
+}
+
 export function matchupText({ teamA, teamB }: { teamA: TeamIdentity; teamB: TeamIdentity }): string {
   return `${teamA.colorName} × ${teamB.colorName}`
 }

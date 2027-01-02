@@ -3,7 +3,7 @@ import {
   nightTitles,
   playedSeconds,
   playerStats,
-  rankScorers,
+  rankByCount,
   scoreOf,
   type ClockPause,
   type MatchEvent,
@@ -88,11 +88,6 @@ interface PlayerNight {
   readonly stats: PlayerStats
 }
 
-interface PlayedNight {
-  readonly matches: readonly PlayedMatch[]
-  readonly stays: readonly SessionStay[]
-}
-
 /** What each player did in a closed session. The champions and the ELO are the saved ones. */
 export class GetDayRanking {
   constructor(
@@ -131,7 +126,7 @@ export class GetDayRanking {
 }
 
 function describeNight(night: Night): DayRankingView {
-  const { players, stays } = night
+  const { players } = night
   const matches = playedMatchesOf(night)
   const stats = new Map(
     playerStats({ matches }).map((one) => [one.playerId, one])
@@ -140,18 +135,18 @@ function describeNight(night: Night): DayRankingView {
     const own = stats.get(player.id)
     return own ? [{ player, stats: own }] : []
   })
-  const rankBy = (key: "goals" | "assists") =>
-    rankPlayers(nights, key, { matches, stays })
+  const rows = nights.map(({ player, stats }) => ({ ...stats, player }))
   return {
-    scorers: rankBy("goals").map(({ stats, ...ranked }) => ({
-      ...ranked,
-      goals: stats.goals,
-      penaltyGoals: stats.penaltyGoals,
-    })),
-    assists: rankBy("assists").map(({ stats, ...ranked }) => ({
-      ...ranked,
-      assists: stats.assists,
-    })),
+    scorers: rankByCount("goals", rows).map(
+      ({ player, position, matches, wins, goals, penaltyGoals }) => ({
+        ...{ player, position, matches, wins, goals, penaltyGoals },
+      })
+    ),
+    assists: rankByCount("assists", rows).map(
+      ({ player, position, matches, wins, assists }) => ({
+        ...{ player, position, matches, wins, assists },
+      })
+    ),
     penalties: penaltiesOf(nights),
     ownGoals: nights
       .filter(({ stats }) => stats.ownGoals > 0)
@@ -212,31 +207,6 @@ function playedMatchOf(
     playedS: playedSeconds(clock, clock.endedAt),
     ...{ stays, events },
   }
-}
-
-/** An assist is ranked as a goal is, so that both have the same tiebreak. */
-function rankPlayers(
-  nights: readonly PlayerNight[],
-  key: "goals" | "assists",
-  { matches, stays }: PlayedNight
-): (RankedPlayer & PlayerNight)[] {
-  const goals = nights.flatMap(({ stats: { playerId, [key]: count } }) =>
-    Array.from({ length: count }, () => ({
-      ...{ playerId, isOwnGoal: false, isVoided: false },
-    }))
-  )
-  const standings = rankScorers({ matches, participations: stays, goals })
-  const positions = new Map(
-    standings.map(({ playerId, position }) => [playerId, position])
-  )
-  return nights
-    .flatMap(({ player, stats }) => {
-      const position = positions.get(player.id)
-      if (position === undefined) return []
-      const { matches, wins } = stats
-      return [{ player, position, matches, wins, stats }]
-    })
-    .toSorted((one, other) => one.position - other.position)
 }
 
 function penaltiesOf(

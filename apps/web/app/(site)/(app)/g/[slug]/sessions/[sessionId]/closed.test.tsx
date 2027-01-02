@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { SESSION } from "../../../../../../../features/group-shell/testing"
 import { startAt, useSearchParams } from "../../../../../../../features/navigation/address-testing"
 import { refusal, renderInGroup, SLUG } from "../../../../../../../features/players/test-support"
-import { champion, closed, CLOSING_ROUTES, result, stubClosing } from "../../../../../../../features/sessions/closing-test-support"
+import { champion, closed, CLOSING_ROUTES, isRevealed, result, stubClosing } from "../../../../../../../features/sessions/closing-test-support"
 import { rankingOf, scorerOf } from "../../../../../../../features/sessions/day-ranking-testing"
 import { ana, black, red } from "../../../../../../../features/sessions/next-match-test-support"
-import { sessionsKey } from "../../../../../../../features/sessions/session-queries"
+import { sessionsKey } from "../../../../../../../features/sessions/session-keys"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -67,6 +67,7 @@ test("any member who opens a closed session sees how it ended, as it was saved, 
   expect(screen.getAllByRole("heading", { level: 1 }).map(({ textContent }) => textContent)).toEqual(["Sessão de terça"])
   expect(screen.getByText("10/11 · Arena Vila Madalena")).toBeDefined()
   expect(champion()?.textContent).toBe("Campeão" + "Time Preto" + "3pontos")
+  expect(isRevealed()).toBe(false)
   const [, first] = within(screen.getByRole("table", { name: "Classificação" })).getAllByRole("row")
   expect(first?.textContent).toContain("Preto")
   expect(sections()).toEqual(["Classificação", "Artilharia", "Campeões", "Variação de ELO", "Configuração do jogo"])

@@ -23,7 +23,7 @@ import { CanceledNotice } from "./canceled-notice"
 import { CloseSession } from "./close-session"
 import { useTitleFocusWhenOver } from "./closed-game"
 import { championsText } from "./closing-texts"
-import { DayRanking } from "./day-ranking"
+import { DayRankingView } from "./day-ranking-view"
 import { DrawnGame } from "./drawn-game"
 import { DrawnActions } from "./drawn-actions"
 import { GameHero } from "./game-hero"
@@ -50,13 +50,26 @@ export function SessionScreen() {
   ) : null
 }
 
-type SessionTopProps = ComponentProps<typeof NightPanel> & { championRef: RefObject<HTMLElement | null> }
+type SessionTopProps = ComponentProps<typeof NightPanel> & {
+  championRef: RefObject<HTMLElement | null>
+  hasClosedNow: boolean
+}
 
-function SessionTop({ championRef, ...props }: SessionTopProps) {
+function SessionTop({ championRef, hasClosedNow, ...props }: SessionTopProps) {
   const { slug, role, session, accountId } = props
   const result = resultOf(session)
   if (result) {
-    return <DayRanking slug={slug} role={role} accountId={accountId} session={session} result={result} championRef={championRef} />
+    return (
+      <DayRankingView
+        slug={slug}
+        role={role}
+        accountId={accountId}
+        session={session}
+        result={result}
+        championRef={championRef}
+        isNew={hasClosedNow}
+      />
+    )
   }
   if (isUpcoming(session.status)) return <WhenAndWhere session={session} />
   if (session.status === "in_progress") return <NightPanel {...props} />
@@ -93,7 +106,7 @@ function Game({ group, id, accountId }: GameProps) {
           </p>
         ) : null}
         {session.status === "canceled" ? <CanceledNotice ref={canceledRef} /> : null}
-        <SessionTop slug={slug} role={role} session={session} accountId={accountId} isUnsavedRef={isUnsavedRef} championRef={championRef} />
+        <SessionTop slug={slug} role={role} session={session} accountId={accountId} isUnsavedRef={isUnsavedRef} championRef={championRef} hasClosedNow={hasClosedNow} />
         {isOperatorRole(role) ? (
           <CloseSession key={`close ${accountId}`} slug={slug} session={session} role={role} accountId={accountId} closingBlock={closingBlock} outcomeRef={championRef} />
         ) : null}

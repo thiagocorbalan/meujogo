@@ -43,8 +43,6 @@ export const timedSessionSchema = {
   },
 }
 
-export { sessionsKey }
-
 export const sessionsPath = (slug: string) => `/groups/${slug}/sessions`
 export const sessionPathOf = (slug: string, id: string) => `${sessionsPath(slug)}/${id}`
 const sessionDetailKey = (slug: string, id: string) => [...sessionsKey(slug), "detail", id] as const

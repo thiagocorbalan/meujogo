@@ -13,6 +13,11 @@ export function changedKeys(place: LivePlace, { changes, matchId }: LiveUpdate):
   return changes.flatMap((subject) => keysOf(place, subject, matchId))
 }
 
+/** Whether a match may have ended otherwise. Who defends a goal in the next one is told with the teams, and is not that. */
+export function canChangeResult({ changes }: LiveUpdate): boolean {
+  return changes.includes("match") && !changes.includes("teams")
+}
+
 /** Everything that the updates can change, for when some of them may have been missed. */
 export function allKeys(place: LivePlace): QueryKey[] {
   return changedKeys(place, { changes: ["session", "match"] })

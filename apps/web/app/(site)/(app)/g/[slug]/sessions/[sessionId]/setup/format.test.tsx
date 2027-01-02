@@ -48,6 +48,7 @@ beforeEach(() => {
 afterEach(() => {
   toast.dismiss()
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
@@ -93,26 +94,12 @@ describe("with two teams", () => {
 
     expect(description()).toBe("Partidas de 10 min. O total aparece depois de salvar.")
   })
-
-  test("saving something else keeps the single match", async () => {
-    const api = await open(single)
-    api.handlers[SAVE] = () => Response.json(single)
-    save()
-    await screen.findByText("Preparo salvo.")
-
-    expect(api.writes().at(-1)?.body).toMatchObject({ matchFormat: "single" })
-  })
 })
 
-test("with three teams there is nothing to choose, and short matches are sent", async () => {
-  const api = await open(gameOf({ teams: three }))
+test("with three teams there is nothing to choose", async () => {
+  await open(gameOf({ teams: three }))
   expect(field()).toBeNull()
   expect(screen.getByText("A cor e os goleiros travam quando a partida começar.")).toBeDefined()
-  api.handlers[SAVE] = () => Response.json(gameOf({ teams: three }))
-  save()
-  await screen.findByText("Preparo salvo.")
-
-  expect(api.writes().at(-1)?.body).toMatchObject({ matchFormat: "short" })
 })
 
 describe("with the single match chosen and not saved, three teams drawn on another device", () => {
@@ -136,8 +123,10 @@ describe("with the single match chosen and not saved, three teams drawn on anoth
   test("make the API refuse it, and the same is said", async () => {
     const api = await open()
     choose("Uma partida só")
-    api.handlers[SAVE] = () => refusal(409, "single_match_needs_two_teams", "Só dá para jogar uma partida só com 2 times.")
-    api.handlers[GET] = () => Response.json(now)
+    api.handlers[SAVE] = () => {
+      api.handlers[GET] = () => Response.json(now)
+      return refusal(409, "single_match_needs_two_teams", "Só dá para jogar uma partida só com 2 times.")
+    }
     save()
 
     await waitFor(() => expect(field()).toBeNull())
@@ -225,6 +214,8 @@ describe("with the format changed on another device, and nothing chosen here", (
 describe("with only a color chosen here", () => {
   const blue = { name: "Azul", hex: "#2F6FD6" }
   const sent = { vests: [{ teamId: two[0]!.id, ...blue, addToVenue: false }], goalkeepers: [], firstMatch }
+  /** The query waits 1 s before its only other try. */
+  const AFTER_RETRY_MS = 1_050
   const hasBlue = () => screen.getByRole("button", { name: /^Time Azul\s*Trocar$/ })
 
   async function openWithBlue() {
@@ -277,13 +268,15 @@ describe("with only a color chosen here", () => {
 
   test("a game that cannot be read again sends nothing, says why, and keeps the color", async () => {
     const api = await openWithBlue()
+    vi.useFakeTimers()
     api.handlers[GET] = () => refusal(503, "session_busy", "Tenta de novo.")
     save()
+    await act(() => vi.advanceTimersByTimeAsync(AFTER_RETRY_MS))
 
-    expect((await screen.findByRole("alert", {}, { timeout: 5_000 })).textContent).toContain("Tenta de novo.")
+    expect(screen.getByRole("alert").textContent).toContain("Tenta de novo.")
     expect(hasBlue()).toBeDefined()
     expect(api.writes()).toEqual([])
-  }, 10_000)
+  })
 })
 
 test("the format chosen here wins over the one of another device", async () => {

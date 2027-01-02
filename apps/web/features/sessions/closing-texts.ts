@@ -1,7 +1,6 @@
 import type { TeamIdentity } from "@meujogo/shared"
 import { AccountChangedError, AccountNotConfirmedError } from "../../lib/account-errors"
-import { codeOf } from "../../lib/api-client"
-import { mayHaveClosed } from "./closing-doubt"
+import { mayHaveClosed, wasBusy } from "../../lib/closing-doubt"
 
 const LIST = new Intl.ListFormat("pt-BR", { type: "conjunction" })
 
@@ -30,7 +29,7 @@ export function unratedTitle(count: number): string {
 export function closingFailureText(error: Error, { isInDoubt }: { isInDoubt: boolean }): string | null {
   if (error instanceof AccountChangedError) return null
   if (mayHaveClosed(error)) return MAYBE_CLOSED
-  const wasNotTried = error instanceof AccountNotConfirmedError || codeOf(error) === "session_busy"
+  const wasNotTried = error instanceof AccountNotConfirmedError || wasBusy(error)
   if (!wasNotTried) return null
   // Says nothing about the try before it.
   return isInDoubt ? MAYBE_CLOSED : NOTHING_SAVED

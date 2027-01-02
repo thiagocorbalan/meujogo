@@ -8,7 +8,6 @@ import { useRouter, useSelectedLayoutSegments } from "next/navigation"
 import { GroupCrest } from "@meujogo/ui/components/mj/group-crest"
 import { BottomNav, NAV_ITEMS } from "@meujogo/ui/components/mj/bottom-nav"
 import { RootHeader } from "@meujogo/ui/components/mj/header"
-import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
 import { cn } from "@meujogo/ui/lib/utils"
 import { useAccess } from "../access/access-query"
 import { AccountAvatar } from "../access/account-avatar"
@@ -21,6 +20,7 @@ import { groupQuery } from "./group-queries"
 import { GroupSwitcherSheet } from "./group-switcher-sheet"
 import { LoadError } from "./load-error"
 import { seasonTitle } from "./season-title"
+import { TabMetaLoading, TabMetaSlot } from "./tab-meta"
 import { gameIdOf, locate, tabPath, type TabId } from "./tabs"
 import { UnavailableGroup } from "./unavailable-group"
 import { useCurrentGroup } from "./use-current-group"
@@ -106,6 +106,7 @@ function TabFrame({ group, groups, account, tab, gameId, children }: TabFramePro
   const hasScrolled = useHasScrolled()
   const hasOwnTop = useShowsDayRanking(group.slug, gameId)
   const [isSwitching, setIsSwitching] = useState(false)
+  const [metaSlot, setMetaSlot] = useState<HTMLElement | null>(null)
   const items = NAV_ITEMS.map((item) => ({ ...item, href: tabPath(group.slug, item.id) }))
   const title = items.find((item) => item.id === tab)?.label
 
@@ -128,10 +129,12 @@ function TabFrame({ group, groups, account, tab, gameId, children }: TabFramePro
           avatar={<AccountAvatar account={account} />}
           onProfile={() => router.push("/account")}
           title={title}
-          meta={<SeasonName slug={group.slug} />}
+          meta={tab === "ranking" ? <div ref={setMetaSlot} className="min-h-5" /> : <SeasonName slug={group.slug} />}
         />
       )}
-      <main className={cn("flex flex-1 flex-col", !hasOwnTop && "px-4 pt-6 pb-6")}>{children}</main>
+      <main className={cn("flex flex-1 flex-col", !hasOwnTop && "px-4 pt-6 pb-6")}>
+        <TabMetaSlot value={metaSlot}>{children}</TabMetaSlot>
+      </main>
       <BottomNav active={tab} items={items} linkComponent={Link} className="sticky bottom-0 z-30" />
       <GroupSwitcherSheet
         groups={groups}
@@ -146,7 +149,7 @@ function TabFrame({ group, groups, account, tab, gameId, children }: TabFramePro
 
 function SeasonName({ slug }: { slug: string }) {
   const { data, isPending } = useQuery(groupQuery(slug))
-  if (isPending) return <Skeleton role="status" aria-label="Carregando a temporada" className="h-5 w-32" />
+  if (isPending) return <TabMetaLoading />
   // A line of its own even when the season is missing, so the content below never jumps.
   return <p className="min-h-5">{data ? seasonTitle(data.season.name) : null}</p>
 }

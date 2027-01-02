@@ -10,12 +10,12 @@ import {
 import { ErrorMessage } from "@meujogo/ui/components/mj/error-message"
 import { cn } from "@meujogo/ui/lib/utils"
 import { AccountNotConfirmedError } from "../../lib/account-errors"
+import { mayHaveClosed, wasBusy } from "../../lib/closing-doubt"
 import { useSettled } from "../../lib/use-settled"
 import { SaveFailure } from "../courts/save-failure"
 import { BlockedReason } from "../forms/blocked-reason"
 import { GROWS_UPWARDS } from "../forms/grows-upwards"
 import { SaveButton } from "../forms/save-button"
-import { isSeasonBusy, mayHaveClosed } from "./season-queries"
 import { movingSessionsText, seasonInText } from "./season-texts"
 
 type QuestionProps = {
@@ -92,7 +92,7 @@ function Question({
 function ClosingFailure({ error, isInDoubt }: { error: Error; isInDoubt: boolean }) {
   const wasNotSent = error instanceof AccountNotConfirmedError
   // Neither tells anything about the try before it.
-  const isDoubtLeft = isInDoubt && (wasNotSent || isSeasonBusy(error))
+  const isDoubtLeft = isInDoubt && (wasNotSent || wasBusy(error))
   if (mayHaveClosed(error) || isDoubtLeft) {
     return (
       <ErrorMessage>

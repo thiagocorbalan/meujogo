@@ -130,6 +130,25 @@ export function losesGoal(before: DrawnSession, now: DrawnSession, edits: SetupE
   )
 }
 
+/**
+ * Whether the edits would undo who another device put in a goal, or took from it, when the person did not choose that:
+ * the goalkeeper moves, or has no place in the chosen match, or went along with the teams that were traded.
+ */
+export function undoesGoal(before: DrawnSession, now: DrawnSession, edits: SetupEdits): boolean {
+  const [savedBefore, savedNow] = [savedChoices(before.setup), savedChoices(now.setup)]
+  const placed = new Map(draftOf(now, edits).goals.map(({ key, choice }) => [key, choice]))
+  const isTraded = before.config.goalkeeperMode === "fixed" && isTrade(edits.match, before.setup.firstMatch)
+  return slotsOf(now).some((slot) => {
+    const key = goalKeyOf(slot)
+    const old = savedBefore.get(key)
+    const saved = savedNow.get(key)
+    if (isSameChoice(old, saved)) return false
+    const copy = edits.goals[isTraded ? otherSide(key) : key]
+    if (copy !== undefined) return isSameChoice(copy, old)
+    return saved !== undefined && !isSameChoice(placed.get(key), saved)
+  })
+}
+
 /** The same edits, or a copy without what was chosen for a team that left the game. */
 export function standingEdits({ teams }: Session, edits: SetupEdits): SetupEdits {
   const inGame = (id: string | null) => teams.some((team) => team.id === id)
@@ -199,8 +218,7 @@ export function chooseTeam(
   const match = { ...matchOf(session, edits), [side === "a" ? "teamAId" : "teamBId"]: teamId }
   const placed = edits.placedMatch ?? session.setup.firstMatch
   if (!isComplete(match)) return { ...edits, match }
-  const isTraded = match.teamAId === placed?.teamBId && match.teamBId === placed.teamAId
-  const goals = isTraded && session.config.goalkeeperMode === "fixed" ? tradedGoals(session, edits) : edits.goals
+  const goals = isTrade(match, placed) && session.config.goalkeeperMode === "fixed" ? tradedGoals(session, edits) : edits.goals
   return { ...edits, match, placedMatch: match, goals }
 }
 
@@ -375,6 +393,18 @@ function savedChoices({ goalkeepers }: Setup): Map<string, GoalChoice> {
 
 function goalkeeperRequest(slot: GoalkeeperSlot, { player, replacement }: GoalChoice): GoalkeeperRequest {
   return { slot, playerId: player.id, ...(replacement ? { replacementPlayerId: replacement.id } : {}) }
+}
+
+function isTrade(match: MatchTeams | null, placed: MatchTeams | null): boolean {
+  return match !== null && placed !== null && match.teamAId === placed.teamBId && match.teamBId === placed.teamAId
+}
+
+function otherSide(side: string): string {
+  return side === "a" ? "b" : "a"
+}
+
+function isSameChoice(one: GoalChoice | null | undefined, other: GoalChoice | null | undefined): boolean {
+  return one?.player.id === other?.player.id && one?.replacement?.id === other?.replacement?.id
 }
 
 function tradedGoals(session: DrawnSession, edits: SetupEdits): SetupEdits["goals"] {

@@ -257,6 +257,8 @@ test("who saves reads nothing until the answer, and what they saved does not go 
   const { response, answer } = later()
   api.handlers[SAVE] = () => response
   fireEvent.click(button("Salvar preparo"))
+  await pass(50)
+  expect(api.writes()).toHaveLength(1)
   const readsBefore = api.reads().length
   await hear()
   expect(api.reads()).toHaveLength(readsBefore)

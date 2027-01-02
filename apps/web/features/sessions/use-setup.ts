@@ -28,6 +28,7 @@ import {
   standingEdits,
   takenVests,
   teamIdsIn,
+  undoesGoal,
   withoutTakenVests,
   withoutVenueColors,
   type DrawnSession,
@@ -62,6 +63,9 @@ type Outdated = "teams" | "format" | null
 
 const TO_SAVE: Attempt = { intent: "save", leftEmpty: new Set(), question: "none", match: null, format: null }
 const TO_START: Attempt = { ...TO_SAVE, intent: "start" }
+
+/** What is to be saved, over what the game has. */
+type RequestFor = (game: DrawnSession) => SetupRequestDraft
 
 type SetupOptions = {
   slug: string
@@ -141,24 +145,46 @@ export function useSetup({ slug, session, accountId, canAddToVenue, starting }: 
     edit(next, `${leftOther} ${goalNews(draft, draftOf(session, next))}`.trim())
   }
 
-  /** The request takes the format along, and one that nobody chose here must not undo what another device saved. */
-  function sendAsItIsNow(request: SaveSetupRequest, current: Attempt, onRefused?: (error: Error) => void) {
-    if (!draft.format || edits.format) return send(request, current, onRefused)
+  /** The request is the whole setup, and what was not changed here must not undo what another device saved. */
+  function sendAsItIsNow(requestFor: RequestFor, current: Attempt) {
     checking.mutate(undefined, {
       onSuccess: (latest) => {
         if (!latest || !isDrawn(latest)) return
-        const change = changeSince(latest, request, current)
-        if (change) setOutdated(change)
-        else send(request, current, onRefused)
+        const change = changeSince(latest, current)
+        if (change) return setOutdated(change)
+        // The row of the team tells whose the color is.
+        if (Object.keys(takenVests(latest, edits)).length > 0) return
+        const isAnswer = current.question !== "none"
+        const request = validRequest(latest, requestFor)
+        if (request) send(request, current, isAnswer ? undefined : (error) => showErrors(latest, request, fieldErrorsOf(error)))
+        else if (isAnswer) setAttempt({ ...current, question: "none" })
       },
     })
   }
 
-  function changeSince(latest: DrawnSession, request: SaveSetupRequest, { question, match }: Attempt): Outdated {
-    if (namesOldTeam(latest, request)) return "teams"
-    // Without a question, the teams of the match are the ones that the person chose.
-    const askedMatch = question === "none" ? latest.setup.firstMatch : match
-    return outdatedIn({ match: askedMatch, format: session.matchFormat }, latest) ?? (losesGoal(session, latest, edits) ? "teams" : null)
+  /** What another device did that the person has to see before going on. What they chose themselves stands. */
+  function changeSince(latest: DrawnSession, { intent, question, match }: Attempt): Outdated {
+    if (namesOldTeam(latest, requestOf(session, edits))) return "teams"
+    const isAnswer = question !== "none"
+    const shownMatch = isAnswer ? match : draft.match
+    // Only saved, the match of another device is kept. To be played, or to have a goal filled, it has to be the one on the screen.
+    if ((isAnswer || intent === "start") && !isSameMatch(shownMatch, draftOf(latest, edits).match)) return "teams"
+    if (!edits.format && session.matchFormat !== latest.matchFormat) return "format"
+    const isGoalTaken = isAnswer && !missingInMatch(latest).some(({ key }) => key === emptyGoal?.key)
+    return isGoalTaken || losesGoal(session, latest, edits) || undoesGoal(session, latest, edits) ? "teams" : null
+  }
+
+  /** Without one, what is wrong is on the screen. */
+  function validRequest(game: DrawnSession, requestFor: RequestFor): SaveSetupRequest | null {
+    const request = requestFor(game)
+    const parsed = saveSetupRequestSchema.safeParse(request)
+    if (parsed.success) return parsed.data
+    showErrors(game, request, fieldsOf(parsed.error.issues))
+    return null
+  }
+
+  function showErrors(game: DrawnSession, request: SetupRequestDraft, fields: Record<string, string>) {
+    setErrors(errorsByPlace(request, fields, draftOf(game, edits).match))
   }
 
   function send(request: SaveSetupRequest, current: Attempt, onRefused?: (error: Error) => void) {
@@ -207,12 +233,9 @@ export function useSetup({ slug, session, accountId, canAddToVenue, starting }: 
     resetOutcome()
     setAttempt(next)
     setChosen(edits)
-    const request = requestOf(session, edits)
-    const parsed = saveSetupRequestSchema.safeParse(request)
-    setErrors(parsed.success ? NO_ERRORS : errorsByPlace(request, fieldsOf(parsed.error.issues), draft.match))
-    if (parsed.success) {
-      sendAsItIsNow(parsed.data, next, (error) => setErrors(errorsByPlace(request, fieldErrorsOf(error), draft.match)))
-    }
+    setErrors(NO_ERRORS)
+    const requestFor: RequestFor = (game) => requestOf(game, edits)
+    if (validRequest(session, requestFor)) sendAsItIsNow(requestFor, next)
   }
 
   function save() {
@@ -231,16 +254,14 @@ export function useSetup({ slug, session, accountId, canAddToVenue, starting }: 
   function fillGoal(goalkeeper: GoalkeeperRequest) {
     // The sheet can still be tapped on its way out.
     if (!isAsking || isSavingSession(queryClient, slug)) return
-    const saved = requestOf(session, edits)
-    const request = { ...saved, goalkeepers: [...saved.goalkeepers, goalkeeper] }
-    const parsed = saveSetupRequestSchema.safeParse(request)
-    if (parsed.success) {
-      resetOutcome()
-      return sendAsItIsNow(parsed.data, attempt)
+    const requestFor: RequestFor = (game) => {
+      const saved = requestOf(game, edits)
+      return { ...saved, goalkeepers: [...saved.goalkeepers, goalkeeper] }
     }
     // The game changed behind the question: what is wrong shows on the screen, under it.
-    closeQuestion()
-    setErrors(errorsByPlace(request, fieldsOf(parsed.error.issues), draft.match))
+    if (!validRequest(session, requestFor)) return closeQuestion()
+    resetOutcome()
+    sendAsItIsNow(requestFor, attempt)
   }
 
   function leaveEmpty({ key }: OpenGoal) {

@@ -16,6 +16,7 @@ import {
   confirm,
   CONFIRM,
   inQuestion,
+  isRevealed,
   question,
   openSession,
   ranking,
@@ -231,6 +232,7 @@ describe("closing", () => {
     await wait()
     expect(question()).toBeNull()
     expect(document.activeElement).toBe(champion())
+    expect(isRevealed()).toBe(true)
     expect(champion()?.getAttribute("aria-label")).toBe("Campeão: Time Preto")
     expect(screen.getByRole("status", { name: "Andamento da sessão" }).textContent).toBe(
       "A sessão foi encerrada. Campeão: Time Preto."
@@ -247,6 +249,7 @@ describe("closing", () => {
     await hear()
 
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Sessão de terça" }))
+    expect(isRevealed()).toBe(true)
   })
 
   test("two taps send one request, and the second one does nothing in the reminder", async () => {

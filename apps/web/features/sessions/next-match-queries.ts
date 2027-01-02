@@ -5,7 +5,7 @@ import {
   type QueueTeamRequest,
   type RotationRequest,
 } from "@meujogo/shared"
-import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { MAYBE_SAVED } from "../../lib/account-errors"
 import { apiGet, apiWrite } from "../../lib/api-client"
 import { received } from "../../lib/device-clock"
@@ -15,6 +15,7 @@ import { useDoubt } from "../../lib/use-doubt"
 import { confirmAccount, isStillSignedIn } from "../access/access-query"
 import { isNotFound } from "../group-shell/group-queries"
 import { isSamePair, pairOf, type Pair } from "./next-match-view"
+import { sessionsKey } from "./session-keys"
 import {
   attendanceKey,
   nextMatchKey,
@@ -22,7 +23,6 @@ import {
   refreshAfterRefusal,
   sessionPathOf,
   sessionQuery,
-  sessionsKey,
   type TimedSession,
 } from "./session-queries"
 
@@ -61,6 +61,25 @@ export function nextMatchQuery(slug: string, id: string) {
     staleTime: 0,
     structuralSharing: (shown, read) => newestOf(shown as TimedNextMatch | undefined, read as TimedNextMatch),
   })
+}
+
+/** The answers from before a correction, with how many reads had failed by then. */
+const outdated = new WeakMap<TimedNextMatch, number>()
+
+/** After a correction, which can change who plays next. It is still to be read again. */
+export function outdateNextMatch(queryClient: QueryClient, slug: string, id: string): void {
+  const { queryKey } = nextMatchQuery(slug, id)
+  // No screen waits for it, and it would pass for an answer from after the correction.
+  void queryClient.cancelQueries({ queryKey, exact: true, type: "inactive" })
+  const state = queryClient.getQueryState(queryKey)
+  if (state?.data) outdated.set(state.data, state.errorUpdateCount)
+}
+
+/** What comes next, and whether it is from before a correction. That no longer counts once the read of now fails. */
+export function useNextMatchNews(slug: string, id: string, { enabled }: { enabled: boolean }) {
+  const { data, isFetching, failureCount, errorUpdateCount } = useQuery({ ...nextMatchQuery(slug, id), enabled })
+  const isReading = isFetching && failureCount === 0
+  return { data, isOutdated: isReading && data !== undefined && outdated.get(data) === errorUpdateCount }
 }
 
 /** What comes next, with who can defend each goal when these two teams play. */

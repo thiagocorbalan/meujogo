@@ -8,7 +8,7 @@ import { HeaderButton, ProfileButton, ImmersiveBlock, ImmersiveSheet, DetailHead
 import { Hero, HeroAction, HeroNumber, HeroPill } from "@meujogo/ui/components/mj/hero"
 import { BrandPattern } from "@meujogo/ui/components/mj/brand-pattern"
 import { LiveDot, LiveBadge } from "@meujogo/ui/components/mj/live-badge"
-import { Vest, VEST_NAMES, type VestColor } from "@meujogo/ui/components/mj/vest"
+import { Vest, VEST_NAMES, VestDisc, type VestColor } from "@meujogo/ui/components/mj/vest"
 import { Scoreboard, type Scorer } from "@meujogo/ui/components/mj/scoreboard"
 import { SimulationBanner } from "@meujogo/ui/components/mj/simulation-banner"
 import { MatchTimer } from "@meujogo/ui/components/mj/match-timer"
@@ -1126,7 +1126,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Selo ao vivo e colete" note="O vermelho ao vivo só existe no selo e no ponto da linha ao vivo. O colete é sempre o ícone na cor real, ao lado do nome; o branco leva fio, o preto ganha fio no escuro. Uma cor livre, em hex, ganha fio só no tema em que ela some.">
+      <Block title="Selo ao vivo e colete" note="O vermelho ao vivo só existe no selo e no ponto da linha ao vivo. O colete é sempre o ícone na cor real, ao lado do nome; o branco leva fio, o preto ganha fio no escuro. Uma cor livre, em hex, ganha fio só no tema em que ela some. No placar e no campeão ele vem no círculo de 72 px do VestDisc.">
         <Demo>
           <div className="flex flex-wrap items-center gap-4">
             <LiveBadge />
@@ -1158,6 +1158,10 @@ export function ScreenPatterns() {
                 </span>
               ))}
             </span>
+          </div>
+          <div className="flex w-fit gap-3 rounded-xl bg-hero p-3">
+            <VestDisc vest={{ color: "red" }} />
+            <VestDisc vest={{ color: "black" }} />
           </div>
         </Demo>
       </Block>

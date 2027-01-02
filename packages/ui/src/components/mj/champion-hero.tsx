@@ -2,7 +2,7 @@ import * as React from "react"
 import { cn } from "@meujogo/ui/lib/utils"
 import { Icon } from "@meujogo/ui/components/icon"
 import { HeroNumber } from "@meujogo/ui/components/mj/hero"
-import { Vest, vanishesOnHero, type VestFill } from "@meujogo/ui/components/mj/vest"
+import { VestDisc, type VestFill } from "@meujogo/ui/components/mj/vest"
 import { iconPath } from "@meujogo/ui/icons"
 
 type ChampionHeroProps = Omit<React.ComponentProps<"section">, "children"> & {
@@ -30,14 +30,7 @@ function ChampionHero({ champions, points, className, ...props }: ChampionHeroPr
       <ul className="flex w-full flex-wrap justify-center gap-x-6 gap-y-4">
         {champions.map(({ id, name, ...vest }) => (
           <li key={id} className={cn("flex min-w-0 flex-col items-center gap-2", isAlone ? "max-w-full" : "max-w-[136px]")}>
-            <span
-              className={cn(
-                "flex size-[72px] items-center justify-center rounded-full",
-                vanishesOnHero(vest) ? "bg-white" : "bg-on-hero-12"
-              )}
-            >
-              <Vest {...vest} size="scoreboard" outlined={false} />
-            </span>
+            <VestDisc vest={vest} />
             <span
               className={cn("max-w-full font-display leading-tight font-semibold wrap-anywhere", isAlone ? "text-2xl" : "text-base")}
             >

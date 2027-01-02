@@ -1,6 +1,6 @@
 import * as React from "react"
 import { cn } from "@meujogo/ui/lib/utils"
-import { Vest, vanishesOnHero, type VestFill } from "@meujogo/ui/components/mj/vest"
+import { VestDisc, type VestFill } from "@meujogo/ui/components/mj/vest"
 
 type ScorerGoal = {
   /** Como "7'"; sem ele, o minuto não é conhecido. */
@@ -30,9 +30,7 @@ type ScoreboardSideProps = { vest: VestFill; name: string; scorers?: readonly Sc
 function ScoreboardSide({ vest, name, scorers = [], onShowScorers }: ScoreboardSideProps) {
   return (
     <div className="flex min-w-0 flex-col items-center text-center">
-      <span className={cn("mb-2 flex size-[72px] items-center justify-center rounded-full", vanishesOnHero(vest) ? "bg-white" : "bg-on-hero-12")}>
-        <Vest {...vest} size="scoreboard" outlined={false} />
-      </span>
+      <VestDisc vest={vest} className="mb-2" />
       <span className="w-full text-sm leading-tight font-semibold text-balance wrap-break-word text-white">{name}</span>
       <ScorerList teamName={name} scorers={scorers} onShowAll={onShowScorers} />
     </div>

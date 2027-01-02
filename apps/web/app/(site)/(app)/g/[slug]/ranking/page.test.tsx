@@ -69,6 +69,7 @@ const rows = (of: HTMLElement) => within(of).getAllByRole("row").slice(1)
 const names = (of: HTMLElement) => rows(of).map((row) => within(row).getAllByRole("cell")[1]!.textContent.match(/Ana|Caio|Duda|Enzo/)?.[0])
 /** What each row has next to the position. */
 const crowns = (of: HTMLElement) => rows(of).map((row) => row.querySelector("[role=img]")?.textContent)
+const inHeader = (text: string) => within(document.querySelector<HTMLElement>('[data-slot="root-header"]')!).getByText(text)
 const closeLink = () => screen.queryByRole("link", { name: CLOSE })
 
 test("shows the open season as the API ranks it, with the place of the reader", async () => {
@@ -80,7 +81,8 @@ test("shows the open season as the API ranks it, with the place of the reader", 
   expect(rows(shown).map((row) => row.dataset.self)).toEqual([undefined, "true", undefined])
   expect(screen.getByText("2º")).toBeDefined()
   expect(screen.getByText("20 pts · 57% de aproveitamento")).toBeDefined()
-  expect(screen.getByText("31 sessões")).toBeDefined()
+  expect(inHeader("Temporada 2026 · 31 sessões")).toBeDefined()
+  expect(screen.getAllByText(/31 sessões/)).toHaveLength(1)
   expect(crowns(shown)).toEqual(["1º lugar", undefined, undefined])
 })
 
@@ -120,7 +122,7 @@ describe("the season", () => {
     expect(window.location.search).toBe(`?season=${CLOSED_ID}`)
     expect(names(shown)).toEqual(["Duda", "Ana"])
     expect(crowns(shown)).toEqual(["Campeão da temporada", undefined])
-    expect(screen.getByText("1 sessão")).toBeDefined()
+    expect(inHeader("Temporada 2025 · 1 sessão")).toBeDefined()
 
     await chooseSeason("Temporada 2026")
     await openTable()

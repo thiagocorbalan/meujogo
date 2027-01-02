@@ -458,7 +458,10 @@ describe("CA5: a team of the 1st match without a goalkeeper", () => {
     await tap(YELLOW_EMPTY, /^Goleiro convidado/)
     const guest = { slot: { side: "a" as const }, player: enzo, replacement: null, isImprovised: true }
     const half = { firstMatch, goalkeepers: [guest], missingGoalkeepers: [emptySide("b", { guestIds: [] })] }
-    api.handlers[SAVE] = () => Response.json(gameOf(half))
+    api.handlers[SAVE] = () => {
+      api.handlers[GET] = () => Response.json(gameOf(half))
+      return Response.json(gameOf(half))
+    }
     await tap("Quem vai para o gol?", /Enzo/)
     await focusOn("Time Vermelho está sem goleiro")
     await tap("Time Vermelho está sem goleiro", /^Troca/)
@@ -490,7 +493,7 @@ describe("CA5: a team of the 1st match without a goalkeeper", () => {
     const filled = gameOf(bothIn)
     // Another device saves between the answer of the API and the screen.
     const stop = api.queryClient.getMutationCache().subscribe(({ mutation }) => {
-      if (mutation?.state.status === "success") {
+      if (mutation?.state.status === "success" && api.writes().length > 0) {
         stop()
         api.queryClient.setQueryData(["groups", SLUG, "sessions", "detail", base.id], filled)
       }

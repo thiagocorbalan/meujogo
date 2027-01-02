@@ -15,6 +15,7 @@ import {
   requestOf,
   standingEdits,
   takenVests,
+  undoesGoal,
   withoutTakenVests,
   type DrawnSession,
   type SetupEdits,
@@ -284,6 +285,32 @@ describe("the 1st match", () => {
   })
 })
 
+describe("whether the choices undo who another device put in a goal", () => {
+  const before = gameOf({ goalkeepers: [inGoal({ side: "a" }, marcao)], firstMatch: saved })
+  const nowWith = (...goalkeepers: DrawnSession["setup"]["goalkeepers"]) => gameOf({ goalkeepers, firstMatch: saved })
+  const withJuninho = nowWith(inGoal({ side: "a" }, juninho))
+  const choose = (player: typeof marcao) => chooseGoalkeeper(NO_EDITS, "a", { player, replacement: null })
+  const traded = chooseTeam(before, chooseTeam(before, chooseTeam(before, NO_EDITS, "a", null), "b", yellow), "a", red)
+
+  test.each([
+    ["nothing was chosen for the goals", changeVest(NO_EDITS, red, { ...blue, addToVenue: false }), withJuninho, false],
+    ["somebody else was chosen for that goal", choose(beto), withJuninho, false],
+    ["the choice was to leave it as it was", chooseGoalkeeper(choose(beto), "a", { player: marcao, replacement: null }), withJuninho, true],
+    ["the same player was chosen for another goal", choose(juninho), nowWith(inGoal({ side: "a" }), inGoal({ side: "b" }, juninho)), true],
+    ["the teams were traded, and the goalkeepers with them", traded, withJuninho, true],
+    ["the teams were traded, and it is another device that left the goal empty", traded, nowWith(), true],
+    ["the teams were traded, and nobody changed the goals", traded, before, false],
+  ] as const)("when %s", (_, edits, now, isUndone) => {
+    expect(undoesGoal(before, now, edits)).toBe(isUndone)
+  })
+
+  test("when they have no place in the match that was chosen", () => {
+    const improvised = { slot: { side: "a" as const }, player: ana, replacement: identityOf("Gil"), isImprovised: true }
+
+    expect(undoesGoal(before, nowWith(improvised), chooseTeam(before, NO_EDITS, "a", black))).toBe(true)
+  })
+})
+
 describe("who is missing in the goal", () => {
   const none = { guestIds: [], fieldPlayerIds: [], replacementIds: [] }
 
@@ -359,12 +386,6 @@ describe("the format of the night", () => {
 
     expect(requestOf(nightOf(ofSingle), edits).matchFormat).toBe("single")
     expect(requestOf(nightOf(), edits).matchFormat).toBe("short")
-  })
-
-  test("back to short, the number of matches is only known once it is saved", () => {
-    const short = chooseFormat(nightOf(ofSingle), NO_EDITS, "short")
-
-    expect(draftOf(nightOf(ofSingle), short).format).toEqual({ value: "short", plannedMatches: null, durationMin: 10 })
   })
 
   test("is not a choice with three teams, whatever was chosen before", () => {

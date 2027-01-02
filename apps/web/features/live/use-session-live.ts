@@ -4,9 +4,10 @@ import { API_URL } from "../../lib/api-url"
 import { ACCESS_QUERY_KEY } from "../../lib/query-client"
 import type { LiveStatus, LostChannel } from "../connection/live-status"
 import { outboxesOf } from "../connection/outboxes"
+import { outdateNextMatch } from "../sessions/next-match-queries"
 import { sessionPathOf } from "../sessions/session-queries"
 import { confirmLiveAccess, confirmLiveAccount } from "./live-access"
-import { allKeys, changedKeys } from "./live-query-keys"
+import { allKeys, canChangeResult, changedKeys } from "./live-query-keys"
 import { createLiveRefresh } from "./live-refresh"
 import { openSessionStream } from "./session-stream"
 
@@ -63,7 +64,11 @@ export function useSessionLive(
         refresh.resume(allKeys(place))
         if (isReconnection) tellReconnected()
       },
-      onUpdate: (update) => refresh.request(changedKeys(place, update)),
+      onUpdate: (update) => {
+        // Not once it is read, because the person can go to another screen before that.
+        if (canChangeResult(update)) outdateNextMatch(queryClient, slug, sessionId)
+        refresh.request(changedKeys(place, update))
+      },
       onLost: (status) => setLost({ url, status }),
     })
 

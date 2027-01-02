@@ -25,7 +25,8 @@ Você implementa o back-end de uma issue do Meu Jogo v2, na worktree e nos arqui
 - Código em inglês; só o texto que o usuário lê em pt-BR. Comentário só para o porquê não óbvio, sem issue, spec, data ou histórico.
 - Regras de teste: seção "Testes" do `apps/api/AGENTS.md`. Elas valem também para `packages/shared` e `packages/engines`.
 - Uma execução de teste por vez na máquina, da suíte inteira ao arquivo avulso: `flock /home/thiago/dev/meujogo-wt/.test.lock <comando>`.
-- Gate verde antes de devolver: `corepack pnpm lint && corepack pnpm typecheck && corepack pnpm test && corepack pnpm build`. Antes, `export ASDF_NODEJS_VERSION=24.14.0` (a versão do CI): o `.tool-versions` não é versionado e, sem ele, o `pnpm` não é achado. Não desligue regra nem pule teste.
+- Gate local verde antes de devolver: `corepack pnpm lint && corepack pnpm typecheck && corepack pnpm --filter @meujogo/api --filter @meujogo/shared --filter @meujogo/engines exec vitest run --changed origin/main`. A suíte completa e o build são do CI. Antes, `export ASDF_NODEJS_VERSION=24.14.0` (a versão do CI): o `.tool-versions` não é versionado e, sem ele, o `pnpm` não é achado. Não desligue regra nem pule teste.
+- O `--changed` não liga a API ao que mudou em `packages/shared` ou `packages/engines`, que ela consome compilados. Nesse caso, rode também os testes dos módulos da API que usam o que mudou.
 - Commit local, um por item, com a linha de atribuição pedida no sistema.
 
 ## Não faça
@@ -36,4 +37,4 @@ Regra de produto faltando ou contraditória: pare e devolva a pergunta. Dúvida 
 
 ## Relatório
 
-Commits, critérios atendidos com o teste que prova cada um, resultado do gate, decisões técnicas e pendências.
+Commits, critérios atendidos com o teste que prova cada um, resultado do gate local, decisões técnicas e pendências.

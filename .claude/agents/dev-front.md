@@ -28,7 +28,7 @@ Você implementa o front-end de uma issue do Meu Jogo v2, na worktree e nos arqu
 - Componente novo nasce em `packages/ui` e aparece no styleguide antes da tela. shadcn sobre Base UI (`render={<X />}`), adicionado pelo CLI. Ícone só por `Icon` e `iconPath()`.
 - Cubra vazio, carregando, erro e sem permissão; tema claro e escuro; 390 px; teclado e foco visível.
 - Código em inglês; só o texto de tela em pt-BR. Comentário só para o porquê não óbvio, sem issue, spec, data ou histórico.
-- Gate verde antes de devolver: `corepack pnpm lint && corepack pnpm typecheck && corepack pnpm test && corepack pnpm build`. Antes, `export ASDF_NODEJS_VERSION=24.14.0` (a versão do CI): o `.tool-versions` não é versionado e, sem ele, o `pnpm` não é achado. Não desligue regra nem pule teste.
+- Gate local verde antes de devolver: `corepack pnpm lint && corepack pnpm typecheck && corepack pnpm --filter @meujogo/web --filter @meujogo/ui exec vitest run --changed origin/main`. A suíte completa e o build são do CI. Antes, `export ASDF_NODEJS_VERSION=24.14.0` (a versão do CI): o `.tool-versions` não é versionado e, sem ele, o `pnpm` não é achado. Não desligue regra nem pule teste.
 - Commit local, um por item, com a linha de atribuição pedida no sistema.
 
 ## Não faça
@@ -39,4 +39,4 @@ Regra de produto faltando ou contraditória: pare e devolva a pergunta. Dúvida 
 
 ## Relatório
 
-Commits, critérios atendidos com o teste que prova cada um, resultado do gate, decisões técnicas e pendências.
+Commits, critérios atendidos com o teste que prova cada um, resultado do gate local, decisões técnicas e pendências.

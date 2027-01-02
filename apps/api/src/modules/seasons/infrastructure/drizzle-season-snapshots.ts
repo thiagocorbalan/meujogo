@@ -15,6 +15,7 @@ export class DrizzleSeasonSnapshots implements SeasonSnapshotStore {
       .select({
         playerId: seasonSnapshot.playerId,
         position: seasonSnapshot.position,
+        positionWithGuests: seasonSnapshot.positionWithGuests,
         isChampion: seasonSnapshot.isChampion,
         points: seasonSnapshot.points,
         matches: seasonSnapshot.gamesPlayed,

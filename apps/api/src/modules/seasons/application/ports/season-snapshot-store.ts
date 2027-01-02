@@ -6,6 +6,8 @@ export const SEASON_SNAPSHOT_STORE = Symbol("SeasonSnapshotStore")
 export interface SeasonSnapshot extends SeasonNumbers {
   /** `null` for who was not in the list without guests. */
   readonly position: number | null
+  /** `null` for who was inactive. */
+  readonly positionWithGuests: number | null
   readonly isChampion: boolean
   readonly elo: number
 }

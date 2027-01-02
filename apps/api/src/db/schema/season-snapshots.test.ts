@@ -36,9 +36,10 @@ describe("season_snapshot (RN-131)", () => {
     ])
   })
 
-  it("keeps only the position empty, of who was not in the list", () => {
+  it("keeps only the positions empty, of who was not in each list", () => {
     expect(namesOf(columns.filter(({ notNull }) => !notNull))).toEqual([
       "position",
+      "positionWithGuests",
     ])
   })
 
@@ -47,6 +48,8 @@ describe("season_snapshot (RN-131)", () => {
 
     expect(checks.map(({ value }) => dialect.sqlToQuery(value).sql)).toEqual([
       `"season_snapshot"."position" >= 1`,
+      `"season_snapshot"."position_with_guests" >= 1`,
+      `"season_snapshot"."position" is null or "season_snapshot"."position_with_guests" is not null`,
       `not "season_snapshot"."is_champion" or "season_snapshot"."position" is not distinct from 1`,
       `least("season_snapshot"."points", "season_snapshot"."games_played", "season_snapshot"."wins", "season_snapshot"."draws", "season_snapshot"."losses", "season_snapshot"."goals", "season_snapshot"."assists") >= 0`,
     ])
@@ -59,6 +62,7 @@ describe("season_snapshot (RN-131)", () => {
       "seasonId",
       "playerId",
       "position",
+      "positionWithGuests",
       "isChampion",
       "points",
       "gamesPlayed",

@@ -1,7 +1,6 @@
-import { rankSeason } from "@meujogo/engines"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { ReadSnapshot } from "../../../kernel/read-snapshot.js"
-import { isListed, type RankingFilter } from "../domain/season-eligibility.js"
+import type { RankingFilter } from "../domain/season-eligibility.js"
 import type { SeasonRef } from "../domain/season.js"
 import type { SeasonHistory } from "./ports/season-history.js"
 import type { SeasonReader } from "./ports/season-reader.js"
@@ -49,22 +48,22 @@ export class GetSeasonRanking {
     }
   }
 
+  /** The player of today only gives the name and the photo: the places are the saved ones. */
   private async readSaved(
     ref: SeasonRef,
-    filter: RankingFilter
+    { includeGuests }: RankingFilter
   ): Promise<SeasonRankingView> {
     const saved = withPlayers(
       await this.snapshots.listSnapshots(ref),
       await this.history.listPlayers(ref.groupId)
     )
-    // Who had a place keeps it, whatever happened to the player after the closing.
-    const listed = saved.filter(
-      ({ position, player }) =>
-        position !== null ||
-        (player.type === "guest" && isListed(player, filter))
-    )
     return {
-      standings: rankSeason(listed),
+      standings: saved
+        .flatMap(({ positionWithGuests, ...line }) => {
+          const position = includeGuests ? positionWithGuests : line.position
+          return position === null ? [] : [{ ...line, position }]
+        })
+        .sort((one, other) => one.position - other.position),
       championIds: saved
         .filter(({ isChampion }) => isChampion)
         .map(({ playerId }) => playerId),

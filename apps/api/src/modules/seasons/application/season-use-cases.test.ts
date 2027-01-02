@@ -340,16 +340,59 @@ describe("who is not active", () => {
     ])
   })
 
-  it("never brings back to a closed season who was inactive in it", async () => {
-    const closed = store()
+  it.each([
+    ["a guest becomes a regular", "g", { type: "regular" }],
+    ["a regular becomes a guest", "a", { type: "guest" }],
+    [
+      "an inactive one becomes an active guest",
+      "o",
+      { type: "guest", status: "active" },
+    ],
+    ["an inactive one comes back", "o", { status: "active" }],
+    ["a guest becomes inactive", "g", { status: "inactive" }],
+    ["an inactive guest comes back", "z", { status: "active" }],
+  ] as const)(
+    "changes neither list of a closed season when %s",
+    async (_change, id, changes) => {
+      const closed = store()
+      await closed.close()
+      closed.players = closed.players.map((one) =>
+        one.id === id ? { ...one, ...changes } : one
+      )
+
+      const byDefault = await closed.ranking()
+      const withGuests = await closed.ranking(true)
+
+      expect(placesOf(byDefault.standings)).toEqual([
+        ["i", 1],
+        ["a", 2],
+      ])
+      expect(placesOf(withGuests.standings)).toEqual([
+        ["g", 1],
+        ["h", 1],
+        ["i", 3],
+        ["a", 4],
+      ])
+      expect(byDefault.championIds).toEqual(["i"])
+      expect(withGuests.championIds).toEqual(["i"])
+    }
+  )
+
+  it("keeps the ties of both lists of a closed season", async () => {
+    const closed = withGuestAhead()
+    closed.matches = [match("m1", "gab", "c", "gab")]
     await closed.close()
-    closed.players = closed.players.map((one) => ({ ...one, status: "active" }))
 
-    const { standings } = await closed.ranking()
-
-    expect(placesOf(standings)).toEqual([
-      ["i", 1],
-      ["a", 2],
+    expect(placesOf((await closed.ranking()).standings)).toEqual([
+      ["a", 1],
+      ["b", 1],
+      ["c", 3],
+    ])
+    expect(placesOf((await closed.ranking(true)).standings)).toEqual([
+      ["a", 1],
+      ["b", 1],
+      ["g", 1],
+      ["c", 4],
     ])
   })
 })
@@ -464,19 +507,19 @@ describe("CloseSeason (RN-131)", () => {
     await store.close()
 
     expect(
-      store.snapshots.map(({ playerId, position, isChampion }) => [
-        playerId,
-        position,
-        isChampion,
+      store.snapshots.map((saved) => [
+        ...[saved.playerId, saved.position, saved.positionWithGuests],
+        saved.isChampion,
       ])
     ).toEqual([
-      ["a", 1, true],
-      ["b", 2, false],
-      ["c", 2, false],
-      ["g", null, false],
+      ["a", 1, 2, true],
+      ["b", 2, 3, false],
+      ["c", 2, 3, false],
+      ["g", null, 1, false],
     ])
     expect(store.snapshots[0]).toEqual({
-      ...{ playerId: "a", position: 1, isChampion: true, elo: 1200 },
+      ...{ playerId: "a", position: 1, positionWithGuests: 2 },
+      ...{ isChampion: true, elo: 1200 },
       ...{ points: 3, matches: 1, wins: 1, draws: 0, losses: 0 },
       ...{ goals: 1, assists: 0 },
     })

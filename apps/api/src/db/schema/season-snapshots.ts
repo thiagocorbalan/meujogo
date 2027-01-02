@@ -25,6 +25,8 @@ export const seasonSnapshot = pgTable(
     playerId: uuid().notNull(),
     /** Tied players share it. Empty for who was not in the list without guests. */
     position: integer(),
+    /** The same with the guests. Empty for who was inactive. */
+    positionWithGuests: integer(),
     isChampion: boolean().notNull(),
     points: integer().notNull(),
     gamesPlayed: integer().notNull(),
@@ -53,6 +55,14 @@ export const seasonSnapshot = pgTable(
     }),
     index("season_snapshot_player_idx").on(table.groupId, table.playerId),
     check("season_snapshot_position_min", sql`${table.position} >= 1`),
+    check(
+      "season_snapshot_position_with_guests_min",
+      sql`${table.positionWithGuests} >= 1`
+    ),
+    check(
+      "season_snapshot_listed_with_guests",
+      sql`${table.position} is null or ${table.positionWithGuests} is not null`
+    ),
     // A plain comparison with an empty position would be null, which a check accepts.
     check(
       "season_snapshot_champion_first",

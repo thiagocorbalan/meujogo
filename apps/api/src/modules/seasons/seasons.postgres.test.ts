@@ -474,6 +474,7 @@ describe.skipIf(!SERVER_URL)("seasons in Postgres", () => {
           ...group.ref,
           playerId: group.id("a"),
           position: null as number | null,
+          positionWithGuests: null as number | null,
         },
         ...{ isChampion: false, points: 0, gamesPlayed: 1, wins: 0, draws: 0 },
         ...{ losses: 1, goals: 0, assists: 0, elo: 1200 },
@@ -496,10 +497,16 @@ describe.skipIf(!SERVER_URL)("seasons in Postgres", () => {
       )
       expect(await refusalOf({ goals: -1 })).toBe("season_snapshot_counts_min")
       for (const position of [null, 2]) {
-        expect(await refusalOf({ isChampion: true, position })).toBe(
-          "season_snapshot_champion_first"
-        )
+        expect(
+          await refusalOf({ isChampion: true, position, positionWithGuests: 2 })
+        ).toBe("season_snapshot_champion_first")
       }
+      expect(await refusalOf({ position: 1 })).toBe(
+        "season_snapshot_listed_with_guests"
+      )
+      expect(await refusalOf({ positionWithGuests: 0 })).toBe(
+        "season_snapshot_position_with_guests_min"
+      )
       expect(await refusalOf({})).toBeNull()
       expect(await refusalOf({})).toBe(
         "season_snapshot_season_id_player_id_unique"
@@ -721,6 +728,49 @@ describe.skipIf(!SERVER_URL)("seasons in Postgres", () => {
       expect(standings.map(({ playerId }) => playerId)).not.toContain(
         group.id("a")
       )
+    })
+
+    it("keeps both lists as they were when the players change type and situation", async () => {
+      const { group } = await groupToClose()
+      const change = (
+        name: string,
+        changes: Partial<Pick<typeof player.$inferInsert, "type" | "status">>
+      ) =>
+        db
+          .update(player)
+          .set(changes)
+          .where(eq(player.id, group.id(name)))
+      const list = async (includeGuests: boolean) => {
+        const { standings, championIds } = await use(GetSeasonRanking).execute({
+          ...group.ref,
+          includeGuests,
+        })
+        return {
+          places: standings.map(
+            ({ playerId, position }) =>
+              [group.nameOf(playerId), position] as const
+          ),
+          championIds,
+        }
+      }
+      const lists = async () => [await list(false), await list(true)]
+      await change("f", { status: "inactive" })
+      await close(group)
+      const before = await lists()
+      const namesIn = (index: number) =>
+        before[index]?.places.map(([name]) => name).sort()
+      expect(namesIn(0)).toEqual(["a", "b", "c", "d", "e"])
+      expect(namesIn(1)).toEqual(["a", "b", "c", "d", "e", "g"])
+
+      await change("g", { type: "regular" })
+      await change("a", { type: "guest" })
+      await change("f", { type: "guest", status: "active" })
+      expect(await lists()).toEqual(before)
+
+      await change("g", { type: "guest", status: "inactive" })
+      expect(await lists()).toEqual(before)
+      await change("g", { status: "active" })
+      expect(await lists()).toEqual(before)
     })
 
     it("reads the closed season from what was saved", async () => {

@@ -82,21 +82,30 @@ export function topScorersOf(
 
 /** What stays of the season once it is closed. */
 export function snapshotsOf(lines: readonly SeasonLine[]): SeasonSnapshot[] {
-  const positions = new Map(
-    standingsOf(lines, WITHOUT_GUESTS).map(({ playerId, position }) => [
-      playerId,
-      position,
-    ])
-  )
+  const positions = positionsIn(lines, WITHOUT_GUESTS)
+  const positionsWithGuests = positionsIn(lines, { includeGuests: true })
   return lines.map(({ player, ...numbers }) => {
     const position = positions.get(player.id) ?? null
     return {
       ...numbers,
       position,
+      positionWithGuests: positionsWithGuests.get(player.id) ?? null,
       isChampion: position === 1,
       elo: player.elo,
     }
   })
+}
+
+function positionsIn(
+  lines: readonly SeasonLine[],
+  filter: RankingFilter
+): ReadonlyMap<string, number> {
+  return new Map(
+    standingsOf(lines, filter).map(({ playerId, position }) => [
+      playerId,
+      position,
+    ])
+  )
 }
 
 function isFirst({ position }: { readonly position: number }): boolean {

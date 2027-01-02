@@ -1,5 +1,5 @@
 {
-  "id": "f54d21bd-bccc-4883-a346-25483d670f26",
+  "id": "ecbd8dbb-7139-4528-96f9-33d5cde448b5",
   "prevId": "b2cb3838-b85b-45f0-adc8-55d6e1992778",
   "version": "7",
   "dialect": "postgresql",
@@ -4016,6 +4016,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "position_with_guests": {
+          "name": "position_with_guests",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "is_champion": {
           "name": "is_champion",
           "type": "boolean",
@@ -4169,6 +4175,14 @@
         "season_snapshot_position_min": {
           "name": "season_snapshot_position_min",
           "value": "\"season_snapshot\".\"position\" >= 1"
+        },
+        "season_snapshot_position_with_guests_min": {
+          "name": "season_snapshot_position_with_guests_min",
+          "value": "\"season_snapshot\".\"position_with_guests\" >= 1"
+        },
+        "season_snapshot_listed_with_guests": {
+          "name": "season_snapshot_listed_with_guests",
+          "value": "\"season_snapshot\".\"position\" is null or \"season_snapshot\".\"position_with_guests\" is not null"
         },
         "season_snapshot_champion_first": {
           "name": "season_snapshot_champion_first",

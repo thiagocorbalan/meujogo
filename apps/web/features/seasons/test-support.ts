@@ -1,4 +1,5 @@
 import type { PlayerIdentity, Season, SeasonClosingPreview, SeasonRanking, SeasonStanding } from "@meujogo/shared"
+import { fireEvent, screen } from "@testing-library/react"
 import { vi } from "vitest"
 import { groupDetail } from "../group-shell/testing"
 import { SLUG, stubApi } from "../players/test-support"
@@ -95,4 +96,12 @@ export function stubSeasons(handlers: Handlers) {
     return answer(url, init)
   })
   return { ...api, state }
+}
+
+export async function chooseSeason(name: string) {
+  fireEvent.click(screen.getByRole("combobox", { name: "Temporada" }))
+  const option = await screen.findByRole("option", { name })
+  // Base UI ignores a click that did not start on the option.
+  fireEvent.pointerDown(option)
+  fireEvent.click(option)
 }

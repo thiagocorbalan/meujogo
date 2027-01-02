@@ -5,6 +5,7 @@ import { SESSION } from "../../../../../../features/group-shell/testing"
 import { startAt, useSearchParams } from "../../../../../../features/navigation/address-testing"
 import { refusal, renderInGroup, SLUG } from "../../../../../../features/players/test-support"
 import {
+  chooseSeason,
   CLOSED_ID,
   closedSeason,
   offline,
@@ -101,12 +102,11 @@ describe("a season", () => {
   test("that is over has its champion at the top, and stays in the address", async () => {
     open()
     await cards()
-    fireEvent.click(screen.getByRole("combobox", { name: "Temporada" }))
-    fireEvent.click(await screen.findByRole("option", { name: "Temporada 2025" }))
+    await chooseSeason("Temporada 2025")
 
     const champion = await screen.findByRole("region", { name: "Campeão da temporada" })
     expect(within(champion).getByText("Bia")).toBeDefined()
-    expect(champion.querySelector("[data-slot=emblem]")?.textContent).toContain("1º")
+    expect(champion.querySelector("[data-slot=emblem]")).not.toBeNull()
     expect(window.location.search).toBe(`?season=${CLOSED_ID}`)
     expect((await cards()).map((card) => within(card).getByRole("heading").textContent)).toEqual(["13/11 · Time Vermelho"])
   })

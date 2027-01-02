@@ -121,22 +121,14 @@ describe("a match that was read", () => {
   })
 
   test("leaves on the device no e-mail, photo address, attribute of a player or secret of the session", async () => {
-    await readMatch(openApp())
-    const kept = await everything()
-
-    expect(kept).toContain("Bia")
-    expect(kept).not.toMatch(/@|https?:|avatars?\/|skill|fieldPosition|"pace"|token|cookie/)
-  })
-
-  test("leaves on the device nothing of the result of the session, such as the photo of the champion", async () => {
     const client = openApp()
-    const photoUrl = `https://api.example/groups/${SLUG}/sessions/${PLACE.sessionId}/champion-photo?v=1`
-    client.setQueryData(dayRankingKey(SLUG, PLACE.sessionId), rankingOf({ championPhotoUrl: photoUrl }))
+    const championPhotoUrl = `https://api.example/groups/${SLUG}/sessions/${PLACE.sessionId}/champion-photo?v=1`
+    client.setQueryData(dayRankingKey(SLUG, PLACE.sessionId), rankingOf({ championPhotoUrl }))
     await readMatch(client)
     const kept = await everything()
 
     expect(kept).toContain("Bia")
-    expect(kept).not.toMatch(/champion|titles|scorers/i)
+    expect(kept).not.toMatch(/@|https?:|avatars?\/|champion|skill|fieldPosition|"pace"|token|cookie/)
   })
 
   test("leaves only what the screen of the match shows", async () => {

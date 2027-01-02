@@ -95,7 +95,7 @@ Budget per screen (the live red badge counts as one): at most 2 distinct vivid c
 ## Patterns and emblems
 
 - The four graphic patterns in `marca/padroes/` appear in full color only in share, story, cover and celebration images. Inside app screens they appear only as the white ~10% texture of a hero or of the login background (see Layout patterns).
-- Eight titles become holographic emblems. The title card shows the player's photo in a round purple frame with the number on top and the icon as a seal. In the app they appear as images: the title card once on the Dashboard, small emblems in the profile's Hall of Fame. In mockups they are 4:5 placeholders labeled "EMBLEMA".
+- Eight titles become holographic emblems. The title card shows the player's photo in a round purple frame with the number on top and the icon as a seal. In the app the plate is an image and what goes on it is real text, in CSS: the title cards (`TitleCard`, 160 to 240 px wide) in the carousel of the result of a session (`CardCarousel`) and once on the Dashboard, and the emblem without a face (`Emblem`) for the champion of the season and in the profile's Hall of Fame. Never show in a screen the brand files that have a number drawn on them. In mockups they are 4:5 placeholders labeled "EMBLEMA".
 
 ## Notes for new screens
 

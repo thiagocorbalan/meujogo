@@ -20,3 +20,10 @@ globalThis.setTimeout = Object.assign(
 ) as typeof setTimeout
 
 afterAll(() => timers.forEach((timer) => clearTimeout(timer)))
+
+/** jsdom has no layout, and so nothing to observe. */
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}

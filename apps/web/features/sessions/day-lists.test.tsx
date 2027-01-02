@@ -95,6 +95,42 @@ test("co-champions have the players of each team, under its name and with the go
   expect(document.querySelectorAll("[data-champion]")).toHaveLength(3)
 })
 
+describe("the titles of the night", () => {
+  const cards = () => within(screen.getByRole("region", { name: "Destaques da noite" })).getAllByRole("img")
+
+  test("come first, in the order of the API, with a card for each one who shares them", async () => {
+    await show({
+      ...full,
+      titles: [
+        { type: "night_champion", winners: [duda, identityOf("Jogador removido")].map((player) => ({ player, value: 1 })) },
+        { type: "top_scorer", winners: [{ player: { ...bia, nickname: "Bibi" }, value: 3 }] },
+        {
+          type: "rising_elo",
+          winners: [
+            { player: ana, value: 14 },
+            { player: caio, value: 13 },
+          ],
+        },
+      ],
+    })
+
+    expect(sections()[0]).toBe("Destaques da noite")
+    expect(cards().map((card) => card.getAttribute("aria-label"))).toEqual([
+      "Campeão da noite: Duda, 1º lugar",
+      "Campeão da noite: Jogador removido, 1º lugar",
+      "Artilheiro da noite: Bibi, 3 gols",
+      "ELO em alta: Ana, +14 de ELO",
+      "ELO em alta: Caio, +13 de ELO",
+    ])
+  })
+
+  test("have no section when nobody won any", async () => {
+    await show(full)
+
+    expect(sections()).not.toContain("Destaques da noite")
+  })
+})
+
 describe("reading the numbers", () => {
   test("says that it is loading", async () => {
     const answer = later()

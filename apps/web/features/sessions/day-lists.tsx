@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query"
 import { focusTitle } from "../navigation/focus-title"
 import { dayRankingQuery } from "./day-ranking-queries"
 import { matchesText, penaltiesText, pluralOf, scorerText } from "./day-ranking-texts"
+import { DayTitles } from "./day-titles"
 import { playerRowOf } from "./player-row-of"
 
 /** Who did what in the night. What was read stays on the screen when it cannot be read again. */
@@ -48,9 +49,10 @@ function useFocusAfterFailure(hasFailed: boolean): void {
 
 type ListsProps = { ranking: DayRanking; teams: readonly SessionTeam[] }
 
-function Lists({ ranking: { scorers, assists, penalties, ownGoals, champions }, teams }: ListsProps) {
+function Lists({ ranking: { scorers, assists, penalties, ownGoals, champions, titles }, teams }: ListsProps) {
   return (
     <>
+      <DayTitles titles={titles} />
       {scorers.length > 0 ? (
         <ListGroup title="Artilharia">
           {scorers.map(({ player, position, goals, ...numbers }) => (

@@ -30,6 +30,8 @@ type SessionQuestionProps = {
   dismissLabel: string
   variant: ComponentProps<typeof Button>["variant"]
   confirmVariant?: ComponentProps<typeof Button>["variant"]
+  /** One button under the other at any width, for labels that do not fit side by side. */
+  isStacked?: boolean
   change: SessionChange
   /** Whether the session can still change this way: once it cannot, the question goes away. */
   isAvailable: boolean
@@ -51,6 +53,7 @@ export function SessionQuestion({
   dismissLabel,
   variant,
   confirmVariant,
+  isStacked = false,
   change,
   isAvailable,
   blockedReason,
@@ -105,7 +108,7 @@ export function SessionQuestion({
         // Before it is closed, the page cannot scroll.
         onOpenChangeComplete={(open) => (open || isAvailable ? undefined : showOutcome())}
       >
-        <AlertDialogContent finalFocus={() => isAvailable} className={cn(GROWS_UPWARDS, "[--half:8rem] sm:[--half:6.25rem]")}>
+        <AlertDialogContent finalFocus={() => isAvailable} className={cn(GROWS_UPWARDS, "[--half:8rem]", !isStacked && "sm:[--half:6.25rem]")}>
           <AlertDialogHeader>
             <AlertDialogTitle>{title}</AlertDialogTitle>
             {description ? <AlertDialogDescription>{description}</AlertDialogDescription> : null}
@@ -114,7 +117,7 @@ export function SessionQuestion({
             {(blockedById) => (
               <>
                 {change.error ? <SaveFailure error={change.error} /> : null}
-                <AlertDialogFooter>
+                <AlertDialogFooter className={cn(isStacked && "sm:flex-col-reverse")}>
                   <AlertDialogCancel disabled={change.isPending}>{dismissLabel}</AlertDialogCancel>
                   <SaveButton variant={confirmVariant} isSaving={change.isPending} blockedById={blockedById} onClick={settled(confirm)}>
                     {confirmLabel}

@@ -17,10 +17,12 @@ export type RefusedCommandsOptions = {
   isOfPage: (key: number) => boolean
   /** Whether the person was told. Otherwise it is asked again later, also after the app was closed. */
   onRejected: (rejection: Rejection) => Promise<boolean>
+  /** As soon as it is known that one never went in, whoever is to tell it. */
+  onRefused?: ((one: RejectedCommand, error: CommandRefused) => void) | undefined
 }
 
 /** What never went in, until the person is told why. */
-export function createRefusedCommands({ queue, now, isOfPage, onRejected }: RefusedCommandsOptions) {
+export function createRefusedCommands({ queue, now, isOfPage, onRejected, onRefused }: RefusedCommandsOptions) {
   const lost: MatchCommand[] = []
   /** Not written down on the device as rejected, or already told by another tab. */
   let unwritten: readonly RejectedCommand[] = []
@@ -32,7 +34,7 @@ export function createRefusedCommands({ queue, now, isOfPage, onRejected }: Refu
   /** Whether the device could write it down. */
   async function add(one: QueuedCommand, error: CommandRefused, dependents: readonly number[]): Promise<boolean> {
     lost.push(one.command)
-    reasons.set(one.key, error)
+    refuse(one, error)
     try {
       await queue.reject(one.key, error.code, dependents)
       return true
@@ -57,8 +59,13 @@ export function createRefusedCommands({ queue, now, isOfPage, onRejected }: Refu
   }
 
   function note(one: QueuedCommand, code: string, isToTell: boolean): void {
-    reasons.set(one.key, new CommandRefused(code))
+    refuse(one, new CommandRefused(code))
     if (isToTell) unwritten = [...unwritten, { ...one, code }]
+  }
+
+  function refuse(one: QueuedCommand, error: CommandRefused): void {
+    reasons.set(one.key, error)
+    onRefused?.({ ...one, code: error.code }, error)
   }
 
   /** Why it did not go in, when that is known. */

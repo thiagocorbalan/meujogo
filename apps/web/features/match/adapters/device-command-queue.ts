@@ -1,4 +1,4 @@
-import type { CommandQueue } from "../application/command-queue"
+import type { CommandQueue, RejectedCommand } from "../application/command-queue"
 import { isForgettable } from "../application/queue-rules"
 import { BY_MATCH, COMMANDS, createStorage, DATABASE, StorageUnavailable, type Storage } from "./device-storage"
 import { createMemoryCommandQueue } from "./memory-command-queue"
@@ -94,6 +94,18 @@ export function createDeviceCommandQueue(owner: QueueOwner): CommandQueue {
  * will read any more goes away.
  */
 export async function matchesWithCommands(accountId: string, wallMs: number): Promise<QueueOwner[]> {
+  return ownersOf(await recordsOf(accountId, wallMs))
+}
+
+/** What the server refused to the account in any match, and nobody told yet. Rejects when the device cannot tell. */
+export async function refusedOnDevice(accountId: string, wallMs: number): Promise<{ owner: QueueOwner; one: RejectedCommand }[]> {
+  return (await recordsOf(accountId, wallMs)).flatMap((record) => {
+    const one = rejectedOf(record)
+    return one ? [{ owner: record, one }] : []
+  })
+}
+
+async function recordsOf(accountId: string, wallMs: number): Promise<CommandRecord[]> {
   const storage = createStorage(COMMANDS)
   try {
     const stored = await storage.run<unknown[]>("readonly", (commands) => commands.getAll())
@@ -103,7 +115,7 @@ export async function matchesWithCommands(accountId: string, wallMs: number): Pr
     })
     if (old.length > 0) await storage.run("readwrite", (commands) => remove(commands, old.map(keyOf))).catch(() => {})
     const records = await withoutBroken(storage, stored.filter((one) => !old.includes(one)))
-    return ownersOf(records.filter((record) => record.accountId === accountId))
+    return records.filter((record) => record.accountId === accountId)
   } finally {
     storage.close()
   }

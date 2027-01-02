@@ -9,6 +9,12 @@ export type Notice = string | number
 type Settled = Promise<{ isDone: boolean }>
 type Told = { eventId: string; text: string; undoneText: string; icon: string }
 
+type OfferOptions = {
+  /** Of the notice that it takes the place of. */
+  id?: Notice | undefined
+  durationMs?: number | undefined
+}
+
 type EventNoticeOptions = {
   match: Pick<ReceivedMatch, "undoableEventId">
   submit: MatchCommands["submit"]
@@ -26,23 +32,30 @@ export function withdrawEventNotices(): void {
 
 /** Tells what was recorded, with a way back for as long as the event can still be undone. */
 export function useEventNotice({ match: { undoableEventId }, submit, capabilities: { outlivesScreen } }: EventNoticeOptions) {
-  const offered = useRef<{ eventId: string; notice: Notice } | null>(null)
+  const offered = useRef<{ told: Told; settled: Settled; notice: Notice } | null>(null)
   const { hasLeft, dismissOnLeave } = useNoticesOfScreen(outlivesScreen)
 
   useEffect(() => {
-    if (!offered.current || offered.current.eventId === undoableEventId) return
+    if (!offered.current || offered.current.told.eventId === undoableEventId) return
     toast.dismiss(offered.current.notice)
     offered.current = null
   }, [undoableEventId])
 
-  function offerUndo({ eventId, text, undoneText, icon }: Told, settled: Settled, id?: Notice): Notice {
-    if (offered.current && offered.current.eventId !== eventId) toast.dismiss(offered.current.notice)
-    const options = { icon, id, settleMs: DOUBLE_TAP_MS }
+  function offerUndo(event: Told, settled: Settled, { id, durationMs }: OfferOptions = {}): Notice {
+    const { eventId, text, undoneText, icon } = event
+    if (offered.current && offered.current.notice !== id) toast.dismiss(offered.current.notice)
+    const options = { icon, id, duration: durationMs, settleMs: DOUBLE_TAP_MS }
     const notice = toastUndo(text, () => (told.has(notice) ? undo(eventId, undoneText, icon) : undefined), options)
     told.add(notice)
-    offered.current = { eventId, notice }
+    offered.current = { told: event, settled, notice }
     dismissOnLeave(notice)
     return dismissOnFailure(notice, settled)
+  }
+
+  /** Its time starts over, once the sheet that was over it is gone. */
+  function offerAgain(eventId: string): void {
+    if (offered.current?.told.eventId !== eventId || !told.has(offered.current.notice)) return
+    offerUndo(offered.current.told, offered.current.settled, { id: offered.current.notice })
   }
 
   function undo(eventId: string, undoneText: string, icon: string): void {
@@ -59,7 +72,7 @@ export function useEventNotice({ match: { undoableEventId }, submit, capabilitie
     return dismissOnFailure(notice, settled)
   }
 
-  return { offerUndo, undo, tell }
+  return { offerUndo, offerAgain, undo, tell }
 }
 
 /** Takes away the notices with the screen, when what they tell goes away with it too. */

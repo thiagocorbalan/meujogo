@@ -46,6 +46,8 @@ type VestProps = Omit<React.ComponentProps<"svg">, "children" | "color"> & VestF
    * tema em que somem, como o branco no claro e o preto no escuro.
    */
   onHero?: boolean
+  /** Sem o fio, para quem já põe o colete num fundo em que ele aparece. */
+  outlined?: boolean
 }
 
 const LIGHT_SURFACE = "#FFFFFF"
@@ -65,8 +67,8 @@ const OUTLINES = {
 } as const
 
 /** Decorativo: ele sempre vem ao lado do nome do time. */
-function Vest({ color, hex, size = "md", onHero = false, className, ...props }: VestProps) {
-  const outlineTheme = vanishingTheme(color, hex, onHero)
+function Vest({ color, hex, size = "md", onHero = false, outlined = true, className, ...props }: VestProps) {
+  const outlineTheme = outlined ? vanishingTheme({ color, hex } as VestFill, onHero) : null
   return (
     <svg
       viewBox="0 0 24 24"
@@ -85,12 +87,15 @@ function Vest({ color, hex, size = "md", onHero = false, className, ...props }: 
   )
 }
 
-function vanishingTheme(color: VestColor | undefined, hex: string | undefined, onHero: boolean): keyof typeof OUTLINES | null {
-  if (onHero) {
-    const fill = hex ?? (color ? HEXES[color] : LIGHT_SURFACE)
-    const isDarker = luminance(fill) < luminance(HERO_SURFACE)
-    return isDarker || contrast(fill, HERO_SURFACE) < MIN_HERO_CONTRAST ? "hero" : null
-  }
+/** Se o colete some no roxo do herói, com o círculo branco a 12% atrás dele. */
+function vanishesOnHero({ color, hex }: VestFill): boolean {
+  const fill = hex ?? HEXES[color]
+  const isDarker = luminance(fill) < luminance(HERO_SURFACE)
+  return isDarker || contrast(fill, HERO_SURFACE) < MIN_HERO_CONTRAST
+}
+
+function vanishingTheme({ color, hex }: VestFill, onHero: boolean): keyof typeof OUTLINES | null {
+  if (onHero) return vanishesOnHero({ color, hex } as VestFill) ? "hero" : null
   if (hex === undefined) return color === "white" ? "both" : color === "black" ? "dark" : null
   if (contrast(hex, LIGHT_SURFACE) < MIN_CONTRAST) return "light"
   return contrast(hex, DARK_SURFACE) < MIN_CONTRAST ? "dark" : null
@@ -110,5 +115,5 @@ function luminance(hex: string): number {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue
 }
 
-export { Vest, NAMES as VEST_NAMES }
+export { Vest, vanishesOnHero, NAMES as VEST_NAMES }
 export type { VestProps, VestColor, VestFill }

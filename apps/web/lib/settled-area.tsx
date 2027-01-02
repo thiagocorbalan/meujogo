@@ -18,7 +18,9 @@ export function SettledArea({ content, onlyAfterChange, ...props }: SettledAreaP
       {...props}
       onClickCapture={(event) => {
         const isFromKeyboard = event.detail === 0
-        if (isFromKeyboard || isSettled()) return
+        // What is in a portal also gets here, by the tree of the components.
+        const isInside = event.target instanceof Node && event.currentTarget.contains(event.target)
+        if (isFromKeyboard || !isInside || isSettled()) return
         event.preventDefault()
         event.stopPropagation()
       }}

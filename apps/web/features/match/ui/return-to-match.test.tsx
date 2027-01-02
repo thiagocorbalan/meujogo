@@ -84,7 +84,7 @@ test("who left comes back first in the list, only to the own team, and is not as
 test("who left takes the line of who goes to the goal", async () => {
   const api = await openLineup({ mode: "fixed", match: BOTH_LEFT })
   await choose("Trocar goleiro")
-  tap("Lado A")
+  tap("Lado esquerdo")
   tap(/Gil$/)
   expect(Object.entries(offered())[0]).toEqual(["Do time", ["Ana"]])
   tap(/Ana$/)
@@ -98,7 +98,7 @@ describe("who improvised in the goal, when somebody from outside takes it", () =
   async function putKimInGoal(fieldPlayersPerTeam: number) {
     const api = await openLineup({ mode: "fixed", fieldPlayersPerTeam, match: ANA_IN_GOAL })
     await choose("Trocar goleiro")
-    tap("Lado A")
+    tap("Lado esquerdo")
     tap(/Kim$/)
     return api
   }
@@ -130,7 +130,7 @@ test("the guest who gives the goal to the line goes to it as somebody of a team 
   const teams = { a: { ...a, players: [{ ...EVA, role: "goalkeeper" as const }, { ...ANA, role: "outfield" as const }] }, b }
   const api = await openLineup({ mode: "fixed", match: { teams, ...lineupSinceStart(teams) } })
   await choose("Trocar goleiro")
-  tap("Lado A")
+  tap("Lado esquerdo")
   tap(/Ana$/)
   expect(offered()).toEqual({ "Na fila": ["Gil"], "Times esperando": ["EvaTime Preto"] })
   tap(/EvaTime Preto$/)

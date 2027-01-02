@@ -40,17 +40,6 @@ describe("PlayerRow", () => {
     expect(button.getAttribute("aria-disabled")).toBe("true")
     expect(document.activeElement).toBe(button)
   })
-
-  it("waiting, ignores the tap without looking different", () => {
-    const onScore = vi.fn()
-    render(<PlayerRow name="Guga" initials="GU" onScore={onScore} waiting />)
-    const button = screen.getByRole("button", { name: "Marcar gol de Guga" })
-    fireEvent.click(button)
-
-    expect(onScore).not.toHaveBeenCalled()
-    expect(button.getAttribute("aria-disabled")).toBe("true")
-    expect(button.className).not.toContain("opacity")
-  })
 })
 
 describe("OperatorActions", () => {

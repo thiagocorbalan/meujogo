@@ -1,4 +1,5 @@
 import type { Match, MatchEvent, MatchTeam, TiebreakRequest } from "@meujogo/shared"
+import type { Scorer } from "@meujogo/ui/components/mj/scoreboard"
 import { enteredText, goalNameOf, inGoalText, injuredText } from "../../lineup/lineup-texts"
 import { displayName } from "../../players/player-names"
 import { isOfLineup, type EventIntent, type LineupIntent } from "../application/command-of"
@@ -19,14 +20,20 @@ export function playerNameIn({ people }: Pick<Match, "people">, playerId: string
   return player ? displayName(player) : "Jogador"
 }
 
-/** "Guga 2'" and "Rafa 5' pen". An own goal is nobody's in the list. */
-export function scorersOf(match: Match, team: MatchTeam): string[] {
-  return chronological(match.events)
-    .filter((event) => event.type === "goal" && event.teamId === team.id)
-    .map((event) => {
-      const minute = event.minuteS === null ? null : minuteLabel(event.minuteS)
-      return [playerNameIn(match, event.playerId), minute, isPenaltyGoal(event) ? "pen" : null].filter(Boolean).join(" ")
-    })
+/** Each one once, in the order of their first goals. An own goal is nobody's in the list. */
+export function scorersOf(match: Match, team: MatchTeam): Scorer[] {
+  const goals = chronological(match.events).filter((event) => event.type === "goal" && event.teamId === team.id)
+  const scorerIds = [...new Set(goals.map(({ playerId }) => playerId))]
+  return scorerIds.map((id) => ({
+    id,
+    name: playerNameIn(match, id),
+    goals: goals
+      .filter(({ playerId }) => playerId === id)
+      .map((goal) => ({
+        minute: goal.minuteS === null ? undefined : minuteLabel(goal.minuteS),
+        mark: isPenaltyGoal(goal) ? "pen" : undefined,
+      })),
+  }))
 }
 
 export function isPenaltyGoal(event: MatchEvent): boolean {

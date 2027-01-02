@@ -4,7 +4,7 @@ import { warnAccountChanged } from "../../lib/account-notice"
 import { isSessionOver } from "../../lib/api-client"
 import { authClient } from "../../lib/auth-client"
 import { clearPendingCode } from "../sign-in/pending-code"
-import { accessQuery, confirmAccount } from "./access-query"
+import { accessQuery, confirmAccount, isAnotherSignedIn } from "./access-query"
 import type { DeviceAccount } from "./device-account"
 import { clearLastGroup } from "./last-group"
 import { leaveApp } from "./leave-app"
@@ -45,7 +45,8 @@ async function leave({ client, accountId, device, leavesUnsent = false }: Signin
     await forgetAccount(device, accountId)
     return null
   }
-  const count = leavesUnsent ? 0 : await device.sendBeforeLeaving(client, accountId)
+  // What the device did not tell stays on it, so only what is known is worth a question.
+  const { count } = leavesUnsent ? { count: 0 } : await device.sendBeforeLeaving(client, accountId)
   if (count > 0) return { kind: "unsent", count }
   const failure = await endSession()
   if (failure === null) await forgetAccount(device, accountId)
@@ -60,7 +61,16 @@ export async function forgetAccount(device: DeviceAccount, accountId: string): P
   leaveApp()
 }
 
-/** The same, but in this document, so that a notice about why the session is over stays on the screen. */
+/** Only for an account that the API said it deleted. Somebody else who signed in meanwhile stays in the app. */
+export async function forgetDeletedAccount(client: QueryClient, device: DeviceAccount, accountId: string): Promise<void> {
+  // Leaving would interrupt it.
+  await device.erase(client, accountId)
+  if (isAnotherSignedIn(client, accountId)) return
+  clearStorage()
+  leaveApp()
+}
+
+/** For a session that is over too, but in this document, so that a notice about why the session is over stays on the screen. */
 export function forgetSignedOutAccount(client: QueryClient): void {
   clearStorage()
   client.setQueryData(accessQuery.queryKey, { status: "signed_out" })

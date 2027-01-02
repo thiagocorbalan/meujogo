@@ -8,7 +8,7 @@ import { reasonOf } from "./failure-notice"
 import { toAppError } from "./match-errors"
 import type { LineupIntent } from "../application/command-of"
 import { exampleSquad, OUTSIDE } from "../application/testing/squad"
-import { eventText, failureText, lineupNoticeOf, questionAbout, rejectedText, settledText, undoneText } from "./match-texts"
+import { eventText, failureText, lineupNoticeOf, questionAbout, rejectedText, scorersOf, settledText, undoneText } from "./match-texts"
 
 const GOAL_ID = idOf(50)
 const { ANA } = PLAYERS
@@ -88,7 +88,7 @@ describe("who changes on the field", () => {
     [{ ...change, reason: "none" }, `Sai ${ANA}, entra ${GIL}`],
     [{ ...recorded, type: "injury", relatedPlayerId: null }, `${ANA} se machucou`],
     [{ ...recorded, type: "injury", relatedPlayerId: GIL }, `${ANA} se machucou · entra ${GIL}`],
-    [inGoal, `${KIM} no gol do lado A`],
+    [inGoal, `${KIM} no gol do lado esquerdo`],
     [{ ...inGoal, slot: { teamId: a.id } }, `${KIM} no gol do Time Amarelo`],
   ])("is in the timeline: %#", (event, text) => {
     expect(eventText(match, event)).toBe(text)
@@ -101,7 +101,7 @@ describe("who changes on the field", () => {
     ],
     [{ type: "injury", outPlayerId: ANA, inPlayerId: GIL }, `${GIL} entrou no lugar de ${ANA}.`],
     [{ type: "injury", outPlayerId: ANA }, `${ANA} se machucou.`],
-    [{ type: "goalkeeper_change", slot: { side: "b" }, inPlayerId: KIM }, `${KIM} no gol do lado B.`],
+    [{ type: "goalkeeper_change", slot: { side: "b" }, inPlayerId: KIM }, `${KIM} no gol do lado direito.`],
   ])("is told right after it: %#", (intent, text) => {
     expect(lineupNoticeOf(match, intent)).toBe(text)
   })
@@ -138,5 +138,46 @@ describe("who changes on the field", () => {
     expect(failureText(base, { command, squad }, "Sem conexão.")).toBe(
       `Troca de ${ANA} por ${GIL} não foi registrada. Sem conexão.`
     )
+  })
+})
+
+describe("who scored", () => {
+  const match = exampleMatch()
+  const { a, b } = match.teams
+  let number = 60
+  const goal = (playerId: string, minuteS: number | null, fields: Partial<Extract<MatchEvent, { type: "goal" }>> = {}): MatchEvent => ({
+    type: "goal",
+    id: idOf((number += 1)),
+    minuteS,
+    teamId: a.id,
+    playerId,
+    recordedByMe: true,
+    isPenalty: false,
+    relatedPlayerId: null,
+    ...fields,
+  })
+  const [first, second] = a.players as [(typeof a.players)[number], (typeof a.players)[number]]
+
+  test("is there once, in the order of the first goal, with every goal", () => {
+    const events = [goal(second.id, null), goal(first.id, 250), goal(second.id, 61), goal(second.id, 400, { isPenalty: true })]
+
+    expect(scorersOf({ ...match, events }, a)).toMatchObject([
+      { id: second.id, goals: [{ minute: "2'" }, { minute: "7'", mark: "pen" }, { minute: undefined }] },
+      { id: first.id, goals: [{ minute: "5'" }] },
+    ])
+  })
+
+  test("is not who scored against, nor who is of the other team", () => {
+    const against: MatchEvent = { id: idOf(50), type: "own_goal", minuteS: 10, teamId: a.id, playerId: first.id, recordedByMe: true, relatedPlayerId: null }
+    const events = [against, goal(b.players[0]!.id, 20, { teamId: b.id })]
+
+    expect(scorersOf({ ...match, events }, a)).toEqual([])
+  })
+
+  test("with the name of another one, is still somebody else", () => {
+    const people = match.people.map((player) => ({ ...player, name: "Guga", nickname: null }))
+    const scorers = scorersOf({ ...match, people, events: [goal(first.id, 10), goal(second.id, 20)] }, a)
+
+    expect(scorers.map(({ id, name }) => [id, name])).toEqual([[first.id, "Guga"], [second.id, "Guga"]])
   })
 })

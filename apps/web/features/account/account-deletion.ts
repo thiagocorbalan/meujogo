@@ -11,8 +11,8 @@ import { apiDelete, ApiError, isSessionOver, mayHaveBeenWritten } from "../../li
 import { AccountChangedError } from "../../lib/account-errors"
 import { warnAccountChanged } from "../../lib/account-notice"
 import { confirmAccount, isAnotherSignedIn } from "../access/access-query"
-import { useDeviceAccount } from "../access/device-account"
-import { forgetAccount, forgetSignedOutAccount } from "../access/sign-out"
+import { useDeviceAccount, type DeviceAccount, type Refusal, type Unsent } from "../access/device-account"
+import { forgetAccount, forgetDeletedAccount, forgetSignedOutAccount } from "../access/sign-out"
 import { accountQuery, rereadAccount } from "./account-queries"
 
 const NOTHING_DELETED_TEXT = "Nenhuma conta foi excluída."
@@ -20,7 +20,12 @@ const MAYBE_DELETED_TEXT = "Não deu para confirmar se a sua foi excluída."
 const SESSION_OVER_TEXT = "Sua sessão acabou antes da exclusão. Entre de novo para conferir a conta."
 const CHANGED_TEXT = "Sua conta mudou desde que você abriu esta tela. Confere de novo."
 
+const NOTHING_UNSENT: Unsent = { count: 0, isKnown: true, refusals: [] }
+
 export type AskableDeletion = Exclude<AccountDeletion, { outcome: "protected" }>
+
+/** What the person is asked about: the account, and what would be lost with it. */
+export type DeletionReading = { account: Account; unsent: Unsent }
 
 /** The request may have worked: the account was still there, or could not be looked for, when it was last checked. */
 export class DeletionNotConfirmedError extends Error {
@@ -42,8 +47,21 @@ export class DeletionChangedError extends Error {
   }
 }
 
+/** Nothing was deleted, because there is more to lose than the person agreed to. */
+export class UnsentGrewError extends Error {
+  readonly latest: Unsent
+
+  constructor(latest: Unsent) {
+    super("There is more to lose than what was agreed to")
+    this.name = "UnsentGrewError"
+    this.latest = latest
+  }
+}
+
 type Confirmation = {
   shown: Account
+  /** What the person agreed to lose. */
+  unsent: Unsent
   /** Otherwise the account is read again, and what changed has to be agreed to before anything is sent. */
   isUpToDate: boolean
 }
@@ -53,7 +71,7 @@ const DELETION_KEY = ["delete-account"]
 export function useAccountDeletion(accountId: string) {
   const queryClient = useQueryClient()
   const device = useDeviceAccount()
-  /** The answer of a try was lost, so a missing session tells that it worked. */
+  /** The answer of a try was lost. A missing session then may be because it worked, but it can also be over by itself. */
   const mayBeDeleted = useRef(false)
 
   /** The callbacks can be of a later render, with the account that signed in since then. */
@@ -75,19 +93,25 @@ export function useAccountDeletion(accountId: string) {
   }
 
   const reading = useMutation({
-    mutationFn: () => rereadAccount(queryClient, accountId),
+    mutationFn: () => readDeletion(queryClient, accountId, device),
     networkMode: "always",
     onMutate,
     onError,
   })
   const deletion = useMutation({
     mutationKey: DELETION_KEY,
-    mutationFn: (confirmation: Confirmation) => deleteAccount(queryClient, accountId, confirmation, mayBeDeleted),
+    mutationFn: async (confirmation: Confirmation) => {
+      const stay = device.holdNotices(queryClient)
+      try {
+        await deleteAccount(queryClient, accountId, confirmation, { device, mayBeDeleted })
+      } catch (error) {
+        stay()
+        throw error
+      }
+    },
     networkMode: "always",
     onMutate,
-    onSuccess: (_output, _confirmation, sender) => {
-      if (!isAnotherSignedIn(queryClient, sender)) return forgetAccount(device, sender)
-    },
+    onSuccess: (_output, _confirmation, sender) => forgetDeletedAccount(queryClient, device, sender),
     onError,
   })
 
@@ -99,17 +123,29 @@ export function useAccountDeletion(accountId: string) {
   }
 }
 
+async function readDeletion(client: QueryClient, accountId: string, device: DeviceAccount): Promise<DeletionReading> {
+  const account = await rereadAccount(client, accountId)
+  const { outcome } = account.deletion
+  // There is nothing to delete yet.
+  if (outcome === "protected" || outcome === "must_transfer") return { account, unsent: NOTHING_UNSENT }
+  return { account, unsent: await device.sendBeforeLeaving(client, accountId) }
+}
+
+type DeletionContext = { device: DeviceAccount; mayBeDeleted: RefObject<boolean> }
+
 async function deleteAccount(
   client: QueryClient,
   accountId: string,
-  { shown, isUpToDate }: Confirmation,
-  mayBeDeleted: RefObject<boolean>
+  { shown, unsent, isUpToDate }: Confirmation,
+  { device, mayBeDeleted }: DeletionContext
 ): Promise<void> {
   await confirmAccount(client, accountId, null)
   if (!isUpToDate) {
     const latest = await rereadAccount(client, accountId)
     if (!isSameDeletion(shown, latest)) throw new DeletionChangedError(latest)
   }
+  const stillUnsent = await device.sendBeforeLeaving(client, accountId)
+  if (hasMoreToLose(stillUnsent, unsent)) throw new UnsentGrewError(withSeenRefusals(stillUnsent, unsent))
   try {
     await apiDelete("/me", requestFor(shown))
   } catch (error) {
@@ -122,6 +158,22 @@ async function deleteAccount(
     await confirmAccount(client, accountId, null).catch(unlessSessionChanged)
     throw new DeletionNotConfirmedError(error)
   }
+}
+
+function hasMoreToLose(latest: Unsent, agreed: Unsent): boolean {
+  return latest.count > agreed.count || (agreed.isKnown && !latest.isKnown) || newRefusals(latest, agreed).length > 0
+}
+
+function newRefusals(latest: Unsent, agreed: Unsent): Refusal[] {
+  const seen = new Set(agreed.refusals.flatMap(({ ids }) => ids))
+  return latest.refusals.filter(({ ids }) => ids.some((id) => !seen.has(id)))
+}
+
+/** What was read once counts as seen in the next tries, when it may not be on the device any more. */
+function withSeenRefusals(latest: Unsent, agreed: Unsent): Unsent {
+  const added = newRefusals(latest, agreed)
+  const isRepeated = ({ ids }: Refusal) => added.some((one) => ids.every((id) => one.ids.includes(id)))
+  return { ...latest, refusals: [...agreed.refusals.filter((one) => !isRepeated(one)), ...added] }
 }
 
 /** A session that is over, or of another account, matters more than what was being done. */

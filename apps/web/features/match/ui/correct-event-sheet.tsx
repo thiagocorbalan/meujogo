@@ -10,11 +10,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@meujogo/ui/components/ui/alert-dialog"
-import { Button } from "@meujogo/ui/components/ui/button"
+import { cn } from "@meujogo/ui/lib/utils"
 import { codeOf } from "../../../lib/api-client"
 import { deviceMoment } from "../../../lib/device-clock"
 import { useSettled } from "../../../lib/use-settled"
 import { SaveFailure } from "../../courts/save-failure"
+import { BlockedReason } from "../../forms/blocked-reason"
+import { GROWS_UPWARDS } from "../../forms/grows-upwards"
 import { SaveButton } from "../../forms/save-button"
 import { isStillThere } from "../application/event-change"
 import { correctionOf, draftOf, type CorrectableEvent } from "../application/event-draft"
@@ -33,6 +35,8 @@ export type EventSheetProps = {
   /** As the server last gave it. */
   confirmed: ReceivedMatch
   assistsEnabled: boolean
+  /** Why nothing can be sent for now. */
+  blockedReason: string | undefined
   onClose: () => void
   /** What is filled in would be lost with the screen. */
   onHold: (isHeld: boolean) => void
@@ -46,7 +50,7 @@ type CorrectEventSheetProps = EventSheetProps & {
 }
 
 /** Mounted again for each event that it opens. */
-export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, onClose, onHold, ...props }: CorrectEventSheetProps) {
+export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, blockedReason, onClose, onHold, ...props }: CorrectEventSheetProps) {
   const { confirmed: match } = props
   const [step, setStep] = useState<EventStep>("form")
   const [draft, setDraft] = useState(() => draftOf(event))
@@ -90,6 +94,7 @@ export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, o
         <CorrectionActions
           failure={failureOf("correct")}
           gone={gone}
+          blockedReason={blockedReason}
           isUnchanged={isSameEvent(event, correction)}
           isSaving={isPending}
           onSave={() => changing.submit({ type: "correct", event, correction })}
@@ -97,11 +102,12 @@ export function CorrectEventSheet({ isOpen, event, timelineOf, assistsEnabled, o
         />
       </EventSteps>
       <AlertDialog open={isDeleting} onOpenChange={(open) => (open || isPending ? undefined : setIsDeleting(false))}>
-        <AlertDialogContent>
+        <AlertDialogContent className={cn(GROWS_UPWARDS, "[--half:8rem] sm:[--half:6.25rem]")}>
           <DeleteQuestion
             title={questionAbout("Excluir", match, event)}
             failure={failureOf("delete")}
             gone={gone}
+            blockedReason={blockedReason}
             isSaving={isPending}
             onConfirm={() => {
               // The question can still be tapped on its way out.
@@ -118,43 +124,67 @@ type ActionsState = {
   failure: Error | null
   /** Why the event of the sheet cannot be changed any more. */
   gone: string | null
+  /** Why it cannot be changed for now. */
+  blockedReason: string | undefined
   isSaving: boolean
 }
 
 type CorrectionActionsProps = ActionsState & { isUnchanged: boolean; onSave: () => void; onDelete: () => void }
 
-function CorrectionActions({ failure, gone, isUnchanged, isSaving, onSave, onDelete }: CorrectionActionsProps) {
-  const settled = useSettled()
+function CorrectionActions({ failure, gone, blockedReason, isUnchanged, isSaving, onSave, onDelete }: CorrectionActionsProps) {
+  const settled = useSettled(blockedReason)
   return (
-    <>
-      <Failure failure={failure} gone={gone} />
-      <SaveButton isSaving={isSaving} disabled={gone !== null || isUnchanged} onClick={settled(onSave)}>
-        Salvar
-      </SaveButton>
-      <Button variant="destructive" disabled={gone !== null || isSaving} onClick={settled(onDelete)}>
-        Excluir lance
-      </Button>
-    </>
+    <BlockedReason reason={gone ? undefined : blockedReason} isInDialog>
+      {(blockedById) => (
+        <>
+          <Failure failure={failure} gone={gone} />
+          <SaveButton isSaving={isSaving} disabled={gone !== null || isUnchanged} blockedById={blockedById} onClick={settled(onSave)}>
+            Salvar
+          </SaveButton>
+          <SaveButton
+            variant="destructive"
+            isSaving={false}
+            disabled={gone !== null || isSaving}
+            blockedById={blockedById}
+            onClick={settled(onDelete)}
+          >
+            Excluir lance
+          </SaveButton>
+        </>
+      )}
+    </BlockedReason>
   )
 }
 
 type DeleteQuestionProps = ActionsState & { title: string; onConfirm: () => void }
 
-function DeleteQuestion({ title, failure, gone, isSaving, onConfirm }: DeleteQuestionProps) {
-  const settled = useSettled()
+function DeleteQuestion({ title, failure, gone, blockedReason, isSaving, onConfirm }: DeleteQuestionProps) {
+  const settled = useSettled(blockedReason)
   return (
     <>
       <AlertDialogHeader>
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription>O placar e as estatísticas são recalculados.</AlertDialogDescription>
       </AlertDialogHeader>
-      <Failure failure={failure} gone={gone} />
-      <AlertDialogFooter>
-        <AlertDialogCancel disabled={isSaving}>Cancelar</AlertDialogCancel>
-        <SaveButton variant="destructive" isSaving={isSaving} disabled={gone !== null} onClick={settled(onConfirm)}>
-          Excluir lance
-        </SaveButton>
-      </AlertDialogFooter>
+      <BlockedReason reason={gone ? undefined : blockedReason} isInDialog className="text-center sm:text-left">
+        {(blockedById) => (
+          <>
+            <Failure failure={failure} gone={gone} />
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isSaving}>Cancelar</AlertDialogCancel>
+              <SaveButton
+                variant="destructive"
+                isSaving={isSaving}
+                disabled={gone !== null}
+                blockedById={blockedById}
+                onClick={settled(onConfirm)}
+              >
+                Excluir lance
+              </SaveButton>
+            </AlertDialogFooter>
+          </>
+        )}
+      </BlockedReason>
     </>
   )
 }

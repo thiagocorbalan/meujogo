@@ -1,13 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { MatchEvent, MatchTeam } from "@meujogo/shared"
-import { AssistPicker } from "@meujogo/ui/components/mj/assist-picker"
 import { OperatorActions, PlayerRow, TeamPanel } from "@meujogo/ui/components/mj/operator"
 import { pickerPlayer } from "../../players/picker-player"
 import type { EventIntent } from "../application/command-of"
-import { DOUBLE_TAP_MS } from "../../../lib/double-tap"
+import { useSettled } from "../../../lib/use-settled"
 import { REPEATED_TAP_MS } from "../application/create-match-commands"
 import type { ReceivedMatch } from "../application/match-gateway"
 import { assistantsOf } from "../application/on-field"
+import { AssistSheet } from "./assist-sheet"
 import { OwnGoalSheet } from "./own-goal-sheet"
 import { PenaltySheet } from "./penalty-sheet"
 import { UndoQuestion } from "./undo-question"
@@ -20,6 +20,7 @@ type ScoreTabProps = { match: ReceivedMatch; scoring: Scoring }
 export function ScoreTab({ match, scoring }: ScoreTabProps) {
   const [openSheet, setOpenSheet] = useState<OpenSheet>(null)
   const [askedUndo, setAskedUndo] = useState<MatchEvent | null>(null)
+  const asker = useRef<Asker | null>(null)
   const undoable = match.events.find(({ id }) => id === match.undoableEventId)
   const { a, b } = match.teams
   function close(): void {
@@ -38,8 +39,8 @@ export function ScoreTab({ match, scoring }: ScoreTabProps) {
     <div className="flex flex-col gap-4">
       <p className="text-[13px] leading-tight font-medium text-muted-foreground">Toque no jogador para marcar o gol</p>
       <div className="grid grid-cols-2 items-start gap-3">
-        <TeamSide match={match} team={a} goals={match.score.a} scoring={scoring} />
-        <TeamSide match={match} team={b} goals={match.score.b} scoring={scoring} />
+        <TeamSide match={match} team={a} goals={match.score.a} scoring={scoring} onScored={(from) => (asker.current = from)} />
+        <TeamSide match={match} team={b} goals={match.score.b} scoring={scoring} onScored={(from) => (asker.current = from)} />
       </div>
       <OperatorActions
         onOwnGoal={() => setOpenSheet("own_goal")}
@@ -56,6 +57,15 @@ export function ScoreTab({ match, scoring }: ScoreTabProps) {
         }}
         onClose={close}
       />
+      <AssistSheet
+        match={match}
+        goal={scoring.askedGoal}
+        matesOf={(goal) => assistantsOf(match, goal)}
+        onChoose={(_, playerId) => scoring.chooseAssist(playerId)}
+        onClose={scoring.skipAssist}
+        durationMs={ASSIST_STEP_MS}
+        finalFocus={() => (asker.current?.row?.isConnected === false ? asker.current.panel : null)}
+      />
       <OwnGoalSheet isOpen={openSheet === "own_goal"} match={match} onRecord={recordOnce} onClose={close} />
       <PenaltySheet isOpen={openSheet === "penalty"} match={match} onRecord={recordOnce} onClose={close} />
     </div>
@@ -67,56 +77,40 @@ type TeamSideProps = {
   team: MatchTeam
   goals: number
   scoring: Scoring
+  onScored: (from: Asker) => void
 }
 
-function TeamSide({ match, team, goals, scoring }: TeamSideProps) {
-  const { scoreGoal, chooseAssist, skipAssist, assistStep } = scoring
+/** What had the focus when a goal was scored, and where it goes back to when the player is no longer there. */
+type Asker = { row: Element | null; panel: HTMLElement | null }
+
+function TeamSide({ match, team, goals, scoring, onScored }: TeamSideProps) {
+  const { scoreGoal, askedGoal } = scoring
   const { lockedIds, lock } = useTapLock()
-  const step = assistStep?.teamId === team.id ? assistStep : null
-  const asked = useDoubleTapWait()
-  const answered = useDoubleTapWait()
-  const focusKept = useFocusKeptIn(step?.goalEventId)
+  const panelRef = useRef<HTMLDivElement>(null)
+  // The question gives the focus back to the player, where the second Enter would score again.
+  const settled = useSettled(askedGoal?.id, { onlyAfterChange: true })
   const goalsOf = (id: string) => match.events.filter(({ type, playerId }) => type === "goal" && playerId === id).length
 
   function score(playerId: string): void {
     if (!scoreGoal(playerId)) return
+    onScored({ row: document.activeElement, panel: panelRef.current })
     lock(playerId)
-    asked.start()
-  }
-
-  function answer(assistPlayerId?: string): void {
-    if (assistPlayerId === undefined) skipAssist()
-    else chooseAssist(assistPlayerId)
-    answered.start()
   }
 
   return (
-    <div {...focusKept} tabIndex={-1} className="min-w-0 rounded-xl outline-none">
-      {step ? (
-        <AssistPicker
-          key={step.goalEventId}
-          hex={team.colorHex}
-          players={assistantsOf(match, { teamId: team.id, playerId: step.scorerId }).map(pickerPlayer)}
-          onChoose={answer}
-          onSkip={() => answer()}
-          durationMs={ASSIST_STEP_MS}
-          waiting={asked.isWaiting}
-        />
-      ) : (
-        <TeamPanel hex={team.colorHex} name={team.colorName} goals={goals}>
-          {team.players.map((player) => (
-            <PlayerRow
-              key={player.id}
-              {...pickerPlayer(player)}
-              goalkeeper={player.role === "goalkeeper"}
-              goals={goalsOf(player.id)}
-              disabled={lockedIds.includes(player.id)}
-              waiting={answered.isWaiting}
-              onScore={() => score(player.id)}
-            />
-          ))}
-        </TeamPanel>
-      )}
+    <div ref={panelRef} className="min-w-0">
+      <TeamPanel hex={team.colorHex} name={team.colorName} goals={goals}>
+        {team.players.map((player) => (
+          <PlayerRow
+            key={player.id}
+            {...pickerPlayer(player)}
+            goalkeeper={player.role === "goalkeeper"}
+            goals={goalsOf(player.id)}
+            disabled={lockedIds.includes(player.id)}
+            onScore={() => settled(score)(player.id)}
+          />
+        ))}
+      </TeamPanel>
     </div>
   )
 }
@@ -139,36 +133,4 @@ function useTapLock() {
     timers.current.add(timer)
   }
   return { lockedIds, lock }
-}
-
-/** What a tap brings up would take the second tap of a double one. */
-function useDoubleTapWait() {
-  const [isWaiting, setIsWaiting] = useState(false)
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
-
-  function start(): void {
-    clearTimeout(timer.current)
-    setIsWaiting(true)
-    timer.current = setTimeout(() => setIsWaiting(false), DOUBLE_TAP_MS)
-  }
-  return { isWaiting, start }
-}
-
-/** The row that was tapped leaves with its panel, and would take the focus of the keyboard to the top of the page. */
-function useFocusKeptIn(content: string | undefined) {
-  const ref = useRef<HTMLDivElement>(null)
-  const hadFocus = useRef(false)
-
-  useLayoutEffect(() => {
-    if (hadFocus.current && document.activeElement === document.body) ref.current?.focus({ preventScroll: true })
-  }, [content])
-
-  const onFocus = () => {
-    hadFocus.current = true
-  }
-  const onBlur = ({ relatedTarget }: FocusEvent) => {
-    if (relatedTarget) hadFocus.current = false
-  }
-  return { ref, onFocus, onBlur }
 }

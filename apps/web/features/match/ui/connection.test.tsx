@@ -4,7 +4,7 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION as ACCOUNT } from "../../group-shell/testing"
 import { FakeEventSource } from "../../live/test-support"
 import { startAt, useSearchParams } from "../../navigation/address-testing"
-import { button, ENDED, goalOf, matchWith, openMatch, PLACE, PLAYERS, ROUTES, scoreIs, startMatch } from "./testing"
+import { button, ENDED, goalOf, matchWith, openMatch, PLACE, PLAYERS, ROUTES, scoreIs, startMatch, WITHOUT_ASSISTS } from "./testing"
 
 const auth = vi.hoisted(() => ({ getSession: vi.fn() }))
 const navigation = { ...PLACE, push: vi.fn(), replace: vi.fn(), back: vi.fn() }
@@ -52,7 +52,7 @@ async function open(...opening: Parameters<typeof openMatch>) {
 
 /** With a goal that could not be sent. */
 async function markOffline() {
-  const api = await open(matchWith([]))
+  const api = await open(matchWith([]), WITHOUT_ASSISTS)
   expect(band()).toBe("")
   api.handlers[ROUTES.events] = lost
   tapGoal()
@@ -83,7 +83,7 @@ describe("what could not be sent", () => {
   })
 
   test("is marked in the timeline, and nothing else is", async () => {
-    const api = await open(matchWith([goalOf(7, PLAYERS.CAIO)]))
+    const api = await open(matchWith([goalOf(7, PLAYERS.CAIO)]), WITHOUT_ASSISTS)
     api.handlers[ROUTES.events] = lost
     tapGoal()
     await waitFor(() => expect(band()).toBe(HELD))
@@ -107,6 +107,17 @@ describe("what could not be sent", () => {
 })
 
 describe("ending the match", () => {
+  test("has its two answers one under the other at any width, with the end on top", async () => {
+    await open(matchWith([]))
+    fireEvent.click(finish())
+    const question = within(await screen.findByRole("alertdialog"))
+    const footer = question.getByRole("button", { name: "Encerrar partida" }).parentElement!
+
+    expect([...footer.children].map(({ textContent }) => textContent)).toEqual(["Continuar jogando", "Encerrar partida"])
+    expect(footer.classList.contains("flex-col-reverse")).toBe(true)
+    expect(footer.className).not.toMatch(/sm:flex-row/)
+  })
+
   test("waits for the connection, says why, and does not take a tap as it comes back", async () => {
     const api = await markOffline()
     expect(finish().getAttribute("aria-disabled")).toBe("true")
@@ -133,6 +144,106 @@ describe("ending the match", () => {
     await question.findByText(BLOCKED)
     expect(question.getByRole("button", { name: "Encerrar partida" }).getAttribute("aria-disabled")).toBe("true")
     expect(question.getByRole("button", { name: "Continuar jogando" }).getAttribute("aria-disabled")).not.toBe("true")
+  })
+})
+
+describe("correcting the events", () => {
+  const BLOCKED_CORRECTION = "Precisa de internet para corrigir os lances."
+  const GOAL = goalOf(7, PLAYERS.ANA)
+  const ROW = "Corrigir lance: Gol de Ana"
+  const LATE = "Adicionar gol esquecido"
+  const isBlocked = (one: HTMLElement) =>
+    one.getAttribute("aria-disabled") === "true" &&
+    document.getElementById(one.getAttribute("aria-describedby") ?? "")?.textContent === BLOCKED_CORRECTION
+
+  beforeEach(() => startAt("/?tab=timeline"))
+
+  function loseConnection() {
+    auth.getSession.mockImplementation(lost)
+    act(() => FakeEventSource.last.fail())
+    act(() => void window.dispatchEvent(new Event("online")))
+  }
+
+  async function reconnect() {
+    auth.getSession.mockResolvedValue({ data: ACCOUNT, error: null })
+    act(() => void window.dispatchEvent(new Event("online")))
+    await waitFor(() => expect(FakeEventSource.open).toHaveLength(1))
+    act(() => FakeEventSource.last.send("ready"))
+    await waitFor(() => expect(screen.queryByText(BLOCKED_CORRECTION)).toBeNull())
+    settle()
+  }
+
+  test("is off before the tap without a connection, says why, and comes back by itself", async () => {
+    await open(matchWith([GOAL], ENDED))
+    loseConnection()
+    await screen.findByText(BLOCKED_CORRECTION)
+    for (const name of [ROW, LATE]) {
+      expect(isBlocked(button(name))).toBe(true)
+      fireEvent.click(button(name))
+    }
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(button("Completar assistência: Gol de Ana").getAttribute("aria-disabled")).not.toBe("true")
+    await reconnect()
+    touch(button(ROW))
+
+    expect(await screen.findByRole("dialog", { name: "Corrigir lance" })).toBeDefined()
+  })
+
+  test("cannot be saved when the connection is lost with the sheet open, and keeps what was filled in", async () => {
+    await open(matchWith([GOAL], ENDED))
+    fireEvent.click(button(ROW))
+    await screen.findByRole("dialog")
+    settle()
+    fireEvent.click(button("Gol contra"))
+    loseConnection()
+    await waitFor(() => expect(isBlocked(button("Salvar"))).toBe(true))
+    expect(isBlocked(button("Excluir lance"))).toBe(true)
+    await reconnect()
+
+    expect(button("Salvar").getAttribute("aria-disabled")).not.toBe("true")
+    expect(button("Excluir lance").getAttribute("aria-disabled")).not.toBe("true")
+    expect(button("Gol contra").getAttribute("aria-pressed")).toBe("true")
+  })
+
+  test("cannot be confirmed when the connection is lost with the question about deleting open", async () => {
+    const api = await open(matchWith([GOAL], ENDED))
+    fireEvent.click(button(ROW))
+    await screen.findByRole("dialog")
+    settle()
+    fireEvent.click(button("Excluir lance"))
+    const question = within(await screen.findByRole("alertdialog"))
+    settle()
+    loseConnection()
+    const confirm = question.getByRole("button", { name: "Excluir lance" })
+    await waitFor(() => expect(isBlocked(confirm)).toBe(true))
+    fireEvent.click(confirm)
+
+    expect(api.writes()).toEqual([])
+    expect(question.getByRole("button", { name: "Cancelar" }).getAttribute("aria-disabled")).not.toBe("true")
+  })
+
+  test("of a forgotten goal cannot be saved when the connection is lost with the sheet open", async () => {
+    await open(matchWith([], ENDED))
+    fireEvent.click(button(LATE))
+    await screen.findByRole("dialog")
+    settle()
+    fireEvent.click(button("Ana"))
+    fireEvent.change(screen.getByRole("textbox", { name: "Minuto (opcional)" }), { target: { value: "2" } })
+    loseConnection()
+
+    await waitFor(() => expect(isBlocked(button("Salvar"))).toBe(true))
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Minuto (opcional)" }).value).toBe("2")
+  })
+
+  test.each([
+    ["who does not correct", "moderator", [GOAL], ENDED],
+    ["the admin while there is nothing to correct", "admin", [], {}],
+  ] as const)("is not explained to %s", async (_, role, events, fields) => {
+    await open(matchWith([...events], fields), { role })
+    loseConnection()
+    await waitFor(() => expect(band()).toMatch(/^Sem conexão/))
+
+    expect(screen.queryByText(BLOCKED_CORRECTION)).toBeNull()
   })
 })
 

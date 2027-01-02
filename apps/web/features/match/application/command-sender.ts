@@ -30,18 +30,19 @@ export type CommandSenderOptions = SendingStopsOptions & {
   /** The device could not keep it, so it was never sent. */
   onNotKept: (given: GivenCommand) => void
   onRejected: RefusedCommandsOptions["onRejected"]
+  onRefused?: RefusedCommandsOptions["onRefused"]
 }
 
 export type CommandSender = ReturnType<typeof createCommandSender>
 
 /** Keeps each command on the device and sends one at a time, in the order they were given, for as long as it takes. */
 export function createCommandSender(options: CommandSenderOptions) {
-  const { gateway, queue, now, storeMatch, reread, canSend, onNotKept, onRejected } = options
+  const { gateway, queue, now, storeMatch, reread, canSend, onNotKept, onRejected, onRefused } = options
   const { answerTo, deliver } = createCommandDelivery(gateway)
   const doubtful = createDoubtfulCommands(gateway)
   const stops = createSendingStops(options)
   const view = createQueueView(stops.getState)
-  const refused = createRefusedCommands({ queue, now, isOfPage: view.isOfPage, onRejected })
+  const refused = createRefusedCommands({ queue, now, isOfPage: view.isOfPage, onRejected, onRefused })
   let isClosed = false
   let lastTurn: Promise<unknown> = Promise.resolve()
   let lastAppend: Promise<unknown> = Promise.resolve()

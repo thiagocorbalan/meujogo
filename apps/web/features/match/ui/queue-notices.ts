@@ -5,6 +5,7 @@ import { isSessionOver, SESSION_OVER_TEXT } from "../../../lib/api-client"
 import type { NightSquad } from "../../lineup/squad"
 import { heldText, toSendText } from "../../connection/connection-view"
 import { shortDay } from "../../sessions/game-clock"
+import { EXPIRED } from "../application/command-sender"
 import type { RejectedCommand } from "../application/command-queue"
 import type { ReceivedMatch } from "../application/match-gateway"
 import type { Rejection } from "../application/refused-commands"
@@ -61,10 +62,12 @@ function gameDayOf(commands: readonly RejectedCommand[]): string {
 
 /** Without the match, there is nobody to name. */
 export function tellRejection(match: ReceivedMatch | null, { error, commands }: Rejection, squad?: NightSquad): string | number {
-  return toastFailure(textOf(match, { error, commands }, squad))
+  return toastFailure(rejectionText(match, { error, commands }, squad))
 }
 
-function textOf(match: ReceivedMatch | null, { error, commands: rejected }: Rejection, squad?: NightSquad): string {
+/** What the notice says, for who tells it in another place. */
+export function rejectionText(match: ReceivedMatch | null, { error, commands: rejected }: Rejection, squad?: NightSquad): string {
+  if (error.code === EXPIRED) return expiredText(rejected.length, gameDayOf(rejected))
   const commands = rejected.map(({ command }) => command)
   const [first] = commands
   const known = match && { ...match, people: [...match.people, ...(squad?.players ?? [])] }

@@ -23,6 +23,7 @@ export const SESSION: Session = {
     { id: MATCH.id, number: 4, status: "in_progress", teamAId: a.id, teamBId: b.id, advancingTeamId: null, score: MATCH.score },
   ],
 }
+export const WITHOUT_ASSISTS = { session: { ...SESSION, config: { ...SESSION.config, assistsEnabled: false } } }
 export const PLACE = { slug: SLUG, sessionId: SESSION.id, matchId: MATCH.id }
 const PATH = `${SESSIONS_PATH}/${SESSION.id}/matches/${MATCH.id}`
 export const ROUTES = {

@@ -5,10 +5,10 @@ import { HeroAction } from "./hero.tsx"
 afterEach(cleanup)
 
 describe("HeroAction", () => {
-  it("as text is a 44 px button without a pill, for what comes after the main answer", () => {
+  it("as an outline has the height of the white pill, without its fill", () => {
     const onClick = vi.fn()
     render(
-      <HeroAction variant="text" onClick={onClick}>
+      <HeroAction variant="outline" onClick={onClick}>
         Estou lesionado
       </HeroAction>
     )
@@ -16,8 +16,7 @@ describe("HeroAction", () => {
     const action = screen.getByRole("button", { name: "Estou lesionado" })
     fireEvent.click(action)
     expect(onClick).toHaveBeenCalledOnce()
-    expect(action.classList.contains("min-h-11")).toBe(true)
-    expect(action.classList.contains("h-button")).toBe(false)
+    expect([action.classList.contains("bg-white"), action.classList.contains("h-button")]).toEqual([false, true])
   })
 
   it("is a white pill by default", () => {

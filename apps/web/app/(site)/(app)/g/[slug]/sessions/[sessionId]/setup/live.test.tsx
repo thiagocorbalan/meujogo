@@ -163,9 +163,9 @@ describe("a color that somebody else gave to another team", () => {
 test("who was improvised here, and cannot be in the goal of the match that somebody else saved, leaves with the notice", async () => {
   const improvised = { slot: { side: "a" as const }, player: ana, replacement: gil, isImprovised: true }
   const api = await open(gameOf({ firstMatch, goalkeepers: [improvised] }))
-  const keeper = () => screen.getByRole("combobox", { name: /^Lado A/ }).textContent
+  const keeper = () => screen.getByRole("combobox", { name: /^Esquerdo/ }).textContent
   const choose = async (name: string) => {
-    fireEvent.click(screen.getByRole("combobox", { name: /^Lado A/ }))
+    fireEvent.click(screen.getByRole("combobox", { name: /^Esquerdo/ }))
     await pass(50)
     const option = screen.getByRole("option", { name })
     // Base UI only takes the click of a pointer that was over the option.

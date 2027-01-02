@@ -70,6 +70,13 @@ async function openAndScore(name: string) {
   return api
 }
 
+const asksAssist = () => screen.queryByRole("dialog", { name: "Assistência de?" }) !== null
+async function skipAssist() {
+  fireEvent.click(button("Sem assistência"))
+  await waitFor(() => expect(asksAssist()).toBe(false))
+  settle()
+}
+
 describe("the notice of what was just recorded", () => {
   const signedOut = () => refusal(401, "unauthenticated", "Entre para continuar.")
 
@@ -106,15 +113,14 @@ describe("the notice of what was just recorded", () => {
     await waitFor(() => expect(screen.queryByText(/desfeito/)).toBeNull())
   })
 
-  test("undoes the goal without asking, with its question about the assist, and says so", async () => {
+  test("undoes the goal without asking, and says so", async () => {
     const api = await openAndScore("Ana")
-    expect(screen.getByRole("region", { name: "Assistência de?" })).toBeDefined()
+    await skipAssist()
     const undo = undoButton()!
     fireEvent.click(undo)
     fireEvent.click(undo)
 
     scoreIs(0, 0)
-    expect(screen.queryByRole("region", { name: "Assistência de?" })).toBeNull()
     expect(await screen.findByText("Gol de Ana desfeito.")).toBeDefined()
     await waitFor(() => expect(undoes(api)).toHaveLength(1))
     await refreshed(api)
@@ -154,16 +160,18 @@ describe("the notice of what was just recorded", () => {
       await pass(500)
     })
 
-    test("offers it for 5 s", async () => {
-      await pass(4000)
-      expect(undoButton()).not.toBeNull()
+    test("offers it for 5 s once the question about the assist is gone", async () => {
+      await pass(4600)
+      expect(asksAssist()).toBe(false)
+      await pass(4600)
+      expect(screen.getAllByRole("button", { name: "Desfazer" })).toHaveLength(1)
       await pass(1500)
 
       expect(undoButton()).toBeNull()
     })
 
     test("still offers it once the assist is chosen", async () => {
-      fireEvent.click(button("Assistência de Marcão"))
+      fireEvent.click(button(/Marcão$/))
       await pass(500)
       expect(screen.getByText("Gol de Ana, assistência de Marcão")).toBeDefined()
       expect(screen.getAllByRole("button", { name: "Desfazer" })).toHaveLength(1)
@@ -177,11 +185,22 @@ describe("the notice of what was just recorded", () => {
 
   test("goes away when the event cannot be undone any more", async () => {
     const api = await openAndScore("Ana")
+    await skipAssist()
+    expect(undoButton()).not.toBeNull()
     await changeElsewhere(api, matchWith([], { voidedEventIds: api.has.match.events.map(({ id }) => id) }))
     await waitFor(() => scoreIs(0, 0))
 
     await waitFor(() => expect(undoButton()).toBeNull())
   })
+})
+
+test("a goal undone on another device takes its question with it", async () => {
+  const api = await openAndScore("Ana")
+  expect(asksAssist()).toBe(true)
+  await changeElsewhere(api, matchWith([], { voidedEventIds: api.has.match.events.map(({ id }) => id) }))
+
+  await waitFor(() => expect(asksAssist()).toBe(false))
+  await waitFor(() => expect(undoButton()).toBeNull())
 })
 
 describe("\"Desfazer último\"", () => {

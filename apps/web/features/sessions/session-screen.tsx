@@ -34,7 +34,7 @@ import { newSessionPath } from "./session-paths"
 import { SessionNotFound } from "./session-not-found"
 import { sessionQuery } from "./session-queries"
 import { isOperatorRole } from "./session-roles"
-import { isOpen, isUpcoming } from "./session-status"
+import { isUpcoming } from "./session-status"
 import { SimulationLink } from "./simulation-link"
 import { championsOf } from "./standings-rows"
 import { UnratedReminder } from "./unrated-reminder"
@@ -52,9 +52,9 @@ export function SessionScreen() {
 type SessionTopProps = ComponentProps<typeof NightPanel> & { championRef: RefObject<HTMLElement | null> }
 
 function SessionTop({ championRef, ...props }: SessionTopProps) {
-  const { session } = props
+  const { slug, role, session } = props
   const result = resultOf(session)
-  if (result) return <ClosedSummary session={session} result={result} championRef={championRef} />
+  if (result) return <ClosedSummary slug={slug} role={role} session={session} result={result} championRef={championRef} />
   if (isUpcoming(session.status)) return <WhenAndWhere session={session} />
   if (session.status === "in_progress") return <NightPanel {...props} />
   return <GameHero session={session} />
@@ -97,13 +97,13 @@ function Game({ group, id, accountId }: GameProps) {
         {session.status === "preparing" ? <AttendancePanel group={group} session={session} accountId={accountId} /> : null}
         {session.status === "drawn" ? <DrawnGame group={group} session={session} accountId={accountId} /> : null}
         <DrawnActions group={group} session={session} accountId={accountId} />
-        {result ? null : <SessionDetails session={session} />}
+        <SessionDetails session={session} isCollapsed={result !== null} />
         {isUpcoming(session.status) && isOperatorRole(role) ? (
           <Link href={newSessionPath(slug)} className={buttonVariants({ variant: "secondary" })}>
             Marcar outro jogo
           </Link>
         ) : null}
-        {isOpen(session.status) ? <SimulationLink group={group} /> : null}
+        {isUpcoming(session.status) ? <SimulationLink group={group} /> : null}
         {isAdminRole(role) ? <CancelSession slug={slug} session={session} accountId={accountId} noticeRef={canceledRef} /> : null}
         {session.status === "closed" ? (
           <UnratedReminder key={`remind ${accountId}`} slug={slug} sessionId={id} role={role} outcomeRef={championRef} />

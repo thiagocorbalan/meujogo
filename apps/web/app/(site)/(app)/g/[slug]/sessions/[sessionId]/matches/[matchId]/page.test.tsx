@@ -141,7 +141,7 @@ const showsTime = (text: string) => waitFor(() => expect(time()).toBe(text))
 const isDisabled = (element: HTMLElement) =>
   element.hasAttribute("disabled") || element.getAttribute("aria-disabled") === "true"
 /** What the band says. */
-const connection = () => screen.getByRole("status", { name: "Conexão" }).textContent
+const connection = () => screen.getByRole("status", { name: "Conexão", hidden: true }).textContent
 type Api = ReturnType<typeof render>
 const matchReads = (api: Api) => api.reads().filter(({ route }) => route === GET)
 /** Everything that is on its way gets here, and to the screen. */
@@ -163,23 +163,6 @@ describe("what the match shows", () => {
     expect(screen.getByText(/· terça$/)).toBeDefined()
     expect(screen.getByText("Ao vivo")).toBeDefined()
     expect(screen.getByLabelText("Time Amarelo 1, Time Vermelho 2")).toBeDefined()
-  })
-
-  test("who scored, with the minute and the mark of the penalty, and not who scored against", async () => {
-    await open({
-      events: [
-        goalOf(ana, { minuteS: 61 }),
-        goalOf(caio, { minuteS: 170, isPenalty: true }),
-        goalOf(caio, { minuteS: null }),
-        { ...eventOf(ana), type: "own_goal", relatedPlayerId: null },
-      ],
-      score: { a: 1, b: 3 },
-    })
-
-    expect(screen.getByText("Ana 2'")).toBeDefined()
-    expect(screen.getByText("Caio 3' pen")).toBeDefined()
-    expect(screen.getAllByText("Caio")).toHaveLength(2)
-    expect(screen.queryByText(/Ana 1'/)).toBeNull()
   })
 
   test("to who operates, the players of each team in the order of the API", async () => {
@@ -421,12 +404,18 @@ describe("the account that signs", () => {
   })
 })
 
+/** jsdom has no animations, and without them the sheet is gone at once. */
+const keepLeaving = () => {
+  Element.prototype.getAnimations = () => [{ finished: new Promise(() => {}) } as unknown as Animation]
+  onTestFinished(() => void Reflect.deleteProperty(Element.prototype, "getAnimations"))
+}
+
 describe("RN-064 and RN-065: a goal with one tap", () => {
   const tapGoal = (name: string) => fireEvent.click(button(`Marcar gol de ${name}`))
   const scoreIs = (a: number, b: number) =>
     expect(screen.getByLabelText(`Time Amarelo ${String(a)}, Time Vermelho ${String(b)}`)).toBeDefined()
   const passTimers = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
-  const asks = () => screen.queryByRole("region", { name: "Assistência de?" }) !== null
+  const asks = () => screen.queryByRole("dialog", { name: "Assistência de?" }) !== null
 
   beforeEach(() => {
     vi.useFakeTimers({ now: Date.UTC(2031, 0), shouldAdvanceTime: true })
@@ -476,25 +465,36 @@ describe("RN-064 and RN-065: a goal with one tap", () => {
     scoreIs(0, 2)
   })
 
-  test("asks for the assist only in the panel of who scored, among the teammates", async () => {
+  const ASSIST = { name: "Assistência de?" }
+  const question = () => within(screen.getByRole("dialog", ASSIST))
+  const byFinger = { detail: 1 }
+  const tapOutside = () => {
+    const outside = document.querySelector("[data-slot=sheet-overlay]")!
+    fireEvent.pointerDown(outside)
+    fireEvent.mouseDown(outside)
+    fireEvent.click(outside, byFinger)
+  }
+
+  test("asks for the assist in a sheet, among the teammates", async () => {
     const api = await open({}, "admin", withAssists)
     takeEvents(api)
-    const ASSIST = "PUT " + PATH
+    const ROUTE = "PUT " + PATH
     tapGoal("Ana")
-    const step = panel("Assistência de?")
-    expect(step.getAllByRole("button").map((one) => one.getAttribute("aria-label") ?? one.textContent)).toEqual([
-      "Assistência de Marcão",
+    const step = question()
+    expect(step.getByText("Gol de Ana")).toBeDefined()
+    expect(step.getAllByRole("button").map(({ textContent }) => textContent)).toEqual([
+      expect.stringMatching(/Marcão$/),
       "Sem assistência",
+      "Fechar",
     ])
-    expect(rowsOf("Vermelho")).toEqual(["Marcar gol de Caio"])
 
     await waitFor(() => expect(api.writes()).toHaveLength(1))
     const { clientEventId } = api.writes()[0]?.body as RecordEventRequest
-    api.handlers[`${ASSIST}/events/${clientEventId}/assist`] = () =>
+    api.handlers[`${ROUTE}/events/${clientEventId}/assist`] = () =>
       Response.json(matchOf({ events: [goalOf(ana, { id: clientEventId, relatedPlayerId: keeper.id })], score: { a: 1, b: 0 }, serverNow: at("03:10") }))
     await passTimers(500)
-    fireEvent.click(step.getByRole("button", { name: "Assistência de Marcão" }))
-    expect(asks()).toBe(false)
+    fireEvent.click(step.getByRole("button", { name: /Marcão$/ }))
+    await waitFor(() => expect(asks()).toBe(false))
     expect(await screen.findByText("Gol de Ana, assistência de Marcão")).toBeDefined()
     await waitFor(() => expect(api.writes()).toHaveLength(2))
     expect(api.writes()[1]?.body).toEqual({ assistPlayerId: keeper.id })
@@ -507,44 +507,49 @@ describe("RN-064 and RN-065: a goal with one tap", () => {
     await waitFor(() => expect(api.writes()).toHaveLength(1))
     await signInOnAnotherTab({ ...api, ...auth })
     await passTimers(600)
-    fireEvent.click(button("Assistência de Marcão"))
+    fireEvent.click(question().getByRole("button", { name: /Marcão$/ }))
 
     await expectChangeNotice()
     expect(api.writes().map(({ sender }) => sender)).toEqual([SESSION.user.id, SESSION.user.id])
   })
 
-  test("the second tap of a double one neither chooses the assist nor scores for who gave it", async () => {
+  test("the second tap of a double one neither answers nor scores for who was under the sheet", async () => {
     const api = await open({}, "admin", withAssists)
     takeEvents(api)
     tapGoal("Ana")
     await passTimers(300)
-    fireEvent.click(button("Assistência de Marcão"))
+    fireEvent.click(question().getByRole("button", { name: /Marcão$/ }))
     fireEvent.click(button("Sem assistência"))
+    tapOutside()
+    await passTimers(20)
     expect(asks()).toBe(true)
 
     await passTimers(300)
-    fireEvent.click(button("Assistência de Marcão"))
-    expect(asks()).toBe(false)
+    fireEvent.click(question().getByRole("button", { name: /Marcão$/ }))
     await passTimers(300)
-    const row = button("Marcar gol de Marcão, goleiro")
-    expect(row.getAttribute("aria-disabled")).toBe("true")
-    fireEvent.click(row)
+    expect(asks()).toBe(false)
+    tapGoal("Marcão, goleiro")
     scoreIs(1, 0)
 
     await passTimers(300)
-    expect(row.getAttribute("aria-disabled")).toBeNull()
-    fireEvent.click(row)
+    tapGoal("Marcão, goleiro")
     scoreIs(2, 0)
   })
 
-  test("counts at once when the question went away by itself", async () => {
+  test("a tap on the sheet on its way out records nothing", async () => {
+    keepLeaving()
     const api = await open({}, "admin", withAssists)
     takeEvents(api)
     tapGoal("Ana")
-    await passTimers(5001)
-    fireEvent.click(button("Marcar gol de Marcão, goleiro"))
+    await passTimers(600)
+    const mate = question().getByRole("button", { name: /Marcão$/ })
+    fireEvent.click(button("Sem assistência"))
+    fireEvent.click(mate)
+    await passTimers(600)
+    fireEvent.click(mate)
+    await settled(api)
 
-    scoreIs(2, 0)
+    expect(api.writes().map(({ route }) => route)).toEqual([EVENTS])
   })
 
   test("counts at once when the tab opens", async () => {
@@ -557,46 +562,71 @@ describe("RN-064 and RN-065: a goal with one tap", () => {
     scoreIs(0, 1)
   })
 
-  test("the question goes away after 5 s, without an assist", async () => {
+  test("the question goes away after 5 s, without an assist nor a goal for who was under the finger", async () => {
     const api = await open({}, "admin", withAssists)
     takeEvents(api)
     tapGoal("Ana")
     await passTimers(4900)
     expect(asks()).toBe(true)
     await passTimers(200)
-
     expect(asks()).toBe(false)
+    fireEvent.click(button("Marcar gol de Marcão, goleiro"), byFinger)
+    scoreIs(1, 0)
     expect(api.writes()).toHaveLength(1)
+
+    await passTimers(500)
+    fireEvent.click(button("Marcar gol de Marcão, goleiro"), byFinger)
+    scoreIs(2, 0)
   })
 
-  test("a goal of the other team closes the question, and a tap on nobody too", async () => {
+  test.each([
+    ["Sem assistência", () => fireEvent.click(button("Sem assistência"))],
+    ["a tap outside", tapOutside],
+    ["Escape", () => fireEvent.keyDown(document.activeElement!, { key: "Escape" })],
+  ])("%s closes the question without an assist, and the other team can score", async (_, close) => {
     const api = await open({}, "admin", withAssists)
     takeEvents(api)
     tapGoal("Ana")
-    tapGoal("Caio")
+    await passTimers(600)
+    close()
+    await passTimers(600)
     expect(asks()).toBe(false)
-    scoreIs(1, 1)
+    fireEvent.click(button("Marcar gol de Caio"), byFinger)
 
-    await passTimers(2000)
-    fireEvent.click(button("Marcar gol de Ana, 1 gol na partida"))
-    await passTimers(500)
-    fireEvent.click(button("Sem assistência"))
-    expect(asks()).toBe(false)
-    scoreIs(2, 1)
+    scoreIs(1, 1)
+    await waitFor(() => expect(api.writes().map(({ route }) => route)).toEqual([EVENTS, EVENTS]))
   })
 
-  test("keeps the focus of the keyboard in the panel that changes", async () => {
+  test("gives the focus back to who was tapped", async () => {
     const api = await open({}, "admin", withAssists)
     takeEvents(api)
     button("Marcar gol de Ana").focus()
     tapGoal("Ana")
-    const side = () => document.activeElement?.contains(screen.getByRole("region", { name: /Assistência de|Amarelo/ }))
-    expect(side()).toBe(true)
-    button("Sem assistência").focus()
-    await passTimers(500)
+    await passTimers(600)
+    expect(screen.getByRole("dialog", ASSIST).contains(document.activeElement)).toBe(true)
     fireEvent.click(button("Sem assistência"))
+    await passTimers(600)
 
-    expect(side()).toBe(true)
+    expect(document.activeElement).toBe(button("Marcar gol de Ana, 1 gol na partida"))
+  })
+
+  test("gives the focus to the panel of the team when who was tapped is no longer on the field", async () => {
+    const api = await open({}, "admin", withAssists)
+    const events = takeEvents(api)
+    button("Marcar gol de Ana").focus()
+    tapGoal("Ana")
+    await waitFor(() => expect(api.writes()).toHaveLength(1))
+    await settled(api)
+    const { a, b } = match.teams
+    const gone = matchOf({ events: [...events], score: { a: 1, b: 0 }, teams: { a: { ...a, players: [keeper] }, b }, serverNow: at("03:20") })
+    api.handlers[GET] = () => Response.json(gone)
+    await act(() => api.queryClient.invalidateQueries({ queryKey: ["groups", SLUG, "sessions"] }))
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Marcar gol de Ana/, hidden: true })).toBeNull())
+    await passTimers(600)
+    fireEvent.click(button("Sem assistência"))
+    await passTimers(600)
+
+    expect(screen.getByRole("region", { name: "Amarelo" }).contains(document.activeElement)).toBe(true)
   })
 
   test("without assists in the group, or without a teammate, asks nothing", async () => {
@@ -660,12 +690,6 @@ describe("RN-066 and RN-067: own goal and penalty", () => {
     expect(screen.queryByText("Assistência de?")).toBeNull()
     expect(await sentBy(api)).toMatchObject({ ...body, playerId: caio.id })
   })
-
-  /** jsdom has no animations, and without them the sheet is gone at once. */
-  const keepLeaving = () => {
-    Element.prototype.getAnimations = () => [{ finished: new Promise(() => {}) } as unknown as Animation]
-    onTestFinished(() => void Reflect.deleteProperty(Element.prototype, "getAnimations"))
-  }
 
   test("one tap is one own goal, even with the sheet still on its way out", async () => {
     keepLeaving()
@@ -922,7 +946,7 @@ describe("until the rules of the session are known", () => {
     settle()
     fireEvent.click(row)
 
-    expect(screen.getByRole("region", { name: "Assistência de?" })).toBeDefined()
+    expect(screen.getByRole("dialog", { name: "Assistência de?" })).toBeDefined()
   })
 })
 
@@ -1308,10 +1332,13 @@ describe("the channel of the match", () => {
     const api = await openLive("admin", withAssists)
     api.handlers[EVENTS] = () => new Promise(() => {})
     fireEvent.click(button("Marcar gol de Ana"))
-    expect(screen.getByRole("region", { name: "Assistência de?" })).toBeDefined()
+    expect(screen.getByRole("dialog", { name: "Assistência de?" })).toBeDefined()
     await reread(api, withGoals([goalOf(caio, { recordedByMe: false })], "03:05"))
-    expect(screen.getByRole("region", { name: "Assistência de?" })).toBeDefined()
+    expect(screen.getByRole("dialog", { name: "Assistência de?" })).toBeDefined()
 
+    settle()
+    fireEvent.click(button("Sem assistência"))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     fireEvent.click(button("Pênalti"))
     const caioRow = await within(await screen.findByRole("group", { name: "Quem bate?" })).findByRole("button", { name: "Caio" })
     settle()

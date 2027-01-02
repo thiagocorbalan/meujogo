@@ -42,7 +42,7 @@ async function open(options: Parameters<typeof openNextLineup>[0] = { goals: kim
 }
 
 test.each([
-  ["fixed", "Lado A", { side: "a" }, "Rey no gol do lado A."],
+  ["fixed", "Lado esquerdo", { side: "a" }, "Rey no gol do lado esquerdo."],
   ["per_team", "Time Vermelho", { teamId: red.id }, "Rey no gol do Time Vermelho."],
 ] as const)("with goalkeepers %s, changes who is in the goal for the two teams about to play", async (mode, goal, slot, text) => {
   const goals = goalsOf({ goalkeepers: [{ ...inGoal(), slot }], availableGoalkeepers: [REY] })
@@ -63,7 +63,7 @@ test.each([
 test("somebody of the line only goes to the goal with who takes their place", async () => {
   const api = await open()
   saveAs(api, ROUTES.goalkeeperChanges, api.session)
-  await tap("Lado A")
+  await tap("Lado esquerdo")
   await tap(/Caio$/)
   expect(screen.queryByRole("button", { name: /^Ninguém/ })).toBeNull()
   await tap(/Gil$/)
@@ -74,7 +74,7 @@ test("somebody of the line only goes to the goal with who takes their place", as
 test("an empty goal takes a guest of a team that waits, without anybody to leave it", async () => {
   const api = await open()
   saveAs(api, ROUTES.goalkeeperChanges, api.session)
-  await tap("Lado B")
+  await tap("Lado direito")
   await tap(/AnaTime Amarelo$/)
 
   expect(api.writes()[0]?.body).toMatchObject({ slot: { side: "b" }, inPlayerId: ANA.id })
@@ -91,7 +91,7 @@ test("opened, has the focus on its question", async () => {
 test("a double tap changes once", async () => {
   const api = await open()
   api.handlers[ROUTES.goalkeeperChanges] = () => new Promise<Response>(() => {})
-  await tap("Lado A")
+  await tap("Lado esquerdo")
   await pass(500)
   const row = button(/Rey$/)
   fireEvent.click(row)
@@ -104,7 +104,7 @@ test("a double tap changes once", async () => {
 test("tried again after a lost answer, is the same change to the API", async () => {
   const api = await open()
   api.handlers[ROUTES.goalkeeperChanges] = () => Promise.reject(new TypeError("Failed to fetch"))
-  await tap("Lado A")
+  await tap("Lado esquerdo")
   await tap(/Rey$/)
   expect(isOpen()).toBe(true)
   saveAs(api, ROUTES.goalkeeperChanges, api.session)
@@ -117,7 +117,7 @@ test("tried again after a lost answer, is the same change to the API", async () 
 
 test("changed on another device meanwhile, takes out only who the person saw, and asks again", async () => {
   const api = await open()
-  await tap("Lado A")
+  await tap("Lado esquerdo")
   const goals = goalsOf({ goalkeepers: [inGoal(REY)], availableGoalkeepers: [KIM] })
   api.handlers[ROUTES.next] = () => Response.json(nextMatchOf({ goals }))
   await act(() => api.queryClient.invalidateQueries({ queryKey: nextMatchKey(SLUG, api.session.id) }))
@@ -128,7 +128,7 @@ test("changed on another device meanwhile, takes out only who the person saw, an
 
   expect(api.writes()[0]?.body).toMatchObject({ outPlayerId: KIM.id, inPlayerId: ANA.id })
   expect(screen.getByText("O goleiro mudou. Confira e escolha de novo.")).toBeDefined()
-  await tap("Lado A")
+  await tap("Lado esquerdo")
   expect(screen.getByText("Sai Rey")).toBeDefined()
 })
 
@@ -137,14 +137,14 @@ test("saved after the sheet is gone, is told all the same", async () => {
   let answer: () => void = () => {}
   api.handlers[ROUTES.goalkeeperChanges] = () =>
     new Promise<Response>((resolve) => (answer = () => resolve(Response.json(api.session))))
-  await tap("Lado A")
+  await tap("Lado esquerdo")
   await tap(/Rey$/)
   await changeSession(api, { config: { ...api.session.config, goalkeeperMode: "none" } })
   expect(isOpen()).toBe(false)
   answer()
   await pass(50)
 
-  expect(screen.getByText("Rey no gol do lado A.")).toBeDefined()
+  expect(screen.getByText("Rey no gol do lado esquerdo.")).toBeDefined()
   expect(api.endWrite).toHaveBeenCalledTimes(1)
 })
 
@@ -153,7 +153,7 @@ test("does not close while it is being saved, even with other teams about to pla
   let answer: () => void = () => {}
   api.handlers[ROUTES.goalkeeperChanges] = () =>
     new Promise<Response>((resolve) => (answer = () => resolve(refusal(409, "slot_taken", "Esse gol já tem goleiro."))))
-  await tap("Lado A")
+  await tap("Lado esquerdo")
   await tap(/Rey$/)
   let read: () => void = () => {}
   api.handlers[ROUTES.next] = () =>
@@ -173,7 +173,7 @@ test("does not close while it is being saved, even with other teams about to pla
 test("tried again and gone, an answer that never came is not told as nothing changed", async () => {
   const api = await open()
   api.handlers[ROUTES.goalkeeperChanges] = () => Promise.reject(new TypeError("Failed to fetch"))
-  await tap("Lado A")
+  await tap("Lado esquerdo")
   await tap(/Rey$/)
   let fail: () => void = () => {}
   auth.getSession.mockImplementation(
@@ -196,7 +196,7 @@ test.each([
   let answer: () => void = () => {}
   api.handlers[ROUTES.goalkeeperChanges] = () =>
     new Promise<Response>((resolve) => (answer = () => resolve(answerWith())))
-  await tap("Lado A")
+  await tap("Lado esquerdo")
   await tap(/Rey$/)
   await changeSession(api, { config: { ...api.session.config, goalkeeperMode: "none" } })
   answer()
@@ -218,7 +218,7 @@ test("reads nothing before the account is confirmed, even with everybody read be
 
 test("sends nothing as who signed in on another tab from outside of the group", async () => {
   const api = await open()
-  await tap("Lado A")
+  await tap("Lado esquerdo")
   await signInOnAnotherTab({ ...api, ...auth })
   api.handlers["GET /groups"] = () => Response.json({ groups: [] })
   await tap(/Rey$/)
@@ -229,7 +229,7 @@ test("sends nothing as who signed in on another tab from outside of the group", 
 
 test("tells that another account signed in between the check and the write, which the API refuses", async () => {
   const api = await open()
-  await tap("Lado A")
+  await tap("Lado esquerdo")
   await signInOnAnotherTab({ ...api, ...auth })
   auth.getSession.mockResolvedValueOnce({ data: ACCOUNT, error: null })
   api.handlers[ROUTES.goalkeeperChanges] = () => refusal(409, "sender_changed", "Outra conta entrou.")
@@ -241,7 +241,7 @@ test("tells that another account signed in between the check and the write, whic
 
 test("can be tried again when the account that asked is back after the API refused it for being of another one", async () => {
   const api = await open()
-  await tap("Lado A")
+  await tap("Lado esquerdo")
   api.handlers[ROUTES.goalkeeperChanges] = () => refusal(409, "sender_changed", "Outra conta entrou.")
   await tap(/Rey$/)
 

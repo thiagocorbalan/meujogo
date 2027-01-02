@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { SESSION_OVER_TEXT } from "../../lib/api-client"
-import { connectionView, NEEDS_INTERNET, type ConnectionFacts } from "./connection-view"
+import { connectionView, NEEDS_INTERNET, NEEDS_INTERNET_TO_CORRECT, type ConnectionFacts } from "./connection-view"
 
 const facts = (fields: Partial<ConnectionFacts>): ConnectionFacts => ({
   live: "connected",
@@ -30,4 +30,16 @@ test.each<[string, Partial<ConnectionFacts>, string | null, string | undefined]>
   ["waiting for the sign-in and offline", { live: "offline", outbox: { count: 1, state: "signed_out" } }, null, SESSION_OVER_TEXT],
 ])("%s", (_, fields, band, closingBlock) => {
   expect(viewOf(fields)).toEqual([band, closingBlock])
+})
+
+test.each<[string, Partial<ConnectionFacts>, string | undefined]>([
+  ["connected", {}, undefined],
+  ["reconnecting", { live: "reconnecting" }, undefined],
+  ["offline", { live: "offline" }, NEEDS_INTERNET_TO_CORRECT],
+  ["with one held, whatever the channel says", { outbox: { count: 1, state: "held" } }, NEEDS_INTERNET_TO_CORRECT],
+  ["offline still, with one that was held on its way", { live: "offline", outbox: { count: 1, state: "resumed" } }, NEEDS_INTERNET_TO_CORRECT],
+  ["connected, with one on its way for a while", { outbox: { count: 1, state: "flowing" }, isLate: true }, undefined],
+  ["waiting for the sign-in", { outbox: { count: 1, state: "signed_out" } }, SESSION_OVER_TEXT],
+])("correcting an event, %s", (_, fields, block) => {
+  expect(connectionView(facts(fields)).correctingBlock).toBe(block)
 })

@@ -8,13 +8,13 @@ import { Hero, HeroAction, HeroNumber, HeroPill } from "@meujogo/ui/components/m
 import { BrandPattern } from "@meujogo/ui/components/mj/brand-pattern"
 import { LiveDot, LiveBadge } from "@meujogo/ui/components/mj/live-badge"
 import { Vest, VEST_NAMES, type VestColor } from "@meujogo/ui/components/mj/vest"
-import { Scoreboard } from "@meujogo/ui/components/mj/scoreboard"
+import { Scoreboard, type Scorer } from "@meujogo/ui/components/mj/scoreboard"
 import { SimulationBanner } from "@meujogo/ui/components/mj/simulation-banner"
 import { MatchTimer } from "@meujogo/ui/components/mj/match-timer"
 import { BottomNav } from "@meujogo/ui/components/mj/bottom-nav"
 import { GroupSwitcher } from "@meujogo/ui/components/mj/group-switcher"
 import { Button } from "@meujogo/ui/components/ui/button"
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@meujogo/ui/components/ui/sheet"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@meujogo/ui/components/ui/sheet"
 import { toastFailure, toastNotice } from "@meujogo/ui/components/ui/sonner"
 import { StatusChip, ListRow, ListGroup, SectionTitle } from "@meujogo/ui/components/mj/list"
 import { OperatorActions, PlayerRow, TeamPanel } from "@meujogo/ui/components/mj/operator"
@@ -36,6 +36,7 @@ import { ChoiceField } from "@meujogo/ui/components/mj/choice-field"
 import { ColorPicker } from "@meujogo/ui/components/mj/color-picker"
 import { ConnectionStatus } from "@meujogo/ui/components/mj/connection-status"
 import { DetailList, DetailRow } from "@meujogo/ui/components/mj/detail-list"
+import { Disclosure } from "@meujogo/ui/components/mj/disclosure"
 import { DrawBalance, type DrawBalanceProps } from "@meujogo/ui/components/mj/draw-balance"
 import { EloChangeRow } from "@meujogo/ui/components/mj/elo-change-row"
 import { EmblemUpload } from "@meujogo/ui/components/mj/emblem-upload"
@@ -81,6 +82,19 @@ const LINEUP: Record<"red" | "yellow", Player[]> = {
     { id: "vi", name: "Vitão", initials: "VI", tone: "light" },
   ],
 }
+
+const GUGA: Scorer = { id: "gu", name: "Guga", goals: [{ minute: "2'" }] }
+const RAFA: Scorer = { id: "ra", name: "Rafa", goals: [{ minute: "5'", mark: "pen" }] }
+const DUDU: Scorer = { id: "du", name: "Dudu", goals: [{ minute: "7'" }] }
+
+/** Mais autores do que cabem, com nome longo, muitos gols e um sem minuto. */
+const CROWDED_SCORERS: Scorer[] = [
+  { id: "gu", name: "Guga", goals: [{ minute: "2'" }, {}] },
+  { id: "ma", name: "Maximiliano Albuquerque", goals: [{ minute: "3'" }] },
+  { id: "te", name: "Teteu", goals: [{ minute: "4'" }, { minute: "5'", mark: "pen" }, { minute: "7'" }, { minute: "8'" }, { minute: "9'" }] },
+  { id: "sa", name: "Sandro", goals: [{ minute: "6'" }] },
+  { id: "pe", name: "Pedrão", goals: [{ minute: "9'" }] },
+]
 
 const INITIAL_GOALS: Record<string, number> = { gu: 1, ra: 1, du: 1 }
 
@@ -322,8 +336,9 @@ function LiveMatch() {
           <LiveBadge />
         </div>
         <Scoreboard
-          home={{ color: "red", name: "Time Vermelho", goals: teamGoals("red"), scorers: ["Guga 2'"] }}
-          away={{ color: "yellow", name: "Time Amarelo", goals: teamGoals("yellow"), scorers: ["Rafa 5' pen", "Dudu 7'"] }}
+          home={{ color: "red", name: "Time Vermelho", goals: teamGoals("red"), scorers: [GUGA] }}
+          away={{ color: "yellow", name: "Time Amarelo", goals: teamGoals("yellow"), scorers: [RAFA, DUDU] }}
+          onShowScorers={() => setTab("timeline")}
         />
         <LiveMatchTimer className="mt-4" />
       </ImmersiveBlock>
@@ -355,35 +370,31 @@ function LiveMatch() {
 }
 
 function AssistStep() {
-  const [isOpen, setIsOpen] = React.useState(true)
-  const [round, setRound] = React.useState(0)
+  const [isOpen, setIsOpen] = React.useState(false)
   const close = () => setIsOpen(false)
   React.useEffect(() => {
     if (!isOpen) return
     const id = window.setTimeout(close, 5000)
     return () => window.clearTimeout(id)
   }, [isOpen])
-  const reopen = () => {
-    setRound((n) => n + 1)
-    setIsOpen(true)
-  }
   return (
-    <div className="grid grid-cols-2 gap-3">
-      {isOpen ? (
-        <AssistPicker key={round} color="red" players={LINEUP.red.slice(1, 4)} onChoose={close} onSkip={close} durationMs={5000} />
-      ) : (
-        <TeamPanel color="red" name="Vermelho" goals={2}>
-          {LINEUP.red.slice(0, 3).map((j) => (
-            <PlayerRow key={j.id} name={j.name} initials={j.initials} tone={j.tone} goalkeeper={j.goalkeeper} goals={INITIAL_GOALS[j.id]} onScore={reopen} />
-          ))}
-        </TeamPanel>
-      )}
-      <TeamPanel hex="#1C1426" name="Preto" goals={2}>
-        {LINEUP.yellow.slice(0, 3).map((j) => (
-          <PlayerRow key={j.id} name={j.name} initials={j.initials} tone={j.tone} goalkeeper={j.goalkeeper} disabled />
-        ))}
-      </TeamPanel>
-    </div>
+    <Sheet open={isOpen} onOpenChange={setIsOpen}>
+      <SheetTrigger render={<Button variant="secondary" className="self-start" />}>Marcar gol de Sandro</SheetTrigger>
+      <SheetContent side="bottom" className="mx-auto max-h-[92dvh] w-full max-w-lg gap-0">
+        <SheetHeader className="pr-14">
+          <SheetTitle>Assistência de?</SheetTitle>
+          <SheetDescription>Gol de Sandro</SheetDescription>
+        </SheetHeader>
+        <div className="overflow-y-auto px-4 pt-1 pb-6">
+          <AssistPicker
+            team={{ title: "Time Vermelho", vestHex: "#D93636", players: LINEUP.red.filter(({ id }) => id !== "sa") }}
+            onChoose={close}
+            onSkip={close}
+            durationMs={5000}
+          />
+        </div>
+      </SheetContent>
+    </Sheet>
   )
 }
 
@@ -982,7 +993,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Herói" note="Um por tela, raio 20, padrão branco saindo de um canto, o número-chave e no máximo uma ação. O par de resposta é a única exceção; o que vem depois dele é texto.">
+      <Block title="Herói" note="Um por tela, raio 20, padrão branco saindo de um canto, o número-chave e no máximo uma ação. O par de resposta é a única exceção, com &quot;Estou lesionado&quot; embaixo dele, no mesmo contorno.">
         <Demo>
           <div className="mx-auto flex w-full max-w-[358px] flex-col gap-4">
             <Hero
@@ -1022,7 +1033,7 @@ export function ScreenPatterns() {
                   </HeroAction>
                   <HeroAction variant="outline">Não vou</HeroAction>
                 </div>
-                <HeroAction variant="text" className="self-start">
+                <HeroAction variant="outline">
                   <Icon path={iconPath("injured")} />
                   Estou lesionado
                 </HeroAction>
@@ -1085,20 +1096,30 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Placar e cronômetro" note="O cronômetro é controlado: pausado, o rótulo diz Pausado e o trilho para. O botão tem 36 px e área de toque de 44.">
+      <Block title="Placar e cronômetro" note="O cronômetro é controlado: pausado, o rótulo diz Pausado e o trilho para. O botão tem 36 px e área de toque de 44. O colete que some no roxo ganha o círculo branco, sem contorno. Os autores dos gols ocupam sempre três linhas, uma por jogador; o +N leva à Linha do tempo.">
         <Demo>
           <div className="relative overflow-hidden rounded-2xl bg-hero px-4 py-6">
             <BrandPattern pattern="impulse" fade="diagonal" position="-top-10 -right-[60px] size-[400px]" />
             <div className="relative flex flex-col gap-4">
               <Scoreboard
-                home={{ color: "red", name: "Time Vermelho", goals: 1, scorers: ["Guga 2'"] }}
-                away={{ color: "yellow", name: "Time Amarelo", goals: 2, scorers: ["Rafa 5' pen", "Dudu 7'"] }}
+                home={{ color: "black", name: "Time Preto", goals: 1, scorers: [GUGA] }}
+                away={{ color: "yellow", name: "Time Amarelo", goals: 2, scorers: [RAFA, DUDU] }}
+                onShowScorers={() => {}}
               />
               <div className="flex flex-wrap justify-center gap-6">
                 <LiveMatchTimer />
                 <LiveMatchTimer start={262} initiallyPaused />
               </div>
             </div>
+          </div>
+          <div className="relative overflow-hidden rounded-2xl bg-hero px-4 py-6">
+            <BrandPattern pattern="impulse" fade="diagonal" position="-top-10 -right-[60px] size-[400px]" />
+            <Scoreboard
+              className="relative"
+              home={{ hex: "#5B1A2E", name: "Time Vinho", goals: 10, scorers: CROWDED_SCORERS }}
+              away={{ color: "white", name: "Time Branco", goals: 0 }}
+              onShowScorers={() => {}}
+            />
           </div>
         </Demo>
       </Block>
@@ -1350,6 +1371,17 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
+      <Block title="Conteúdo recolhido" note="Para o que poucos procuram, no fim da tela: fechado por padrão, título neutro em Manrope 14 e a seta. A linha inteira abre, com 44 px.">
+        <Demo>
+          <Disclosure title="Configuração do jogo" level="h3">
+            <DetailList>
+              <DetailRow label="Duração da partida" isNumber>10 min</DetailRow>
+              <DetailRow label="Quem sobra">Só substituição</DetailRow>
+            </DetailList>
+          </Disclosure>
+        </Demo>
+      </Block>
+
       <Block title="Cor do grupo" note={<>O seletor de cor com círculos no lugar dos coletes. A cor que some em um dos fundos do app traz a mensagem, a mais próxima que passa e Usar esta. Durante o salvamento, <Code>disabled</Code> bloqueia a escolha e o código continua com o foco. Com <Code>onRemove</Code>, Tirar cor aparece enquanto há uma cor.</>}>
         <Demo>
           <div className="rounded-xl bg-surface p-4">
@@ -1446,7 +1478,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Painel do operador" note="Na aba Marcar: um painel por time, goleiro primeiro, linhas de toque de 48 px. Embaixo, as ações secundárias e o encerrar em rosa-tinta.">
+      <Block title="Painel do operador" note="Na aba Marcar: um painel por time, goleiro primeiro, linhas de toque de 48 px. Embaixo, as ações secundárias e o encerrar em rosa-tinta. Depois do gol, a assistência é perguntada num sheet de baixo, que some em 5 s; fechar vale Sem assistência.">
         <Demo>
           <div className="flex flex-col gap-4">
             <div className="grid grid-cols-2 gap-3">
@@ -1489,7 +1521,7 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Linha do tempo" note="O lance mais novo em cima: minuto em Rajdhani, ícone roxo do tipo, o que aconteceu e o colete do time. O que falta completar fica numa linha embaixo. O lance que ainda não foi enviado leva a nuvem. Com onOpen, o toque na linha abre o lance e ela ganha a seta.">
+      <Block title="Linha do tempo" note="O lance mais novo em cima: minuto em Rajdhani, ícone roxo do tipo, o que aconteceu e o colete do time. O que falta completar fica numa linha embaixo. O lance que ainda não foi enviado leva a nuvem. Com onOpen, o toque na linha abre o lance e ela ganha a seta. Com blockedById, a linha continua ali, mas não abre, e o texto diz por quê.">
         <Demo>
           <ListGroup>
             <TimelineRow
@@ -1528,6 +1560,24 @@ export function ScreenPatterns() {
               Gol contra de Teteu
             </TimelineRow>
           </ListGroup>
+          <div className="flex flex-col gap-4">
+            <p id="timeline-blocked" className="text-sm text-muted-foreground">
+              Precisa de internet para corrigir os lances.
+            </p>
+            <ListGroup>
+              <TimelineRow
+                color="yellow"
+                teamName="Amarelo"
+                minute="7'"
+                icon={iconPath("goal")}
+                onOpen={() => {}}
+                openLabel="Corrigir lance: Gol de Dudu"
+                blockedById="timeline-blocked"
+              >
+                Gol de Dudu · assist. Rafa
+              </TimelineRow>
+            </ListGroup>
+          </div>
         </Demo>
       </Block>
 
@@ -1563,10 +1613,10 @@ export function ScreenPatterns() {
         </Demo>
       </Block>
 
-      <Block title="Partidas da sessão" note="O empate diz quem ficou. A partida ao vivo leva roxo 6% e o ponto vermelho; a que ainda não tem times fica a definir.">
+      <Block title="Partidas da sessão" note="O empate diz quem ficou. A partida ao vivo leva roxo 6% e o ponto vermelho; a que ainda não tem times fica a definir. Com endereço, a linha inteira abre a partida, e a seta fica na margem para não tirar largura dos nomes.">
         <Demo>
           <ListGroup title="Partidas">
-            <MatchRow number={1} match={{ home: { color: "red", name: "Vermelho" }, away: { color: "black", name: "Preto" }, homeGoals: 2, awayGoals: 1 }} />
+            <MatchRow number={1} href="#" match={{ home: { color: "red", name: "Vermelho" }, away: { color: "black", name: "Preto" }, homeGoals: 2, awayGoals: 1 }} />
             <MatchRow number={2} match={{ home: { color: "red", name: "Vermelho" }, away: { color: "yellow", name: "Amarelo" }, homeGoals: 1, awayGoals: 1, note: "Empate · Amarelo ficou" }} />
             <MatchRow number={3} match={{ home: { color: "yellow", name: "Amarelo" }, away: { hex: "#0FA3A3", name: "Verde-água florescente" }, homeGoals: 0, awayGoals: 1, live: true }} />
             <MatchRow number={4} />

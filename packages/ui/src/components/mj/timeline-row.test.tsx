@@ -55,3 +55,23 @@ it("opens what happened, apart from what can still be done with it", () => {
   fireEvent.click(screen.getByRole("button", { name: "Corrigir lance: Gol de Rafa" }))
   expect(onOpen).toHaveBeenCalledOnce()
 })
+
+it("blocked, keeps the focus and says why, and does not open", () => {
+  const onOpen = vi.fn()
+  render(
+    <>
+      <p id="why">Precisa de internet.</p>
+      <ul>
+        <TimelineRow hex="#D93636" teamName="Time Vermelho" icon={iconPath("goal")} onOpen={onOpen} openLabel="Corrigir lance" blockedById="why">
+          Gol de Ana
+        </TimelineRow>
+      </ul>
+    </>
+  )
+  const row = screen.getByRole("button", { name: "Corrigir lance", description: "Precisa de internet." })
+  fireEvent.click(row)
+
+  expect(onOpen).not.toHaveBeenCalled()
+  expect(row.getAttribute("aria-disabled")).toBe("true")
+  expect(row.hasAttribute("disabled")).toBe(false)
+})

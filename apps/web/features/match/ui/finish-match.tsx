@@ -36,6 +36,7 @@ export function FinishMatch({ slug, role, match, submit, closingBlock, outcomeRe
       confirmLabel="Encerrar partida"
       dismissLabel="Continuar jogando"
       variant="destructive"
+      isStacked
       change={finishing}
       isAvailable={match.status === "in_progress"}
       blockedReason={isEarly && !isAdminRole(role) ? "Só o admin pode encerrar antes" : closingBlock}

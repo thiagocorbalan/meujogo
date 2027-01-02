@@ -52,7 +52,7 @@ export function NightPanel({ slug, role, session, accountId, isUnsavedRef }: Nig
         </ListGroup>
       ) : null}
       <ProgressHero slug={slug} session={session} suggestion={next?.suggestion} isOperator={isOperator} />
-      <NightMatches {...session} />
+      <NightMatches slug={slug} role={role} {...session} />
       <NightStandings {...session} />
       <NightQueue
         slug={slug}

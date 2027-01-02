@@ -5,7 +5,7 @@ import { toast } from "@meujogo/ui/components/ui/sonner"
 import { SESSION } from "../../../../../../../../features/group-shell/testing"
 import { closeTab } from "../../../../../../../../features/navigation/test-support"
 import { refusal, renderInGroup, SLUG, stubApi } from "../../../../../../../../features/players/test-support"
-import { identityOf, sessionOf, SESSIONS_PATH, sessionTeamsOf, setupOf } from "../../../../../../../../features/sessions/test-support"
+import { identityOf, matchOf, sessionOf, SESSIONS_PATH, sessionTeamsOf, setupOf } from "../../../../../../../../features/sessions/test-support"
 import Page from "./page"
 
 const navigation = vi.hoisted(() => ({ slug: "", sessionId: "", push: vi.fn(), replace: vi.fn(), back: vi.fn() }))
@@ -140,5 +140,63 @@ describe("with the single match chosen and not saved, three teams drawn on anoth
 
     await waitFor(() => expect(field()).toBeNull())
     await leavesNothingBehind()
+  })
+})
+
+describe("with the format changed on another device, and nothing chosen here", () => {
+  const START = `POST ${PATH}/matches`
+  const CHANGED = "O formato mudou em outro aparelho. Confira antes de começar."
+  const match = matchOf()
+  const tapStart = () => fireEvent.click(screen.getByRole("button", { name: "Começar a partida" }))
+  const leadsToTheMatch = () => waitFor(() => expect(navigation.replace).toHaveBeenCalledWith(`/g/${SLUG}/sessions/${base.id}/matches/${match.id}`))
+
+  test.each([
+    ["short to single", gameOf(), single, ["Partidas curtas", "Uma partida só *"]],
+    ["single to short", single, gameOf(), ["Partidas curtas *", "Uma partida só"]],
+  ])("%s: starting shows it first, and only the next tap starts", async (_, before, now, shown) => {
+    const api = await open(before)
+    api.handlers[GET] = () => Response.json(now)
+    api.handlers[START] = () => Response.json(match, { status: 201 })
+    tapStart()
+
+    expect((await screen.findByRole("alert")).textContent).toBe(CHANGED)
+    expect(options()).toEqual(shown)
+    expect(api.writes()).toEqual([])
+    tapStart()
+    await leadsToTheMatch()
+    expect(api.writes()).toEqual([{ route: START, body: firstMatch }])
+  })
+
+  describe("while the question about an empty goal is open", () => {
+    const missingGoalkeepers = [{ slot: { side: "a" as const }, fallbacks: { guestIds: [], fieldPlayerIds: [], replacementIds: [] } }]
+    const withEmptyGoal = (game: Session): Session => ({
+      ...game,
+      config: { ...game.config, goalkeeperMode: "fixed" },
+      setup: setupOf({ firstMatch, missingGoalkeepers }),
+    })
+    const playAnyway = () => screen.findByRole("button", { name: /^Jogar assim/ })
+
+    test("playing anyway does not start", async () => {
+      const api = await open(withEmptyGoal(gameOf()))
+      tapStart()
+      const answer = await playAnyway()
+      api.handlers[GET] = () => Response.json(withEmptyGoal(single))
+      fireEvent.click(answer)
+
+      expect((await screen.findByRole("alert")).textContent).toBe(CHANGED)
+      expect(api.writes()).toEqual([])
+    })
+
+    test("the change that gets here closes the question, which covers the format", async () => {
+      const api = await open(withEmptyGoal(gameOf()))
+      tapStart()
+      await playAnyway()
+      api.handlers[GET] = () => Response.json(withEmptyGoal(single))
+      await act(() => api.queryClient.invalidateQueries({ queryKey: ["groups", SLUG] }))
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+      expect(screen.getByRole("alert").textContent).toBe(CHANGED)
+      expect(api.writes()).toEqual([])
+    })
   })
 })

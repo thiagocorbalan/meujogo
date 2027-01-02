@@ -148,11 +148,13 @@ function OpenSetup({ slug, role, session, accountId, starting }: OpenSetupProps)
 }
 
 function SetupActions({ setup }: { setup: ReturnType<typeof useSetup> }) {
-  const { draft, failure, errors, haveTeamsChanged, emptyGoal, isSaving, isStarting, save, start } = setup
+  const { draft, failure, errors, haveTeamsChanged, hasFormatChanged, emptyGoal, isSaving, isStarting, save, start } = setup
   return (
     <ActionBar>
       {haveTeamsChanged ? (
         <ErrorMessage>Os times mudaram. Confira o preparo e salve de novo.</ErrorMessage>
+      ) : hasFormatChanged ? (
+        <ErrorMessage>O formato mudou em outro aparelho. Confira antes de começar.</ErrorMessage>
       ) : errors.other ? (
         <ErrorMessage>{errors.other}</ErrorMessage>
       ) : failure && !emptyGoal && !hasErrors(errors) ? (

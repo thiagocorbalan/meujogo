@@ -6,10 +6,9 @@ import {
   type SeasonPlace,
 } from "@meujogo/engines"
 import {
-  competesForTitle,
+  WITHOUT_GUESTS,
   isListed,
   type RankingFilter,
-  type SeasonEligibility,
 } from "../domain/season-eligibility.js"
 import type { SeasonPlayer } from "../domain/season-player.js"
 import type { SeasonSnapshot } from "./ports/season-snapshot-store.js"
@@ -40,33 +39,24 @@ export interface TopScorer {
 
 export function standingsOf(
   lines: readonly SeasonLine[],
-  filter: RankingFilter,
-  eligibility: SeasonEligibility
+  filter: RankingFilter
 ): SeasonStanding[] {
-  return rankSeason(
-    lines.filter(({ player }) => isListed(player, filter, eligibility))
-  )
+  return rankSeason(lines.filter(({ player }) => isListed(player, filter)))
 }
 
 /** Everyone in the first place among who competes, maybe nobody. */
-export function championsOf(
-  lines: readonly SeasonLine[],
-  eligibility: SeasonEligibility
-): SeasonStanding[] {
-  return rankSeason(
-    lines.filter(({ player }) => competesForTitle(player, eligibility))
-  ).filter(isFirst)
+export function championsOf(lines: readonly SeasonLine[]): SeasonStanding[] {
+  return standingsOf(lines, WITHOUT_GUESTS).filter(isFirst)
 }
 
 /** Everyone in the first place among who competes, maybe nobody. */
 export function topScorersOf(
   matches: readonly PlayedMatch[],
-  lines: readonly SeasonLine[],
-  eligibility: SeasonEligibility
+  lines: readonly SeasonLine[]
 ): TopScorer[] {
   const competitors = new Map(
     lines
-      .filter(({ player }) => eligibility(player).competesForTopScorer)
+      .filter(({ player }) => isListed(player, WITHOUT_GUESTS))
       .map(({ player }) => [player.id, player])
   )
   return rankScorers({
@@ -91,24 +81,22 @@ export function topScorersOf(
 }
 
 /** What stays of the season once it is closed. */
-export function snapshotsOf(
-  lines: readonly SeasonLine[],
-  eligibility: SeasonEligibility
-): SeasonSnapshot[] {
+export function snapshotsOf(lines: readonly SeasonLine[]): SeasonSnapshot[] {
   const positions = new Map(
-    standingsOf(lines, { includeGuests: false }, eligibility).map(
-      ({ playerId, position }) => [playerId, position]
-    )
+    standingsOf(lines, WITHOUT_GUESTS).map(({ playerId, position }) => [
+      playerId,
+      position,
+    ])
   )
-  const champions = new Set(
-    championsOf(lines, eligibility).map(({ playerId }) => playerId)
-  )
-  return lines.map(({ player, ...numbers }) => ({
-    ...numbers,
-    position: positions.get(player.id) ?? null,
-    isChampion: champions.has(player.id),
-    elo: player.elo,
-  }))
+  return lines.map(({ player, ...numbers }) => {
+    const position = positions.get(player.id) ?? null
+    return {
+      ...numbers,
+      position,
+      isChampion: position === 1,
+      elo: player.elo,
+    }
+  })
 }
 
 function isFirst({ position }: { readonly position: number }): boolean {

@@ -2,7 +2,6 @@ import type { PlayedMatch } from "@meujogo/engines"
 import { describe, expect, it } from "vitest"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { OpenSession } from "../domain/season-closing.js"
-import type { SeasonEligibility } from "../domain/season-eligibility.js"
 import {
   SeasonAlreadyClosedError,
   SeasonWithoutSessionsError,
@@ -18,16 +17,6 @@ import { SeasonNumbersReader } from "./season-numbers.js"
 
 const REF = { groupId: "racha", seasonId: "2026" }
 const NOW = new Date("2027-01-01T01:00:00Z")
-
-/** Only for the active players and the guests of these tests. */
-const eligibility: SeasonEligibility = ({ type, status }) => {
-  if (status !== "active") throw new Error("Not decided")
-  return {
-    isListed: true,
-    competesForTitle: type === "regular",
-    competesForTopScorer: type === "regular",
-  }
-}
 
 function player(id: string, changes: Partial<SeasonPlayer> = {}): SeasonPlayer {
   return {
@@ -170,8 +159,7 @@ class InMemorySeasons {
       this,
       new SeasonNumbersReader(this),
       this,
-      this,
-      eligibility
+      this
     ).execute({ ...ref, includeGuests })
   }
   preview(ref = REF) {
@@ -179,7 +167,6 @@ class InMemorySeasons {
       this,
       this,
       new SeasonNumbersReader(this),
-      eligibility,
       () => NOW
     ).execute(ref)
   }
@@ -190,7 +177,6 @@ class InMemorySeasons {
       this,
       new SeasonNumbersReader(this),
       this,
-      eligibility,
       () => NOW
     ).execute({ ...ref, nextName })
   }
@@ -293,6 +279,81 @@ describe("GetSeasonRanking", () => {
   })
 })
 
+describe("who is not active", () => {
+  const store = () =>
+    new InMemorySeasons({
+      players: [
+        player("i", { status: "injured" }),
+        player("o", { status: "inactive" }),
+        player("a"),
+        GUEST,
+        player("h", { type: "guest", status: "injured" }),
+        player("z", { type: "guest", status: "inactive" }),
+      ],
+      // The numbers say `o` and `z`, `g`, `h`, `i` and, last, `a`.
+      matches: [match("m1", "ozghi", "a", "ooozzzgghhi")],
+    })
+
+  it("lists the injured one and no one inactive, and the guests only when asked for", async () => {
+    expect(placesOf((await store().ranking()).standings)).toEqual([
+      ["i", 1],
+      ["a", 2],
+    ])
+    expect(placesOf((await store().ranking(true)).standings)).toEqual([
+      ["g", 1],
+      ["h", 1],
+      ["i", 3],
+      ["a", 4],
+    ])
+  })
+
+  it("lets the injured one be champion and top scorer, and no guest nor inactive one", async () => {
+    await expect(store().preview()).resolves.toMatchObject({
+      champions: [{ playerId: "i", position: 1 }],
+      topScorers: [{ player: { id: "i" }, goals: 1 }],
+      goals: 11,
+    })
+  })
+
+  it("keeps the numbers of everyone, with a place only for who was in the list", async () => {
+    const closed = store()
+
+    await closed.close()
+
+    expect(
+      closed.snapshots.map(({ playerId, position, isChampion, goals }) => [
+        ...[playerId, position, isChampion, goals],
+      ])
+    ).toEqual([
+      ["a", 2, false, 0],
+      ["g", null, false, 2],
+      ["h", null, false, 2],
+      ["i", 1, true, 1],
+      ["o", null, false, 3],
+      ["z", null, false, 3],
+    ])
+    expect(placesOf((await closed.ranking(true)).standings)).toEqual([
+      ["g", 1],
+      ["h", 1],
+      ["i", 3],
+      ["a", 4],
+    ])
+  })
+
+  it("never brings back to a closed season who was inactive in it", async () => {
+    const closed = store()
+    await closed.close()
+    closed.players = closed.players.map((one) => ({ ...one, status: "active" }))
+
+    const { standings } = await closed.ranking()
+
+    expect(placesOf(standings)).toEqual([
+      ["i", 1],
+      ["a", 2],
+    ])
+  })
+})
+
 describe("PreviewSeasonClosing (UC-26)", () => {
   it("sums the season up", async () => {
     const store = withGuestAhead()
@@ -326,6 +387,28 @@ describe("PreviewSeasonClosing (UC-26)", () => {
     await expect(store.preview()).resolves.toMatchObject({
       blockedBy: "session_in_progress",
       movingSessions: 0,
+    })
+  })
+
+  it("breaks a tie in goals by fewer matches and then by more wins (RN-104)", async () => {
+    const store = withGuestAhead()
+    store.matches = [
+      match("m1", "a", "b", "a"),
+      match("m2", "a", "c", "c"),
+      match("m3", "b", "c", "b"),
+      match("m4", "g", "b"),
+    ]
+    // `a` and `c` have two matches and one win each, and `b` has three matches.
+    await expect(store.preview()).resolves.toMatchObject({
+      topScorers: [
+        { player: { id: "a" }, goals: 1 },
+        { player: { id: "c" }, goals: 1 },
+      ],
+    })
+
+    store.matches = [match("m1", "a", "b", "ab"), match("m2", "c", "g", "c")]
+    await expect(store.preview()).resolves.toMatchObject({
+      topScorers: [{ player: { id: "c" }, goals: 1 }],
     })
   })
 

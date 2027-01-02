@@ -7,7 +7,6 @@ import {
   suggestedNameOf,
   type ClosingBlock,
 } from "../domain/season-closing.js"
-import type { SeasonEligibility } from "../domain/season-eligibility.js"
 import { SeasonAlreadyClosedError } from "../domain/season-errors.js"
 import type { SeasonRef } from "../domain/season.js"
 import type { SeasonReader } from "./ports/season-reader.js"
@@ -38,7 +37,6 @@ export class PreviewSeasonClosing {
       "findSeason" | "listOpenSessions"
     >,
     private readonly numbers: SeasonNumbersReader,
-    private readonly eligibility: SeasonEligibility,
     private readonly now: () => Date
   ) {}
 
@@ -50,8 +48,8 @@ export class PreviewSeasonClosing {
       const open = await this.seasons.listOpenSessions(ref)
       const { matches, lines } = await this.numbers.read(ref)
       return {
-        champions: championsOf(lines, this.eligibility),
-        topScorers: topScorersOf(matches, lines, this.eligibility),
+        champions: championsOf(lines),
+        topScorers: topScorersOf(matches, lines),
         sessions: season.closedSessions,
         matches: matches.length,
         goals: sumGoals(

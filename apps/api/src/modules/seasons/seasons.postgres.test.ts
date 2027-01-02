@@ -39,18 +39,12 @@ import { SEASON_TURN } from "./application/ports/season-turn.js"
 import { PreviewSeasonClosing } from "./application/preview-season-closing.js"
 import { SeasonNumbersReader } from "./application/season-numbers.js"
 import {
-  SEASON_ELIGIBILITY,
-  type SeasonEligibility,
-} from "./domain/season-eligibility.js"
-import {
   SeasonAlreadyClosedError,
   SeasonWithoutSessionsError,
   SessionInProgressError,
 } from "./domain/season-errors.js"
-import { DrizzleSeasonReader } from "./infrastructure/drizzle-season-reader.js"
 import { SeasonTransactionRunner } from "./infrastructure/season-transaction-runner.js"
 import { SeasonsModule } from "./seasons.module.js"
-import { standingsProviders } from "./standings-providers.js"
 
 /** A server where the tests may create databases of their own. None that exists is touched. */
 const SERVER_URL = process.env["TEST_DATABASE_URL"]
@@ -59,16 +53,6 @@ const MIGRATIONS = path.resolve(import.meta.dirname, "../../../drizzle")
 const { attendance, gameSession, match, matchEvent, matchPause, matchPlayer } =
   schema
 const { player, season, seasonSnapshot, team, teamPlayer } = schema
-
-/** Only for the active players and the guests of these tests. */
-const eligibility: SeasonEligibility = ({ type, status }) => {
-  if (status !== "active") throw new Error("Not decided")
-  return {
-    isListed: true,
-    competesForTitle: type === "regular",
-    competesForTopScorer: type === "regular",
-  }
-}
 
 const CONFIG: SessionConfig = {
   ...{ fieldPlayersPerTeam: 3, maxTeams: 4, sessionDurationMin: 60 },
@@ -378,14 +362,6 @@ async function openModule(
       SessionsModule,
       SeasonsModule,
     ],
-    providers: [
-      ...standingsProviders,
-      {
-        provide: SEASON_READER,
-        useFactory: () => new DrizzleSeasonReader(transactions.database),
-      },
-      { provide: SEASON_ELIGIBILITY, useValue: eligibility },
-    ],
   }).compile()
   return moduleRef
 }
@@ -490,11 +466,15 @@ describe.skipIf(!SERVER_URL)("seasons in Postgres", () => {
       }
     })
 
-    it("refuses a season of another group, a repeated player and a negative count", async () => {
+    it("refuses a season of another group, a repeated player, a negative count and a champion out of the first place", async () => {
       const group = await newGroup()
       const other = await newGroup()
       const row = {
-        ...{ ...group.ref, playerId: group.id("a"), position: null },
+        ...{
+          ...group.ref,
+          playerId: group.id("a"),
+          position: null as number | null,
+        },
         ...{ isChampion: false, points: 0, gamesPlayed: 1, wins: 0, draws: 0 },
         ...{ losses: 1, goals: 0, assists: 0, elo: 1200 },
       }
@@ -515,6 +495,11 @@ describe.skipIf(!SERVER_URL)("seasons in Postgres", () => {
         "season_snapshot_player_fk"
       )
       expect(await refusalOf({ goals: -1 })).toBe("season_snapshot_counts_min")
+      for (const position of [null, 2]) {
+        expect(await refusalOf({ isChampion: true, position })).toBe(
+          "season_snapshot_champion_first"
+        )
+      }
       expect(await refusalOf({})).toBeNull()
       expect(await refusalOf({})).toBe(
         "season_snapshot_season_id_player_id_unique"
@@ -708,6 +693,36 @@ describe.skipIf(!SERVER_URL)("seasons in Postgres", () => {
       })
     })
 
+    it("gives the title to an injured regular, and keeps the numbers of an inactive one without a place", async () => {
+      const { group } = await groupToClose()
+      const setStatus = (name: string, status: "injured" | "inactive") =>
+        db
+          .update(player)
+          .set({ status })
+          .where(eq(player.id, group.id(name)))
+      await setStatus("a", "inactive")
+      await setStatus("b", "injured")
+
+      await close(group)
+      await setStatus("b", "inactive")
+
+      const kept = await group.snapshotsInDatabase()
+      const snapshotOf = (name: string) =>
+        kept.find(({ playerId }) => playerId === group.id(name))
+      expect(snapshotOf("a")).toMatchObject({
+        ...{ position: null, isChampion: false, goals: 3 },
+      })
+      expect(snapshotOf("b")).toMatchObject({ position: 1, isChampion: true })
+      const { standings, championIds } = await use(GetSeasonRanking).execute({
+        ...{ ...group.ref, includeGuests: false },
+      })
+      expect(championIds).toEqual([group.id("b")])
+      expect(standings[0]?.playerId).toBe(group.id("b"))
+      expect(standings.map(({ playerId }) => playerId)).not.toContain(
+        group.id("a")
+      )
+    })
+
     it("reads the closed season from what was saved", async () => {
       const { group, closed } = await groupToClose()
       const ranking = () =>
@@ -792,7 +807,6 @@ describe.skipIf(!SERVER_URL)("seasons in Postgres", () => {
           moduleRef.get(SEASON_READER, { strict: false }),
           use(SeasonNumbersReader),
           portOf(SEASON_SNAPSHOT_STORE) as never,
-          eligibility,
           () => new Date()
         )
 

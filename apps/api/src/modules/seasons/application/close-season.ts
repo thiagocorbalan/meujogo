@@ -2,7 +2,6 @@ import { NotFoundError } from "../../../kernel/domain-error.js"
 import { openingSeason } from "../../../kernel/opening-season.js"
 import type { TransactionRunner } from "../../../kernel/transaction-runner.js"
 import { notStartedIdsOf, requireClosable } from "../domain/season-closing.js"
-import type { SeasonEligibility } from "../domain/season-eligibility.js"
 import type { Season, SeasonRef } from "../domain/season.js"
 import type { SeasonReader } from "./ports/season-reader.js"
 import type { SeasonSnapshotStore } from "./ports/season-snapshot-store.js"
@@ -21,7 +20,6 @@ export class CloseSeason {
     private readonly seasons: Pick<SeasonReader, "findSeason">,
     private readonly numbers: SeasonNumbersReader,
     private readonly snapshots: Pick<SeasonSnapshotStore, "saveSnapshots">,
-    private readonly eligibility: SeasonEligibility,
     private readonly now: () => Date
   ) {}
 
@@ -40,10 +38,7 @@ export class CloseSeason {
       requireClosable(season, open)
 
       const { lines } = await this.numbers.read(ref)
-      await this.snapshots.saveSnapshots(
-        ref,
-        snapshotsOf(lines, this.eligibility)
-      )
+      await this.snapshots.saveSnapshots(ref, snapshotsOf(lines))
       const { startsOn } = openingSeason(this.now())
       await this.turn.closeSeason(ref, startsOn)
       const next = await this.turn.openSeason(ref.groupId, {

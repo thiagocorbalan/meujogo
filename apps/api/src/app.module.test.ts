@@ -175,10 +175,17 @@ describe("AppModule venues", () => {
 })
 
 describe("AppModule seasons", () => {
-  it("asks for a session on the seasons of a group", async () => {
+  it.each([
+    ["GET", "seasons"],
+    ["GET", "seasons/1/ranking"],
+    ["GET", "seasons/1/closing-preview"],
+    ["POST", "seasons/1/close"],
+  ])("asks for a session on %s %s of a group", async (method, path) => {
     failure = new UnauthenticatedError()
 
-    const response = await fetch(new URL("/groups/racha/seasons", url))
+    const response = await fetch(new URL(`/groups/racha/${path}`, url), {
+      method,
+    })
 
     expect(response.status).toBe(401)
   })

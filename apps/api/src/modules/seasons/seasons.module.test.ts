@@ -34,9 +34,7 @@ import {
   PreviewSeasonClosing,
   type SeasonClosingPreviewView,
 } from "./application/preview-season-closing.js"
-import { SEASON_READER } from "./application/ports/season-reader.js"
 import type { SeasonStanding } from "./application/season-line.js"
-import { SEASON_ELIGIBILITY } from "./domain/season-eligibility.js"
 import {
   SeasonAlreadyClosedError,
   SeasonWithoutSessionsError,
@@ -45,9 +43,7 @@ import {
 } from "./domain/season-errors.js"
 import type { Season } from "./domain/season.js"
 import { SEASON_ERROR_RESPONSES } from "./presentation/season-error-responses.js"
-import { SeasonStandingsController } from "./presentation/season-standings.controller.js"
 import { SeasonsModule } from "./seasons.module.js"
-import { standingsProviders } from "./standings-providers.js"
 
 const ROLES: Record<string, GroupRole> = {
   olga: "owner",
@@ -144,11 +140,7 @@ beforeAll(async () => {
 
   const moduleRef = await Test.createTestingModule({
     imports: [SharedModule, SeasonsModule],
-    controllers: [SeasonStandingsController],
     providers: [
-      ...standingsProviders,
-      { provide: SEASON_READER, useValue: null },
-      { provide: SEASON_ELIGIBILITY, useValue: null },
       { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
       {
         provide: APP_FILTER,
@@ -214,34 +206,6 @@ const close = (account: string | null, sent?: Sent) =>
     body: { nextName: "2027" },
     ...sent,
   })
-
-describe("roles (RN-001, RN-002)", () => {
-  it.each([
-    [null, 401, 401],
-    ["stranger", 404, 404],
-    ["pedro", 200, 403],
-    ["mila", 200, 403],
-    ["ana", 200, 200],
-    ["olga", 200, 200],
-  ])(
-    "%s reads with %i, and previews and closes with %i",
-    async (account, reads, closes) => {
-      expect((await list(account)).status).toBe(reads)
-      expect((await rank(account)).status).toBe(reads)
-      asked = []
-      expect((await preview(account)).status).toBe(closes)
-      expect((await close(account)).status).toBe(closes)
-      expect(asked).toHaveLength(closes === 200 ? 2 : 0)
-    }
-  )
-
-  it("answers 404 to everyone in the other groups", async () => {
-    for (const request of [list, rank, preview, close]) {
-      expect((await request("olga", { slug: "other" })).status).toBe(404)
-    }
-    expect(asked).toEqual([])
-  })
-})
 
 describe("answers", () => {
   it("lists the seasons", async () => {

@@ -1,11 +1,7 @@
 import { rankSeason } from "@meujogo/engines"
 import { NotFoundError } from "../../../kernel/domain-error.js"
 import type { ReadSnapshot } from "../../../kernel/read-snapshot.js"
-import {
-  isListed,
-  type RankingFilter,
-  type SeasonEligibility,
-} from "../domain/season-eligibility.js"
+import { isListed, type RankingFilter } from "../domain/season-eligibility.js"
 import type { SeasonRef } from "../domain/season.js"
 import type { SeasonHistory } from "./ports/season-history.js"
 import type { SeasonReader } from "./ports/season-reader.js"
@@ -26,8 +22,7 @@ export class GetSeasonRanking {
     private readonly seasons: Pick<SeasonReader, "findSeason">,
     private readonly numbers: SeasonNumbersReader,
     private readonly history: Pick<SeasonHistory, "listPlayers">,
-    private readonly snapshots: Pick<SeasonSnapshotStore, "listSnapshots">,
-    private readonly eligibility: SeasonEligibility
+    private readonly snapshots: Pick<SeasonSnapshotStore, "listSnapshots">
   ) {}
 
   execute({
@@ -49,7 +44,7 @@ export class GetSeasonRanking {
   ): Promise<SeasonRankingView> {
     const { lines } = await this.numbers.read(ref)
     return {
-      standings: standingsOf(lines, filter, this.eligibility),
+      standings: standingsOf(lines, filter),
       championIds: null,
     }
   }
@@ -66,7 +61,7 @@ export class GetSeasonRanking {
     const listed = saved.filter(
       ({ position, player }) =>
         position !== null ||
-        (player.type === "guest" && isListed(player, filter, this.eligibility))
+        (player.type === "guest" && isListed(player, filter))
     )
     return {
       standings: rankSeason(listed),

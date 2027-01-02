@@ -199,3 +199,14 @@ describe("closing the season", () => {
     expect(closeLink()).toBeNull()
   })
 })
+
+test("leads any member to the champions of the season that is on the screen", async () => {
+  open()
+  await openTable()
+  const hall = () => screen.getByRole("link", { name: "Hall da Fama" }).getAttribute("href")
+  expect(hall()).toBe(`/g/${SLUG}/hall-of-fame`)
+
+  await chooseSeason("Temporada 2025")
+  await closedTable()
+  expect(hall()).toBe(`/g/${SLUG}/hall-of-fame?season=${CLOSED_ID}`)
+})

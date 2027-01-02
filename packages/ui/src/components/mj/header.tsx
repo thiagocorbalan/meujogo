@@ -181,7 +181,7 @@ type CenteredHeaderProps = {
   /** Sem ela, o botão de voltar não aparece. */
   onBack?: () => void
   backLabel?: string
-  /** No máximo uma ação: um `HeaderButton` (compartilhar ou mais). */
+  /** Um `HeaderButton`; dois só no resultado da sessão, com compartilhar e mais opções. */
   action?: React.ReactNode
   className?: string
 }

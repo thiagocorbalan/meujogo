@@ -2,12 +2,14 @@
 
 import { useState } from "react"
 import type { GroupSummary, Season, SeasonRanking } from "@meujogo/shared"
+import { Icon } from "@meujogo/ui/components/icon"
 import { Hero, HeroNumber } from "@meujogo/ui/components/mj/hero"
-import { SectionTitle } from "@meujogo/ui/components/mj/list"
+import { ListGroup, ListRow, SectionTitle } from "@meujogo/ui/components/mj/list"
 import { PlayerStandingsTable, type PlayerStanding } from "@meujogo/ui/components/mj/player-standings-table"
 import { SwitchField } from "@meujogo/ui/components/mj/switch-field"
 import { buttonVariants } from "@meujogo/ui/components/ui/button"
 import { Skeleton } from "@meujogo/ui/components/ui/skeleton"
+import { iconPath } from "@meujogo/ui/icons"
 import { initialsOf } from "@meujogo/ui/lib/initials"
 import Link from "next/link"
 import { useAccess } from "../access/access-query"
@@ -18,7 +20,7 @@ import { isAdminRole } from "../group-shell/roles"
 import { seasonTitle } from "../group-shell/season-title"
 import { useCurrentGroup } from "../group-shell/use-current-group"
 import { displayName } from "../players/player-names"
-import { closeSeasonPath } from "./season-paths"
+import { closeSeasonPath, hallOfFamePath } from "./season-paths"
 import { SeasonSelect } from "./season-select"
 import { seasonInText, sessionsText } from "./season-texts"
 import { StaleNotice } from "./stale-notice"
@@ -55,6 +57,15 @@ function GroupRanking({ group: { slug, role } }: { group: GroupSummary }) {
       ) : (
         <RankingLoading />
       )}
+      <ListGroup>
+        <ListRow
+          start={<Icon path={iconPath("trophy")} className="size-5 text-ink" />}
+          title="Hall da Fama"
+          chevron
+          href={hallOfFamePath(slug, season)}
+          linkComponent={Link}
+        />
+      </ListGroup>
       {isAdminRole(role) && season.status === "open" ? (
         <Link href={closeSeasonPath(slug)} className={buttonVariants({ variant: "ghost" })}>
           Encerrar a temporada

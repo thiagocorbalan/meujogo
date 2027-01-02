@@ -1,5 +1,6 @@
 import { useId } from "react"
 import type { SeasonClosingPreview } from "@meujogo/shared"
+import { Emblem } from "@meujogo/ui/components/mj/emblem"
 import { Hero, HeroNumber } from "@meujogo/ui/components/mj/hero"
 import { ListRow, SectionTitle } from "@meujogo/ui/components/mj/list"
 import { PlayerAvatar } from "@meujogo/ui/components/mj/player-avatar"
@@ -45,14 +46,17 @@ function ChampionsHero({ champions, sessions }: Pick<SeasonClosingPreview, "cham
       <h2 id={titleId} className="text-sm font-semibold text-white/90">
         {champions.length === 1 ? "Campeão da temporada" : "Campeões da temporada"}
       </h2>
-      <div>
-        <HeroNumber
-          value={<span className="text-gold">{first.points}</span>}
-          label={first.points === 1 ? "ponto" : "pontos"}
-        />
-        <p className="mt-2 text-base font-semibold wrap-anywhere">
-          {NAMES.format(champions.map(({ player }) => displayName(player)))} · {sessionsText(sessions)}
-        </p>
+      <div className="flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <HeroNumber
+            value={<span className="text-gold">{first.points}</span>}
+            label={first.points === 1 ? "ponto" : "pontos"}
+          />
+          <p className="mt-2 text-base font-semibold wrap-anywhere">
+            {NAMES.format(champions.map(({ player }) => displayName(player)))} · {sessionsText(sessions)}
+          </p>
+        </div>
+        <Emblem title="season_champion" value={first.position} label="" className="w-20 shrink-0" />
       </div>
     </Hero>
   )

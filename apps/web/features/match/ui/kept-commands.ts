@@ -3,10 +3,12 @@ import { AccountChangedError } from "../../../lib/account-errors"
 import { warnAccountChanged } from "../../../lib/account-notice"
 import { deviceMoment } from "../../../lib/device-clock"
 import { isStillSignedIn } from "../../access/access-query"
+import type { Unsent } from "../../access/device-account"
 import { outboxesOf } from "../../connection/outboxes"
 import { attendanceQuery } from "../../sessions/attendance-queries"
 import { refreshAfterRefusal, sessionQuery } from "../../sessions/session-queries"
 import { createDeviceCommandQueue, matchesWithCommands } from "../adapters/device-command-queue"
+import { hasStorage } from "../adapters/device-storage"
 import { buildMatchView, type ServerState } from "../application/build-match-view"
 import { EXPIRED } from "../application/command-sender"
 import { createMatchCommands, type FailedCommand, type MatchCommands } from "../application/create-match-commands"
@@ -51,11 +53,14 @@ export function peopleOf(queryClient: QueryClient, place: MatchPlace, accountId:
   return buildMatchView(server, commands?.getPending() ?? []).people
 }
 
-/** Sends what the account left on this device in any match, whatever the screen that is open. */
-export async function sendLeftCommands(queryClient: QueryClient, accountId: string): Promise<void> {
+/**
+ * Sends what the account left on this device in any match, whatever the screen that is open. `onRead` runs once the
+ * device told in which matches there is something.
+ */
+export async function sendLeftCommands(queryClient: QueryClient, accountId: string, onRead?: () => void): Promise<void> {
   const open = () => openLeft(queryClient, accountId)
   // With no answer from the device, there are still the matches that this page opened.
-  await open().catch(open).catch(() => {})
+  await open().catch(open).then(onRead, () => {})
   await Promise.all(allKept<MatchCommands>(queryClient, KEY, accountId).map((commands) => commands.sendPending()))
 }
 
@@ -68,13 +73,18 @@ async function openLeft(queryClient: QueryClient, accountId: string): Promise<vo
 /** How long who is leaving waits for what they marked. */
 const LEAVING_LIMIT_MS = 5_000
 
-/** Tries to send what the account left, before it signs out. Tells how many are known to have stayed. */
-export async function sendBeforeLeaving(queryClient: QueryClient, accountId: string): Promise<number> {
+/** Tries to send what the account left, before it goes away. */
+export async function sendBeforeLeaving(queryClient: QueryClient, accountId: string): Promise<Unsent> {
+  let isKnown = !hasStorage()
   let timer: ReturnType<typeof setTimeout> | undefined
   const limit = new Promise<void>((resolve) => (timer = setTimeout(resolve, LEAVING_LIMIT_MS)))
-  await Promise.race([sendLeftCommands(queryClient, accountId), limit])
+  await Promise.race([sendLeftCommands(queryClient, accountId, () => (isKnown = true)), limit])
   clearTimeout(timer)
-  return allKept<MatchCommands>(queryClient, KEY, accountId).reduce((sum, { getOutbox }) => sum + getOutbox().unsent.length, 0)
+  const kept = allKept<MatchCommands>(queryClient, KEY, accountId)
+  return {
+    count: kept.reduce((sum, { getOutbox }) => sum + getOutbox().unsent.length, 0),
+    isKnown: isKnown && kept.every(({ getQueueStatus }) => getQueueStatus() === "ready"),
+  }
 }
 
 /** Of who is on the way out: over once they stay. */

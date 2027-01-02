@@ -45,7 +45,8 @@ async function leave({ client, accountId, device, leavesUnsent = false }: Signin
     await forgetAccount(device, accountId)
     return null
   }
-  const count = leavesUnsent ? 0 : await device.sendBeforeLeaving(client, accountId)
+  // What the device did not tell stays on it, so only what is known is worth a question.
+  const { count } = leavesUnsent ? { count: 0 } : await device.sendBeforeLeaving(client, accountId)
   if (count > 0) return { kind: "unsent", count }
   const failure = await endSession()
   if (failure === null) await forgetAccount(device, accountId)

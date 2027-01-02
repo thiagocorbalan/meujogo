@@ -102,7 +102,7 @@ describe("before the account leaves", () => {
     await mark()
     const client = openApp()
     const stay = holdNotices(client)
-    expect(await sendBeforeLeaving(client, ACCOUNT_ID)).toBe(0)
+    expect(await sendBeforeLeaving(client, ACCOUNT_ID)).toEqual({ count: 0, isKnown: true })
     await reachNotice()
     return { client, stay }
   }
@@ -157,7 +157,7 @@ describe("before the account leaves", () => {
     await vi.waitFor(() => expect(keptCommands(client, PLACE, ACCOUNT_ID).getOutbox().state).toBe("signed_out"))
     answer = () => refusal(409, "match_not_running", "Essa partida já acabou.")
 
-    expect(await sendBeforeLeaving(client, ACCOUNT_ID)).toBe(0)
+    expect(await sendBeforeLeaving(client, ACCOUNT_ID)).toEqual({ count: 0, isKnown: true })
   })
 
   test("a device that fails to be read is asked again", async () => {
@@ -167,15 +167,42 @@ describe("before the account leaves", () => {
       throw new Error("Busy")
     })
 
-    expect(await sendBeforeLeaving(openApp(), ACCOUNT_ID)).toBe(1)
+    expect(await sendBeforeLeaving(openApp(), ACCOUNT_ID)).toEqual({ count: 1, isKnown: true })
   })
 
-  test("a device that cannot be read loses nothing", async () => {
+  test("a device without a place to keep anything has nothing", async () => {
+    vi.stubGlobal("indexedDB", undefined)
+
+    expect(await sendBeforeLeaving(openApp(), ACCOUNT_ID)).toEqual({ count: 0, isKnown: true })
+  })
+
+  test("what another account left is neither counted nor sent", async () => {
+    await mark()
+
+    expect(await sendBeforeLeaving(openApp("u2"), "u2")).toEqual({ count: 0, isKnown: true })
+    expect((await left()).pending).toHaveLength(1)
+  })
+
+  test("what another tab marked meanwhile is counted", async () => {
+    answer = () => Promise.reject(new TypeError("Failed to fetch"))
+    const client = openApp()
+    await mark()
+    expect(await sendBeforeLeaving(client, ACCOUNT_ID)).toEqual({ count: 1, isKnown: true })
+    await createDeviceCommandQueue({ accountId: ACCOUNT_ID, ...PLACE }).append({
+      command: { ...goal, clientEventId: "99999999-9999-4999-8999-000000000102" },
+      givenAtMs: 0,
+      givenAtWallMs: Date.now(),
+    })
+
+    expect(await sendBeforeLeaving(client, ACCOUNT_ID)).toEqual({ count: 2, isKnown: true })
+  })
+
+  test("a device that cannot be read loses nothing, and does not pass for an empty one", async () => {
     await mark()
     const opening = vi.spyOn(indexedDB, "open").mockImplementation(() => {
       throw new Error("Busy")
     })
-    await sendBeforeLeaving(openApp(), ACCOUNT_ID)
+    expect(await sendBeforeLeaving(openApp(), ACCOUNT_ID)).toEqual({ count: 0, isKnown: false })
     opening.mockRestore()
 
     expect((await left()).pending).toHaveLength(1)

@@ -23,6 +23,15 @@ export class StorageUnavailable extends Error {
   }
 }
 
+/** Whether the browser has where to keep anything, even if it then fails to open. */
+export function hasStorage(): boolean {
+  try {
+    return typeof indexedDB !== "undefined"
+  } catch {
+    return false
+  }
+}
+
 /** Opened at the first use, and again if the browser closes it. What is done to more than one store is done to all or to none. */
 export function createStorage<Names extends readonly StoreName[]>(...names: Names) {
   let opening: Promise<IDBDatabase> | null = null

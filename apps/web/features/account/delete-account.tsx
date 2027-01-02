@@ -18,20 +18,24 @@ import { iconPath } from "@meujogo/ui/icons"
 import { cn } from "@meujogo/ui/lib/utils"
 import { errorText, isSessionOver } from "../../lib/api-client"
 import { AccountChangedError } from "../../lib/account-errors"
+import { useIsSettled } from "../../lib/use-settled"
+import type { Unsent } from "../access/device-account"
 import { SaveButton } from "../forms/save-button"
 import { focusTitle } from "../navigation/focus-title"
 import {
   DeletionChangedError,
   DeletionNotConfirmedError,
   latestAfter,
+  UnsentGrewError,
   useAccountDeletion,
   type AskableDeletion,
+  type DeletionReading,
 } from "./account-deletion"
 
 const PROTECTED_TEXT = "Esta conta não pode ser excluída por aqui."
 
 /** What the open question says, which is what the person agrees to. */
-type Shown = Account & { deletion: AskableDeletion }
+type Shown = { account: Account; deletion: AskableDeletion; unsent: Unsent }
 
 type DeleteAccountProps = {
   accountId: string
@@ -51,6 +55,9 @@ export function DeleteAccount({ accountId, isProtected }: DeleteAccountProps) {
   const isDeleting = deletion.isPending || deletion.isSuccess || isSessionOver(deletion.error)
   const question = shown?.deletion ?? { outcome: "free" }
   const mustTransfer = question.outcome === "must_transfer"
+  const unsentText = shown ? textOfUnsent(shown.unsent) : null
+  // A number that was not there yet is not what the second tap of a double one agrees to.
+  const isSettled = useIsSettled(unsentText ?? undefined, { onlyAfterChange: true })
   const hasManyToTransfer = mustTransfer && question.groups.length > 1
 
   // The button that was tapped goes away, and the keyboard with it.
@@ -61,15 +68,15 @@ export function DeleteAccount({ accountId, isProtected }: DeleteAccountProps) {
   function ask() {
     if (reading.isPending) return
     reading.mutate(undefined, {
-      onSuccess: (account) => {
+      onSuccess: (read) => {
         deletion.reset()
         setWasRefused(false)
-        show(account)
+        show(read)
       },
     })
   }
 
-  function show(account: Account) {
+  function show({ account, unsent }: DeletionReading) {
     const { deletion: latest } = account
     if (latest.outcome === "protected") {
       // An open question decides where the focus goes when it closes.
@@ -79,24 +86,30 @@ export function DeleteAccount({ accountId, isProtected }: DeleteAccountProps) {
       toast.info(PROTECTED_TEXT)
       return
     }
-    setShown({ ...account, deletion: latest })
+    setShown({ account, deletion: latest, unsent })
     setIsAsking(true)
   }
 
   function confirm() {
-    if (!shown || isDeletingNow()) return
+    if (!shown || !isSettled() || isDeletingNow()) return
     const { error } = deletion
     // What was just read again is already on the screen.
-    const isUpToDate = error === null || (error instanceof DeletionChangedError && error.latest !== null)
-    deletion.mutate({ shown, isUpToDate }, { onError: (failure) => showRefusal(shown, failure) })
+    const isUpToDate =
+      error === null || error instanceof UnsentGrewError || (error instanceof DeletionChangedError && error.latest !== null)
+    const { account, unsent } = shown
+    deletion.mutate({ shown: account, unsent, isUpToDate }, { onError: (failure) => showRefusal(shown, failure) })
   }
 
   function showRefusal(confirmed: Shown, error: Error) {
     if (error instanceof AccountChangedError) setIsAsking(false)
-    const latest = latestAfter(error, confirmed)
-    if (!latest) return
+    const { account, unsent } = confirmed
+    const latest =
+      error instanceof UnsentGrewError
+        ? { account, unsent: error.latest }
+        : { account: latestAfter(error, account), unsent }
+    if (!latest.account) return
     setWasRefused(true)
-    show(latest)
+    show({ account: latest.account, unsent: latest.unsent })
   }
 
   function returnFocus() {
@@ -133,6 +146,10 @@ export function DeleteAccount({ accountId, isProtected }: DeleteAccountProps) {
                 <>
                   {question.outcome === "closes_groups" ? (
                     <p role={alertRole} className="font-semibold text-foreground">{closingText(question.groups)}</p>
+                  ) : null}
+                  {unsentText ? (
+                    // Another one each time that it changes, so that it is read out.
+                    <p key={unsentText} role={alertRole} className="font-semibold text-foreground">{unsentText}</p>
                   ) : null}
                   <p>
                     Seus dados de conta são apagados, sem volta. Nos grupos, seu jogador fica no histórico como Jogador
@@ -200,6 +217,19 @@ function closingText(groups: readonly AccountGroup[]): string {
   return `Só você tem conta ${listed(groups, "no")}. Ao excluir a sua, ${ending}.`
 }
 
+function textOfUnsent({ count, isKnown }: Unsent): string | null {
+  if (count === 0) {
+    return isKnown
+      ? null
+      : "Não deu para conferir se você tem lances sem enviar. Ao excluir a conta, os que existirem se perdem."
+  }
+  const text =
+    count === 1
+      ? "Você tem 1 lance sem enviar. Ao excluir a conta, ele se perde."
+      : `Você tem ${String(count)} lances sem enviar. Ao excluir a conta, eles se perdem.`
+  return isKnown ? text : `${text} Não deu para conferir se há outros.`
+}
+
 /** "o Racha do Bolinha e o Pelada de quinta". */
 function listed(groups: readonly AccountGroup[], article: "o" | "no"): string {
   const names = groups.map(({ name }) => `${article} ${name}`)
@@ -208,7 +238,7 @@ function listed(groups: readonly AccountGroup[], article: "o" | "no"): string {
 
 /** `null` for what a notice already said. */
 function failureText(error: Error | null): string | null {
-  if (!error || error instanceof AccountChangedError || isSessionOver(error)) return null
+  if (!error || error instanceof AccountChangedError || error instanceof UnsentGrewError || isSessionOver(error)) return null
   if (error instanceof DeletionChangedError) return error.message
   if (error instanceof DeletionNotConfirmedError) {
     return "Não deu para confirmar se a conta foi excluída. Tenta de novo em instantes."

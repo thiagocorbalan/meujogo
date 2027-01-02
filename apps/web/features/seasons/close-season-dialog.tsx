@@ -15,7 +15,7 @@ import { SaveFailure } from "../courts/save-failure"
 import { BlockedReason } from "../forms/blocked-reason"
 import { GROWS_UPWARDS } from "../forms/grows-upwards"
 import { SaveButton } from "../forms/save-button"
-import { mayHaveClosed } from "./season-queries"
+import { isSeasonBusy, mayHaveClosed } from "./season-queries"
 import { movingSessionsText, seasonInText } from "./season-texts"
 
 type QuestionProps = {
@@ -91,7 +91,9 @@ function Question({
 
 function ClosingFailure({ error, isInDoubt }: { error: Error; isInDoubt: boolean }) {
   const wasNotSent = error instanceof AccountNotConfirmedError
-  if (mayHaveClosed(error) || (wasNotSent && isInDoubt)) {
+  // Neither tells anything about the try before it.
+  const isDoubtLeft = isInDoubt && (wasNotSent || isSeasonBusy(error))
+  if (mayHaveClosed(error) || isDoubtLeft) {
     return (
       <ErrorMessage>
         Não deu para confirmar. A temporada pode já ter sido encerrada. Tentar de novo não encerra duas vezes.

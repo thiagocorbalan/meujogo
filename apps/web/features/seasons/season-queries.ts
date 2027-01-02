@@ -142,9 +142,15 @@ function storeOpenSeason(client: QueryClient, slug: string, { id, name, startsOn
   )
 }
 
-/** A failure of the API itself proves nothing either. */
+/** The season was busy, so the API gave up before it changed anything. */
+export function isSeasonBusy(error: Error): boolean {
+  return codeOf(error) === "seasons_busy"
+}
+
+/** A failure of the API itself proves nothing either, except when it is that the season was busy. */
 export function mayHaveClosed(error: Error): boolean {
-  return mayHaveBeenWritten(error) || (error instanceof ApiError && error.status >= 500)
+  if (mayHaveBeenWritten(error)) return true
+  return error instanceof ApiError && error.status >= 500 && !isSeasonBusy(error)
 }
 
 /** Read at the moment of a tap, because a second one can come before the screen is drawn again. */
